@@ -20,6 +20,14 @@ internal static partial class MenuGame
         w.SkylarkBattery = AircraftCapabilityState.Skylark.Battery ?? "";
     }
 
+    private static void ReadKr37(MenuWorld w)
+    {
+        if (!AircraftCapabilityState.Kr37.Available || !AircraftCapabilityState.Kr37.Active) return;
+        w.Kr37Active = true;
+        w.Kr37WingFolded = AircraftCapabilityState.Kr37.WingFolded;
+        w.Kr37WingFoldBlock = AircraftCapabilityState.Kr37.WingFoldBlocked;
+    }
+
     private static void ReadSupport(MenuWorld w)
     {
         if (AircraftCapabilityState.Skywell.Available && AircraftCapabilityState.Skywell.Carried)
@@ -161,6 +169,7 @@ internal static partial class MenuGame
             case "flight/sk/drive": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetDrive((AircraftCapabilityState.Skylark.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
             case "flight/sk/vector": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetVector((AircraftCapabilityState.Skylark.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
             case "flight/sk/mast": return () => AircraftCapabilityState.Skylark.ToggleMast();
+            case "flight/kr37/wingfold": return () => AircraftCapabilityState.Kr37.ToggleWingFold();
             case "support/skywell": return () => AircraftCapabilityState.Skywell.Toggle();
             case "support/pit/cycle": return () => { if (AircraftCapabilityState.Skywell.Available) AircraftCapabilityState.Skywell.SetPitMode((byte)((AircraftCapabilityState.Skywell.PitMode + 1) % 3)); };
             case "support/pit/both": return () => AircraftCapabilityState.Skywell.SetPitMode(0);

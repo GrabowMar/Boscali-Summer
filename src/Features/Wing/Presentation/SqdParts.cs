@@ -84,7 +84,7 @@ internal sealed class AvPortrait : AvPart
     {
         height = measuredHeight;
         Rect = AvLay.Child(parent, "Portrait " + name);
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(4f)); AvLay.Fill(frame.rectTransform);
+        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(4f)); frame.Bracket = 4f; AvLay.Fill(frame.rectTransform);
         var go = new GameObject("Image", typeof(RectTransform), typeof(CanvasRenderer));
         go.transform.SetParent(Rect, false);
         image = go.AddComponent<Image>();
@@ -143,7 +143,9 @@ internal sealed class AvPortrait : AvPart
 
     public override void Restyle()
     {
-        frame.Paint(AvStyleHost.FuiFill("card inert", AvTheme.SurfaceInert), AvStyleHost.FuiBorder("card inert", AvTheme.Hairline));
+        frame.PaintCard("card inert", AvTheme.SurfaceInert, AvTheme.Hairline);
+        Color bc = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+        if (frame.BracketColor != bc) { frame.BracketColor = bc; frame.SetVerticesDirty(); }
         AvBind.Color(fallback, AvInk.Muted);
     }
 }
@@ -193,8 +195,20 @@ internal sealed class SqdProofStrip : AvPart
 
     public override void Restyle()
     {
-        Color fill = AvStyleHost.FuiFill("card inert", AvTheme.SurfaceInert);
+        AvStyle style = AvStyleHost.FuiStyle("card inert");
+        Color fill = AvStyleHost.Resolve(style.Background, AvTheme.SurfaceInert);
+        Color border = AvStyleHost.Resolve(style.Border, AvTheme.Hairline);
+        Color select = SqdTone.Select;
         for (int i = 0; i < frames.Length; i++)
-            frames[i].Paint(fill, hover[i] ? SqdTone.Select : AvStyleHost.FuiBorder("card inert", AvTheme.Hairline));
+        {
+            frames[i].Paint(fill, hover[i] ? select : border);
+            float br = hover[i] ? 5f : 0f;
+            if (frames[i].Bracket != br || frames[i].BracketColor != select)
+            {
+                frames[i].Bracket = br;
+                frames[i].BracketColor = select;
+                frames[i].SetVerticesDirty();
+            }
+        }
     }
 }

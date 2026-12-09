@@ -195,26 +195,26 @@ internal sealed class EnvConditionCard : EnvPart
         Redraw();
     }
 
-    public override float Measure(float width) => 68f;
+    public override float Measure(float width) => 74f;
 
     protected override void Layout(float w, float h)
     {
         AvLay.Place(rail.rectTransform, 0f, 0f, 3f, h);
-        AvLay.Place(glyph.Rect, Pad + 4f, 12f, 44f, 44f);
-        AvLay.Place(code, Pad + 58f, 12f, Mathf.Max(1f, 64f), 44f);
+        AvLay.Place(glyph.Rect, Pad + 4f, 14f, 44f, 44f);
+        AvLay.Place(code, Pad + 58f, 14f, Mathf.Max(1f, 64f), 40f);
         float wx = Pad + 128f, catW = 84f, ww = w - wx - catW - Pad;
-        AvLay.Place(word, wx, 12f, Mathf.Max(1f, ww), 26f);
-        AvLay.Place(cover, wx, 40f, Mathf.Max(1f, ww), 16f);
-        AvLay.Place(catKey, w - Pad - catW, 14f, Mathf.Max(1f, catW), 15f);
-        AvLay.Place(catValue, w - Pad - catW, 30f, Mathf.Max(1f, catW), 20f);
-        AvLay.Place(divider.rectTransform, Pad, 66f, w - 2f * Pad, 1f);
+        AvLay.Place(word, wx, 10f, Mathf.Max(1f, ww), 26f);
+        AvLay.Place(cover, wx, 38f, Mathf.Max(1f, ww), 18f);
+        AvLay.Place(catKey, w - Pad - catW, 12f, Mathf.Max(1f, catW), 18f);
+        AvLay.Place(catValue, w - Pad - catW, 31f, Mathf.Max(1f, catW), 22f);
+        AvLay.Place(divider.rectTransform, Pad, 71f, w - 2f * Pad, 1f);
     }
 
     private void Paint(EnvDraw c)
     {
         float wx = Pad + 128f, catW = 84f, bw = PlacedW - wx - catW - Pad;
         if (bw <= 0f) return;
-        c.Bar(wx, 58f, bw, 4f, coverFrac, EnvDraw.Track(), EnvDraw.StateColor(state));
+        c.Bar(wx, 61f, bw, 4f, coverFrac, EnvDraw.Track(), EnvDraw.StateColor(state));
     }
 
     private void Tint()
@@ -244,7 +244,7 @@ internal sealed class EnvProfileData
 
 internal sealed class EnvProfile : EnvPart
 {
-    private const float PlotX = 50f, LabelW = 122f, PlotTop = 14f, Height = 104f, BottomMargin = 14f;
+    private const float PlotX = 50f, LabelW = 122f, PlotTop = 18f, Height = 108f, BottomMargin = 14f;
     private const int MaxTicks = 7;
     private readonly TMP_Text[] ticks = new TMP_Text[MaxTicks];
     private readonly TMP_Text topLabel, baseLabel, camLabel, empty, status;
@@ -258,7 +258,7 @@ internal sealed class EnvProfile : EnvPart
     {
         MakeArt(Paint, 128);
         for (int i = 0; i < MaxTicks; i++)
-            ticks[i] = Txt("Tick" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight, "ink-muted");
+            ticks[i] = Txt("Tick" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight, "ink-dim");
         topLabel = Txt("Top", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink", false, true);
         baseLabel = Txt("Base", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink", false, true);
         camLabel = Txt("Cam", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink", false, true);
@@ -302,8 +302,8 @@ internal sealed class EnvProfile : EnvPart
     protected override void Layout(float w, float h)
     {
         plotBottom = Mathf.Max(PlotTop + 60f, h - BottomMargin);
-        AvLay.Place(status, PlotX + 6f, 0f, Mathf.Max(1f, w - PlotX - LabelW - 12f), 14f);
-        for (int i = 0; i < tickCount; i++) AvLay.Place(ticks[i], 2f, Y(tickAlt[i]) - 8f, Mathf.Max(1f, PlotX - 8f), 16f);
+        AvLay.Place(status, PlotX + 6f, 0f, Mathf.Max(1f, w - PlotX - LabelW - 12f), 17f);
+        for (int i = 0; i < tickCount; i++) AvLay.Place(ticks[i], 2f, Y(tickAlt[i]) - 9f, Mathf.Max(1f, PlotX - 8f), 18f);
 
         float x = w - LabelW + 10f, lw = LabelW - Pad - 6f;
         float yTop = Y(d.Top), yBase = Y(d.Base), yCam = d.HasCamera ? Y(d.CameraAlt) : -100f;
@@ -311,18 +311,18 @@ internal sealed class EnvProfile : EnvPart
         TMP_Text[] who = { topLabel, baseLabel, camLabel };
         int[] order = { 0, 1, 2 };
         Array.Sort(order, (a, b) => want[a].CompareTo(want[b]));
-        float last = PlotTop - 8f - 17f;
+        float last = PlotTop - 9f - 18f;
         for (int k = 0; k < 3; k++)
         {
             int i = order[k];
             if (i == 2 && !d.HasCamera) continue;
-            float y = Mathf.Max(want[i] - 8f, last + 17f);
-            y = Mathf.Min(y, plotBottom - 8f - (2 - k) * 17f);
-            AvLay.Place(who[i], x, y, Mathf.Max(1f, lw), 16f);
+            float y = Mathf.Max(want[i] - 9f, last + 18f);
+            y = Mathf.Min(y, plotBottom - 9f - (2 - k) * 18f);
+            AvLay.Place(who[i], x, y, Mathf.Max(1f, lw), 17f);
             last = y;
         }
         AvBind.Active(camLabel, d.HasCamera);
-        AvLay.Place(empty, PlotX + 8f, plotBottom - 22f, Mathf.Max(1f, w - PlotX - LabelW - 16f), 15f);
+        AvLay.Place(empty, PlotX + 8f, plotBottom - 22f, Mathf.Max(1f, w - PlotX - LabelW - 16f), 17f);
         AvBind.Active(empty, !d.HasCamera);
     }
 
@@ -430,12 +430,12 @@ internal sealed class EnvSunCard : EnvPart
     protected override void Layout(float w, float h)
     {
         float rx = ArcW + 16f, rw = w - rx - Pad;
-        AvLay.Place(elevKey, rx, 10f, Mathf.Max(1f, rw), 15f);
+        AvLay.Place(elevKey, rx, 9f, Mathf.Max(1f, rw), 17f);
         AvLay.Place(elev, rx, 25f, Mathf.Max(1f, rw), 32f);
-        AvLay.Place(azimuth, rx, 59f, Mathf.Max(1f, rw), 16f);
-        AvLay.Place(light, rx, 76f, Mathf.Max(1f, rw), 16f);
-        AvLay.Place(riseText, Pad, 84f, Mathf.Max(1f, 118f), 16f);
-        AvLay.Place(setText, Pad + ArcW - 118f, 84f, Mathf.Max(1f, 118f), 16f);
+        AvLay.Place(azimuth, rx, 58f, Mathf.Max(1f, rw), 18f);
+        AvLay.Place(light, rx, 76f, Mathf.Max(1f, rw), 18f);
+        AvLay.Place(riseText, Pad, 83f, Mathf.Max(1f, 118f), 18f);
+        AvLay.Place(setText, Pad + ArcW - 118f, 83f, Mathf.Max(1f, 118f), 18f);
         float e = EventH(w);
         if (e > 0f) AvLay.Place(evt, Pad, DiagramH + 2f, Mathf.Max(1f, w - 2f * Pad), e);
         AvBind.Active(evt, e > 0f);
@@ -510,10 +510,10 @@ internal sealed class EnvMoonCard : EnvPart
     protected override void Layout(float w, float h)
     {
         float x = Pad, rw = w - 2f * Pad;
-        AvLay.Place(key, x, 8f, Mathf.Max(1f, rw), 15f);
-        AvLay.Place(phase, x, 22f, Mathf.Max(1f, rw), 26f);
-        AvLay.Place(lit, w - Pad - 92f, 48f, Mathf.Max(1f, 92f), 18f);
-        AvLay.Place(glow, x, 48f, Mathf.Max(1f, rw - 96f), 18f);
+        AvLay.Place(key, x, 7f, Mathf.Max(1f, rw), 17f);
+        AvLay.Place(phase, x, 23f, Mathf.Max(1f, rw), 26f);
+        AvLay.Place(lit, w - Pad - 92f, 49f, Mathf.Max(1f, 92f), 19f);
+        AvLay.Place(glow, x, 49f, Mathf.Max(1f, rw - 96f), 19f);
         float g = GuideH(w);
         if (g > 0f) AvLay.Place(guidance, Pad, DiagramH + 2f, Mathf.Max(1f, w - 2f * Pad), g);
         AvBind.Active(guidance, g > 0f);
@@ -580,13 +580,13 @@ internal sealed class EnvWindCard : EnvPart
 
     protected override void Layout(float w, float h)
     {
-        AvLay.Place(north, Pad, 8f, Mathf.Max(1f, 2f * DialR + 8f), 15f);
+        AvLay.Place(north, Pad, 7f, Mathf.Max(1f, 2f * DialR + 8f), 17f);
         float x = Pad + 2f * DialR + 24f, rw = w - x - Pad;
-        AvLay.Place(speedKey, x, 8f, Mathf.Max(1f, rw), 15f);
-        AvLay.Place(speed, x, 22f, Mathf.Max(1f, rw), 32f);
-        AvLay.Place(bearings, x, 56f, Mathf.Max(1f, rw), 16f);
-        AvLay.Place(turbKey, x, 80f, Mathf.Max(1f, rw * 0.45f), 15f);
-        AvLay.Place(turbValue, x + rw * 0.45f, 78f, Mathf.Max(1f, rw * 0.55f), 18f);
+        AvLay.Place(speedKey, x, 7f, Mathf.Max(1f, rw), 17f);
+        AvLay.Place(speed, x, 23f, Mathf.Max(1f, rw), 32f);
+        AvLay.Place(bearings, x, 56f, Mathf.Max(1f, rw), 18f);
+        AvLay.Place(turbKey, x, 79f, Mathf.Max(1f, rw * 0.45f), 17f);
+        AvLay.Place(turbValue, x + rw * 0.45f, 77f, Mathf.Max(1f, rw * 0.55f), 19f);
         float a = AdvH(w);
         if (a > 0f) AvLay.Place(advisory, Pad, DiagramH + 2f, Mathf.Max(1f, w - 2f * Pad), a);
         AvBind.Active(advisory, a > 0f);
@@ -812,7 +812,7 @@ internal sealed class EnvStateRow : EnvPart
     protected override void Layout(float w, float h)
     {
         float cw = w / labels.Length;
-        for (int i = 0; i < labels.Length; i++) AvLay.Place(labels[i], i * cw + 2f, 38f, Mathf.Max(1f, cw - 4f), 16f);
+        for (int i = 0; i < labels.Length; i++) AvLay.Place(labels[i], i * cw + 2f, 38f, Mathf.Max(1f, cw - 4f), 18f);
     }
 
     protected override void OnRestyle()
@@ -887,7 +887,7 @@ internal sealed class EnvOutlookStrip : EnvPart
         {
             time[i] = Txt("Time" + i, AvTextRole.Micro, TextAlignmentOptions.Center, "ink-dim", false, true);
             code[i] = Txt("Code" + i, AvTextRole.Micro, TextAlignmentOptions.Center, "ink", false, true);
-            glyph[i] = WeatherGlyph.Create(Rect, new Rect(0f, 0f, 26f, 26f));
+            glyph[i] = WeatherGlyph.Create(Rect, new Rect(0f, 0f, 24f, 24f));
             state[i] = AvState.Info;
         }
         Restyle();
@@ -943,9 +943,9 @@ internal sealed class EnvOutlookStrip : EnvPart
         for (int i = 0; i < count; i++)
         {
             float x = 4f + i * cw;
-            AvLay.Place(time[i], x, 5f, Mathf.Max(1f, cw), 16f);
-            AvLay.Place(glyph[i].Rect, x + (cw - 26f) * 0.5f, 23f, 26f, 26f);
-            AvLay.Place(code[i], x, 51f, Mathf.Max(1f, cw), 16f);
+            AvLay.Place(time[i], x, 4f, Mathf.Max(1f, cw), 17f);
+            AvLay.Place(glyph[i].Rect, x + (cw - 24f) * 0.5f, 22f, 24f, 24f);
+            AvLay.Place(code[i], x, 49f, Mathf.Max(1f, cw), 17f);
         }
     }
 

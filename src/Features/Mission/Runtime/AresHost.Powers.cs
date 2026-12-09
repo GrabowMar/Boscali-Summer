@@ -12,6 +12,9 @@ internal sealed partial class AresHost
     private static readonly WaitForSeconds Wait03 = new WaitForSeconds(0.3f);
     public static readonly string[] Patterns = { "SINGLE", "BARRAGE", "CRUISE" };
     public static readonly string[] OpsNames = { "ROD", "EMP", "DECOY", "SALVO" };
+    public static readonly string[] Sa74ModeNames = { "FULL ARC", "TERMINAL", "INSTANT" };
+    public static readonly string[] Sa74BurstNames = { "AIRBURST", "LOW AIR", "SURFACE" };
+    public static readonly string[] Sa74YieldNames = { "15 MT", "50 MT", "74 MT" };
     private static readonly byte[] OpsIds = { 6, 7, 9, 31 };
 
     private const int BarrageRounds = 8;
@@ -21,6 +24,9 @@ internal sealed partial class AresHost
     private int munition, strikes;
     public int Pattern { get; set; }
     public int OpsAction { get; set; }
+    public int Sa74ModeIndex { get; set; }
+    public int Sa74BurstIndex { get; set; }
+    public int Sa74YieldIndex { get; set; } = 2;
 
     public List<MissileDefinition> Munitions()
     {
@@ -65,6 +71,8 @@ internal sealed partial class AresHost
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         if (list.Count == 0 || spawner == null) return Say("No munitions in this game build.");
         MissileDefinition definition = list[Mathf.Clamp(munition, 0, list.Count - 1)];
+        if (definition.jsonKey == "VG_Sa74N")
+            return LaunchSa74At(at);
         FactionHQ hq = SideHq(Side);
         if (hq == null) GameAccess.TryGetLocalFaction(out hq);
         Vector3 target = Ground(at, out _);
@@ -220,5 +228,36 @@ internal sealed partial class AresHost
         }
         levelUnits.Clear();
         return Say(fallen > 0 ? "LEVELLED: " + fallen + " building(s)." : "No buildings within 200 m.");
+    }
+
+    // shortcut: SA-74N triggered from ARES cheats panel; move behind dedicated strategic call-in mechanic when implemented.
+    public string ArmSa74Launch() =>
+        Arm("SA74 LAUNCH", "SA-74N FLASHBACK (" + Sa74ModeNames[Mathf.Clamp(Sa74ModeIndex, 0, 2)] + "): right-click ground zero.",
+            false, (at, heading) => LaunchSa74At(at));
+
+    public string LaunchSa74At(GlobalPosition at)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (!Sa74ControlState.Available) return Say("SA-74N Flashback requires Vanguard enabled.");
+        var mode = (Sa74LaunchMode)Mathf.Clamp(Sa74ModeIndex, 0, 2);
+        var burst = (Sa74BurstMode)Mathf.Clamp(Sa74BurstIndex, 0, 2);
+        float yieldKt = Sa74ControlState.YieldPresetsKt[Mathf.Clamp(Sa74YieldIndex, 0, Sa74ControlState.YieldPresetsKt.Length - 1)];
+        return Say(Sa74ControlState.LaunchAt(at, mode, burst, yieldKt, (byte)Mathf.Clamp(Side, 0, 255)));
+    }
+
+    public string AbortSa74()
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (!Sa74ControlState.Available) return Say("SA-74N Flashback requires Vanguard enabled.");
+        int count = Sa74ControlState.AbortActive();
+        return Say(count > 0 ? "SA-74N ABORTED: " + count + " flight(s) terminated." : "No active SA-74N flights.");
+    }
+
+    public string ClearSa74()
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (!Sa74ControlState.Available) return Say("SA-74N Flashback requires Vanguard enabled.");
+        Sa74ControlState.ClearAftermath();
+        return Say("SA-74N aftermath & flights cleared.");
     }
 }

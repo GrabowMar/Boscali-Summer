@@ -29,7 +29,7 @@ internal sealed class MissionModule : FeatureModule
     {
         if (settings == null) return;
         spooktoberEnabledEntry ??= settings.Section("Spooktober").Toggle("Enabled", true,
-            "Seasonal easter egg: a boss menu (MISC › SPOOKTOBER) with the kaiju, the fallen ace and Hell's Army.");
+            "Seasonal easter egg: a boss menu (MISC › SPOOKTOBER) with the kaiju, the fallen ace, Hell's Army and the Gigafly.");
         kaijuEnabledEntry ??= settings.Section("Kaiju").Toggle("Enabled", true,
             "Let the host summon a mountain-sized kaiju that every aircraft has to fight.");
         aresEnabledEntry ??= settings.Section("Ares").Toggle("Enabled", true,
@@ -282,6 +282,7 @@ internal sealed class MissionModule : FeatureModule
 
         SpookStore.Init(cfg);
         ctx.OnTeardown(SpookStore.Reset);
+        ctx.OnTeardown(SpookAssets.Release);
         ctx.AddSceneService<SpookBosses>(73).Configure(cfg, ctx.Logger);
         ctx.AddSceneService<RadGhostWatcher>(74);
         ctx.AddSceneService<FallenAceDirector>(75);
@@ -303,7 +304,7 @@ internal sealed class MissionModule : FeatureModule
         EnsureToggles(ctx.Registry);
         if (!AresEnabled) return;
 
-        AresHost host = ctx.AddSceneService<AresHost>(76);
+        AresHost host = ctx.AddSceneService<AresHost>(79);
         host.Configure(ctx.Registry, ctx.Logger);
         ctx.OnTeardown(AresCheats.ResetAll);
         if (!Application.isBatchMode) ctx.AddMiscTab(new AresTabs(host, ctx.Registry));

@@ -268,9 +268,8 @@ internal static class StorePrefabsPatch
         catch (Exception error) { PatchGuard.Report("Vanguard.MantaPrefabs", error); }
         try { Sa74Store.EnsureRegistered(true); }
         catch (Exception error) { PatchGuard.Report("Vanguard.Sa74Prefabs", error); }
-        // Other plugins (Blueprinter addons) register aircraft after the encyclopedia loads; offer the pack's weapons on those too.
-        try { ContentPack.ApplyHardpoints(); }
-        catch (Exception error) { PatchGuard.Report("ContentPack.Hardpoints", error); }
+        try { ApogeeStore.EnsureRegistered(true); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.ApogeePrefabs", error); }
     }
 }
 

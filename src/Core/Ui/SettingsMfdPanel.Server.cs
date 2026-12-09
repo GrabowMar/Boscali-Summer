@@ -51,8 +51,9 @@ internal sealed partial class SettingsMfdPanel
 
         if (tables.Count == 0)
         {
-            flow.Section(AvIcon.Flag, "WORLD RULES", "NOT INSTALLED");
-            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("No settings are published here. The features that own them are not running in this session.");
+            AvCard emptyCard = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, "WORLD RULES"));
+            emptyCard.Flow.Section(AvIcon.Flag, "WORLD RULES", "NOT INSTALLED");
+            emptyCard.Flow.Add(new AvNote(emptyCard.Flow.Content) { MinHeight = 18f }).Set("No settings are published here. The features that own them are not running in this session.");
             return;
         }
 
@@ -73,7 +74,9 @@ internal sealed partial class SettingsMfdPanel
         for (int t = 0; t < tables.Count; t++)
         {
             HostSettingsTable table = tables[t];
-            AvSection section = flow.Section(ServerSectionIcon(table.Section), table.Section, null);
+            AvCard card = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner));
+            AvFlow tf = card.Flow;
+            AvSection section = tf.Section(ServerSectionIcon(table.Section), table.Section, null);
             bool host = !HostAuthority();
             void Caption()
             {
@@ -82,7 +85,7 @@ internal sealed partial class SettingsMfdPanel
                 section.SetCaption(host ? "LIVE" : "LOCKED, HOST ONLY");
             }
             Caption();
-            flow.Ticker.Add(page, AvTickRate.Slow, Caption);
+            tf.Ticker.Add(page, AvTickRate.Slow, Caption);
 
             SetRingRow dials = null;
             int dialCount = 0;
@@ -92,18 +95,18 @@ internal sealed partial class SettingsMfdPanel
                 if (row.Kind == HostSettingKind.Toggle)
                 {
                     dials = null;
-                    ServerToggleCell(flow, page, table, row);
+                    ServerToggleCell(tf, page, table, row);
                 }
                 else if (row.Level01 >= 0f && TryPercent(row.ValueText, out _))
                 {
-                    if (dials == null || dialCount >= 3) { dials = flow.Add(new SetRingRow(flow.Content)); dialCount = 0; }
+                    if (dials == null || dialCount >= 3) { dials = tf.Add(new SetRingRow(tf.Content)); dialCount = 0; }
                     dialCount++;
-                    ServerLevelRing(flow, dials, page, table, row);
+                    ServerLevelRing(tf, dials, page, table, row);
                 }
                 else
                 {
                     dials = null;
-                    ServerStepper(flow, page, table, row);
+                    ServerStepper(tf, page, table, row);
                 }
             }
         }

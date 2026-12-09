@@ -5,17 +5,19 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 
 internal static class HellArmy
 {
-    internal static readonly Color MapInk = new Color(0.82f, 0.32f, 1f, 1f);
-    internal static readonly Color MapInkSelected = new Color(1f, 0.86f, 1f, 1f);
+    private const float RecolourCooldown = 0.5f;
+
+    internal static readonly Color MapInk = new Color(1f, 0.34f, 0.14f, 1f);
+    internal static readonly Color MapInkSelected = new Color(1f, 0.68f, 0.28f, 1f);
 
     private static readonly HashSet<Unit> Members = new HashSet<Unit>();
     private static readonly HashSet<Unit> Previews = new HashSet<Unit>();
-    private static readonly Dictionary<Unit, RadGhostLook.Handle> Fallback = new Dictionary<Unit, RadGhostLook.Handle>();
+    private static readonly Dictionary<Unit, RadGhostLook.Handle> Looks = new Dictionary<Unit, RadGhostLook.Handle>();
     private static readonly List<Unit> Released = new List<Unit>();
-    private static float nextRefresh;
+    private static float nextRefresh, nextRecolour = float.NegativeInfinity;
 
     internal static bool IsHell(Unit unit) => unit != null &&
-        (HellSide.Side.Owns(unit.NetworkHQ) || Previews.Count > 0 && Previews.Contains(unit));
+        (HellSide.Side.Owns(unit.NetworkHQ) || (Previews.Count > 0 && Previews.Contains(unit)));
 
     internal static void Enlist(Unit unit)
     {
@@ -28,62 +30,72 @@ internal static class HellArmy
     }
 
     internal static int Count => Members.Count;
-    internal static int ShellCount => HellVehicleLook.Count;
-    internal static int HiddenRenderers => HellVehicleLook.HiddenRenderers;
 
     internal static void Frame(float now)
     {
         if (now < nextRefresh) return;
         nextRefresh = now + 1f;
-        HellVehicleLook.Refresh();
+
         Released.Clear();
-        foreach (KeyValuePair<Unit, RadGhostLook.Handle> pair in Fallback)
-            if (pair.Key == null || pair.Key.disabled || !IsHell(pair.Key)) Released.Add(pair.Key);
-        foreach (Unit unit in Released) { Fallback[unit].Remove(); Fallback.Remove(unit); }
+        foreach (KeyValuePair<Unit, RadGhostLook.Handle> pair in Looks)
+            if (pair.Key == null || pair.Key.disabled || !IsHell(pair.Key) || !pair.Value.Alive)
+                Released.Add(pair.Key);
+        for (int i = 0; i < Released.Count; i++)
+        {
+            Unit unit = Released[i];
+            Looks[unit].Remove();
+            Looks.Remove(unit);
+        }
         Released.Clear();
+
         bool changed = Members.RemoveWhere(unit => unit == null || unit.disabled || !IsHell(unit)) > 0;
         Previews.RemoveWhere(unit => unit == null);
         if (UnitRegistry.allUnits != null)
-            foreach (Unit unit in UnitRegistry.allUnits)
+        {
+            for (int i = 0; i < UnitRegistry.allUnits.Count; i++)
             {
-                if (unit == null || unit.disabled || !(unit is GroundVehicle || unit is Aircraft) || !HellSide.Side.Owns(unit.NetworkHQ)) continue;
+                Unit unit = UnitRegistry.allUnits[i];
+                if (unit == null || unit.disabled || !(unit is GroundVehicle || unit is Aircraft) || !HellSide.Side.Owns(unit.NetworkHQ))
+                    continue;
                 Previews.Remove(unit);
                 changed |= Members.Add(unit);
                 Dress(unit);
             }
+        }
         if (changed) RecolourIcons();
     }
 
     private static void Dress(Unit unit)
     {
-        if (unit is Building) return;
-        if (HellVehicleLook.Apply(unit))
-        {
-            if (Fallback.TryGetValue(unit, out RadGhostLook.Handle previous)) { previous.Remove(); Fallback.Remove(unit); }
-            return;
-        }
-        if (Fallback.ContainsKey(unit)) return;
+        if (unit == null || unit.disabled || unit is Building || Looks.ContainsKey(unit)) return;
         RadGhostLook.Handle handle = RadGhostLook.Apply(unit.gameObject, RadGhostLook.Profile.HellVehicle);
-        if (handle != null) Fallback.Add(unit, handle);
+        if (handle != null) Looks.Add(unit, handle);
     }
 
     internal static void Clear()
     {
-        HellVehicleLook.Clear();
-        foreach (RadGhostLook.Handle handle in Fallback.Values) handle.Remove();
-        Fallback.Clear();
+        foreach (RadGhostLook.Handle handle in Looks.Values) handle.Remove();
+        Looks.Clear();
         Previews.Clear();
         Members.Clear();
         Released.Clear();
         nextRefresh = 0f;
-        RecolourIcons();
+        nextRecolour = float.NegativeInfinity;
+        RecolourIcons(force: true);
     }
 
-    internal static void RecolourIcons()
+    internal static void RecolourIcons(bool force = false)
     {
+        float unscaled = Time.unscaledTime;
+        if (!force && unscaled < nextRecolour) return;
+        nextRecolour = unscaled + RecolourCooldown;
+
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map == null || map.mapIcons == null) return;
-        foreach (MapIcon icon in map.mapIcons)
+        for (int i = 0; i < map.mapIcons.Count; i++)
+        {
+            MapIcon icon = map.mapIcons[i];
             if (icon != null) icon.UpdateColor();
+        }
     }
 }

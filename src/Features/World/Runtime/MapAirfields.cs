@@ -64,10 +64,25 @@ internal static class MapAirfields
         Transform camera = Point(root.transform, "Field camera", new Vector3(-120f, 85f, -160f));
         camera.localRotation = Quaternion.LookRotation(-camera.localPosition);
         airbase.fixedCameraTransform = camera;
-        airbase.taxiNetwork = saved.roads = TaxiNetwork(strip.taxi);
         BuildRunway(airbase, saved, strip);
-
+        var protectedNodes = new List<Vector3>();
+        if (saved.runways.Count > 0)
+        {
+            SavedRunway mainRunway = saved.runways[0];
+            protectedNodes.Add(mainRunway.Start.AsVector3());
+            protectedNodes.Add(mainRunway.End.AsVector3());
+            if (mainRunway.exitPoints != null)
+            {
+                for (int i = 0; i < mainRunway.exitPoints.Length; i++)
+                    protectedNodes.Add(mainRunway.exitPoints[i].AsVector3());
+            }
+        }
         float[] services = strip.service ?? Array.Empty<float>();
+        for (int i = 0; i + 2 < services.Length; i += 3)
+            protectedNodes.Add(ReadPoint(services, i));
+
+        airbase.taxiNetwork = saved.roads = TaxiNetwork(strip.taxi, protectedNodes);
+
         var points = new Transform[services.Length / 3];
         for (int i = 0; i < points.Length; i++)
         {
@@ -152,23 +167,140 @@ internal static class MapAirfields
         saved.runways.Add(runway);
     }
 
-    private static RoadNetwork TaxiNetwork(float[] layout)
+    private static RoadNetwork TaxiNetwork(float[] layout, List<Vector3> protectedNodes)
     {
         var network = new RoadNetwork();
+        if (layout == null || layout.Length < 6) return network;
+
+        var segments = new List<(Vector3 from, Vector3 to, long ka, long kb)>();
+        var positions = new Dictionary<long, Vector3>();
+        var adjacency = new Dictionary<long, List<int>>();
+        var seenEdges = new HashSet<(long, long)>();
+
         for (int i = 0; i + 5 < layout.Length; i += 6)
         {
             Vector3 from = ReadPoint(layout, i);
             Vector3 to = ReadPoint(layout, i + 3);
-            float length = (to - from).magnitude;
-            if (length < .1f) continue;
-            var road = new Road();
-            int steps = Mathf.Max(1, Mathf.CeilToInt(length / 50f));
-            for (int s = 0; s <= steps; s++)
-                road.AddPoint(new GlobalPosition(Vector3.Lerp(from, to, (float)s / steps)));
-            road.CalcLength();
-            network.roads.Add(road);
+            if ((to - from).sqrMagnitude < .01f) continue;
+
+            long ka = QuantizeNodeKey(from);
+            long kb = QuantizeNodeKey(to);
+            if (ka == kb) continue;
+            (long lo, long hi) edgeKey = ka < kb ? (ka, kb) : (kb, ka);
+            if (!seenEdges.Add(edgeKey)) continue;
+
+            if (!positions.ContainsKey(ka)) positions[ka] = from;
+            if (!positions.ContainsKey(kb)) positions[kb] = to;
+            int edgeIndex = segments.Count;
+            segments.Add((from, to, ka, kb));
+            AddAdjacency(adjacency, ka, edgeIndex);
+            AddAdjacency(adjacency, kb, edgeIndex);
+        }
+
+        var hardNodes = new HashSet<long>();
+        foreach (KeyValuePair<long, List<int>> entry in adjacency)
+        {
+            if (entry.Value.Count != 2 || IsNearAny(positions[entry.Key], protectedNodes))
+                hardNodes.Add(entry.Key);
+        }
+
+        var visited = new bool[segments.Count];
+        foreach (long startKey in hardNodes)
+        {
+            if (!adjacency.TryGetValue(startKey, out List<int> incident)) continue;
+            for (int i = 0; i < incident.Count; i++)
+            {
+                int edgeIndex = incident[i];
+                if (!visited[edgeIndex])
+                    network.roads.Add(BuildTaxiPolyline(startKey, edgeIndex, segments, positions, adjacency, hardNodes, visited));
+            }
+        }
+        for (int edgeIndex = 0; edgeIndex < segments.Count; edgeIndex++)
+        {
+            if (!visited[edgeIndex])
+                network.roads.Add(BuildTaxiPolyline(segments[edgeIndex].ka, edgeIndex, segments, positions, adjacency, hardNodes, visited));
         }
         return network;
+    }
+
+    private static Road BuildTaxiPolyline(
+        long startKey,
+        int firstEdge,
+        List<(Vector3 from, Vector3 to, long ka, long kb)> segments,
+        Dictionary<long, Vector3> positions,
+        Dictionary<long, List<int>> adjacency,
+        HashSet<long> hardNodes,
+        bool[] visited)
+    {
+        var chain = new List<Vector3> { positions[startKey] };
+        long current = startKey;
+        int edgeIndex = firstEdge;
+
+        while (edgeIndex >= 0 && !visited[edgeIndex])
+        {
+            visited[edgeIndex] = true;
+            (Vector3 from, Vector3 to, long ka, long kb) seg = segments[edgeIndex];
+            long nextKey = seg.ka == current ? seg.kb : seg.ka;
+            Vector3 nextPos = seg.ka == current ? seg.to : seg.from;
+            chain.Add(nextPos);
+            current = nextKey;
+            if (hardNodes.Contains(current) || current == startKey) break;
+
+            List<int> incident = adjacency[current];
+            int nextEdge = -1;
+            for (int i = 0; i < incident.Count; i++)
+            {
+                if (!visited[incident[i]])
+                {
+                    nextEdge = incident[i];
+                    break;
+                }
+            }
+            edgeIndex = nextEdge;
+        }
+
+        var road = new Road();
+        road.AddPoint(new GlobalPosition(chain[0]));
+        for (int i = 0; i < chain.Count - 1; i++)
+        {
+            Vector3 a = chain[i];
+            Vector3 b = chain[i + 1];
+            float legLength = (b - a).magnitude;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(legLength / 50f));
+            for (int s = 1; s <= steps; s++)
+                road.AddPoint(new GlobalPosition(Vector3.Lerp(a, b, (float)s / steps)));
+        }
+        road.CalcLength();
+        return road;
+    }
+
+    private static long QuantizeNodeKey(Vector3 p)
+    {
+        int qx = Mathf.RoundToInt(p.x * 10f);
+        int qz = Mathf.RoundToInt(p.z * 10f);
+        return ((long)qx << 32) | (uint)qz;
+    }
+
+    private static void AddAdjacency(Dictionary<long, List<int>> adjacency, long key, int edgeIndex)
+    {
+        if (!adjacency.TryGetValue(key, out List<int> list))
+        {
+            list = new List<int>();
+            adjacency[key] = list;
+        }
+        list.Add(edgeIndex);
+    }
+
+    private static bool IsNearAny(Vector3 point, List<Vector3> targets)
+    {
+        if (targets == null) return false;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            float dx = point.x - targets[i].x;
+            float dz = point.z - targets[i].z;
+            if (dx * dx + dz * dz < .25f) return true;
+        }
+        return false;
     }
 
     private static Renderer[] RunwayLights(Transform root, MapManifest.Strip strip, Airbase donor)

@@ -27,6 +27,7 @@ internal static class AirframesEncyclopediaPatch
             if (NightjarTemplate.Definition != null) __instance.aircraft.Remove(NightjarTemplate.Definition);
             __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == NightjarBooster.Key);
             GigaflyTemplate.Unlist(__instance);
+            Kr37Template.Unlist(__instance);
         }
         catch (Exception e)
         {
@@ -50,6 +51,7 @@ internal static class AirframesEncyclopediaPatch
             MegaplaneTemplate.Register(__instance);
             NightjarTemplate.Register(__instance);
             GigaflyTemplate.Register(__instance);
+            Kr37Template.Register(__instance);
             ContentPack.ApplyHardpoints();
         }
         catch (Exception e)
@@ -87,6 +89,7 @@ internal static class AirframesHangarAvailabilityPatch
             MegaplaneHangars.Include(__instance);
             NightjarTemplate.IncludeInHangar(__instance);
             GigaflyTemplate.IncludeInHangar(__instance);
+            Kr37Hangars.Include(__instance);
         }
         catch (Exception e)
         {
@@ -111,6 +114,7 @@ internal static class AirframesSupplyPatch
             SkylarkHangars.MatchSupply(__instance);
             NightjarTemplate.MatchSupply(__instance);
             GigaflyTemplate.MatchSupply(__instance);
+            Kr37Hangars.MatchSupply(__instance);
         }
         catch (Exception e)
         {

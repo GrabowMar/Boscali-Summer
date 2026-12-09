@@ -10,13 +10,14 @@ namespace BoscaliSummer.Core.Ui;
 
 internal sealed class SetToggleBar : AvPart
 {
-    private const float H = 24f, Pad = 10f, Stripe = 2f, TrackW = 24f, TrackH = 8f, KnobW = 10f, StateW = 30f;
-    private readonly AvFrame frame;
-    private readonly Image stripe, track, knob;
+    private const float H = AvGridTokens.Row, Pad = 10f, Stripe = 3f, PillW = 58f, PillH = 20f, KnobW = 14f, KnobH = 14f;
+    private readonly AvFrame frame, pillFrame;
+    private readonly RectTransform pillRect;
+    private readonly Image stripe, knob;
     private readonly TMP_Text title, stateWord;
     private readonly Func<bool> get;
     private bool on, hover, interactable = true;
-    private float width;
+    private AvHit hit;
     private AvHelpTip helpTip;
     private string lastHelp;
     private int styledKey = -1, styledGen = -1;
@@ -25,16 +26,23 @@ internal sealed class SetToggleBar : AvPart
     {
         this.get = get;
         Rect = AvLay.Child(parent, "Cell " + titleText);
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(3f));
+        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(4f));
+        frame.Stroke = 1f;
         AvLay.Fill(frame.rectTransform);
         stripe = AvLay.Solid(Rect, "Stripe", Color.clear);
         title = AvText.Make(Rect, "Title", AvTextRole.Label, titleText, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, false);
-        stateWord = AvText.Make(Rect, "State", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-        track = AvLay.Solid(Rect, "Track", Color.clear);
-        knob = AvLay.Solid(Rect, "Knob", Color.clear);
-        stripe.raycastTarget = track.raycastTarget = knob.raycastTarget = false;
-        AvHit hit = AvHit.On(frame);
+
+        pillRect = AvLay.Child(Rect, "Pill");
+        pillFrame = AvFrame.Add(pillRect, "Frame", AvChamfer.Diagonal(3f));
+        pillFrame.Stroke = 1f;
+        AvLay.Fill(pillFrame.rectTransform);
+        knob = AvLay.Solid(pillRect, "Knob", Color.clear);
+        stateWord = AvText.Make(pillRect, "State", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
+        AvText.Fit(stateWord, false);
+
+        stripe.raycastTarget = knob.raycastTarget = false;
+        hit = AvHit.On(frame);
         hit.Hover = h => { hover = h; Restyle(); };
         hit.Click = e =>
         {
@@ -59,7 +67,7 @@ internal sealed class SetToggleBar : AvPart
     public bool Interactable
     {
         get => interactable;
-        set { if (interactable == value) return; interactable = value; frame.GetComponent<AvHit>().Interactable = value; Restyle(); }
+        set { if (interactable == value) return; interactable = value; if (hit != null) hit.Interactable = value; Restyle(); }
     }
 
     public void Refresh()
@@ -75,20 +83,22 @@ internal sealed class SetToggleBar : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        width = s.W;
-        float right = s.W - Pad - TrackW;
-        AvLay.Place(stripe.rectTransform, 0f, 4f, Stripe, s.H - 8f);
-        AvLay.Place(title.rectTransform, Pad, 0f, right - StateW - 6f - Pad, s.H);
-        AvLay.Place(stateWord.rectTransform, right - StateW - 6f, 0f, StateW, s.H);
-        AvLay.Place(track.rectTransform, right, (s.H - TrackH) * .5f, TrackW, TrackH);
+        float pillX = s.W - Pad - PillW;
+        float pillY = (s.H - PillH) * .5f;
+        AvLay.Place(stripe.rectTransform, 0f, 3f, Stripe, s.H - 6f);
+        AvLay.Place(title.rectTransform, Pad + 4f, 0f, Mathf.Max(1f, pillX - Pad - 12f), s.H);
+        AvLay.Place(pillRect, pillX, pillY, PillW, PillH);
         PlaceKnob();
     }
 
     private void PlaceKnob()
     {
-        if (width <= 0f) return;
-        float x = width - Pad - TrackW + (on ? TrackW - KnobW : 0f);
-        AvLay.Place(knob.rectTransform, x, (H - TrackH) * .5f, KnobW, TrackH);
+        float inset = (PillH - KnobH) * .5f;
+        float knobX = on ? PillW - inset - KnobW : inset;
+        float wordX = on ? 4f : inset + KnobW + 2f;
+        float wordW = PillW - KnobW - inset - 6f;
+        AvLay.Place(knob.rectTransform, knobX, inset, KnobW, KnobH);
+        AvLay.Place(stateWord.rectTransform, wordX, 0f, Mathf.Max(1f, wordW), PillH);
     }
 
     public override void Restyle()
@@ -98,24 +108,42 @@ internal sealed class SetToggleBar : AvPart
         if (key == styledKey && gen == styledGen) return;
         styledKey = key;
         styledGen = gen;
-        string st = !interactable ? "disabled" : hover ? "hover" : null;
+        string st = !interactable ? "disabled" : hover ? "hover" : on ? "on" : null;
         AvStyle c = AvStyleHost.FuiStyle("cell", st);
         frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-        Color lit = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, "on");
-        Color dark = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
+        Color lit = AvStyleHost.FuiFill("cell-led", AvTheme.RailReady, "on");
+        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
+        Color hair = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        Color muted = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
         bool shown = on && interactable;
-        title.color = interactable ? AvStyleHost.Resolve(c.Color, AvTheme.TextPrimary) : AvTheme.Disabled;
-        stateWord.color = AvStyleHost.FuiInk("cell-state", AvTheme.Disabled, shown ? "on" : null);
-        stripe.color = shown ? lit : Color.clear;
-        track.color = shown ? lit.WithAlpha(.35f) : dark;
-        knob.color = shown ? lit : interactable ? AvStyleHost.FuiInk("cell-sub", AvTheme.Dim) : AvTheme.Disabled;
+        title.color = interactable ? AvStyleHost.Resolve(c.Color, AvTheme.TextPrimary) : AvStyleHost.Resolve(c.Color, AvInk.Muted);
+        stripe.color = shown ? lit : on ? lit.WithAlpha(.45f) : Color.clear;
+        if (shown)
+        {
+            pillFrame.Paint(lit.WithAlpha(.22f), lit);
+            knob.color = lit;
+            stateWord.color = AvInk.Ink;
+        }
+        else if (interactable)
+        {
+            pillFrame.Paint(sunken, hair);
+            knob.color = muted;
+            stateWord.color = muted;
+        }
+        else
+        {
+            pillFrame.Paint(sunken, hair.WithAlpha(.5f));
+            knob.color = AvInk.Muted;
+            stateWord.color = AvInk.Muted;
+        }
     }
 }
 
 internal sealed class SetRingCell : AvPart
 {
-    private const float Pad = 10f, H = 30f, BtnW = 26f, BtnH = 24f, Ladder = 2f;
+    private const float Pad = 10f, H = 38f, BtnW = 26f, BtnH = 22f, Ladder = 6f;
     private readonly AvFrame frame;
+    private readonly Image rail;
     private readonly TMP_Text title, value;
     private readonly AvGaugeGraphic dial;
     private readonly AvControl minus, plus;
@@ -130,8 +158,11 @@ internal sealed class SetRingCell : AvPart
     {
         Rect = AvLay.Child(parent, "Cell " + titleText);
         frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(5f));
+        frame.Stroke = 1f;
         AvLay.Fill(frame.rectTransform);
         frame.raycastTarget = true;
+        rail = AvLay.Solid(Rect, "Rail", Color.clear);
+        rail.raycastTarget = false;
         title = AvText.Make(Rect, "Title", AvTextRole.Label, titleText, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, false);
         var go = new GameObject("Dial", typeof(RectTransform), typeof(CanvasRenderer));
@@ -139,6 +170,8 @@ internal sealed class SetRingCell : AvPart
         dial = go.AddComponent<AvGaugeGraphic>();
         dial.Shape = AvGaugeShape.Segments;
         dial.Segments = 12;
+        dial.SegmentGap = 2f;
+        dial.ValueMarker = true;
         dial.raycastTarget = false;
         value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
         AvText.Fit(value, false);
@@ -182,24 +215,27 @@ internal sealed class SetRingCell : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        float y = (H - Ladder - BtnH) * .5f, bx = s.W - Pad - 2f * BtnW - 2f;
+        float topH = H - Ladder - 6f;
+        float y = (topH - BtnH) * .5f + 2f, bx = s.W - Pad - 2f * BtnW - 3f;
+        AvLay.Place(rail.rectTransform, 0f, 3f, 2f, s.H - 6f);
         AvLay.Place(minus.Rect, bx, y, BtnW, BtnH);
-        AvLay.Place(plus.Rect, bx + BtnW + 2f, y, BtnW, BtnH);
-        AvLay.Place(value.rectTransform, bx - 76f, 0f, 70f, H - Ladder);
-        AvLay.Place(title.rectTransform, Pad, 0f, bx - 82f - Pad, H - Ladder);
-        AvLay.Place((RectTransform)dial.transform, Pad, H - Ladder - 2f, s.W - 2f * Pad, Ladder);
+        AvLay.Place(plus.Rect, bx + BtnW + 3f, y, BtnW, BtnH);
+        AvLay.Place(value.rectTransform, bx - 78f, 2f, 72f, topH);
+        AvLay.Place(title.rectTransform, Pad + 4f, 2f, Mathf.Max(1f, bx - 84f - Pad), topH);
+        AvLay.Place((RectTransform)dial.transform, Pad + 4f, H - Ladder - 4f, Mathf.Max(1f, s.W - 2f * Pad - 4f), Ladder);
     }
 
     public override void Restyle()
     {
         AvStyle cell = AvStyleHost.FuiStyle("cell", available ? null : "disabled");
         frame.Paint(AvStyleHost.Resolve(cell.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(cell.Border, AvTheme.Hairline));
+        rail.color = available ? AvInk.State(state) : AvInk.Muted;
         title.color = available
             ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)
-            : AvTheme.Disabled;
+            : AvStyleHost.Resolve(cell.Color, AvInk.Muted);
         value.color = available
             ? AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary)
-            : AvTheme.Disabled;
+            : AvStyleHost.Resolve(cell.Color, AvInk.Muted);
         dial.Track = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
         Color fill = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
         dial.FillColor = fill;

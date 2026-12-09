@@ -369,7 +369,7 @@ internal static partial class MfdTerrainRelief
         if (!ready && !LoadHeightfield()) return;
         bool opening = sceneRoot == null || !sceneRoot.activeSelf;
 
-        if ((sceneRoot == null || tilesBuilt < TileCount) && !BuildScene()) return;
+        if ((sceneRoot == null || tilesBuilt < TileCount || pendingBakes.Count > 0) && !BuildScene()) return;
         AvBind.Active(sceneRoot, true);
         if (view == null || view.transform.parent != map.mapBackground.transform)
         {
@@ -780,6 +780,7 @@ internal static partial class MfdTerrainRelief
     internal static void Release()
     {
         Restore();
+        WaitForBakes();
         if (sceneRoot != null) Object.Destroy(sceneRoot);
         sceneRoot = null;
         foreach (Mesh mesh in meshes) if (mesh != null) Object.Destroy(mesh);

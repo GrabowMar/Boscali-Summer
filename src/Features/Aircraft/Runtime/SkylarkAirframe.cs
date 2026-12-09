@@ -721,6 +721,14 @@ internal static class SkylarkGeometry
 
     internal static void WireDisintegration(Aircraft aircraft)
     {
+        // Stock LandingGear.BreakWheel unparents gearHinge and destroys it 20 s later; a dead entry NREs UnitPart.SpawnFragments.
+        LandingGear[] gears = aircraft.GetComponentsInChildren<LandingGear>(true);
+        bool OnGear(Transform t)
+        {
+            for (int i = 0; i < gears.Length; i++)
+                if (gears[i].gearHinge != null && t.IsChildOf(gears[i].gearHinge)) return true;
+            return false;
+        }
         foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
         {
             if (part.gameObject == aircraft.gameObject || part.name == "cockpit_F")
@@ -736,7 +744,7 @@ internal static class SkylarkGeometry
             {
                 if (renderer.GetComponentInParent<AeroPart>(true) != part) continue;
                 string n = renderer.name;
-                if (n.StartsWith("Wreck_", StringComparison.Ordinal) || n.StartsWith("Internal_", StringComparison.Ordinal)) continue;
+                if (n.StartsWith("Wreck_", StringComparison.Ordinal) || n.StartsWith("Internal_", StringComparison.Ordinal) || OnGear(renderer.transform)) continue;
                 if (seen.Add(renderer.gameObject)) objects.Add(renderer.gameObject);
             }
             part.disintegrateObjects = objects.ToArray();

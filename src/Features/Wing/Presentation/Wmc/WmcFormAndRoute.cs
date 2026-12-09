@@ -50,25 +50,30 @@ internal sealed class WmcForm : IWmcPage
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
     {
         flow = pageFlow;
-        stationSection = flow.Section(AvIcon.LayersSubtract, "STATION", "");
-        planCard = flow.Add(new WmcPlanCard(flow.Content));
-        shapeSection = flow.Section(AvIcon.LayersSubtract, "SHAPE", "FAVOURITES");
-        favourites = flow.Add(new WmcShapeCells(flow.Content, Favourites, Favourites, 58f, i => () => PickFavourite(i)));
+        var stationCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "FORMATION STATION"));
+        stationSection = stationCard.Flow.Section(AvIcon.Formation, "STATION", "");
+        planCard = stationCard.Flow.Add(new WmcPlanCard(stationCard.Flow.Content));
+
+        var shapeCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "SHAPE & SPACING"));
+        shapeSection = shapeCard.Flow.Section(AvIcon.LayersSubtract, "SHAPE", "FAVOURITES");
+        favourites = shapeCard.Flow.Add(new WmcShapeCells(shapeCard.Flow.Content, Favourites, Favourites, 58f, i => () => PickFavourite(i)));
         for (int i = 0; i < Favourites; i++) favourites[i].Help = "Fly this shape with the scope's element.";
-        allShapes = flow.Buttons(new AvControl.Spec("ALL SHAPES ›", OpenShapes, AvButtonStyle.Default, AvIcon.LayersSubtract)).Controls[0];
+        allShapes = shapeCard.Flow.Buttons(new AvControl.Spec("ALL SHAPES ›", OpenShapes, AvButtonStyle.Default, AvIcon.LayersSubtract)).Controls[0];
         allShapes.Help = "Every shape that suits the wing, by family, drawn: pick one and apply it.";
-        spacingSection = flow.Section(AvIcon.LayersSubtract, "SPACING", "WHOLE WING");
-        spacingRow = flow.Add(new WmcSpacingRow(flow.Content, () => StepSpacing(-1), () => StepSpacing(1)));
+        spacingSection = shapeCard.Flow.Section(AvIcon.Ruler2, "SPACING", "WHOLE WING");
+        spacingRow = shapeCard.Flow.Add(new WmcSpacingRow(shapeCard.Flow.Content, () => StepSpacing(-1), () => StepSpacing(1)));
         spacingRow.Minus.Help = "Close the formation up to the next closer spacing.";
         spacingRow.Plus.Help = "Open the formation out to the next wider spacing.";
         var stackSpecs = new AvControl.Spec[StackWords.Length];
         for (int i = 0; i < stackSpecs.Length; i++) { int k = i; stackSpecs[i] = new AvControl.Spec(StackWords[i], () => PickStack(k)); }
-        stackRow = flow.Add(new WmcLabeledButtons(flow.Content, "STACK", AvState.Info, stackSpecs));
+        stackRow = shapeCard.Flow.Add(new WmcLabeledButtons(shapeCard.Flow.Content, "STACK", AvState.Info, stackSpecs));
         for (int i = 0; i < StackWords.Length; i++)
             stackRow.Controls[i].Help = "The wing flies " + (StackMetres[i] > 0f ? AvNum.Fixed(StackMetres[i], 0) + " m above you."
                 : StackMetres[i] < 0f ? AvNum.Fixed(-StackMetres[i], 0) + " m below you." : "level with you.");
-        memberSection = flow.Section(AvIcon.Stack2, "MEMBERS", "ERROR · STATE");
-        memberRows = flow.Add(new WmcStationRows(flow.Content));
+
+        var memberCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "ELEMENT MEMBERS"));
+        memberSection = memberCard.Flow.Section(AvIcon.Stack2, "MEMBERS", "ERROR · STATE");
+        memberRows = memberCard.Flow.Add(new WmcStationRows(memberCard.Flow.Content));
     }
 
     public void Shown(WmcContext c) { }
@@ -301,30 +306,37 @@ internal sealed class WmcRoute : IWmcPage
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
     {
         flow = pageFlow;
-        legsSection = flow.Section(AvIcon.MapPin, "ROUTE", EmptyLegs);
-        AvControl[] tools = flow.Buttons(new AvControl.Spec("DRAW", ToggleDraw, AvButtonStyle.Default, AvIcon.MapPin),
+        var routeCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "ROUTE PLANNER"));
+        legsSection = routeCard.Flow.Section(AvIcon.MapPin, "ROUTE", EmptyLegs);
+        AvControl[] tools = routeCard.Flow.Buttons(new AvControl.Spec("DRAW", ToggleDraw, AvButtonStyle.Default, AvIcon.MapPin),
             new AvControl.Spec("UNDO", () => EditDraft(d => d.Undo())), new AvControl.Spec("CLEAR", () => EditDraft(d => d.Clear()))).Controls;
         draw = tools[0]; undo = tools[1]; clear = tools[2];
         draw.Help = "Right-click the map to add route points while DRAW is lit.";
-        legs = flow.Add(new WmcLegTable(flow.Content, PickPoint));
-        flow.Section(AvIcon.Pencil, "POINT", "THE SELECTED ONE, OR NEW POINTS");
-        altStepper = new AvStepper(flow.Content, "ALTITUDE", () => altText, () => EditDraft(d => d.StepAltitude(-1)), () => EditDraft(d => d.StepAltitude(+1)));
-        spdStepper = new AvStepper(flow.Content, "SPEED", () => spdText, () => EditDraft(d => d.StepSpeed(-1)), () => EditDraft(d => d.StepSpeed(+1)));
-        flow.Row(altStepper, spdStepper);
+        legs = routeCard.Flow.Add(new WmcLegTable(routeCard.Flow.Content, PickPoint));
+
+        var pointCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "WAYPOINT PARAMETERS"));
+        pointCard.Flow.Section(AvIcon.Pencil, "POINT", "THE SELECTED ONE, OR NEW POINTS");
+        altStepper = new AvStepper(pointCard.Flow.Content, "ALTITUDE", () => altText, () => EditDraft(d => d.StepAltitude(-1)), () => EditDraft(d => d.StepAltitude(+1)));
+        spdStepper = new AvStepper(pointCard.Flow.Content, "SPEED", () => spdText, () => EditDraft(d => d.StepSpeed(-1)), () => EditDraft(d => d.StepSpeed(+1)));
+        pointCard.Flow.Row(altStepper, spdStepper);
         altStepper.Minus.Help = altStepper.Plus.Help = "Altitude of the selected point, or of new route points (AUTO: the task's own).";
         spdStepper.Minus.Help = spdStepper.Plus.Help = "Speed of the selected point, or of new route points (AUTO: cruise).";
-        AvControl[] edit = flow.Buttons(new AvControl.Spec("ACTION", () => EditDraft(d => d.CycleAction())),
+        AvControl[] edit = pointCard.Flow.Buttons(new AvControl.Spec("ACTION", () => EditDraft(d => d.CycleAction())),
             new AvControl.Spec("DEL PT", () => EditDraft(d => d.RemoveSelected()), AvButtonStyle.Default, AvIcon.X)).Controls;
         action = edit[0]; del = edit[1];
-        flow.Section(AvIcon.PlayerPlay, "FLY", "THE WING FLIES THE DRAFT");
-        loopRow = flow.Add(AvSegmented.Strip(flow.Content, new[] { "ONCE", "LOOP", "PING-PONG" }, () => loopValue, SetLoop));
+
+        var flyCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "FLIGHT EXECUTION"));
+        flyCard.Flow.Section(AvIcon.PlayerPlay, "FLY", "THE WING FLIES THE DRAFT");
+        loopRow = flyCard.Flow.Add(AvSegmented.Strip(flyCard.Flow.Content, new[] { "ONCE", "LOOP", "PING-PONG" }, () => loopValue, SetLoop));
         string[] loopTips = { "Fly the route once.", "Fly the route round and round.", "Fly the route back and forth." };
         for (int i = 0; i < loopTips.Length; i++) loopRow.Options[i].Help = loopTips[i];
-        AvControl[] fly = flow.Buttons(new AvControl.Spec("SEND TO WING", Send, AvButtonStyle.Primary, AvIcon.CircleCheck),
+        AvControl[] fly = flyCard.Flow.Buttons(new AvControl.Spec("SEND TO WING", Send, AvButtonStyle.Primary, AvIcon.CircleCheck),
             new AvControl.Spec("SKIP LEG", () => WmcUi.Order(last, () => WingOrders.Run(WingOrder.Of(OrderKind.SkipLeg, last.Scope))))).Controls;
         send = fly[0]; skip = fly[1];
-        flow.Section(AvIcon.Plane, "MY AUTOPILOT", "NAV · COUPLED TO ROUTE");
-        apRow = flow.Add(new AvRow(flow.Content));
+
+        var apCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "OWNSHIP AUTOPILOT"));
+        apCard.Flow.Section(AvIcon.Plane, "MY AUTOPILOT", "NAV · COUPLED TO ROUTE");
+        apRow = apCard.Flow.Add(new AvRow(apCard.Flow.Content));
         apNav = apRow.AddTrailing(new AvControl.Spec("NAV", PressNav));
         apOff = apRow.AddTrailing(new AvControl.Spec("AP OFF", PressOff, AvButtonStyle.Quiet));
         apNav.Help = "Fly the route you drew (or the scope's route when the draft is empty)."; apOff.Help = "Autopilot off.";
@@ -486,7 +498,7 @@ internal sealed class WmcPlanCard : AvPart
 
     public WmcPlanCard(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "PlanCard"); card = AvFrame.Add(Rect, "Card", AvChamfer.Diagonal(8f)); card.Bracket = 8f; AvLay.Fill(card.rectTransform);
+        Rect = AvLay.Child(parent, "PlanCard"); card = AvFrame.Add(Rect, "Card", AvChamfer.Diagonal(6f)); card.Bracket = 6f; AvLay.Fill(card.rectTransform);
         vector = AvVector.Create(Rect, "Plan", 720);
         caption = Word("Caption", TextAlignmentOptions.TopLeft); scaleWord = Word("Scale", TextAlignmentOptions.BottomRight);
         leaderWord = Word("Leader", TextAlignmentOptions.TopLeft); empty = Word("Empty", TextAlignmentOptions.Center);
@@ -511,7 +523,8 @@ internal sealed class WmcPlanCard : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; AvBind.Place(card.rectTransform, 0f, 0f, s.W, s.H);
-        AvBind.Place(caption.rectTransform, 8f, 3f, s.W - 16f, 18f); AvBind.Place(scaleWord.rectTransform, s.W - 86f, s.H - 21f, 78f, 18f);
+        AvBind.Place(caption.rectTransform, 12f, 6f, Mathf.Max(0f, s.W - 24f), 16f);
+        AvBind.Place(scaleWord.rectTransform, s.W - 92f, s.H - 22f, 80f, 16f);
         AvBind.Place(empty.rectTransform, 12f, s.H * 0.5f - 10f, s.W - 24f, 20f);
         if (data != null) Draw();
     }
@@ -547,10 +560,8 @@ internal sealed class WmcPlanCard : AvPart
             lastHdg = hdg; lastStepM = stepM;
             AvBind.Text(caption, "HDG " + AvNum.Fixed(hdg, 0).PadLeft(3, '0') + "   GRID " + AvNum.Fixed(stepM, 0) + " M");
         }
-        float bar = Math.Max(d.Spacing, stepM); AvStrokes.Line(b, w - 10f - bar / mpp, 22f, w - 10f, 22f, 1.2f, Rg(dim));
+        float bar = Math.Max(d.Spacing, stepM); AvStrokes.Line(b, w - 12f - bar / mpp, 26f, w - 12f, 26f, 1.2f, Rg(dim));
         if (bar != lastBarM) { lastBarM = bar; AvBind.Text(scaleWord, AvNum.Fixed(bar, 0) + " m"); }
-        Vector2 scalePos = new Vector2(w - 10f - 78f, -(h - 21f - 8f));
-        if (scaleWord.rectTransform.anchoredPosition != scalePos) scaleWord.rectTransform.anchoredPosition = scalePos;
         int slots = Math.Min(d.Shape.Slots.Length, StationData.Max);
         for (int i = 0; i < slots; i++)
         {
@@ -562,13 +573,13 @@ internal sealed class WmcPlanCard : AvPart
             Dashed(b, sx - SlotBox, h - (sy + SlotBox), sx - SlotBox, h - (sy - SlotBox), boxC);
             if (mi >= 0) AvStrokes.Ring(b, sx, h - sy, Ring, 28, 0.9f, Rg(out_ ? caution : key).WithAlpha(0.55f));
             TMP_Text sw = slotWords[i]; AvBind.Active(sw, true); AvBind.Text(sw, "S" + (i + 1)); AvBind.Color(sw, dim);
-            AvBind.Place(sw.rectTransform, Mathf.Min(sx + 15f, w - 34f), Mathf.Max(0f, sy - 22f), 30f, 18f);
+            AvBind.Place(sw.rectTransform, Mathf.Clamp(sx + 15f, 12f, Mathf.Max(12f, w - 42f)), Mathf.Clamp(sy - 22f, 24f, Mathf.Max(24f, h - 42f)), 30f, 18f);
         }
         for (int i = slots; i < StationData.Max; i++) AvBind.Active(slotWords[i], false);
         int liveShown = d.HavePos ? Math.Min(d.Count, StationData.Max) : 0;
         for (int m = 0; m < liveShown; m++)
         {
-            float lx = Mathf.Clamp(cx + d.Right[m] / mpp, 8f, w - 8f), ly = Mathf.Clamp(cy + d.Aft[m] / mpp, 8f, h - 8f);
+            float lx = Mathf.Clamp(cx + d.Right[m] / mpp, 12f, w - 12f), ly = Mathf.Clamp(cy + d.Aft[m] / mpp, 24f, h - 32f);
             bool outSlot = d.Phase[m] != (byte)StationPhase.InSlot;
             Color c = d.Picked[m] ? AvStyleHost.FuiColor("select", AvTheme.Accent) : outSlot ? caution : key;
             int si = d.Slot[m];
@@ -577,7 +588,7 @@ internal sealed class WmcPlanCard : AvPart
             AvStrokes.Chevron(b, lx, h - ly, 12f, 90f, 1.6f, Rg(c));
             TMP_Text lw = liveWords[m]; AvBind.Active(lw, true);
             AvBind.Text(lw, outSlot ? d.Who[m] + " " + StationBoard.ErrorText(d.ErrorM[m]) : d.Who[m]); AvBind.Color(lw, outSlot ? caution : ink);
-            AvBind.Place(lw.rectTransform, Mathf.Clamp(lx + 9f, 0f, w - 112f), Mathf.Clamp(ly + 4f, 0f, h - 18f), 110f, 18f);
+            AvBind.Place(lw.rectTransform, Mathf.Clamp(lx + 9f, 12f, Mathf.Max(12f, w - 122f)), Mathf.Clamp(ly + 4f, 24f, Mathf.Max(24f, h - 42f)), 110f, 18f);
         }
         for (int m = liveShown; m < StationData.Max; m++) AvBind.Active(liveWords[m], false);
         AvStrokes.Fill(b, cx - 4f, h - cy - 4f, 8f, 8f, Rg(ink));
@@ -590,7 +601,7 @@ internal sealed class WmcPlanCard : AvPart
 
     public override void Restyle()
     {
-        card.PaintCard("card", AvTheme.Surface, AvTheme.Hairline);
+        card.PaintCard("card inert", AvTheme.SurfaceInert, AvTheme.Hairline);
         Color bc = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
         if (card.BracketColor != bc) { card.BracketColor = bc; card.SetVerticesDirty(); }
         Color subInk = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
@@ -611,7 +622,7 @@ internal sealed class WmcStationRows : AvPart
         Rect = AvLay.Child(parent, "StationRows");
         for (int i = 0; i < rows.Length; i++)
         {
-            var r = new Row { Frame = AvFrame.Add(Rect, "Row" + i, default(AvChamfer)), Rail = AvLay.Solid(Rect, "Rail" + i, Color.clear) };
+            var r = new Row { Frame = AvFrame.Add(Rect, "Row" + i, AvChamfer.Diagonal(3f)), Rail = AvLay.Solid(Rect, "Rail" + i, Color.clear) };
             r.Frame.raycastTarget = false;
             r.Who = T("Who" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft); r.Slot = T("Slot" + i, AvTextRole.Label, TextAlignmentOptions.MidlineLeft);
             r.Err = T("Err" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight); r.Word = T("Word" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
@@ -666,8 +677,10 @@ internal sealed class WmcStationRows : AvPart
 
     public override void Restyle()
     {
-        Color back = AvStyleHost.Resolve(AvStyleHost.FuiStyle("row").Background, AvTheme.SurfaceInert), name = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
-        foreach (Row r in rows) { r.Frame.Paint(back, Color.clear); r.Who.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim); r.Slot.color = AvStyleHost.FuiColor("info", AvTheme.RailInfo); r.Err.color = name; }
+        AvStyle rowStyle = AvStyleHost.FuiStyle("row");
+        Color back = AvStyleHost.Resolve(rowStyle.Background, AvTheme.SurfaceInert), border = AvStyleHost.Resolve(rowStyle.Border, AvTheme.Hairline);
+        Color name = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        foreach (Row r in rows) { r.Frame.Paint(back, border); r.Who.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim); r.Slot.color = AvStyleHost.FuiColor("info", AvTheme.RailInfo); r.Err.color = name; }
     }
 }
 
@@ -753,7 +766,7 @@ internal sealed class WmcSpacingRow : AvPart
         Rect = AvLay.Child(parent, "SpacingRow");
         minus = AvControl.Make(Rect, new AvControl.Spec("", onMinus, AvButtonStyle.Quiet, AvIcon.Minus));
         plus = AvControl.Make(Rect, new AvControl.Spec("", onPlus, AvButtonStyle.Quiet, AvIcon.Plus));
-        track = AvFrame.Add(Rect, "Track", default(AvChamfer)); track.raycastTarget = false;
+        track = AvFrame.Add(Rect, "Track", AvChamfer.Diagonal(3f)); track.raycastTarget = false;
         thumb = AvLay.Solid(Rect, "Thumb", Color.clear);
         for (int i = 0; i < ticks.Length; i++)
         {
@@ -830,7 +843,7 @@ internal sealed class WmcLegTable : AvPart
         for (int i = 0; i < heads.Length; i++) heads[i] = T("Head" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, words[i]);
         for (int i = 0; i < rows.Length; i++)
         {
-            int k = i; var r = new Row { Frame = AvFrame.Add(Rect, "Row" + i, default(AvChamfer)) };
+            int k = i; var r = new Row { Frame = AvFrame.Add(Rect, "Row" + i, AvChamfer.Diagonal(3f)) };
             AvHit hit = AvHit.On(r.Frame); hit.Hover = h => { r.Hover = h; Paint(r); }; hit.Click = e => picked(k);
             AvHelpTip.Attach(r.Frame.gameObject, "Select this point to change its altitude, speed or arrival action.");
             r.Rail = AvLay.Solid(Rect, "Rail" + i, Color.clear);
@@ -891,10 +904,11 @@ internal sealed class WmcLegTable : AvPart
 
     private void Paint(Row r)
     {
-        Color inert = AvStyleHost.FuiFill("row", AvTheme.SurfaceInert), select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary), hair = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        AvStyle rowStyle = AvStyleHost.FuiStyle("row", r.Hover ? "hover" : null);
+        Color inert = AvStyleHost.Resolve(rowStyle.Background, AvTheme.SurfaceInert), select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary), hair = AvStyleHost.Resolve(rowStyle.Border, AvTheme.Hairline);
         Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), dim = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-        r.Frame.Paint(r.State == 3 ? Color.Lerp(inert, select, 0.18f) : r.Hover ? Color.Lerp(inert, Color.white, 0.07f) : inert, Color.clear);
+        r.Frame.Paint(r.State == 3 ? Color.Lerp(inert, select, 0.18f) : r.Hover ? Color.Lerp(inert, Color.white, 0.07f) : inert, r.State == 3 ? select.WithAlpha(0.7f) : hair);
         AvBind.Color(r.Rail, r.State == 3 ? select : r.State == 2 ? ink : hair);
         Color text = r.State == 1 ? AvStyleHost.FuiColor("muted", AvTheme.Disabled) : ink;
         AvBind.Color(r.Alt, text); AvBind.Color(r.Spd, text);

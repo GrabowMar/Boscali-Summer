@@ -19,6 +19,7 @@ internal static class VanguardArticulationPatch
         RemoraVisuals.Attach(__instance);
         MaldjEmitter.Attach(__instance);
         HawcxVisuals.Attach(__instance);
+        ApogeeVisuals.Attach(__instance);
         KestrelDrone.Attach(__instance);
         HamilcarVisuals.Attach(__instance);
         AlexScreen.Attach(__instance);

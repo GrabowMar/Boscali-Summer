@@ -24,7 +24,7 @@ internal static class MfdMapControls
     private static AvScrollView viewScroll;
     private static AvTicker ticker;
     private static AvFrame frame;
-    private static Image header, rule;
+    private static Image header, headerRail, rule, slotDivider, theaterRule;
     private static TMP_Text title, status, theaterLine;
     private static AvControl collapse, strToggle, frontsToggle, operationToggle, sortiesToggle;
     private static Vector2 laidSize;
@@ -64,13 +64,14 @@ internal static class MfdMapControls
         root = AvLay.Child((RectTransform)canvas.transform, Name);
         AvLay.Nest(root, true);
         ticker = root.gameObject.AddComponent<AvTicker>();
-        frame = AvFrame.Add(root, "Frame", AvChamfer.All(0f));
+        frame = AvFrame.Add(root, "Frame", AvChamfer.Diagonal(6f));
         AvLay.Fill(frame.rectTransform);
         frame.raycastTarget = true;
         frame.Stroke = 1f;
-        frame.Bracket = 0f;
+        frame.Bracket = 8f;
         header = AvLay.Solid(root, "Header", Color.clear);
         AvSurfaceGradient.ApplyHeader(header);
+        headerRail = AvLay.Solid(root, "HeaderRail", Color.clear);
         title = AvText.Make(root, "Title", AvTextRole.Head, "MAP CONTROLS", TextAlignmentOptions.MidlineLeft);
         AvText.Size(title, 15f);
         title.characterSpacing = 1f;
@@ -102,6 +103,8 @@ internal static class MfdMapControls
         SelectionSlot = AvLay.Child(viewScroll.Content, "SelectionSlot");
         ViewSlot = AvLay.Child(viewScroll.Content, "ViewSlot");
         TheaterSlot = AvLay.Child(viewScroll.Content, "TheaterSlot");
+        slotDivider = AvLay.Solid(viewScroll.Content, "SlotDivider", Color.clear);
+        theaterRule = AvLay.Solid(viewScroll.Content, "TheaterRule", Color.clear);
         BuildTheaterStrip();
         Footer = new AvFooter(viewScroll.Content);
         root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
@@ -118,6 +121,7 @@ internal static class MfdMapControls
         laidFolded = Folded;
         float width = laidSize.x;
         AvLay.Place(header.rectTransform, 1f, 1f, width - 2f, HeaderHeight - 1f);
+        AvLay.Place(headerRail.rectTransform, 1f, 4f, 3f, HeaderHeight - 8f);
         AvLay.Place(title.rectTransform, 10f, 0f, 122f, HeaderHeight);
         AvLay.Place(collapse.Rect, width - 34f, 2f, 28f, HeaderHeight - 4f);
         AvLay.Place(rule.rectTransform, 8f, HeaderHeight - 1f, width - 16f, 1f);
@@ -133,7 +137,9 @@ internal static class MfdMapControls
         float selectionWidth = Mathf.Clamp((contentWidth - Gap) * .52f, 520f, 650f);
         float viewX = selectionWidth + Gap;
         AvLay.Place(SelectionSlot, 0f, 0f, selectionWidth, RowPitch + RowHeight);
+        AvLay.Place(slotDivider.rectTransform, selectionWidth + Gap * 0.5f, 2f, 1f, RowPitch + RowHeight - 4f);
         AvLay.Place(ViewSlot, viewX, 0f, contentWidth - viewX, RowPitch + RowHeight);
+        AvLay.Place(theaterRule.rectTransform, 0f, RowPitch * 2f - 3f, contentWidth, 1f);
         AvLay.Place(TheaterSlot, 0f, RowPitch * 2f, selectionWidth, RowHeight);
         LayoutTheaterStrip(selectionWidth);
         Footer.Place(new AvSlot(viewX, RowPitch * 2f + 2f, contentWidth - viewX, RowHeight - 4f));
@@ -184,13 +190,13 @@ internal static class MfdMapControls
     private static void BuildTheaterStrip()
     {
         strToggle = MakeTheaterButton("STR", ToggleStrMaster,
-            "STR strategic overlay master switch. Lit = shown.");
+            "STR strategic overlay master switch. Lit = shown.", AvButtonStyle.Default);
         frontsToggle = MakeTheaterButton("FRONTS", ToggleFrontsLayer,
-            "STR layer: unified frontline, trenches, zones and front HQs. Lit = shown.");
+            "STR layer: unified frontline, trenches, zones and front HQs. Lit = shown.", AvButtonStyle.Quiet);
         operationToggle = MakeTheaterButton("OPERATION", ToggleOperationLayer,
-            "STR layer: supply links, active offensives, regiments and order preview. Lit = shown.");
+            "STR layer: supply links, active offensives, regiments and order preview. Lit = shown.", AvButtonStyle.Quiet);
         sortiesToggle = MakeTheaterButton("SORTIES", ToggleSortiesLayer,
-            "STR layer: OPS sites, cyber/SOF halos and battle flares. Lit = shown.");
+            "STR layer: OPS sites, cyber/SOF halos and battle flares. Lit = shown.", AvButtonStyle.Quiet);
         theaterLine = AvText.Make(TheaterSlot, "Line", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(theaterLine, false);
         theaterLine.overflowMode = TextOverflowModes.Ellipsis;
@@ -198,10 +204,12 @@ internal static class MfdMapControls
         lastTheaterLine = null;
     }
 
-    private static AvControl MakeTheaterButton(string text, System.Action onClick, string help)
+    private static AvControl MakeTheaterButton(string text, System.Action onClick, string help, AvButtonStyle style)
     {
-        AvControl control = AvControl.Make(TheaterSlot, new AvControl.Spec(text, onClick, AvButtonStyle.Quiet));
-        control.Bracket = 0f;
+        AvControl control = AvControl.Make(TheaterSlot, new AvControl.Spec(text, onClick, style));
+        control.Bracket = 3f;
+        control.SetLabelRole(AvTextRole.DataSmall);
+        control.SingleLine();
         control.Help = help;
         return control;
     }
@@ -283,7 +291,7 @@ internal static class MfdMapControls
             lastTheaterLine = text;
             AvText.Set(theaterLine, text);
         }
-        theaterLine.color = masterOn ? AvInk.Dim : AvInk.Muted;
+        theaterLine.color = masterOn ? AvInk.Dim : AvInk.Dim.WithAlpha(0.85f);
     }
 
     private static string BuildTheaterLine(StrViewModel vm)
@@ -338,9 +346,17 @@ internal static class MfdMapControls
 
     private static void Restyle()
     {
-        if (frame != null) frame.Paint(AvInk.Ground.WithAlpha(.95f), AvInk.Frame.WithAlpha(.85f));
+        if (frame != null)
+        {
+            frame.Paint(AvInk.Ground.WithAlpha(.95f), AvInk.Frame.WithAlpha(.85f));
+            frame.BracketColor = AvInk.Select.WithAlpha(0.65f);
+            frame.SetVerticesDirty();
+        }
         if (header != null) header.color = AvInk.Raised.WithAlpha(.9f);
+        if (headerRail != null) headerRail.color = AvInk.Key;
         if (rule != null) rule.color = AvInk.Frame.WithAlpha(.65f);
+        if (slotDivider != null) slotDivider.color = AvInk.Hairline.WithAlpha(.6f);
+        if (theaterRule != null) theaterRule.color = AvInk.Hairline.WithAlpha(.6f);
         if (title != null) title.color = AvInk.Key;
         if (status != null) status.color = AvInk.Dim;
 
@@ -369,7 +385,7 @@ internal static class MfdMapControls
         viewScroll = null;
         ticker = null;
         frame = null;
-        header = rule = null;
+        header = headerRail = rule = slotDivider = theaterRule = null;
         title = status = theaterLine = null;
         collapse = strToggle = frontsToggle = operationToggle = sortiesToggle = null;
         lastTheaterLine = null;

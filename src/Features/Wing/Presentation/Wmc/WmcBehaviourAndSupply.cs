@@ -183,6 +183,7 @@ internal sealed class WmcBehaviour : IWmcPage
     private readonly List<Row> rows = new List<Row>(12);
     private readonly ConfirmGate gate = new ConfirmGate();
     private AvFlow flow, tuning;
+    private AvCard overrideCard;
     private AvSection nowSection, tuneSection, overrideSection;
     private AvNote says;
     private WmcStanceSlots plates;
@@ -205,8 +206,13 @@ internal sealed class WmcBehaviour : IWmcPage
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
     {
-        flow = pageFlow; nowSection = flow.Section(AvIcon.Activity, "WING PROFILE", ""); says = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
-        AvFlow profiles = flow; tuning = flow;
+        flow = pageFlow;
+        var profileCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "ACTIVE PROFILE"));
+        nowSection = profileCard.Flow.Section(AvIcon.Activity, "WING PROFILE", "");
+        says = profileCard.Flow.Add(new AvNote(profileCard.Flow.Content) { CollapseEmpty = true });
+
+        var savedCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "SAVED PROFILES"));
+        AvFlow profiles = savedCard.Flow;
         profiles.Section(AvIcon.Bookmark, "SAVED PROFILES", "WING KEY + 1–6");
         plates = profiles.Add(new WmcStanceSlots(profiles.Content, PickPreset, null, StanceBook.MaxStances, true));
         AvControl[] bar = profiles.Buttons(new AvControl.Spec("SAVE NEW", SaveNew, AvButtonStyle.Default, AvIcon.Bookmark),
@@ -218,14 +224,17 @@ internal sealed class WmcBehaviour : IWmcPage
         keyRow = profiles.Add(new WmcTuneRow(profiles.Content, "WING KEY", keys, PickKey));
         for (int i = 0; i < keys.Length; i++) keyRow.Options[i].Help = "Wing key + " + (i + 1) + " flies the lit profile.";
 
+        var doctrineCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "TACTICAL DOCTRINE"));
+        tuning = doctrineCard.Flow;
         tuneSection = tuning.Section(AvIcon.AdjustmentsHorizontal, "TUNE", "");
         foreach (RowSpec spec in TuneSpecs) Add(spec);
         tuning.Section(AvIcon.Radio, "WING RULES", "WHOLE WING");
         foreach (RowSpec spec in RuleSpecs) Add(spec);
 
-        overrideSection = tuning.Section(AvIcon.Target, "OVERRIDES", "");
-        overrides = tuning.Add(new OverrideView(tuning.Content, ticker, MaxOverrides, BindOverride));
-        overrides.Prime(MaxOverrides); overrideSection.SetShown(false);
+        overrideCard = flow.Add(new AvCard(flow.Content, ticker, flow.Inner, "MEMBER OVERRIDES"));
+        overrideSection = overrideCard.Flow.Section(AvIcon.Target, "OVERRIDES", "");
+        overrides = overrideCard.Flow.Add(new OverrideView(overrideCard.Flow.Content, ticker, MaxOverrides, BindOverride));
+        overrides.Prime(MaxOverrides); overrideSection.SetShown(false); overrideCard.SetShown(false);
     }
 
     private void Add(in RowSpec spec)
@@ -416,7 +425,7 @@ internal sealed class WmcBehaviour : IWmcPage
                 ovSub[n] = mask == 0 ? "SAME AS ITS ELEMENT · KEEPS ITS OWN" : StanceWords.ChangedWords(mask, own);
                 ovMember[n++] = m.Aircraft.persistentID.Id;
             }
-        overrides.SetCount(n); overrideSection.SetCaption(AvNum.Fixed(n, 0) + " AIRCRAFT"); overrideSection.SetShown(n > 0); flow.RequestRelayout();
+        overrides.SetCount(n); overrideSection.SetCaption(AvNum.Fixed(n, 0) + " AIRCRAFT"); overrideSection.SetShown(n > 0); overrideCard.SetShown(n > 0); flow.RequestRelayout();
     }
 
     private static long Hash(long key, in WingDoctrine d) { for (int a = 0; a < Stance.AxisCount; a++) key = key * 31L + d.Get((DoctrineAxis)a); return key; }
@@ -529,10 +538,13 @@ internal sealed class WmcStanceSlots : AvPart
 
     private void Style(Slot s)
     {
-        Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), accent = AvStyleHost.FuiColor("select", AvTheme.Accent), surface = AvStyleHost.FuiColor("surface", AvTheme.Surface);
+        Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), accent = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        AvStyle row = AvStyleHost.FuiStyle("row", s.Hover ? "hover" : null);
+        Color surface = AvStyleHost.Resolve(row.Background, AvTheme.Surface);
+        Color restBorder = AvStyleHost.Resolve(row.Border, AvTheme.Hairline);
         s.Chrome.PaintCustom(
             s.On ? Color.Lerp(surface, accent, 0.16f) : s.Hover ? Color.Lerp(surface, Color.white, 0.07f) : surface,
-            s.On ? accent : AvStyleHost.FuiColor("frame", AvTheme.Frame),
+            s.On ? accent : s.Hover ? AvStyleHost.FuiColor("frame", AvTheme.Frame) : restBorder,
             s.On ? accent : Color.clear);
         s.Hint.color = key;
         s.Name.color = s.Filled ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary) : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
@@ -627,8 +639,8 @@ internal sealed class WmcSupply : IWmcPage
     {
         flow = pageFlow; BuildPin(flow); BuildInbound(); BuildAdopt();
         sections = WmcSubPages.AddTabbed(flow, new[] { "AIRFRAMES", "CREW & BASE", "EQUIPMENT" }, new[] { AvIcon.Plane, AvIcon.UsersGroup, AvIcon.Stack2 });
-        BuildAirframe(sections.Flow(Airframes)); BuildPilot(sections.Flow(CrewAndBase)); BuildBase(sections.Flow(CrewAndBase));
-        BuildFit(sections.Flow(Equipment)); loadout.BuildEditor(sections.Flow(Equipment)); WmcLoadout.BuildMine(sections.Flow(Equipment), index);
+        BuildAirframe(sections.Flow(Airframes), pageTicker); BuildPilot(sections.Flow(CrewAndBase), pageTicker); BuildBase(sections.Flow(CrewAndBase), pageTicker);
+        BuildFit(sections.Flow(Equipment), pageTicker); loadout.BuildEditor(sections.Flow(Equipment), pageTicker); WmcLoadout.BuildMine(sections.Flow(Equipment), index);
     }
 
     private static string StepCaption(string text, string cls) => AvStates.Glyph(WmcState.Of(cls)) + text;
@@ -716,7 +728,12 @@ internal sealed class WmcSupply : IWmcPage
         });
     }
 
-    private void BuildAirframe(AvFlow f) { airHead = f.Section(AvIcon.Plane, "AVAILABLE AIRCRAFT"); tiles = f.Add(new WmcAirGrid(f.Content, PickTile)); }
+    private void BuildAirframe(AvFlow f, AvTicker ticker)
+    {
+        var card = f.Add(new AvCard(f.Content, ticker, f.Inner, "AIRFRAME CATALOG"));
+        airHead = card.Flow.Section(AvIcon.Plane, "AVAILABLE AIRCRAFT");
+        tiles = card.Flow.Add(new WmcAirGrid(card.Flow.Content, PickTile));
+    }
 
     private void RefreshAirframe()
     {
@@ -743,13 +760,14 @@ internal sealed class WmcSupply : IWmcPage
     private string TileTip(AircraftDefinition d, in ShopQuote q, in ShopAirframe a) => d.unitName + " · " + (q.Tile == TileBlock.None && q.Wing != WingBlock.None ? ShopRules.WingReason(q.Wing, wing) : ShopRules.TileFoot(q, a, wing.Sandbox));
     private void PickTile(int slot) { AircraftDefinition d = slot >= 0 && slot < tileDef.Length ? tileDef[slot] : null; if (d != null) { WingRequisition.Selected = d; WmcPanel.Instance?.Refresh(); } }
 
-    private void BuildFit(AvFlow f)
+    private void BuildFit(AvFlow f, AvTicker ticker)
     {
-        fitHead = f.Section(AvIcon.Settings, SupplyWords.FitTitle);
-        fitRow = f.Add(new WmcTuneRow(f.Content, "STORES", new[] { "AUTO", "YOUR LOADOUT", "CUSTOM" }, PickFit));
+        var card = f.Add(new AvCard(f.Content, ticker, f.Inner, "STORES & FUEL"));
+        fitHead = card.Flow.Section(AvIcon.Settings, SupplyWords.FitTitle);
+        fitRow = card.Flow.Add(new WmcTuneRow(card.Flow.Content, "STORES", new[] { "AUTO", "YOUR LOADOUT", "CUSTOM" }, PickFit));
         var fuel = new string[SupplyWords.FuelSteps.Length]; for (int i = 0; i < fuel.Length; i++) fuel[i] = SupplyWords.FuelSteps[i] + " %";
-        fuelRow = f.Add(new WmcTuneRow(f.Content, "FUEL", fuel, SetFuel));
-        editButton = f.Buttons(new AvControl.Spec("EDIT LOADOUT", EditFit, AvButtonStyle.Default, AvIcon.Stack2)).Controls[0];
+        fuelRow = card.Flow.Add(new WmcTuneRow(card.Flow.Content, "FUEL", fuel, SetFuel));
+        editButton = card.Flow.Buttons(new AvControl.Spec("EDIT LOADOUT", EditFit, AvButtonStyle.Default, AvIcon.Stack2)).Controls[0];
     }
 
     private void RefreshFit()
@@ -777,12 +795,13 @@ internal sealed class WmcSupply : IWmcPage
     private void EditFit() { if (!client && selected != null) { editButton.Latched = !loadout.IsOpen; loadout.SetOpen(editButton.Latched); WmcPanel.Instance?.Refresh(); } }
     private void SetFuel(int step) { if (!client && step >= 0 && step < SupplyWords.FuelSteps.Length) { WingRequisition.FuelPercent = SupplyWords.FuelSteps[step]; WmcPanel.Instance?.Refresh(); } }
 
-    private void BuildBase(AvFlow f)
+    private void BuildBase(AvFlow f, AvTicker ticker)
     {
-        baseHead = f.Section(AvIcon.BuildingBank, SupplyWords.BaseTitle);
-        modeRow = f.Add(new WmcTuneRow(f.Content, "LAUNCH FROM", new[] { "NEAREST", "ANY FIELD" }, i => SetMode(i == 0 ? LaunchMode.Nearest : LaunchMode.Any)));
-        baseList = f.Add(new WmcStripBlock(f.Content, "Fields", BezelLayout.BaseRows, TurnBases, (row, k) => ToggleBase(row), new AvControl.Spec("ON", null, AvButtonStyle.Default)));
-        baseEmpty = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
+        var card = f.Add(new AvCard(f.Content, ticker, f.Inner, "LAUNCH FIELDS"));
+        baseHead = card.Flow.Section(AvIcon.BuildingBank, SupplyWords.BaseTitle);
+        modeRow = card.Flow.Add(new WmcTuneRow(card.Flow.Content, "LAUNCH FROM", new[] { "NEAREST", "ANY FIELD" }, i => SetMode(i == 0 ? LaunchMode.Nearest : LaunchMode.Any)));
+        baseList = card.Flow.Add(new WmcStripBlock(card.Flow.Content, "Fields", BezelLayout.BaseRows, TurnBases, (row, k) => ToggleBase(row), new AvControl.Spec("ON", null, AvButtonStyle.Default)));
+        baseEmpty = card.Flow.Add(new AvNote(card.Flow.Content) { CollapseEmpty = true });
     }
 
     private void RefreshBase()
@@ -931,7 +950,13 @@ internal sealed class WmcSupply : IWmcPage
         });
     }
 
-    private void BuildPilot(AvFlow f) { pilotHead = f.Section(AvIcon.User, SupplyWords.PilotTitle); pilotCard = f.Add(new WmcPilotCard(f.Content, StepPilot)); SetStepper(true, PilotTip); }
+    private void BuildPilot(AvFlow f, AvTicker ticker)
+    {
+        var card = f.Add(new AvCard(f.Content, ticker, f.Inner, "CREW ASSIGNMENT"));
+        pilotHead = card.Flow.Section(AvIcon.User, SupplyWords.PilotTitle);
+        pilotCard = card.Flow.Add(new WmcPilotCard(card.Flow.Content, StepPilot));
+        SetStepper(true, PilotTip);
+    }
 
     private void RefreshPilot()
     {
@@ -1016,7 +1041,16 @@ internal sealed class WmcLoadout
 
     private T Fold<T>(AvFlow f, T part) where T : AvPart { f.Add(part); part.SetShown(false); folds.Add(part); return part; }
 
-    public void BuildEditor(AvFlow pageFlow) { flow = pageFlow; BuildCard(flow); BuildHardpoints(flow); BuildLivery(flow); }
+    public void BuildEditor(AvFlow pageFlow, AvTicker ticker)
+    {
+        flow = pageFlow;
+        BuildCard(flow);
+        var hpCard = Fold(flow, new AvCard(flow.Content, ticker, flow.Inner, "HARDPOINT EDITOR"));
+        BuildHardpoints(hpCard.Flow);
+        var liveryCard = Fold(flow, new AvCard(flow.Content, ticker, flow.Inner, "AIRFRAME FINISH"));
+        liveryCard.Flow.Section(AvIcon.Sticker, "LIVERY");
+        BuildLivery(liveryCard.Flow);
+    }
 
     public static void BuildMine(AvFlow f, int pageIndex)
     { if (ProgressionRuntime.Active != null) new PlaneDossier(ProgressionRuntime.Active).Build(pageIndex, f); }
@@ -1093,7 +1127,7 @@ internal sealed class WmcLoadout
     }
 
     private void BuildLivery(AvFlow f) =>
-        liveryRow = Fold(f, new AvStepper(f.Content, "LIVERY", () => liveryValue, () => StepLivery(-1), () => StepLivery(1)) { ValueMax = 160f });
+        liveryRow = f.Add(new AvStepper(f.Content, "LIVERY", () => liveryValue, () => StepLivery(-1), () => StepLivery(1)) { ValueMax = 160f });
 
     private void RefreshLivery()
     {
@@ -1122,10 +1156,10 @@ internal sealed class WmcLoadout
 
     private void BuildHardpoints(AvFlow f)
     {
-        hpHead = Fold(f, new AvSection(f.Content, AvIcon.Stack2, "HARDPOINTS"));
-        hpEmpty = Fold(f, new AvNote(f.Content) { CollapseEmpty = true });
-        hpBoard = Fold(f, new WmcStationBoard(f.Content, SelectStation, ClearStation, TurnStations, ToggleLink));
-        picker = Fold(f, new WmcStorePicker(f.Content, PickStore, TurnStores));
+        hpHead = f.Section(AvIcon.Stack2, "HARDPOINTS");
+        hpEmpty = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
+        hpBoard = f.Add(new WmcStationBoard(f.Content, SelectStation, ClearStation, TurnStations, ToggleLink));
+        picker = f.Add(new WmcStorePicker(f.Content, PickStore, TurnStores));
     }
 
     private void RefreshHardpoints()
@@ -1244,6 +1278,7 @@ internal sealed class WmcBuildCard : AvPart
     {
         Rect = AvLay.Child(parent, "BuildCard");
         chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(6f));
+        chrome.Frame.Bracket = 6f;
         icon = WmcCtrl.MakeIcon(Rect);
         chip = new AvChip(Rect);
         TextMeshProUGUI tt = AvText.Make(Rect, "Title", AvTextRole.Label, ""); AvText.Fit(tt, false); tt.overflowMode = TextOverflowModes.Ellipsis; title = tt;
@@ -1278,6 +1313,8 @@ internal sealed class WmcBuildCard : AvPart
     public override void Restyle()
     {
         chrome.Frame.PaintCard("card " + AvStates.Class(state), AvTheme.SurfaceInert, AvTheme.Hairline);
+        Color bc = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+        if (chrome.Frame.BracketColor != bc) { chrome.Frame.BracketColor = bc; chrome.Frame.SetVerticesDirty(); }
         AvBind.Color(chrome.Rail, WmcState.Color(railState)); AvBind.Color(title, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary));
         AvBind.Color(chain, AvStyleHost.FuiInk("row-sub", AvTheme.Dim));
         SqdTone.SetBar(tapeBar, tape, WmcState.Color(tapeState), AvStyleHost.FuiFill("metric-track", AvTheme.Hairline));
@@ -1444,6 +1481,7 @@ internal sealed class WmcDispatchCard : AvPart
     public WmcDispatchCard(RectTransform parent, string requisitionLabel, Action requisition)
     {
         Rect = AvLay.Child(parent, "DispatchCard"); chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(6f));
+        chrome.Frame.Bracket = 6f;
         chip = new AvChip(Rect);
         TextMeshProUGUI tt = AvText.Make(Rect, "Title", AvTextRole.Label, ""); AvText.Fit(tt, false); tt.overflowMode = TextOverflowModes.Ellipsis; title = tt;
         icon = WmcCtrl.MakeIcon(Rect);
@@ -1485,6 +1523,8 @@ internal sealed class WmcDispatchCard : AvPart
     public override void Restyle()
     {
         chrome.Frame.PaintCard("card " + AvStates.Class(state), AvTheme.SurfaceInert, AvTheme.Hairline);
+        Color bc = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+        if (chrome.Frame.BracketColor != bc) { chrome.Frame.BracketColor = bc; chrome.Frame.SetVerticesDirty(); }
         AvBind.Color(chrome.Rail, WmcState.Color(AvStates.Class(state))); AvBind.Color(title, AvInk.Ink); AvBind.Color(line, AvInk.Dim); AvBind.Color(meta, AvInk.Dim);
         AvBind.Color(blocker, blockerLevel == "info" ? AvStyleHost.FuiColor("info", AvTheme.RailInfo) : blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color);
         chip.Restyle(); if (Button != null) Button.Restyle();

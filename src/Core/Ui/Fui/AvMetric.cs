@@ -64,7 +64,7 @@ public sealed class AvMetric : AvPart
         }
         AvLay.Place((RectTransform)gauge.transform, 6f, s.H - 4f, s.W - 12f, 3f);
 
-        symbol.gameObject.SetActive(hasSymbol && !line.UnitByValue && vw + 28f < avail);
+        symbol.gameObject.SetActive(hasSymbol && !line.UnitByValue && vw + 32f < avail);
         AvLay.Place(symbol.rectTransform, s.W - 29f, 19f, 22f, 22f);
         SyncHelp(line.UnitShown);
     }
@@ -108,14 +108,18 @@ public sealed class AvMetric : AvPart
     {
         AvStyle m = AvStyleHost.FuiStyle("metric");
         frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(m.Border, AvTheme.Hairline));
-        key.color = AvStyleHost.FuiInk("metric-key", AvTheme.RailInfo);
+        Color fillColor = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
+        frame.TopAccentHeight = state == AvState.Inert ? 0f : 2f;
+        frame.TopAccentColor = state == AvState.Inert ? Color.clear : fillColor;
+        frame.SetVerticesDirty();
+        key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Dim);
         value.color = AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
         unit.color = state == AvState.Caution || state == AvState.Danger
             ? AvStyleHost.FuiInk("chip", state, AvTheme.Warning)
             : AvStyleHost.FuiInk("metric-unit", AvTheme.Dim);
         symbol.color = unit.color.WithAlpha(0.65f);
         gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-        gauge.FillColor = gauge.FillEnd = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
+        gauge.FillColor = gauge.FillEnd = fillColor;
         gauge.SetVerticesDirty();
     }
 

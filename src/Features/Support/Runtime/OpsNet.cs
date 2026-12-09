@@ -9,6 +9,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Support.Domain;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
@@ -22,6 +23,75 @@ internal struct OpsJamWire
     public float UntilGameTime;
 }
 
+/// <summary>One module of a FOB as peers see it: its plot (to lay out the field kit) and its truck.</summary>
+internal struct OpsModuleWire
+{
+    public byte Module;
+    /// <summary>OpsService.ModuleEnRoute, ModuleStanding, ModuleLost or ModuleOut (out on, or back from, a mission).</summary>
+    public byte State;
+    public sbyte PlotSide;
+    public float PlotZ, PlotShift, PlotYaw;
+    /// <summary>Persistent id of the module's truck; 0 = none.</summary>
+    public uint TruckId;
+    /// <summary>Game time an inbound truck should park; 0 = not inbound.</summary>
+    public float Eta;
+
+    public OpsPlot Plot => new OpsPlot((OpsModule)Module, PlotSide, PlotZ, PlotShift, PlotYaw);
+}
+
+/// <summary>A FOB as peers see it. Every peer gets every base (their art stands in the world); Tracked says
+/// whether the peer's side has found it, which is all an enemy base's map marker may show.</summary>
+internal sealed class OpsBaseWire
+{
+    public int Id;
+    public ulong Owner;
+    public string OwnerName = string.Empty;
+    public byte Side;
+    public float X, Z, Heading;
+    public int Seed, ZoneId;
+    public bool Moving, Tracked;
+    /// <summary>Game time the last inbound truck should park; 0 = none inbound.</summary>
+    public float Until;
+    /// <summary>What stands, as the host counts it (returning trucks count).</summary>
+    public OpsDoctrineState Doctrine;
+    public OpsModuleWire[] Modules = Array.Empty<OpsModuleWire>();
+    /// <summary>The base's OPS site ids by WarOpsSiteKind; 0 = none.</summary>
+    public int[] SiteIds = Array.Empty<int>();
+
+    public bool TryGetModule(OpsModule module, out OpsModuleWire m)
+    {
+        for (int i = 0; i < Modules.Length; i++)
+        {
+            if (Modules[i].Module != (byte)module) continue;
+            m = Modules[i];
+            return true;
+        }
+        m = default;
+        return false;
+    }
+
+    /// <summary>Levels built per family, lost ones too (they keep their slot); returns the core level built.</summary>
+    public byte BuiltLevels(byte[] levels)
+    {
+        Array.Clear(levels, 0, levels.Length);
+        byte core = 0;
+        for (int i = 0; i < Modules.Length; i++)
+        {
+            ref readonly OpsModuleDef d = ref OpsDoctrine.Def((OpsModule)Modules[i].Module);
+            if (d.IsCore) { if (d.Level > core) core = d.Level; }
+            else if (d.Level > levels[(int)d.Family]) levels[(int)d.Family] = d.Level;
+        }
+        return core;
+    }
+
+    public float[] FamilyCostFactors()
+    {
+        var f = new float[4];
+        for (int i = 0; i < f.Length; i++) f[i] = OpsDoctrine.CostFactor(Doctrine, (WarOpsFamily)i);
+        return f;
+    }
+}
+
 [NetworkMessage]
 internal struct OpsSnapshotMessage
 {
@@ -29,6 +99,7 @@ internal struct OpsSnapshotMessage
     public int Revision;
     public WarOpsSiteView[] Sites;
     public OpsJamWire[] Jams;
+    public OpsBaseWire[] Bases;
 }
 
 [NetworkMessage]
@@ -52,21 +123,30 @@ internal struct OpsCallReplyMessage
     public string CausalSentence;
 }
 
+/// <summary>A player's order to their own FOB; the host finds the base from the sender.</summary>
 [NetworkMessage]
-internal struct OpsRebuildRequestMessage
+internal struct OpsBaseOrderMessage
 {
     public byte Protocol;
     public byte Side;
-    public int SiteId;
+    /// <summary>OpsService.OrderFound, OrderBuild, OrderRelocate or OrderDismantle.</summary>
+    public byte Order;
+    public byte Module;
+    /// <summary>Where to found or move the base; 0,0 = let the host pick.</summary>
+    public float X;
+    public float Z;
 }
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 1;
+    internal const byte ProtocolVersion = 4;
 
     private const float CallIntervalSeconds = 0.35f;
     private const int MaxSites = 64;
     private const int MaxJams = 32;
+    private const int MaxBases = 48;
+    private const int MaxSiteKinds = 6;
+    private const int MaxNameLength = 24;
     private const int MaxLabelLength = 32;
     private const int MaxSentenceLength = 160;
 
@@ -137,6 +217,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         Revision = owner.OpsRevision,
         Sites = owner.ExportSitesForSide(peerSide),
         Jams = owner.ExportActiveJams(),
+        Bases = owner.ExportBasesForSide(peerSide),
     };
 
     internal bool SendCallRequest(
@@ -163,20 +244,23 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal bool SendRebuildRequest(byte side, int siteId)
+    internal bool SendBaseOrder(byte side, byte order, byte module, float x, float z)
     {
-        if (GameAccess.IsServer() || side == 0 || siteId <= 0) return false;
+        if (GameAccess.IsServer() || side == 0) return false;
         NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
         NetworkClient client = net != null ? net.Client : null;
         if (client == null || !client.Active || !client.IsConnected ||
             client.Player == null || !client.Player.IsAuthenticated)
             return false;
 
-        client.Player.Send(new OpsRebuildRequestMessage
+        client.Player.Send(new OpsBaseOrderMessage
         {
             Protocol = ProtocolVersion,
             Side = side,
-            SiteId = siteId,
+            Order = order,
+            Module = module,
+            X = FiniteOrZero(x),
+            Z = FiniteOrZero(z),
         });
         return true;
     }
@@ -185,7 +269,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (msg.Protocol != ProtocolVersion) return;
-        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams);
+        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases);
     }
 
     internal void ReceiveCallRequest(INetworkPlayer sender, OpsCallRequestMessage msg)
@@ -216,12 +300,12 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         }
 
         WarOpsResult res = owner.ExecuteActionFromNet(
-            playerSide, (WarOpsActionId)msg.ActionId, msg.ZoneId, msg.LinkId, msg.UnitId, msg.X, msg.Z);
+            playerSide, PlayerIdentity.Of(player), (WarOpsActionId)msg.ActionId, msg.ZoneId, msg.LinkId, msg.UnitId, msg.X, msg.Z);
         SendReply(sender, res.Accepted, res.CausalSentence);
         if (res.Accepted) BroadcastSnapshots();
     }
 
-    internal void ReceiveRebuildRequest(INetworkPlayer sender, OpsRebuildRequestMessage msg)
+    internal void ReceiveBaseOrder(INetworkPlayer sender, OpsBaseOrderMessage msg)
     {
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (msg.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected) return;
@@ -229,7 +313,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
 
         float now = Time.unscaledTime;
         callThrottle.Prune(now);
-        if (!callThrottle.Allow(PlayerIdentity.Of(player), now, CallIntervalSeconds))
+        ulong id = PlayerIdentity.Of(player);
+        if (!callThrottle.Allow(id, now, CallIntervalSeconds))
         {
             SendReply(sender, false, "OPS rate-limited — wait a moment");
             return;
@@ -238,19 +323,18 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         byte playerSide = owner.SideOf(player.HQ);
         if (playerSide == 0 || msg.Side != playerSide)
         {
-            SendReply(sender, false, "Cannot rebuild another faction's site");
+            SendReply(sender, false, "Cannot order another faction's FOB");
             return;
         }
-
-        if (msg.SiteId <= 0)
+        if (!float.IsFinite(msg.X) || !float.IsFinite(msg.Z))
         {
-            SendReply(sender, false, "Invalid OPS site");
+            SendReply(sender, false, "Invalid FOB order");
             return;
         }
 
-        bool accepted = owner.RequestPriorityRebuildFromNet(playerSide, msg.SiteId, out string sentence);
+        bool accepted = owner.BaseOrderServer(playerSide, id, player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard),
+            msg.Order, msg.Module, msg.X, msg.Z, out string sentence);
         SendReply(sender, accepted, sentence);
-        if (accepted) BroadcastSnapshots();
     }
 
     internal void ReceiveCallReply(INetworkPlayer _, OpsCallReplyMessage reply)
@@ -292,6 +376,16 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             w.WriteSingle(FiniteOrZero(s.Health01));
             w.WriteBoolean(s.Alive);
             w.WriteString(NetText.Clip(s.ActiveActionLabel, MaxLabelLength));
+            w.WriteSingle(FiniteOrZero(s.ActiveUntil));
+            w.WriteSingle(FiniteOrZero(s.CooldownUntil));
+            w.WriteSingle(FiniteOrZero(s.RebuildAt));
+            w.WriteBoolean(s.RebuildPriority);
+            w.WriteSingle(FiniteOrZero(s.TargetX));
+            w.WriteSingle(FiniteOrZero(s.TargetZ));
+            w.WriteByte(s.Stage);
+            w.WriteByte(s.Tier);
+            w.WriteByte(s.Phase);
+            w.WriteSingle(FiniteOrZero(s.PhaseUntil));
         }
 
         OpsJamWire[] jams = msg.Jams ?? Array.Empty<OpsJamWire>();
@@ -307,7 +401,105 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             w.WriteSingle(FiniteOrZero(j.RadiusM));
             w.WriteSingle(FiniteOrZero(j.UntilGameTime));
         }
+
+        OpsBaseWire[] bases = msg.Bases ?? Array.Empty<OpsBaseWire>();
+        int bc = Math.Min(bases.Length, MaxBases);
+        w.WritePackedInt32(bc);
+        for (int i = 0; i < bc; i++) WriteBase(w, bases[i]);
     }
+
+    private static void WriteBase(NetworkWriter w, OpsBaseWire b)
+    {
+        w.WritePackedInt32(b.Id);
+        w.WriteUInt64(b.Owner);
+        w.WriteString(NetText.Clip(b.OwnerName, MaxNameLength));
+        w.WriteByte(b.Side);
+        w.WriteSingle(FiniteOrZero(b.X));
+        w.WriteSingle(FiniteOrZero(b.Z));
+        w.WriteSingle(FiniteOrZero(b.Heading));
+        w.WriteInt32(b.Seed);
+        w.WritePackedInt32(b.ZoneId);
+        w.WriteBoolean(b.Moving);
+        w.WriteBoolean(b.Tracked);
+        w.WriteSingle(FiniteOrZero(b.Until));
+        OpsDoctrineState d = b.Doctrine;
+        w.WriteByte(d.Core);
+        w.WriteByte(d.Fires);
+        w.WriteByte(d.Space);
+        w.WriteByte(d.Cyber);
+        w.WriteByte(d.Sof);
+        w.WriteByte(d.Built);
+        OpsModuleWire[] modules = b.Modules ?? Array.Empty<OpsModuleWire>();
+        int mc = Math.Min(modules.Length, OpsDoctrine.ModuleCount);
+        w.WriteByte((byte)mc);
+        for (int i = 0; i < mc; i++)
+        {
+            OpsModuleWire m = modules[i];
+            w.WriteByte(m.Module);
+            w.WriteByte(m.State);
+            w.WriteSByte(m.PlotSide);
+            w.WriteSingle(FiniteOrZero(m.PlotZ));
+            w.WriteSingle(FiniteOrZero(m.PlotShift));
+            w.WriteSingle(FiniteOrZero(m.PlotYaw));
+            w.WriteUInt32(m.TruckId);
+            w.WriteSingle(FiniteOrZero(m.Eta));
+        }
+        int[] siteIds = b.SiteIds ?? Array.Empty<int>();
+        int sc = Math.Min(siteIds.Length, MaxSiteKinds);
+        w.WriteByte((byte)sc);
+        for (int i = 0; i < sc; i++) w.WritePackedInt32(siteIds[i]);
+    }
+
+    private static OpsBaseWire ReadBase(NetworkReader r)
+    {
+        var b = new OpsBaseWire
+        {
+            Id = r.ReadPackedInt32(),
+            Owner = r.ReadUInt64(),
+            OwnerName = NetText.Clip(r.ReadString(), MaxNameLength) ?? string.Empty,
+            Side = r.ReadByte(),
+            X = Finite(r.ReadSingle()),
+            Z = Finite(r.ReadSingle()),
+            Heading = Finite(r.ReadSingle()),
+            Seed = r.ReadInt32(),
+            ZoneId = r.ReadPackedInt32(),
+            Moving = r.ReadBoolean(),
+            Tracked = r.ReadBoolean(),
+            Until = Finite(r.ReadSingle()),
+        };
+        byte core = Level(r.ReadByte()), fires = Level(r.ReadByte()), space = Level(r.ReadByte());
+        byte cyber = Level(r.ReadByte()), sof = Level(r.ReadByte()), built = Math.Min(r.ReadByte(), (byte)OpsDoctrine.ModuleCount);
+        b.Doctrine = new OpsDoctrineState(core, fires, space, cyber, sof, built);
+        int mc = Math.Min((int)r.ReadByte(), OpsDoctrine.ModuleCount);
+        var modules = mc > 0 ? new OpsModuleWire[mc] : Array.Empty<OpsModuleWire>();
+        int kept = 0;
+        for (int i = 0; i < mc; i++)
+        {
+            var m = new OpsModuleWire
+            {
+                Module = r.ReadByte(),
+                State = r.ReadByte(),
+                PlotSide = r.ReadSByte(),
+                PlotZ = Finite(r.ReadSingle()),
+                PlotShift = Finite(r.ReadSingle()),
+                PlotYaw = Finite(r.ReadSingle()),
+                TruckId = r.ReadUInt32(),
+                Eta = Finite(r.ReadSingle()),
+            };
+            if (OpsDoctrine.IsValid(m.Module) && m.State <= OpsService.ModuleOut) modules[kept++] = m;
+        }
+        if (kept < modules.Length) Array.Resize(ref modules, kept);
+        b.Modules = modules;
+        int sc = Math.Min((int)r.ReadByte(), MaxSiteKinds);
+        var siteIds = new int[MaxSiteKinds];
+        for (int i = 0; i < sc; i++) siteIds[i] = r.ReadPackedInt32();
+        b.SiteIds = siteIds;
+        return b;
+    }
+
+    private static byte Level(byte v) => Math.Min(v, OpsDoctrine.MaxLevel);
+
+    private static float Finite(float v) => float.IsFinite(v) ? v : 0f;
 
     internal static OpsSnapshotMessage ReadSnapshot(NetworkReader r)
     {
@@ -330,6 +522,16 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             float hp = r.ReadSingle();
             bool alive = r.ReadBoolean();
             string label = NetText.Clip(r.ReadString(), MaxLabelLength);
+            float activeUntil = r.ReadSingle();
+            float cooldownUntil = r.ReadSingle();
+            float rebuildAt = r.ReadSingle();
+            bool rebuildPriority = r.ReadBoolean();
+            float tx = r.ReadSingle();
+            float tz = r.ReadSingle();
+            byte stage = r.ReadByte();
+            byte tier = r.ReadByte();
+            byte phase = r.ReadByte();
+            float phaseUntil = r.ReadSingle();
             sites[i] = new WarOpsSiteView(
                 id,
                 side,
@@ -340,7 +542,17 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 float.IsFinite(z) ? z : 0f,
                 float.IsFinite(hp) ? Math.Clamp(hp, 0f, 1f) : 0f,
                 alive,
-                label);
+                label,
+                float.IsFinite(activeUntil) ? activeUntil : 0f,
+                float.IsFinite(cooldownUntil) ? cooldownUntil : 0f,
+                float.IsFinite(rebuildAt) ? rebuildAt : 0f,
+                rebuildPriority,
+                float.IsFinite(tx) ? tx : 0f,
+                float.IsFinite(tz) ? tz : 0f,
+                stage <= 3 ? stage : (byte)0,
+                Math.Min(tier, (byte)3),
+                phase <= WarOpsSiteView.PhaseMoving ? phase : WarOpsSiteView.PhaseReady,
+                float.IsFinite(phaseUntil) ? phaseUntil : 0f);
         }
 
         int jc = Math.Clamp(r.ReadPackedInt32(), 0, MaxJams);
@@ -364,7 +576,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             };
         }
 
-        return new OpsSnapshotMessage { Protocol = protocol, Revision = rev, Sites = sites, Jams = jams };
+        int bc = Math.Clamp(r.ReadPackedInt32(), 0, MaxBases);
+        var bases = bc > 0 ? new OpsBaseWire[bc] : Array.Empty<OpsBaseWire>();
+        for (int i = 0; i < bc; i++) bases[i] = ReadBase(r);
+
+        return new OpsSnapshotMessage { Protocol = protocol, Revision = rev, Sites = sites, Jams = jams, Bases = bases };
     }
 
     internal static void WriteCallRequest(NetworkWriter w, OpsCallRequestMessage m)
@@ -405,18 +621,24 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         CausalSentence = NetText.Clip(r.ReadString(), MaxSentenceLength),
     };
 
-    internal static void WriteRebuildRequest(NetworkWriter w, OpsRebuildRequestMessage m)
+    internal static void WriteBaseOrder(NetworkWriter w, OpsBaseOrderMessage m)
     {
         w.WriteByte(m.Protocol);
         w.WriteByte(m.Side);
-        w.WritePackedInt32(m.SiteId);
+        w.WriteByte(m.Order);
+        w.WriteByte(m.Module);
+        w.WriteSingle(FiniteOrZero(m.X));
+        w.WriteSingle(FiniteOrZero(m.Z));
     }
 
-    internal static OpsRebuildRequestMessage ReadRebuildRequest(NetworkReader r) => new OpsRebuildRequestMessage
+    internal static OpsBaseOrderMessage ReadBaseOrder(NetworkReader r) => new OpsBaseOrderMessage
     {
         Protocol = r.ReadByte(),
         Side = r.ReadByte(),
-        SiteId = r.ReadPackedInt32(),
+        Order = r.ReadByte(),
+        Module = r.ReadByte(),
+        X = r.ReadSingle(),
+        Z = r.ReadSingle(),
     };
 
     private static float FiniteOrZero(float v) => float.IsFinite(v) ? v : 0f;

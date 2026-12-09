@@ -78,7 +78,7 @@ Ordinary missions run the mod too: a prompt on the map screen asks which systems
 
 - **VS-4 Skylark**, a flyable four-fan VTOL scout and precision attacker.
 - **XF-72 Nightjar**, a two-engine stratospheric interceptor available at KR-67 Ifrit hangars. Choose **Air patrol** for the clean airframe or **Stratospheric intercept** for the twin **ARP-7 Apogee** rockets. You can also fit them under **Special module**. Select **APOGEE** in flight and hold the weapon trigger to burn. Release to coast. The station count shows seconds of boost remaining, and ground rearm refills the packs.
-  At 18 km or higher with Apogee fitted, open **OPS → SPACE**, select a hostile satellite track, then press **Air Intercept** and confirm. Your faction needs a live tracking pad and enough SPACE funds for an ASAT. The defending faction receives a launch warning and can move the satellite before the predicted encounter.
+  To kill a hostile satellite from the air, carry the **ASAT-79 Apogee** round from VANGUARD instead.
 - **KY-44 Groza**, a flying carrier with a 342 m wingspan, eight engines and an aft cargo ramp. Select it at a hangar that offers the Darkreach for an airborne start. Cargo / Invasion carries vehicles and paratroops. Drone / Fighter Carrier equips escort drones and two parasite fighters. **Insert** releases a fighter and **Delete** recalls it. Destroyer equips the belly railgun, both dorsal missile batteries and fixed gun pods. The BELLY BAY selector fits both positions together. Choose a fighter pair, the Trident with its machinery, or two twelve-round ALM-C450 cruise missile pallets.
   With the gear down, advance the throttle and pull back at low forward speed to engage the two nose-lift fans. Their intake doors open automatically. Each fan loses assistance as its own sponson takes damage.
   The damage display tracks all eight engines, the reactor and both cooling units. A damaged engine loses thrust locally. A damaged reactor reduces power across the aircraft. A healthy cooling loop can stabilize the plant. If a badly damaged reactor overheats after loss of cooling or sustained fires in the central hull, it vents through the dorsal deck and disables the Groza.
@@ -148,6 +148,8 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 ### VANGUARD
 
 The experimental shelf, and nobody has signed off on any of it. Cargo-launched systems need an aircraft with a compatible cargo bay: **LANCE** railgun and **AEGIS** defence pod, **MALD** and **ALE-X** decoys, **REMORA** escort drones and **GLAIVE** gun drones, **HAWC-X** glide weapon and **ORCA** glide torpedo, **SKYWELL** refuel-and-rearm tender, **KESTREL** recon glider and **HAMILCAR** cargo glider.
+
+**ASAT-79 APOGEE** rides an ARM1 station. Zoom-climb above 8.5 km, faster than Mach 1, 20–75° nose-up, then fire: the kill vehicle climbs to 30 km and destroys the hostile satellite. Fired outside that envelope, it self-destructs.
 
 ## Screenshots
 

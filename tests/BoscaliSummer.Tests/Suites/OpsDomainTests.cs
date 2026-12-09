@@ -90,9 +90,12 @@ internal static class OpsDomainTests
                     $"60km target only includes Cyber or Space (got {choices[i].ActionId})");
             }
 
-            // Out of ALL range (250km) -> 0 choices
+            // Beyond every ground asset's reach (250km) only satellite tasking remains: it waits for the next pass
             OpsPlanner.ComputeActionsAt(sites, 1, 2, 250000f, 0f, 100f, 10f, "Far Zone", true, choices);
-            TestRunner.AssertEqual(0, choices.Count, "out-of-all-range returns 0 choices");
+            TestRunner.Assert(choices.Count > 0, "satellite tasking stays available beyond ground reach");
+            for (int i = 0; i < choices.Count; i++)
+                TestRunner.Assert(choices[i].ActionId == WarOpsActionId.ReconPass || choices[i].ActionId == WarOpsActionId.MoverTracking,
+                    $"250km target only offers satellite tasking (got {choices[i].ActionId})");
 
             // Insufficient Pool keeps choices visible as unavailable with reason
             OpsPlanner.ComputeActionsAt(sites, 1, 2, 5000f, 0f, 5f, 10f, "Primeva Radar", true, choices);
@@ -220,8 +223,107 @@ internal static class OpsDomainTests
             TestRunner.Assert(aiShadow && planned == WarOpsActionId.SmokeEmp, "AI plans SmokeEmp (10.5P) with 12P under Shadow War");
         });
 
+        TestRunner.Run("OpsOrbit gives every theater point a pass within the tasking horizon, for both sides", () =>
+        {
+            var spans = new[] { (163840f, 81920f), (81920f, 163840f), (100000f, 100000f), (61440f, 61440f), (204800f, 102400f) };
+            foreach ((float sx, float sz) in spans)
+                for (byte side = 1; side <= 2; side++)
+                    for (int gx = 0; gx <= 8; gx++)
+                        for (int gz = 0; gz <= 8; gz++)
+                        {
+                            float tx = (gx / 8f - 0.5f) * sx, tz = (gz / 8f - 0.5f) * sz;
+                            float wait = OpsOrbit.SecondsUntilOverhead(side, 37f, sx, sz, tx, tz, OpsOrbit.TaskHorizonS);
+                            if (wait < 0f) TestRunner.Assert(false, $"side {side} theater {sx}x{sz}: no pass over ({tx:0},{tz:0})");
+                            else if (!OpsOrbit.Covers(side, 37f + wait, sx, sz, tx, tz)) TestRunner.Assert(false, "reported pass covers the point");
+                        }
+            TestRunner.AssertEqual(OpsOrbit.TaskRangeM, Range(WarOpsActionId.ReconPass), "recon is tasked for the next pass, not range-limited");
+            TestRunner.AssertEqual(OpsOrbit.TaskRangeM, Range(WarOpsActionId.MoverTracking), "GMTI is tasked for the next pass, not range-limited");
+        });
+
+        TestRunner.Run("OpsOrbit pass window and PassIndex agree; the two sides fly half a period apart", () =>
+        {
+            const float sx = 163840f, sz = 81920f;
+            for (int k = 0; k < 4; k++)
+            {
+                float t0 = k * OpsOrbit.PeriodS;
+                TestRunner.AssertEqual(k, OpsOrbit.PassIndex(1, t0 + 1f), $"pass {k} index for side 1");
+                TestRunner.AssertEqual(k, OpsOrbit.PassIndex(2, t0 - OpsOrbit.PeriodS * 0.5f + 1f), $"side 2 starts pass {k} half a period earlier");
+                TestRunner.Assert(OpsOrbit.GroundPoint(1, t0 + 1f, sx, sz, out _, out _), $"pass {k} is over the theater early on");
+                TestRunner.Assert(!OpsOrbit.GroundPoint(1, t0 + OpsOrbit.PeriodS * 0.9f, sx, sz, out _, out _), $"pass {k} is off the theater late in the orbit");
+            }
+            float left = OpsOrbit.SecondsOverheadLeft(1, 1f, sx, sz, 0f, 0f);
+            TestRunner.Assert(left >= 0f && left < OpsOrbit.PeriodS, "time left overhead is bounded by one orbit");
+        });
+
+        TestRunner.Run("OpsRoute flies direct when clear, dog-legs around a circle on the leg, not around one over either end, none through a wall", () =>
+        {
+            var none = new List<(float X, float Z, float R)>();
+            TestRunner.Assert(OpsRoute.TryRoute(0f, 0f, 20000f, 0f, none, out bool leg, out _, out _) && !leg, "a clear leg is flown direct");
+
+            var ship = new List<(float X, float Z, float R)> { (10000f, 500f, 4000f) };
+            TestRunner.Assert(!OpsRoute.LegClear(0f, 0f, 20000f, 0f, ship), "a circle across the leg blocks it");
+            TestRunner.Assert(OpsRoute.TryRoute(0f, 0f, 20000f, 0f, ship, out leg, out float vx, out float vz) && leg, "a dog-leg exists");
+            TestRunner.Assert(OpsRoute.LegClear(0f, 0f, vx, vz, ship) && OpsRoute.LegClear(vx, vz, 20000f, 0f, ship), "both legs clear the circle");
+            TestRunner.Assert(vz < 0f, "the corner swings to the side away from the circle");
+
+            var atGoal = new List<(float X, float Z, float R)> { (20000f, 0f, 4000f) };
+            TestRunner.Assert(OpsRoute.TryRoute(0f, 0f, 20000f, 0f, atGoal, out leg, out _, out _) && !leg, "a circle over the goal cannot be flown around");
+            TestRunner.Assert(!OpsRoute.LegClear(19000f, 0f, 19000f, 0f, atGoal), "a point inside a circle is not clear");
+
+            var overStart = new List<(float X, float Z, float R)> { (0f, 0f, 3000f), (10000f, 500f, 4000f) };
+            TestRunner.Assert(OpsRoute.TryRoute(0f, 0f, 20000f, 0f, overStart, out leg, out float sx, out float sz) && leg, "a circle over the start does not stop the dog-leg");
+            TestRunner.Assert(OpsRoute.LegClear(0f, 0f, sx, sz, ship) && OpsRoute.LegClear(sx, sz, 20000f, 0f, ship), "that dog-leg still clears the circle on the leg");
+
+            var wall = new List<(float X, float Z, float R)>();
+            for (int z = -40000; z <= 40000; z += 5000) wall.Add((10000f, z, 4000f));
+            TestRunner.Assert(!OpsRoute.TryRoute(0f, 0f, 20000f, 0f, wall, out _, out _, out _), "no route through a wall of circles");
+        });
+
+        TestRunner.Run("OpsPlanner gates actions by branch level (the module that unlocks each); the satellite works at its ground station's level", () =>
+        {
+            List<OpsSiteRecord> sites = CreateAllSixSites(side: 1);
+            OpsSiteRecord arty = sites[1], sat = sites[2], pad = sites[3];
+            arty.Tier = 0;
+            TestRunner.Assert(!Select(sites, WarOpsActionId.Barrage, out _, out string why), "no truck parked: nothing fires");
+            TestRunner.AssertEqual("Setting up", why, "a branch whose first truck is still driving in says it is setting up");
+
+            arty.Tier = 1;
+            TestRunner.Assert(Select(sites, WarOpsActionId.Barrage, out _, out _), "tier 1 fires a barrage");
+            TestRunner.Assert(!Select(sites, WarOpsActionId.SmokeEmp, out _, out why), "tier 1 has no smoke/EMP");
+            TestRunner.AssertEqual("Needs FIRE DIRECTION", why, "the reason names the module that unlocks it");
+            TestRunner.Assert(!Select(sites, WarOpsActionId.PrecisionStrike, out _, out why), "tier 1 has no precision round");
+            TestRunner.AssertEqual("Needs PRECISION CELL", why, "precision needs the level-3 module");
+
+            sites.Add(new OpsSiteRecord { Id = 7, Side = 1, Kind = WarOpsSiteKind.Artillery, X = 9000f, Alive = true, Health01 = 1f, Tier = 3 });
+            TestRunner.Assert(Select(sites, WarOpsActionId.Barrage, out OpsSiteRecord near, out _) && near.Id == arty.Id, "the nearest camp fires when its tier is enough");
+            TestRunner.Assert(Select(sites, WarOpsActionId.PrecisionStrike, out OpsSiteRecord far, out _) && far.Id == 7, "precision skips the near tier-1 camp for the tier-3 one");
+
+            pad.Tier = 1;
+            sites.Add(new OpsSiteRecord { Id = 8, Side = 2, Kind = WarOpsSiteKind.LaunchPad, Alive = true, Health01 = 1f, Tier = 3 });
+            TestRunner.Assert(Select(sites, WarOpsActionId.ReconPass, out _, out _), "a tier-1 launch site tasks a recon pass");
+            TestRunner.Assert(!Select(sites, WarOpsActionId.MoverTracking, out _, out _), "the enemy's tier-3 launch site does not count");
+            TestRunner.Assert(!Select(sites, WarOpsActionId.AsatLaunch, out _, out why), "a tier-1 launch site has no ASAT");
+            TestRunner.AssertEqual("Needs LAUNCH COMPLEX", why, "the ASAT needs the launch complex");
+            pad.Tier = 3;
+            TestRunner.Assert(Select(sites, WarOpsActionId.MoverTracking, out _, out _) && Select(sites, WarOpsActionId.AsatLaunch, out _, out _),
+                "a tier-3 launch site tasks GMTI and fires the ASAT");
+            pad.Alive = false;
+            TestRunner.Assert(!Select(sites, WarOpsActionId.ReconPass, out _, out why), "a dead launch site drops the uplink");
+            TestRunner.AssertEqual("Uplink offline", why, "the satellite reports its uplink");
+            TestRunner.AssertEqual(0, OpsPlanner.TierOf(sites, sat), "no live launch site is tier 0");
+
+        });
+
         TestRunner.EndSuite();
     }
+
+    private static bool Select(List<OpsSiteRecord> sites, WarOpsActionId id, out OpsSiteRecord site, out string why)
+    {
+        TestRunner.Assert(OpsDefinitions.TryGetAction(id, out OpsActionDef def), $"{id} is defined");
+        return OpsPlanner.TrySelectSite(sites, 1, def, 0f, 0f, 0f, out site, out why);
+    }
+
+    private static float Range(WarOpsActionId id) => OpsDefinitions.TryGetAction(id, out OpsActionDef d) ? d.RangeM : -1f;
 
     private static List<OpsSiteRecord> CreateAllSixSites(byte side) => new List<OpsSiteRecord>
     {

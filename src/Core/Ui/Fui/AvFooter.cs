@@ -286,8 +286,8 @@ public sealed class AvFooter : AvPart
         AvText.Set(tagText, tip ? "TIP" : "SYS");
         name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
         order.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
-        sop.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
-        art.Paint(slab, AvStyleHost.FuiFill("decor", AvTheme.Hairline), AvStyleHost.FuiFill("slab", AvState.Info, AvTheme.RailInfo));
+        sop.color = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
+        art.Paint(slab, AvStyleHost.FuiBorder("footer", AvTheme.Hairline), AvStyleHost.FuiFill("slab", AvState.Info, AvTheme.RailInfo));
         status[0].color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
         for (int i = 1; i < status.Length; i++) status[i].color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
     }
@@ -326,6 +326,7 @@ public sealed class AvFooterGraphic : MaskableGraphic
         vh.Clear();
         Rect r = GetPixelAdjustedRect();
         if (r.width < 40f || r.height < 4f) return;
+        AvMesh.Quad(vh, r.xMin, r.yMax - 1f, r.xMax, r.yMax, rule);
         float x0 = r.xMin + AvGridTokens.Pad;
         AvMesh.Quad(vh, x0, r.yMax - 2f, x0 + tagW, r.yMax, accent);
         if (telemetryTop >= 0f && r.height > 24f)

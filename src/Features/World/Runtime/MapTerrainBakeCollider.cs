@@ -21,7 +21,20 @@ internal static class MapTerrainCollider
         data.size = new Vector3(field.Res * field.Cell, field.Span, field.Res * field.Cell);
         bool hasHoles = holes != null && holes.Length >= 5;
         if (hasHoles) data.enableHolesTextureCompression = false;
-        for (int row = 0; row < field.ColliderSide; row += Band) data.SetHeightsDelayLOD(0, row, field.ColliderRows(row, Band));
+        var band = new float[Math.Min(Band, field.ColliderSide), field.ColliderSide];
+        for (int row = 0; row < field.ColliderSide; row += Band)
+        {
+            int rows = Math.Min(Band, field.ColliderSide - row);
+            if (rows == band.GetLength(0))
+            {
+                field.FillColliderRows(row, rows, band);
+                data.SetHeightsDelayLOD(0, row, band);
+            }
+            else
+            {
+                data.SetHeightsDelayLOD(0, row, field.ColliderRows(row, rows));
+            }
+        }
         foreach ((int i0, int j0, bool[,] surface) in field.HoleCells(holes)) data.SetHolesDelayLOD(i0, j0, surface);
         data.SyncHeightmap();
         if (hasHoles) data.SyncTexture(TerrainData.HolesTextureName);
@@ -121,21 +134,27 @@ internal static class MapTerrainHeightBake
         float x0 = (float)Math.Floor((cx - windowSize * .5f - 2f * field.Cell) / step) * step, z0 = (float)Math.Floor((cz - windowSize * .5f - 2f * field.Cell) / step) * step;
         int side = proxy.Side;
         Vector3[] v = proxy.Vertices, n = proxy.Normals;
-        System.Threading.Tasks.Parallel.For(0, side, z =>
+        for (int z = 0; z < side; z++)
         {
-            for (int x = 0, k = z * side; x < side; x++, k++) v[k] = new Vector3(x0 + x * step, field.Height(x0 + x * step, z0 + z * step), z0 + z * step);
-        });
-        System.Threading.Tasks.Parallel.For(0, side, z =>
-        {
+            float wz = z0 + z * step;
             for (int x = 0, k = z * side; x < side; x++, k++)
             {
-                float dx = v[x < side - 1 ? k + 1 : k].y - v[x > 0 ? k - 1 : k].y, dz = v[z < side - 1 ? k + side : k].y - v[z > 0 ? k - side : k].y;
-                n[k] = new Vector3(-dx * (x > 0 && x < side - 1 ? .5f : 1f), step, -dz * (z > 0 && z < side - 1 ? .5f : 1f)).normalized;
+                float wx = x0 + x * step;
+                v[k] = new Vector3(wx, field.Height(wx, wz), wz);
             }
-        });
+        }
+        for (int z = 0; z < side; z++)
+        {
+            float scaleZ = z > 0 && z < side - 1 ? .5f : 1f;
+            for (int x = 0, k = z * side; x < side; x++, k++)
+            {
+                float dx = v[x < side - 1 ? k + 1 : k].y - v[x > 0 ? k - 1 : k].y;
+                float dz = v[z < side - 1 ? k + side : k].y - v[z > 0 ? k - side : k].y;
+                n[k] = new Vector3(-dx * (x > 0 && x < side - 1 ? .5f : 1f), step, -dz * scaleZ).normalized;
+            }
+        }
         proxy.Mesh.vertices = v;
         proxy.Mesh.normals = n;
-        Covering(proxy.Mesh, field);
         proxy.Window = index;
         LastCentre = new Vector2(cx, cz);
         Bakes++;

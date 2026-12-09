@@ -94,7 +94,7 @@ internal static class ContentPack
             {
                 if (!Encyclopedia.Lookup.TryGetValue(target.Key, out UnitDefinition unit) || !(unit is AircraftDefinition))
                 {
-                    // Aircraft from other mods (Aryx_CargoPlane1) are simply not installed.
+                    // The manifest names vanilla aircraft only; a game update can rename or drop one.
                     if (absentAircraft.Add(target.Key))
                         Plugin.Logger?.LogDebug(Tag + "Aircraft " + target.Key + " is not installed; its hardpoint options are skipped.");
                     continue;

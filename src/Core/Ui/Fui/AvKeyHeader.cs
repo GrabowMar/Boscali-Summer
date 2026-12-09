@@ -7,7 +7,8 @@ namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvKeyHeader : AvPart
 {
-    private const float ButtonW = 30f, ButtonGap = 3f;
+    private const float ButtonW = 30f, ButtonGap = 3f, BadgeSize = 20f, TitleOffset = 26f;
+    private readonly AvFrame iconBadge;
     private readonly TMP_Text icon, title, caption;
     private readonly Image rule, cap;
     private readonly AvControl[] buttons;
@@ -18,6 +19,7 @@ public sealed class AvKeyHeader : AvPart
     public AvKeyHeader(RectTransform parent, AvIcon glyph, string titleText, params AvControl.Spec[] specs)
     {
         Rect = AvLay.Child(parent, "Header " + titleText);
+        iconBadge = AvFrame.Add(Rect, "IconBadge", AvChamfer.Diagonal(3f));
         icon = AvIcons.Make(Rect, glyph, AvGridTokens.IconHead, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft, true);
         caption = AvText.Make(Rect, "Caption", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
@@ -49,11 +51,11 @@ public sealed class AvKeyHeader : AvPart
         float strip = buttons.Length == 0 ? 0f : buttons.Length * (ButtonW + ButtonGap) - ButtonGap;
         float left = width - strip;
         float captionW = Mathf.Min(AvText.Width(caption) + 2f, Mathf.Max(0f, left - 90f));
-        return Mathf.Max(30f, left - (buttons.Length == 0 ? 0f : 8f) - captionW - 30f);
+        return Mathf.Max(30f, left - (buttons.Length == 0 ? 0f : 8f) - captionW - 34f);
     }
 
     private bool TitleRow(float width) => AvText.Width(title) > TitleWidth(width);
-    private float TitleHeight(float width) => Mathf.Max(22f, AvText.Height(title, width - 22f));
+    private float TitleHeight(float width) => Mathf.Max(22f, AvText.Height(title, Mathf.Max(1f, width - TitleOffset)));
 
     public override float Measure(float width) => TitleRow(width) ? TitleHeight(width) + 28f : 28f;
 
@@ -77,20 +79,23 @@ public sealed class AvKeyHeader : AvPart
             AvLay.Place(buttons[i].Rect, left + i * (ButtonW + ButtonGap), keyY + 1f, ButtonW, 25f);
         float captionW = Mathf.Min(AvText.Width(caption) + 2f, Mathf.Max(0f, left - 90f));
         float captionX = left - (buttons.Length == 0 ? 0f : 8f) - captionW;
-        AvLay.Place(icon.rectTransform, 0f, 5f, 16f, 16f);
-        AvLay.Place(title.rectTransform, 22f, 0f, titleRow ? w - 22f : TitleWidth(w), titleRow ? keyY : 26f);
+        AvLay.Place(iconBadge.rectTransform, 0f, 3f, BadgeSize, BadgeSize);
+        AvLay.Place(icon.rectTransform, 2f, 5f, 16f, 16f);
+        AvLay.Place(title.rectTransform, TitleOffset, 0f, titleRow ? w - TitleOffset : TitleWidth(w), titleRow ? keyY : 26f);
         AvLay.Place(caption.rectTransform, captionX, keyY, captionW, 26f);
         AvLay.Place(rule.rectTransform, 0f, placedH - 1f, w, 1f);
-        AvLay.Place(cap.rectTransform, 0f, placedH - 3f, 28f, 3f);
+        AvLay.Place(cap.rectTransform, 0f, placedH - 2f, BadgeSize, 2f);
     }
 
     public override void Restyle()
     {
+        Color iconColor = AvStyleHost.FuiInk("section-icon", AvTheme.RailInfo);
         title.color = AvStyleHost.FuiInk("section-title", AvTheme.RailInfo);
-        icon.color = AvStyleHost.FuiInk("section-icon", AvTheme.RailInfo);
-        caption.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
+        icon.color = iconColor;
+        iconBadge.Paint(iconColor.WithAlpha(0.12f), iconColor.WithAlpha(0.45f));
+        caption.color = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
         rule.color = AvStyleHost.FuiBorder("section", AvTheme.Hairline);
-        cap.color = title.color;
+        cap.color = iconColor;
         foreach (AvControl b in buttons) b.Restyle();
     }
 }

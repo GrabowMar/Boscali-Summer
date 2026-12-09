@@ -74,8 +74,12 @@ internal static class MissionPartDamagePatch
         bool ___criticalPart)
     {
         if (__instance == null) return true;
-        if (GamemodeRuntime.Kind == GameModeKind.Heavyweight && __instance.parentUnit is Building) return false;
+        if (GamemodeRuntime.Kind == GameModeKind.Heavyweight && __instance.parentUnit is Building &&
+            !KaijuBody.IsKaijuNode(__instance.parentUnit))
+            return false;
         if (KaijuBody.IsSelfHit(__instance.parentUnit, dealerID)) return false;
+        if (AresCheats.Protects(__instance.parentUnit)) return false;
+        AresCheats.ApplyOneHit(dealerID, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
 
         Aircraft ace = FallenAce.Current;
         if (!ReferenceEquals(ace, null) && ace != null)
@@ -87,7 +91,7 @@ internal static class MissionPartDamagePatch
                     if (!FallenAce.TakePartHit(__instance, ___criticalPart, ref pierceDamage, ref blastDamage, amountAffected, ref fireDamage, ref impactDamage))
                         return false;
                 }
-                else if (dealerID == ace.persistentID)
+                else if (FallenAce.OwnsId(dealerID))
                 {
                     FallenAce.ScaleGunHit(__instance.GetArmorProperties(), ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
                 }
@@ -95,8 +99,6 @@ internal static class MissionPartDamagePatch
             catch (Exception e) { PatchGuard.Report("Spooktober.AceTakeDamage", e); }
         }
 
-        if (AresCheats.Protects(__instance.parentUnit)) return false;
-        AresCheats.ApplyOneHit(dealerID, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
         return true;
     }
 }

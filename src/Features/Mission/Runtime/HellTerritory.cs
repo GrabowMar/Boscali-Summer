@@ -21,52 +21,52 @@ internal static class HellTerritory
         internal float LastGarrison;
         internal GameObject Ground;
         internal Mesh Mesh;
-        internal Material Material;
+        internal MeshRenderer Renderer;
+        internal MaterialPropertyBlock Block;
         internal HellGrowth.Handle Growth;
-        internal HellInfection Infection;
-        internal float InfectionBorn;
-        internal int MeshBuilds;
-        internal int RoadSamples;
-        internal int SurfaceSide;
-        internal bool[] SurfaceValid;
-        internal Vector3[] SurfaceVertices;
-        internal Vector2[] SurfaceArrival;
+        internal float BornAt;
+        internal bool GroundFailed;
     }
 
-    private const int MaxZones = 32, MaxDressed = 64;
+    private const int MaxZones = 32, MaxDressed = 64, GridSide = 25;
+    private const float GrowthDuration = 24f;
+    private static readonly int AgeId = Shader.PropertyToID("_Age");
+    private static readonly int DurationId = Shader.PropertyToID("_Duration");
+    private static readonly int RadiusId = Shader.PropertyToID("_Radius");
+
     private static readonly List<Zone> Active = new List<Zone>();
     private static readonly Dictionary<Airbase, Zone> Bases = new Dictionary<Airbase, Zone>();
     private static readonly Dictionary<Airbase, FactionHQ> Owners = new Dictionary<Airbase, FactionHQ>();
     private static readonly Dictionary<Building, RadGhostLook.Handle> Dressed = new Dictionary<Building, RadGhostLook.Handle>();
     private static readonly List<Building> Released = new List<Building>();
-    private static readonly RadGhostLook.Profile StructureLook = new RadGhostLook.Profile
-        { Hell = true, NoiseScale = .07f, FarDistance = 12000f, EmberRate = 14f, EmberScale = 3f };
     private static Zone breach;
     private static float next, previous;
-    private static int infectionMeshBuilds;
 
     internal static IReadOnlyList<Zone> Zones => Active;
     internal static int Count { get; private set; }
     internal static int Captured { get; private set; }
     internal static int Liberated { get; private set; }
     internal static int Textured => Dressed.Count;
-    internal static int InfectionMeshBuilds => infectionMeshBuilds;
-    internal static float BreachAge => Age(breach);
-    internal static bool BreachGrowing => breach?.Infection != null && BreachAge < HellInfection.Duration;
-    internal static float BreachRadius => breach?.Radius ?? 0f;
-    internal static int BreachMeshBuilds => breach?.MeshBuilds ?? 0;
-    internal static int BreachRoadSamples => breach?.RoadSamples ?? 0;
-    internal static int BreachMeshId => breach?.Mesh != null ? breach.Mesh.GetInstanceID() : 0;
-    private static float Age(Zone zone) => zone?.Infection == null ? 0f : HellInfection.Phase(Time.time, zone.InfectionBorn) * HellInfection.Duration;
 
     internal static void Frame(float now)
     {
         if (!GameAccess.IsServer() || !HellGate.Alive || HellSide.Side.HQ == null) return;
-        HellInfectionDamage.Frame(now);
+
+        for (int i = 0; i < Active.Count; i++)
+        {
+            Zone zone = Active[i];
+            if (zone.Renderer == null || zone.Block == null) continue;
+            float age = Mathf.Max(0f, now - zone.BornAt);
+            if (age > GrowthDuration + 2f) continue;
+            zone.Block.SetFloat(AgeId, age);
+            zone.Renderer.SetPropertyBlock(zone.Block);
+        }
+
         if (now < next) return;
         float elapsed = previous > 0f ? Mathf.Clamp(now - previous, 0f, 2f) : 1f;
         previous = now;
         next = now + 1f;
+
         Breach();
         foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
         {
@@ -76,12 +76,16 @@ internal static class HellTerritory
             Presence(airbase.center.position, radius, out int attackers, out int defenders);
             if (!Bases.TryGetValue(airbase, out Zone zone))
             {
-                if (attackers == 0 && !HellSide.Side.Owns(airbase.CurrentHQ) || Active.Count >= MaxZones) continue;
+                if ((attackers == 0 && !HellSide.Side.Owns(airbase.CurrentHQ)) || Active.Count >= MaxZones) continue;
                 Owners.TryGetValue(airbase, out FactionHQ original);
                 zone = new Zone
                 {
-                    Base = airbase, Original = original, Label = airbase.name,
-                    Radius = radius, Center = airbase.center.position.ToGlobalPosition(), LastGarrison = now
+                    Base = airbase,
+                    Original = original,
+                    Label = airbase.name,
+                    Radius = radius,
+                    Center = airbase.center.position.ToGlobalPosition(),
+                    LastGarrison = now
                 };
                 Bases.Add(airbase, zone);
                 Active.Add(zone);
@@ -106,13 +110,14 @@ internal static class HellTerritory
                     ((ICapturable)airbase).OnCapture(HellSide.Side.HQ);
                     ReconcileDepots(zone);
                 }
-                catch
+                catch (Exception captureError)
                 {
+                    Plugin.Logger.LogError("[Spooktober] Hell capture " + zone.Label + ": " + captureError);
                     try { Restore(zone); }
                     catch (Exception rollback) { Plugin.Logger.LogError("[Spooktober] Hell capture rollback " + zone.Label + ": " + rollback); }
                     zone.Controlled = false;
                     zone.Progress = 0f;
-                    throw;
+                    continue;
                 }
                 if (HellSide.Side.Owns(airbase.CurrentHQ))
                 {
@@ -127,12 +132,13 @@ internal static class HellTerritory
                 Release(zone, true);
             if (zone.Controlled) Ground(zone);
         }
+
         Count = 0;
         for (int i = Active.Count - 1; i >= 0; i--)
         {
             Zone zone = Active[i];
             if (zone == breach) continue;
-            if (zone.Base == null || !zone.Controlled && zone.Progress <= 0f && now - zone.LastGarrison > 2f)
+            if (zone.Base == null || (!zone.Controlled && zone.Progress <= 0f && now - zone.LastGarrison > 2f))
             {
                 RemoveGround(zone);
                 if (zone.Base != null) Bases.Remove(zone.Base);
@@ -161,8 +167,10 @@ internal static class HellTerritory
     {
         attackers = defenders = 0;
         float square = radius * radius;
-        foreach (Unit unit in UnitRegistry.allUnits)
+        if (UnitRegistry.allUnits == null) return;
+        for (int i = 0; i < UnitRegistry.allUnits.Count; i++)
         {
+            Unit unit = UnitRegistry.allUnits[i];
             if (!(unit is GroundVehicle) || unit.disabled || unit.NetworkHQ == null) continue;
             Vector3 delta = unit.transform.position - center;
             if (Mathf.Abs(delta.y) > 120f) continue;
@@ -175,8 +183,15 @@ internal static class HellTerritory
 
     private static void Release(Zone zone, bool restore)
     {
-        if (restore) Restore(zone);
-        else ReconcileDepots(zone);
+        if (restore)
+        {
+            try { Restore(zone); }
+            catch (Exception error) { Plugin.Logger.LogError("[Spooktober] Hell territory release " + zone.Label + ": " + error); }
+        }
+        else
+        {
+            ReconcileDepots(zone);
+        }
         if (zone.Controlled)
         {
             Liberated++;
@@ -184,6 +199,7 @@ internal static class HellTerritory
         }
         zone.Controlled = false;
         zone.Progress = 0f;
+        zone.GroundFailed = false;
         RemoveGround(zone);
         HellArmy.RecolourIcons();
     }
@@ -220,7 +236,6 @@ internal static class HellTerritory
         if (building.NetworkHQ == null && previousOwner != null)
         {
             previousOwner.NotifyRepaired(building);
-
             foreach (Rearmer rearmer in building.GetComponentsInChildren<Rearmer>(true))
                 if (previousOwner.RearmMissionController != null) previousOwner.RearmMissionController.DeregisterRearmer(rearmer);
         }
@@ -232,8 +247,9 @@ internal static class HellTerritory
         foreach (FactionHQ hq in FactionRegistry.GetAllHQs()) if (hq != null) owners.Add(hq);
         if (HellSide.Side.HQ != null) owners.Add(HellSide.Side.HQ);
         if (GhostSide.Side.HQ != null) owners.Add(GhostSide.Side.HQ);
-        foreach (Zone zone in Active)
+        for (int i = 0; i < Active.Count; i++)
         {
+            Zone zone = Active[i];
             if (zone.Original != null) owners.Add(zone.Original);
             if (zone.Base == null || zone.Base.buildings == null) continue;
             foreach (Building building in zone.Base.buildings)
@@ -250,119 +266,119 @@ internal static class HellTerritory
         if (!hasDepot) return;
 
         var lists = new List<List<(VehicleDepot depot, float distance)>>();
-        foreach (FactionHQ hq in DepotOwners()) lists.Add(hq.depotSorted);
+        foreach (FactionHQ hq in DepotOwners())
+            if (hq != null && hq.depotSorted != null) lists.Add(hq.depotSorted);
         foreach (Building building in zone.Base.buildings)
-            if (building is VehicleDepot depot && depot != null)
-            {
-                foreach (List<(VehicleDepot depot, float distance)> list in lists) list.RemoveAll(entry => entry.depot == depot);
-                if (depot.NetworkHQ != null) depot.NetworkHQ.AddDepot(depot);
-            }
+        {
+            if (!(building is VehicleDepot depot) || depot == null) continue;
+            for (int i = 0; i < lists.Count; i++) lists[i].RemoveAll(entry => entry.depot == depot);
+            if (depot.NetworkHQ != null) depot.NetworkHQ.AddDepot(depot);
+        }
     }
 
     private static void DressStructures()
     {
         Released.Clear();
         foreach (KeyValuePair<Building, RadGhostLook.Handle> pair in Dressed)
-            if (pair.Key == null || !HellSide.Side.Owns(pair.Key.NetworkHQ) || !pair.Value.Alive) Released.Add(pair.Key);
-        foreach (Building building in Released)
+            if (pair.Key == null || pair.Key.disabled || !HellSide.Side.Owns(pair.Key.NetworkHQ) || !pair.Value.Alive)
+                Released.Add(pair.Key);
+        for (int i = 0; i < Released.Count; i++)
         {
-            Dressed[building].Remove();
-            Dressed.Remove(building);
+            Building b = Released[i];
+            Dressed[b].Remove();
+            Dressed.Remove(b);
         }
-        foreach (Unit unit in UnitRegistry.allUnits)
+        Released.Clear();
+
+        if (UnitRegistry.allUnits == null) return;
+        for (int i = 0; i < UnitRegistry.allUnits.Count; i++)
         {
-            if (!(unit is Building building) || building.disabled || !HellSide.Side.Owns(building.NetworkHQ) || Dressed.ContainsKey(building)) continue;
+            if (!(UnitRegistry.allUnits[i] is Building building) || building == null || building.disabled ||
+                !HellSide.Side.Owns(building.NetworkHQ) || Dressed.ContainsKey(building)) continue;
             if (Dressed.Count >= MaxDressed) break;
-            RadGhostLook.Handle look = RadGhostLook.Apply(building.gameObject, StructureLook);
+            RadGhostLook.Handle look = RadGhostLook.Apply(building.gameObject, RadGhostLook.Profile.HellBuilding);
             if (look != null) Dressed.Add(building, look);
         }
     }
 
     private static void Ground(Zone zone)
     {
-        if (zone.Ground != null) return;
+        if (zone.Ground != null || zone.GroundFailed) return;
         Material ground = SpookAssets.InfectionMaterial();
         if (ground == null || Datum.origin == null) return;
-        if (zone.Infection == null)
-        {
-            int seed = unchecked(Mathf.RoundToInt(zone.Center.x * .05f) * 73856093 ^ Mathf.RoundToInt(zone.Center.z * .05f) * 19349663);
-            zone.Infection = new HellInfection(seed);
-            zone.InfectionBorn = zone == breach ? HellGate.OpenedAt : Time.time;
-        }
-        if (zone.Growth == null && Datum.origin != null)
+
+        if (zone.BornAt <= 0f) zone.BornAt = zone == breach ? HellGate.OpenedAt : Time.time;
+
+        if (zone == breach && zone.Growth == null)
         {
             int seed = unchecked(Mathf.RoundToInt(zone.Center.x * .05f) * 73856093 ^ Mathf.RoundToInt(zone.Center.z * .05f) * 19349663);
             Vector3 centerLocal = Datum.origin.InverseTransformPoint(zone.Center.ToLocalPosition());
-            zone.Growth = HellGrowth.Create(Datum.origin, seed, centerLocal, zone.Radius, 1f, 1f);
+            zone.Growth = HellGrowth.CreateGateRing(Datum.origin, seed, centerLocal,
+                HellRules.PortalRadius * 1.15f, HellRules.PortalRadius * 2.1f);
         }
-        const int side = HellInfection.Side * 2 - 1;
-        var vertices = new Vector3[side * side];
-        var uv = new Vector2[vertices.Length];
-        var arrival = new Vector2[vertices.Length];
-        var valid = new bool[vertices.Length];
-        var triangles = new List<int>((side - 1) * (side - 1) * 6);
-        Vector3 center = zone.Center.ToLocalPosition();
-        for (int z = 0; z < side; z++)
-            for (int x = 0; x < side; x++)
-            {
-                int index = z * side + x;
-                float dx = (x / (float)(side - 1) * 2f - 1f) * zone.Radius;
-                float dz = (z / (float)(side - 1) * 2f - 1f) * zone.Radius;
-                uv[index] = SpookAssets.GroundUv(new GlobalPosition(zone.Center.x + dx, zone.Center.y, zone.Center.z + dz));
-                float nx = dx / zone.Radius, nz = dz / zone.Radius;
-                var sample = zone.Infection.Sample(nx, nz);
-                arrival[index] = new Vector2(sample.Arrival * (HellInfection.Duration - 2f), sample.Coverage);
-                bool near = sample.Coverage > 0f;
 
-                float step = 2f / (side - 1);
-                for (int oz = -1; oz <= 1 && !near; oz++)
-                    for (int ox = -1; ox <= 1 && !near; ox++)
-                        near = zone.Infection.Sample(nx + ox * step, nz + oz * step).Coverage > 0f;
-                if (!near) continue;
+        var vertices = new Vector3[GridSide * GridSide];
+        var uv = new Vector2[vertices.Length];
+        var valid = new bool[vertices.Length];
+        var triangles = new List<int>((GridSide - 1) * (GridSide - 1) * 6);
+        Vector3 center = zone.Center.ToLocalPosition();
+
+        for (int z = 0; z < GridSide; z++)
+            for (int x = 0; x < GridSide; x++)
+            {
+                int index = z * GridSide + x;
+                float u = x / (float)(GridSide - 1);
+                float v = z / (float)(GridSide - 1);
+                float dx = (u * 2f - 1f) * zone.Radius;
+                float dz = (v * 2f - 1f) * zone.Radius;
+                uv[index] = new Vector2(zone.Center.x + dx, zone.Center.z + dz);
+                if (dx * dx + dz * dz > zone.Radius * zone.Radius * 1.12f) continue;
                 Vector3 origin = new Vector3(center.x + dx, center.y + 500f, center.z + dz);
-                if (!Surface(origin, out RaycastHit hit, out bool paved) || hit.point.y <= Datum.LocalSeaY + .5f || hit.normal.y < .5f) continue;
-                if (paved) zone.RoadSamples++;
-                vertices[index] = hit.point - center + Vector3.up * .18f;
+                if (!Surface(origin, out RaycastHit hit, out _) || hit.point.y <= Datum.LocalSeaY + 0.5f || hit.normal.y < 0.45f)
+                    continue;
+                vertices[index] = hit.point - center + Vector3.up * 0.22f;
                 valid[index] = true;
             }
-        HellGroundEnvelope.Raise(vertices, valid, side, Matrix4x4.TRS(center, Quaternion.identity, Vector3.one), center.y + 500f, .18f);
-        for (int z = 0; z < side - 1; z++)
-            for (int x = 0; x < side - 1; x++)
+
+        for (int z = 0; z < GridSide - 1; z++)
+            for (int x = 0; x < GridSide - 1; x++)
             {
-                int a = z * side + x, b = a + side;
-                Add(a, b, a + 1);
-                Add(a + 1, b, b + 1);
+                int a = z * GridSide + x, b = a + GridSide;
+                AddTri(a, b, a + 1);
+                AddTri(a + 1, b, b + 1);
             }
-        if (triangles.Count == 0) return;
-        zone.Mesh = new Mesh { name = "Hell sooted ash surface" };
+
+        if (triangles.Count == 0)
+        {
+            zone.GroundFailed = true;
+            return;
+        }
+
+        zone.Mesh = new Mesh { name = "Hell corruption disc" };
         zone.Mesh.vertices = vertices;
-        zone.SurfaceValid = valid;
-        zone.SurfaceSide = side;
-        zone.SurfaceVertices = vertices;
-        zone.SurfaceArrival = arrival;
         zone.Mesh.uv = uv;
-        zone.Mesh.uv2 = arrival;
         zone.Mesh.SetTriangles(triangles, 0);
         zone.Mesh.RecalculateNormals();
         zone.Mesh.RecalculateBounds();
-        zone.Material = ground;
+
         zone.Ground = new GameObject("Hell territory: " + zone.Label, typeof(MeshFilter), typeof(MeshRenderer));
         zone.Ground.transform.SetParent(Datum.origin, false);
         zone.Ground.transform.position = center;
         zone.Ground.GetComponent<MeshFilter>().sharedMesh = zone.Mesh;
+
         MeshRenderer renderer = zone.Ground.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = zone.Material;
-        var clock = new MaterialPropertyBlock();
-        clock.SetFloat("_GrowthStart", zone.InfectionBorn);
-        clock.SetFloat("_GrowthDuration", HellInfection.Duration);
-        renderer.SetPropertyBlock(clock);
+        renderer.sharedMaterial = ground;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = true;
-        zone.MeshBuilds++;
-        infectionMeshBuilds++;
-        HellInfectionDamage.Register(zone);
 
-        void Add(int a, int b, int c)
+        zone.Renderer = renderer;
+        zone.Block = new MaterialPropertyBlock();
+        zone.Block.SetFloat(AgeId, Mathf.Max(0f, Time.time - zone.BornAt));
+        zone.Block.SetFloat(DurationId, GrowthDuration);
+        zone.Block.SetFloat(RadiusId, zone.Radius);
+        renderer.SetPropertyBlock(zone.Block);
+
+        void AddTri(int a, int b, int c)
         {
             if (!valid[a] || !valid[b] || !valid[c]) return;
             float min = Mathf.Min(vertices[a].y, Mathf.Min(vertices[b].y, vertices[c].y));
@@ -406,28 +422,19 @@ internal static class HellTerritory
     {
         zone.Growth?.Dispose();
         zone.Growth = null;
-        zone.Infection = null;
-        RemoveSkin(zone);
-    }
-
-    private static void RemoveSkin(Zone zone)
-    {
         if (zone.Ground != null) UnityEngine.Object.Destroy(zone.Ground);
         if (zone.Mesh != null) UnityEngine.Object.Destroy(zone.Mesh);
         zone.Ground = null;
         zone.Mesh = null;
-        zone.Material = null;
-        zone.SurfaceValid = null;
-        zone.SurfaceSide = 0;
-        zone.SurfaceVertices = null;
-        zone.SurfaceArrival = null;
+        zone.Renderer = null;
+        zone.Block = null;
     }
 
     internal static void Clear(bool restoreOwnership = true)
     {
-        HellInfectionDamage.Clear(!restoreOwnership);
-        foreach (Zone zone in Active)
+        for (int i = 0; i < Active.Count; i++)
         {
+            Zone zone = Active[i];
             if (restoreOwnership)
                 try { Restore(zone); }
                 catch (Exception error) { Plugin.Logger.LogError("[Spooktober] Hell territory restore " + zone.Label + ": " + error); }
@@ -442,7 +449,6 @@ internal static class HellTerritory
         breach = null;
         next = previous = 0f;
         Count = Captured = Liberated = 0;
-        infectionMeshBuilds = 0;
-        HellArmy.RecolourIcons();
+        HellArmy.RecolourIcons(force: true);
     }
 }

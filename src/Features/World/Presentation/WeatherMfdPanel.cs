@@ -127,6 +127,12 @@ internal sealed class WeatherMfdPanel : MfdPage
         data.WindTo = towards;
         data.HasCamera = camera != null;
         data.CameraAlt = cameraAltitude;
+        float alt = Mathf.Max(0f, cameraAltitude);
+        float tempK = alt < 11000f ? 288.15f - 0.0065f * alt : 216.65f;
+        data.AirDensity = alt < 11000f
+            ? 1.225f * Mathf.Pow(tempK / 288.15f, 4.2561f)
+            : 0.3639f * Mathf.Exp(-(alt - 11000f) / 6341.62f);
+        data.SoundSpeed = 20.0468f * Mathf.Sqrt(tempK);
         data.HasViewAir = hasViewAir;
         data.ViewCloud = hasViewAir ? viewAir.CloudDensity01 : 0f;
         data.ViewRain = hasViewAir ? viewAir.Precipitation01 : 0f;
@@ -169,6 +175,8 @@ internal sealed class WeatherMfdPanel : MfdPage
                 row.OffsetMinutes = i < offsets.Length ? offsets[i] : 0;
                 row.Regime = steps[i].Regime.Type;
                 row.Code = steps[i].Regime.Code;
+                row.Cover = steps[i].Conditions;
+                row.Deck = steps[i].CloudDeckMetres;
                 row.Rain = steps[i].RainProbability;
             }
             data.Forecast = forecastRows;

@@ -36,7 +36,7 @@ public readonly struct AvColumn<TRow>
 
 public sealed class AvTable<TRow> : AvPart
 {
-    private const float HeaderH = 20f, RowH = 26f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
+    private const float HeaderH = 22f, RowH = 26f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
 
     private readonly AvColumn<TRow>[] columns;
     private readonly Func<TRow, AvState> rowState;
@@ -45,6 +45,7 @@ public sealed class AvTable<TRow> : AvPart
     private readonly List<TRow> items = new List<TRow>(32);
 
     private readonly RectTransform headerRect;
+    private readonly AvFrame headerBack;
     private readonly TMP_Text[] headerLabels;
     private readonly Image headerRule;
     private readonly bool showHeader;
@@ -77,6 +78,8 @@ public sealed class AvTable<TRow> : AvPart
         if (showHeader)
         {
             headerRect = AvLay.Child(Rect, "Header");
+            headerBack = AvFrame.Add(headerRect, "HeaderBack", new AvChamfer { TL = 3f, TR = 3f });
+            headerBack.Stroke = 0f;
             headerLabels = new TMP_Text[this.columns.Length];
             for (int i = 0; i < this.columns.Length; i++)
             {
@@ -193,7 +196,8 @@ public sealed class AvTable<TRow> : AvPart
         if (showHeader && headerRect != null)
         {
             AvLay.Place(headerRect, 0f, 0f, s.W, HeaderH);
-            PlaceColumns(s.W, (i, x, w) => AvLay.Place(headerLabels[i].rectTransform, x, 0f, w, HeaderH - 2f));
+            AvLay.Place(headerBack.rectTransform, 0f, 0f, s.W, HeaderH - 1f);
+            PlaceColumns(s.W, (i, x, w) => AvLay.Place(headerLabels[i].rectTransform, x, 1f, w, HeaderH - 2f));
             AvLay.Place(headerRule.rectTransform, 0f, HeaderH - 1f, s.W, 1f);
             y = HeaderH + 3f;
         }
@@ -212,9 +216,11 @@ public sealed class AvTable<TRow> : AvPart
     {
         if (showHeader && headerLabels != null)
         {
-            Color cap = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
+            AvStyle hs = AvStyleHost.FuiStyle("card-header");
+            if (headerBack != null) headerBack.Paint(AvStyleHost.Resolve(hs.Background, AvTheme.SurfaceRaised), Color.clear);
+            Color cap = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
             for (int i = 0; i < headerLabels.Length; i++) headerLabels[i].color = cap;
-            if (headerRule != null) headerRule.color = AvStyleHost.FuiBorder("section", AvTheme.Hairline);
+            if (headerRule != null) headerRule.color = AvStyleHost.Resolve(hs.Border, AvStyleHost.FuiBorder("section", AvTheme.Hairline));
         }
         stack.Restyle();
         emptyNote.Restyle();
@@ -327,7 +333,8 @@ public sealed class AvTable<TRow> : AvPart
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            AvLay.Place(rail.rectTransform, 0f, 2f, 2f, s.H - 4f);
+            bool selected = itemIndex >= 0 && itemIndex == owner.selectedIndex;
+            AvLay.Place(rail.rectTransform, 0f, 2f, selected ? 3f : 2f, s.H - 4f);
             owner.PlaceColumns(s.W, (i, x, w) => AvLay.Place(cells[i].rectTransform, x, 0f, w, s.H));
             if (badgeFrame != null && badgeText != null)
             {
@@ -342,11 +349,29 @@ public sealed class AvTable<TRow> : AvPart
             bool selected = itemIndex >= 0 && itemIndex == owner.selectedIndex;
             string st = selected ? "armed" : hover ? "hover" : null;
             AvStyle r = AvStyleHost.FuiStyle("row", state, st);
+            Color bg = AvStyleHost.Resolve(r.Background, AvTheme.SurfaceInert);
             Color edge = r.Border.HasValue ? AvStyleHost.Resolve(r.Border, Color.clear) : Color.clear;
-            if (selected && hover) edge = Color.Lerp(edge, AvInk.Ink, .35f);
-            frame.Paint(AvStyleHost.Resolve(r.Background, AvTheme.SurfaceInert), edge);
+            if (selected)
+            {
+                Color selectTint = AvStyleHost.FuiBorder("id-plate", AvInk.Select);
+                Color raised = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
+                bg = Color.Lerp(raised, selectTint, hover ? 0.22f : 0.14f);
+                edge = hover ? Color.Lerp(selectTint, AvInk.Ink, 0.35f) : selectTint;
+                rail.rectTransform.sizeDelta = new Vector2(3f, Mathf.Max(0f, rail.rectTransform.sizeDelta.y));
+                rail.color = selectTint;
+            }
+            else
+            {
+                if (!hover && (itemIndex & 1) == 1)
+                {
+                    Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
+                    bg = Color.Lerp(bg, sunken, 0.42f);
+                }
+                rail.rectTransform.sizeDelta = new Vector2(2f, Mathf.Max(0f, rail.rectTransform.sizeDelta.y));
+                rail.color = state == AvState.Inert ? Color.clear : AvInk.State(state);
+            }
+            frame.Paint(bg, edge);
             Color stateColor = AvInk.State(state);
-            rail.color = state == AvState.Inert && !selected ? Color.clear : stateColor;
 
             for (int i = 0; i < cells.Length; i++)
             {

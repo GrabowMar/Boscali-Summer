@@ -25,6 +25,8 @@ internal sealed class SpookProgress
         return true;
     }
 
+    public void Reset() => beaten = 0;
+
     public string Save() => "v3;b=" + (beaten & SharedBosses);
 
     public static SpookProgress Load(string text, bool gigafly = false)
@@ -66,8 +68,6 @@ internal sealed class SpookProgress
 internal static class SpookMenu
 {
     public const string HellTitle = "HELL'S ARMY";
-
-    public static string KaijuCard(bool summonAvailable) => summonAvailable ? "KAIJU" : "KAIJU MODULE OFF";
 
     public static bool SpawnBlocked(bool isHost) => !isHost;
 }

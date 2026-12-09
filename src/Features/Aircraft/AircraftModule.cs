@@ -26,7 +26,9 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
+            new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
+            new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         }
         : new[]
         {
@@ -34,6 +36,8 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
+            new ModuleMetadata("kr37", "KR-37 Rosomakha"),
+            new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
 
     public override Type[] PatchTypes
@@ -87,6 +91,11 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MegaplaneHangarAirStartPatch),
                 typeof(MegaplaneStatusInitializePatch),
 
+                // Avionics hangar console & tuning parts
+                typeof(HangarMenuPatch),
+                typeof(HangarPreviewPatch),
+                typeof(TuningSpawnPatch),
+
                 // VS-4 Skylark
                 typeof(SkylarkAeroInitializePatch),
                 typeof(SkylarkSilentRunningPatch),
@@ -98,6 +107,16 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(SkylarkNozzleGaugePatch),
                 typeof(SkylarkNozzleCaptionPatch),
                 typeof(SkylarkCoilsDryPatch),
+
+                // KR-37 Rosomakha & KRD-9 Kanyuk
+                typeof(Kr37AeroInitializePatch),
+                typeof(Kr37SetComplexPhysicsPatch),
+                typeof(Kr37NozzleGaugePatch),
+                typeof(Kr37LiveryPatch),
+                typeof(Kr37SwivelDuctFixedUpdatePatch),
+                typeof(Kr37TurbojetFixedUpdatePatch),
+                typeof(Kr37WeaponStationFirePatch),
+                typeof(Kr37MissileFixedUpdatePatch),
             };
 
             if (HasVanguard)
@@ -168,6 +187,22 @@ internal sealed class AircraftModule : FeatureModule
         // Settings
         MegaplaneSettings.Current = new MegaplaneSettings(ctx.Settings("Megaplane"));
 
+        // Avionics hangar console over the native loadout menu, and the tuning parts it fits
+        SettingsSection hangarSettings = ctx.Settings("Hangar");
+        // Disabled until the console is reworked: off by default, no in-game toggle. New key so saved
+        // AvionicsLoadout=true configs don't keep it on. Restore the ClientToggle to bring it back.
+        HangarConsole.Enabled = hangarSettings.Entry("AvionicsLoadoutPreview", false,
+            "Experimental: show the aircraft selection / loadout menu as avionics consoles (HANGAR, STORES with TUNING, SORTIE). " +
+            "Off uses the native menu.");
+        AircraftTuning.Configure(hangarSettings.Entry("TuningSetups", "",
+            "Tuning parts fitted per aircraft, as aircraftKey=PART+PART;... Edited from the STORES console's TUNING page."));
+        ctx.OnTeardown(() =>
+        {
+            HangarConsole.CloseAll();
+            HangarConsole.Enabled = null;
+            AircraftTuning.Reset();
+        });
+
         // KY-44 Groza
         AircraftCapabilityState.CarrierBay.Bind(MegaplaneBayControls.TryRead, MegaplaneBayControls.Request);
         AircraftCapabilityState.Groza.Bind(
@@ -226,6 +261,26 @@ internal sealed class AircraftModule : FeatureModule
             a.TryGetComponent(out SkylarkMast mast) && mast.Deployed;
         CommandPlatform.Provider = platform;
 
+        // KR-37 Rosomakha
+        Kr37Net.Configure(ctx.Net);
+        ctx.AddSceneService<Kr37Net>(82);
+        ctx.AddNetMessage<Kr37Intent>(Kr37Net.WriteIntent, Kr37Net.ReadIntent, onServer: Kr37Net.ReceiveIntent);
+        ctx.AddNetMessage<Kr37State>(Kr37Net.WriteState, Kr37Net.ReadState, onClient: Kr37Net.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += Kr37Net.OnClientAuthenticated;
+        Func<Kr37Propulsion> localKr37 = () =>
+        {
+            if (!MissionProfile.AllowsModule(Kr37Template.Subsystem)) return null;
+            if (!GameManager.GetLocalAircraft(out Aircraft ac) || ac == null || ac.disabled || !Kr37Template.Is(ac)) return null;
+            return ac.GetComponent<Kr37Propulsion>();
+        };
+        AircraftCapabilityState.Kr37.Bind(
+            () => localKr37() != null,
+            () => { Kr37Propulsion p = localKr37(); return p != null && p.WingFolded; },
+            () => { Kr37Propulsion p = localKr37(); return p != null ? p.WingFoldBlockedReason : null; },
+            () => { Kr37Propulsion p = localKr37(); if (p != null) p.ToggleWingFold(); },
+            () => { Kr37Propulsion p = localKr37(); return p != null ? p.NozzleAngleDeg : 0f; },
+            () => { Kr37Propulsion p = localKr37(); return p != null && p.AfterburnerLocked; });
+
         ctx.OnTeardown(() =>
         {
             if (ctx.Net != null)
@@ -233,6 +288,7 @@ internal sealed class AircraftModule : FeatureModule
                 ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= GigaflyTemplate.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= Kr37Net.OnClientAuthenticated;
             }
             AircraftCapabilityState.CarrierBay.Unbind();
             AircraftCapabilityState.Groza.Unbind();
@@ -254,6 +310,9 @@ internal sealed class AircraftModule : FeatureModule
             SkylarkFlightMode.ResetStatic();
             SkylarkAirframeMeshes.ClearOriginalMeshes();
             SkylarkControl.FansHeld = false;
+            AircraftCapabilityState.Kr37.Unbind();
+            Kr37Template.Reset();
+            Kr37Net.ResetStatic();
         });
 
         if (!HasVanguard) return;
@@ -266,6 +325,7 @@ internal sealed class AircraftModule : FeatureModule
         StormcellPod.Register(ctx);
         WatchtowerPod.Register(ctx);
         MantaStore.Register(ctx);
+        ApogeeStore.Register();
         Sa74Store.Register(ctx);
 
         ctx.AddSceneService<RuntimeStoreService>(55);
@@ -289,6 +349,7 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddSceneService<LanceNet>(60);
         ctx.AddSceneService<RemoraNet>(60);
         ctx.AddSceneService<Sa74Net>(60);
+        if (!UnityEngine.Application.isBatchMode) ctx.AddSceneService<Sa74MapLayer>(65);
 
         ctx.AddNetMessage<VanguardDroneOrder>(VanguardNet.WriteOrder, VanguardNet.ReadOrder, onServer: VanguardNet.ReceiveOrder);
         ctx.AddNetMessage<VanguardDroneState>(VanguardNet.WriteState, VanguardNet.ReadState, onClient: VanguardNet.ReceiveState);

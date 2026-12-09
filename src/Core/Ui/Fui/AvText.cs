@@ -43,27 +43,56 @@ public static class AvText
         return true;
     }
 
-    private sealed class Measured { public string Text; public float W = -1f, Size, Value; public TMP_FontAsset Font; public FontStyles Style; public bool Wrap; }
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> heights = new System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured>();
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> widths = new System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured>();
-
-    private static float Cached(System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> table, TMP_Text t, float box, bool wantWidth)
+    private sealed class Measured
     {
-        string text = t.text;
+        public string Text;
+        public float W = -1f, Size, Spacing, Value;
+        public TMP_FontAsset Font;
+        public FontStyles Style;
+        public bool Wrap;
+    }
 
-        if (!t.isActiveAndEnabled)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> heights =
+        new System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured>();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> widths =
+        new System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured>();
+
+    private static float Cached(
+        System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> table,
+        TMP_Text t, float box, bool wantWidth)
+    {
+        if (t == null) return 0f;
+        string text = t.text;
+        TMP_FontAsset font = t.font;
+        if (!t.isActiveAndEnabled || font == null)
         {
             Vector2 cold = t.GetPreferredValues(text, box, 0f);
             return Mathf.Ceil(wantWidth ? cold.x : cold.y);
         }
-        if (!table.TryGetValue(t, out Measured m)) { m = new Measured(); table.Add(t, m); }
-        if (m.W == box && m.Size == t.fontSize && m.Wrap == t.enableWordWrapping && m.Style == t.fontStyle &&
-            ReferenceEquals(m.Font, t.font) && (ReferenceEquals(m.Text, text) || m.Text == text)) return m.Value;
+
+        if (!table.TryGetValue(t, out Measured m))
+        {
+            m = new Measured();
+            table.Add(t, m);
+        }
+
+        if (m.W == box && m.Size == t.fontSize && m.Spacing == t.characterSpacing &&
+            m.Wrap == t.enableWordWrapping && m.Style == t.fontStyle &&
+            ReferenceEquals(m.Font, font) && (ReferenceEquals(m.Text, text) || m.Text == text))
+            return m.Value;
+
         Vector2 pref = t.GetPreferredValues(text, box, 0f);
-        if (!t.isActiveAndEnabled) return Mathf.Ceil(wantWidth ? pref.x : pref.y);
-        m.Text = text; m.W = box; m.Size = t.fontSize; m.Wrap = t.enableWordWrapping; m.Style = t.fontStyle; m.Font = t.font;
-        m.Value = Mathf.Ceil(wantWidth ? pref.x : pref.y);
-        return m.Value;
+        float measured = Mathf.Ceil(wantWidth ? pref.x : pref.y);
+        if (!t.isActiveAndEnabled) return measured;
+        m.Text = text;
+        m.W = box;
+        m.Size = t.fontSize;
+        m.Spacing = t.characterSpacing;
+        m.Wrap = t.enableWordWrapping;
+        m.Style = t.fontStyle;
+        m.Font = font;
+        m.Value = measured;
+        return measured;
     }
 
     public static float Height(TMP_Text t, float width) =>

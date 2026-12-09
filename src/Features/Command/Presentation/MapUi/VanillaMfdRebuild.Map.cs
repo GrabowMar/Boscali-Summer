@@ -137,8 +137,10 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildTools(AvFlow page)
         {
-            markSection = page.Section(AvIcon.Ruler2, "MARK", "ARM ONE · RMB PLACES IT · ONLY YOU SEE IT");
-            markTools = MakeButtons(page,
+            AvCard markCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "MARK & PLOT"));
+            AvFlow markFlow = markCard.Flow;
+            markSection = markFlow.Section(AvIcon.Ruler2, "MARK", "ARM ONE · RMB PLACES IT · ONLY YOU SEE IT");
+            markTools = MakeButtons(markFlow,
                 new ButtonSpec("RANGE", () => ArmMark(MfdMapInteractions.MarkTool.Range), AvButtonStyle.Toggle, AvIcon.Ruler2,
                     "Range: right-click the map to drop your range mark."),
                 new ButtonSpec("LANDING ZONE", () => ArmMark(MfdMapInteractions.MarkTool.Zone), AvButtonStyle.Toggle, AvIcon.Parachute,
@@ -148,11 +150,13 @@ internal static partial class VanillaMfdRebuild
                 new ButtonSpec("CLEAR", () => { MfdMapInteractions.ClearMarks(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Eraser,
                     "Clear: remove your range mark and your landing zone."));
 
-            plotOff = page.Add(new AvNote(page.Content, "PLOT off: COMMS is switched off in F1."));
-            if (CommsState.PlotScreen.Available) plotParts = CommsState.PlotScreen.Build(page);
+            plotOff = markFlow.Add(new AvNote(markFlow.Content, "PLOT off: COMMS is switched off in F1."));
+            if (CommsState.PlotScreen.Available) plotParts = CommsState.PlotScreen.Build(markFlow);
 
-            page.Section(AvIcon.Focus2, "VIEW", "THE RELIEF CAMERA");
-            viewTools = MakeButtons(page,
+            AvCard viewCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "RELIEF CAMERA"));
+            AvFlow viewFlow = viewCard.Flow;
+            viewFlow.Section(AvIcon.Focus2, "VIEW", "THE RELIEF CAMERA");
+            viewTools = MakeButtons(viewFlow,
                 new ButtonSpec("NORTH UP", ReliefNavigator.North, AvButtonStyle.Default, AvIcon.CurrentLocation,
                     "North up (click again while North-Up to return to straight top-down view)."),
                 new ButtonSpec("TOP / 3D", ReliefNavigator.TogglePerspective, AvButtonStyle.Toggle, AvIcon.Eye,
@@ -164,8 +168,10 @@ internal static partial class VanillaMfdRebuild
                 new ButtonSpec("WASD", ReliefNavigator.ToggleFly, AvButtonStyle.Toggle, AvIcon.AdjustmentsHorizontal,
                     "Keyboard camera flight: W/A/S/D pan, Q/E turn, R/F tilt while the map is open."));
 
-            selectSection = page.Section(AvIcon.Target, "SELECT", "LEFT MOUSE · SHIFT BOXES IN · CTRL BOXES OUT");
-            MakeButtons(page,
+            AvCard selectCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "SELECTION & INPUT"));
+            AvFlow selectFlow = selectCard.Flow;
+            selectSection = selectFlow.Section(AvIcon.Target, "SELECT", "LEFT MOUSE · SHIFT BOXES IN · CTRL BOXES OUT");
+            MakeButtons(selectFlow,
                 new ButtonSpec("FRAME", MfdMapInteractions.FrameSelection, AvButtonStyle.Default, AvIcon.Focus2,
                     "Frame: centre the map on what is selected."),
                 new ButtonSpec("SAME TYPE", MfdMapInteractions.SelectSameType, AvButtonStyle.Default, AvIcon.Filter,
@@ -173,7 +179,7 @@ internal static partial class VanillaMfdRebuild
                 new ButtonSpec("CLEAR", MfdMapInteractions.ClearSelectionTool, AvButtonStyle.Default, AvIcon.Eraser,
                     "Clear: empty the selection, and with it your target list while flying."));
 
-            ruleNote = page.Add(new AvNote(page.Content, ""));
+            ruleNote = selectFlow.Add(new AvNote(selectFlow.Content, ""));
         }
 
         private void ArmMark(MfdMapInteractions.MarkTool tool)
@@ -228,15 +234,19 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildLayers(AvFlow page)
         {
-            page.Section(AvIcon.Filter, "GAME LAYERS", "STOCK MAP OPTIONS");
-            layers = AddGrid(page, 3, 2, pager: false, rowHeight: 56f, tile: true,
+            AvCard gameLayersCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "STOCK LAYERS"));
+            AvFlow gameFlow = gameLayersCard.Flow;
+            gameFlow.Section(AvIcon.Filter, "GAME LAYERS", "STOCK MAP OPTIONS");
+            layers = AddGrid(gameFlow, 3, 2, pager: false, rowHeight: 56f, tile: true,
                 glyphs: i => LayerSpecs[Mathf.Clamp(i, 0, LayerSpecs.Length - 1)].Glyph);
 
-            page.Section(AvIcon.Scale, "THEATER OVERLAYS", "BOSCALI PLOT");
-            overlays = AddGrid(page, 3, 2, pager: false, rowHeight: 56f, tile: true,
+            AvCard theaterLayersCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "THEATER LAYERS"));
+            AvFlow theaterFlow = theaterLayersCard.Flow;
+            theaterFlow.Section(AvIcon.Scale, "THEATER OVERLAYS", "BOSCALI PLOT");
+            overlays = AddGrid(theaterFlow, 3, 2, pager: false, rowHeight: 56f, tile: true,
                 glyphs: i => OverlaySpecs[Mathf.Clamp(i, 0, OverlaySpecs.Length - 1)].Glyph);
 
-            AvControl[] presetRow = MakeButtons(page,
+            AvControl[] presetRow = MakeButtons(theaterFlow,
                 new ButtonSpec("ALL ON", () => SetAllLayers(true), AvButtonStyle.Default, AvIcon.LayersSubtract),
                 new ButtonSpec("HIDE ALL", () => SetAllLayers(false), AvButtonStyle.Default, AvIcon.X),
                 new ButtonSpec("DEFAULTS", ApplyDefaults, AvButtonStyle.Default, AvIcon.Refresh),
@@ -252,14 +262,19 @@ internal static partial class VanillaMfdRebuild
             presetDefaults = presetRow[2];
             plotInk = presetRow[3];
 
-            page.Section(AvIcon.Eye, "DISPLAY", "HOVER READOUT · SYMBOL SCALE");
-            hover = AddGrid(page, 4, 1, pager: false, rowHeight: 56f, tile: true,
+            AvCard displayCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "READOUT & SCALE"));
+            AvFlow displayFlow = displayCard.Flow;
+            displayFlow.Section(AvIcon.Eye, "DISPLAY", "HOVER READOUT · SYMBOL SCALE");
+            hover = AddGrid(displayFlow, 4, 1, pager: false, rowHeight: 56f, tile: true,
                 glyphs: i => HoverSpecs[Mathf.Clamp(i, 0, HoverSpecs.Length - 1)].Glyph);
-            sizes = AddGrid(page, 3, 1, pager: false, rowHeight: 56f, tile: true,
+            sizes = AddGrid(displayFlow, 3, 1, pager: false, rowHeight: 56f, tile: true,
                 glyphs: i => SizeSpecs[Mathf.Clamp(i, 0, SizeSpecs.Length - 1)].Glyph);
 
-            page.Add(new LegendCard(page.Content));
-            page.Add(new SymbolKey(page.Content));
+            AvCard legendCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "SYMBOLOGY & LEGEND"));
+            AvFlow legendFlow = legendCard.Flow;
+            legendFlow.Section(AvIcon.Map2, "MAP KEY", "SIDES · TYPES");
+            legendFlow.Add(new LegendCard(legendFlow.Content));
+            legendFlow.Add(new SymbolKey(legendFlow.Content));
         }
 
         private bool NativeLayer(int index) => index switch
@@ -354,7 +369,7 @@ internal static partial class VanillaMfdRebuild
         private sealed class SymbolKey : AvPart
         {
             private const int Columns = 6;
-            private const float Pitch = 62f, Inset = 12f, Size = 32f;
+            private const float Pitch = 62f, Inset = 8f, Size = 32f;
             private static readonly (string Label, MapSide Side, MapGlyph Glyph)[] Entries =
             {
                 ("FRIENDLY", MapSide.Friendly, MapGlyph.Armor), ("HOSTILE", MapSide.Hostile, MapGlyph.Armor),
@@ -379,6 +394,8 @@ internal static partial class VanillaMfdRebuild
                     plates[i] = NewSymbolImage(Rect, "Plate", null, Color.clear);
                     marks[i] = NewSymbolImage(Rect, "Glyph", MapSymbolAtlas.Glyph(Entries[i].Glyph), SideTint(Entries[i].Side));
                     labels[i] = AvText.Make(Rect, "Label " + i, AvTextRole.Micro, Entries[i].Label, TextAlignmentOptions.Center);
+                    labels[i].characterSpacing = 1f;
+                    AvText.Fit(labels[i], false);
                 }
                 Restyle();
             }
@@ -419,7 +436,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class LegendCard : AvPart
         {
-            private const float Pitch = 24f, BlockW = 10f, BlockH = 12f, Inset = 12f;
+            private const float Pitch = 24f, BlockW = 10f, BlockH = 12f, Inset = 10f;
             private readonly AvFrame frame;
             private readonly Image[] left = new Image[LegendLabels.Length], right = new Image[LegendLabels.Length];
             private readonly TMP_Text[] labels = new TMP_Text[LegendLabels.Length];
@@ -434,6 +451,7 @@ internal static partial class VanillaMfdRebuild
                     left[i] = AvLay.Solid(Rect, "Swatch " + i + "a", Color.white);
                     right[i] = AvLay.Solid(Rect, "Swatch " + i + "b", Color.white);
                     labels[i] = AvText.Make(Rect, "Label " + i, AvTextRole.DataSmall, LegendLabels[i]);
+                    AvText.Fit(labels[i], false);
                 }
                 Restyle();
             }

@@ -90,8 +90,9 @@ internal static class MiscConsoleBuilder
         if (entries.Count == 0)
         {
             AvFlow flow = c.Page(0);
-            flow.Section(AvIcon.Stack2, "EXTRAS", "NO PAGES AVAILABLE");
-            flow.Add(new AvNote(flow.Content, "No extra tools or incident files are enabled for this session."));
+            AvCard card = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, "EXTRAS"));
+            card.Flow.Section(AvIcon.Stack2, "EXTRAS", "NO PAGES AVAILABLE");
+            card.Flow.Add(new AvNote(card.Flow.Content, "No extra tools or incident files are enabled for this session."));
         }
         else
         {

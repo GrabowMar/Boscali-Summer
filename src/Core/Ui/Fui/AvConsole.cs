@@ -20,8 +20,10 @@ public sealed class AvConsole
     private readonly float width;
     private float height;
     private readonly AvFrame frame;
-    private readonly Image headerBack, idPlate, idRail;
-    private readonly TMP_Text idText, titleText;
+    private readonly Image headerBack, headerTopBar, headerRule, idRail;
+    private readonly AvFrame idPlate, pagePlate;
+    private readonly RectTransform idBadge, pageBadge;
+    private readonly TMP_Text idText, titleText, pageText;
     private readonly RectTransform live, bodyRect, viewport;
     private readonly CanvasGroup opacity;
     private readonly AvScrollView scrollView;
@@ -48,8 +50,8 @@ public sealed class AvConsole
     private readonly string id;
 
     private static readonly List<AvConsole> all = new List<AvConsole>(16);
-    private bool parked;
-    private int lookRevision = -1;
+    private bool parked, unparked;
+    private int lookRevision = -1, shownCounterPage = -2;
     private float scanUntil;
 
     public RectTransform Root { get; }
@@ -82,12 +84,27 @@ public sealed class AvConsole
 
         AvFrost.Add(surface, "Frost", .14f, 1f);
         headerBack = AvLay.Solid(Root, "Header", Color.clear);
-        idPlate = AvLay.Solid(Root, "IdPlate", Color.clear);
+        headerTopBar = AvLay.Solid(Root, "HeaderAccent", Color.clear);
+        headerRule = AvLay.Solid(Root, "HeaderRule", Color.clear);
         idRail = AvLay.Solid(Root, "IdRail", Color.clear);
-        idText = AvText.Make(Root, "Id", AvTextRole.DataStrong, id, TextAlignmentOptions.Center);
+
+        idBadge = AvLay.Child(Root, "IdBadge");
+        idPlate = AvFrame.Add(idBadge, "IdPlate", AvChamfer.Diagonal(4f));
+        AvLay.Fill(idPlate.rectTransform);
+        idText = AvText.Make(idBadge, "Id", AvTextRole.DataStrong, id, TextAlignmentOptions.Center);
         AvText.Fit(idText, false);
+        AvLay.Fill(idText.rectTransform);
+
         titleText = AvText.Make(Root, "Title", AvTextRole.Title, title);
         AvText.Fit(titleText, false);
+
+        pageBadge = AvLay.Child(Root, "PageBadge");
+        pagePlate = AvFrame.Add(pageBadge, "PagePlate", AvChamfer.Diagonal(3f));
+        AvLay.Fill(pagePlate.rectTransform);
+        pageText = AvText.Make(pageBadge, "PageIndex", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
+        AvText.Fit(pageText, false);
+        AvLay.Fill(pageText.rectTransform);
+        AvBind.Active(pageBadge, PageCount > 1);
 
         live = AvLay.Child(Root, "Live");
         AvLay.Nest(live, true);
@@ -152,9 +169,28 @@ public sealed class AvConsole
         string t = !string.IsNullOrEmpty(pageTitle) ? pageTitle : KeyName?.Invoke(id) ?? name;
         AvText.Set(titleText, t);
         bool showId = id.Length > 0 && !string.Equals(t, id, StringComparison.OrdinalIgnoreCase);
+        AvBind.Active(idBadge, showId);
         idPlate.enabled = idText.enabled = showId;
-        float left = showId ? 76f : 14f;
-        AvLay.Place(titleText.rectTransform, left, 0f, Mathf.Max(0f, width - left - AvGridTokens.Pad), AvGridTokens.Header);
+        float idW = showId ? Mathf.Clamp(AvText.Width(idText) + 14f, 48f, 68f) : 0f;
+        if (showId) AvLay.Place(idBadge, 10f, 6f, idW, AvGridTokens.Header - 12f);
+
+        bool showCounter = PageCount > 1;
+        AvBind.Active(pageBadge, showCounter);
+        const float counterW = 56f;
+        if (showCounter)
+        {
+            AvLay.Place(pageBadge, width - AvGridTokens.Pad - counterW, 6f, counterW, AvGridTokens.Header - 12f);
+            int pageIdx = Mathf.Clamp(CurrentPage, 0, PageCount - 1);
+            if (shownCounterPage != pageIdx)
+            {
+                shownCounterPage = pageIdx;
+                AvText.Set(pageText, string.Format("{0:00} / {1:00}", pageIdx + 1, PageCount));
+            }
+        }
+
+        float left = showId ? 10f + idW + 10f : 14f;
+        float right = showCounter ? AvGridTokens.Pad + counterW + 8f : AvGridTokens.Pad;
+        AvLay.Place(titleText.rectTransform, left, 2f, Mathf.Max(0f, width - left - right), AvGridTokens.Header - 4f);
     }
 
     public static Func<string, string> KeyName;
@@ -346,9 +382,9 @@ public sealed class AvConsole
     {
         float pad = AvGridTokens.Pad, y = 0f, inner = width - 2f * pad;
         AvLay.Place(headerBack.rectTransform, 0f, 0f, width, AvGridTokens.Header);
-        AvLay.Place(idPlate.rectTransform, 12f, 6f, 54f, AvGridTokens.Header - 12f);
-        AvLay.Place(idText.rectTransform, 12f, 6f, 54f, AvGridTokens.Header - 12f);
-        AvLay.Place(idRail.rectTransform, 0f, 5f, 3f, AvGridTokens.Header - 10f);
+        AvLay.Place(headerTopBar.rectTransform, 0f, 0f, width, 2f);
+        AvLay.Place(headerRule.rectTransform, 0f, AvGridTokens.Header - 1f, width, 1f);
+        AvLay.Place(idRail.rectTransform, 0f, 2f, 3f, AvGridTokens.Header - 3f);
         ShowTitle();
         y += AvGridTokens.Header + 6f;
 
@@ -415,7 +451,7 @@ public sealed class AvConsole
         {
             AvConsole c = all[i];
             if (c.Root == null) { all.RemoveAt(i); continue; }
-            if (c.parked || c.CurrentPage < 0 || c.Root.gameObject.activeInHierarchy) continue;
+            if (c.unparked || c.parked || c.CurrentPage < 0 || c.Root.gameObject.activeInHierarchy) continue;
             c.parked = true;
             for (int p = 0; p < c.PageCount; p++)
                 if (p != c.CurrentPage) c.pageRects[p].gameObject.SetActive(false);
@@ -424,7 +460,12 @@ public sealed class AvConsole
 
     private void Unpark()
     {
-        if (!parked) return;
+        if (unparked) return;
+        if (!parked)
+        {
+            unparked = true;
+            return;
+        }
         for (int i = 0; i < PageCount; i++)
         {
             if (pageRects[i].gameObject.activeSelf) continue;
@@ -432,6 +473,7 @@ public sealed class AvConsole
             return;
         }
         parked = false;
+        unparked = true;
     }
 
     private void StartScan()
@@ -465,11 +507,17 @@ public sealed class AvConsole
         frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.Ground), AvStyleHost.Resolve(c.Border, AvTheme.Frame));
         AvStyle h = AvStyleHost.FuiStyle("header");
         headerBack.color = AvStyleHost.Resolve(h.Background, AvTheme.Surface);
+        headerRule.color = AvStyleHost.Resolve(h.Border, AvTheme.Hairline);
         AvStyle p = AvStyleHost.FuiStyle("id-plate");
-        idPlate.color = AvStyleHost.Resolve(p.Background, AvTheme.SurfaceRaised);
+        Color plateBorder = AvStyleHost.Resolve(p.Border, AvInk.Select);
+        headerTopBar.color = plateBorder;
+        idPlate.Paint(AvStyleHost.Resolve(p.Background, AvTheme.SurfaceRaised), plateBorder);
         idText.color = AvStyleHost.Resolve(p.Color, AvTheme.TextPrimary);
         titleText.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
-        idRail.color = AvStyleHost.FuiBorder("id-plate", AvInk.Select);
+        idRail.color = plateBorder;
+        AvStyle m = AvStyleHost.FuiStyle("metric");
+        pagePlate.Paint(AvStyleHost.Resolve(m.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(m.Border, AvTheme.Hairline));
+        pageText.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
         Color grid = AvStyleHost.FuiFill("console-ground", AvTheme.Hairline.WithAlpha(0.3f));
         graticule.color = grid.WithAlpha(AvBundle.OverlayAlpha(grid.a));
         if (consoleArt != null)

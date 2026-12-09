@@ -238,7 +238,7 @@ internal sealed partial class VanguardFlight
     private Vector3 swimHeading;
     private float lostFor;
     private float searchFor = -1f;
-    private bool piloted;
+    private bool piloted, crashFuse, keptImpactFuse, keptArmed;
     private readonly System.Collections.Generic.List<Missile> inbound = new System.Collections.Generic.List<Missile>();
 
     public VanguardFlight(Missile missile, VanguardRole role, Unit target, GlobalPosition aimpoint, int slot)
@@ -264,6 +264,7 @@ internal sealed partial class VanguardFlight
         if (role == VanguardRole.Sentinel) InitSentinel(target);
         if (role == VanguardRole.Scout) InitScout(target);
         if (role == VanguardRole.Lander) InitHamilcar();
+        if (role == VanguardRole.Asat) InitAsat();
     }
 
     public VanguardRole Role => role;
@@ -279,12 +280,13 @@ internal sealed partial class VanguardFlight
             missile.DeployFins();
             fins = true;
         }
+        bool pilotInControl = DronePilot.IsPiloting(missile);
+        if (pilotInControl != crashFuse && role != VanguardRole.Lander) CrashFuse(pilotInControl);
         if (role == VanguardRole.Jammer)
         {
             TickShadow();
             return;
         }
-        bool pilotInControl = DronePilot.IsPiloting(missile);
         if (copiedRadarSignature && (pilotInControl || launcher == null || launcher.disabled ||
             DroneOrders.Tactical(missile, out _) != DroneTacticalOrder.RadarDecoy)) RestoreDroneRadarSignature();
         if (pilotInControl)
@@ -381,6 +383,7 @@ internal sealed partial class VanguardFlight
             case VanguardRole.Gunship: return 420f;
             case VanguardRole.Glider: return 900f;
             case VanguardRole.Lander: return HamilcarLifetime();
+            case VanguardRole.Asat: return ApogeeRules.Lifetime;
             default: return 600f;
         }
     }
@@ -395,6 +398,7 @@ internal sealed partial class VanguardFlight
             case VanguardRole.Drone: PlanDrone(pos); break;
             case VanguardRole.Interceptor: PlanIntercept(pos); break;
             case VanguardRole.Torpedo: PlanTorpedo(pos); break;
+            case VanguardRole.Asat: PlanAsat(pos, age); break;
         }
     }
 
@@ -451,6 +455,24 @@ internal sealed partial class VanguardFlight
     }
 
     private void Detonate() => missile.Detonate(missile.rb.velocity, false, false);
+
+    // A steered drone is flown into things on purpose: it goes off on contact instead of stopping dead or bouncing, until handed back.
+    private void CrashFuse(bool on)
+    {
+        crashFuse = on;
+        if (!on)
+        {
+            missile.impactFuse = keptImpactFuse;
+            missile.warhead.Armed = keptArmed;
+            return;
+        }
+        keptImpactFuse = missile.impactFuse;
+        keptArmed = missile.IsArmed();
+        missile.impactFuse = true;
+        missile.Arm();
+        // Far from the old aimpoint, so the game's near-aimpoint hit test never runs on a stale target velocity.
+        missile.SetAimpoint(missile.GlobalPosition() + missile.transform.forward * 100000f, Vector3.zero);
+    }
 }
 
 internal sealed partial class VanguardFlight

@@ -261,6 +261,14 @@ internal static class MegaplanePresets
         return controller;
     }
 
+    // The avionics hangar console drives the strip instead of its own buttons.
+    internal static MegaplanePresetStrip StripOf(LoadoutSelector selector)
+    {
+        Transform host = selector != null ? selector.backgroundTransform : null;
+        Transform strip = host != null ? host.Find(StripObjectName) : null;
+        return strip != null ? strip.GetComponent<MegaplanePresetStrip>() : null;
+    }
+
     internal static void InvokeUpdateWeapons(LoadoutSelector selector)
     {
         if (selector == null) return;
@@ -297,6 +305,8 @@ internal static class MegaplanePresets
 
         private MegaplaneRole currentRole;
         private bool applying;
+
+        internal MegaplaneRole Role => currentRole;
 
         internal void Bind(
             LoadoutSelector owner,
@@ -368,7 +378,7 @@ internal static class MegaplanePresets
                 SelectRole(inferred, applyLoadout: false);
         }
 
-        private void SelectRole(MegaplaneRole role, bool applyLoadout)
+        internal void SelectRole(MegaplaneRole role, bool applyLoadout)
         {
             currentRole = role;
             SaveRole(role);
@@ -445,7 +455,7 @@ internal static class MegaplanePresets
             return result;
         }
 
-        private void CycleRoleBayOption()
+        internal void CycleRoleBayOption()
         {
             if (weaponSelectors == null || weaponSelectors.Count <= MegaplaneStores.BaySlot) return;
             List<WeaponMount> options = RoleBayOptions(currentRole);
@@ -470,7 +480,7 @@ internal static class MegaplanePresets
             UpdateVisualState();
         }
 
-        private void CycleFighterKit()
+        internal void CycleFighterKit()
         {
             MegaplaneFighterKit next = (MegaplaneFighterKit)(((int)CurrentFighterKit + 1) % 3);
             CurrentFighterKit = next;
@@ -528,7 +538,7 @@ internal static class MegaplanePresets
             }
         }
 
-        private string FormatBayCaption()
+        internal string FormatBayCaption()
         {
             WeaponMount bay = weaponSelectors != null && weaponSelectors.Count > MegaplaneStores.BaySlot && weaponSelectors[MegaplaneStores.BaySlot] != null
                 ? weaponSelectors[MegaplaneStores.BaySlot].GetValue()

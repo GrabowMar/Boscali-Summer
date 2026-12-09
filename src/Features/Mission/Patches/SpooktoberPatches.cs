@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
@@ -27,7 +28,7 @@ internal static class FallenAcePilotDamagePatch
     {
         Aircraft ace = FallenAce.Current;
         if (ReferenceEquals(ace, null) || ace == null || __instance == null || __instance.aircraft != ace || !ace.IsServer) return true;
-        try { return FallenAce.TakePilotHit(___hitPoints, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage); }
+        try { return FallenAce.TakePilotHit(__instance, ___hitPoints, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage); }
         catch (Exception e) { PatchGuard.Report("Spooktober.AcePilotDamage", e); }
         return true;
     }
@@ -40,7 +41,7 @@ internal static class FallenAcePilotGunPatch
         PersistentID dealerID)
     {
         Aircraft ace = FallenAce.Current;
-        if (ReferenceEquals(ace, null) || ace == null || __instance == null || dealerID != ace.persistentID || __instance.aircraft == ace) return;
+        if (ReferenceEquals(ace, null) || ace == null || __instance == null || !FallenAce.OwnsId(dealerID) || __instance.aircraft == ace) return;
         try { FallenAce.ScaleGunHit(__instance.GetArmorProperties(), ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage); }
         catch (Exception e) { PatchGuard.Report("Spooktober.AcePilotGun", e); }
     }
@@ -84,9 +85,13 @@ internal static class FallenAceTargetPatch
     }
 }
 
-[HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
+[HarmonyPatch]
 internal static class KaijuPrefabPatch
 {
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.NetworkManagerRegisterPrefabs;
+
     private static void Postfix()
     {
         if (KaijuDirector.Instance == null || !KaijuDirector.Instance.IsActive) return;

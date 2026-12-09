@@ -12,7 +12,7 @@ using NuclearOption.SceneLoading;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-// Modelled on the native AeroPart rules (SFB-81 Darkreach, MC-260 Chimera, MRB-100 Centurion): no part is a
+// Modelled on the native AeroPart rules (SFB-81 Darkreach, MRB-100 Centurion): no part is a
 // criticalPart; a damaged lifting surface keeps lerp(.5, 1, hp/100) of its lift (AeroPart.ApplyDamage); a section
 // separates when its joint strength (hp - structuralThreshold) / (100 - structuralThreshold) can no longer carry
 // its air load; what it carried (children, lift, mass) leaves with it. The unit dies the native ways: crew section

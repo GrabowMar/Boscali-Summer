@@ -31,6 +31,7 @@ internal static partial class VanillaMfdRebuild
 
         private readonly Action changed;
         private readonly Dictionary<HUDOptions_ToggleButton, string> labels = new Dictionary<HUDOptions_ToggleButton, string>();
+        private readonly AvCard modeCard, typesCard;
         private readonly AvSection modeSection, vehicleSection, buildingSection;
         private readonly MfdPagingGrid modes, gates, vehicles, buildings;
         private readonly AvControl vehAll, vehClear, bldAll, bldClear;
@@ -62,12 +63,14 @@ internal static partial class VanillaMfdRebuild
             bldIconFn = i => DefinitionIcon(cachedOptions.listBuildingTypes[i]);
             bldDetailFn = i => i < BuildingSpecs.Length ? BuildingSpecs[i].HudNote : null;
 
-            modeSection = page.Section(AvIcon.Focus2, "HUD MODE", "THE SET YOU EDIT");
-            modes = AddGrid(page, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false,
+            modeCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "HUD PRIORITY MODE"));
+            AvFlow modeFlow = modeCard.Flow;
+            modeSection = modeFlow.Section(AvIcon.Focus2, "HUD MODE", "THE SET YOU EDIT");
+            modes = AddGrid(modeFlow, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => i >= 0 && i < ModeSpecs.Length ? ModeSpecs[i].Glyph : AvIcon.Focus2);
 
-            page.Section(AvIcon.Filter, "HUD GATES", "LIT = FULL MARKER");
-            gates = AddGrid(page, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false,
+            modeFlow.Section(AvIcon.Filter, "HUD GATES", "LIT = FULL MARKER");
+            gates = AddGrid(modeFlow, 3, 2, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i =>
                 {
                     HUDOptions o = Options;
@@ -75,10 +78,12 @@ internal static partial class VanillaMfdRebuild
                         ? NativeCategoryLabel(o.listCategories[i], i) : "", AvIcon.Filter);
                 });
 
-            vehicleSection = page.Section(AvIcon.ChartArrows, "HUD GROUND TYPES", "LISTED = FULL MARKER");
-            vehicles = AddGrid(page, 5, 2, pager: true, rowHeight: 56f, tile: true,
+            typesCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "HUD MARKER TYPES"));
+            AvFlow typesFlow = typesCard.Flow;
+            vehicleSection = typesFlow.Section(AvIcon.ChartArrows, "HUD GROUND TYPES", "LISTED = FULL MARKER");
+            vehicles = AddGrid(typesFlow, 5, 2, pager: true, rowHeight: 56f, tile: true,
                 glyphs: i => VehicleGlyph(TypeLabel(false, i), i));
-            AvControl[] vrow = MakeButtons(page,
+            AvControl[] vrow = MakeButtons(typesFlow,
                 new ButtonSpec("ALL", () => SetTypes(false, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
                     "All: draw every vehicle type on the HUD priority list."),
                 new ButtonSpec("AIR DEF", () => SetTypes(false, Only(6, 7, 8, 9)), AvButtonStyle.Default, AvIcon.Radar2,
@@ -90,10 +95,10 @@ internal static partial class VanillaMfdRebuild
             vehAll = vrow[0];
             vehClear = vrow[3];
 
-            buildingSection = page.Section(AvIcon.BuildingBank, "HUD STRUCTURE TYPES", "LISTED = FULL MARKER");
-            buildings = AddGrid(page, 4, 2, pager: true, rowHeight: 56f, tile: true,
+            buildingSection = typesFlow.Section(AvIcon.BuildingBank, "HUD STRUCTURE TYPES", "LISTED = FULL MARKER");
+            buildings = AddGrid(typesFlow, 4, 2, pager: true, rowHeight: 56f, tile: true,
                 glyphs: i => BuildingGlyph(TypeLabel(true, i), i));
-            AvControl[] brow = MakeButtons(page,
+            AvControl[] brow = MakeButtons(typesFlow,
                 new ButtonSpec("ALL", () => SetTypes(true, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
                     "All: draw every building type on the HUD priority list, civilians included."),
                 new ButtonSpec("STRIKE", () => SetTypes(true, Only(2, 3, 4, 6)), AvButtonStyle.Default, AvIcon.Target,
@@ -104,6 +109,12 @@ internal static partial class VanillaMfdRebuild
                     "Clear: switch off every building type. The HUD draws no building priority marks."));
             bldAll = brow[0];
             bldClear = brow[3];
+        }
+
+        public void SetShown(bool shown)
+        {
+            modeCard.SetShown(shown);
+            typesCard.SetShown(shown);
         }
 
         private static HUDOptions Options => SceneSingleton<HUDOptions>.i;

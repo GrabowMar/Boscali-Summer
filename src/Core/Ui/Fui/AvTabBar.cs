@@ -15,12 +15,14 @@ public sealed class AvTabBar : AvPart
     private bool placed;
 
     private readonly Vector3[] spots;
+    private readonly Image track;
     private AvTabGlide glide;
     internal event Action HeightChanged;
 
     public AvTabBar(RectTransform parent, (AvIcon icon, string label)[] items, Action<int> select)
     {
         Rect = AvLay.Child(parent, "Tabs");
+        track = AvLay.Solid(Rect, "Track", Color.clear);
         onSelect = select;
         tabs = new AvControl[items.Length];
         hidden = new bool[items.Length];
@@ -33,6 +35,7 @@ public sealed class AvTabBar : AvPart
             tabs[i].Cue = AvUiCue.Navigate;
         }
         Selected = -1;
+        Restyle();
     }
 
     public int Selected { get; private set; }
@@ -96,6 +99,7 @@ public sealed class AvTabBar : AvPart
         base.Place(s);
         slot = s;
         placed = true;
+        AvLay.Place(track.rectTransform, 0f, s.H - 1f, s.W, 1f);
         int count = Visible;
         if (count == 0) return;
         int rows = Rows(s.W), perRow = (count + rows - 1) / rows;
@@ -136,7 +140,11 @@ public sealed class AvTabBar : AvPart
 
     public void SetAccent(Color? accent) { foreach (AvControl t in tabs) t.Accent = accent; }
 
-    public override void Restyle() { foreach (AvControl t in tabs) t.Restyle(); }
+    public override void Restyle()
+    {
+        track.color = AvStyleHost.FuiBorder("section", AvTheme.Hairline);
+        foreach (AvControl t in tabs) t.Restyle();
+    }
 }
 
 internal sealed class AvTabGlide : MonoBehaviour

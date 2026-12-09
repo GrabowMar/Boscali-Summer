@@ -26,6 +26,11 @@ internal static class CloudVolumeView
         light = WeatherVolumeDressing.Light;
         return WeatherVolumeDressing.LightFrame >= Time.frameCount - 1;
     }
+
+    internal static readonly Func<bool> ActiveDelegate = IsActive;
+
+    public static bool IsActive() =>
+        WeatherVolumeDressing.AnyActiveFrame >= 0 && WeatherVolumeDressing.AnyActiveFrame >= Time.frameCount - 2;
 }
 
 internal sealed class WeatherVolumeDressing : IClientEffect
@@ -59,12 +64,30 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static readonly int BlastCountId = Shader.PropertyToID("_CloudBlastCount");
     private static readonly int BlastCentersId = Shader.PropertyToID("_CloudBlastA");
     private static readonly int BlastShapesId = Shader.PropertyToID("_CloudBlastB");
+    private static readonly int FlashChangeId = Shader.PropertyToID("_CloudFlashChange");
+    private static readonly int NukePlumeCountId = Shader.PropertyToID("_NukePlumeCount");
+    private static readonly int NukeAId = Shader.PropertyToID("_NukeA");
+    private static readonly int NukeBId = Shader.PropertyToID("_NukeB");
+    private static readonly int NukeCId = Shader.PropertyToID("_NukeC");
+    private static readonly int NukeDId = Shader.PropertyToID("_NukeD");
+    private static readonly int NukeEId = Shader.PropertyToID("_NukeE");
+    private static readonly int NukeFId = Shader.PropertyToID("_NukeF");
+    private static readonly int NukeGId = Shader.PropertyToID("_NukeG");
 
     internal static CloudLight Light;
     internal static int LightFrame = -1;
+    internal static int AnyActiveFrame = -1;
     private readonly Vector4[] blastCenters = new Vector4[CloudClearance.MaxSpheres];
     private readonly Vector4[] blastShapes = new Vector4[CloudClearance.MaxSpheres];
+    private readonly Vector4[] nukeA = new Vector4[NuclearCloudPlumes.MaxPlumes];
+    private readonly Vector4[] nukeB = new Vector4[NuclearCloudPlumes.MaxPlumes];
+    private readonly Vector4[] nukeC = new Vector4[NuclearCloudPlumes.MaxPlumes];
+    private readonly Vector4[] nukeD = new Vector4[NuclearCloudPlumes.MaxPlumes];
+    private readonly Vector4[] nukeE = new Vector4[NuclearCloudPlumes.MaxPlumes];
+    private readonly Vector4[] nukeF = new Vector4[NuclearCloudPlumes.MaxPlumes];
+    private readonly Vector4[] nukeG = new Vector4[NuclearCloudPlumes.MaxPlumes];
     private int uploadedBlastRevision = int.MinValue;
+    private int uploadedNukeVersion = int.MinValue;
     private static byte[] sharedNoise;
     private static byte[] sharedDetailNoise;
     private static byte[] sharedSteerField;
@@ -215,13 +238,14 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         }
         CloudVolumeUniforms.ApplySpans(material, mapHalf, farHalf);
 
+        bool hasPlumes = NuclearCloudPlumes.Current.Length > 0;
         bool passAvailable = wantHalfResolution && compositeMaterial != null;
         pass.Temporal = temporalUpdate;
         pass.Bind(camera, renderer, material, compositeMaterial, passAvailable, onRender);
         bool excluded = WeatherCloudPass.IsWeatherExcluded(camera);
         bool passRunning = pass.ExecutedFrame >= 0 && pass.ExecutedFrame >= Time.frameCount - 2;
         halfResolution = passAvailable && passRunning;
-        if (wantHalfResolution && !halfResolution && !excluded)
+        if (wantHalfResolution && !halfResolution && !excluded && !(hasPlumes && !passAvailable))
         {
             renderer.enabled = false;
             HideReason = "reduced cloud pass unavailable";
@@ -268,13 +292,14 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         float[] hs = uniforms.HeroStrengths;
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
         SyncCloudBlasts();
+        SyncNuclearPlumes();
         if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.AltitudeBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown > 0.005f);
         else cache.Invalidate();
         displayedTape = field.Tape;
         displayedFrame = field.Frame;
         displayedHeading = field.PrevailingHeading;
         bodiesFrame = -1;
-        renderer.enabled = !excluded && (!wantHalfResolution || halfResolution);
+        renderer.enabled = !excluded && (!wantHalfResolution || halfResolution || (hasPlumes && !passAvailable));
         probePass.Bind(renderer.enabled || excluded ? material : null);
         if (excluded)
         {
@@ -283,9 +308,63 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         }
         if (renderer.enabled)
         {
+            AnyActiveFrame = Time.frameCount;
+            WeatherState.CloudVolume.BindActive(CloudVolumeView.ActiveDelegate);
             HideReason = null;
             ReplaceSkyClouds(level);
             shadows.Update(level, field, camera);
+        }
+        else if (!excluded)
+        {
+            AnyActiveFrame = -1;
+            WeatherState.CloudVolume.UnbindActive();
+        }
+    }
+
+    private void SyncNuclearPlumes()
+    {
+        int ver = NuclearCloudPlumes.Version;
+        VolumetricMushroomPlume[] plumes = NuclearCloudPlumes.Current;
+        int count = plumes != null ? Mathf.Min(plumes.Length, NuclearCloudPlumes.MaxPlumes) : 0;
+        if (ver != uploadedNukeVersion)
+        {
+            uploadedNukeVersion = ver;
+            for (int i = 0; i < count; i++)
+            {
+                VolumetricMushroomPlume p = plumes[i];
+                nukeA[i] = new Vector4(p.GlobalX, p.GroundGlobalY, p.GlobalZ, p.AgeSeconds);
+                nukeB[i] = new Vector4(p.CapAltAboveGround, p.CapRadius, p.CapHeight, p.AnvilRadius);
+                nukeC[i] = new Vector4(p.OvershootHeight, p.OvershootRadius, p.StemRadius, p.StemBaseGap);
+                nukeD[i] = new Vector4(p.PedestalHeight, p.PedestalRadius, p.RollTurns, p.EmberStrength);
+                nukeE[i] = new Vector4(p.FireballAltAboveGround, p.FireballRadius, p.FireballEmission, p.GlobalAlpha);
+                nukeF[i] = new Vector4(p.WindDirX, p.WindDirZ, p.WaterBurst01, p.BurstHeightM);
+                nukeG[i] = new Vector4(p.FlashPhase, p.IonStrength, p.YieldScale, 0f);
+            }
+            Shader.SetGlobalFloat(NukePlumeCountId, count);
+            if (count > 0)
+            {
+                Shader.SetGlobalVectorArray(NukeAId, nukeA);
+                Shader.SetGlobalVectorArray(NukeBId, nukeB);
+                Shader.SetGlobalVectorArray(NukeCId, nukeC);
+                Shader.SetGlobalVectorArray(NukeDId, nukeD);
+                Shader.SetGlobalVectorArray(NukeEId, nukeE);
+                Shader.SetGlobalVectorArray(NukeFId, nukeF);
+                Shader.SetGlobalVectorArray(NukeGId, nukeG);
+            }
+        }
+
+        if (count > 0 && NuclearCloudPlumes.HasYoungPlume)
+        {
+            float youngest = NuclearCloudPlumes.YoungestAgeSeconds;
+            if (youngest >= 0f && youngest < 35f)
+            {
+                float nukeChange = 0.25f * (1f - Scalar.SmoothStep(8f, 35f, youngest));
+                if (nukeChange > 0.001f)
+                {
+                    float currentChange = Shader.GetGlobalFloat(FlashChangeId);
+                    if (nukeChange > currentChange) Shader.SetGlobalFloat(FlashChangeId, nukeChange);
+                }
+            }
         }
     }
 
@@ -374,8 +453,12 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
         LightFrame = -1;
         Light = default;
+        AnyActiveFrame = -1;
+        WeatherState.CloudVolume.UnbindActive();
         uploadedBlastRevision = int.MinValue;
+        uploadedNukeVersion = int.MinValue;
         Shader.SetGlobalFloat(BlastCountId, 0f);
+        Shader.SetGlobalFloat(NukePlumeCountId, 0f);
         Invalidate();
         probePass.Dispose();
         pass.Dispose();
@@ -411,6 +494,10 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         RainCurtainsEnabled = false;
         sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
         HideReason = reason;
+        AnyActiveFrame = -1;
+        WeatherState.CloudVolume.UnbindActive();
+        uploadedNukeVersion = int.MinValue;
+        Shader.SetGlobalFloat(NukePlumeCountId, 0f);
         if (renderer != null) renderer.enabled = false;
         pass.Dispose();
         probePass.Bind(null);

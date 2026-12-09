@@ -819,6 +819,14 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                     F("STOW C2 MAST", "C2: ONLINE" + D + "REACH X1.5", "STOW MAST FOR LOWER RCS", "C2 MAST STOWED", MenuTone.Active), checkbox: false),
                     w.SkylarkMast ? "OUT" : "IN")));
             }
+            if (w.Kr37Active)
+            {
+                MenuRow fold = MenuRow.Toggle("flight/kr37/wingfold", "skylark-mast", w.Kr37WingFolded,
+                    F("FOLD WINGS", "WINGS: SPREAD", "FOLD OUTER WINGS 95 DEG FOR DECK", "FOLDING WINGS"),
+                    F("SPREAD WINGS", "WINGS: FOLDED", "SPREAD OUTER WINGS FOR FLIGHT", "SPREADING WINGS", MenuTone.Active), checkbox: false);
+                if (!string.IsNullOrEmpty(w.Kr37WingFoldBlock)) fold.Blocked = Cut(w.Kr37WingFoldBlock, MaxState);
+                c.Rows.Add(b.Reg(In("AIRCRAFT", fold, w.Kr37WingFolded ? "FOLDED" : "SPREAD")));
+            }
             if (w.HasHover && !w.SkylarkActive)
                 c.Rows.Add(b.Reg(In("AIRCRAFT", MenuRow.Toggle("flight/hover", "auto-hover", w.Hover,
                     F("AUTO-HOVER ON", "AUTO-HOVER: OFF", "HOLD POSITION AND ALTITUDE", "AUTO-HOVER ON"),

@@ -20,36 +20,25 @@ internal static class Sa74Store
 {
     public const string Key = "VG_Sa74N";
     public const string MountKey = "VG_Sa74N_Cargo";
-    public const float MassKg = 18000f;
+    public const float MassKg = 92000f;
     public const float Price = 74000f;
     private const int PrefabHash = 0x53413734;
-    private static readonly Dictionary<string, CargoPair> Pairs = new Dictionary<string, CargoPair>();
     private static MissileDefinition definition;
     private static WeaponInfo info;
-    private static MountedMissile donorRail;
     private static ClientObjectManager registeredWith;
-    private static StoreRecipe recipe;
-    private static int resolvedAircraftCount = -1;
-
-    internal readonly struct CargoPair
-    {
-        public readonly int Lead, Partner;
-        public CargoPair(int lead, int partner) { Lead = lead; Partner = partner; }
-    }
 
     public static void Register(ModuleContext context)
     {
-        recipe = new StoreRecipe
-        {
-            Key = MountKey, Donor = VanguardKeys.SkywellMount,
-            Carriers = new[] { VanguardKeys.SkywellMount },
-            Ready = BuildMissile, Build = BuildMount
-        };
-        RuntimeStores.Add(recipe);
+        // VG_Sa74N_Cargo is retired from aircraft cargo hardpoints; SA-74N operates as a strategic ICBM.
         context.AddSceneService<Sa74CargoService>(61);
+        context.AddSceneService<Sa74IcbmService>(61);
         context.AddSceneService<Sa74Fallout>(62);
         WeatherState.NativeOverride = Sa74Fallout.Winter;
-        context.OnTeardown(() => { if (WeatherState.NativeOverride == Sa74Fallout.Winter) WeatherState.NativeOverride = null; });
+        context.OnTeardown(() =>
+        {
+            if (WeatherState.NativeOverride == Sa74Fallout.Winter) WeatherState.NativeOverride = null;
+            Sa74ControlState.Unbind();
+        });
         context.AddSceneService<Sa74CloudClearance>(63);
         context.AddSceneService<Sa74AftermathFx>(63);
         context.AddSceneService<Sa74BlastAudio>(64);
@@ -57,13 +46,13 @@ internal static class Sa74Store
     }
 
     public static bool Is(Missile missile) => missile != null && missile.definition != null && missile.definition.jsonKey == Key;
-    public static bool Is(Weapon weapon) => CargoStationRead.Mount(weapon) is WeaponMount mount && mount.jsonKey == MountKey;
-    public static bool Is(WeaponMount mount) => mount != null && mount.jsonKey == MountKey;
-    public static int PairCount => Pairs.Count;
-    public static IEnumerable<string> EligibleAircraft => Pairs.Keys;
-    public static bool Pair(string aircraft, out CargoPair pair) { Resolve(); return Pairs.TryGetValue(aircraft ?? "", out pair); }
+    public static bool Is(Weapon weapon) => CargoStationRead.Mount(weapon) is WeaponMount mount && Is(mount);
+    public static bool Is(WeaponMount mount) => mount != null && (mount.jsonKey == MountKey || mount.jsonKey == Key ||
+        (mount.info != null && mount.info.name == "WI_VG_Sa74N"));
+    public static int PairCount => 0;
+    public static IEnumerable<string> EligibleAircraft => Array.Empty<string>();
 
-    private static bool BuildMissile()
+    internal static bool BuildMissile()
     {
         if (definition != null) return true;
         Encyclopedia e = GameAccess.EncyclopediaOrNull;
@@ -71,40 +60,43 @@ internal static class Sa74Store
 
         WeaponMount donor = RuntimeStores.FindMount("bomb_125_double");
         if (donor == null || donor.info == null || donor.info.weaponPrefab == null || donor.prefab == null ||
-            donor.info.weaponPrefab.GetComponent<Missile>() == null || donor.prefab.GetComponentInChildren<MountedMissile>(true) == null) return false;
-        donorRail = donor.prefab.GetComponentInChildren<MountedMissile>(true);
+            donor.info.weaponPrefab.GetComponent<Missile>() == null) return false;
         Missile donorMissile = donor.info.weaponPrefab.GetComponent<Missile>();
         GameObject prefab = RuntimeStores.Template(donor.info.weaponPrefab, Key);
         Missile missile = prefab.GetComponent<Missile>();
         foreach (Renderer renderer in prefab.GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
-        Sa74Model.Attach(prefab.transform);
+        Sa74Model.TryAttach(prefab.transform);
         foreach (Collider collider in prefab.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(collider);
         CapsuleCollider body = prefab.AddComponent<CapsuleCollider>();
-        body.direction = 2; body.radius = 1.5f; body.height = 8.4f;
+        body.direction = 2;
+        body.radius = 1.3f;
+        body.height = 26.5f;
         prefab.GetComponent<NetworkIdentity>().PrefabHash = PrefabHash;
         prefab.AddComponent<Sa74Flight>();
 
         info = UnityEngine.Object.Instantiate(donor.info);
         info.name = "WI_" + Key;
-        info.weaponName = "SA-74N";
+        info.weaponName = "SA-74N Flashback";
         info.shortName = "SA-74N";
-        info.description = "74-megaton strategic gravity bomb. One 18-tonne weapon consumes both cargo slots. Impact detonation permanently devastates the mission map and starts fallout, radioactive ash and nuclear winter until the mission ends. Requires three seconds and 400 metres of separation to arm. ESCAPE BEFORE IMPACT.";
+        info.description = "74-megaton heavy three-stage strategic ICBM. Delivers a thermonuclear warhead in airburst or surface burst mode, permanently devastating the mission map and triggering nuclear winter.";
         info.weaponPrefab = prefab;
         info.massPerRound = MassKg;
         info.costPerRound = Price;
         info.blastDamage = 74000000000f;
         info.pierceDamage = 0f;
-        info.airburstHeight = 0f;
-        info.nuclear = info.strategic = info.bomb = true;
-        info.cargo = info.troops = info.sling = info.missile = info.glideBomb = info.laserGuided = false;
+        info.airburstHeight = 4000f;
+        info.nuclear = info.strategic = info.missile = true;
+        info.bomb = info.cargo = info.troops = info.sling = info.glideBomb = info.laserGuided = false;
 
         definition = UnityEngine.Object.Instantiate((MissileDefinition)donorMissile.definition);
         definition.name = definition.jsonKey = Key;
-        definition.unitName = "SA-74N";
+        definition.unitName = "SA-74N Flashback";
         definition.description = info.description;
         definition.mass = MassKg;
         definition.value = Price;
-        definition.length = 8.4f; definition.width = 3.4f; definition.height = 3f;
+        definition.length = 26.5f;
+        definition.width = 2.6f;
+        definition.height = 2.6f;
         definition.radarSize = 10f;
         definition.unitPrefab = prefab;
         missile.definition = definition;
@@ -120,133 +112,52 @@ internal static class Sa74Store
         missile.proxyFuse = null;
         foreach (Missile.Motor motor in missile.motors)
         {
-            motor.thrust = 0f; motor.fuelMass = 0f;
+            motor.thrust = 0f;
+            motor.fuelMass = 0f;
         }
         RuntimeStores.AppendMissile(definition);
         EnsureRegistered(false);
         return true;
     }
 
-    private static void BuildMount(WeaponMount mount)
-    {
-        GameObject source = mount.prefab;
-        MountedCargo sourceCargo = source.GetComponentInChildren<MountedCargo>(true);
-        if (sourceCargo == null) throw new InvalidOperationException("SKYWELL cargo anchor is missing");
-        Vector3 anchor = source.transform.InverseTransformPoint(sourceCargo.transform.position);
-        Quaternion rotation = Quaternion.Inverse(source.transform.rotation) * sourceCargo.transform.rotation;
-        var root = new GameObject(MountKey);
-        root.transform.SetParent(RuntimeStores.Holder, false);
-        MountedMissile rail = UnityEngine.Object.Instantiate(donorRail, root.transform);
-        mount.prefab = root;
-        UnityEngine.Object.DestroyImmediate(source);
-        rail.name = "SA74N_CargoRelease";
-        rail.transform.SetLocalPositionAndRotation(anchor, rotation);
-        rail.transform.localScale = Vector3.one;
-        rail.gameObject.SetActive(true);
-        rail.info = info;
-        foreach (Renderer renderer in rail.GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
-        foreach (Collider collider in rail.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
-        Sa74Model.Attach(rail.transform);
-        rail.railDirection = MountedMissile.RailDirection.Down;
-        rail.railSpeed = 6f;
-        rail.railLength = 3f;
-        rail.railDelay = 1.5f;
-        mount.info = info;
-        mount.mountName = "SA-74N (both cargo slots)";
-        mount.Cargo = true;
-        mount.Troops = mount.missileBay = mount.turret = mount.radar = mount.countermeasure = false;
-        mount.ammo = 1;
-        mount.mass = MassKg;
-        mount.emptyMass = 150f;
-        mount.drag = 8f;
-        mount.RCS = 12f;
-        mount.prefab.AddComponent<Sa74Seat>();
-    }
-
-    private static bool IsNativeCargo(WeaponMount mount) => mount != null && !Is(mount) && mount.prefab != null &&
-        mount.prefab.GetComponentInChildren<MountedCargo>(true) != null;
-
-    private static bool HasNativeDoubleCargo(HardpointSet set)
-    {
-        for (int i = 0; i < set.weaponOptions.Count; i++)
-        {
-            WeaponMount m = set.weaponOptions[i];
-            if (IsNativeCargo(m) && m.prefab.GetComponentsInChildren<MountedCargo>(true).Length >= 2) return true;
-        }
-        return false;
-    }
-
     public static void Resolve()
     {
-        WeaponMount store = RuntimeStores.Mount(MountKey);
         Encyclopedia e = GameAccess.EncyclopediaOrNull;
-        if (store == null || e == null) return;
-        if (e.aircraft.Count == resolvedAircraftCount) return;
-        resolvedAircraftCount = e.aircraft.Count;
-        var cargo = new List<int>(4);
-        foreach (AircraftDefinition aircraft in e.aircraft)
+        if (e == null) return;
+        for (int i = 0; i < e.aircraft.Count; i++)
         {
-            if (aircraft == null || aircraft.unitPrefab == null || Pairs.ContainsKey(aircraft.jsonKey)) continue;
+            AircraftDefinition aircraft = e.aircraft[i];
+            if (aircraft == null || aircraft.unitPrefab == null) continue;
             WeaponManager manager = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
-            HardpointSet[] sets = manager != null ? manager.hardpointSets : null;
-            if (sets == null) continue;
-            bool offersStore = false;
-            for (int i = 0; i < sets.Length; i++)
-                if (sets[i].weaponOptions.Contains(store)) { offersStore = true; break; }
-            if (!offersStore) continue;
-            cargo.Clear();
-            for (int i = 0; i < sets.Length; i++)
+            if (manager == null || manager.hardpointSets == null) continue;
+            for (int s = 0; s < manager.hardpointSets.Length; s++)
             {
-                if (sets[i].hardpoints.Count != 1) continue;
-                List<WeaponMount> options = sets[i].weaponOptions;
-                for (int j = 0; j < options.Count; j++)
-                    if (IsNativeCargo(options[j])) { cargo.Add(i); break; }
+                List<WeaponMount> options = manager.hardpointSets[s].weaponOptions;
+                for (int o = options.Count - 1; o >= 0; o--)
+                    if (Is(options[o])) options.RemoveAt(o);
             }
-            CargoPair pair;
-            if (cargo.Count >= 2) pair = new CargoPair(cargo[0], cargo[1]);
-            else if (cargo.Count == 1 && HasNativeDoubleCargo(sets[cargo[0]]))
-                pair = new CargoPair(cargo[0], cargo[0]);
-            else { foreach (HardpointSet set in sets) set.weaponOptions.Remove(store); continue; }
-            Pairs[aircraft.jsonKey] = pair;
-            for (int i = 0; i < sets.Length; i++) if (i != pair.Lead) sets[i].weaponOptions.Remove(store);
-            foreach (Aircraft live in UnitRegistry.allAircraft)
-                if (live.definition == aircraft && live.weaponManager != null)
-                    for (int i = 0; i < live.weaponManager.hardpointSets.Length; i++)
-                        if (i != pair.Lead) live.weaponManager.hardpointSets[i].weaponOptions.Remove(store);
-            Debug.Log("[Vanguard] SA-74N consumes both cargo slots on " + aircraft.jsonKey + " (" + pair.Lead + "," + pair.Partner + ")");
         }
     }
 
-    public static bool Blocks(HardpointSet set, Loadout loadout)
-    {
-        if (set == null || loadout?.weapons == null) return false;
-        Resolve();
-        foreach (var entry in Pairs)
-        {
-            CargoPair pair = entry.Value;
-            if (pair.Lead == pair.Partner || pair.Lead >= loadout.weapons.Count || !Is(loadout.weapons[pair.Lead])) continue;
-            if (Encyclopedia.Lookup.TryGetValue(entry.Key, out UnitDefinition d) && d != null && d.unitPrefab != null)
-            {
-                WeaponManager manager = d.unitPrefab.GetComponentInChildren<WeaponManager>(true);
-                HardpointSet[] sets = manager != null ? manager.hardpointSets : null;
-                if (sets != null && pair.Partner < sets.Length && ReferenceEquals(sets[pair.Partner], set)) return true;
-            }
-            foreach (Aircraft live in UnitRegistry.allAircraft)
-                if (live.definition != null && live.definition.jsonKey == entry.Key && live.weaponManager != null && pair.Partner < live.weaponManager.hardpointSets.Length &&
-                    ReferenceEquals(live.weaponManager.hardpointSets[pair.Partner], set)) return true;
-        }
-        return false;
-    }
+    public static bool Blocks(HardpointSet set, Loadout loadout) => false;
 
     public static void Sanitize(Aircraft aircraft)
     {
-        if (aircraft == null || aircraft.loadout?.weapons == null || aircraft.weaponManager == null) return;
-        Resolve();
+        if (aircraft == null || aircraft.loadout == null || aircraft.loadout.weapons == null) return;
         List<WeaponMount> weapons = aircraft.loadout.weapons;
-        bool hasPair = Pair(aircraft.definition != null ? aircraft.definition.jsonKey : null, out CargoPair pair);
         for (int i = 0; i < weapons.Count; i++)
-            if (Is(weapons[i]) && (!hasPair || i != pair.Lead)) weapons[i] = null;
-        if (hasPair && pair.Lead != pair.Partner && pair.Lead < weapons.Count && pair.Partner < weapons.Count && Is(weapons[pair.Lead])) weapons[pair.Partner] = null;
+            if (Is(weapons[i])) weapons[i] = null;
+
+        if (aircraft.weaponManager != null && aircraft.weaponManager.hardpointSets != null)
+        {
+            HardpointSet[] sets = aircraft.weaponManager.hardpointSets;
+            for (int s = 0; s < sets.Length; s++)
+            {
+                List<WeaponMount> options = sets[s].weaponOptions;
+                for (int o = options.Count - 1; o >= 0; o--)
+                    if (Is(options[o])) options.RemoveAt(o);
+            }
+        }
     }
 
     internal static void EnsureRegistered(bool byGame)
@@ -264,40 +175,20 @@ internal static class Sa74Store
 internal sealed class Sa74CargoService : MonoBehaviour, ISceneService
 {
     private float next;
-    public void ResetForScene() { Sa74Store.Resolve(); next = 0f; }
+    public void ResetForScene()
+    {
+        Sa74Store.BuildMissile();
+        Sa74Store.Resolve();
+        next = 0f;
+    }
 
     private void Update()
     {
         if (Time.unscaledTime < next) return;
         next = Time.unscaledTime + 1f;
+        Sa74Store.BuildMissile();
         Sa74Store.Resolve();
         Sa74Store.EnsureRegistered(false);
-    }
-}
-
-internal sealed class Sa74Seat : MonoBehaviour
-{
-    private Aircraft aircraft;
-    private MountedMissile rail;
-    private float nextDoor;
-    private void Awake()
-    {
-        aircraft = GetComponentInParent<Aircraft>();
-        rail = GetComponentInChildren<MountedMissile>(true);
-        if (aircraft == null || aircraft.weaponManager == null || !Sa74Store.Pair(aircraft.definition != null ? aircraft.definition.jsonKey : null, out Sa74Store.CargoPair pair)) return;
-        HardpointSet[] sets = aircraft.weaponManager.hardpointSets;
-        if (pair.Partner == pair.Lead || pair.Partner >= sets.Length || sets[pair.Partner].hardpoints.Count == 0) return;
-        Transform other = sets[pair.Partner].hardpoints[0].transform;
-        Vector3 shift = (other.position - transform.parent.position) * .5f;
-        foreach (MountedMissile rail in GetComponentsInChildren<MountedMissile>(true)) rail.transform.position += shift;
-    }
-
-    private void Update()
-    {
-        if (aircraft == null || aircraft.disabled || rail == null || !rail.gameObject.activeInHierarchy || rail.GetAmmoTotal() <= 0 || Time.time < nextDoor) return;
-        nextDoor = Time.time + .5f;
-        SkywellVisuals.HoldCargoDoors(aircraft, null);
-        SkywellVisuals.ReinforceCargoRamps(aircraft);
     }
 }
 
@@ -368,6 +259,7 @@ internal static class Sa74Model
     private const uint LodMagic = 0x4C374153;
     private static readonly float[] LodHeights = { 0.06f, 0.015f, 0.002f };
     private static GameObject template;
+    private static bool triedLoad;
     private static LodMesh[][] distantMeshes;
 
     private readonly struct LodMesh
@@ -384,23 +276,43 @@ internal static class Sa74Model
 
     public static GameObject Attach(Transform parent)
     {
-        if (template == null) template = Load();
+        GameObject attached = TryAttach(parent);
+        if (attached == null) throw new InvalidDataException("SA-74N artwork is missing.");
+        return attached;
+    }
+
+    public static GameObject TryAttach(Transform parent)
+    {
+        if (!triedLoad)
+        {
+            triedLoad = true;
+            template = Load();
+        }
+        if (template == null) return null;
         GameObject copy = UnityEngine.Object.Instantiate(template, parent, false);
-        copy.name = "VanguardVisual";
+        copy.name = "SA74N_Art";
         copy.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         copy.transform.localScale = Vector3.one;
-        AttachLods(copy);
-        foreach (Transform child in copy.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = parent.gameObject.layer;
+        // Contract A prefabs embed per-stage LODGroups directly; only apply legacy .lods.gz if none exist.
+        if (copy.GetComponentInChildren<LODGroup>(true) == null && distantMeshes != null)
+            AttachLods(copy);
+        foreach (Transform child in copy.GetComponentsInChildren<Transform>(true))
+            child.gameObject.layer = parent.gameObject.layer;
         return copy;
     }
 
     private static GameObject Load()
     {
         AssetBundle bundle = AssetStore.Bundle("BoscaliSummer.Vanguard.sa74n.bundle", 32 * 1024 * 1024);
-        GameObject art = bundle == null ? null : bundle.LoadAsset<GameObject>("SA74N_Art");
-        if (art == null) throw new InvalidDataException("SA-74N artwork is missing.");
+        GameObject art = bundle != null ? bundle.LoadAsset<GameObject>("SA74N_Art") : null;
+        if (art == null)
+        {
+            ModLog.WarnOnce("sa74.art.missing", "SA-74N artwork bundle is unavailable; ICBM flights will use fallback hull.");
+            return null;
+        }
         AssetStore.UseGameShaders(art);
-        distantMeshes = LoadLods();
+        if (art.GetComponentInChildren<LODGroup>(true) == null)
+            distantMeshes = TryLoadLods();
         return art;
     }
 
@@ -416,8 +328,7 @@ internal static class Sa74Model
             {
                 LodMesh part = parts[i];
                 Transform source = root.transform.Find(part.Part);
-                if (source == null || !source.TryGetComponent(out MeshRenderer original))
-                    throw new InvalidDataException("SA-74N LOD material part is missing: " + part.Part);
+                if (source == null || !source.TryGetComponent(out MeshRenderer original)) return;
                 var child = new GameObject(part.Part + "_LOD" + level);
                 Transform transform = child.transform;
                 transform.SetParent(root.transform, false);
@@ -437,14 +348,14 @@ internal static class Sa74Model
         group.RecalculateBounds();
     }
 
-    private static LodMesh[][] LoadLods()
+    private static LodMesh[][] TryLoadLods()
     {
         byte[] lodData = AssetStore.Bytes(LodResource, 16 * 1024 * 1024);
-        if (lodData == null) throw new InvalidDataException("SA-74N distant geometry is missing.");
+        if (lodData == null) return null;
         using var bytes = new MemoryStream(lodData, writable: false);
         using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
         if (reader.ReadUInt32() != LodMagic || reader.ReadInt32() != 1 || reader.ReadInt32() != LodHeights.Length - 1)
-            throw new InvalidDataException("Invalid SA-74N LOD mesh.");
+            return null;
         var levels = new LodMesh[LodHeights.Length - 1][];
         for (int level = 0; level < levels.Length; level++)
         {
@@ -479,6 +390,934 @@ internal static class Sa74Model
     }
 }
 
+internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
+{
+    private const string HudChannel = "vg.sa74";
+    private const int MaxActiveLaunches = 4;
+
+    internal static Sa74IcbmService Instance { get; private set; }
+    private static readonly List<Sa74IcbmFlight> flights = new List<Sa74IcbmFlight>(MaxActiveLaunches);
+    // SA-74K satellite launches: kept apart so salvo limits, aborts, fallout resets and detonation never touch them.
+    private static readonly List<Sa74IcbmFlight> orbitalFlights = new List<Sa74IcbmFlight>(MaxActiveLaunches);
+    private static uint nextLaunchId;
+    private static uint nextReleaseId;
+
+    internal static IReadOnlyList<Sa74IcbmFlight> ActiveFlights => flights;
+    internal static IReadOnlyList<Sa74IcbmFlight> OrbitalFlights => orbitalFlights;
+    internal static int ActiveCount => flights.Count;
+
+    private void Awake()
+    {
+        Instance = this;
+        BindState();
+    }
+
+    private void OnEnable()
+    {
+        Instance = this;
+        BindState();
+    }
+
+    private void BindState()
+    {
+        Sa74ControlState.Bind(
+            LaunchAt,
+            () => flights.Count,
+            () => Sa74Fallout.Sites.Count,
+            BuildStatusSummary,
+            AbortAllServer,
+            ClearAllServer);
+        Sa74ControlState.BindOrbitalLaunch(LaunchOrbital);
+    }
+
+    private static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide)
+    {
+        if (!GameAccess.IsServer() || Datum.origin == null || !MissionProfile.AllowsModule("vanguard") ||
+            orbitalFlights.Count >= MaxActiveLaunches) return 0f;
+        var dir = new Vector3(downrange.x - site.x, 0f, downrange.z - site.z);
+        dir = dir.sqrMagnitude > 1f ? dir.normalized : Vector3.right;
+        var target = new GlobalPosition(site.x + dir.x * Sa74Trajectory.OrbitalDownrangeM, site.y, site.z + dir.z * Sa74Trajectory.OrbitalDownrangeM);
+        Sa74Net.BroadcastLaunch(SpawnOrbital(++nextLaunchId, factionSide, site, target, 0f));
+        return Sa74Trajectory.OrbitalDurationS;
+    }
+
+    internal static void ReceiveOrbitalLaunch(uint id, byte factionSide, GlobalPosition site, GlobalPosition target, float age)
+    {
+        // Late snapshots of a flight that already made orbit here would only flash it back for a frame.
+        if (Instance == null || Datum.origin == null || id == 0u || age > Sa74Trajectory.OrbitalDurationS - 4f) return;
+        for (int i = 0; i < orbitalFlights.Count; i++)
+            if (orbitalFlights[i].LaunchId == id) return;
+        if (orbitalFlights.Count < MaxActiveLaunches) SpawnOrbital(id, factionSide, site, target, age);
+    }
+
+    private static Sa74IcbmFlight SpawnOrbital(uint launchId, byte factionSide, GlobalPosition site, GlobalPosition target, float age)
+    {
+        var flight = new Sa74IcbmFlight(Sa74Fallout.Epoch, launchId, factionSide, Sa74LaunchMode.Orbital, Sa74BurstMode.Airburst,
+            0f, 0f, site, target, Time.time - age);
+        orbitalFlights.Add(flight);
+        if (!Application.isBatchMode && age < 2f) Sa74BlastAudio.PlayLaunchCue(site.ToLocalPosition());
+        return flight;
+    }
+
+    private static string BuildStatusSummary()
+    {
+        if (flights.Count > 0)
+        {
+            Sa74IcbmFlight lead = flights[flights.Count - 1];
+            return "IN FLIGHT (" + flights.Count + ") · " + lead.PhaseLabel + " · TTI " + Mathf.CeilToInt(lead.Sample.TimeToImpactS) + "S";
+        }
+        if (Sa74Fallout.Sites.Count > 0)
+            return "FALLOUT ACTIVE (" + Sa74Fallout.Sites.Count + " SITE" + (Sa74Fallout.Sites.Count == 1 ? ")" : "S)");
+        return "STANDBY · READY";
+    }
+
+    private string LaunchAt(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide)
+    {
+        if (!GameAccess.IsServer() || Datum.origin == null) return "SA-74N requires active server mission.";
+        float w = Mathf.Clamp(yieldKt > 0f ? yieldKt : Sa74BlastShape.DefaultYieldKt, 1000f, 150000f);
+        float burstHeightM = Sa74BlastShape.BurstHeightMeters((byte)burst);
+        Vector3 groundLocal = SampleGround(target.ToLocalPosition());
+        GlobalPosition targetGlobal = groundLocal.ToGlobalPosition();
+
+        if (mode == Sa74LaunchMode.Instant)
+        {
+            Vector3 impactLocal = groundLocal + Vector3.up * burstHeightM;
+            Sa74Fallout.Detonate(impactLocal, null, w, burstHeightM);
+            return "SA-74N INSTANT: " + FormatYield(w) + " · " + BurstLabel(burst) + ".";
+        }
+
+        if (flights.Count >= MaxActiveLaunches)
+            return "SA-74N SALVO LIMIT (" + MaxActiveLaunches + " ACTIVE).";
+
+        uint launchId = ++nextLaunchId;
+        GlobalPosition launchGlobal = ComputeLaunchOrigin(targetGlobal, mode, factionSide, launchId);
+        var flight = SpawnFlight(Sa74Fallout.Epoch, launchId, factionSide, mode, burst, w, burstHeightM, launchGlobal, targetGlobal, 0f);
+        if (flight == null) return "SA-74N failed to initialize flight.";
+
+        RadioAftermath.Release(Sa74Fallout.Epoch, ++nextReleaseId, Time.time, 0f);
+        Sa74Net.BroadcastRelease(Sa74Fallout.Epoch, nextReleaseId, 0f);
+        Sa74Net.BroadcastLaunch(flight);
+        return "SA-74N LAUNCHED: " + (mode == Sa74LaunchMode.FullArc ? "FULL ARC (85S)" : "TERMINAL (22S)")
+            + " · " + FormatYield(w) + " · " + BurstLabel(burst) + ".";
+    }
+
+    private int AbortAllServer()
+    {
+        if (!GameAccess.IsServer()) return 0;
+        int count = flights.Count;
+        ClearFlights();
+        Sa74Net.BroadcastAbort(Sa74Fallout.Epoch, 0u);
+        return count;
+    }
+
+    private void ClearAllServer()
+    {
+        if (!GameAccess.IsServer()) return;
+        ClearFlights();
+        Sa74Fallout.ClearForCheat();
+        Sa74Net.BroadcastEpochReset(Sa74Fallout.Epoch);
+    }
+
+    internal static void ReceiveLaunch(uint epoch, uint id, byte factionSide, Sa74LaunchMode mode, Sa74BurstMode burst,
+        float yieldKt, float burstHeightM, GlobalPosition launchGlobal, GlobalPosition targetGlobal, float age)
+    {
+        if (Instance == null || Datum.origin == null || id == 0u) return;
+        if (epoch != Sa74Fallout.Epoch) ClearFlights();
+        for (int i = 0; i < flights.Count; i++)
+            if (flights[i].LaunchId == id) return;
+        if (flights.Count >= MaxActiveLaunches) return;
+        SpawnFlight(epoch, id, factionSide, mode, burst, yieldKt, burstHeightM, launchGlobal, targetGlobal, age);
+    }
+
+    internal static void ReceiveAbort(uint epoch, uint id)
+    {
+        if (epoch != Sa74Fallout.Epoch || id == 0u) { ClearFlights(); return; }
+        for (int i = flights.Count - 1; i >= 0; i--)
+        {
+            if (flights[i].LaunchId != id) continue;
+            flights[i].Dispose();
+            flights.RemoveAt(i);
+        }
+    }
+
+    internal static void ReceiveAbortAll(uint epoch) => ClearFlights();
+
+    private static Sa74IcbmFlight SpawnFlight(uint epoch, uint launchId, byte factionSide, Sa74LaunchMode mode, Sa74BurstMode burst,
+        float yieldKt, float burstHeightM, GlobalPosition launchGlobal, GlobalPosition targetGlobal, float age)
+    {
+        var flight = new Sa74IcbmFlight(epoch, launchId, factionSide, mode, burst, yieldKt, burstHeightM, launchGlobal, targetGlobal, Time.time - age);
+        flights.Add(flight);
+        if (!Application.isBatchMode && age < 2f)
+        {
+            Sa74BlastAudio.PlaySirenAlert();
+            if (mode == Sa74LaunchMode.FullArc)
+                Sa74BlastAudio.PlayLaunchCue(launchGlobal.ToLocalPosition());
+            if (HudBus.Bound)
+            {
+                VanguardHudFeeds.DeclareChannel(HudChannel, "FLASHBACK");
+                HudBus.Notice(HudChannel, HudTone.Warning, "STRATEGIC ICBM LAUNCH", FormatYield(yieldKt) + " · " + BurstLabel(burst));
+            }
+        }
+        return flight;
+    }
+
+    private void Update()
+    {
+        if (Datum.origin == null) return;
+        float dt = Time.deltaTime;
+        float now = Time.time;
+        for (int i = flights.Count - 1; i >= 0; i--)
+        {
+            Sa74IcbmFlight flight = flights[i];
+            if (flight.Tick(now, dt)) continue;
+
+            if (GameAccess.IsServer() && flight.Impacted)
+            {
+                Vector3 burstLocal = new GlobalPosition(flight.TargetPos.x, flight.TargetPos.y + flight.BurstHeightM, flight.TargetPos.z).ToLocalPosition();
+                Sa74Fallout.Detonate(burstLocal, null, flight.YieldKt, flight.BurstHeightM);
+            }
+            flight.Dispose();
+            flights.RemoveAt(i);
+        }
+        for (int i = orbitalFlights.Count - 1; i >= 0; i--)
+        {
+            if (orbitalFlights[i].Tick(now, dt)) continue;
+            orbitalFlights[i].Dispose();
+            orbitalFlights.RemoveAt(i);
+        }
+    }
+
+    private static GlobalPosition ComputeLaunchOrigin(GlobalPosition targetGlobal, Sa74LaunchMode mode, byte factionSide, uint seed)
+    {
+        Vector3 bearing = Vector3.zero;
+        FactionHQ chosenHq = null;
+        int index = 0;
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            if (hq != null && index == factionSide) { chosenHq = hq; break; }
+            index++;
+        }
+        if (chosenHq != null)
+        {
+            Vector3 hqGlobal = chosenHq.transform.position.ToGlobalPosition().AsVector3();
+            Vector3 delta = new Vector3(hqGlobal.x - targetGlobal.x, 0f, hqGlobal.z - targetGlobal.z);
+            if (delta.sqrMagnitude > 1000f * 1000f) bearing = delta.normalized;
+        }
+        if (bearing.sqrMagnitude < 0.01f)
+        {
+            float angle = ((seed * 137.5f + 35f) % 360f) * Mathf.Deg2Rad;
+            bearing = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+        }
+
+        if (mode == Sa74LaunchMode.Terminal)
+        {
+            Vector3 termGlobal = targetGlobal.AsVector3() + bearing * Sa74Trajectory.TerminalOffsetM;
+            termGlobal.y = Sa74Trajectory.TerminalStartAltM;
+            return new GlobalPosition(termGlobal);
+        }
+
+        Vector3 fullGlobal = targetGlobal.AsVector3() + bearing * Sa74Trajectory.FullArcOffsetM;
+        Vector3 localProbe = new GlobalPosition(fullGlobal.x, targetGlobal.y, fullGlobal.z).ToLocalPosition();
+        Vector3 groundLocal = SampleGround(localProbe);
+        GlobalPosition grounded = groundLocal.ToGlobalPosition();
+        return new GlobalPosition(fullGlobal.x, grounded.y, fullGlobal.z);
+    }
+
+    private static Vector3 SampleGround(Vector3 local)
+    {
+        Vector3 origin = new Vector3(local.x, Mathf.Max(local.y, Datum.LocalSeaY) + 9000f, local.z);
+        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 18000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)
+            && hit.point.y > Datum.LocalSeaY + 0.5f)
+            return hit.point;
+        return new Vector3(local.x, Datum.LocalSeaY, local.z);
+    }
+
+    private static string FormatYield(float yieldKt) => Mathf.RoundToInt(yieldKt / 1000f) + " MT";
+
+    private static string BurstLabel(Sa74BurstMode burst)
+    {
+        switch (burst)
+        {
+            case Sa74BurstMode.Airburst: return "AIRBURST 4 KM";
+            case Sa74BurstMode.LowAirburst: return "LOW AIRBURST 1.2 KM";
+            default: return "SURFACE";
+        }
+    }
+
+    private static void ClearFlights()
+    {
+        for (int i = flights.Count - 1; i >= 0; i--)
+            flights[i].Dispose();
+        flights.Clear();
+    }
+
+    private static void ClearOrbital()
+    {
+        for (int i = orbitalFlights.Count - 1; i >= 0; i--)
+            orbitalFlights[i].Dispose();
+        orbitalFlights.Clear();
+        Sa74LaunchFx.ClearAll();
+    }
+
+    public void ResetForScene()
+    {
+        ClearFlights();
+        ClearOrbital();
+        nextLaunchId = 0;
+        nextReleaseId = 0;
+    }
+
+    private void OnDestroy()
+    {
+        ClearFlights();
+        ClearOrbital();
+        if (Instance == this)
+        {
+            Instance = null;
+            Sa74ControlState.Unbind();
+        }
+    }
+}
+
+internal sealed class Sa74IcbmFlight
+{
+    private const string HudChannel = "vg.sa74";
+    private const string OrbitalHudChannel = "vg.sa74k";
+    // SA-74K payload section sits on the stage-3 collar (art Z +8.35, where the warhead fairing starts).
+    private const float PayloadBaseZ = 8.35f, StowedScale = 0.12f;
+    private const string VfxBundle = "BoscaliSummer.Vanguard.sa74n-vfx.bundle";
+    private static readonly int ColorHotId = Shader.PropertyToID("_ColorHot");
+    private static readonly int ColorOuterId = Shader.PropertyToID("_ColorOuter");
+    private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
+    private static readonly int SpeedId = Shader.PropertyToID("_Speed");
+    private static readonly int DiamondCountId = Shader.PropertyToID("_DiamondCount");
+    private static readonly int ExpansionId = Shader.PropertyToID("_Expansion");
+    private static readonly int ModeId = Shader.PropertyToID("_Mode");
+    private static readonly int NoiseTexId = Shader.PropertyToID("_NoiseTex");
+
+    private static Mesh plumeConeMesh;
+    private static Mesh reentryConeMesh;
+
+    public readonly uint Epoch;
+    public readonly uint LaunchId;
+    public readonly byte FactionSide;
+    public readonly Sa74LaunchMode Mode;
+    public readonly Sa74BurstMode Burst;
+    public readonly float YieldKt;
+    public readonly float BurstHeightM;
+    public readonly GlobalPosition LaunchPos;
+    public readonly GlobalPosition TargetPos;
+    public readonly float StartedAt;
+    public readonly float Duration;
+
+    public Sa74TrajectorySample Sample { get; private set; }
+    public float Elapsed { get; private set; }
+    public bool Impacted { get; private set; }
+    public string PhaseLabel { get; private set; } = "BOOST";
+
+    private readonly Sa74TrajectorySpec spec;
+    private readonly List<DebrisPiece> debris = new List<DebrisPiece>(6);
+    private GameObject root;
+    private Transform stage1, interstage12, stage2, stage3, fairingL, fairingR, warheadRv;
+    private Transform nozzle1, nozzle2, nozzle3, rvNose, satWings, satAntenna;
+    private Sa74LaunchFx launchFx;
+    private MeshRenderer plume1, plume2, plume3, reentryFx;
+    private Material matBoost, matVacuum, matReentry;
+    private MaterialPropertyBlock mpbBoost, mpbVacuum, mpbReentry;
+    private ParticleSystem smokeTrail;
+    private ParticleSystem.EmissionModule smokeEmission;
+    private ParticleSystem reentryTrail;
+    private ParticleSystem.EmissionModule reentryEmission;
+    private HudLineHandle hudLine;
+    private float nextHud;
+    private bool sep1Done, sepFairingDone, sep2Done, sep3Done, reentryNoticed, hasPlasmaShader, payloadAttached;
+
+    private sealed class DebrisPiece
+    {
+        public GameObject Go;
+        public Vector3 Velocity;
+        public Vector3 Spin;
+        public float Age;
+        public float Lifetime;
+    }
+
+    public Sa74IcbmFlight(
+        uint epoch, uint launchId, byte factionSide,
+        Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, float burstHeightM,
+        GlobalPosition launchPos, GlobalPosition targetPos, float startedAt)
+    {
+        Epoch = epoch;
+        LaunchId = launchId;
+        FactionSide = factionSide;
+        Mode = mode;
+        Burst = burst;
+        YieldKt = yieldKt;
+        BurstHeightM = burstHeightM;
+        LaunchPos = launchPos;
+        TargetPos = targetPos;
+        StartedAt = startedAt;
+        Duration = Sa74Trajectory.DurationSeconds((byte)mode);
+
+        spec = new Sa74TrajectorySpec(
+            new Vec3(launchPos.x, launchPos.y, launchPos.z),
+            new Vec3(targetPos.x, targetPos.y, targetPos.z),
+            (byte)mode, burstHeightM, yieldKt);
+
+        Elapsed = Mathf.Max(0f, Time.time - startedAt);
+        Sample = Sa74Trajectory.Evaluate(spec, Elapsed);
+        if (!Application.isBatchMode) BuildVisuals();
+    }
+
+    public GlobalPosition CurrentGlobalPos => new GlobalPosition(Sample.Pos.X, Sample.Pos.Y, Sample.Pos.Z);
+
+    private void BuildVisuals()
+    {
+        if (Datum.origin == null) return;
+        root = new GameObject("SA-74N_ICBM_" + LaunchId);
+        root.transform.SetParent(Datum.origin, false);
+
+        GameObject art = Sa74Model.TryAttach(root.transform);
+        if (art == null)
+        {
+            art = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            art.name = "SA74N_Fallback";
+            art.transform.SetParent(root.transform, false);
+            art.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            art.transform.localScale = new Vector3(2.6f, 13.25f, 2.6f);
+            Collider col = art.GetComponent<Collider>();
+            if (col != null) UnityEngine.Object.Destroy(col);
+        }
+
+        stage1 = FindChild(art.transform, "Stage1");
+        interstage12 = FindChild(art.transform, "Interstage12");
+        stage2 = FindChild(art.transform, "Stage2");
+        stage3 = FindChild(art.transform, "Stage3_PBV");
+        fairingL = FindChild(art.transform, "Fairing_L");
+        fairingR = FindChild(art.transform, "Fairing_R");
+        warheadRv = FindChild(art.transform, "Warhead_RV");
+
+        nozzle1 = FindChild(art.transform, "Nozzle_Stage1");
+        if (nozzle1 == null) nozzle1 = stage1;
+        nozzle2 = FindChild(art.transform, "Nozzle_Stage2");
+        if (nozzle2 == null) nozzle2 = stage2;
+        nozzle3 = FindChild(art.transform, "Nozzle_Stage3");
+        if (nozzle3 == null) nozzle3 = stage3;
+        rvNose = FindChild(art.transform, "RV_Nose");
+        if (rvNose == null) rvNose = warheadRv != null ? warheadRv : root.transform;
+        if (Mode == Sa74LaunchMode.Orbital) AttachPayload();
+
+        EnsureSharedVfx(out _, out _);
+        BuildPlumeRenderers();
+        if (Mode == Sa74LaunchMode.Orbital)
+        {
+            launchFx = new Sa74LaunchFx(LaunchId);
+        }
+        else
+        {
+            BuildSmokeTrail();
+            BuildReentryTrail();
+        }
+
+        if (Sample.Stage1Detached) { HideImmediate(stage1); HideImmediate(interstage12); sep1Done = true; }
+        if (Sample.FairingDetached) { HideImmediate(fairingL); HideImmediate(fairingR); sepFairingDone = true; }
+        if (Sample.Stage2Detached) { HideImmediate(stage2); sep2Done = true; }
+        if (Sample.Stage3Detached) { HideImmediate(stage3); sep3Done = true; }
+    }
+
+    // SA-74K: the warhead gives way to Support's fairing and satellite; without them the stock fairing flies empty.
+    private void AttachPayload()
+    {
+        HideImmediate(warheadRv);
+        GameObject payload = Sa74ControlState.BuildOrbitalPayload(FactionSide, root.transform);
+        if (payload == null) return;
+        HideImmediate(fairingL);
+        HideImmediate(fairingR);
+        payloadAttached = true;
+        // Keep the model's import rotation and scale: they turn its +Y axis into the rocket's +Z.
+        payload.transform.localPosition = new Vector3(0f, 0f, PayloadBaseZ);
+        fairingL = payload.transform.Find("Fairing_L");
+        fairingR = payload.transform.Find("Fairing_R");
+        Transform adapter = payload.transform.Find("Adapter");
+        if (adapter != null && stage3 != null) adapter.SetParent(stage3, true);
+        Transform satellite = payload.transform.Find("Satellite");
+        satWings = satellite != null ? satellite.Find("Wings") : null;
+        satAntenna = satellite != null ? satellite.Find("Antenna") : null;
+        TickDeploy();
+    }
+
+    // Model axes: solar wings unfold along X; the antenna boom runs out along Z before its reflector opens in X/Y.
+    private void TickDeploy()
+    {
+        float t = Elapsed - Sa74Trajectory.OrbitalPayloadSepS;
+        float wings = Mathf.SmoothStep(StowedScale, 1f, (t - 1.5f) / 7f);
+        if (satWings != null) satWings.localScale = new Vector3(wings, 1f, 1f);
+        if (satAntenna == null) return;
+        float boom = Mathf.SmoothStep(StowedScale, 1f, (t - 2f) / 4f);
+        float dish = Mathf.SmoothStep(StowedScale, 1f, (t - 6f) / 6f);
+        satAntenna.localScale = new Vector3(dish, dish, boom);
+    }
+
+    private static Transform FindChild(Transform rootTransform, string name)
+    {
+        if (rootTransform == null) return null;
+        foreach (Transform t in rootTransform.GetComponentsInChildren<Transform>(true))
+            if (t.name == name) return t;
+        return null;
+    }
+
+    private static void HideImmediate(Transform t)
+    {
+        if (t != null) t.gameObject.SetActive(false);
+    }
+
+    private static void EnsureSharedVfx(out Shader shader, out Texture2D noise)
+    {
+        shader = AssetStore.Shader(VfxBundle, "Boscali/Sa74PlasmaSheath", 32 * 1024 * 1024);
+        AssetBundle bundle = shader != null ? AssetStore.Bundle(VfxBundle, 32 * 1024 * 1024) : null;
+        noise = bundle != null ? bundle.LoadAsset<Texture2D>("sa74_noise_fbm") : null;
+        if (plumeConeMesh == null) plumeConeMesh = CreateConeMesh("Sa74PlumeCone", 20, 6, 1f, 0.25f, 1.4f, -1f);
+        if (reentryConeMesh == null) reentryConeMesh = CreateConeMesh("Sa74ReentrySheath", 20, 6, 1.15f, 0.22f, 1.1f, -1f);
+    }
+
+    private void BuildPlumeRenderers()
+    {
+        EnsureSharedVfx(out Shader shader, out Texture2D noise);
+        hasPlasmaShader = shader != null;
+        mpbBoost = new MaterialPropertyBlock();
+        mpbVacuum = new MaterialPropertyBlock();
+        mpbReentry = new MaterialPropertyBlock();
+
+        matBoost = CreatePlumeMaterial(shader, noise, 0f, new Color(3.6f, 2.3f, 1.05f, 1f), new Color(1.9f, 0.55f, 0.14f, 0.8f));
+        matVacuum = CreatePlumeMaterial(shader, noise, 1f, new Color(2.4f, 2.7f, 4.2f, 1f), new Color(0.65f, 0.85f, 2.4f, 0.65f));
+        matReentry = CreatePlumeMaterial(shader, noise, 2f, new Color(6.2f, 4.9f, 3.6f, 1f), new Color(3.4f, 1.20f, 0.35f, 0.95f));
+
+        plume1 = AttachPlumeMesh(nozzle1, "Plume_Stage1", plumeConeMesh, matBoost, new Vector3(3.2f, 3.2f, 26f));
+        plume2 = AttachPlumeMesh(nozzle2, "Plume_Stage2", plumeConeMesh, matVacuum, new Vector3(4.5f, 4.5f, 22f));
+        plume3 = AttachPlumeMesh(nozzle3, "Plume_Stage3", plumeConeMesh, matVacuum, new Vector3(1.8f, 1.8f, 8f));
+        reentryFx = AttachPlumeMesh(rvNose, "Reentry_Plasma", reentryConeMesh, matReentry, new Vector3(1.85f, 1.85f, 12f));
+    }
+
+    private static Material CreatePlumeMaterial(Shader shader, Texture2D noise, float mode, Color hot, Color outer)
+    {
+        if (shader != null)
+        {
+            var m = new Material(shader) { name = "SA74N_Plasma_" + mode };
+            m.SetColor(ColorHotId, hot);
+            m.SetColor(ColorOuterId, outer);
+            m.SetFloat(ModeId, mode);
+            m.SetFloat(SpeedId, mode == 2f ? 14f : 8f);
+            m.SetFloat(DiamondCountId, mode == 0f ? 6f : 3f);
+            if (noise != null) m.SetTexture(NoiseTexId, noise);
+            return m;
+        }
+        Material fallback = GlowFx.Glow;
+        if (fallback != null)
+        {
+            var m = new Material(fallback) { name = "SA74N_PlumeFallback_" + mode };
+            if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, hot);
+            if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, hot);
+            return m;
+        }
+        return null;
+    }
+
+    private static MeshRenderer AttachPlumeMesh(Transform anchor, string name, Mesh mesh, Material mat, Vector3 scale)
+    {
+        if (anchor == null || mesh == null || mat == null) return null;
+        var go = new GameObject(name);
+        go.transform.SetParent(anchor, false);
+        go.transform.localPosition = Vector3.zero;
+        go.transform.localRotation = Quaternion.identity;
+        go.transform.localScale = scale;
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer mr = go.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        mr.enabled = false;
+        return mr;
+    }
+
+    private void BuildSmokeTrail()
+    {
+        Material puff = SmokeFx.Puff;
+        if (puff == null || root == null) return;
+        Transform hostAnchor = nozzle1 != null ? nozzle1 : root.transform;
+        var go = new GameObject("AluminaTrail");
+        go.transform.SetParent(hostAnchor, false);
+        smokeTrail = go.AddComponent<ParticleSystem>();
+        smokeTrail.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = smokeTrail.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(12f, 22f);
+        main.startSize = new ParticleSystem.MinMaxCurve(18f, 52f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(40f, 95f);
+        main.startColor = new Color(0.88f, 0.86f, 0.82f, 0.55f);
+        main.maxParticles = 360;
+        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
+        main.customSimulationSpace = Datum.origin;
+        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+
+        smokeEmission = smokeTrail.emission;
+        smokeEmission.enabled = true;
+        smokeEmission.rateOverTime = 24f;
+        smokeEmission.rateOverTimeMultiplier = 0f;
+
+        var shape = smokeTrail.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 9f;
+        shape.radius = 1.2f;
+        go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+
+        var sizeOverLife = smokeTrail.sizeOverLifetime;
+        sizeOverLife.enabled = true;
+        sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(1f, 3.2f)));
+
+        var colorOverLife = smokeTrail.colorOverLifetime;
+        colorOverLife.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(new Color(0.96f, 0.94f, 0.90f), 0f), new GradientColorKey(new Color(0.75f, 0.75f, 0.76f), 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.65f, 0.08f), new GradientAlphaKey(0f, 1f) });
+        colorOverLife.color = grad;
+
+        var mr = smokeTrail.GetComponent<ParticleSystemRenderer>();
+        mr.sharedMaterial = puff;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        mr.maxParticleSize = 0.25f;
+        smokeTrail.Play();
+    }
+
+    private void BuildReentryTrail()
+    {
+        Material glow = GlowFx.Glow;
+        if (glow == null || root == null) return;
+        Transform hostAnchor = rvNose != null ? rvNose : root.transform;
+        var go = new GameObject("ReentryPlasmaTrail");
+        go.transform.SetParent(hostAnchor, false);
+        go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        reentryTrail = go.AddComponent<ParticleSystem>();
+        reentryTrail.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = reentryTrail.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(3.2f, 8.5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(18f, 48f);
+        main.startColor = new Color(1.8f, 1.15f, 0.55f, 0.92f);
+        main.maxParticles = 240;
+        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
+        main.customSimulationSpace = Datum.origin;
+        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+
+        reentryEmission = reentryTrail.emission;
+        reentryEmission.enabled = true;
+        reentryEmission.rateOverTime = 95f;
+        reentryEmission.rateOverTimeMultiplier = 0f;
+
+        var shape = reentryTrail.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 5f;
+        shape.radius = 0.7f;
+
+        var sizeOverLife = reentryTrail.sizeOverLifetime;
+        sizeOverLife.enabled = true;
+        sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.45f), new Keyframe(0.25f, 1.1f), new Keyframe(1f, 0.1f)));
+
+        var colorOverLife = reentryTrail.colorOverLifetime;
+        colorOverLife.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[]
+            {
+                new GradientColorKey(new Color(1f, 0.95f, 0.85f), 0f),
+                new GradientColorKey(new Color(1f, 0.62f, 0.22f), 0.4f),
+                new GradientColorKey(new Color(0.85f, 0.25f, 0.08f), 1f)
+            },
+            new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.65f, 0.45f), new GradientAlphaKey(0f, 1f) });
+        colorOverLife.color = grad;
+
+        var mr = reentryTrail.GetComponent<ParticleSystemRenderer>();
+        mr.sharedMaterial = glow;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        mr.maxParticleSize = 0.22f;
+        reentryTrail.Play();
+    }
+
+    public bool Tick(float now, float dt)
+    {
+        Elapsed = Mathf.Max(0f, now - StartedAt);
+        Sample = Sa74Trajectory.Evaluate(spec, Elapsed);
+        PhaseLabel = Mode == Sa74LaunchMode.Orbital && Sample.Stage3Detached ? "PAYLOAD SEPARATION" : LabelOf(Sample.Phase);
+
+        if (Sample.Phase == Sa74IcbmPhase.Impact)
+        {
+            Impacted = true;
+            Sa74BlastAudio.StopReentryCue(LaunchId);
+            ReleaseHud();
+            return false;
+        }
+        if (Sample.Phase == Sa74IcbmPhase.Orbit)
+        {
+            ReleaseHud();
+            return false;
+        }
+
+        Vector3 localPos = CurrentGlobalPos.ToLocalPosition();
+        Vector3 fwd = new Vector3(Sample.Forward.X, Sample.Forward.Y, Sample.Forward.Z);
+        if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.up;
+        else fwd.Normalize();
+
+        if (root != null)
+        {
+            root.transform.position = localPos;
+            root.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+            TickSeparations(localPos, fwd, now);
+            TickPlumes(localPos, fwd);
+            TickDebris(dt);
+            if (Mode == Sa74LaunchMode.Orbital) TickLaunch(dt);
+        }
+
+        if (!Application.isBatchMode)
+        {
+            if (Sample.Phase == Sa74IcbmPhase.TerminalReentry)
+            {
+                Sa74BlastAudio.UpdateReentryCue(LaunchId, localPos, Sample.PlasmaHeat01);
+                if (!reentryNoticed && HudBus.Bound)
+                {
+                    reentryNoticed = true;
+                    HudBus.Notice(HudChannel, HudTone.Warning, "REENTRY VEHICLE INBOUND",
+                        "TTI " + Mathf.CeilToInt(Sample.TimeToImpactS) + " S");
+                }
+            }
+            else
+            {
+                Sa74BlastAudio.StopReentryCue(LaunchId);
+            }
+            TickHud();
+        }
+        return true;
+    }
+
+    private void TickLaunch(float dt)
+    {
+        TickDeploy();
+        if (launchFx == null) return;
+        Transform nozzle = !sep1Done ? nozzle1 : !sep2Done ? nozzle2 : nozzle3;
+        Vector3 nozzlePos = nozzle != null ? nozzle.position : root.transform.position;
+        launchFx.Tick(nozzlePos, new Vector3(Sample.Vel.X, Sample.Vel.Y, Sample.Vel.Z), LaunchPos.ToLocalPosition(),
+            Sample.AltitudeM, Sample.AltitudeM - LaunchPos.y, sep3Done ? 0f : Sample.PlumeThrust01, Sample.PlumeExpansion01,
+            Sample.Phase == Sa74IcbmPhase.ColdLaunch, dt);
+    }
+
+    private void TickSeparations(Vector3 localPos, Vector3 fwd, float now)
+    {
+        Vector3 vel = new Vector3(Sample.Vel.X, Sample.Vel.Y, Sample.Vel.Z);
+        Vector3 right = root.transform.right;
+        if (launchFx != null && (!sep1Done && Sample.Stage1Detached || !sep2Done && Sample.Stage2Detached))
+            launchFx.Burst(localPos + fwd * (sep1Done ? 6.5f : -1.2f), Sample.AltitudeM);
+        if (!sep1Done && Sample.Stage1Detached)
+        {
+            sep1Done = true;
+            DetachPart(stage1, vel - fwd * 18f, new Vector3(0.4f, 0.2f, 0.3f), 22f);
+            DetachPart(interstage12, vel - fwd * 10f + right * 4f, new Vector3(-0.7f, 0.5f, 0.4f), 20f);
+            Sa74BlastAudio.PlayStageSepCue(localPos);
+            if (smokeTrail != null && Datum.origin != null)
+            {
+                smokeTrail.transform.SetParent(Datum.origin, true);
+                smokeEmission.rateOverTimeMultiplier = 0f;
+            }
+        }
+        if (!sepFairingDone && Sample.FairingDetached)
+        {
+            sepFairingDone = true;
+            DetachPart(fairingL, vel - right * 22f - fwd * 6f, FairingSpin(fairingL, new Vector3(0.5f, -1.6f, 0.4f)), 18f);
+            DetachPart(fairingR, vel + right * 22f - fwd * 6f, FairingSpin(fairingR, new Vector3(0.5f, 1.6f, -0.4f)), 18f);
+        }
+        if (!sep2Done && Sample.Stage2Detached)
+        {
+            sep2Done = true;
+            DetachPart(stage2, vel - fwd * 16f, new Vector3(0.6f, -0.3f, 0.2f), 22f);
+            Sa74BlastAudio.PlayStageSepCue(localPos);
+        }
+        if (!sep3Done && Sample.Stage3Detached)
+        {
+            sep3Done = true;
+            DetachPart(stage3, vel - fwd * 12f + right * 3f, new Vector3(-0.3f, 0.4f, 0.8f), 20f);
+            Sa74BlastAudio.PlayStageSepCue(localPos);
+        }
+    }
+
+    // Spins are in the rocket's frame; the SA-74K payload halves keep their model's import rotation, so map it into theirs.
+    private Vector3 FairingSpin(Transform half, Vector3 spin) =>
+        payloadAttached && half != null ? half.InverseTransformDirection(root.transform.TransformDirection(spin)) : spin;
+
+    private void DetachPart(Transform part, Vector3 vel, Vector3 spin, float lifetime)
+    {
+        if (part == null || Datum.origin == null) return;
+        part.SetParent(Datum.origin, true);
+        debris.Add(new DebrisPiece { Go = part.gameObject, Velocity = vel, Spin = spin, Lifetime = lifetime });
+    }
+
+    private void TickDebris(float dt)
+    {
+        for (int i = debris.Count - 1; i >= 0; i--)
+        {
+            DebrisPiece piece = debris[i];
+            piece.Age += dt;
+            if (piece.Go == null || piece.Age >= piece.Lifetime || piece.Go.transform.position.y < Datum.LocalSeaY - 50f)
+            {
+                if (piece.Go != null) UnityEngine.Object.Destroy(piece.Go);
+                debris.RemoveAt(i);
+                continue;
+            }
+            piece.Velocity.y -= 9.81f * dt;
+            piece.Go.transform.position += piece.Velocity * dt;
+            piece.Go.transform.Rotate(piece.Spin * (dt * Mathf.Rad2Deg), Space.Self);
+        }
+    }
+
+    private void TickPlumes(Vector3 localPos, Vector3 fwd)
+    {
+        float thrust = Sample.PlumeThrust01;
+        float exp = Sample.PlumeExpansion01;
+        bool s1Active = !sep1Done && thrust > 0.02f;
+        bool s2Active = sep1Done && !sep2Done && thrust > 0.02f;
+        bool s3Active = sep2Done && !sep3Done && thrust > 0.02f;
+        bool rvActive = Sample.PlasmaHeat01 > 0.02f;
+
+        UpdatePlume(plume1, mpbBoost, hasPlasmaShader, s1Active, thrust * 2.2f, exp * 0.4f, new Vector3(2.8f + exp * 2.5f, 2.8f + exp * 2.5f, 24f + thrust * 12f));
+        float fanWidth = 4.2f + exp * 18f;
+        UpdatePlume(plume2, mpbVacuum, hasPlasmaShader, s2Active, thrust * 2.4f, exp, new Vector3(fanWidth, fanWidth, 20f + exp * 16f));
+        UpdatePlume(plume3, mpbVacuum, hasPlasmaShader, s3Active, thrust * 1.4f, exp, new Vector3(2.2f + exp * 4f, 2.2f + exp * 4f, 8f));
+        UpdatePlume(reentryFx, mpbReentry, hasPlasmaShader, rvActive, Sample.PlasmaHeat01 * 4.2f, 0f,
+            new Vector3(1.85f, 1.85f, 11.5f + Sample.PlasmaHeat01 * 12f));
+
+        if (smokeTrail != null && !sep1Done)
+            smokeEmission.rateOverTimeMultiplier = (Sample.Phase == Sa74IcbmPhase.ColdLaunch && thrust < 0.05f ? 0.35f : thrust) * FxBus.Scales.Particles;
+        if (reentryTrail != null)
+            reentryEmission.rateOverTimeMultiplier = Sample.PlasmaHeat01 > 0.08f ? Sample.PlasmaHeat01 * FxBus.Scales.Particles : 0f;
+    }
+
+    private static void UpdatePlume(MeshRenderer mr, MaterialPropertyBlock mpb, bool hasShader, bool active, float intensity, float expansion, Vector3 scale)
+    {
+        if (mr == null) return;
+        mr.enabled = active;
+        if (!active) return;
+        mr.transform.localScale = scale;
+        if (hasShader)
+        {
+            mpb.SetFloat(IntensityId, intensity);
+            mpb.SetFloat(ExpansionId, expansion);
+            mr.SetPropertyBlock(mpb);
+        }
+    }
+
+    private void TickHud()
+    {
+        float now = Time.unscaledTime;
+        if (now < nextHud) return;
+        nextHud = now + 0.1f;
+        if (!HudBus.Bound) return;
+        bool orbital = Mode == Sa74LaunchMode.Orbital;
+        if (hudLine == null)
+        {
+            string channel = orbital ? OrbitalHudChannel : HudChannel;
+            VanguardHudFeeds.DeclareChannel(channel, orbital ? "SA-74K" : "FLASHBACK");
+            hudLine = VanguardHudFeeds.Acquire(channel, channel, "icbm_" + LaunchId);
+        }
+        float progress = Duration > 0.1f ? Mathf.Clamp01(Elapsed / Duration) : 1f;
+        if (orbital) hudLine?.Set(HudTone.Info, PhaseLabel, "ORBIT T-" + Mathf.CeilToInt(Sample.TimeToImpactS) + " S", progress);
+        else hudLine?.Set(HudTone.Warning, PhaseLabel, "TTI " + Mathf.CeilToInt(Sample.TimeToImpactS) + " S", progress);
+    }
+
+    private void ReleaseHud()
+    {
+        hudLine?.Release();
+        hudLine = null;
+    }
+
+    private static string LabelOf(Sa74IcbmPhase phase)
+    {
+        switch (phase)
+        {
+            case Sa74IcbmPhase.ColdLaunch: return "SILO LAUNCH";
+            case Sa74IcbmPhase.Stage1Boost: return "STAGE 1 BOOST";
+            case Sa74IcbmPhase.Stage2Ascent: return "STAGE 2 ASCENT";
+            case Sa74IcbmPhase.MidcourseCoast: return "MIDCOURSE COAST";
+            case Sa74IcbmPhase.TerminalReentry: return "RV REENTRY";
+            case Sa74IcbmPhase.UpperStage: return "STAGE 3 BURN";
+            case Sa74IcbmPhase.Orbit: return "ORBIT";
+            default: return "IMPACT";
+        }
+    }
+
+    private static Mesh CreateConeMesh(string name, int sides, int rings, float rBack, float rTip, float length, float dirZ)
+    {
+        int vertsPerRing = sides + 1;
+        var verts = new Vector3[vertsPerRing * (rings + 1)];
+        var uvs = new Vector2[vertsPerRing * (rings + 1)];
+        var tris = new int[sides * rings * 6];
+        for (int r = 0; r <= rings; r++)
+        {
+            float v = (float)r / rings;
+            float radius = Mathf.Lerp(rTip, rBack, Mathf.Pow(v, 0.78f));
+            float z = dirZ * length * v;
+            for (int i = 0; i <= sides; i++)
+            {
+                float u = (float)i / sides;
+                float a = u * Mathf.PI * 2f;
+                int vi = r * vertsPerRing + i;
+                verts[vi] = new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, z);
+                uvs[vi] = new Vector2(u, v);
+            }
+        }
+        int idx = 0;
+        for (int r = 0; r < rings; r++)
+        {
+            for (int i = 0; i < sides; i++)
+            {
+                int a = r * vertsPerRing + i;
+                int b = a + 1;
+                int c = a + vertsPerRing;
+                int d = c + 1;
+                tris[idx++] = a; tris[idx++] = c; tris[idx++] = b;
+                tris[idx++] = b; tris[idx++] = c; tris[idx++] = d;
+            }
+        }
+        var m = new Mesh { name = name, vertices = verts, uv = uvs, triangles = tris };
+        m.RecalculateNormals();
+        m.RecalculateBounds();
+        return m;
+    }
+
+    public void Dispose()
+    {
+        Sa74BlastAudio.StopReentryCue(LaunchId);
+        ReleaseHud();
+        if (launchFx != null) launchFx.Release();
+        launchFx = null;
+        for (int i = 0; i < debris.Count; i++)
+            if (debris[i].Go != null) UnityEngine.Object.Destroy(debris[i].Go);
+        debris.Clear();
+        if (smokeTrail != null) UnityEngine.Object.Destroy(smokeTrail.gameObject);
+        if (reentryTrail != null) UnityEngine.Object.Destroy(reentryTrail.gameObject);
+        if (root != null) UnityEngine.Object.Destroy(root);
+        if (matBoost != null) UnityEngine.Object.Destroy(matBoost);
+        if (matVacuum != null) UnityEngine.Object.Destroy(matVacuum);
+        if (matReentry != null) UnityEngine.Object.Destroy(matReentry);
+        root = null;
+        smokeTrail = null;
+        reentryTrail = null;
+        matBoost = matVacuum = matReentry = null;
+    }
+}
+
 internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
 {
     private const int Maximum = CloudClearance.MaxSpheres;
@@ -501,17 +1340,14 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
         {
             Sa74Fallout.Site site = Sa74Fallout.Sites[i];
             float age = Mathf.Max(0f, Time.time - site.Started);
-            // The blast-cleared sky stays clear for the rest of the mission: no refill behind the front.
             const float strength = 1f;
-            float radius = Sa74Fallout.FrontRadius(age);
+            float radius = Sa74Fallout.FrontRadius(age, site.YieldKilotons);
             float edge = Mathf.Max(600f, radius * .045f);
             Vector3 global = site.Position.AsVector3();
             centers[count] = new Vector4(global.x, global.y, global.z, radius);
             shapes[count] = new Vector4(strength, edge, 0f, 0f);
             unchecked { stamp = stamp * 31 + (int)site.Id; stamp = stamp * 31 + (int)(radius / 10f); stamp = stamp * 31 + (int)(strength * 100f); }
-
             unchecked { shadowStamp = shadowStamp * 31 + (int)site.Id; shadowStamp = shadowStamp * 31 + (int)(radius / 1000f); shadowStamp = shadowStamp * 31 + (int)(strength * 20f); }
-            // No history dump for the moving front: the cloud resolve clamps its history to the fresh march around each texel.
             count++;
         }
         if (count == 0) stamp = 0;
@@ -593,8 +1429,6 @@ internal static class Sa74PowerCut
 
     internal static void Reset()
     {
-        // Give back only what the blackout switched off. Building lights (listed first) follow native daylight, which
-        // only fires on a change, so they come back only at night; runway lights are always on natively.
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         bool night = level == null || !level.isDayLight;
         for (int i = 0; i < renderers.Count; i++)
@@ -715,29 +1549,14 @@ internal static class Sa74NativeGround
 internal sealed class Sa74NativeGroundLifetime : MonoBehaviour
 {
     private DecalProjector dust;
-    private Renderer[] mushroomVisuals;
-    private ParticleSystem[] mushroomParticles;
-    private Renderer[] groundRenderers;
-    private ParticleSystem[] groundParticles;
     private GameObject dustObject;
     private uint siteId;
     private float created;
 
     internal void Initialize(Shockwave shockwave, uint id)
     {
-        siteId = id; created = Time.time;
-        mushroomVisuals = GetComponentsInChildren<Renderer>(true);
-        mushroomParticles = GetComponentsInChildren<ParticleSystem>(true);
-        var ground = new List<Renderer>();
-        var groundPs = new List<ParticleSystem>();
-        foreach (Renderer renderer in mushroomVisuals)
-        {
-            if (renderer.name != "BaseCloud") continue;
-            ground.Add(renderer);
-            if (renderer.TryGetComponent(out ParticleSystem ps)) groundPs.Add(ps);
-        }
-        groundRenderers = ground.ToArray();
-        groundParticles = groundPs.ToArray();
+        siteId = id;
+        created = Time.time;
         if (shockwave == null) return;
         dustObject = shockwave.groundDecal;
         dust = dustObject != null ? dustObject.GetComponent<DecalProjector>() : null;
@@ -746,39 +1565,22 @@ internal sealed class Sa74NativeGroundLifetime : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (dust == null) return;
         float age = Time.time - created;
-        foreach (Sa74Fallout.Site site in Sa74Fallout.Sites)
-            if (site.Id == siteId) { age = Mathf.Max(0f, Time.time - site.Started); break; }
+        for (int i = 0; i < Sa74Fallout.Sites.Count; i++)
+        {
+            if (Sa74Fallout.Sites[i].Id == siteId)
+            {
+                age = Mathf.Max(0f, Time.time - Sa74Fallout.Sites[i].Started);
+                break;
+            }
+        }
         bool retired = age > Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius) + 15f;
-        if (retired && dust != null) dust.enabled = false;
-        if (retired)
-        {
-            foreach (Renderer renderer in groundRenderers) if (renderer != null && renderer.enabled) renderer.enabled = false;
-            foreach (ParticleSystem particles in groundParticles)
-                if (particles != null && particles.isPlaying) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        }
-        else if (age < Sa74BlastShape.MaximumVisualAge)
-        {
-            foreach (Renderer renderer in groundRenderers) if (renderer != null && !renderer.enabled) renderer.enabled = true;
-        }
-        if (age >= Sa74BlastShape.MaximumVisualAge)
-        {
-            foreach (Renderer renderer in mushroomVisuals) if (renderer != null) renderer.enabled = false;
-            foreach (ParticleSystem particles in mushroomParticles)
-                if (particles != null && particles.isPlaying) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        }
+        if (retired && dust.enabled) dust.enabled = false;
     }
 
     private void OnDestroy()
     {
         if (dustObject != null) Destroy(dustObject);
-        if (mushroomParticles == null || Datum.origin == null) return;
-        foreach (ParticleSystem particles in mushroomParticles)
-        {
-            if (particles == null) continue;
-            Transform frame = particles.main.customSimulationSpace;
-            if (frame != null && frame != Datum.origin && frame.parent == Datum.origin && frame.childCount == 0)
-                Destroy(frame.gameObject);
-        }
     }
 }

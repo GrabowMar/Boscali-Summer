@@ -7,36 +7,41 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+// shortcut: Hell's Army remains single-player only; add Mirage HellNet state sync when multiplayer pocket-dimension travel is requested
 internal static class HellGate
 {
     internal const string Name = "HELL'S ARMY";
     private const float OrdersSeconds = 15f, FeedSeconds = 1f, SightRange = 6000f, AirSight = 15000f, MarchRange = 30000f, BaseRange = 45000f;
+    private static readonly float[] SiteTurns = { 0f, 25f, -25f, 50f, -50f, 90f, -90f, 180f };
+    private static readonly float[] SiteDistances = { 7000f, 9000f, 5000f, 11000f, 13000f };
 
     private static readonly List<Unit> Army = new List<Unit>(), Air = new List<Unit>(), Wardens = new List<Unit>();
-    private static readonly List<Unit> CleanupUnits = new List<Unit>();
-    private static readonly Queue<UnitDefinition> Pending = new Queue<UnitDefinition>();
+    private static readonly Queue<UnitDefinition> PendingGround = new Queue<UnitDefinition>(), PendingAir = new Queue<UnitDefinition>();
     private static readonly List<UnitDefinition> Pool = new List<UnitDefinition>();
     private static readonly Dictionary<string, VehicleDefinition> Known = new Dictionary<string, VehicleDefinition>(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, AircraftDefinition> Flyers = new Dictionary<string, AircraftDefinition>(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<Unit> DepartingScratch = new HashSet<Unit>();
+
     private static HellPortal portal;
-    private static float nextWave, nextStream, nextOrders, nextFeed, wasAlong;
-    private static bool haveAlong, faltered;
+    private static float nextWave, nextStream, nextOrders, nextFeed;
+    private static bool faltered;
     private static int serial;
+
+    private static int cachedSiteFrame = -1;
+    private static global::Aircraft cachedSiteHost;
+    private static bool cachedSiteValid;
+    private static Vector3 cachedSiteGround, cachedSiteToward;
 
     internal static event Action Defeated;
 
     public static int Waves, Spawned, SpawnedAir, Entered, Falters;
     internal static float OpenedAt { get; private set; }
     public static bool WasDefeated;
-
     public static HellTheme LastTheme;
 
     public static bool Alive => portal != null && portal.Alive;
-
     public static HellPortal Portal => Alive ? portal : null;
-
     public static IReadOnlyList<Unit> Units => Army;
-
     public static IReadOnlyList<Unit> Aircraft => Air;
 
     public static string CannotSpawn()
@@ -45,7 +50,6 @@ internal static class HellGate
         if (GhostSide.RemoteClients()) return Name + ": SINGLE PLAYER ONLY FOR NOW";
         if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) return Name + ": GET AIRBORNE FIRST";
         if (Roll(HellTheme.Horde, false).Count == 0) return Name + ": NO VEHICLES";
-
         return Site(host, out _, out _) ? null : Name + ": NO LAND IN REACH";
     }
 
@@ -53,7 +57,7 @@ internal static class HellGate
     {
         string why = CannotSpawn();
         if (why != null) return why;
-        if (Alive) Close(false);
+        if (Alive) Close(false, playFx: false);
         GameManager.GetLocalAircraft(out global::Aircraft host);
         if (!Site(host, out Vector3 ground, out Vector3 toward)) return Name + ": NO LAND IN REACH";
         if (HellSide.Side.Ensure() == null) return Name + ": NO HELL SIDE";
@@ -63,9 +67,9 @@ internal static class HellGate
             HellRules.PortalRadius);
         portal.Shockwave();
         Waves = Spawned = SpawnedAir = Entered = Falters = 0;
-        WasDefeated = haveAlong = faltered = false;
-        CleanupUnits.Clear();
-        Pending.Clear();
+        WasDefeated = faltered = false;
+        PendingGround.Clear();
+        PendingAir.Clear();
         nextWave = Time.time + HellRules.FirstWaveSeconds;
         nextStream = nextOrders = nextFeed = 0f;
         PostWardens(ground, toward);
@@ -79,7 +83,7 @@ internal static class HellGate
     public static string Dismiss()
     {
         if (!Alive) return "NO BOSS";
-        Close(false);
+        Close(false, playFx: false);
         return Name + " DISMISSED";
     }
 
@@ -89,53 +93,110 @@ internal static class HellGate
         if (HellDimension.Enter(portal))
         {
             Entered++;
-            haveAlong = false;
             Plugin.Logger.LogInfo("[Spooktober] HELL'S ARMY: entered the Hell dimension.");
         }
     }
 
-    internal static void Close(bool defeated)
+    internal static bool TryReadHud(out string title, out string detail, out float bar, out HudTone tone)
+    {
+        if (!Alive)
+        {
+            title = null;
+            detail = null;
+            bar = -1f;
+            tone = HudTone.Info;
+            return false;
+        }
+        int remaining = Mathf.Max(0, HellRules.Anchors - HellDimension.Broken);
+        bar = Mathf.Clamp01(remaining / (float)HellRules.Anchors);
+        if (HellDimension.Inside)
+        {
+            title = "HELL CALDERA";
+            detail = HellDimension.Collapsing ? "CALDERA COLLAPSING" : remaining + " / " + HellRules.Anchors + " ANCHORS";
+            tone = HudTone.Warning;
+        }
+        else
+        {
+            title = Name;
+            int held = HellTerritory.Count;
+            detail = "WAVE " + Mathf.Max(1, Waves) +
+                (held > 0 ? " · " + held + (held == 1 ? " BASE" : " BASES") : "") +
+                " · " + remaining + " ANCHORS";
+            tone = held > 0 ? HudTone.Warning : HudTone.Caution;
+        }
+        return true;
+    }
+
+    internal static void Close(bool defeated, bool playFx = true)
     {
         HellDimension.Clear(true);
         HellAtmosphere.Clear();
         HellTerritory.Clear();
 
-        var departing = new HashSet<Unit>();
+        DepartingScratch.Clear();
         if (UnitRegistry.allUnits != null)
-            foreach (Unit unit in UnitRegistry.allUnits)
-                if (unit != null && !(unit is Building) && HellSide.Side.Owns(unit.NetworkHQ)) departing.Add(unit);
-        foreach (List<Unit> list in new[] { Army, Air, Wardens })
-            foreach (Unit unit in list)
-                if (unit != null && HellSide.Side.Owns(unit.NetworkHQ)) departing.Add(unit);
-        if (departing.Count > 0)
         {
-            CleanupUnits.Clear();
-            CleanupUnits.AddRange(departing);
+            for (int i = 0; i < UnitRegistry.allUnits.Count; i++)
+            {
+                Unit unit = UnitRegistry.allUnits[i];
+                if (unit != null && !(unit is Building) && HellSide.Side.Owns(unit.NetworkHQ)) DepartingScratch.Add(unit);
+            }
         }
+        CollectOwned(DepartingScratch, Army);
+        CollectOwned(DepartingScratch, Air);
+        CollectOwned(DepartingScratch, Wardens);
+
         var networkManager = GameAccess.NetworkManagerOrNull;
         Mirage.ServerObjectManager objects = networkManager != null ? networkManager.ServerObjectManager : null;
-        foreach (Unit unit in departing)
+        int bursts = 0;
+        foreach (Unit unit in DepartingScratch)
         {
             if (unit == null || unit.Identity == null || unit.Identity.NetId == 0) continue;
-            Burst(unit.transform.position);
+            if (playFx && bursts < 8)
+            {
+                Burst(unit.transform.position);
+                bursts++;
+            }
             if (unit is global::Aircraft aircraft && aircraft.pilots != null)
-                foreach (Pilot pilot in aircraft.pilots)
-                    if (pilot != null)
-                        try { pilot.SwitchState(null); }
-                        catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] HELL'S ARMY stop pilot " + unit.name + ": " + e.Message); }
+            {
+                for (int p = 0; p < aircraft.pilots.Length; p++)
+                {
+                    Pilot pilot = aircraft.pilots[p];
+                    if (pilot == null) continue;
+                    try { pilot.SwitchState(null); }
+                    catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] HELL'S ARMY stop pilot " + unit.name + ": " + e.Message); }
+                }
+            }
             try { if (objects != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
             catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] HELL'S ARMY despawn " + unit.name + ": " + e.Message); }
         }
-        foreach (List<Unit> list in new[] { Army, Air, Wardens }) list.Clear();
-        Pending.Clear();
+        DepartingScratch.Clear();
+
+        Army.Clear();
+        Air.Clear();
+        Wardens.Clear();
+        PendingGround.Clear();
+        PendingAir.Clear();
         HellArmy.Clear();
-        if (portal != null && portal.Alive) portal.Close();
+        if (portal != null && portal.Alive) portal.Close(playFx);
         portal = null;
         HellSide.Side.Forget();
+        cachedSiteFrame = -1;
+        cachedSiteHost = null;
         if (!defeated) return;
         WasDefeated = true;
         FallenAce.Announce("THE GATE IS SHUT");
-        Defeated?.Invoke();
+        try { Defeated?.Invoke(); }
+        catch (Exception e) { Plugin.Logger.LogError("[Spooktober] HELL'S ARMY defeat listener: " + e); }
+    }
+
+    private static void CollectOwned(HashSet<Unit> into, List<Unit> source)
+    {
+        for (int i = 0; i < source.Count; i++)
+        {
+            Unit unit = source[i];
+            if (unit != null && HellSide.Side.Owns(unit.NetworkHQ)) into.Add(unit);
+        }
     }
 
     internal static void Forget()
@@ -143,14 +204,21 @@ internal static class HellGate
         HellDimension.Clear(false);
         HellAtmosphere.Clear();
         HellTerritory.Clear(false);
+        if (portal != null && portal.Alive) portal.Close(playFx: false);
         portal = null;
         Army.Clear();
         Air.Clear();
         Wardens.Clear();
-        Pending.Clear();
+        PendingGround.Clear();
+        PendingAir.Clear();
         Known.Clear();
         Flyers.Clear();
-        CleanupUnits.Clear();
+        DepartingScratch.Clear();
+        Waves = Spawned = SpawnedAir = Entered = Falters = 0;
+        WasDefeated = faltered = false;
+        OpenedAt = nextWave = nextStream = nextOrders = nextFeed = 0f;
+        cachedSiteFrame = -1;
+        cachedSiteHost = null;
     }
 
     internal static void Frame(float now)
@@ -161,10 +229,12 @@ internal static class HellGate
         HellTerritory.Frame(now);
         HellArmy.Frame(now);
         HellAtmosphere.Frame();
-        Army.RemoveAll(u => u == null || u.disabled || !HellSide.Side.Owns(u.NetworkHQ));
-        Air.RemoveAll(u => u == null || u.disabled || !HellSide.Side.Owns(u.NetworkHQ));
-        Wardens.RemoveAll(u => u == null || u.disabled || !HellSide.Side.Owns(u.NetworkHQ));
-        if (Waves > 0 && Army.Count == 0 && Air.Count == 0 && Pending.Count == 0 && !faltered)
+
+        Prune(Army);
+        Prune(Air);
+        Prune(Wardens);
+
+        if (Waves > 0 && Army.Count == 0 && Air.Count == 0 && PendingGround.Count == 0 && PendingAir.Count == 0 && !faltered)
         {
             faltered = true;
             Falters++;
@@ -176,15 +246,16 @@ internal static class HellGate
             nextWave = now + HellRules.InvasionDelay(Waves, HellTerritory.Count, HellDimension.Broken);
             Wave();
         }
-        if (Pending.Count > 0 && now >= nextStream)
+        if ((PendingGround.Count > 0 || PendingAir.Count > 0) && now >= nextStream)
         {
             nextStream = now + HellRules.StreamSeconds;
-            Emit(Pending.Dequeue());
+            UnitDefinition nextDef = PendingGround.Count > 0 ? PendingGround.Dequeue() : PendingAir.Dequeue();
+            Emit(nextDef);
         }
         if (now >= nextOrders)
         {
             nextOrders = now + OrdersSeconds;
-            foreach (Unit unit in Army) March(unit);
+            for (int i = 0; i < Army.Count; i++) March(Army[i]);
         }
         if (now >= nextFeed)
         {
@@ -194,15 +265,27 @@ internal static class HellGate
         if (!HellDimension.Inside) FlyThrough();
     }
 
+    private static void Prune(List<Unit> list)
+    {
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            Unit u = list[i];
+            if (u == null || u.disabled || !HellSide.Side.Owns(u.NetworkHQ))
+                list.RemoveAt(i);
+        }
+    }
+
     private static void Wave()
     {
         HellTheme theme = HellRules.Theme(Waves);
-        int ground = HellRules.InvasionToSpawn(Waves, Army.Count + Pending.Count, HellTerritory.Count, HellDimension.Broken);
-        int air = HellRules.AirToSpawn(Waves, Air.Count);
+        int ground = HellRules.InvasionToSpawn(Waves, Army.Count + PendingGround.Count, HellTerritory.Count, HellDimension.Broken);
+        int air = HellRules.AirToSpawn(Waves, Air.Count + PendingAir.Count);
         List<UnitDefinition> pool = Roll(theme, false);
-        for (int i = 0; i < ground && pool.Count > 0; i++) Pending.Enqueue(pool[Random.Range(0, pool.Count)]);
+        for (int i = 0; i < ground && pool.Count > 0 && Army.Count + PendingGround.Count < HellRules.MaxAlive; i++)
+            PendingGround.Enqueue(pool[Random.Range(0, pool.Count)]);
         pool = Roll(theme, true);
-        for (int i = 0; i < air && pool.Count > 0; i++) Pending.Enqueue(pool[Random.Range(0, pool.Count)]);
+        for (int i = 0; i < air && pool.Count > 0 && Air.Count + PendingAir.Count < HellRules.MaxAir; i++)
+            PendingAir.Enqueue(pool[Random.Range(0, pool.Count)]);
         if (ground + air == 0) return;
         FallenAce.Announce(HellRules.Banner(Waves));
         if (theme == HellTheme.Skyfire) FallenAce.Announce("THEY ARE AIMING AT THE SKY");
@@ -266,6 +349,7 @@ internal static class HellGate
 
     private static void PostWardens(Vector3 ground, Vector3 toward)
     {
+        EnsureCatalog();
         FactionHQ hell = HellSide.Side.HQ;
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         if (hell == null || spawner == null) return;
@@ -300,17 +384,20 @@ internal static class HellGate
         foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
         {
             if (airbase == null || airbase.center == null || airbase.CurrentHQ == null || HellSide.Side.Owns(airbase.CurrentHQ)) continue;
-            float distance = Vector3.Distance(airbase.center.position, at);
+            Vector3 abPos = airbase.center.position;
+            float distance = Vector3.Distance(abPos, at);
             if (distance >= nearest) continue;
+            if (Ground((at + abPos) * 0.5f).y <= Datum.LocalSeaY - 2f) continue;
             nearest = distance;
-            goal = airbase.center.position.ToGlobalPosition();
+            goal = abPos.ToGlobalPosition();
             found = true;
         }
-        if (!found)
+        if (!found && UnitRegistry.allUnits != null)
         {
             nearest = MarchRange;
-            foreach (Unit other in UnitRegistry.allUnits)
+            for (int i = 0; i < UnitRegistry.allUnits.Count; i++)
             {
+                Unit other = UnitRegistry.allUnits[i];
                 if (!Enemy(other) || other is global::Aircraft || other is PilotDismounted) continue;
                 float distance = Vector3.Distance(other.transform.position, at);
                 if (distance >= nearest) continue;
@@ -334,24 +421,42 @@ internal static class HellGate
         FactionHQ hell = HellSide.Side.HQ;
         if (hell == null) return;
         foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
-            if (hq != null && hq != hell)
-                foreach (List<Unit> list in new[] { Army, Air, Wardens })
-                    foreach (Unit unit in list) MissionUnitOps.FeedTracking(hq, unit);
-        if (GhostSide.Side.HQ != null)
-            foreach (List<Unit> list in new[] { Army, Air, Wardens })
-                foreach (Unit unit in list) MissionUnitOps.FeedTracking(GhostSide.Side.HQ, unit);
-        foreach (Unit other in UnitRegistry.allUnits)
         {
+            if (hq == null || hq == hell) continue;
+            FeedList(hq, Army);
+            FeedList(hq, Air);
+            FeedList(hq, Wardens);
+        }
+        if (GhostSide.Side.HQ != null)
+        {
+            FeedList(GhostSide.Side.HQ, Army);
+            FeedList(GhostSide.Side.HQ, Air);
+            FeedList(GhostSide.Side.HQ, Wardens);
+        }
+        if (UnitRegistry.allUnits == null) return;
+        for (int i = 0; i < UnitRegistry.allUnits.Count; i++)
+        {
+            Unit other = UnitRegistry.allUnits[i];
             if (!Enemy(other)) continue;
             Vector3 there = other.transform.position;
-            if (Near(Army, there, SightRange) || Near(Wardens, there, SightRange) || Near(Air, there, AirSight)) MissionUnitOps.FeedTracking(hell, other);
+            if (Near(Army, there, SightRange) || Near(Wardens, there, SightRange) || Near(Air, there, AirSight))
+                MissionUnitOps.FeedTracking(hell, other);
         }
+    }
+
+    private static void FeedList(FactionHQ hq, List<Unit> list)
+    {
+        for (int i = 0; i < list.Count; i++) MissionUnitOps.FeedTracking(hq, list[i]);
     }
 
     private static bool Near(List<Unit> units, Vector3 there, float range)
     {
-        foreach (Unit unit in units)
-            if ((unit.transform.position - there).sqrMagnitude < range * range) return true;
+        float rangeSq = range * range;
+        for (int i = 0; i < units.Count; i++)
+        {
+            Unit unit = units[i];
+            if (unit != null && (unit.transform.position - there).sqrMagnitude < rangeSq) return true;
+        }
         return false;
     }
 
@@ -359,33 +464,38 @@ internal static class HellGate
 
     private static void FlyThrough()
     {
-        if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) { haveAlong = false; return; }
+        if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) return;
         Transform gate = portal.Root.transform;
         Vector3 rel = host.transform.position - gate.position;
-        float along = rel.y;
         float across = new Vector2(rel.x, rel.z).magnitude;
-        bool crossed = haveAlong && HellRules.EnteredRift(wasAlong, along, across, portal.Radius * portal.Scale);
-        wasAlong = along;
-        haveAlong = true;
-        if (crossed) Enter();
+        if (HellRules.EnteredRift(rel.y, across, portal.Radius * portal.Scale)) Enter();
     }
 
-    private static List<UnitDefinition> Roll(HellTheme theme, bool air)
+    private static void EnsureCatalog()
     {
         Encyclopedia book = Encyclopedia.i;
         if (Known.Count == 0 && book != null && book.vehicles != null)
             foreach (VehicleDefinition definition in book.vehicles)
                 if (definition != null && definition.unitPrefab != null && !string.IsNullOrEmpty(definition.jsonKey))
                     Known[definition.jsonKey] = definition;
+    }
+
+    private static List<UnitDefinition> Roll(HellTheme theme, bool air)
+    {
+        EnsureCatalog();
         Pool.Clear();
         if (!air)
         {
-            foreach (string key in HellRules.Roster(theme))
-                if (Known.TryGetValue(key, out VehicleDefinition definition)) Pool.Add(definition);
+            string[] roster = HellRules.Roster(theme);
+            for (int i = 0; i < roster.Length; i++)
+                if (Known.TryGetValue(roster[i], out VehicleDefinition definition)) Pool.Add(definition);
             return Pool;
         }
-        foreach (string word in HellRules.AirRoster(theme))
+        Encyclopedia book = Encyclopedia.i;
+        string[] airRoster = HellRules.AirRoster(theme);
+        for (int i = 0; i < airRoster.Length; i++)
         {
+            string word = airRoster[i];
             if (!Flyers.TryGetValue(word, out AircraftDefinition found) && book != null && book.aircraft != null)
             {
                 foreach (AircraftDefinition definition in book.aircraft)
@@ -404,24 +514,42 @@ internal static class HellGate
 
     private static bool Site(global::Aircraft host, out Vector3 ground, out Vector3 toward)
     {
+        if (cachedSiteFrame == Time.frameCount && cachedSiteHost == host)
+        {
+            ground = cachedSiteGround;
+            toward = cachedSiteToward;
+            return cachedSiteValid;
+        }
+
+        cachedSiteFrame = Time.frameCount;
+        cachedSiteHost = host;
         Vector3 from = host.transform.position;
         Vector3 ahead = MissionUnitOps.Flat(host.transform.forward);
-        foreach (float turn in new[] { 0f, 25f, -25f, 50f, -50f, 90f, -90f, 180f })
-            foreach (float distance in new[] { 7000f, 9000f, 5000f, 11000f, 13000f })
+        for (int t = 0; t < SiteTurns.Length; t++)
+        {
+            Quaternion rot = Quaternion.Euler(0f, SiteTurns[t], 0f);
+            for (int d = 0; d < SiteDistances.Length; d++)
             {
-                Vector3 probe = from + Quaternion.Euler(0f, turn, 0f) * ahead * distance;
+                Vector3 probe = from + rot * ahead * SiteDistances[d];
                 if (!GroundPlacement.DryGround(Ground(probe) + Vector3.up * 2f, out ground)) continue;
+                if (GroundPlacement.ObstructsAirfield(ground, HellRules.PortalRadius + 40f)) continue;
                 toward = MissionUnitOps.Flat(from - ground);
+                cachedSiteGround = ground;
+                cachedSiteToward = toward;
+                cachedSiteValid = true;
                 return true;
             }
+        }
         ground = toward = default;
+        cachedSiteGround = cachedSiteToward = default;
+        cachedSiteValid = false;
         return false;
     }
 
     private static Vector3 Ground(Vector3 at)
     {
         var origin = new Vector3(at.x, Datum.LocalSeaY + 9000f, at.z);
-        for (int i = 0; i < 4 && Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 18000f, PhysicsLayers.StaticsMask); i++)
+        for (int i = 0; i < 4 && Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 18000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore); i++)
         {
             if (!HellDimension.IsSurface(hit.collider))
                 return hit.point.y > Datum.LocalSeaY ? hit.point : new Vector3(at.x, Datum.LocalSeaY, at.z);
@@ -441,14 +569,14 @@ internal sealed class HellGateDirector : MonoBehaviour, ISceneService
 {
     public void ResetForScene() => HellGate.Forget();
 
-    private void OnDestroy() => HellGate.Close(false);
+    private void OnDestroy() => HellGate.Close(false, playFx: false);
 
     private void Update()
     {
         if (!HellGate.Alive || !GameAccess.IsServer()) return;
         if (GhostSide.RemoteClients())
         {
-            HellGate.Close(false);
+            HellGate.Close(false, playFx: false);
             Plugin.Logger.LogWarning("[Spooktober] HELL'S ARMY left: a remote player joined (single player only for now).");
             FallenAce.Announce("THE GATE CLOSED: A PLAYER JOINED");
             return;
@@ -457,7 +585,7 @@ internal sealed class HellGateDirector : MonoBehaviour, ISceneService
         catch (Exception e)
         {
             Plugin.Logger.LogError("[Spooktober] HELL'S ARMY director: " + e);
-            HellGate.Close(false);
+            HellGate.Close(false, playFx: false);
             FallenAce.Announce("THE GATE COLLAPSED");
         }
     }

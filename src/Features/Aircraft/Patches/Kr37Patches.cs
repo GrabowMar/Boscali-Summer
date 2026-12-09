@@ -1,0 +1,223 @@
+using System;
+using System.Reflection;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
+using BoscaliSummer.Features.Airframes.Runtime;
+using HarmonyLib;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Airframes.Patches;
+
+[HarmonyPatch]
+internal static class Kr37AeroInitializePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.AeroPartOnInitialize;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(AeroPart __instance)
+    {
+        try
+        {
+            if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Kr37Template.Is(ac)) return;
+            Kr37Template.PrepareAeroPart(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37AeroInitializePatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37SetComplexPhysicsPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSetComplexPhysics;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(Aircraft __instance)
+    {
+        try
+        {
+            if (__instance == null || !Kr37Template.Is(__instance)) return;
+            if (__instance.TryGetComponent(out Kr37CollisionFilter filter) && filter != null)
+                filter.IgnoreInternalContacts();
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37SetComplexPhysicsPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37NozzleGaugePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.NozzleGaugeInitialize;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(NozzleGauge __instance, Aircraft aircraft)
+    {
+        try
+        {
+            if (__instance == null || !Kr37Template.Is(aircraft)) return;
+            GameRefs.AircraftRefs.NozzleGaugeSourceName?.SetValue(__instance, aircraft.gameObject.name);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37NozzleGaugePatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37LiveryPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitPartSetLivery;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(UnitPart __instance)
+    {
+        if (!MissionProfile.AllowsModule(Kr37Template.Subsystem)) return true;
+        try
+        {
+            if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Kr37Template.Is(ac))
+                return true;
+            if (ac.TryGetComponent(out Kr37LiverySwapper swapper) && swapper != null)
+                swapper.SyncFromNetworkKey();
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37LiveryPatch), e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37SwivelDuctFixedUpdatePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.SwivelFixedUpdate;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(SwivelDuctSystem __instance)
+    {
+        try
+        {
+            if (__instance == null) return true;
+            Kr37Propulsion prop = __instance.GetComponent<Kr37Propulsion>();
+            if (prop == null) prop = __instance.GetComponentInParent<Kr37Propulsion>();
+            if (prop == null) return true;
+            prop.DriveFixedUpdate(__instance);
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37SwivelDuctFixedUpdatePatch), e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37TurbojetFixedUpdatePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurbojetFixedUpdate;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(Turbojet __instance)
+    {
+        try
+        {
+            if (__instance != null) Kr37Propulsion.EnforceHoverAfterburnerLockout(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37TurbojetFixedUpdatePatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37WeaponStationFirePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationFire;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(WeaponStation __instance, Unit owner)
+    {
+        try
+        {
+            if (__instance == null || !(owner is Aircraft aircraft) || !Kr37Template.Is(aircraft))
+                return true;
+            if (__instance.WeaponInfo == null || __instance.WeaponInfo.shortName != "KRD-9")
+                return true;
+
+            float soundSpeed = Mathf.Max(295f, LevelInfo.GetSpeedOfSound(aircraft.transform.position.GlobalY()));
+            float mach = aircraft.speed / soundSpeed;
+            float gLoad = Vector3.Dot(aircraft.accel - Physics.gravity, aircraft.transform.up) / 9.80665f;
+            Kr37Propulsion prop = aircraft.GetComponent<Kr37Propulsion>();
+            bool hovering = aircraft.IsAutoHoverEnabled() || (prop != null && prop.NozzleAngleDeg >= 65f && aircraft.speed < 45f);
+
+            bool ok = Kr37Domain.CanLaunchDorsalKrd9(mach, gLoad, hovering, out string reason);
+            if (aircraft.TryGetComponent(out Kr37ArmamentState arm) && arm != null)
+                arm.SetLastDorsalBlockReason(reason);
+
+            if (!ok && SceneSingleton<CombatHUD>.i != null && SceneSingleton<CombatHUD>.i.aircraft == aircraft)
+                SceneSingleton<AircraftActionsReport>.i.ReportText("KRD-9 DORSAL LAUNCH BLOCKED: " + reason, 3f);
+
+            return ok;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37WeaponStationFirePatch), e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37MissileFixedUpdatePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileFixedUpdate;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(Missile __instance)
+    {
+        try
+        {
+            if (__instance == null) return;
+            if (__instance.TryGetComponent(out Kr37KanyukFlight flight) && flight != null)
+                flight.StepFixedUpdate(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37MissileFixedUpdatePatch), e);
+        }
+    }
+}

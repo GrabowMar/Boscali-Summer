@@ -161,9 +161,12 @@ internal sealed class WmcWing
 
     private void BuildRoster(AvFlow f)
     {
-        rosterFlow = f; head = f.Add(new WingSquadronHead(f.Content));
-        list = f.Add(new WingPilotList(f.Content, PerPage, PressRow));
-        foot = f.Add(new WingRosterFoot(f.Content, TurnPage, Recruit, OpenStudio));
+        rosterFlow = f;
+        var rosterCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner, "SQUADRON ROSTER"));
+        rosterCard.Flow.Section(AvIcon.UsersGroup, "FLIGHT ROSTER", "TAP A PILOT TO INSPECT");
+        head = rosterCard.Flow.Add(new WingSquadronHead(rosterCard.Flow.Content));
+        list = rosterCard.Flow.Add(new WingPilotList(rosterCard.Flow.Content, PerPage, PressRow));
+        foot = rosterCard.Flow.Add(new WingRosterFoot(rosterCard.Flow.Content, TurnPage, Recruit, OpenStudio));
         BuildFile(f);
     }
 
@@ -208,7 +211,7 @@ internal sealed class WmcWing
 
     private void BuildFile(AvFlow f)
     {
-        fileCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner)); AvFlow c = fileCard.Flow;
+        fileCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner, "PERSONNEL DOSSIER")); AvFlow c = fileCard.Flow;
         fileTop = c.Add(new WingFileTop(c.Content)); BuildAssignment(c); BuildPerks(c);
         AvControl[] actions = c.Buttons(new AvControl.Spec("AIR SAR", AirSar, AvButtonStyle.Default, AvIcon.Plane),
             new AvControl.Spec("LOCAL SAR", LocalSar, AvButtonStyle.Default, AvIcon.Flag),
@@ -376,6 +379,7 @@ internal sealed class WmcStudio
     private readonly List<WingPilot> roster = new List<WingPilot>();
     private readonly System.Random rng = new System.Random();
     private AvFlow flow;
+    private AvTicker ticker;
     private AvPopup popup;
     private RectTransform popupParent;
     private bool built, layout, client, scanClient, draftNew, touched, cloned;
@@ -403,8 +407,8 @@ internal sealed class WmcStudio
 
     public string Hint => StudioWords.Hint;
 
-    public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
-    { flow = pageFlow; tracked.Clear(); BuildView(); built = true; pickerKey = studioKey = recordKey = int.MinValue; FillFields(); }
+    public void Build(AvFlow pageFlow, AvTicker pageTicker, int pageIndex)
+    { flow = pageFlow; ticker = pageTicker; tracked.Clear(); BuildView(); built = true; pickerKey = studioKey = recordKey = int.MinValue; FillFields(); }
 
     public void UsePopup(AvPopup shared, RectTransform content) { popup = shared; popupParent = content; }
     public void Hide() { WmcNameField.BlurAny(); AvPopup.CloseAny(); }
@@ -609,31 +613,41 @@ internal sealed class WmcStudio
 
     private void BuildView()
     {
-        AvFlow f = flow;
-        f.Section(AvIcon.User, "PILOT");
-        picker = f.Add(new PickerPart(f.Content, () => Step(-1), OpenPicker, () => Step(1)));
+        AvFlow root = flow;
+        var registryCard = root.Add(new AvCard(root.Content, ticker, root.Inner, "PILOT REGISTRY"));
+        AvFlow reg = registryCard.Flow;
+        reg.Section(AvIcon.User, "PILOT");
+        picker = reg.Add(new PickerPart(reg.Content, () => Step(-1), OpenPicker, () => Step(1)));
         picker.Prev.Help = "The previous pilot."; picker.Next.Help = "The next pilot."; picker.Pick.Help = "Pick a pilot: saved pilots first, then this mission's unsaved ones.";
-        AvControl[] file = f.Buttons(new AvControl.Spec("NEW", NewPilot), new AvControl.Spec("CLONE", Clone), new AvControl.Spec("DELETE", Delete, AvButtonStyle.Danger),
-            new AvControl.Spec("IMPORT", Import), new AvControl.Spec("EXPORT", Export), new AvControl.Spec("FOLDER", () => WingSavedPilots.OpenFolder())).Controls;
-        file[0].Help = "A new pilot as a draft: a random identity, look and bio. Nothing is saved until SAVE.";
-        cloneButton = file[1]; cloneButton.Help = "Copy this pilot into a new draft under the next free callsign.";
-        deleteButton = file[2]; deleteButton.Help = "Delete this saved pilot (press twice). This mission keeps them.";
-        file[3].Help = "Add pilots from the Pilots folder: new callsigns only, the files are left as they are.";
-        file[4].Help = "Write every saved pilot to Pilots/exported_pilots.json."; file[5].Help = "Open the Pilots folder.";
+        AvControl[] fileA = reg.Buttons(new AvControl.Spec("NEW", NewPilot, AvButtonStyle.Default, AvIcon.Plus),
+            new AvControl.Spec("CLONE", Clone, AvButtonStyle.Default, AvIcon.Copy),
+            new AvControl.Spec("DELETE", Delete, AvButtonStyle.Danger, AvIcon.Trash)).Controls;
+        AvControl[] fileB = reg.Buttons(new AvControl.Spec("IMPORT", Import, AvButtonStyle.Quiet, AvIcon.ArrowDown),
+            new AvControl.Spec("EXPORT", Export, AvButtonStyle.Quiet, AvIcon.DeviceFloppy),
+            new AvControl.Spec("FOLDER", () => WingSavedPilots.OpenFolder(), AvButtonStyle.Quiet, AvIcon.Folder)).Controls;
+        fileA[0].Help = "A new pilot as a draft: a random identity, look and bio. Nothing is saved until SAVE.";
+        cloneButton = fileA[1]; cloneButton.Help = "Copy this pilot into a new draft under the next free callsign.";
+        deleteButton = fileA[2]; deleteButton.Help = "Delete this saved pilot (press twice). This mission keeps them.";
+        fileB[0].Help = "Add pilots from the Pilots folder: new callsigns only, the files are left as they are.";
+        fileB[1].Help = "Write every saved pilot to Pilots/exported_pilots.json."; fileB[2].Help = "Open the Pilots folder.";
 
-        idCard = f.Add(new WingIdCard(f.Content)); problemAlert = f.Add(new AvAlert(f.Content)); noteLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
-        AvControl[] verbs = f.Buttons(new AvControl.Spec("SAVE", Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
+        var cardDeck = root.Add(new AvCard(root.Content, ticker, root.Inner, "IDENTIFICATION & SERVICE"));
+        AvFlow deck = cardDeck.Flow;
+        idCard = deck.Add(new WingIdCard(deck.Content)); problemAlert = deck.Add(new AvAlert(deck.Content)); noteLines = deck.Add(new AvNote(deck.Content) { CollapseEmpty = true });
+        AvControl[] verbs = deck.Buttons(new AvControl.Spec("SAVE", Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
             new AvControl.Spec("REVERT", Revert, AvButtonStyle.Default, AvIcon.ArrowBackUp),
             new AvControl.Spec("RECRUIT", RecruitOrDischarge, AvButtonStyle.Default, AvIcon.UsersGroup),
             new AvControl.Spec("FLY AS", ToggleMe, AvButtonStyle.Default, AvIcon.User)).Controls;
         saveButton = verbs[0]; revertButton = verbs[1]; recruitButton = verbs[2]; meButton = verbs[3];
         saveButton.Help = "Keep this pilot for every mission: identity, look and bio."; revertButton.Help = "Drop the edits since the last save or pick.";
-        recruitButton.Help = StudioWords.RecruitTip; serviceLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
+        recruitButton.Help = StudioWords.RecruitTip; serviceLines = deck.Add(new AvNote(deck.Content) { CollapseEmpty = true });
 
-        lookSection = f.Section(AvIcon.MoodSmile, "LOOK", "STEPS THE PORTRAIT");
-        look = f.Add(new LookPart(f.Content, layerText, StepLook));
+        var lookCard = root.Add(new AvCard(root.Content, ticker, root.Inner, "PORTRAIT STUDIO"));
+        AvFlow lk = lookCard.Flow;
+        lookSection = lk.Section(AvIcon.MoodSmile, "LOOK", "STEPS THE PORTRAIT");
+        look = lk.Add(new LookPart(lk.Content, layerText, StepLook));
         for (int i = 0; i < Layers.Length; i++) { AvStepper s = look.Steppers[i]; s.Minus.Help = s.Plus.Help = "Step this layer of the portrait."; Track(s.Minus); Track(s.Plus); }
-        AvControl[] lookVerbs = f.Buttons(new AvControl.Spec("RANDOM", RandomLook, AvButtonStyle.Default, AvIcon.Refresh),
+        AvControl[] lookVerbs = lk.Buttons(new AvControl.Spec("RANDOM", RandomLook, AvButtonStyle.Default, AvIcon.Refresh),
             new AvControl.Spec("LOAD PNG", LoadPng), new AvControl.Spec("SAVE PNG", SavePng), new AvControl.Spec("CLEAR PNG", ClearPng, AvButtonStyle.Danger)).Controls;
         lookVerbs[0].Help = "A random face, hair, uniform, gear and scene.";
         lookVerbs[1].Help = "Pick a PNG or JPG for this pilot's portrait (cropped to 4:5). It shows at once, everywhere; the steppers wait under it.";
@@ -641,22 +655,24 @@ internal sealed class WmcStudio
         clearPngButton = lookVerbs[3]; clearPngButton.Help = "Drop the PNG portrait and go back to the stepped look (the file is kept as .png.old).";
         Track(lookVerbs[0]); Track(lookVerbs[1]); Track(lookVerbs[2]);
 
-        f.Section(AvIcon.Typography, StudioWords.IdentityTitle);
-        callsignField = f.Add(new WmcNameField(f.Content, "CALLSIGN", PilotText.CallsignChars, CommitCallsign,
+        var identityCard = root.Add(new AvCard(root.Content, ticker, root.Inner, "IDENTITY & BIO"));
+        AvFlow id = identityCard.Flow;
+        id.Section(AvIcon.Typography, StudioWords.IdentityTitle);
+        callsignField = id.Add(new WmcNameField(id.Content, "CALLSIGN", PilotText.CallsignChars, CommitCallsign,
             "The callsign the wing and the radio use: letters, digits and hyphens, 14 at most. SAVE keeps it.", "CALLSIGN",
             keyWidth: StudioKeyW, button: new AvControl.Spec("RANDOM", RandomCallsign, AvButtonStyle.Default, AvIcon.Refresh)));
         callsignField.Button.Help = "A random callsign nobody in the squadron uses."; Track(callsignField.Button);
-        nameField = f.Add(new WmcNameField(f.Content, "NAME", PilotText.NameChars, CommitName,
+        nameField = id.Add(new WmcNameField(id.Content, "NAME", PilotText.NameChars, CommitName,
             "The pilot's name, 24 characters at most. SAVE keeps it.", "NAME",
             keyWidth: StudioKeyW, button: new AvControl.Spec("RANDOM", RandomName, AvButtonStyle.Default, AvIcon.Refresh)));
         nameField.Button.Help = "A random name."; Track(nameField.Button);
-        radioStepper = f.Add(new AvStepper(f.Content, "RADIO", () => radioText, () => StepRadio(-1), () => StepRadio(1)));
+        radioStepper = id.Add(new AvStepper(id.Content, "RADIO", () => radioText, () => StepRadio(-1), () => StepRadio(1)));
         radioStepper.Minus.Help = radioStepper.Plus.Help = "How this pilot talks on the radio."; Track(radioStepper.Minus); Track(radioStepper.Plus);
 
-        bioSection = f.Section(AvIcon.Message2, StudioWords.BioTitle, StudioWords.BioCounter(0));
-        AvControl generate = f.Buttons(new AvControl.Spec("GENERATE", GenerateBio, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
+        bioSection = id.Section(AvIcon.Message2, StudioWords.BioTitle, StudioWords.BioCounter(0));
+        AvControl generate = id.Buttons(new AvControl.Spec("GENERATE", GenerateBio, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
         generate.Help = "A new bio in this pilot's radio voice."; Track(generate);
-        bioField = f.Add(new WmcNameField(f.Content, null, PilotText.BioChars, CommitBio, "A few lines about the pilot, 280 characters at most. SAVE keeps it.", "BIO", multiline: true, height: BioH));
+        bioField = id.Add(new WmcNameField(id.Content, null, PilotText.BioChars, CommitBio, "A few lines about the pilot, 280 characters at most. SAVE keeps it.", "BIO", multiline: true, height: BioH));
     }
 
     private void Track(AvControl b) { if (tracked.Count < 20) tracked.Add(b); }
@@ -907,7 +923,7 @@ internal sealed class WingFileTop : AvPart
     public WingFileTop(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "FileTop"); tab = WingInk.Label(Rect, "Tab", AvTextRole.Micro);
-        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
+        portraitBox = AvFrame.Add(Rect, "PortraitBox", AvChamfer.Diagonal(4f)); portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
         art = AvVector.Create(Rect, "Art", 160); callsign = WingInk.Label(Rect, "Callsign", AvTextRole.Head); name = WingInk.Label(Rect, "Name", AvTextRole.ProseSmall);
         rankLine = WingInk.Label(Rect, "RankLine", AvTextRole.ProseSmall); xpBar = SqdTone.MakeBar(Rect, "XpBar");
         for (int i = 0; i < ticks.Length; i++) ticks[i] = AvLay.Solid(Rect, "Tick" + i, Color.clear);
@@ -1004,12 +1020,12 @@ internal sealed class WingIdCard : AvPart
 
     public WingIdCard(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "IdCard"); frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f)); AvLay.Fill(frame.rectTransform);
+        Rect = AvLay.Child(parent, "IdCard"); frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(6f)); frame.Bracket = 6f; AvLay.Fill(frame.rectTransform);
         art = AvVector.Create(Rect, "Art", 200); mark = new WingInsigniaImage(Rect);
         title = WingInk.Label(Rect, "Title", AvTextRole.Label, text: SquadronWords.SquadronTitle);
         subtitle = WingInk.Label(Rect, "Subtitle", AvTextRole.Micro, text: "AIRCREW IDENTIFICATION · NOT TRANSFERABLE");
         number = WingInk.Label(Rect, "Number", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
-        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
+        portraitBox = AvFrame.Add(Rect, "PortraitBox", AvChamfer.Diagonal(4f)); portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
         for (int i = 0; i < 4; i++) { key[i] = WingInk.Label(Rect, "Key" + Keys[i], AvTextRole.Micro, text: Keys[i]); value[i] = WingInk.Label(Rect, "Value" + Keys[i], AvTextRole.Label); }
         bio = AvText.Make(Rect, "Bio", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true); Restyle();
     }
@@ -1051,7 +1067,9 @@ internal sealed class WingIdCard : AvPart
 
     public override void Restyle()
     {
-        frame.PaintCard("card", AvTheme.Surface, AvTheme.Hairline);
+        frame.PaintCard("card inert", AvTheme.SurfaceInert, AvTheme.Hairline);
+        Color bc = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+        if (frame.BracketColor != bc) { frame.BracketColor = bc; frame.SetVerticesDirty(); }
         portraitBox.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), AvStyleHost.FuiColor("frame", AvTheme.Frame));
         AvBind.Color(title, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary));
         Color dim = AvInk.Dim; AvBind.Color(subtitle, dim); AvBind.Color(number, dim); AvBind.Color(bio, dim);
@@ -1071,8 +1089,8 @@ internal sealed class WingBadge
         stampStyle = innerBorder;
         root = AvLay.Child(parent, innerBorder ? "Stamp" : "Badge");
         wash = AvLay.Solid(root, "Wash", Color.clear); AvLay.Fill(wash.rectTransform);
-        edge = AvFrame.Add(root, "Edge", default(AvChamfer)); edge.Fill = false; AvLay.Fill(edge.rectTransform);
-        if (innerBorder) { inner = AvFrame.Add(root, "Inner", default(AvChamfer)); inner.Fill = false; AvLay.Fill(inner.rectTransform, 3f); }
+        edge = AvFrame.Add(root, "Edge", AvChamfer.Diagonal(3f)); edge.Fill = false; AvLay.Fill(edge.rectTransform);
+        if (innerBorder) { inner = AvFrame.Add(root, "Inner", AvChamfer.Diagonal(2f)); inner.Fill = false; AvLay.Fill(inner.rectTransform, 3f); }
         text = WingInk.Label(root, "Word", innerBorder ? AvTextRole.Label : AvTextRole.Micro, TextAlignmentOptions.Center);
         AvLay.Fill(text.rectTransform, innerBorder ? 4f : 2f);
         if (degrees != 0f) root.localRotation = Quaternion.Euler(0f, 0f, degrees);
@@ -1111,7 +1129,7 @@ internal sealed class WingPilotRow : AvPart
 
     public WingPilotRow(RectTransform parent, int index, Action<int> click)
     {
-        Rect = AvLay.Child(parent, "PilotRow" + index); chrome = new AvRowChrome(Rect);
+        Rect = AvLay.Child(parent, "PilotRow" + index); chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(3f));
         AvHit hit = AvHit.On(chrome.Frame); hit.Hover = h => { hover = h; Restyle(); }; hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) click(index); };
         AvHelpTip.Attach(chrome.Frame.gameObject, SquadronWords.RowTip); insignia = AvVector.Create(Rect, "Rank", 16);
         callsign = WingInk.Label(Rect, "Callsign", AvTextRole.Label); name = WingInk.Label(Rect, "Name", AvTextRole.ProseSmall);
@@ -1224,7 +1242,7 @@ internal sealed class WingPerkCard : AvPart
 
     public WingPerkCard(RectTransform parent, int index)
     {
-        Rect = AvLay.Child(parent, "Perk" + index); chrome = new AvRowChrome(Rect);
+        Rect = AvLay.Child(parent, "Perk" + index); chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(4f));
         chrome.Frame.raycastTarget = true; AvHelpTip.Attach(chrome.Frame.gameObject, "");
         badge = AvIcons.Make(Rect, AvIcon.Lock, 14f, AvInk.Dim);
         title = WingInk.Label(Rect, "Title", AvTextRole.Label); line = AvText.Make(Rect, "Line", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft, true);
@@ -1267,7 +1285,7 @@ internal sealed class WingAssignLine : AvPart
 
     public WingAssignLine(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "AssignLine"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); AvLay.Fill(frame.rectTransform);
+        Rect = AvLay.Child(parent, "AssignLine"); frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(4f)); AvLay.Fill(frame.rectTransform);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
         icon = AvLay.Solid(Rect, "Icon", Color.white); icon.preserveAspect = true; icon.enabled = false;
         key = WingInk.Label(Rect, "Key", AvTextRole.Micro, text: "ASSIGNED"); name = WingInk.Label(Rect, "Name", AvTextRole.Label);

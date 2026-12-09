@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using BepInEx;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -119,10 +120,12 @@ internal static partial class MfdTerrainRelief
     private const int TileCount = 16;
     private static int tilesBuilt;
     private static bool styleTried;
+    private sealed class PendingBake { internal Task Bake; internal MeshCollider Collider; internal Mesh Mesh; }
+    private static readonly List<PendingBake> pendingBakes = new List<PendingBake>(TileCount);
 
     internal static void Prewarm()
     {
-        if (unavailable || (sceneRoot != null && tilesBuilt >= TileCount)) return;
+        if (unavailable || (sceneRoot != null && tilesBuilt >= TileCount && pendingBakes.Count == 0)) return;
         if (CommandSettings.Current?.MapRelief3D?.Value != true ||
             CommandSettings.Current?.MapTerrainImage?.Value != true) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -155,6 +158,7 @@ internal static partial class MfdTerrainRelief
             BuildShell(shader);
             return false;
         }
+        AttachBakedColliders();
         if (tilesBuilt < TileCount)
         {
             BuildTile(tilesBuilt % 4, tilesBuilt / 4);
@@ -163,20 +167,43 @@ internal static partial class MfdTerrainRelief
         return tilesBuilt >= TileCount;
     }
 
+    // A collider only takes its mesh once the worker bake is done; assigning it earlier bakes on the main thread.
+    private static void AttachBakedColliders()
+    {
+        for (int i = pendingBakes.Count - 1; i >= 0; i--)
+        {
+            PendingBake pending = pendingBakes[i];
+            if (!pending.Bake.IsCompleted) continue;
+            pendingBakes.RemoveAt(i);
+            if (pending.Bake.IsFaulted)
+                ModLog.WarnOnce("relief.bake", pending.Bake.Exception?.GetBaseException());
+            if (pending.Collider == null || pending.Mesh == null) continue;
+            pending.Collider.sharedMesh = pending.Mesh;
+            colliders.Add(pending.Collider);
+        }
+    }
+
+    private static void WaitForBakes()
+    {
+        foreach (PendingBake pending in pendingBakes)
+            if (!pending.Bake.IsCompleted) pending.Bake.Wait();
+        pendingBakes.Clear();
+    }
+
     private static void BuildTile(int tx, int tz)
     {
         Mesh mesh = MakeTile(tx, tz);
         meshes.Add(mesh);
 
-        Physics.BakeMesh(mesh.GetInstanceID(), false);
+        int meshId = mesh.GetInstanceID();
         var tile = new GameObject("Terrain", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
         tile.layer = TerrainLayer;
         tile.transform.SetParent(sceneRoot.transform, false);
         tile.GetComponent<MeshFilter>().sharedMesh = mesh;
         tile.GetComponent<MeshRenderer>().sharedMaterial = groundMaterial;
-        MeshCollider collider = tile.GetComponent<MeshCollider>();
-        collider.sharedMesh = mesh;
-        colliders.Add(collider);
+        pendingBakes.Add(new PendingBake {
+            Bake = Task.Run(() => Physics.BakeMesh(meshId, false)),
+            Collider = tile.GetComponent<MeshCollider>(), Mesh = mesh });
 
         controlRenderers.Add(AddFieldTile(mesh, "Control", controlMaterial, 0f));
     }
@@ -346,10 +373,13 @@ internal static partial class MfdTerrainRelief
         bool bundled = mapAssetName == SupportedMap || mapAssetName == NavalMap || OwnMap(mapAssetName);
         try
         {
-            byte[] bytes = custom != null && File.Exists(custom) ? File.ReadAllBytes(custom) :
-                bundled ? AssetStore.Bytes(
-                    OwnMap(mapAssetName) ? OwnPrefix + mapAssetName.Substring(0, mapAssetName.Length - 4) + "_intel.png" :
-                    mapAssetName == NavalMap ? NavalStyleResource : StyleResource, 32 * 1024 * 1024) : null;
+            bool external = custom != null && File.Exists(custom);
+            string resource = !bundled ? null :
+                OwnMap(mapAssetName) ? OwnPrefix + mapAssetName.Substring(0, mapAssetName.Length - 4) + "_intel.png" :
+                mapAssetName == NavalMap ? NavalStyleResource : StyleResource;
+            if (!external && resource != null && LoadBakedStyle(Path.ChangeExtension(resource, ".bdxt"))) return;
+            byte[] bytes = external ? File.ReadAllBytes(custom) :
+                resource != null ? AssetStore.Bytes(resource, 32 * 1024 * 1024) : null;
             if (bytes == null) return;
             var loaded = new Texture2D(2, 2, TextureFormat.RGB24, true);
             if (!loaded.LoadImage(bytes, false) || loaded.width > 4096 || loaded.height > 4096)
@@ -368,6 +398,45 @@ internal static partial class MfdTerrainRelief
         }
         catch (IOException error) { Plugin.Logger.LogWarning("[MAP] Style asset could not be read: " + error.Message); }
         catch (UnauthorizedAccessException) { Plugin.Logger.LogWarning("[MAP] Style asset access denied."); }
+    }
+
+    // A .bdxt (kit tools/Build-ReliefStyles.py) is the chart already DXT1-compressed with mips, so it only uploads:
+    // decoding and compressing the 4096 px PNG here held the main thread for ~640 ms.
+    private static bool LoadBakedStyle(string resource)
+    {
+        if (!AssetStore.Has(resource)) return false;
+        using Stream stream = AssetStore.Open(resource);
+        if (stream == null) return false;
+        using var input = new BinaryReader(stream);
+        if (stream.Length < 20 || input.ReadUInt32() != 0x54584442 || input.ReadUInt16() != 1) return Rejected(resource);
+        int mips = input.ReadUInt16(), width = input.ReadInt32(), height = input.ReadInt32();
+        if (input.ReadInt32() != (int)TextureFormat.DXT1 || width < 4 || height < 4 || width > 4096 || height > 4096 ||
+            mips < 1 || mips > 13 || stream.Length - 20 != Dxt1Bytes(width, height, mips)) return Rejected(resource);
+        var loaded = new Texture2D(width, height, TextureFormat.DXT1, mips, false)
+        {
+            name = "NOAvionics.IntelligenceTerrainStyle",
+            filterMode = FilterMode.Trilinear,
+            anisoLevel = 4,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        loaded.LoadRawTextureData(input.ReadBytes((int)(stream.Length - 20)));
+        loaded.Apply(false, true);
+        styleTexture = loaded;
+        return true;
+    }
+
+    private static long Dxt1Bytes(int width, int height, int mips)
+    {
+        long total = 0;
+        for (int level = 0; level < mips; level++)
+            total += (long)((Mathf.Max(1, width >> level) + 3) / 4) * ((Mathf.Max(1, height >> level) + 3) / 4) * 8;
+        return total;
+    }
+
+    private static bool Rejected(string resource)
+    {
+        Plugin.Logger.LogWarning("[MAP] " + resource + " is not a valid baked chart; decoding the PNG instead.");
+        return false;
     }
 
     private static MeshRenderer AddFieldTile(Mesh mesh, string name, Material material, float lift)

@@ -4,24 +4,166 @@ using static BoscaliSummer.Core.Math.Scalar;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
+internal readonly struct Sa74BlastZones
+{
+    public readonly float Crater;
+    public readonly float Severe20Psi;
+    public readonly float Moderate5Psi;
+    public readonly float Light1Psi;
+    public readonly float Thermal3rdDeg;
+    public readonly float MachTriplePoint;
+    public readonly float FireballMax;
+
+    public Sa74BlastZones(
+        float crater,
+        float severe20Psi,
+        float moderate5Psi,
+        float light1Psi,
+        float thermal3rdDeg,
+        float machTriplePoint,
+        float fireballMax)
+    {
+        Crater = crater;
+        Severe20Psi = severe20Psi;
+        Moderate5Psi = moderate5Psi;
+        Light1Psi = light1Psi;
+        Thermal3rdDeg = thermal3rdDeg;
+        MachTriplePoint = machTriplePoint;
+        FireballMax = fireballMax;
+    }
+}
+
 internal static class Sa74BlastShape
 {
     public const float MinimumRadius = 75000f, InitialRadius = 2100f;
     public const float MaximumVisualAge = 2400f;
+    public const float DefaultYieldKt = 74000f;
+    public const float AcousticSpeedMps = 340f;
     private const float FirstSeconds = 12f, InitialSpeed = 1650f, OuterSpeed = 850f;
-    public static float Radius(float mapWidth, float mapHeight) =>
-        Math.Max(MinimumRadius, Math.Max(ValidSpan(mapWidth), ValidSpan(mapHeight)) * .55f);
-    public static float FrontRadius(float age, float radius) =>
-        Math.Min(radius, InitialRadius + Math.Max(0f, Math.Min(age, FirstSeconds)) * InitialSpeed
-            + Math.Max(0f, age - FirstSeconds) * OuterSpeed);
-    public static float ArrivalSeconds(float distance)
+
+    public static float BurstHeightMeters(byte burstMode)
     {
-        float travel = Math.Max(0f, distance - InitialRadius);
-        float firstLeg = FirstSeconds * InitialSpeed;
-        return Math.Min(travel, firstLeg) / InitialSpeed + Math.Max(0f, travel - firstLeg) / OuterSpeed;
+        switch (burstMode)
+        {
+            case 0: return 4000f;
+            case 1: return 1200f;
+            case 2: return 0f;
+            default: return 0f;
+        }
     }
 
-    public static float InitializationYield(float radius) => (float)(Math.Pow(radius / 13f, 1.0 / .3333) / 1000000.0);
+    public static float YieldScale(float yieldKt)
+    {
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKt;
+        return (float)System.Math.Pow(w / DefaultYieldKt, 1.0 / 3.0);
+    }
+
+    public static float Radius(float mapWidth, float mapHeight) =>
+        System.Math.Max(MinimumRadius, System.Math.Max(ValidSpan(mapWidth), ValidSpan(mapHeight)) * .55f);
+
+    public static float Radius(float mapWidth, float mapHeight, float yieldKt) =>
+        System.Math.Max(MinimumRadius * Clamp(YieldScale(yieldKt), 0.45f, 2f),
+            System.Math.Max(ValidSpan(mapWidth), ValidSpan(mapHeight)) * .55f);
+
+    public static float FrontRadius(float age, float radius) =>
+        System.Math.Min(radius, InitialRadius + System.Math.Max(0f, System.Math.Min(age, FirstSeconds)) * InitialSpeed
+            + System.Math.Max(0f, age - FirstSeconds) * OuterSpeed);
+
+    public static float FrontRadius(float age, float yieldKt, float maxRadius)
+    {
+        if (!IsFinite(maxRadius) || maxRadius <= 0f) return 0f;
+        float s = YieldScale(yieldKt);
+        float r0 = 450f * s;
+        if (!IsFinite(age) || age <= 0f) return System.Math.Min(maxRadius, r0);
+        // Smooth C-infinity Sedov-Taylor strong-shock -> Rankine-Hugoniot -> 340 m/s acoustic propagation.
+        float r = r0
+            + AcousticSpeedMps * age
+            + 7500f * s * (1f - (float)System.Math.Exp(-age / (1.8f * s)))
+            + 14500f * s * (1f - (float)System.Math.Exp(-age / (14f * s)));
+        return System.Math.Min(maxRadius, r);
+    }
+
+    public static float ArrivalSeconds(float distance)
+    {
+        float travel = System.Math.Max(0f, distance - InitialRadius);
+        float firstLeg = FirstSeconds * InitialSpeed;
+        return System.Math.Min(travel, firstLeg) / InitialSpeed + System.Math.Max(0f, travel - firstLeg) / OuterSpeed;
+    }
+
+    public static float ArrivalSeconds(float distance, float yieldKt)
+    {
+        if (!IsFinite(distance) || distance <= 0f) return 0f;
+        float s = YieldScale(yieldKt);
+        float r0 = 450f * s;
+        if (distance <= r0) return 0f;
+
+        float hi = (distance - r0) / AcousticSpeedMps;
+        float lo = 0f;
+        float t = hi * 0.5f;
+        for (int i = 0; i < 16; i++)
+        {
+            float e1 = (float)System.Math.Exp(-t / (1.8f * s));
+            float e2 = (float)System.Math.Exp(-t / (14f * s));
+            float f = r0 + AcousticSpeedMps * t + 7500f * s * (1f - e1) + 14500f * s * (1f - e2) - distance;
+            if (System.Math.Abs(f) < 0.01f) break;
+            if (f < 0f) lo = t;
+            else hi = t;
+            float df = AcousticSpeedMps + (7500f / 1.8f) * e1 + (14500f / 14f) * e2;
+            float next = t - f / df;
+            t = next > lo && next < hi ? next : 0.5f * (lo + hi);
+        }
+        return t;
+    }
+
+    public static float OverpressurePsi(float distance, float yieldKt, float burstHeightM)
+    {
+        if (!IsFinite(distance) || !IsFinite(yieldKt) || !IsFinite(burstHeightM)) return 0f;
+        float wKt = System.Math.Max(1f, yieldKt);
+        float cubeScale = (float)System.Math.Pow(wKt, 1.0 / 3.0);
+        float dx = System.Math.Max(1f, distance);
+        float h = System.Math.Max(0f, burstHeightM);
+        float slantM = (float)System.Math.Sqrt(dx * dx + h * h);
+        float z100 = System.Math.Max(0.15f, slantM / (cubeScale * 100f));
+        float basePsi = 85f / (z100 * z100 * z100) + 22f / (float)System.Math.Pow(z100, 1.2);
+
+        if (h <= 1f) return basePsi;
+        float zH = h / cubeScale;
+        float machWindow = SmoothStep(0.45f * h, 1.1f * h, dx);
+        float optimalHob = (float)System.Math.Exp(-System.Math.Pow((zH - 105f) / 85f, 2.0));
+        float machBoost = 1f + 0.72f * machWindow * optimalHob;
+        return basePsi * machBoost;
+    }
+
+    public static Sa74BlastZones ZoneRadii(float yieldKt, float burstHeightM)
+    {
+        float wKt = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKt;
+        float s = YieldScale(wKt);
+        float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
+        float fireballMax = 4870f * s;
+        float crater = h > 1.8f * fireballMax ? 0f : 3200f * s * (1f - SmoothStep(0f, 1.8f * fireballMax, h) * 0.65f);
+        float severe = SolvePsiRadius(20f, wKt, h, s);
+        float moderate = SolvePsiRadius(5f, wKt, h, s);
+        float light = SolvePsiRadius(1f, wKt, h, s);
+        float thermal = 36000f * (float)System.Math.Pow(wKt / DefaultYieldKt, 0.41) * (h > 100f ? 1f : 0.78f);
+        float machTriple = h > 10f ? 0.68f * h : 0f;
+        return new Sa74BlastZones(crater, severe, moderate, light, thermal, machTriple, fireballMax);
+    }
+
+    private static float SolvePsiRadius(float targetPsi, float yieldKt, float burstHeightM, float scale)
+    {
+        float lo = 0f;
+        float hi = 350000f * System.Math.Max(0.25f, scale);
+        if (OverpressurePsi(lo, yieldKt, burstHeightM) <= targetPsi) return 0f;
+        for (int i = 0; i < 24; i++)
+        {
+            float mid = 0.5f * (lo + hi);
+            if (OverpressurePsi(mid, yieldKt, burstHeightM) > targetPsi) lo = mid;
+            else hi = mid;
+        }
+        return 0.5f * (lo + hi);
+    }
+
+    public static float InitializationYield(float radius) => (float)(System.Math.Pow(radius / 13f, 1.0 / .3333) / 1000000.0);
     private static float ValidSpan(float span) => float.IsNaN(span) || float.IsInfinity(span) || span < 0f ? 0f : span;
 }
 
@@ -34,27 +176,33 @@ internal static class Sa74Burn
     public static float Reach(float spanX, float spanY)
     {
         if (!Finite(spanX) || !Finite(spanY)) return 0f;
-        float span = Math.Max(Math.Abs(spanX), Math.Abs(spanY));
-        return span <= 0f ? 0f : Math.Min(MaxRadius, span * MapShare);
+        float span = System.Math.Max(System.Math.Abs(spanX), System.Math.Abs(spanY));
+        return span <= 0f ? 0f : System.Math.Min(MaxRadius, span * MapShare);
+    }
+
+    public static float Reach(float spanX, float spanY, float yieldKt)
+    {
+        float r = Reach(spanX, spanY);
+        return r <= 0f ? 0f : r * Clamp(Sa74BlastShape.YieldScale(yieldKt), 0.35f, 1.6f);
     }
 
     public static float EffectiveRadius(float maxReach, float frontRadius, float groundClearance)
     {
         if (!Finite(maxReach) || !Finite(frontRadius) || !Finite(groundClearance) || maxReach <= 0f || frontRadius <= 0f)
             return 0f;
-        float r = Math.Min(maxReach, frontRadius);
-        float c = Math.Max(0f, groundClearance);
-        return c >= r ? 0f : (float)Math.Sqrt(r * r - c * c);
+        float r = System.Math.Min(maxReach, frontRadius);
+        float c = System.Math.Max(0f, groundClearance);
+        return c >= r ? 0f : (float)System.Math.Sqrt(r * r - c * c);
     }
 
     public static float Strength(float age)
     {
         if (!Finite(age) || age <= StartSeconds) return 0f;
-        float t = Math.Min(1f, (age - StartSeconds) / (FullSeconds - StartSeconds));
+        float t = System.Math.Min(1f, (age - StartSeconds) / (FullSeconds - StartSeconds));
         return t * t * (3f - 2f * t);
     }
 
-    public static int Step(float age) => (int)Math.Round(Strength(age) * Steps);
+    public static int Step(float age) => (int)System.Math.Round(Strength(age) * Steps);
 
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 }
@@ -65,18 +213,19 @@ internal static class Sa74Firestorm
     public const float ActiveRange = 70000f;
 
     public static float Reach(float spanX, float spanY) => Sa74Burn.Reach(spanX, spanY);
+    public static float Reach(float spanX, float spanY, float yieldKt) => Sa74Burn.Reach(spanX, spanY, yieldKt);
 
     public static float Scale(float distance, float reach)
     {
         if (!IsFinite(distance) || !IsFinite(reach) || reach <= 0f) return 1f;
-        float near = Math.Max(0f, 1f - 2f * distance / reach);
+        float near = System.Math.Max(0f, 1f - 2f * distance / reach);
         return 1f + 2.4f * near;
     }
 
     public static float IgnitionDelay(uint seed, float distance, float reach)
     {
         if (!IsFinite(distance) || !IsFinite(reach) || reach <= 0f) return 2f;
-        float share = Math.Max(0f, Math.Min(1f, distance / reach));
+        float share = System.Math.Max(0f, System.Math.Min(1f, distance / reach));
         return 2f + share * 28f + Hash(seed) * 10f;
     }
 
@@ -104,9 +253,28 @@ internal static class Sa74Flash
     public static float Pulse(float age)
     {
         if (age < 0f) return 0f;
-        float prompt = (float)Math.Exp(-age / .06f);
-        float thermal = .86f * (.04f + .96f * SmoothStep(.45f, 5.8f, age)) * (float)Math.Exp(-Math.Max(0f, age - 5.8f) / 12f);
-        return Math.Max(prompt, thermal);
+        float prompt = (float)System.Math.Exp(-age / .06f);
+        float thermal = .86f * (.04f + .96f * SmoothStep(.45f, 5.8f, age)) * (float)System.Math.Exp(-System.Math.Max(0f, age - 5.8f) / 12f);
+        return System.Math.Max(prompt, thermal);
+    }
+
+    public static float DoubleFlash(float age, float yieldKt)
+    {
+        if (!IsFinite(age) || age < 0f) return 0f;
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        float tPeak2 = 0.042f * (float)System.Math.Pow(w, 0.44);
+        float tDipStart = System.Math.Max(0.11f, tPeak2 * 0.08f);
+        float prompt = (float)System.Math.Exp(-age / 0.045f);
+        float decayTau = System.Math.Max(3f, tPeak2 * 2.05f);
+        float thermal = 0.88f * (0.03f + 0.97f * SmoothStep(tDipStart, tPeak2, age))
+            * (float)System.Math.Exp(-System.Math.Max(0f, age - tPeak2) / decayTau);
+        return Clamp01(System.Math.Max(prompt, thermal));
+    }
+
+    public static float IonHalo(float age)
+    {
+        if (!IsFinite(age) || age < 0f || age >= 0.45f) return 0f;
+        return (float)System.Math.Exp(-age / 0.14f) * (1f - SmoothStep(0.28f, 0.45f, age));
     }
 
     // Staged aftermath: red firestorm dusk for minutes, ash fall from ~half a minute, winter full after fifteen minutes.
@@ -115,14 +283,549 @@ internal static class Sa74Flash
     public static float Winter(float age) => SmoothStep(45f, 900f, age);
     public static float Range(float distance)
     {
-        float radius = Math.Max(0f, distance) / 32000f;
+        float radius = System.Math.Max(0f, distance) / 32000f;
         return 1f / (1f + radius * radius);
     }
     public static float Facing(float dot)
     {
-        float facing = Math.Max(0f, Math.Min(1f, (dot + .05f) / 1.05f));
+        float facing = System.Math.Max(0f, System.Math.Min(1f, (dot + .05f) / 1.05f));
         return .12f + .88f * facing * facing;
     }
     public static float GlareGain(float age) => age < .45f ? 18f :
-        10f * (float)Math.Exp(-Math.Max(0f, age - 5.8f) / 4f);
+        10f * (float)System.Math.Exp(-System.Math.Max(0f, age - 5.8f) / 4f);
+}
+
+internal readonly struct Sa74CloudSample
+{
+    public readonly float FireballRadius;
+    public readonly float CapAltitude;
+    public readonly float CapRadius;
+    public readonly float CapHeight;
+    public readonly float AnvilRadius;
+    public readonly float OvershootHeight;
+    public readonly float OvershootRadius;
+    public readonly float StemRadius;
+    public readonly float StemBaseGap;
+    public readonly float PedestalHeight;
+    public readonly float PedestalRadius;
+    public readonly float RollTurns;
+    public readonly float EmberStrength;
+    public readonly float WilsonRadius;
+    public readonly float WilsonAlpha;
+    public readonly float MachHeight;
+    public readonly float MachRadius;
+    public readonly float MachAlpha;
+
+    public Sa74CloudSample(
+        float fireballRadius, float capAltitude, float capRadius, float capHeight,
+        float anvilRadius, float overshootHeight, float overshootRadius,
+        float stemRadius, float stemBaseGap, float pedestalHeight, float pedestalRadius,
+        float rollTurns, float emberStrength,
+        float wilsonRadius, float wilsonAlpha,
+        float machHeight, float machRadius, float machAlpha)
+    {
+        FireballRadius = fireballRadius;
+        CapAltitude = capAltitude;
+        CapRadius = capRadius;
+        CapHeight = capHeight;
+        AnvilRadius = anvilRadius;
+        OvershootHeight = overshootHeight;
+        OvershootRadius = overshootRadius;
+        StemRadius = stemRadius;
+        StemBaseGap = stemBaseGap;
+        PedestalHeight = pedestalHeight;
+        PedestalRadius = pedestalRadius;
+        RollTurns = rollTurns;
+        EmberStrength = emberStrength;
+        WilsonRadius = wilsonRadius;
+        WilsonAlpha = wilsonAlpha;
+        MachHeight = machHeight;
+        MachRadius = machRadius;
+        MachAlpha = machAlpha;
+    }
+}
+
+internal static class Sa74CloudKinematics
+{
+    public static Sa74CloudSample Evaluate(float age, float yieldKt, float burstHeightM)
+    {
+        if (!IsFinite(age) || age < 0f) return default;
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        float s = Sa74BlastShape.YieldScale(w);
+        float hScale = (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.22);
+        float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
+
+        float riseTau = 82f * hScale;
+        float riseFrac = 1f - (float)System.Math.Exp(-age / riseTau);
+        // At 74 Mt: fireball peaks ~4.87 km, cap center climbs to ~27-28 km (cap top ~31 km, anvil ~32 km).
+        float fireballPeak = 4870f * s;
+        float fireballGrow = SmoothStep(0f, 5.8f * (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.35), age);
+        float fireballCool = 1f - 0.42f * SmoothStep(10f, 95f, age);
+        float fireballRadius = (160f * s + (fireballPeak - 160f * s) * fireballGrow) * fireballCool;
+
+        float capTopTarget = 31000f * hScale + h * 0.12f;
+        float capHeight = (1800f * s + 5600f * s * SmoothStep(4f, 65f, age)) * (1f - 0.14f * SmoothStep(180f, 600f, age));
+        float capBaseAlt = h + (capTopTarget - capHeight * 0.5f - h) * riseFrac;
+        float capAltitude = System.Math.Max(h, capBaseAlt);
+
+        float capForm = SmoothStep(4f, 22f, age);
+        float capSpread = SmoothStep(10f, 140f, age);
+        float capRadius = fireballRadius * (0.75f + 0.50f * capForm) + 6250f * s * capSpread;
+        float anvilGrow = SmoothStep(20f, 175f, age);
+        float anvilRadius = capRadius * 0.90f + 5600f * s * anvilGrow;
+
+        float overshootProfile = SmoothStep(18f, 75f, age) * (1f - 0.22f * SmoothStep(240f, 700f, age));
+        float overshootHeight = 5100f * hScale * overshootProfile;
+        float overshootRadius = capRadius * 0.46f * SmoothStep(18f, 80f, age);
+
+        float stemRadius = 1520f * s + 560f * s * SmoothStep(14f, 150f, age);
+        float connect = SmoothStep(4f, 18f * hScale, age);
+        float lateLift = 0.28f * SmoothStep(120f * hScale, 360f * hScale, age);
+        float stemBaseGap = h > 50f ? System.Math.Max(0f, h * System.Math.Max(1f - connect, lateLift)) : 0f;
+
+        float shockGroundS = h > 10f ? Sa74BlastShape.ArrivalSeconds(h, w) : 0f;
+        float pedAge = System.Math.Max(0f, age - shockGroundS);
+        float pedCap = h > 1.5f * fireballPeak ? 1400f : 3050f;
+        float pedestalHeight = pedCap * hScale * SmoothStep(0.8f, 18f, pedAge) * (1f - 0.15f * SmoothStep(200f, 600f, pedAge));
+        float pedestalRadius = (2500f * s + 6200f * s * SmoothStep(1.5f, 32f, pedAge))
+            * (h > 1.5f * fireballPeak ? 0.65f : 1f);
+
+        float rollTurns = 0.038f * age * (1f / (1f + age / 240f)) + 0.004f * age;
+        float emberStrength = Clamp01((1f - SmoothStep(12f, 180f, age)) * 0.92f + 0.18f * Sa74Firestorm.EmberGlow(age));
+
+        float frontR = Sa74BlastShape.FrontRadius(age, w, 120000f);
+        float wilsonFadeOut = 1f - SmoothStep(12f * s, 26f * s, age);
+        float wilsonAlpha = SmoothStep(1.2f, 4.5f, age) * wilsonFadeOut * 0.85f;
+        float wilsonRadius = frontR * 0.86f;
+
+        float machAlpha = 0f;
+        float machHeight = 0f;
+        float machRadius = 0f;
+        if (h > 50f && pedAge > 0f)
+        {
+            float triplePoint = 0.68f * h;
+            machRadius = System.Math.Max(triplePoint, frontR);
+            machHeight = System.Math.Min(1850f * hScale, h * 0.42f) * SmoothStep(0f, 3.5f, pedAge);
+            machAlpha = SmoothStep(0f, 1.5f, pedAge) * (1f - SmoothStep(20f * s, 44f * s, pedAge)) * 0.85f;
+        }
+
+        return new Sa74CloudSample(
+            fireballRadius, capAltitude, capRadius, capHeight,
+            anvilRadius, overshootHeight, overshootRadius,
+            stemRadius, stemBaseGap, pedestalHeight, pedestalRadius,
+            rollTurns, emberStrength,
+            wilsonRadius, wilsonAlpha,
+            machHeight, machRadius, machAlpha);
+    }
+}
+
+internal static class Sa74CraterMath
+{
+    public static float SurfaceHeight(
+        float originalY,
+        float groundY,
+        float seaY,
+        float normDist,
+        float angleRad,
+        float yieldKt,
+        float burstHeightM,
+        uint seed)
+    {
+        if (!IsFinite(originalY) || !IsFinite(groundY) || !IsFinite(seaY) || !IsFinite(normDist))
+            return originalY;
+        if (originalY <= seaY || normDist < 0f || normDist >= 1f)
+            return originalY;
+
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        float s = Sa74BlastShape.YieldScale(w);
+        float fireballMax = 4870f * s;
+        float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
+        if (h > 1.8f * fireballMax) return originalY;
+
+        float contact = 1f - SmoothStep(0f, 1.8f * fireballMax, h);
+        contact *= contact;
+        if (contact <= 1e-4f) return originalY;
+
+        float depth = 105f * s;
+        float u = Clamp01(normDist / 0.78f);
+        float bowl = -depth * (1f - u * u);
+        float rebound = depth * 0.16f * (float)System.Math.Exp(-(normDist / 0.11f) * (normDist / 0.11f));
+        float terraceBand = SmoothStep(0.45f, 0.56f, normDist) * (1f - SmoothStep(0.72f, 0.84f, normDist));
+        float terrace = depth * 0.045f * (float)System.Math.Sin((normDist - 0.48f) * 28f) * terraceBand;
+
+        float a = IsFinite(angleRad) ? angleRad : 0f;
+        float p1 = Sa74Firestorm.Hash(seed) * 6.2831853f;
+        float p2 = Sa74Firestorm.Hash(seed + 13u) * 6.2831853f;
+        float p3 = Sa74Firestorm.Hash(seed + 37u) * 6.2831853f;
+        float rimNoise = 1f
+            + 0.18f * (float)System.Math.Sin(3f * a + p1)
+            + 0.12f * (float)System.Math.Cos(7f * a + p2)
+            + 0.07f * (float)System.Math.Sin(13f * a + p3);
+        float rimArg = (normDist - 0.83f) / 0.085f;
+        float rim = 24f * s * rimNoise * (float)System.Math.Exp(-(rimArg * rimArg));
+
+        float blend = (1f - SmoothStep(0.84f, 1f, normDist)) * contact;
+        float target = System.Math.Max(groundY + bowl + rebound + terrace + rim, System.Math.Min(originalY, seaY + 6f));
+        return Lerp(originalY, target, blend);
+    }
+}
+
+internal static class Sa74Plume
+{
+    public static float Exposure01(float dx, float dz, float windDirX, float windDirZ, float yieldKt, float age)
+    {
+        if (!IsFinite(dx) || !IsFinite(dz) || !IsFinite(age) || age < 0f) return 0f;
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        float s = Sa74BlastShape.YieldScale(w);
+
+        float wx = IsFinite(windDirX) ? windDirX : 1f;
+        float wz = IsFinite(windDirZ) ? windDirZ : 0f;
+        float wLen = (float)System.Math.Sqrt(wx * wx + wz * wz);
+        if (wLen > 1e-4f) { wx /= wLen; wz /= wLen; }
+        else { wx = 1f; wz = 0f; }
+
+        float dist = (float)System.Math.Sqrt(dx * dx + dz * dz);
+        float gzRadius = 6000f * s;
+        float promptGz = dist < gzRadius
+            ? (1f - SmoothStep(0.25f * gzRadius, gzRadius, dist)) * (float)System.Math.Exp(-age / 3600f)
+            : 0f;
+
+        float along = dx * wx + dz * wz;
+        float perp = System.Math.Abs(-dx * wz + dz * wx);
+        float reach = gzRadius + 55000f * s * SmoothStep(15f, 450f, age);
+        float plume = 0f;
+        if (along >= -gzRadius && along <= reach)
+        {
+            float sigmaCross = 2800f * s + 0.24f * System.Math.Max(0f, along);
+            float cross = (float)System.Math.Exp(-0.5 * (perp / sigmaCross) * (perp / sigmaCross));
+            float longit = SmoothStep(-gzRadius, gzRadius * 0.6f, along) * (1f - SmoothStep(reach * 0.45f, reach, along));
+            float arrival = SmoothStep(15f, 90f, age);
+            float timeDecay = 1f - 0.35f * SmoothStep(1800f, 7200f, age);
+            plume = cross * longit * arrival * timeDecay;
+        }
+        return Clamp01(System.Math.Max(promptGz, plume));
+    }
+}
+
+internal enum Sa74IcbmPhase : byte
+{
+    ColdLaunch = 0,
+    Stage1Boost = 1,
+    Stage2Ascent = 2,
+    MidcourseCoast = 3,
+    TerminalReentry = 4,
+    Impact = 5,
+    /// <summary>Orbital launch: the third stage's burn, then payload separation.</summary>
+    UpperStage = 6,
+    /// <summary>Orbital launch: end of the ascent, the payload is in orbit.</summary>
+    Orbit = 7
+}
+
+internal readonly struct Sa74TrajectorySpec
+{
+    public readonly Vec3 LaunchPos;
+    public readonly Vec3 TargetPos;
+    public readonly byte LaunchMode;
+    public readonly float BurstHeightM;
+    public readonly float YieldKt;
+
+    public Sa74TrajectorySpec(Vec3 launchPos, Vec3 targetPos, byte launchMode, float burstHeightM, float yieldKt = Sa74BlastShape.DefaultYieldKt)
+    {
+        LaunchPos = launchPos;
+        TargetPos = targetPos;
+        LaunchMode = launchMode;
+        BurstHeightM = burstHeightM;
+        YieldKt = yieldKt;
+    }
+}
+
+internal readonly struct Sa74TrajectorySample
+{
+    public readonly Vec3 Pos;
+    public readonly Vec3 Vel;
+    public readonly Vec3 Forward;
+    public readonly Sa74IcbmPhase Phase;
+    public readonly bool Stage1Detached;
+    public readonly bool Stage2Detached;
+    public readonly bool FairingDetached;
+    public readonly bool Stage3Detached;
+    public readonly float PlumeThrust01;
+    public readonly float PlumeExpansion01;
+    public readonly float PlasmaHeat01;
+    public readonly float AltitudeM;
+    public readonly float SpeedMps;
+    public readonly float TimeToImpactS;
+
+    public Sa74TrajectorySample(
+        Vec3 pos, Vec3 vel, Vec3 forward, Sa74IcbmPhase phase,
+        bool stage1Detached, bool stage2Detached, bool fairingDetached, bool stage3Detached,
+        float plumeThrust01, float plumeExpansion01, float plasmaHeat01,
+        float altitudeM, float speedMps, float timeToImpactS)
+    {
+        Pos = pos;
+        Vel = vel;
+        Forward = forward;
+        Phase = phase;
+        Stage1Detached = stage1Detached;
+        Stage2Detached = stage2Detached;
+        FairingDetached = fairingDetached;
+        Stage3Detached = stage3Detached;
+        PlumeThrust01 = plumeThrust01;
+        PlumeExpansion01 = plumeExpansion01;
+        PlasmaHeat01 = plasmaHeat01;
+        AltitudeM = altitudeM;
+        SpeedMps = speedMps;
+        TimeToImpactS = timeToImpactS;
+    }
+}
+
+internal static class Sa74Trajectory
+{
+    public const float FullArcDurationS = 85f;
+    public const float TerminalDurationS = 22f;
+    public const float FullArcOffsetM = 75000f;
+    public const float TerminalOffsetM = 32000f;
+    public const float TerminalStartAltM = 38000f;
+    public const float Stage1SepS = 22f;
+    public const float FairingSepS = 34f;
+    public const float Stage2SepS = 46f;
+    public const float Stage3SepS = 61f;
+
+    // Orbital launch (mode 3): the SA-74K satellite launcher, cold-launched like the ICBM, then three burns to orbit.
+    // Target is the insertion point's ground projection, OrbitalDownrangeM out; Stage3Detached means payload separation.
+    public const float OrbitalDurationS = 150f;
+    public const float OrbitalDownrangeM = 190000f;
+    public const float OrbitalStage1SepS = 55f;
+    public const float OrbitalFairingSepS = 70f;
+    public const float OrbitalStage2SepS = 105f;
+    public const float OrbitalPayloadSepS = 136f;
+    private const float OrbitalUpperBurnoutS = 133f;
+
+    private readonly struct Knot
+    {
+        public readonly float T, DownrangeFrac, DownrangeRate, AltM, AltRate;
+        public Knot(float t, float dr, float drRate, float alt, float altRate)
+        {
+            T = t; DownrangeFrac = dr; DownrangeRate = drRate; AltM = alt; AltRate = altRate;
+        }
+    }
+
+    // Smooth C1 cubic Hermite profile for FullArc (~85 s, ~75 km offset, apogee ~36 km).
+    private static readonly Knot[] FullKnots =
+    {
+        new Knot(0f,    0.000f, 0.0000f,     0f,     18f),
+        new Knot(1.8f,  0.000f, 0.0005f,    42f,     52f),
+        new Knot(22.0f, 0.145f, 0.0155f, 10800f,    980f),
+        new Knot(46.0f, 0.490f, 0.0160f, 32600f,    460f),
+        new Knot(52.5f, 0.600f, 0.0170f, 36000f,      0f),
+        new Knot(63.0f, 0.770f, 0.0155f, 31500f,   -750f),
+        new Knot(85.0f, 1.000f, 0.0065f,     0f,  -2050f),
+    };
+
+    // Gravity turn compressed ~4x: slow rise off the silo, ~52 deg at staging (28 km), ~5 deg at insertion (118 km).
+    // Altitudes are above the launch point.
+    private static readonly Knot[] OrbitalKnots =
+    {
+        new Knot(0f,     0.0000f, 0.00000f,      0f,   18f),
+        new Knot(1.8f,   0.000018f, 0.00002f,   42f,   20f),
+        new Knot(20f,    0.0040f, 0.00035f,   2600f,  300f),
+        new Knot(55f,    0.0800f, 0.00450f,  28000f, 1100f),
+        new Knot(105f,   0.4500f, 0.00950f,  85000f, 1100f),
+        new Knot(135f,   0.8000f, 0.01350f, 112000f,  500f),
+        new Knot(150f,   1.0000f, 0.01400f, 118000f,  250f),
+    };
+
+    public static float DurationSeconds(byte launchMode)
+    {
+        switch (launchMode)
+        {
+            case 0: return FullArcDurationS;
+            case 1: return TerminalDurationS;
+            case 3: return OrbitalDurationS;
+            default: return 0f;
+        }
+    }
+
+    public static Sa74TrajectorySample Evaluate(Sa74TrajectorySpec spec, float elapsed)
+    {
+        float t = IsFinite(elapsed) ? System.Math.Max(0f, elapsed) : 0f;
+        Vec3 burstTarget = new Vec3(spec.TargetPos.X, spec.TargetPos.Y + System.Math.Max(0f, spec.BurstHeightM), spec.TargetPos.Z);
+        Vec3 flatDelta = new Vec3(burstTarget.X - spec.LaunchPos.X, 0f, burstTarget.Z - spec.LaunchPos.Z);
+        float flatRange = flatDelta.Length;
+        Vec3 dir = flatRange > 1f ? flatDelta / flatRange : Vec3.Forward;
+
+        if (spec.LaunchMode == 2)
+        {
+            Vec3 down = new Vec3(dir.X * 0.2f, -0.98f, dir.Z * 0.2f).Normalized;
+            return new Sa74TrajectorySample(
+                burstTarget, down * 2100f, down, Sa74IcbmPhase.Impact,
+                true, true, true, true, 0f, 0f, 1f, burstTarget.Y, 2100f, 0f);
+        }
+
+        if (spec.LaunchMode == 1)
+            return EvaluateTerminal(spec.LaunchPos, burstTarget, dir, flatRange, t);
+
+        if (spec.LaunchMode == 3)
+            return EvaluateOrbital(spec.LaunchPos, dir, flatRange, t);
+
+        return EvaluateFullArc(spec.LaunchPos, burstTarget, dir, flatRange, t);
+    }
+
+    private static Sa74TrajectorySample EvaluateOrbital(Vec3 launchPos, Vec3 dir, float flatRange, float t)
+    {
+        t = System.Math.Min(t, OrbitalDurationS);
+        int seg = 0;
+        while (seg < OrbitalKnots.Length - 2 && t >= OrbitalKnots[seg + 1].T) seg++;
+        Knot a = OrbitalKnots[seg];
+        Knot b = OrbitalKnots[seg + 1];
+        float dt = b.T - a.T;
+        float u = Clamp01((t - a.T) / dt);
+        Hermite(u, dt, a.DownrangeFrac, a.DownrangeRate, b.DownrangeFrac, b.DownrangeRate, out float drFrac, out float drVel);
+        Hermite(u, dt, a.AltM, a.AltRate, b.AltM, b.AltRate, out float climb, out float altVel);
+
+        float altM = launchPos.Y + climb;
+        Vec3 pos = new Vec3(launchPos.X + dir.X * (drFrac * flatRange), altM, launchPos.Z + dir.Z * (drFrac * flatRange));
+        Vec3 vel = new Vec3(dir.X * (drVel * flatRange), altVel, dir.Z * (drVel * flatRange));
+        float speed = vel.Length;
+        Vec3 fwd = speed > 0.5f ? vel / speed : Vec3.Up;
+
+        Sa74IcbmPhase phase;
+        float thrust;
+        if (t >= OrbitalDurationS) { phase = Sa74IcbmPhase.Orbit; thrust = 0f; }
+        else if (t < 1.8f) { phase = Sa74IcbmPhase.ColdLaunch; thrust = SmoothStep(1.1f, 1.8f, t); }
+        else if (t < OrbitalStage1SepS) { phase = Sa74IcbmPhase.Stage1Boost; thrust = 1f; }
+        else if (t < OrbitalStage2SepS)
+        {
+            phase = Sa74IcbmPhase.Stage2Ascent;
+            thrust = SmoothStep(OrbitalStage1SepS + 0.6f, OrbitalStage1SepS + 1.4f, t);
+        }
+        else
+        {
+            phase = Sa74IcbmPhase.UpperStage;
+            thrust = SmoothStep(OrbitalStage2SepS + 0.6f, OrbitalStage2SepS + 1.4f, t) * (1f - SmoothStep(OrbitalUpperBurnoutS, OrbitalUpperBurnoutS + 0.6f, t));
+        }
+
+        return new Sa74TrajectorySample(
+            pos, vel, fwd, phase,
+            t >= OrbitalStage1SepS, t >= OrbitalStage2SepS, t >= OrbitalFairingSepS, t >= OrbitalPayloadSepS,
+            thrust, Clamp01((altM - 10000f) / 18000f), 0f, altM, speed, OrbitalDurationS - t);
+    }
+
+    private static Sa74TrajectorySample EvaluateFullArc(Vec3 launchPos, Vec3 burstTarget, Vec3 dir, float flatRange, float t)
+    {
+        if (t >= FullArcDurationS)
+        {
+            Vec3 endVel = dir * (FullKnots[FullKnots.Length - 1].DownrangeRate * flatRange) + new Vec3(0f, -2050f, 0f);
+            Vec3 endFwd = endVel.Normalized;
+            return new Sa74TrajectorySample(
+                burstTarget, endVel, endFwd, Sa74IcbmPhase.Impact,
+                true, true, true, true, 0f, 0f, 1f, burstTarget.Y, endVel.Length, 0f);
+        }
+
+        int seg = 0;
+        while (seg < FullKnots.Length - 2 && t >= FullKnots[seg + 1].T) seg++;
+        Knot a = FullKnots[seg];
+        Knot b = FullKnots[seg + 1];
+        float dt = b.T - a.T;
+        float u = Clamp01((t - a.T) / dt);
+
+        Hermite(u, dt, a.DownrangeFrac, a.DownrangeRate, b.DownrangeFrac, b.DownrangeRate, out float drFrac, out float drVel);
+        float startAlt = a.T == 0f ? launchPos.Y : a.AltM;
+        float endAlt = b.T >= FullArcDurationS ? burstTarget.Y : b.AltM;
+        if (seg == 0) startAlt = launchPos.Y;
+        if (seg == FullKnots.Length - 2) endAlt = burstTarget.Y;
+        // Blend launch terrain elevation cleanly into early climb and burstHeightM into final dive.
+        float aAlt = seg == 0 ? launchPos.Y : a.AltM + (launchPos.Y * (1f - a.DownrangeFrac));
+        float bAlt = seg == FullKnots.Length - 2 ? burstTarget.Y : b.AltM + (launchPos.Y * (1f - b.DownrangeFrac));
+        Hermite(u, dt, aAlt, a.AltRate, bAlt, b.AltRate, out float altM, out float altVel);
+
+        Vec3 pos = new Vec3(launchPos.X + dir.X * (drFrac * flatRange), altM, launchPos.Z + dir.Z * (drFrac * flatRange));
+        Vec3 vel = new Vec3(dir.X * (drVel * flatRange), altVel, dir.Z * (drVel * flatRange));
+        float speed = vel.Length;
+        Vec3 fwd = speed > 0.5f ? vel / speed : Vec3.Up;
+
+        Sa74IcbmPhase phase;
+        float thrust;
+        if (t < 1.8f)
+        {
+            phase = Sa74IcbmPhase.ColdLaunch;
+            thrust = SmoothStep(1.1f, 1.8f, t);
+        }
+        else if (t < Stage1SepS)
+        {
+            phase = Sa74IcbmPhase.Stage1Boost;
+            thrust = 1f;
+        }
+        else if (t < Stage2SepS)
+        {
+            phase = Sa74IcbmPhase.Stage2Ascent;
+            thrust = t < Stage1SepS + 0.6f ? 0f : SmoothStep(Stage1SepS + 0.6f, Stage1SepS + 1.4f, t);
+        }
+        else if (t < 63f)
+        {
+            phase = Sa74IcbmPhase.MidcourseCoast;
+            thrust = t >= 47f && t <= 54f ? 0.35f : 0f;
+        }
+        else
+        {
+            phase = Sa74IcbmPhase.TerminalReentry;
+            thrust = 0f;
+        }
+
+        float expansion = Clamp01((altM - 10000f) / 18000f);
+        float plasma = phase == Sa74IcbmPhase.TerminalReentry
+            ? SmoothStep(32000f, 14000f, altM) * Clamp01(speed / 1200f)
+            : 0f;
+
+        return new Sa74TrajectorySample(
+            pos, vel, fwd, phase,
+            t >= Stage1SepS, t >= Stage2SepS, t >= FairingSepS, t >= Stage3SepS,
+            thrust, expansion, plasma, altM, speed, FullArcDurationS - t);
+    }
+
+    private static Sa74TrajectorySample EvaluateTerminal(Vec3 launchPos, Vec3 burstTarget, Vec3 dir, float flatRange, float t)
+    {
+        float startAlt = launchPos.Y > 1000f ? launchPos.Y : TerminalStartAltM;
+        if (t >= TerminalDurationS)
+        {
+            Vec3 endVel = new Vec3(dir.X * (flatRange / TerminalDurationS * 0.85f), -2250f, dir.Z * (flatRange / TerminalDurationS * 0.85f));
+            return new Sa74TrajectorySample(
+                burstTarget, endVel, endVel.Normalized, Sa74IcbmPhase.Impact,
+                true, true, true, true, 0f, 0f, 1f, burstTarget.Y, endVel.Length, 0f);
+        }
+
+        float u = Clamp01(t / TerminalDurationS);
+        float drRate0 = 1.25f / TerminalDurationS;
+        float drRate1 = 0.72f / TerminalDurationS;
+        Hermite(u, TerminalDurationS, 0f, drRate0, 1f, drRate1, out float drFrac, out float drVel);
+        Hermite(u, TerminalDurationS, startAlt, -950f, burstTarget.Y, -2350f, out float altM, out float altVel);
+
+        Vec3 pos = new Vec3(launchPos.X + dir.X * (drFrac * flatRange), altM, launchPos.Z + dir.Z * (drFrac * flatRange));
+        Vec3 vel = new Vec3(dir.X * (drVel * flatRange), altVel, dir.Z * (drVel * flatRange));
+        float speed = vel.Length;
+        Vec3 fwd = speed > 0.5f ? vel / speed : new Vec3(0f, -1f, 0f);
+        float plasma = SmoothStep(35000f, 14000f, altM) * Clamp01(speed / 1200f);
+
+        return new Sa74TrajectorySample(
+            pos, vel, fwd, Sa74IcbmPhase.TerminalReentry,
+            true, true, true, true,
+            0f, 0f, plasma, altM, speed, TerminalDurationS - t);
+    }
+
+    private static void Hermite(float u, float dt, float p0, float v0, float p1, float v1, out float pos, out float vel)
+    {
+        float u2 = u * u;
+        float u3 = u2 * u;
+        float h00 = 2f * u3 - 3f * u2 + 1f;
+        float h10 = u3 - 2f * u2 + u;
+        float h01 = -2f * u3 + 3f * u2;
+        float h11 = u3 - u2;
+        pos = h00 * p0 + h10 * (dt * v0) + h01 * p1 + h11 * (dt * v1);
+
+        float dh00 = (6f * u2 - 6f * u) / dt;
+        float dh10 = 3f * u2 - 4f * u + 1f;
+        float dh01 = (-6f * u2 + 6f * u) / dt;
+        float dh11 = 3f * u2 - 2f * u;
+        vel = dh00 * p0 + dh10 * v0 + dh01 * p1 + dh11 * v1;
+    }
 }

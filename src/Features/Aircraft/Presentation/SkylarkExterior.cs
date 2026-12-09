@@ -413,7 +413,7 @@ internal static class SkylarkExterior
 // DuctShroud_* joins the duct's native damage list.
 internal static class SkylarkDucts
 {
-    private const int Segments = 80, MidSegments = 40, LodSegments = 24, Facets = 10, HubSegments = 28, HubMidSegments = 20, Blades = 7, Stators = 9;
+    private const int Segments = 60, MidSegments = 30, LodSegments = 20, Facets = 10, HubSegments = 20, HubMidSegments = 14, HubLodSegments = 10, Blades = 7, Stators = 9;
     private const float Throat = 1.075f, ThroatTop = .05f, ThroatEnd = -.03f, Cowl = 1.15f, ChineZ = .04f, LipZ = .12f, LipR = 1.11f, Nose = .03f;
     private const float AftChineZ = -.14f, AftChineR = 1.138f, FacetTop = .07f;
     private const float TeZ = -.27f, TeIn = 1.10f, TeOut = 1.112f, TipRadius = 1.06f, HubRadius = .16f, RotorZ = .02f, PatchUv = .0002f;
@@ -427,7 +427,7 @@ internal static class SkylarkDucts
         Mesh liner = Subset(shroud, "BS_Skylark_DuctLiner", Liner, Strip, Exit);
         Mesh linerMid = Subset(shroudMid, "BS_Skylark_DuctLiner_Mid", Liner, Strip, Exit);
         Mesh linerLod = Subset(shroudLod, "BS_Skylark_DuctLiner_LOD", Liner, Strip, Exit);
-        Mesh body = CentreBody(HubSegments), bodyMid = CentreBody(HubMidSegments), bodyLod = CentreBody(16);
+        Mesh body = CentreBody(HubSegments), bodyMid = CentreBody(HubMidSegments), bodyLod = CentreBody(HubLodSegments);
         Material[] linerMaterials = { SkylarkMeshKit.DuctLiner, SkylarkMeshKit.SatinTitanium, SkylarkMeshKit.DuctExit };
         Material[] bodyMaterials = { SkylarkMeshKit.DuctLiner, SkylarkMeshKit.Graphite };
         string[] suffixes = { "FL", "FR", "RL", "RR" };
@@ -500,6 +500,9 @@ internal static class SkylarkDucts
             if (hub != null) hub.sharedMesh = new Mesh { name = "BS_Skylark_RotorHubEmpty", hideFlags = HideFlags.DontUnloadUnusedAsset };
             Attach("Rotor_" + suffix + "_Spinner", rotor, Into(Spinner(), duct, rotor), new[] { SkylarkMeshKit.SpinnerGrey, SkylarkMeshKit.Graphite }, layer, false);
         }
+        Object.Destroy(shroud);
+        Object.Destroy(shroudMid);
+        Object.Destroy(shroudLod);
     }
 
     private static Mesh ReadableMesh(Transform node)
@@ -573,14 +576,19 @@ internal static class SkylarkDucts
         }
     }
 
-    // Drops every prefab triangle (ring, strut spokes, hub pod) but keeps the vertices, so the renderer, its bounds and its
-    // place in the native damage list stay; the lathed shroud, centre body and stators replace what it drew.
+    // Replaces the prefab mesh with a 0-vertex mesh carrying the original bounds, so the renderer, its LOD bounds and its
+    // place in the native damage list stay without retaining the prefab's orphaned vertices.
     private static void ClearPrefab(Transform node)
     {
         MeshFilter filter = node.GetComponent<MeshFilter>();
-        Mesh mesh = Object.Instantiate(ReadableMesh(node));
-        mesh.name = filter.sharedMesh.name + "_Cleared";
-        for (int s = 0; s < mesh.subMeshCount; s++) mesh.SetTriangles(Array.Empty<int>(), s, false);
+        if (filter == null || filter.sharedMesh == null) return;
+        Bounds saved = filter.sharedMesh.bounds;
+        var mesh = new Mesh
+        {
+            name = filter.sharedMesh.name + "_Cleared",
+            hideFlags = HideFlags.DontUnloadUnusedAsset
+        };
+        mesh.bounds = saved;
         filter.sharedMesh = mesh;
     }
 
@@ -784,10 +792,16 @@ internal static class SkylarkDucts
                 AddOrientedTriangle(vertices, triangles, a, c, d, outward);
             }
         if (!capTip) return;
-        int tip = vertices.Count, last = first + (stations - 1) * ring;
-        vertices.Add(centres[stations - 1]);
+        int last = first + (stations - 1) * ring;
         Vector3 radial = centres[stations - 1] - centres[stations - 2];
-        for (int i = 0; i < ring; i++) AddOrientedTriangle(vertices, triangles, tip, last + i, last + (i + 1) % ring, radial);
+        AddOrientedTriangle(vertices, triangles, last, last + 1, last + ring - 1, radial);
+        for (int i = 1; i < 6; i++)
+        {
+            int u0 = last + i, u1 = last + i + 1, l1 = last + ring - i - 1, l0 = last + ring - i;
+            AddOrientedTriangle(vertices, triangles, u0, u1, l1, radial);
+            AddOrientedTriangle(vertices, triangles, u0, l1, l0, radial);
+        }
+        AddOrientedTriangle(vertices, triangles, last + 6, last + 7, last + 8, radial);
     }
 
     private static Vector3 Wrap(float r, float azimuth, Vector2 p)
@@ -867,22 +881,36 @@ internal static class SkylarkDucts
         const float proud = .0015f;
         var radial = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
         Vector3 tangent = new Vector3(-radial.y, radial.x, 0f) * (width * .5f);
-        for (int i = 0; i < 6; i++)
+        void Strip(float from, float to, int steps)
         {
-            float a = Mathf.Lerp(z0, z1, i / 6f), b = Mathf.Lerp(z0, z1, (i + 1) / 6f);
-            Vector3 p0 = radial * (SkinRadius(angle, a) + proud) + Vector3.forward * a, p1 = radial * (SkinRadius(angle, b) + proud) + Vector3.forward * b;
-            builder.Quad(p0 - tangent, p1 - tangent, p1 + tangent, p0 + tangent, radial);
+            for (int i = 0; i < steps; i++)
+            {
+                float a = Mathf.Lerp(from, to, i / (float)steps), b = Mathf.Lerp(from, to, (i + 1) / (float)steps);
+                Vector3 p0 = radial * (SkinRadius(angle, a) + proud) + Vector3.forward * a;
+                Vector3 p1 = radial * (SkinRadius(angle, b) + proud) + Vector3.forward * b;
+                builder.Quad(p0 - tangent, p1 - tangent, p1 + tangent, p0 + tangent, radial);
+            }
+        }
+        if (z0 > AftChineZ && z1 < AftChineZ)
+        {
+            Strip(z0, AftChineZ, 3);
+            Strip(AftChineZ, z1, 3);
+        }
+        else
+        {
+            Strip(z0, z1, 6);
         }
     }
 
     private static void Hoop(SkylarkMeshKit.Builder builder, float z, float from, float to, int steps, float width)
     {
+        const float proud = .0019f;
         float w = width * .5f;
         for (int i = 0; i < steps; i++)
         {
             float a = Mathf.Lerp(from, to, i / (float)steps), b = Mathf.Lerp(from, to, (i + 1) / (float)steps);
-            var ra = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * (SkinRadius(a, z) + .0015f);
-            var rb = new Vector3(Mathf.Cos(b), Mathf.Sin(b), 0f) * (SkinRadius(b, z) + .0015f);
+            var ra = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * (SkinRadius(a, z) + proud);
+            var rb = new Vector3(Mathf.Cos(b), Mathf.Sin(b), 0f) * (SkinRadius(b, z) + proud);
             builder.Quad(ra + Vector3.forward * (z + w), rb + Vector3.forward * (z + w), rb + Vector3.forward * (z - w), ra + Vector3.forward * (z - w), ra + rb);
         }
     }
@@ -994,17 +1022,69 @@ internal static class SkylarkDucts
 
     private static Mesh Subset(Mesh source, string name, params int[] submeshes)
     {
-        Mesh mesh = Object.Instantiate(source);
-        mesh.name = name;
-        mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        Vector3[] srcVerts = source.vertices;
+        Vector3[] srcNormals = source.normals;
+        Vector4[] srcTangents = source.tangents;
+        bool hasNormals = srcNormals != null && srcNormals.Length == srcVerts.Length;
+        bool hasTangents = srcTangents != null && srcTangents.Length == srcVerts.Length;
+
+        var srcUvs = new List<Vector2>[4];
+        for (int ch = 0; ch < 4; ch++)
+        {
+            var uv = new List<Vector2>();
+            source.GetUVs(ch, uv);
+            if (uv.Count == srcVerts.Length) srcUvs[ch] = uv;
+        }
+
+        var remap = new int[srcVerts.Length];
+        for (int i = 0; i < remap.Length; i++) remap[i] = -1;
+
+        var dstVerts = new List<Vector3>();
+        var dstNormals = hasNormals ? new List<Vector3>() : null;
+        var dstTangents = hasTangents ? new List<Vector4>() : null;
+        var dstUvs = new List<Vector2>[4];
+        for (int ch = 0; ch < 4; ch++)
+            if (srcUvs[ch] != null) dstUvs[ch] = new List<Vector2>();
+
+        var subTris = new int[submeshes.Length][];
+        for (int s = 0; s < submeshes.Length; s++)
+        {
+            int[] tris = source.GetTriangles(submeshes[s]);
+            var remapped = new int[tris.Length];
+            for (int t = 0; t < tris.Length; t++)
+            {
+                int srcIdx = tris[t];
+                int dstIdx = remap[srcIdx];
+                if (dstIdx < 0)
+                {
+                    dstIdx = dstVerts.Count;
+                    remap[srcIdx] = dstIdx;
+                    dstVerts.Add(srcVerts[srcIdx]);
+                    if (hasNormals) dstNormals.Add(srcNormals[srcIdx]);
+                    if (hasTangents) dstTangents.Add(srcTangents[srcIdx]);
+                    for (int ch = 0; ch < 4; ch++)
+                        if (srcUvs[ch] != null) dstUvs[ch].Add(srcUvs[ch][srcIdx]);
+                }
+                remapped[t] = dstIdx;
+            }
+            subTris[s] = remapped;
+        }
+
+        var mesh = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
+        if (dstVerts.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
+        mesh.SetVertices(dstVerts);
+        if (hasNormals) mesh.SetNormals(dstNormals);
+        if (hasTangents) mesh.SetTangents(dstTangents);
+        for (int ch = 0; ch < 4; ch++)
+            if (dstUvs[ch] != null) mesh.SetUVs(ch, dstUvs[ch]);
         mesh.subMeshCount = submeshes.Length;
-        for (int s = 0; s < submeshes.Length; s++) mesh.SetTriangles(source.GetTriangles(submeshes[s]), s);
+        for (int s = 0; s < submeshes.Length; s++) mesh.SetTriangles(subTris[s], s, false);
         mesh.RecalculateBounds();
         return mesh;
     }
 
-    // Revolves a closed (r, z) loop about +Z. Each profile edge becomes its own strip, so a material change between edges is
-    // a clean seam; vertex normals are averaged across edges unless the turn is sharper than 50 deg or the vertex is a crease.
+    // Revolves a closed (r, z) loop about +Z. Adjacent non-faceted edges with the same material, smooth normals, and no
+    // crease share their boundary ring; material changes, sharp turns (>50 deg), creases, and faceted strips split cleanly.
     private static Mesh Lathe(string name, List<Vector2> loop, List<int> material, int submeshes, int segments, HashSet<int> creases = null, int faceted = -1)
     {
         int n = loop.Count;
@@ -1023,11 +1103,19 @@ internal static class SkylarkDucts
         var triangles = new List<int>[submeshes];
         for (int s = 0; s < submeshes; s++) triangles[s] = new List<int>();
         float arc = 0f;
+        int prevEndRing = -1;
+        int prevEndVertex = -1;
+        int prevMat = -1;
+        Vector2 prevN1 = default;
         for (int i = 0; i < n; i++)
         {
             Vector2 p0 = loop[i], p1 = loop[(i + 1) % n];
             float length = (p1 - p0).magnitude;
-            if (length < 1e-5f || p0.x < 1e-5f && p1.x < 1e-5f) continue;
+            if (length < 1e-5f || p0.x < 1e-5f && p1.x < 1e-5f)
+            {
+                prevEndRing = -1;
+                continue;
+            }
             Vector2 Smooth(int edge, int neighbour) =>
                 Vector2.Dot(edgeNormal[edge], edgeNormal[neighbour]) > .64f ? (edgeNormal[edge] + edgeNormal[neighbour]).normalized : edgeNormal[edge];
             Vector2 n0 = creases != null && creases.Contains(i) ? edgeNormal[i] : Smooth(i, (i + n - 1) % n);
@@ -1037,9 +1125,11 @@ internal static class SkylarkDucts
             Vector3 face = Vector3.Cross(new Vector3(tangent.x, 0f, tangent.y), Vector3.up);
             bool forward = Vector3.Dot(face, new Vector3(edgeNormal[i].x, 0f, edgeNormal[i].y)) > 0f;
 
-            List<int> tris = triangles[Mathf.Clamp(material[i], 0, submeshes - 1)];
+            int mat = Mathf.Clamp(material[i], 0, submeshes - 1);
+            List<int> tris = triangles[mat];
             if (material[i] == faceted)
             {
+                prevEndRing = -1;
                 // One strip per facet, split at the corners so the facet edges stay crisp; inside a facet the normal leans from the
                 // round radial toward the facet's flat by the same weight that shapes it, so the shading stays smooth.
                 int perFacet = segments / Facets;
@@ -1069,24 +1159,45 @@ internal static class SkylarkDucts
                 continue;
             }
 
-            int first = vertices.Count;
-            for (int j = 0; j <= segments; j++)
+            void EmitRing(Vector2 p, Vector2 nr, float v)
             {
-                float ang = j * Mathf.PI * 2f / segments;
-                var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
-                vertices.Add(radial * p0.x + Vector3.forward * p0.y);
-                vertices.Add(radial * p1.x + Vector3.forward * p1.y);
-                normals.Add((radial * n0.x + Vector3.forward * n0.y).normalized);
-                normals.Add((radial * n1.x + Vector3.forward * n1.y).normalized);
-                uvs.Add(new Vector2(j * 16f / segments, arc * 4f));
-                uvs.Add(new Vector2(j * 16f / segments, (arc + length) * 4f));
+                for (int j = 0; j <= segments; j++)
+                {
+                    float ang = j * Mathf.PI * 2f / segments;
+                    var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
+                    vertices.Add(radial * p.x + Vector3.forward * p.y);
+                    normals.Add((radial * nr.x + Vector3.forward * nr.y).normalized);
+                    uvs.Add(new Vector2(j * 16f / segments, v));
+                }
             }
+
+            bool weld = prevEndRing >= 0
+                && prevEndVertex == i
+                && prevMat == mat
+                && (creases == null || !creases.Contains(i))
+                && Vector2.Dot(prevN1, n0) > .999f;
+            int startRing;
+            if (weld)
+            {
+                startRing = prevEndRing;
+            }
+            else
+            {
+                startRing = vertices.Count;
+                EmitRing(p0, n0, arc * 4f);
+            }
+            int endRing = vertices.Count;
+            EmitRing(p1, n1, (arc + length) * 4f);
             arc += length;
             for (int j = 0; j < segments; j++)
             {
-                int a0 = first + j * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
+                int a0 = startRing + j, b0 = endRing + j, a1 = startRing + j + 1, b1 = endRing + j + 1;
                 AddQuad(tris, a0, b0, b1, a1, forward);
             }
+            prevEndRing = endRing;
+            prevEndVertex = (i + 1) % n;
+            prevMat = mat;
+            prevN1 = n1;
         }
         var mesh = new Mesh { name = name, subMeshCount = submeshes, hideFlags = HideFlags.DontUnloadUnusedAsset };
         mesh.SetVertices(vertices);

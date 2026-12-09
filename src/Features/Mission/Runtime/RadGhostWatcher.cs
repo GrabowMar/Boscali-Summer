@@ -36,7 +36,17 @@ internal sealed class RadGhostWatcher : MonoBehaviour, ISceneService
 
     private void Wear(GameObject root, RadGhostLook.Profile profile)
     {
-        RadGhostLook.Handle handle = worn.Find(h => h.Alive && h.Root == root) ?? RadGhostLook.Apply(root, profile);
+        RadGhostLook.Handle handle = null;
+        for (int i = 0; i < worn.Count; i++)
+        {
+            RadGhostLook.Handle candidate = worn[i];
+            if (candidate.Alive && candidate.Root == root)
+            {
+                handle = candidate;
+                break;
+            }
+        }
+        if (handle == null) handle = RadGhostLook.Find(root) ?? RadGhostLook.Apply(root, profile);
         if (handle != null && !kept.Contains(handle)) kept.Add(handle);
     }
 
@@ -48,7 +58,6 @@ internal sealed class RadGhostWatcher : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
-        HellGate.Close(false);
         worn.Clear();
         RadGhostLook.RemoveAll();
         HellPortal.CloseAll();

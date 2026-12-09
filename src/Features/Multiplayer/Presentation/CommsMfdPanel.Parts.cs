@@ -10,7 +10,7 @@ internal sealed partial class CommsMfdPanel
 {
     private sealed class InkDeck : AvPart
     {
-        private const float SwatchW = 34f, Gap = 4f, Between = 14f, KeyH = 15f;
+        private const float SwatchW = 34f, Gap = 4f, Between = 14f, KeyH = 17f;
 
         public readonly PenSwatch[] Swatches;
         public readonly AvControl[] Widths;

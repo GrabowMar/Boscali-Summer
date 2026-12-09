@@ -120,8 +120,11 @@ public sealed class AvStatRow : AvPart
         AvStyle m = AvStyleHost.FuiStyle("metric");
         c.Frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(m.Border, AvTheme.Hairline));
         Color stateInk = AvInk.State(c.State);
+        c.Frame.TopAccentHeight = c.State == AvState.Inert ? 0f : 1.5f;
+        c.Frame.TopAccentColor = c.State == AvState.Inert ? Color.clear : stateInk;
+        c.Frame.SetVerticesDirty();
         c.Rail.color = c.State == AvState.Inert ? Color.clear : stateInk;
-        c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.RailInfo);
+        c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Dim);
         c.Value.color = c.State == AvState.Caution || c.State == AvState.Danger
             ? stateInk
             : AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);

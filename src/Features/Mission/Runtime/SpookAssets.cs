@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 internal static class SpookAudio
 {
     public const string Stamp = "spook-stamp", File = "spook-file", Whisper = "spook-whisper",
-        Wake = "spook-wake", Ace = "spook-ace", Gate = "spook-gate";
+        Wake = "spook-wake", Ace = "spook-ace", Gate = "spook-gate", Gigafly = "gigafly-buzz";
 
     private static AudioSource source;
 
@@ -43,29 +43,33 @@ internal static class SpookAudio
         }
         catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] sound " + name + ": " + e.Message); }
     }
+
+    public static void Release()
+    {
+        if (source == null) return;
+        UnityEngine.Object.Destroy(source.gameObject);
+        source = null;
+    }
 }
 
 internal static class SpookAssets
 {
     private const string Resource = "BoscaliSummer.Spooktober.spooktober.bundle";
-    private const string ParticleResource = "BoscaliSummer.Spooktober.hell-particles.bundle";
     private const string MeshBundle = "BoscaliSummer.Spooktober.hell-meshes.bundle";
 
     private static readonly Dictionary<string, Mesh> Meshes = new Dictionary<string, Mesh>(StringComparer.Ordinal);
-    private static GameObject portalParticles;
-    private static Shader radGhost, hellfire, hellPortal, hellMatter, hellSky, ashSurface, hellInfection;
-    private static Material[] matterShared;
-    private static Material ashShared, infectionShared;
-    private static bool attempted, particlesAttempted;
+    private static Shader radGhost, hellfire, hellPortal, hellMatter, hellSky, hellGround, hellInfection;
+    private static Material[] matterShared, matterShared2;
+    private static Material groundShared, infectionShared;
+    private static bool attempted;
 
     public static Shader RadGhost { get { Load(); return radGhost; } }
     public static Shader Hellfire { get { Load(); return hellfire; } }
     public static Shader HellPortal { get { Load(); return hellPortal; } }
     internal static Shader HellMatter { get { Load(); return hellMatter; } }
     internal static Shader HellSky { get { Load(); return hellSky; } }
-    internal static Shader AshSurface { get { Load(); return ashSurface; } }
+    internal static Shader HellGround { get { Load(); return hellGround; } }
     internal static Shader HellInfection { get { Load(); return hellInfection; } }
-    internal static GameObject PortalParticles { get { LoadParticles(); return portalParticles; } }
 
     internal static Mesh Mesh(string key)
     {
@@ -80,13 +84,15 @@ internal static class SpookAssets
 
     internal static Material[] MatterMaterials => matterShared ??= CreateMatterMaterials();
 
-    internal static Material AshMaterial()
+    internal static Material[] MatterMaterials2 => matterShared2 ??= new[] { MatterMaterials[0], MatterMaterials[1] };
+
+    internal static Material GroundMaterial()
     {
-        if (ashShared != null) return ashShared;
-        Shader shader = AshSurface;
+        if (groundShared != null) return groundShared;
+        Shader shader = HellGround;
         if (shader == null) return null;
-        ashShared = new Material(shader) { name = "Hell Sooted Wasteland" };
-        return ashShared;
+        groundShared = new Material(shader) { name = "Hell Ground", enableInstancing = true };
+        return groundShared;
     }
 
     internal static Material InfectionMaterial()
@@ -102,23 +108,24 @@ internal static class SpookAssets
 
     internal static void Release()
     {
+        SpookAudio.Release();
+        RadGhostLook.ReleaseCaches();
+
         if (matterShared != null)
         {
             foreach (Material material in matterShared)
                 if (material != null) UnityEngine.Object.Destroy(material);
             matterShared = null;
         }
-        if (ashShared != null) UnityEngine.Object.Destroy(ashShared);
+        matterShared2 = null;
+        if (groundShared != null) UnityEngine.Object.Destroy(groundShared);
         if (infectionShared != null) UnityEngine.Object.Destroy(infectionShared);
-        ashShared = infectionShared = null;
+        groundShared = infectionShared = null;
 
         Meshes.Clear();
         AssetStore.ReleaseBundle(MeshBundle, true);
         AssetStore.ReleaseBundle(Resource, true);
-        AssetStore.ReleaseBundle(ParticleResource, true);
-        portalParticles = null;
-        particlesAttempted = false;
-        radGhost = hellfire = hellPortal = hellMatter = hellSky = ashSurface = hellInfection = null;
+        radGhost = hellfire = hellPortal = hellMatter = hellSky = hellGround = hellInfection = null;
         attempted = false;
     }
 
@@ -130,29 +137,18 @@ internal static class SpookAssets
         var result = new Material[3];
         for (int i = 0; i < result.Length; i++)
         {
-            var material = new Material(shader) { name = "Hell " + (i == 0 ? "Obsidian" : i == 1 ? "Exposed Ribs" : "Furnace") };
+            var material = new Material(shader)
+            {
+                name = "Hell " + (i == 0 ? "Obsidian" : i == 1 ? "Exposed Ribs" : "Furnace"),
+                enableInstancing = true
+            };
             material.SetColor("_Char", i == 0 ? new Color(.035f, .038f, .045f) : new Color(.095f, .063f, .052f));
             material.SetFloat("_Layer", i);
             material.SetFloat("_Intensity", i == 2 ? 2.1f : .18f);
             material.SetFloat("_NoiseScale", .65f);
-            material.SetFloat("_FarDistance", 1000000f);
-            material.SetFloat("_CrackWidth", .035f);
             result[i] = material;
         }
         return result;
-    }
-
-    private static void LoadParticles()
-    {
-        if (particlesAttempted) return;
-        particlesAttempted = true;
-        try
-        {
-            AssetBundle particleBundle = AssetStore.Bundle(ParticleResource, 512 * 1024);
-            portalParticles = particleBundle != null ? particleBundle.LoadAsset<GameObject>("assets/hellparticles/hellportalparticles.prefab") : null;
-        }
-        catch (Exception error) { Debug.LogWarning("[Spooktober] hell-particles.bundle: " + error.Message); }
-        if (portalParticles == null) Debug.LogWarning("[Spooktober] Authored portal particles unavailable; using the small native ash fallback");
     }
 
     private static void Load()
@@ -171,7 +167,7 @@ internal static class SpookAssets
                     else if (shader.name == "Boscali/HellPortal") hellPortal = shader;
                     else if (shader.name == "Boscali/HellMatter") hellMatter = shader;
                     else if (shader.name == "Boscali/HellSky") hellSky = shader;
-                    else if (shader.name == "Boscali/SootedWasteland") ashSurface = shader;
+                    else if (shader.name == "Boscali/HellGround") hellGround = shader;
                     else if (shader.name == "Boscali/HellInfection") hellInfection = shader;
                 }
         }

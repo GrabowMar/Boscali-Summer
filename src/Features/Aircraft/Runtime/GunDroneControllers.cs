@@ -307,7 +307,7 @@ internal sealed class GlaiveDrone : MonoBehaviour
         FireRound(target);
     }
 
-    internal void TickPiloted(bool trigger)
+    internal void TickPiloted(bool trigger, Unit marked)
     {
         ReleaseDesignation(missile);
         spotted = 0;
@@ -315,7 +315,7 @@ internal sealed class GlaiveDrone : MonoBehaviour
         desiredYaw = pilotAim.x;
         desiredPitch = pilotAim.y;
         Pose(Time.fixedDeltaTime, true);
-        if (trigger && gun != null && RoundsLeft > 0 && Time.time >= nextShot) FireRound(null);
+        if (trigger && gun != null && RoundsLeft > 0 && Time.time >= nextShot) FireRound(marked);
         if (Time.time >= nextSnapshot) { nextSnapshot = Time.time + .2f; Publish(); }
     }
 
@@ -768,9 +768,9 @@ internal sealed partial class SentinelDrone : MonoBehaviour
         FireRound(now);
     }
 
-    internal void TickPiloted(bool trigger)
+    internal void TickPiloted(bool trigger, Unit marked)
     {
-        engaged = null;
+        engaged = marked;
         desiredYaw = desiredPitch = 0f;
         Pose(Time.fixedDeltaTime);
         float now = Time.time;

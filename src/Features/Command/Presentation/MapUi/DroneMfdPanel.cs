@@ -10,8 +10,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 internal sealed class DroneMfdPanel : MfdPage
 {
     private readonly Dictionary<int, Unit> rosterTracks = new Dictionary<int, Unit>();
+    private AvCard remoteCard, sensorCard;
     private AvSection rosterSection, feedSection, remoteSection;
     private AvList roster;
+    private AvRow telemetryRow;
     private AvNote selectionHint, remoteStatus;
     private AvButtons flight, optics, remote;
     private AvControl locate, pilot, share, look, zoom, hud, weapon, target, chase;
@@ -47,6 +49,13 @@ internal sealed class DroneMfdPanel : MfdPage
 
     protected override void Clear()
     {
+        remoteCard = sensorCard = null;
+        rosterSection = feedSection = remoteSection = null;
+        roster = null;
+        telemetryRow = null;
+        selectionHint = remoteStatus = null;
+        flight = optics = remote = null;
+        locate = pilot = share = look = zoom = hud = weapon = target = chase = null;
         feed = null;
         lastSelection = -1;
         rosterTracks.Clear();
@@ -63,10 +72,11 @@ internal sealed class DroneMfdPanel : MfdPage
     protected override void Compose(AvConsole console)
     {
         AvFlow page = console.Page(0);
-        rosterSection = page.Section(AvIcon.ListDetails, "AIRBORNE");
-        roster = page.Add(new AvList(page.Content, console.Ticker, 4, BindDrone) { RowClicked = Link });
-        selectionHint = page.Add(new AvNote(page.Content));
-        flight = page.Buttons(
+        AvCard fleetCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "DRONE FLEET"));
+        rosterSection = fleetCard.Flow.Section(AvIcon.ListDetails, "AIRBORNE");
+        roster = fleetCard.Flow.Add(new AvList(fleetCard.Flow.Content, console.Ticker, 4, BindDrone) { RowClicked = Link });
+        selectionHint = fleetCard.Flow.Add(new AvNote(fleetCard.Flow.Content));
+        flight = fleetCard.Flow.Buttons(
             new AvControl.Spec("LOCATE", Locate, AvButtonStyle.Default, AvIcon.Focus2),
             new AvControl.Spec("TAKE CONTROL", Pilot, AvButtonStyle.Primary, AvIcon.Pilot),
             new AvControl.Spec("SHARE WITH TEAM", Share, AvButtonStyle.Toggle, AvIcon.Link));
@@ -76,9 +86,10 @@ internal sealed class DroneMfdPanel : MfdPage
         locate.Help = "Center the tactical map on the selected drone.";
         share.Help = "Allow teammates to pilot this drone. Press again to make it private.";
 
-        remoteSection = page.Section(AvIcon.Pilot, "REMOTE FLIGHT");
-        remoteStatus = page.Add(new AvNote(page.Content));
-        remote = page.Buttons(
+        remoteCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "REMOTE TASKING"));
+        remoteSection = remoteCard.Flow.Section(AvIcon.Pilot, "REMOTE FLIGHT");
+        remoteStatus = remoteCard.Flow.Add(new AvNote(remoteCard.Flow.Content));
+        remote = remoteCard.Flow.Buttons(
             new AvControl.Spec("SWITCH WEAPON", () => { AircraftCapabilityState.Drones.PilotSwitchWeapon(); Refresh(); }, AvButtonStyle.Default, AvIcon.Focus2),
             new AvControl.Spec("NEXT TARGET", () => { AircraftCapabilityState.Drones.PilotNextTarget(); Refresh(); }, AvButtonStyle.Default, AvIcon.Focus2),
             new AvControl.Spec("CHASE VIEW", () => { AircraftCapabilityState.Drones.PilotSwitchView(); Refresh(); }, AvButtonStyle.Toggle, AvIcon.Eye));
@@ -89,9 +100,12 @@ internal sealed class DroneMfdPanel : MfdPage
         target.Help = "Step to the next target off the nose. Past the last one the drone picks automatically again.";
         chase.Help = "Fly from behind the drone instead of its nose camera.";
 
-        feedSection = page.Section(AvIcon.Camera, "SENSOR");
-        feed = page.Add(new FeedPicture(page.Content));
-        optics = page.Buttons(
+        sensorCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "SENSOR TELEMETRY"));
+        feedSection = sensorCard.Flow.Section(AvIcon.Camera, "SENSOR");
+        telemetryRow = sensorCard.Flow.Add(new AvRow(sensorCard.Flow.Content));
+        telemetryRow.Help = "Selected drone status, camera mode and magnification.";
+        feed = sensorCard.Flow.Add(new FeedPicture(sensorCard.Flow.Content));
+        optics = sensorCard.Flow.Buttons(
             new AvControl.Spec("VIEW", () => AircraftCapabilityState.Drones.ToggleLook(), AvButtonStyle.Default, AvIcon.Eye),
             new AvControl.Spec("ZOOM", () => AircraftCapabilityState.Drones.CycleZoom(), AvButtonStyle.Default, AvIcon.Maximize),
             new AvControl.Spec("HUD FEED", () => AircraftCapabilityState.Drones.ToggleFeed(), AvButtonStyle.Toggle, AvIcon.Camera));
@@ -166,9 +180,17 @@ internal sealed class DroneMfdPanel : MfdPage
             ? "Select a drone to view its sensor and controls."
             : "Your airborne drones and any shared by teammates appear here.");
         flight.SetShown(linked || piloting);
+        sensorCard.SetShown(linked);
         feedSection.SetShown(linked);
+        telemetryRow.SetShown(linked);
         feed.SetShown(linked);
         optics.SetShown(linked);
+        if (linked)
+        {
+            string opt = AircraftCapabilityState.Drones.LookWord + " · " + AircraftCapabilityState.Drones.ZoomWord;
+            telemetryRow.Set(AircraftCapabilityState.Drones.Name(selected), AircraftCapabilityState.Drones.State(selected),
+                opt, piloting ? AvState.Ready : AvState.Info);
+        }
         locate.Interactable = linked && AircraftCapabilityState.Drones.Track(selected) != null;
         string blocked = piloting || !linked ? null : AircraftCapabilityState.Drones.PilotBlock(selected);
         pilot.Interactable = piloting || (linked && blocked == null);
@@ -177,6 +199,7 @@ internal sealed class DroneMfdPanel : MfdPage
             : blocked != null ? "Unavailable: " + blocked.ToLowerInvariant() + "."
             : "Fly the selected drone with your normal aircraft controls.";
         if (pilot.Help != pilotHelp) pilot.Help = pilotHelp;
+        remoteCard.SetShown(piloting);
         remoteSection.SetShown(piloting);
         remoteStatus.SetShown(piloting);
         remote.SetShown(piloting);

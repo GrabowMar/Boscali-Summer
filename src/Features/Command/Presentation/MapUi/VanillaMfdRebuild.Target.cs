@@ -13,6 +13,7 @@ internal static partial class VanillaMfdRebuild
     private sealed class TargetPresenter : Presenter
     {
         private enum EditMode { None, SaveAs, Rename }
+        private enum FilterDeckMode { TargetFilter, HudMarkers }
 
         private readonly TargetListSelector selector;
         private readonly List<Unit> selectedUnits = new List<Unit>();
@@ -23,6 +24,9 @@ internal static partial class VanillaMfdRebuild
         private static readonly string[] UnitFallback = { "AIRCRAFT", "MISSILES", "GROUND", "BUILDINGS", "SHIPS" };
         private static readonly (AvIcon Icon, string Label)[] Pages = { (AvIcon.Target, "TARGETS"), (AvIcon.Filter, "FILTER") };
 
+        private AvCard presetCard, scopeCard;
+        private AvSegmented filterDeckSwitch;
+        private FilterDeckMode filterDeckMode = FilterDeckMode.TargetFilter;
         private AvSection selectedSection, contactsSection, presetSection, vehicleSection, cameraSection;
         private MfdPagingGrid selectedGrid, candidateGrid, presetGrid, factionGrid, unitGrid, vehicleGrid;
         private MfdPagingGrid[] filterGrids;
@@ -127,13 +131,14 @@ internal static partial class VanillaMfdRebuild
         {
             CancelDeleteConfirm();
             CloseEditor();
+            filterDeckSwitch?.Refresh();
             RequestRefresh();
         }
 
         protected override void RefreshContent()
         {
             RefreshMark();
-            if (Console.CurrentPage == 1) hudPriority.Refresh();
+            if (Console.CurrentPage == 1 && filterDeckMode == FilterDeckMode.HudMarkers) hudPriority.Refresh();
 
             if (!Ready)
             {
@@ -156,7 +161,7 @@ internal static partial class VanillaMfdRebuild
 
             RefreshHeld();
             RefreshContacts();
-            if (Console.CurrentPage == 1)
+            if (Console.CurrentPage == 1 && filterDeckMode == FilterDeckMode.TargetFilter)
             {
                 RefreshFilter();
                 filterNote.Set(FilterSentence());
@@ -191,24 +196,28 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildTargetsPage(AvFlow page)
         {
-            selectedSection = page.Section(AvIcon.Target, "HELD TARGETS", "NONE HELD");
-            selectedGrid = AddGrid(page, 1, HeldVisible, rowHeight: 40f, words: false,
+            AvCard heldCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "TARGET SELECTION"));
+            AvFlow heldFlow = heldCard.Flow;
+            selectedSection = heldFlow.Section(AvIcon.Target, "HELD TARGETS", "NONE HELD");
+            selectedGrid = AddGrid(heldFlow, 1, HeldVisible, rowHeight: 40f, words: false,
                 emptyMessage: "NO TARGETS HELD. ADD ONE FROM THE CONTACTS BELOW.");
 
-            AvControl[] store = MakeButtons(page,
+            AvControl[] store = MakeButtons(heldFlow,
                 new ButtonSpec("CLEAR", () => { if (Ready) { selector.DeselectAll(); RequestRefresh(); } }, AvButtonStyle.Default, AvIcon.Eraser),
                 new ButtonSpec("STORE 1", () => StoreGroup(0), AvButtonStyle.Default, AvIcon.Plus, GroupStoreHelp(1)),
                 new ButtonSpec("STORE 2", () => StoreGroup(1), AvButtonStyle.Default, AvIcon.Plus, GroupStoreHelp(2)),
                 new ButtonSpec("STORE 3", () => StoreGroup(2), AvButtonStyle.Default, AvIcon.Plus, GroupStoreHelp(3)));
             dropAll = store[0];
             storeGroup = new[] { store[1], store[2], store[3] };
-            recallGroup = MakeButtons(page,
+            recallGroup = MakeButtons(heldFlow,
                 new ButtonSpec("GROUP 1", () => RecallGroup(0), AvButtonStyle.Default, AvIcon.UsersGroup, GroupRecallHelp(1)),
                 new ButtonSpec("GROUP 2", () => RecallGroup(1), AvButtonStyle.Default, AvIcon.UsersGroup, GroupRecallHelp(2)),
                 new ButtonSpec("GROUP 3", () => RecallGroup(2), AvButtonStyle.Default, AvIcon.UsersGroup, GroupRecallHelp(3)));
 
-            contactsSection = page.Section(AvIcon.Eye, "KNOWN CONTACTS", "NEAREST FIRST");
-            AvControl[] narrow = MakeButtons(page,
+            AvCard contactsCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "CONTACT FEED"));
+            AvFlow contactsFlow = contactsCard.Flow;
+            contactsSection = contactsFlow.Section(AvIcon.Eye, "KNOWN CONTACTS", "NEAREST FIRST");
+            AvControl[] narrow = MakeButtons(contactsFlow,
                 new ButtonSpec("ANY", () => SetRange(0), AvButtonStyle.Tab, help: "Any range: list every known contact, however far."),
                 new ButtonSpec("10 KM", () => SetRange(1), AvButtonStyle.Tab, help: RangeHelp(10)),
                 new ButtonSpec("25 KM", () => SetRange(2), AvButtonStyle.Tab, help: RangeHelp(25)),
@@ -219,10 +228,12 @@ internal static partial class VanillaMfdRebuild
             rangeChoice = new[] { narrow[0], narrow[1], narrow[2], narrow[3], narrow[4] };
             weaponReach = narrow[5];
 
-            candidateGrid = AddGrid(page, 1, ContactsVisible, rowHeight: 40f, words: false, emptyMessage: "NO CONTACTS");
+            candidateGrid = AddGrid(contactsFlow, 1, ContactsVisible, rowHeight: 40f, words: false, emptyMessage: "NO CONTACTS");
 
-            cameraSection = page.Section(AvIcon.Camera, "CAMERA MARK", "WAITING FOR THE CAMERA SERVICE");
-            AvControl[] actions = MakeButtons(page,
+            AvCard cameraCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "CAMERA DESIGNATION"));
+            AvFlow cameraFlow = cameraCard.Flow;
+            cameraSection = cameraFlow.Section(AvIcon.Camera, "CAMERA MARK", "WAITING FOR THE CAMERA SERVICE");
+            AvControl[] actions = MakeButtons(cameraFlow,
                 new ButtonSpec("MARK", () => { SupportFrontState.CameraTarget.Capture(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Camera),
                 new ButtonSpec("CALL AT MARK", () => { SupportFrontState.CameraTarget.CallAtMark(); RequestRefresh(); }, AvButtonStyle.Primary, AvIcon.CurrentLocation),
                 new ButtonSpec("CLEAR", () => { SupportFrontState.CameraTarget.Clear(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Eraser));
@@ -443,10 +454,17 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildFilterPage(AvFlow page)
         {
-            presetSection = page.Section(AvIcon.Bookmark, "PROFILES", SavedNote());
-            presetGrid = AddGrid(page, 3, 3, rowHeight: 40f, words: false);
+            filterDeckSwitch = page.Add(AvSegmented.Strip(page.Content, new[] { "TARGET FILTER", "HUD MARKERS" },
+                () => (int)filterDeckMode, SelectFilterDeck));
+            filterDeckSwitch.Options[0].Help = "Target Filter: saved profiles, side/type/vehicle scope and laser filter for the target list.";
+            filterDeckSwitch.Options[1].Help = "HUD Markers: HUD priority modes, category gates and full-size marker types.";
 
-            AvControl[] actions = MakeButtons(page,
+            presetCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "FILTER PROFILES"));
+            AvFlow presetFlow = presetCard.Flow;
+            presetSection = presetFlow.Section(AvIcon.Bookmark, "PROFILES", SavedNote());
+            presetGrid = AddGrid(presetFlow, 3, 3, rowHeight: 40f, words: false);
+
+            AvControl[] actions = MakeButtons(presetFlow,
                 new ButtonSpec("SAVE AS", BeginSaveAs, AvButtonStyle.Default, AvIcon.Plus,
                     "Save as: store the switches below as a new named profile. Names are A-Z, 0-9, up to 14 characters."),
                 new ButtonSpec("OVERWRITE", UpdateSelected, AvButtonStyle.Default, AvIcon.Refresh),
@@ -457,29 +475,31 @@ internal static partial class VanillaMfdRebuild
             renamePreset = actions[2];
             deletePreset = actions[3];
 
-            slotKeys = MakeButtons(page,
+            slotKeys = MakeButtons(presetFlow,
                 new ButtonSpec("KEY 1", () => PressSlot(0), AvButtonStyle.Toggle),
                 new ButtonSpec("KEY 2", () => PressSlot(1), AvButtonStyle.Toggle),
                 new ButtonSpec("KEY 3", () => PressSlot(2), AvButtonStyle.Toggle));
-            editorPart = page.Add(new PresetEditor(page, CommitEdit, CancelEdit));
+            editorPart = presetFlow.Add(new PresetEditor(presetFlow, CommitEdit, CancelEdit));
 
-            page.Section(AvIcon.Shield, "SIDE", "LIT = LISTED");
-            factionGrid = AddGrid(page, 2, 1, pager: false, rowHeight: 56f, tile: true, words: false,
+            scopeCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "TARGET FILTERS"));
+            AvFlow scopeFlow = scopeCard.Flow;
+            scopeFlow.Section(AvIcon.Shield, "SIDE", "LIT = LISTED");
+            factionGrid = AddGrid(scopeFlow, 2, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => FilterGlyph(selector == null ? null : selector.toggleFactionItems, i, i == 0 ? "FRIENDLY" : i == 1 ? "ENEMY" : ""),
                 onRightClick: i => Switch(selector.toggleFactionItems, i, only: true));
 
-            page.Section(AvIcon.LayersSubtract, "TYPE", "LIT = LISTED");
-            unitGrid = AddGrid(page, 5, 1, pager: false, rowHeight: 56f, tile: true, words: false,
+            scopeFlow.Section(AvIcon.LayersSubtract, "TYPE", "LIT = LISTED");
+            unitGrid = AddGrid(scopeFlow, 5, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => FilterGlyph(selector == null ? null : selector.toggleUnitTypesItems, i, i >= 0 && i < UnitFallback.Length ? UnitFallback[i] : ""),
                 onRightClick: i => Switch(selector.toggleUnitTypesItems, i, only: true));
 
-            vehicleSection = page.Section(AvIcon.Stack2, "GROUND VEHICLES", "NARROWS GROUND");
-            vehicleGrid = AddGrid(page, 5, 2, pager: false, rowHeight: 56f, tile: true, words: false,
+            vehicleSection = scopeFlow.Section(AvIcon.Stack2, "GROUND VEHICLES", "NARROWS GROUND");
+            vehicleGrid = AddGrid(scopeFlow, 5, 2, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => VehicleGlyph(selector != null && selector.toggleVehicleTypesItems != null && i >= 0 && i < selector.toggleVehicleTypesItems.Count
                     ? NativeTargetLabel(selector.toggleVehicleTypesItems[i]) : "", i),
                 onRightClick: i => Switch(selector.toggleVehicleTypesItems, i, only: true));
 
-            AvControl[] extra = MakeButtons(page,
+            AvControl[] extra = MakeButtons(scopeFlow,
                 new ButtonSpec("LASED ONLY", () =>
                 {
                     if (!Ready) return;
@@ -500,8 +520,29 @@ internal static partial class VanillaMfdRebuild
             laser = extra[0];
             resetFilters = extra[1];
 
-            filterNote = page.Add(new AvNote(page.Content, "Waiting for the target filters."));
+            filterNote = scopeFlow.Add(new AvNote(scopeFlow.Content, "Waiting for the target filters."));
             hudPriority = new HudPriority(page, RequestRefresh);
+            ApplyFilterDeckVisibility();
+        }
+
+        private void SelectFilterDeck(int index)
+        {
+            FilterDeckMode next = index == 1 ? FilterDeckMode.HudMarkers : FilterDeckMode.TargetFilter;
+            if (filterDeckMode == next) return;
+            filterDeckMode = next;
+            CancelDeleteConfirm();
+            CloseEditor();
+            ApplyFilterDeckVisibility();
+            RequestRefresh();
+        }
+
+        private void ApplyFilterDeckVisibility()
+        {
+            bool targetMode = filterDeckMode == FilterDeckMode.TargetFilter;
+            presetCard?.SetShown(targetMode);
+            scopeCard?.SetShown(targetMode);
+            hudPriority?.SetShown(!targetMode);
+            filterDeckSwitch?.Refresh();
         }
 
         private void RefreshFilter()

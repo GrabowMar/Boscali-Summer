@@ -145,9 +145,7 @@ public sealed class AvKeyValueRow : AvPart
     {
         chrome.Paint(state, activeRail: state != AvState.Inert);
         key.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
-        value.color = state == AvState.Caution || state == AvState.Danger
-            ? AvInk.State(state)
-            : AvStyleHost.FuiInk("row-value", state, AvTheme.TextPrimary);
+        value.color = AvStyleHost.FuiInk("row-value", state, AvTheme.TextPrimary);
         if (meterTrack != null && meterFill != null)
         {
             meterTrack.color = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);

@@ -240,6 +240,7 @@ internal static class MfdRail
         private readonly AvFrame plate;
         private readonly List<TMP_Text> groupTexts = new List<TMP_Text>();
         private readonly List<Image> groupRules = new List<Image>();
+        private readonly List<Image> groupTicks = new List<Image>();
 
         public Chrome(RectTransform root)
         {
@@ -247,6 +248,7 @@ internal static class MfdRail
             plate = AvFrame.Add(root, "Plate", AvChamfer.Diagonal(8f));
             AvLay.Fill(plate.rectTransform);
             plate.Stroke = 1f;
+            plate.Bracket = 8f;
 
             Restyle();
         }
@@ -255,26 +257,32 @@ internal static class MfdRail
         {
             while (groupTexts.Count <= slot)
             {
+                groupTicks.Add(AvLay.Solid(Rect, "Group tick", Color.clear));
                 groupTexts.Add(AvText.Make(Rect, "Group", AvTextRole.Micro));
                 groupRules.Add(AvLay.Solid(Rect, "Group rule", Color.clear));
                 Restyle();
             }
 
+            Image tick = groupTicks[slot];
             TMP_Text text = groupTexts[slot];
+            tick.gameObject.SetActive(true);
             text.gameObject.SetActive(true);
             groupRules[slot].gameObject.SetActive(true);
             AvText.Set(text, name);
-            float left = MfdRailPlan.Pad + 4f;
-            MfdChromeLay.Place(text.rectTransform, new Rect(left, -y, width - left * 2f, MfdRailPlan.GroupHeight));
+            float pad = MfdRailPlan.Pad;
+            MfdChromeLay.Place(tick.rectTransform, new Rect(pad, -(y + 3f), 3f, MfdRailPlan.GroupHeight - 6f));
+            float left = pad + 6f;
+            MfdChromeLay.Place(text.rectTransform, new Rect(left, -y, Mathf.Max(0f, width - left - pad), MfdRailPlan.GroupHeight));
             float ruleLeft = left + AvText.Width(text) + 6f;
             MfdChromeLay.Place(groupRules[slot].rectTransform,
-                new Rect(ruleLeft, -(y + MfdRailPlan.GroupHeight * 0.5f), Mathf.Max(0f, width - MfdRailPlan.Pad - 2f - ruleLeft), 1f));
+                new Rect(ruleLeft, -(y + MfdRailPlan.GroupHeight * 0.5f), Mathf.Max(0f, width - pad - 2f - ruleLeft), 1f));
         }
 
         public void HideGroupsFrom(int slot)
         {
             for (int i = slot; i < groupTexts.Count; i++)
             {
+                groupTicks[i].gameObject.SetActive(false);
                 groupTexts[i].gameObject.SetActive(false);
                 groupRules[i].gameObject.SetActive(false);
             }
@@ -283,10 +291,15 @@ internal static class MfdRail
         public override void Restyle()
         {
             plate.Paint(AvStyleHost.FuiFill("console", AvTheme.Ground), AvStyleHost.FuiBorder("console", AvTheme.Frame));
+            plate.BracketColor = MfdRail.Role("select", AvTheme.Accent).WithAlpha(0.6f);
+            plate.SetVerticesDirty();
+            Color key = MfdRail.Role("key", AvTheme.RailInfo);
+            Color ruleColor = MfdRail.Role("frame", AvTheme.Frame).WithAlpha(0.55f);
             for (int i = 0; i < groupTexts.Count; i++)
             {
-                groupTexts[i].color = Role("ink-muted", AvTheme.Dim);
-                groupRules[i].color = Role("hairline", AvTheme.Hairline);
+                groupTicks[i].color = key.WithAlpha(0.85f);
+                groupTexts[i].color = key;
+                groupRules[i].color = ruleColor;
             }
             for (int i = 0; i < keys.Count; i++) keys[i].Restyle();
         }
@@ -377,7 +390,7 @@ internal sealed class MfdRailKey
     {
         float w = slot.width, h = slot.height;
         MfdChromeLay.Place(Rect, slot);
-        MfdChromeLay.Place(selection.rectTransform, new Rect(0f, 0f, 3f, h));
+        MfdChromeLay.Place(selection.rectTransform, new Rect(0f, -2f, 4f, Mathf.Max(0f, h - 4f)));
         MfdChromeLay.Place(icon.rectTransform, new Rect((IconBay - IconSize) * 0.5f + 2f, -(h - IconSize) * 0.5f, IconSize, IconSize));
         MfdChromeLay.Place(divider.rectTransform, new Rect(TextLeft, -(h - 1f), w - TextLeft - 4f, 1f));
 
@@ -401,19 +414,24 @@ internal sealed class MfdRailKey
         Color hairline = MfdRail.Role("hairline", AvTheme.Hairline);
         Color edge = AvStyleHost.Resolve(style.Border, hairline);
         Color ink = MfdRail.Role("ink", AvTheme.TextPrimary);
-        Color quiet = AvStyleHost.Resolve(style.Color, MfdRail.Role("ink-dim", AvTheme.Dim));
+        Color dim = MfdRail.Role("ink-dim", AvTheme.Dim);
+        Color quiet = AvStyleHost.Resolve(style.Color, dim);
         Color accent = AvStyleHost.Resolve(AvStyleHost.FuiStyle(Class, "latched").Rail, MfdRail.Role("select", AvTheme.Accent));
 
         bool active = available && (Latched || hover || pressed);
-        Color fill = active ? AvStyleHost.Resolve(style.Background, MfdRail.Role("surface-raised", AvTheme.Surface)) : Color.clear;
+        Color restFill = MfdRail.Role("surface-inert", AvTheme.SurfaceInert).WithAlpha(available ? 0.6f : 0.25f);
+        Color fill = active ? AvStyleHost.Resolve(style.Background, MfdRail.Role("surface-raised", AvTheme.Surface)) : restFill;
 
         if (Latched && hover && available) edge = Color.Lerp(edge, ink, .25f);
-        frame.Paint(fill, active ? edge : Color.clear);
+        frame.Paint(fill, active ? edge : hairline.WithAlpha(available ? 0.5f : 0.25f));
+        frame.Bracket = !available ? 0f : Latched ? 5f : hover ? 4f : 0f;
+        frame.BracketColor = Latched ? accent : accent.WithAlpha(0.65f);
+        frame.SetVerticesDirty();
         selection.color = Latched ? accent.WithAlpha(available ? accent.a : accent.a * .4f)
-            : hover && available ? accent.WithAlpha(accent.a * .45f) : Color.clear;
-        divider.color = active ? Color.clear : hairline;
-        icon.color = available && Latched ? accent : quiet;
-        code.color = name.gameObject.activeSelf || !available ? quiet : ink;
-        name.color = available ? Latched ? accent : ink : quiet;
+            : hover && available ? accent.WithAlpha(accent.a * .55f) : Color.clear;
+        divider.color = Color.clear;
+        icon.color = !available ? quiet : Latched ? accent : dim;
+        code.color = !available ? quiet : name.gameObject.activeSelf ? dim : Latched ? accent : ink;
+        name.color = !available ? quiet : Latched ? Color.Lerp(ink, accent, 0.2f) : ink;
     }
 }

@@ -13,59 +13,123 @@ using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Presentation;
 
+/// <summary>
+/// OPS page. The FOB tab founds, moves and grows the player's one forward operating base along its core track;
+/// each family tab builds that branch's three modules and fires the three missions they unlock, through the
+/// player's own base. Every status comes from the replicated base and site state and the same rules the host
+/// applies, so READY here means the host will accept it. The selected tab also picks the OPS map layer.
+/// </summary>
 internal sealed class OpsSitesPanel : MfdPage
 {
-    private const int TabSpace = 0, TabCyber = 1, TabSof = 2, TabCount = 3, ActionsPerDomain = 3, MaxDomainSites = 2;
+    internal const int TabFob = 0, TabSpace = 1, TabCyber = 2, TabSof = 3, TabFires = 4, TabCount = 5;
+    private const int ActionsPerTab = 3, Levels = 3;
     private const float ClickDragThresholdPx = 6f;
 
-    private static readonly WarOpsActionId[] FiresActions =
-        { WarOpsActionId.Barrage, WarOpsActionId.PrecisionStrike, WarOpsActionId.SmokeEmp };
+    /// <summary>The branch each tab runs; meaningless for the FOB tab.</summary>
+    internal static readonly WarOpsFamily[] TabFamily = { default, WarOpsFamily.Space, WarOpsFamily.Cyber, WarOpsFamily.Sof, WarOpsFamily.Fires };
 
-    private static readonly WarOpsActionId[,] DomainActions =
+    /// <summary>The ground site a family tab works from, for ranges and the map.</summary>
+    internal static readonly WarOpsSiteKind[] TabGround =
+        { default, WarOpsSiteKind.LaunchPad, WarOpsSiteKind.EwTruck, WarOpsSiteKind.SofCamp, WarOpsSiteKind.Artillery };
+
+    // Action i is unlocked by the branch's level-(i+1) module, shown on the row above it.
+    private static readonly WarOpsActionId[,] TabActions =
     {
+        { default, default, default },
         { WarOpsActionId.ReconPass, WarOpsActionId.MoverTracking, WarOpsActionId.AsatLaunch },
-        { WarOpsActionId.JamRadar, WarOpsActionId.AdNetDown, WarOpsActionId.CommsBlackout },
-        { WarOpsActionId.Lase, WarOpsActionId.Sabotage, WarOpsActionId.WatchPost },
+        { WarOpsActionId.JamRadar, WarOpsActionId.CommsBlackout, WarOpsActionId.AdNetDown },
+        { WarOpsActionId.WatchPost, WarOpsActionId.Lase, WarOpsActionId.Sabotage },
+        { WarOpsActionId.Barrage, WarOpsActionId.SmokeEmp, WarOpsActionId.PrecisionStrike },
     };
 
     private static readonly string[] TabOrders =
     {
-        "SPACE: Orbital recon, convoy GMTI tracking, and ASAT denial.",
-        "CYBER: Radar jamming, SAM AD-net suppression, and C2 blackout.",
-        "SOF: Heli-inserted laser designator, sabotage raid, and watch post.",
+        "One FOB each. Its core track sets the module slots (3/5/7); every branch module unlocks one mission. " +
+            "Go deep: a level-3 branch's missions cost 25% less. Go wide: 3 or 4 branches turn every mission round faster.",
+        "The ground station links the satellite, the tracking array adds GMTI and the launch complex stands the ASAT rail.",
+        "The EW truck drives out of the FOB to jam and shows itself while it does. The network cell cuts C2; the data center takes down air-defence nets.",
+        "The team hide runs watch posts. The air cell's landing zone flies teams in to lase; the strike cell's teams sabotage.",
+        "The battery drives out of the FOB, fires real rounds, gives itself away and comes home. Fire direction adds smoke/EMP; the precision cell guided rounds.",
     };
+
+    private const string ModuleHelp = "Each module is a stock truck that drives in from the rear and unpacks on its plot. " +
+        "BUILD orders it; a lost one rebuilds for half. PACK drives the branch's top module away and frees its slot.";
+
+    /// <summary>Tab on the visible OPS page, -1 while it is hidden. Read by <see cref="OpsMapLayer"/>.</summary>
+    internal static int ActiveTab { get; private set; } = -1;
+    internal static bool HasTarget { get; private set; }
+    internal static float TargetX { get; private set; }
+    internal static float TargetZ { get; private set; }
+    internal static float ArmedRangeM { get; private set; }
+    internal static WarOpsSiteKind ArmedSite { get; private set; }
+    internal static int FocusRevision { get; private set; }
+
+    private enum Cta : byte { Off, Fire, Aim }
+    private enum Pick : byte { None, Target, Found, Move }
+
+    private readonly struct Eval
+    {
+        public readonly Cta Cta;
+        public readonly AvState State;
+        public readonly string Status, Detail;
+        public Eval(Cta cta, AvState state, string status, string detail) { Cta = cta; State = state; Status = status; Detail = detail; }
+    }
+
+    private readonly struct Ctx
+    {
+        public readonly byte Side;
+        public readonly bool HasPool, HasTarget, SpaceDenied, EnemySat;
+        public readonly float Balance, GameTime;
+        public readonly WarZoneView Target;
+        public readonly Vector2 Span;
+        public Ctx(byte side, bool hasPool, float balance, bool hasTarget, in WarZoneView target, bool spaceDenied, bool enemySat, float gameTime, Vector2 span)
+        {
+            Side = side; HasPool = hasPool; Balance = balance; HasTarget = hasTarget; Target = target;
+            SpaceDenied = spaceDenied; EnemySat = enemySat; GameTime = gameTime; Span = span;
+        }
+    }
 
     private readonly ConfigEntry<bool> enabled;
     private readonly List<WarOpsSiteView> sideSites = new List<WarOpsSiteView>(8);
     private readonly List<WarZoneView> targetZones = new List<WarZoneView>(24);
-    private readonly HashSet<int> priorityOrderedSiteIds = new HashSet<int>();
     private readonly List<RaycastResult> raycastScratch = new List<RaycastResult>(16);
     private readonly TargetZoneComparer zoneComparer = new TargetZoneComparer();
-    private readonly WarOpsSiteView[] boundDomainSites = new WarOpsSiteView[TabCount * MaxDomainSites];
-    private readonly bool[] hasBoundDomainSite = new bool[TabCount * MaxDomainSites];
 
-    private OpsTopDeck topDeck;
-    private readonly OpsTargetBar[] targetBars = new OpsTargetBar[TabCount];
-    private readonly AvSection[] siteSections = new AvSection[TabCount];
-    private readonly OpsDomainSiteCard[,] siteCards = new OpsDomainSiteCard[TabCount, MaxDomainSites];
-    private readonly AvSection[] opsSections = new AvSection[TabCount];
-    private readonly OpsActionCard[,] actionCards = new OpsActionCard[TabCount, ActionsPerDomain];
+    private AvStatRow kpiRow;
+    private AvRow baseRow, specialistRow, combinedRow, satelliteRow;
+    private AvKeyValueRow fobMetaRow, logisticsRow;
+    private AvControl focusButton, siteButton, satelliteButton;
+    private AvSection coreSection, doctrineSection;
+    private readonly AvRow[] targetRows = new AvRow[TabCount];
+    private readonly AvNote[] targetHints = new AvNote[TabCount];
+    private readonly AvSection[] moduleSections = new AvSection[TabCount];
+    // Rows [tab, level-1]; the FOB tab's are the core track.
+    private readonly AvRow[,] moduleRows = new AvRow[TabCount, Levels];
+    private readonly AvControl[,] buildButtons = new AvControl[TabCount, Levels];
+    private readonly AvControl[,] packButtons = new AvControl[TabCount, Levels];
+    private readonly AvSection[] actionSections = new AvSection[TabCount];
+    private readonly AvRow[,] actionRows = new AvRow[TabCount, ActionsPerTab];
+    private readonly AvControl[,] actionButtons = new AvControl[TabCount, ActionsPerTab];
+    private readonly Cta[,] actionCta = new Cta[TabCount, ActionsPerTab];
+    private readonly byte[] levelScratch = new byte[4];
+    private readonly float[] familyFactor = { 1f, 1f, 1f, 1f };
 
+    private OpsBaseWire ownBase;
+    private bool hasOwnBase;
+    private Pick pick;
     private int selectedZoneId, lastOpsRev = -1, lastWarRev = -1, lastPoolBal = int.MinValue, lastPage = -1, lastZoneId = -1;
     private byte lastSide;
-    private bool hasArmedAction, mapPickOnlyMode, wasVisible, leftPickDown, rightPickDown, lastArmed, lastMapPick;
-    private bool hasBoundFiresSite, hasTickingCountdown;
-    private WarOpsSiteView boundFiresSite;
-    private WarOpsActionId armedActionId, lastArmedId;
+    private Pick lastPick;
+    private bool armed, wasVisible, leftPickDown, rightPickDown, lastArmed, ticking;
+    private WarOpsActionId armedId, lastArmedId;
     private Vector2 leftPickPos, rightPickPos;
-    private string lastCausal = string.Empty;
     private float nextPeriodicRefresh;
     private PointerEventData cachedPointerData;
     private EventSystem cachedEventSystem;
 
     public OpsSitesPanel(ConfigEntry<bool> enabled)
         : base(MfdSlots.Ops, "OPS", "BoscaliOperations.Screen", true, MfdMount.Claim,
-            (AvIcon.Satellite, "SPACE"), (AvIcon.Radar2, "CYBER"), (AvIcon.Crosshair, "SOF"))
+            (AvIcon.Flag, "FOB"), (AvIcon.Satellite, "SPACE"), (AvIcon.Radar2, "CYBER"), (AvIcon.Crosshair, "SOF"), (AvIcon.Bomb, "FIRES"))
     {
         Rail = new MfdRailInfo("OPS", AvIcon.CallDown, MfdRailGroup.War, 2);
         this.enabled = enabled ?? throw new ArgumentNullException(nameof(enabled));
@@ -78,21 +142,28 @@ internal sealed class OpsSitesPanel : MfdPage
     {
         if (Console != null) Console.PageChanged -= OnPageChanged;
         DisarmMapPicker();
-        topDeck = null;
-        Array.Clear(targetBars, 0, targetBars.Length);
-        Array.Clear(siteSections, 0, siteSections.Length);
-        Array.Clear(siteCards, 0, siteCards.Length);
-        Array.Clear(opsSections, 0, opsSections.Length);
-        Array.Clear(actionCards, 0, actionCards.Length);
-        sideSites.Clear(); targetZones.Clear(); priorityOrderedSiteIds.Clear();
-        Array.Clear(boundDomainSites, 0, boundDomainSites.Length);
-        Array.Clear(hasBoundDomainSite, 0, hasBoundDomainSite.Length);
-        boundFiresSite = default; hasBoundFiresSite = hasTickingCountdown = false;
-        selectedZoneId = 0; hasArmedAction = mapPickOnlyMode = wasVisible = leftPickDown = rightPickDown = false;
-        armedActionId = default; lastOpsRev = lastWarRev = lastPage = lastZoneId = -1;
-        lastSide = 0; lastPoolBal = int.MinValue; lastArmed = lastMapPick = false;
-        lastArmedId = default; lastCausal = string.Empty; nextPeriodicRefresh = 0f;
+        kpiRow = null;
+        baseRow = specialistRow = combinedRow = satelliteRow = null;
+        fobMetaRow = logisticsRow = null;
+        focusButton = siteButton = satelliteButton = null;
+        coreSection = doctrineSection = null;
+        Array.Clear(targetRows, 0, targetRows.Length);
+        Array.Clear(targetHints, 0, targetHints.Length);
+        Array.Clear(moduleSections, 0, moduleSections.Length);
+        Array.Clear(moduleRows, 0, moduleRows.Length);
+        Array.Clear(buildButtons, 0, buildButtons.Length);
+        Array.Clear(packButtons, 0, packButtons.Length);
+        Array.Clear(actionSections, 0, actionSections.Length);
+        Array.Clear(actionRows, 0, actionRows.Length);
+        Array.Clear(actionButtons, 0, actionButtons.Length);
+        Array.Clear(actionCta, 0, actionCta.Length);
+        sideSites.Clear(); targetZones.Clear();
+        ownBase = null; hasOwnBase = false; pick = lastPick = Pick.None;
+        selectedZoneId = 0; armed = wasVisible = leftPickDown = rightPickDown = ticking = false;
+        armedId = lastArmedId = default; lastOpsRev = lastWarRev = lastPage = lastZoneId = -1;
+        lastSide = 0; lastPoolBal = int.MinValue; lastArmed = false; nextPeriodicRefresh = 0f;
         cachedPointerData = null; cachedEventSystem = null;
+        SetMapFocus(-1, false, 0f, 0f, 0f, default);
     }
 
     protected override RectTransform Build(RectTransform host, float height)
@@ -106,626 +177,639 @@ internal sealed class OpsSitesPanel : MfdPage
     {
         Clear();
         console.PageChanged += OnPageChanged;
-        topDeck = new OpsTopDeck(console.Root, OnFiresSiteClicked, OnFiresTileClicked);
-        console.HeaderBand(topDeck);
+        kpiRow = new AvStatRow(console.Root, "POOL", "INCOME", "FOB", "LIVE");
+        kpiRow.SetHelp(0, "Pool to spend on the FOB and its missions.");
+        kpiRow.SetHelp(2, "Branch modules built at your FOB, out of the slots its core track gives.");
+        kpiRow.SetHelp(3, "Your OPS missions running now.");
+        console.HeaderBand(kpiRow);
 
-        for (int t = 0; t < TabCount; t++)
+        ComposeFob(console);
+        for (int t = TabSpace; t < TabCount; t++)
         {
+            int tab = t;
             AvFlow page = console.Page(t);
-            targetBars[t] = page.Add(new OpsTargetBar(page.Content,
-                CyclePrevTargetZone, CycleNextTargetZone, ToggleMapPickOnly, FocusSelectedZone));
 
-            AvIcon siteIcon = t == TabSpace ? AvIcon.Satellite : t == TabCyber ? AvIcon.Radar2 : AvIcon.Crosshair;
-            siteSections[t] = page.Section(siteIcon, t == TabSpace ? "SPACE SITES" : t == TabCyber ? "CYBER SITES" : "SOF SITE", "STANDBY");
-            int baseSiteSlot = t * MaxDomainSites;
-            if (t == TabSof)
-            {
-                siteCards[t, 0] = page.Add(new OpsDomainSiteCard(page.Content, baseSiteSlot, OnDomainSiteFocused, OnDomainSiteActionClicked));
-            }
-            else
-            {
-                siteCards[t, 0] = new OpsDomainSiteCard(page.Content, baseSiteSlot, OnDomainSiteFocused, OnDomainSiteActionClicked);
-                siteCards[t, 1] = new OpsDomainSiteCard(page.Content, baseSiteSlot + 1, OnDomainSiteFocused, OnDomainSiteActionClicked);
-                page.Row(siteCards[t, 0], siteCards[t, 1]);
-            }
+            AvCard targetCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "TARGET DESIGNATOR", brackets: true));
+            AvFlow tc = targetCard.Flow;
+            AvRow target = tc.Add(new AvRow(tc.Content, FocusSelectedZone));
+            target.AddTrailing(new AvControl.Spec(string.Empty, () => CycleTargetZone(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
+            target.AddTrailing(new AvControl.Spec(string.Empty, () => CycleTargetZone(1), AvButtonStyle.Quiet, AvIcon.ChevronRight));
+            target.AddTrailing(new AvControl.Spec("MAP", ToggleTargetPick, AvButtonStyle.Default, AvIcon.MapPin));
+            target.Help = "Target zone. Click to centre the map on it, arrows to cycle, MAP to pick one on the map.";
+            targetRows[t] = target;
+            targetHints[t] = tc.Add(new AvNote(tc.Content, AvTextRole.DataSmall) { CollapseEmpty = false, MinHeight = 16f });
 
-            opsSections[t] = page.Section(siteIcon, t == TabSpace ? "SPACE OPERATIONS" : t == TabCyber ? "CYBER OPERATIONS" : "SOF OPERATIONS", "3 ACTIONS");
-            int baseActionSlot = t * ActionsPerDomain;
-            for (int a = 0; a < ActionsPerDomain; a++)
-                actionCards[t, a] = page.Add(new OpsActionCard(page.Content, baseActionSlot + a, OnDomainActionClicked, DisarmActionWithSound), 1f);
+            AvCard moduleCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "BRANCH MODULES (L1-L3)", brackets: true));
+            AvFlow mc = moduleCard.Flow;
+            moduleSections[t] = mc.Section(TabIcon(t), FamilyName(TabFamily[t]) + " BRANCH", "STANDBY");
+            if (t == TabSpace)
+            {
+                satelliteRow = mc.Add(new AvRow(mc.Content, FocusSatellite));
+                satelliteButton = satelliteRow.AddTrailing(new AvControl.Spec("FOCUS", FocusSatellite, AvButtonStyle.Quiet));
+                satelliteButton.Help = "Centre the map on your side's satellite. It is tasked through your ground station.";
+            }
+            AddModuleRows(mc, t);
+
+            AvCard actionCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "TACTICAL MISSIONS", brackets: true));
+            AvFlow ac = actionCard.Flow;
+            actionSections[t] = ac.Section(TabIcon(t), "MISSIONS", "STANDBY");
+            for (int a = 0; a < ActionsPerTab; a++)
+            {
+                int slot = a;
+                actionRows[t, a] = ac.Add(new AvRow(ac.Content));
+                actionButtons[t, a] = actionRows[t, a].AddTrailing(new AvControl.Spec("FIRE", () => OnActionButton(tab, slot), AvButtonStyle.Primary));
+                actionButtons[t, a].Help = "FIRE on the target zone, or AIM to pick a zone on the map.";
+            }
             console.Orders(t, TabOrders[t]);
+        }
+    }
+
+    private void ComposeFob(AvConsole console)
+    {
+        AvFlow page = console.Page(TabFob);
+
+        AvCard fobCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "ACTIVE FOB COMMAND POST", brackets: true));
+        AvFlow fc = fobCard.Flow;
+        baseRow = fc.Add(new AvRow(fc.Content, FocusBase));
+        // The row sizes its buttons on their first labels, so they start on their longest ones.
+        focusButton = baseRow.AddTrailing(new AvControl.Spec("AUTO 30P", OnFocusOrAuto, AvButtonStyle.Default, AvIcon.Flag));
+        siteButton = baseRow.AddTrailing(new AvControl.Spec("MOVE 10P", OnSiteButton, AvButtonStyle.Quiet, AvIcon.MapPin));
+        focusButton.SingleLine();
+        siteButton.SingleLine();
+        baseRow.Help = "Your forward operating base. AUTO founds it on open ground behind the front, MAP on ground you pick. " +
+            "MOVE packs every module up and drives the whole base to new ground.";
+        fobMetaRow = fc.Add(new AvKeyValueRow(fc.Content, "COMMAND POST", withMeter: true, height: 24f));
+        fobMetaRow.Help = "Core level, defensive posture, and module slot capacity (3 / 5 / 7 slots).";
+
+        AvCard coreCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "CORE INFRASTRUCTURE SLOTS", brackets: true));
+        AvFlow cc = coreCard.Flow;
+        coreSection = cc.Section(AvIcon.Building, "SLOT PROGRESSION (3 / 5 / 7)", "NO FOB");
+        AddModuleRows(cc, TabFob);
+
+        AvCard synergyCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "BRANCH SYNERGY & LOGISTICS", brackets: true));
+        AvFlow sc = synergyCard.Flow;
+        doctrineSection = sc.Section(AvIcon.Shield, "SYNERGY & DOCTRINE", "--");
+        specialistRow = sc.Add(new AvRow(sc.Content));
+        specialistRow.Help = "Specialist: a branch built to level 3 pays 25% less Pool for its missions.";
+        combinedRow = sc.Add(new AvRow(sc.Content));
+        combinedRow.Help = "Combined arms: three branches standing turn every mission round 10% faster, all four 20%.";
+        logisticsRow = sc.Add(new AvKeyValueRow(sc.Content, "ACTIVE BRANCHES", height: 24f));
+        logisticsRow.Help = "Standing branch levels at your FOB (Fires, Space, Cyber, SOF).";
+        console.Orders(TabFob, TabOrders[TabFob]);
+    }
+
+    private void AddModuleRows(AvFlow page, int tab)
+    {
+        for (int l = 0; l < Levels; l++)
+        {
+            int level = l + 1;
+            moduleRows[tab, l] = page.Add(new AvRow(page.Content));
+            moduleRows[tab, l].Help = ModuleHelp;
+            buildButtons[tab, l] = moduleRows[tab, l].AddTrailing(new AvControl.Spec("BUILD", () => OnBuild(tab, level), AvButtonStyle.Primary, AvIcon.Truck));
+            buildButtons[tab, l].SingleLine();
+            if (tab == TabFob) continue;
+            packButtons[tab, l] = moduleRows[tab, l].AddTrailing(new AvControl.Spec("PACK", () => OnPack(tab, level), AvButtonStyle.Quiet));
         }
     }
 
     protected override void Tick()
     {
-        bool visible = Visible;
-        if (wasVisible && !visible) { wasVisible = false; CancelArmedAndPick(playSound: false); return; }
-        if (!visible) return;
+        if (!Visible)
+        {
+            if (wasVisible) { wasVisible = false; CancelArmedAndPick(playSound: false); SetMapFocus(-1, false, 0f, 0f, 0f, default); }
+            return;
+        }
+        bool justShown = !wasVisible;
         wasVisible = true;
         TickMapInteractions();
 
         bool warUp = WarState.Available;
         byte side = warUp ? WarState.LocalSide : (byte)0;
-        int opsRev = WarState.OpsRevision, warRev = warUp ? WarState.Revision : -1;
-        int page = Console != null ? Console.CurrentPage : TabSpace;
-        WarPoolView pool = default;
-        bool hasPool = warUp && side != 0 && WarState.TryGetPool(side, out pool);
-        int poolBal = hasPool ? Mathf.RoundToInt(pool.Balance) : int.MinValue;
-        string causal = WarState.LastCausalSentence;
-        float now = Time.unscaledTime;
-
-        bool periodicDue = hasTickingCountdown && now >= nextPeriodicRefresh;
-        bool dirty = opsRev != lastOpsRev || warRev != lastWarRev || side != lastSide || poolBal != lastPoolBal ||
-                     page != lastPage || selectedZoneId != lastZoneId || hasArmedAction != lastArmed ||
-                     (hasArmedAction && armedActionId != lastArmedId) || mapPickOnlyMode != lastMapPick ||
-                     !string.Equals(causal, lastCausal, StringComparison.Ordinal) || periodicDue;
-        if (!dirty) return;
-        Refresh();
+        int poolBal = warUp && side != 0 && WarState.TryGetPool(side, out WarPoolView pool) ? Mathf.FloorToInt(pool.Balance) : int.MinValue;
+        bool dirty = WarState.OpsRevision != lastOpsRev || (warUp ? WarState.Revision : -1) != lastWarRev || side != lastSide ||
+                     poolBal != lastPoolBal || (Console != null ? Console.CurrentPage : -1) != lastPage || selectedZoneId != lastZoneId ||
+                     armed != lastArmed || armedId != lastArmedId || pick != lastPick ||
+                     (ticking && Time.unscaledTime >= nextPeriodicRefresh);
+        if (dirty || justShown) Refresh();
+        // Layout done while hidden measured labels never drawn yet as empty (narrow buttons, no units): redo it now it shows.
+        if (justShown && Console != null) { Console.Relayout(); Console.Page(Console.CurrentPage).Relayout(); }
     }
 
     public override void Refresh()
     {
-        if (Console == null || topDeck == null) return;
-        nextPeriodicRefresh = Time.unscaledTime + 0.4f;
+        if (Console == null || kpiRow == null) return;
+        nextPeriodicRefresh = Time.unscaledTime + 0.5f;
         bool warUp = WarState.Available;
         byte side = warUp ? WarState.LocalSide : (byte)0;
         WarPoolView pool = default;
         bool hasPool = warUp && side != 0 && WarState.TryGetPool(side, out pool);
-        int poolBal = hasPool ? Mathf.RoundToInt(pool.Balance) : int.MinValue;
+        int tab = Mathf.Clamp(Console.CurrentPage, 0, TabCount - 1);
 
-        lastOpsRev = WarState.OpsRevision; lastWarRev = warUp ? WarState.Revision : -1;
-        lastSide = side; lastPoolBal = poolBal; lastPage = Console.CurrentPage;
-        lastArmed = hasArmedAction; lastArmedId = armedActionId; lastMapPick = mapPickOnlyMode;
-        lastCausal = WarState.LastCausalSentence;
+        lastOpsRev = WarState.OpsRevision; lastWarRev = warUp ? WarState.Revision : -1; lastSide = side;
+        lastPoolBal = hasPool ? Mathf.FloorToInt(pool.Balance) : int.MinValue; lastPage = Console.CurrentPage;
+        lastArmed = armed; lastArmedId = armedId; lastPick = pick;
 
         WarSnapshotView snap = warUp ? WarState.Snapshot : WarSnapshotView.Empty;
-        float gameTime = snap.GameTime;
-        OpsService svc = OpsService.Active;
-
+        float gameTime = WarState.GameTime;
         CollectSideSites(side);
-        ResolveTargetZones(in snap, side);
+        ResolveTargetZones(in snap, side, tab);
         lastZoneId = selectedZoneId;
+        bool hasTarget = TryGetSelectedZone(out WarZoneView target);
 
-        bool hasTarget = TryGetSelectedZone(out WarZoneView targetZone);
-        bool spaceDenied = side != 0 && HasActiveSpaceDenial(snap.Effects, side, gameTime);
-        bool enemyHasSat = side != 0 && HasAliveEnemySite(WarOpsSiteKind.Satellite, side);
+        var c = new Ctx(side, hasPool, hasPool ? pool.Balance : 0f, hasTarget, in target,
+            side != 0 && HasSpaceDenial(snap.Effects, side, gameTime), side != 0 && HasAliveEnemySatellite(side), gameTime, TheaterFrame.Resolve());
 
-        int aliveSites = 0, activeOpsCount = 0;
-        bool ticking = spaceDenied;
+        int live = 0;
+        ticking = hasOwnBase && (ownBase.Until > gameTime || ownBase.Moving);
         for (int i = 0; i < sideSites.Count; i++)
         {
             WarOpsSiteView s = sideSites[i];
-            if (!s.Alive)
-            {
-                if (!ticking && svc != null && svc.IsReplenishPending(s.Side, s.Kind) && svc.GetReplenishRemainingS(s.Side, s.Kind) >= 0f)
-                    ticking = true;
-                continue;
-            }
-            aliveSites++;
-            if (!string.IsNullOrEmpty(s.ActiveActionLabel)) activeOpsCount++;
-            if (!ticking && svc != null && svc.TryGetSiteTiming(s.Id, out float activeUntil, out float cdUntil, out _) &&
-                (activeUntil - gameTime > 0.5f || cdUntil - gameTime > 0.5f))
-                ticking = true;
+            if (s.Alive && s.ActiveUntil > gameTime) live++;
+            if (s.ActiveUntil > gameTime || s.CooldownUntil > gameTime || s.Kind == WarOpsSiteKind.Satellite) ticking = true;
         }
-        hasTickingCountdown = ticking;
+        BindKpis(in c, hasPool ? pool.IncomePerMin : 0f, live);
+        if (tab == TabFob) BindFob(in c);
+        else
+        {
+            BindTarget(tab, in c);
+            if (tab == TabSpace) BindSatellite(in c);
+            int up = 0;
+            for (int l = 1; l <= Levels; l++) if (BindModule(tab, l, in c)) up++;
+            moduleSections[tab].SetCaption(side == 0 ? "STANDBY" : !hasOwnBase ? "NO FOB" : "L" + up + " OF " + Levels);
+            int ready = 0;
+            for (int a = 0; a < ActionsPerTab; a++) if (BindAction(tab, a, in c)) ready++;
+            actionSections[tab].SetCaption(side == 0 ? "STANDBY" : ready + " READY");
+        }
+        BindFooter(tab, in c);
 
-        int readyActionCount = CountReadyActions(side, in pool, hasPool, in targetZone, hasTarget, spaceDenied, enemyHasSat, svc, gameTime);
-        BindTopKpi(warUp, side, in pool, hasPool, poolBal, aliveSites, sideSites.Count, activeOpsCount, readyActionCount);
-        BindFireSupportDock(warUp, side, in pool, hasPool, in targetZone, hasTarget, svc, gameTime);
-
-        int activeTab = Mathf.Clamp(Console.CurrentPage, 0, TabCount - 1);
-        BindTargetBar(activeTab, warUp, side, in targetZone, hasTarget);
-        BindDomainSites(activeTab, warUp, side, in pool, hasPool, svc, gameTime);
-        BindDomainActions(activeTab, warUp, side, in pool, hasPool, in targetZone, hasTarget, spaceDenied, enemyHasSat, svc, gameTime);
-
-        UpdateFooter(warUp, side, in pool, hasPool, poolBal, in targetZone, hasTarget, aliveSites, sideSites.Count, spaceDenied, enemyHasSat, svc, gameTime);
+        float armedRange = 0f;
+        WarOpsSiteKind armedSite = default;
+        if (tab != TabFob && armed && OpsDefinitions.TryGetAction(armedId, out OpsActionDef armedDef) && armedDef.RequiredSite != WarOpsSiteKind.Satellite)
+        {
+            armedRange = armedDef.RangeM;
+            armedSite = armedDef.RequiredSite;
+        }
+        // Build refreshes before the page is shown; the map layer must only follow a visible page.
+        SetMapFocus(Visible ? tab : -1, hasTarget && tab != TabFob, target.X, target.Z, armedRange, armedSite);
     }
 
     private void OnPageChanged(int page)
     {
-        if (!hasArmedAction && !mapPickOnlyMode)
-            Console?.Orders(page, TabOrders[Mathf.Clamp(page, 0, TabOrders.Length - 1)]);
+        CancelArmedAndPick(playSound: false);
         Refresh();
     }
 
-    private void CollectSideSites(byte side)
+    // ---- binding ----
+
+    private void BindKpis(in Ctx c, float incomePerMin, int live)
     {
-        sideSites.Clear();
-        IReadOnlyList<WarOpsSiteView> all = WarState.OpsSites;
-        for (int i = 0; i < all.Count; i++)
+        if (c.Side == 0)
         {
-            WarOpsSiteView s = all[i];
-            if (side != 0 && s.Side != side) continue;
-            sideSites.Add(s);
-            if (s.Alive) priorityOrderedSiteIds.Remove(s.Id);
+            for (int i = 0; i < kpiRow.Count; i++) kpiRow.Set(i, "--", null, AvState.Inert);
+            return;
         }
+        int bal = Mathf.FloorToInt(c.Balance), inc = Mathf.RoundToInt(incomePerMin);
+        kpiRow.Set(0, c.HasPool ? bal.ToString(CultureInfo.InvariantCulture) : "--", "P",
+            !c.HasPool || bal < 10 ? AvState.Danger : bal < 20 ? AvState.Caution : AvState.Ready, Mathf.Clamp01(c.Balance / 40f));
+        kpiRow.Set(1, (inc >= 0 ? "+" : string.Empty) + inc.ToString(CultureInfo.InvariantCulture), "/MIN", AvState.Info);
+        if (!hasOwnBase) kpiRow.Set(2, "NONE", null, AvState.Danger, 0f);
+        else
+        {
+            int slots = OpsDoctrine.Slots(Math.Max(ownBase.BuiltLevels(levelScratch), (byte)1)), built = ownBase.Doctrine.Built;
+            kpiRow.Set(2, built + "/" + slots, null, ownBase.Moving ? AvState.Caution : AvState.Ready, slots > 0 ? built / (float)slots : 0f);
+        }
+        kpiRow.Set(3, live.ToString(CultureInfo.InvariantCulture), null, live > 0 ? AvState.Caution : AvState.Inert);
     }
 
-    private void ResolveTargetZones(in WarSnapshotView snap, byte side)
+    private void BindFob(in Ctx c)
     {
-        targetZones.Clear();
-        IReadOnlyList<WarZoneView> zones = snap.Zones;
-        if (zones == null || zones.Count == 0) { selectedZoneId = 0; return; }
-        for (int i = 0; i < zones.Count; i++) targetZones.Add(zones[i]);
+        float found = EffectiveCost(c.Side, OpsDoctrine.FoundCost), move = EffectiveCost(c.Side, OpsDoctrine.RelocateCost);
+        bool canFound = c.Side != 0 && (!c.HasPool || c.Balance >= found);
+        if (c.Side == 0)
+        {
+            baseRow.Set("FOB", "Join a side to found one", "--", AvState.Inert);
+            SetButton(focusButton, "AUTO", AvButtonStyle.Quiet, false);
+            SetButton(siteButton, "MAP", AvButtonStyle.Quiet, false);
+            fobMetaRow.Set("COMMAND POST", "STANDBY", AvState.Inert, 0f);
+        }
+        else if (!hasOwnBase)
+        {
+            baseRow.Armed = pick == Pick.Found;
+            baseRow.Set("NO FOB", pick == Pick.Found ? "Click open, level ground in your territory" : "AUTO finds open ground behind the front · MAP picks the spot",
+                Cost(found), canFound ? AvState.Caution : AvState.Danger);
+            SetButton(focusButton, "AUTO " + Cost(found), canFound ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canFound);
+            SetButton(siteButton, pick == Pick.Found ? "CANCEL" : "MAP", AvButtonStyle.Default, canFound || pick == Pick.Found);
+            fobMetaRow.Set("COMMAND POST", "NOT FOUNDED · 0/3 SLOTS", AvState.Caution, 0f);
+        }
+        else
+        {
+            OpsBaseWire b = ownBase;
+            byte core = b.BuiltLevels(levelScratch);
+            int slots = OpsDoctrine.Slots(Math.Max(core, (byte)1));
+            string coreName = core > 0 ? OpsDoctrine.Def(OpsDoctrine.Core(core)).Name : "NO CORE";
+            string sub = coreName + " · " + b.Doctrine.Built + "/" + slots + " slots";
+            string value;
+            AvState st;
+            if (b.Moving) { value = "MOVING " + Clock(b.Until - c.GameTime); st = AvState.Caution; sub = "Packed up, driving to new ground"; }
+            else if (b.Until > c.GameTime) { value = "TRUCK " + Clock(b.Until - c.GameTime); st = AvState.Caution; }
+            else { value = "SET UP"; st = AvState.Ready; }
+            baseRow.Armed = pick == Pick.Move;
+            baseRow.Set("FOB · " + ZoneShort(b.ZoneId), pick == Pick.Move ? "Click new ground for the whole base" : sub, value, st);
+            bool canMove = !b.Moving && (!c.HasPool || c.Balance >= move);
+            SetButton(focusButton, "FOCUS", AvButtonStyle.Quiet, true);
+            SetButton(siteButton, pick == Pick.Move ? "CANCEL" : "MOVE " + Cost(move), AvButtonStyle.Default, canMove || pick == Pick.Move);
 
-        float refX = 0f, refZ = 0f;
-        bool hasRef = false;
-        for (int i = 0; i < sideSites.Count; i++)
-            if (sideSites[i].Alive) { refX = sideSites[i].X; refZ = sideSites[i].Z; hasRef = true; break; }
-        if (!hasRef && side != 0)
-            for (int i = 0; i < zones.Count; i++)
-                if (zones[i].Owner == side) { refX = zones[i].X; refZ = zones[i].Z; hasRef = true; break; }
+            string tierDef = core >= 3 ? "FORTIFIED + AA" : core == 2 ? "SUPPLY + MG" : "BASE CAMP";
+            float ratio = slots > 0 ? b.Doctrine.Built / (float)slots : 0f;
+            fobMetaRow.Set("CORE L" + core + " · " + tierDef, b.Doctrine.Built + "/" + slots + " SLOTS", st, ratio);
+        }
 
-        zoneComparer.Side = side;
-        zoneComparer.HasRef = hasRef;
-        zoneComparer.RefX = refX;
-        zoneComparer.RefZ = refZ;
-        targetZones.Sort(zoneComparer);
+        int up = 0;
+        for (int l = 1; l <= Levels; l++) if (BindModule(TabFob, l, in c)) up++;
+        coreSection.SetCaption(!hasOwnBase ? "NO FOB" : OpsDoctrine.Slots(Math.Max(up, 1)) + " SLOTS");
 
-        bool found = false;
-        for (int i = 0; i < targetZones.Count; i++) if (targetZones[i].Id == selectedZoneId) { found = true; break; }
-        if (!found) selectedZoneId = targetZones[0].Id;
+        OpsDoctrineState d = hasOwnBase ? ownBase.Doctrine : default;
+        string deep = string.Empty;
+        for (int f = 0; f < 4; f++) if (d.Level((WarOpsFamily)f) >= OpsDoctrine.MaxLevel) deep += (deep.Length > 0 ? " + " : string.Empty) + FamilyName((WarOpsFamily)f);
+        specialistRow.Set("SPECIALIST", deep.Length > 0 ? deep + " missions cost 25% less" : "Build a branch to level 3: its missions cost 25% less",
+            deep.Length > 0 ? "-25%" : "--", deep.Length > 0 ? AvState.Ready : AvState.Inert);
+        int branches = d.Branches;
+        float cd = OpsDoctrine.CooldownFactor(d);
+        combinedRow.Set("COMBINED ARMS", branches >= 3 ? "Every mission cycles " + Mathf.RoundToInt((1f - cd) * 100f) + "% faster" : "Stand up 3 branches: -10% cooldowns, all 4: -20%",
+            branches + "/4", branches >= 3 ? AvState.Ready : branches > 0 ? AvState.Info : AvState.Inert);
+        doctrineSection.SetCaption(deep.Length > 0 && branches >= 3 ? "DEEP + WIDE" : deep.Length > 0 ? "DEEP" : branches >= 3 ? "WIDE" : hasOwnBase ? "GROWING" : "--");
+        if (c.Side == 0 || !hasOwnBase)
+            logisticsRow.Set("ACTIVE BRANCHES", "NO ACTIVE SITES", AvState.Inert);
+        else
+            logisticsRow.Set("ACTIVE BRANCHES",
+                "F" + d.Fires + " · SP" + d.Space + " · CY" + d.Cyber + " · SOF" + d.Sof,
+                branches >= 3 ? AvState.Ready : branches > 0 ? AvState.Info : AvState.Inert);
     }
 
-    private static int TargetPriority(in WarZoneView z, byte side) =>
-        side == 0 || z.CandidateOwner != 0 ? 0 : (z.Owner != side ? 1 : 2);
-
-    private bool TryGetSelectedZone(out WarZoneView zone)
+    /// <summary>One module row: its state at the FOB and the order it takes next. True when it stands.</summary>
+    private bool BindModule(int tab, int level, in Ctx c)
     {
-        for (int i = 0; i < targetZones.Count; i++)
-            if (targetZones[i].Id == selectedZoneId) { zone = targetZones[i]; return true; }
-        zone = default;
+        OpsModule module = tab == TabFob ? OpsDoctrine.Core(level) : OpsDoctrine.Branch(TabFamily[tab], level);
+        ref readonly OpsModuleDef d = ref OpsDoctrine.Def(module);
+        AvRow row = moduleRows[tab, level - 1];
+        AvControl build = buildButtons[tab, level - 1], pack = packButtons[tab, level - 1];
+        string title = d.IsCore ? d.Name : d.Name + " · L" + d.Level;
+        SetButton(pack, "PACK", AvButtonStyle.Quiet, false);
+        if (c.Side == 0 || !hasOwnBase)
+        {
+            row.Set(title, c.Side == 0 ? d.Role : "Found your FOB first", Cost(EffectiveCost(c.Side, d.Cost)), AvState.Inert);
+            SetButton(build, "BUILD", AvButtonStyle.Quiet, false);
+            return false;
+        }
+        OpsBaseWire b = ownBase;
+        if (b.TryGetModule(module, out OpsModuleWire m))
+        {
+            bool top = !d.IsCore && (d.Level == OpsDoctrine.MaxLevel || !b.TryGetModule(OpsDoctrine.Branch(d.Family, d.Level + 1), out _));
+            SetButton(pack, "PACK", AvButtonStyle.Quiet, top && m.State != OpsService.ModuleOut && !b.Moving);
+            switch (m.State)
+            {
+                case OpsService.ModuleStanding:
+                    row.Set(title, d.Role, "UP", AvState.Ready);
+                    SetButton(build, "BUILT", AvButtonStyle.Quiet, false);
+                    return true;
+                case OpsService.ModuleOut:
+                    row.Set(title, "Truck out on a mission", "OUT", AvState.Caution);
+                    SetButton(build, "BUILT", AvButtonStyle.Quiet, false);
+                    return true;
+                case OpsService.ModuleEnRoute:
+                    row.Set(title, b.Moving ? "Moving with the FOB" : "Truck driving in from the rear", m.Eta > c.GameTime ? Clock(m.Eta - c.GameTime) : "ROAD", AvState.Caution);
+                    SetButton(build, "INBOUND", AvButtonStyle.Quiet, false);
+                    return false;
+            }
+            float rebuild = EffectiveCost(c.Side, d.Cost * OpsDoctrine.RebuildFactor);
+            bool canRebuild = !b.Moving && (!c.HasPool || c.Balance >= rebuild);
+            row.Set(title, "Truck lost · rebuild for half", "LOST", AvState.Danger);
+            SetButton(build, "REBUILD " + Cost(rebuild), canRebuild ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canRebuild);
+            return false;
+        }
+        byte core = b.BuiltLevels(levelScratch);
+        bool can = OpsDoctrine.CanBuild(core, levelScratch, module, out string why);
+        if (can && b.Moving) { can = false; why = "FOB on the move"; }
+        float cost = EffectiveCost(c.Side, d.Cost);
+        bool afford = !c.HasPool || c.Balance >= cost;
+        row.Set(title, can ? d.Role : why, Cost(cost), can ? (afford ? AvState.Info : AvState.Caution) : AvState.Inert);
+        SetButton(build, "BUILD " + Cost(cost), can && afford ? AvButtonStyle.Primary : AvButtonStyle.Quiet, can && afford);
         return false;
     }
 
-    private void BindTopKpi(bool warUp, byte side, in WarPoolView pool, bool hasPool, int poolBal,
-        int aliveSites, int totalSites, int activeOpsCount, int readyActionCount)
+    private void BindTarget(int tab, in Ctx c)
     {
-        if (!warUp || side == 0)
+        AvRow row = targetRows[tab];
+        AvNote hint = targetHints[tab];
+        if (c.Side == 0 || !c.HasTarget)
         {
-            topDeck.SetKpi("--", warUp ? "NO SIDE" : "WAR OFF", 0f, AvState.Inert, "+0/m", "0/0 UP", 0f, AvState.Inert, "0", "STANDBY", 0f, AvState.Inert);
+            row.Set(c.Side == 0 ? "OPS STANDBY" : "NO TARGET", c.Side == 0 ? "Theater war not running" : "No zones in this theater", null, AvState.Inert);
+            if (hint != null) hint.Set("Theater standby · no target zone available.", AvState.Inert);
             return;
         }
-        int inc = hasPool ? Mathf.RoundToInt(pool.IncomePerMin) : 0;
-        AvState poolState = !hasPool || poolBal < 10 ? AvState.Danger : poolBal < 20 ? AvState.Caution : AvState.Ready;
-        AvState rateState = aliveSites == 0 ? AvState.Danger : aliveSites < totalSites ? AvState.Caution : AvState.Ready;
-        AvState actState = activeOpsCount > 0 ? AvState.Info : (readyActionCount > 0 ? AvState.Ready : AvState.Caution);
-        topDeck.SetKpi(
-            hasPool ? poolBal.ToString(CultureInfo.InvariantCulture) : "0", hasPool && poolBal < 15 ? "LOW" : "POOL",
-            hasPool ? Mathf.Clamp01(pool.Balance / 40f) : 0f, poolState,
-            (inc >= 0 ? "+" : string.Empty) + inc.ToString(CultureInfo.InvariantCulture) + "/m",
-            aliveSites + "/" + totalSites + " UP", totalSites > 0 ? Mathf.Clamp01(aliveSites / (float)totalSites) : 0f, rateState,
-            activeOpsCount > 0 ? activeOpsCount.ToString(CultureInfo.InvariantCulture) + " LIVE" : "IDLE",
-            readyActionCount.ToString(CultureInfo.InvariantCulture) + " READY",
-            activeOpsCount > 0 ? Mathf.Clamp01(activeOpsCount / 6f) : Mathf.Clamp01(readyActionCount / 12f), actState);
+        string owner = c.Target.CandidateOwner != 0 ? "CONTESTED" : c.Target.Owner == c.Side ? "FRIENDLY" : "HOSTILE";
+        bool picking = pick == Pick.Target;
+        string sub = picking ? "Click a zone on the map" : owner;
+        // Distance from this tab's own ground asset. Space has none that matters: recon follows the satellite's pass.
+        WarOpsSiteKind ground = TabGround[tab];
+        if (!picking && tab != TabSpace && TryBestSite(ground, out WarOpsSiteView s) && s.Alive)
+            sub += " · " + Km(Dist(s.X, s.Z, c.Target.X, c.Target.Z)) + " from " + SiteName(ground);
+        row.Armed = picking;
+        row.Set(ZoneTitle(in c.Target), sub, null,
+            picking || c.Target.CandidateOwner != 0 ? AvState.Caution : c.Target.Owner != c.Side ? AvState.Ready : AvState.Info);
+        if (hint != null)
+        {
+            if (picking) hint.Set("MAP PICK ARMED · Click a zone on the map (RMB/ESC cancel).", AvState.Caution);
+            else if (armed) hint.Set("MISSION ARMED · Click a zone on the map to execute (RMB/ESC cancel).", AvState.Caution);
+            else hint.Set("Click row to centre map · < > to cycle · MAP to pick on map.", AvState.Info);
+        }
     }
 
-    private void BindFireSupportDock(bool warUp, byte side, in WarPoolView pool, bool hasPool,
-        in WarZoneView targetZone, bool hasTarget, OpsService svc, float gameTime)
+    private void BindSatellite(in Ctx c)
     {
-        if (!warUp || side == 0 || !TryPickBestSiteOfKind(WarOpsSiteKind.Artillery, side, out WarOpsSiteView arty))
+        if (c.Side == 0 || !TryBestSite(WarOpsSiteKind.Satellite, out WarOpsSiteView s) || !s.Alive)
         {
-            hasBoundFiresSite = false;
-            boundFiresSite = default;
-            topDeck.SetFiresSite(warUp && side != 0 ? "ARTY OFFLINE" : "STANDBY", AvState.Inert,
-                "FOCUS", AvButtonStyle.Quiet, false, false, "Artillery battery not deployed yet.");
+            satelliteRow.Set("SATELLITE", c.Side == 0 ? "Standby" : c.SpaceDenied ? "Shot down · space denied" : "Not in orbit: a ground station links one",
+                "DOWN", c.Side == 0 ? AvState.Inert : AvState.Danger);
+            SetButton(satelliteButton, "FOCUS", AvButtonStyle.Quiet, false);
+            return;
+        }
+        string value;
+        AvState st;
+        if (s.ActiveUntil > c.GameTime) { value = StageValue(in s, c.GameTime); st = AvState.Caution; }
+        else if (s.CooldownUntil > c.GameTime) { value = "CD " + Sec(s.CooldownUntil - c.GameTime); st = AvState.Info; }
+        else { value = "READY"; st = AvState.Ready; }
+        satelliteRow.Set("SATELLITE", SatelliteWhere(in c), value, st);
+        SetButton(satelliteButton, "FOCUS", AvButtonStyle.Quiet, true);
+    }
+
+    private bool BindAction(int tab, int slot, in Ctx c)
+    {
+        WarOpsActionId id = TabActions[tab, slot];
+        AvRow row = actionRows[tab, slot];
+        AvControl btn = actionButtons[tab, slot];
+        if (!OpsDefinitions.TryGetAction(id, out OpsActionDef def))
+        {
+            row.SetShown(false);
+            actionCta[tab, slot] = Cta.Off;
+            return false;
+        }
+        Eval e = Evaluate(in def, in c);
+        actionCta[tab, slot] = e.Cta;
+        bool isArmed = armed && armedId == id;
+        float cost = MissionCost(c.Side, in def);
+        float cdFactor = hasOwnBase ? OpsDoctrine.CooldownFactor(ownBase.Doctrine) : 1f;
+        string cdText = "CD " + Sec(def.CooldownS * cdFactor);
+        string rangeText = def.RequiredSite == WarOpsSiteKind.Satellite ? "ORBIT" : Km(def.RangeM);
+
+        row.Armed = isArmed;
+        string sub = isArmed
+            ? "Click a zone on the map"
+            : e.Cta == Cta.Fire
+                ? e.Detail + " · " + cdText
+                : e.Cta == Cta.Aim
+                    ? e.Detail + " · RNG " + rangeText
+                    : e.Detail;
+        row.Set(def.Label, sub, Cost(cost), e.State);
+
+        if (isArmed)
+        {
+            SetButton(btn, "CANCEL", AvButtonStyle.Quiet, true);
+            if (btn != null) btn.Help = "Cancel map targeting for " + def.Label + ".";
+        }
+        else if (e.Cta == Cta.Fire)
+        {
+            SetButton(btn, id == WarOpsActionId.AsatLaunch ? "LAUNCH" : def.RequiredSite == WarOpsSiteKind.Satellite ? "TASK" : "FIRE", AvButtonStyle.Primary, true);
+            if (btn != null) btn.Help = "Execute " + def.Label + " (" + Cost(cost) + ", " + cdText + "): " + def.EffectNote + ".";
+        }
+        else if (e.Cta == Cta.Aim)
+        {
+            SetButton(btn, "AIM", AvButtonStyle.Default, true);
+            if (btn != null) btn.Help = "Out of range (" + rangeText + ") or needs map pick. Click AIM, then click a zone on the map.";
         }
         else
         {
-            hasBoundFiresSite = true;
-            boundFiresSite = arty;
-            BuildSiteStatus(in arty, in pool, hasPool, svc, gameTime,
-                out string zName, out string statusTxt, out AvState st, out string btnLabel, out AvButtonStyle btnStyle, out bool btnEnabled, out bool paid, out string btnHelp);
-            topDeck.SetFiresSite("ARTY · " + zName + " · " + statusTxt, st, btnLabel, btnStyle, btnEnabled, paid, btnHelp);
+            SetButton(btn, e.Status, AvButtonStyle.Quiet, false);
+            if (btn != null) btn.Help = "LOCKED (" + e.Status + "): " + e.Detail + " · " + Cost(cost) + " · " + cdText + ".";
         }
-
-        for (int i = 0; i < FiresActions.Length; i++)
-        {
-            WarOpsActionId id = FiresActions[i];
-            if (!OpsDefinitions.TryGetAction(id, out OpsActionDef def)) continue;
-            EvalActionStatus(in def, side, in pool, hasPool, in targetZone, hasTarget, false, true, svc, gameTime, false,
-                out bool canArm, out bool canLaunchHere, out bool isActive, out bool isBusy, out bool isCooldown,
-                out float fill01, out AvState st, out string statusTxt, out _);
-
-            bool isArmed = hasArmedAction && armedActionId == id;
-            string subLine = isArmed ? (canLaunchHere ? "CLICK FIRE!" : "PICK ZONE")
-                : (isActive || isBusy || isCooldown || !canArm) ? statusTxt
-                : Mathf.RoundToInt(def.RangeM / 1000f).ToString(CultureInfo.InvariantCulture) + "K · READY";
-            OpsActionPresentation pres = OpsActionPresentation.For(id);
-            int costInt = Mathf.RoundToInt(EffectiveActionCost(side, def.Cost));
-            topDeck.SetFiresTile(i, def.Label, "-" + costInt.ToString(CultureInfo.InvariantCulture) + "P",
-                subLine, fill01, st, canArm || isArmed, isArmed, pres.FrontEffect + " | " + pres.CockpitEffect);
-        }
+        return e.Cta == Cta.Fire;
     }
 
-    private void BindTargetBar(int tab, bool warUp, byte side, in WarZoneView targetZone, bool hasTarget)
+    private void BindFooter(int tab, in Ctx c)
     {
-        if (!warUp || side == 0 || !hasTarget)
+        if (armed && OpsDefinitions.TryGetAction(armedId, out OpsActionDef def))
         {
-            targetBars[tab].Bind(warUp ? "NO TARGET ZONE" : "THEATER INACTIVE", "STANDBY", AvState.Inert, false, false, false);
+            Console.Footer.SetOrders(null);
+            Eval e = Evaluate(in def, in c);
+            string why = e.Cta == Cta.Fire ? "click FIRE or a zone on the map" : e.Detail.ToUpperInvariant() + " · click another zone";
+            Console.Footer.Set("AIM " + def.Label + " · " + why + " · RMB/ESC CANCEL", AvState.Caution);
             return;
         }
-        string ownerTag = targetZone.CandidateOwner != 0 ? "CONTESTED" : targetZone.Owner == side ? "FRIENDLY" : "HOSTILE";
-        float distKm = ClosestSiteDistanceKm(in targetZone);
-        string meta = mapPickOnlyMode ? "CLICK MAP ZONE" : ownerTag + (distKm >= 0f ? " · " + distKm.ToString("0.0", CultureInfo.InvariantCulture) + " KM" : string.Empty);
-        AvState st = mapPickOnlyMode || targetZone.CandidateOwner != 0 ? AvState.Caution : targetZone.Owner != side ? AvState.Ready : AvState.Info;
-        targetBars[tab].Bind(ZoneTitle(in targetZone), meta, st, targetZones.Count > 1, mapPickOnlyMode, true);
-    }
-
-    private void BindDomainSites(int tab, bool warUp, byte side, in WarPoolView pool, bool hasPool, OpsService svc, float gameTime)
-    {
-        int baseSlot = tab * MaxDomainSites;
-        if (tab == TabSpace)
+        if (pick != Pick.None)
         {
-            BindSingleDomainSite(baseSlot, siteCards[tab, 0], WarOpsSiteKind.LaunchPad, side, in pool, hasPool, svc, gameTime, out bool padUp);
-            BindSingleDomainSite(baseSlot + 1, siteCards[tab, 1], WarOpsSiteKind.Satellite, side, in pool, hasPool, svc, gameTime, out bool satUp);
-            siteSections[tab].SetCaption(warUp && side != 0 ? ((padUp ? 1 : 0) + (satUp ? 1 : 0)) + "/2 UP" : "STANDBY");
-        }
-        else if (tab == TabCyber)
-        {
-            BindSingleDomainSite(baseSlot, siteCards[tab, 0], WarOpsSiteKind.EwTruck, side, in pool, hasPool, svc, gameTime, out bool ewUp);
-            BindSingleDomainSite(baseSlot + 1, siteCards[tab, 1], WarOpsSiteKind.DataCenter, side, in pool, hasPool, svc, gameTime, out bool dcUp);
-            siteSections[tab].SetCaption(warUp && side != 0 ? ((ewUp ? 1 : 0) + (dcUp ? 1 : 0)) + "/2 UP" : "STANDBY");
-        }
-        else
-        {
-            BindSingleDomainSite(baseSlot, siteCards[tab, 0], WarOpsSiteKind.SofCamp, side, in pool, hasPool, svc, gameTime, out bool sofUp);
-            siteSections[tab].SetCaption(warUp && side != 0 ? (sofUp ? "1/1 UP" : "0/1 UP") : "STANDBY");
-        }
-    }
-
-    private void BindSingleDomainSite(int slotId, OpsDomainSiteCard card, WarOpsSiteKind kind, byte side,
-        in WarPoolView pool, bool hasPool, OpsService svc, float gameTime, out bool isAlive)
-    {
-        isAlive = false;
-        if (side == 0 || !TryPickBestSiteOfKind(kind, side, out WarOpsSiteView s))
-        {
-            hasBoundDomainSite[slotId] = false;
-            boundDomainSites[slotId] = default;
-            card.Bind(SiteIcon(kind), CleanSiteName(kind), "OFFLINE", "NOT DEPLOYED", AvState.Inert, 0f,
-                "OFFLINE", AvButtonStyle.Quiet, false, false, "Site has not been deployed yet.");
+            Console.Footer.SetOrders(null);
+            Console.Footer.Set(pick == Pick.Target ? "PICK TARGET · click a zone on the map · RMB/ESC CANCEL"
+                : (pick == Pick.Found ? "FOUND FOB" : "MOVE FOB") + " · click open, level ground in your territory · RMB/ESC CANCEL", AvState.Caution);
             return;
         }
-        isAlive = s.Alive;
-        hasBoundDomainSite[slotId] = true;
-        boundDomainSites[slotId] = s;
-        BuildSiteStatus(in s, in pool, hasPool, svc, gameTime,
-            out string zoneName, out string status, out AvState st, out string btnLabel, out AvButtonStyle btnStyle, out bool btnEnabled, out bool paid, out string help);
-        card.Bind(SiteIcon(kind), CleanSiteName(kind), status, zoneName, st, s.Alive ? s.Health01 : 0f,
-            btnLabel, btnStyle, btnEnabled, paid, help);
+        Console.Orders(tab, TabOrders[tab]);
+        if (c.Side == 0) { Console.Footer.Set("OPS STANDBY · no active theater", AvState.Inert); return; }
+        if (tab == TabFob)
+        {
+            Console.Footer.Set(hasOwnBase ? "FOB · " + ZoneShort(ownBase.ZoneId) : "NO FOB · found one to run OPS", hasOwnBase ? AvState.Ready : AvState.Caution);
+            return;
+        }
+        Console.Footer.Set(c.HasTarget ? "TARGET " + ZoneTitle(in c.Target) : "NO TARGET", c.HasTarget ? AvState.Ready : AvState.Caution);
     }
 
-    private void BuildSiteStatus(in WarOpsSiteView s, in WarPoolView pool, bool hasPool, OpsService svc, float gameTime,
-        out string zoneName, out string status, out AvState st, out string btnLabel, out AvButtonStyle btnStyle,
-        out bool btnEnabled, out bool paid, out string help)
+    // ---- evaluation: mirrors OpsService.ExecuteActionServer and the family handlers ----
+
+    private Eval Evaluate(in OpsActionDef def, in Ctx c)
     {
-        zoneName = ResolveZoneShort(s.ZoneId);
-        bool pending = !s.Alive && svc != null && svc.IsReplenishPending(s.Side, s.Kind);
-        paid = priorityOrderedSiteIds.Contains(s.Id);
-        float repRem = !s.Alive && svc != null ? svc.GetReplenishRemainingS(s.Side, s.Kind) : -1f;
-        float rebuildCost = EffectiveActionCost(s.Side, OpsService.PriorityRebuildPoolCost);
-        int rebuildCostInt = Mathf.RoundToInt(rebuildCost);
-        bool canAfford = !hasPool || pool.Balance >= rebuildCost;
+        if (c.Side == 0) return new Eval(Cta.Off, AvState.Inert, "STANDBY", "Join a side to use OPS");
+        if (!hasOwnBase) return new Eval(Cta.Off, AvState.Inert, "NO FOB", "Found your FOB first");
+        string unlock = OpsDoctrine.Def(OpsDoctrine.UnlockOf(def)).Name;
+        string lockTag = "L" + Math.Max(1, (int)def.MinTier);
+        bool satellite = def.RequiredSite == WarOpsSiteKind.Satellite;
+        if (!TryBestSite(def.RequiredSite, out WarOpsSiteView site))
+            return satellite
+                ? new Eval(Cta.Off, AvState.Danger, "DOWN", c.SpaceDenied ? "Satellite shot down: space denied" : "No satellite in orbit")
+                : new Eval(Cta.Off, AvState.Inert, lockTag, "Build the " + OpsDoctrine.Def(OpsService.AnchorOf(def.RequiredSite)).Name);
+        if (!site.Alive)
+            return new Eval(Cta.Off, AvState.Danger, "LOST", OpsDoctrine.Def(OpsService.AnchorOf(def.RequiredSite)).Name + " lost: rebuild it");
+        if (satellite && c.SpaceDenied) return new Eval(Cta.Off, AvState.Danger, "DENIED", "Hostile ASAT denies space for now");
+        int tier = !satellite ? site.Tier : TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) && pad.Alive ? pad.Tier : 0;
+        if (tier < def.MinTier)
+            return new Eval(Cta.Off, AvState.Inert, lockTag, tier > 0 ? "Needs the " + unlock
+                : satellite ? "Uplink offline: build a ground station" : site.Phase == WarOpsSiteView.PhaseMoving ? "FOB on the move" : "Truck still driving in");
 
-        if (!s.Alive)
+        if (site.ActiveUntil > c.GameTime)
         {
-            status = paid ? FormatSec(repRem, 5f) : pending ? "DOWN " + FormatSec(repRem, 45f) : "DOWN";
-            st = paid ? AvState.Caution : AvState.Danger;
+            bool mine = string.Equals(site.ActiveActionLabel, def.Label, StringComparison.Ordinal);
+            return mine
+                ? new Eval(Cta.Off, AvState.Caution, StageValue(in site, c.GameTime), StageDetail(in site))
+                : new Eval(Cta.Off, AvState.Inert, "BUSY", SiteName(site.Kind) + " busy with " + site.ActiveActionLabel);
         }
-        else if (!string.IsNullOrEmpty(s.ActiveActionLabel))
-        {
-            float activeRem = svc != null && svc.TryGetSiteTiming(s.Id, out float activeUntil, out _, out _) ? Mathf.Max(0f, activeUntil - gameTime) : 0f;
-            status = activeRem > 0.5f ? "ACT " + Mathf.CeilToInt(activeRem).ToString(CultureInfo.InvariantCulture) + "S" : s.ActiveActionLabel.ToUpperInvariant();
-            st = AvState.Caution;
-        }
-        else
-        {
-            status = Mathf.RoundToInt(s.Health01 * 100f).ToString(CultureInfo.InvariantCulture) + "%";
-            st = s.Health01 < 0.5f ? AvState.Caution : AvState.Ready;
-        }
+        if (site.CooldownUntil > c.GameTime)
+            return new Eval(Cta.Off, AvState.Info, "CD " + Sec(site.CooldownUntil - c.GameTime), SiteName(site.Kind) + " getting ready");
+        if (def.ActionId == WarOpsActionId.AsatLaunch && !c.EnemySat)
+            return new Eval(Cta.Off, AvState.Inert, "NO SAT", "No hostile satellite in orbit");
 
-        btnLabel = s.Alive ? "FOCUS" : (paid ? "QUEUED" : "REBUILD " + rebuildCostInt.ToString(CultureInfo.InvariantCulture));
-        btnEnabled = s.Alive || (!paid && svc != null && canAfford);
-        btnStyle = s.Alive || paid ? AvButtonStyle.Quiet : AvButtonStyle.Primary;
-        help = s.Alive ? "Focus tactical map on " + CleanSiteName(s.Kind) + "."
-            : "Priority rebuild " + CleanSiteName(s.Kind) + " in 5s for " + rebuildCostInt + " Pool.";
+        float cost = MissionCost(c.Side, in def);
+        if (c.HasPool && c.Balance < cost)
+            return new Eval(Cta.Off, AvState.Caution, "NEED " + Mathf.CeilToInt(cost) + "P",
+                "Pool " + Mathf.FloorToInt(c.Balance) + " of " + Mathf.CeilToInt(cost));
+        if (def.ActionId == WarOpsActionId.AsatLaunch) return new Eval(Cta.Fire, AvState.Ready, "READY", def.EffectNote);
+        if (!c.HasTarget) return new Eval(Cta.Aim, AvState.Caution, "AIM", "Pick a target zone");
+
+        if (satellite)
+        {
+            float wait = OpsOrbit.SecondsUntilOverhead(c.Side, c.GameTime, c.Span.x, c.Span.y, c.Target.X, c.Target.Z, OpsOrbit.TaskHorizonS);
+            return wait < 0f
+                ? new Eval(Cta.Aim, AvState.Caution, "AIM", "No pass over this target soon")
+                : new Eval(Cta.Fire, AvState.Ready, "READY", wait <= 0f ? "Satellite overhead now" : "Next pass over target in " + Clock(wait));
+        }
+        float d = Dist(site.X, site.Z, c.Target.X, c.Target.Z);
+        return d <= def.RangeM
+            ? new Eval(Cta.Fire, AvState.Ready, "READY", def.EffectNote + " · " + Km(d))
+            : new Eval(Cta.Aim, AvState.Caution, "AIM", "Out of range " + Km(d) + " of " + Km(def.RangeM));
     }
 
-    private void BindDomainActions(int tab, bool warUp, byte side, in WarPoolView pool, bool hasPool,
-        in WarZoneView targetZone, bool hasTarget, bool spaceDenied, bool enemyHasSat, OpsService svc, float gameTime)
+    private static bool Rolls(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;
+
+    private static string StageValue(in WarOpsSiteView s, float gameTime) => s.Stage == 1
+        ? (s.Kind == WarOpsSiteKind.SofCamp ? "INBOUND" : Rolls(s.Kind) ? "ROLLING" : "TASKED")
+        : "LIVE " + Sec(s.ActiveUntil - gameTime);
+
+    private static string StageDetail(in WarOpsSiteView s) => s.Kind switch
     {
-        int readyInDomain = 0;
-        for (int a = 0; a < ActionsPerDomain; a++)
-        {
-            WarOpsActionId id = DomainActions[tab, a];
-            if (!OpsDefinitions.TryGetAction(id, out OpsActionDef def)) continue;
+        WarOpsSiteKind.SofCamp => s.Stage == 1 ? "Heli flying the team in" : "Team on the ground",
+        WarOpsSiteKind.Satellite => s.Stage == 1 ? "Waiting for the pass over target" : "Imaging the target",
+        _ when s.Stage == 1 => "Truck driving out to its firing point",
+        _ => "Running on " + ZoneShortAt(s.TargetX, s.TargetZ),
+    };
 
-            EvalActionStatus(in def, side, in pool, hasPool, in targetZone, hasTarget, spaceDenied, enemyHasSat, svc, gameTime, true,
-                out bool canArm, out bool canLaunchHere, out bool isActive, out bool isBusy, out bool isCooldown,
-                out float fill01, out AvState st, out string readinessTag, out string targetLine);
-            if (canLaunchHere) readyInDomain++;
+    // ---- actions ----
 
-            float effCost = EffectiveActionCost(side, def.Cost);
-            int costInt = Mathf.RoundToInt(effCost);
-            string costMeta = "-" + costInt.ToString(CultureInfo.InvariantCulture) + "P · " +
-                              Mathf.RoundToInt(def.DurationS).ToString(CultureInfo.InvariantCulture) + "S · " +
-                              Mathf.RoundToInt(def.RangeM / 1000f).ToString(CultureInfo.InvariantCulture) + "KM";
-            bool isArmed = hasArmedAction && armedActionId == id;
-            OpsActionPresentation pres = OpsActionPresentation.For(id);
-
-            string ctaLabel = !warUp || side == 0 ? "OFFLINE"
-                : isArmed ? (canLaunchHere ? "LAUNCH" : "PICK TGT")
-                : canArm ? "ARM · " + costInt.ToString(CultureInfo.InvariantCulture) + "P"
-                : isActive ? "ACTIVE" : isBusy ? "BUSY" : isCooldown ? "COOLDOWN" : readinessTag;
-            bool ctaInteractable = warUp && side != 0 && (isArmed ? canLaunchHere : canArm);
-            AvButtonStyle ctaStyle = ctaInteractable ? AvButtonStyle.Primary : AvButtonStyle.Quiet;
-            string ctaHelp = !warUp || side == 0 ? "Theater war not active."
-                : isArmed ? (canLaunchHere ? "Confirm launch on selected target zone (-" + costInt + " Pool)." : "Click an in-range zone on the map.")
-                : canArm ? "Arm " + def.Label + " (-" + costInt + " Pool). Then click LAUNCH or a map zone."
-                : def.Label + " unavailable: " + targetLine;
-
-            actionCards[tab, a].Bind(pres.Icon, def.Label, costMeta, readinessTag, pres.FrontEffect, pres.CockpitEffect,
-                targetLine, fill01, st, !hasPool || pool.Balance >= effCost, isArmed, ctaLabel, ctaStyle, ctaInteractable, ctaHelp);
-        }
-        opsSections[tab].SetCaption(warUp && side != 0 ? readyInDomain + "/3 READY" : "STANDBY");
-    }
-
-    private enum ActionEvalOutcome : byte
+    private void OnActionButton(int tab, int slot)
     {
-        NoSide,
-        SiteDown,
-        PadDown,
-        SpaceDenied,
-        Active,
-        Busy,
-        Cooldown,
-        NoEnemySat,
-        InsufficientPool,
-        NoTarget,
-        OutOfRange,
-        Ready,
-    }
-
-    private ActionEvalOutcome EvaluateActionCore(in OpsActionDef def, byte side, in WarPoolView pool, bool hasPool,
-        in WarZoneView targetZone, bool hasTarget, bool spaceDenied, bool enemyHasSat, OpsService svc, float gameTime,
-        out WarOpsSiteView site, out float activeRem, out float cdRem, out float effCost, out float distM)
-    {
-        site = default;
-        activeRem = cdRem = effCost = distM = 0f;
-        if (side == 0) return ActionEvalOutcome.NoSide;
-
-        bool hasSite = TryPickBestSiteOfKind(def.RequiredSite, side, out site);
-        bool padMissing = (def.ActionId == WarOpsActionId.ReconPass || def.ActionId == WarOpsActionId.MoverTracking) &&
-                          (!TryPickBestSiteOfKind(WarOpsSiteKind.LaunchPad, side, out WarOpsSiteView pad) || !pad.Alive);
-        if (!hasSite || !site.Alive) return ActionEvalOutcome.SiteDown;
-        if (padMissing) return ActionEvalOutcome.PadDown;
-        if (def.Family == WarOpsFamily.Space && def.ActionId != WarOpsActionId.AsatLaunch && spaceDenied)
-            return ActionEvalOutcome.SpaceDenied;
-
-        if (svc != null && svc.TryGetSiteTiming(site.Id, out float activeUntil, out float cdUntil, out _))
+        if ((uint)tab >= TabCount || (uint)slot >= ActionsPerTab) return;
+        WarOpsActionId id = TabActions[tab, slot];
+        if (armed && armedId == id) { CancelArmedAndPick(playSound: true); Refresh(); return; }
+        switch (actionCta[tab, slot])
         {
-            activeRem = Mathf.Max(0f, activeUntil - gameTime);
-            cdRem = Mathf.Max(0f, cdUntil - gameTime);
-        }
-        if (activeRem > 0.5f || !string.IsNullOrEmpty(site.ActiveActionLabel))
-        {
-            bool thisRunning = string.Equals(site.ActiveActionLabel, def.Label, StringComparison.OrdinalIgnoreCase);
-            return thisRunning ? ActionEvalOutcome.Active : ActionEvalOutcome.Busy;
-        }
-        if (cdRem > 0.5f) return ActionEvalOutcome.Cooldown;
-        if (def.ActionId == WarOpsActionId.AsatLaunch && !enemyHasSat) return ActionEvalOutcome.NoEnemySat;
-
-        effCost = EffectiveActionCost(side, def.Cost);
-        if (hasPool && pool.Balance < effCost) return ActionEvalOutcome.InsufficientPool;
-        if (!hasTarget) return ActionEvalOutcome.NoTarget;
-
-        distM = Mathf.Sqrt(DistSq(targetZone.X, targetZone.Z, site.X, site.Z));
-        return distM > def.RangeM ? ActionEvalOutcome.OutOfRange : ActionEvalOutcome.Ready;
-    }
-
-    private bool CanLaunchActionHere(in OpsActionDef def, byte side, in WarPoolView pool, bool hasPool,
-        in WarZoneView targetZone, bool hasTarget, bool spaceDenied, bool enemyHasSat, OpsService svc, float gameTime) =>
-        EvaluateActionCore(in def, side, in pool, hasPool, in targetZone, hasTarget, spaceDenied, enemyHasSat, svc, gameTime,
-            out _, out _, out _, out _, out _) == ActionEvalOutcome.Ready;
-
-    private void EvalActionStatus(in OpsActionDef def, byte side, in WarPoolView pool, bool hasPool,
-        in WarZoneView targetZone, bool hasTarget, bool spaceDenied, bool enemyHasSat, OpsService svc, float gameTime, bool needTargetLine,
-        out bool canArm, out bool canLaunchHere, out bool isActive, out bool isBusy, out bool isCooldown,
-        out float fill01, out AvState state, out string readinessTag, out string targetLine)
-    {
-        canArm = canLaunchHere = isActive = isBusy = isCooldown = false;
-        fill01 = 0f;
-        targetLine = string.Empty;
-
-        ActionEvalOutcome outcome = EvaluateActionCore(in def, side, in pool, hasPool, in targetZone, hasTarget,
-            spaceDenied, enemyHasSat, svc, gameTime, out WarOpsSiteView site, out float activeRem, out float cdRem, out float effCost, out float distM);
-
-        switch (outcome)
-        {
-            case ActionEvalOutcome.NoSide:
-                state = AvState.Inert; readinessTag = "STANDBY";
-                if (needTargetLine) targetLine = "Awaiting faction assignment";
-                return;
-            case ActionEvalOutcome.SiteDown:
-            case ActionEvalOutcome.PadDown:
-                state = AvState.Danger; readinessTag = "SITE DOWN";
-                if (needTargetLine) targetLine = outcome == ActionEvalOutcome.PadDown ? "Launch Pad uplink offline" : CleanSiteName(def.RequiredSite) + " offline — rebuild required";
-                return;
-            case ActionEvalOutcome.SpaceDenied:
-                state = AvState.Danger; readinessTag = "DENIED";
-                if (needTargetLine) targetLine = "Space recon denied by hostile ASAT";
-                return;
-            case ActionEvalOutcome.Active:
-            case ActionEvalOutcome.Busy:
-            {
-                bool thisRunning = outcome == ActionEvalOutcome.Active;
-                isActive = thisRunning;
-                isBusy = !thisRunning;
-                state = thisRunning ? AvState.Caution : AvState.Inert;
-                string remTxt = activeRem > 0.5f ? " " + Mathf.CeilToInt(activeRem).ToString(CultureInfo.InvariantCulture) + "S" : string.Empty;
-                readinessTag = (thisRunning ? "ACT" : "BUSY") + remTxt;
-                fill01 = thisRunning ? (activeRem > 0.5f && def.DurationS > 0f ? Mathf.Clamp01(activeRem / def.DurationS) : 1f) : 0f;
-                if (needTargetLine) targetLine = CleanSiteName(def.RequiredSite) + " executing " + (string.IsNullOrEmpty(site.ActiveActionLabel) ? "mission" : site.ActiveActionLabel.ToUpperInvariant());
-                return;
-            }
-            case ActionEvalOutcome.Cooldown:
-                isCooldown = true; state = AvState.Caution;
-                readinessTag = "CD " + Mathf.CeilToInt(cdRem).ToString(CultureInfo.InvariantCulture) + "S";
-                fill01 = def.CooldownS > 0f ? Mathf.Clamp01(1f - cdRem / def.CooldownS) : 0f;
-                if (needTargetLine) targetLine = CleanSiteName(def.RequiredSite) + " cooling down";
-                return;
-            case ActionEvalOutcome.NoEnemySat:
-                state = AvState.Inert; readinessTag = "NO SAT"; fill01 = 1f;
-                if (needTargetLine) targetLine = "No hostile satellite currently in orbit";
-                return;
-            case ActionEvalOutcome.InsufficientPool:
-            {
-                int need = Mathf.CeilToInt(effCost);
-                state = AvState.Caution; readinessTag = "NEED " + need.ToString(CultureInfo.InvariantCulture) + "P";
-                fill01 = Mathf.Clamp01(pool.Balance / Mathf.Max(1f, effCost));
-                if (needTargetLine) targetLine = "Insufficient Pool (" + Mathf.FloorToInt(pool.Balance).ToString(CultureInfo.InvariantCulture) + "/" + need + "P)";
-                return;
-            }
-            case ActionEvalOutcome.NoTarget:
-                canArm = true; fill01 = 1f; state = AvState.Caution; readinessTag = "NO TARGET";
-                if (needTargetLine) targetLine = "Select a target zone or click map";
-                return;
-            case ActionEvalOutcome.OutOfRange:
-                canArm = true; fill01 = 1f; state = AvState.Caution; readinessTag = "OUT RANGE";
-                if (needTargetLine)
+            case Cta.Fire:
+                if (id == WarOpsActionId.AsatLaunch)
                 {
-                    string zName = ZoneTitle(in targetZone);
-                    string distStr = (distM / 1000f).ToString("0.0", CultureInfo.InvariantCulture);
-                    targetLine = zName + " · " + distStr + "/" + (def.RangeM / 1000f).ToString("0", CultureInfo.InvariantCulture) + " KM (ARM & CLICK MAP)";
+                    // ASAT needs no target: it is called on the pad's own zone.
+                    if (TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) && pad.Alive) Execute(id, pad.ZoneId, pad.X, pad.Z);
                 }
-                return;
+                else if (TryGetSelectedZone(out WarZoneView zone)) Execute(id, zone.Id, zone.X, zone.Z);
+                break;
+            case Cta.Aim:
+                Arm(id);
+                break;
             default:
-                canArm = true; canLaunchHere = true; fill01 = 1f; state = AvState.Ready; readinessTag = "READY";
-                if (needTargetLine)
-                {
-                    string zName = ZoneTitle(in targetZone);
-                    string distStr = (distM / 1000f).ToString("0.0", CultureInfo.InvariantCulture);
-                    targetLine = zName + " · IN RANGE (" + distStr + " KM)";
-                }
-                return;
+                AvUiSound.Play(AvUiCue.Caution);
+                break;
         }
     }
 
-    private int CountReadyActions(byte side, in WarPoolView pool, bool hasPool,
-        in WarZoneView targetZone, bool hasTarget, bool spaceDenied, bool enemyHasSat, OpsService svc, float gameTime)
-    {
-        if (side == 0) return 0;
-        int ready = 0;
-        IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
-        for (int i = 0; i < all.Count; i++)
-        {
-            OpsActionDef def = all[i];
-            if (CanLaunchActionHere(in def, side, in pool, hasPool, in targetZone, hasTarget, spaceDenied, enemyHasSat, svc, gameTime))
-                ready++;
-        }
-        return ready;
-    }
-
-    private void UpdateFooter(bool warUp, byte side, in WarPoolView pool, bool hasPool, int poolBal,
-        in WarZoneView targetZone, bool hasTarget, int aliveSites, int totalSites,
-        bool spaceDenied, bool enemyHasSat, OpsService svc, float gameTime)
-    {
-        if (hasArmedAction && OpsDefinitions.TryGetAction(armedActionId, out OpsActionDef armedDef))
-        {
-            Console.Footer.SetOrders(null);
-            float effCost = EffectiveActionCost(side, armedDef.Cost);
-            int costInt = Mathf.RoundToInt(effCost);
-            string tgt = hasTarget ? ZoneTitle(in targetZone) : "NO TARGET";
-            string delta = hasPool ? "-" + costInt + "P (" + poolBal + "->" + Mathf.RoundToInt(pool.Balance - effCost) + "P)" : "-" + costInt + "P";
-            bool canLaunchHere = CanLaunchActionHere(in armedDef, side, in pool, hasPool, in targetZone, hasTarget, spaceDenied, enemyHasSat, svc, gameTime);
-            string hint = canLaunchHere ? "CLICK LAUNCH OR MAP TO FIRE · RMB/ESC CANCEL" : "TARGET OUT OF RANGE · CLICK IN-RANGE ZONE ON MAP · RMB/ESC CANCEL";
-            Console.Footer.Set("ARMED: " + armedDef.Label + " · TGT: " + tgt + " · " + delta + "\n" + hint, canLaunchHere ? AvState.Caution : AvState.Danger);
-            return;
-        }
-        if (mapPickOnlyMode)
-        {
-            Console.Footer.SetOrders(null);
-            Console.Footer.Set("MAP PICK ACTIVE · CLICK ZONE ON MAP TO TARGET · RMB/ESC CANCEL", AvState.Caution);
-            return;
-        }
-
-        Console.Orders(Console.CurrentPage, TabOrders[Mathf.Clamp(Console.CurrentPage, 0, TabOrders.Length - 1)]);
-        if (!warUp || side == 0) { Console.Footer.Set("OPS STANDBY · AWAITING ACTIVE THEATER", AvState.Inert); return; }
-        Console.Footer.Set(aliveSites + "/" + totalSites + " SITES UP · TGT: " + (hasTarget ? ZoneTitle(in targetZone) : "NO TARGET") + " · SELECT ACTION TO ARM",
-            aliveSites > 0 ? AvState.Ready : AvState.Caution);
-    }
-
-    private void OnActionClicked(WarOpsActionId id)
-    {
-        if (hasArmedAction && armedActionId == id) LaunchArmedOnSelectedZone();
-        else ArmAction(id);
-    }
-
-    private void ArmAction(WarOpsActionId id)
+    private void Arm(WarOpsActionId id)
     {
         if (!WarState.Available || WarState.LocalSide == 0) return;
-        hasArmedAction = true; armedActionId = id; mapPickOnlyMode = false;
-        string prompt = OpsDefinitions.TryGetAction(id, out OpsActionDef def) ? "ARMED: " + def.Label + " · CLICK MAP ZONE" : "ARMED OPS · CLICK MAP ZONE";
-        MapPicker.TryArm(MapPicker.Support, MapPicker.GestureRight, prompt);
+        armed = true; armedId = id; pick = Pick.None;
+        string label = OpsDefinitions.TryGetAction(id, out OpsActionDef def) ? def.Label : "OPS";
+        MapPicker.TryArm(MapPicker.Support, MapPicker.GestureRight, "AIM " + label + " · CLICK A ZONE");
         AvUiSound.Play(AvUiCue.Engage);
         Refresh();
     }
 
-    private void DisarmActionWithSound() { CancelArmedAndPick(playSound: true); Refresh(); }
-
-    private void CancelArmedAndPick(bool playSound)
+    private void Execute(WarOpsActionId id, int zoneId, float x, float z)
     {
-        bool wasAny = hasArmedAction || mapPickOnlyMode;
-        hasArmedAction = mapPickOnlyMode = leftPickDown = rightPickDown = false;
-        armedActionId = default;
-        DisarmMapPicker();
-        if (playSound && wasAny) AvUiSound.Play(AvUiCue.Release);
-    }
-
-    private void ToggleMapPickOnly()
-    {
-        if (mapPickOnlyMode) CancelArmedAndPick(playSound: true);
-        else
-        {
-            hasArmedAction = false; armedActionId = default; mapPickOnlyMode = true;
-            MapPicker.TryArm(MapPicker.Support, MapPicker.GestureRight, "OPS TARGET · CLICK MAP ZONE");
-            AvUiSound.Play(AvUiCue.Engage);
-        }
+        byte side = WarState.LocalSide;
+        if (!WarState.Available || side == 0) { AvUiSound.Play(AvUiCue.Caution); return; }
+        WarOpsResult res = WarState.CallOpsAction(side, id, zoneId, 0, 0, x, z);
+        AvUiSound.Play(res.Accepted ? AvUiCue.Confirm : AvUiCue.Caution);
+        if (!res.Accepted && HudBus.Bound && !string.IsNullOrEmpty(res.CausalSentence))
+            HudBus.Notice("support", HudTone.Caution, res.CausalSentence, null);
+        if (res.Accepted) CancelArmedAndPick(playSound: false);
+        lastOpsRev = -1;
         Refresh();
     }
 
-    private void CyclePrevTargetZone() => CycleTargetZone(-1);
-    private void CycleNextTargetZone() => CycleTargetZone(1);
-
-    private void OnFiresSiteClicked()
+    private void FireArmedAt(in WarZoneView zone)
     {
-        if (hasBoundFiresSite) OnSiteActionClicked(in boundFiresSite);
+        selectedZoneId = zone.Id;
+        Refresh();
+        int tab = Mathf.Clamp(Console != null ? Console.CurrentPage : 0, 0, TabCount - 1);
+        for (int a = 0; a < ActionsPerTab; a++)
+        {
+            if (TabActions[tab, a] != armedId) continue;
+            if (actionCta[tab, a] == Cta.Fire) Execute(armedId, zone.Id, zone.X, zone.Z);
+            else AvUiSound.Play(AvUiCue.Caution);
+            return;
+        }
+        CancelArmedAndPick(playSound: true);
+        Refresh();
     }
 
-    private void OnFiresTileClicked(int index)
+    private void OnFocusOrAuto()
     {
-        if ((uint)index < (uint)FiresActions.Length) OnActionClicked(FiresActions[index]);
+        if (hasOwnBase) { FocusBase(); return; }
+        CancelArmedAndPick(playSound: false);
+        Order(OpsService.OrderFound, default, 0f, 0f);
     }
 
-    private void OnDomainSiteFocused(int slotId)
+    private void OnSiteButton()
     {
-        if ((uint)slotId < (uint)boundDomainSites.Length && hasBoundDomainSite[slotId])
-            FocusSite(in boundDomainSites[slotId]);
+        Pick want = hasOwnBase ? Pick.Move : Pick.Found;
+        if (pick == want) { CancelArmedAndPick(playSound: true); Refresh(); return; }
+        CancelArmedAndPick(playSound: false);
+        pick = want;
+        MapPicker.TryArm(MapPicker.Support, MapPicker.GestureRight, (want == Pick.Found ? "FOUND FOB" : "MOVE FOB") + " · CLICK OPEN GROUND");
+        AvUiSound.Play(AvUiCue.Engage);
+        Refresh();
     }
 
-    private void OnDomainSiteActionClicked(int slotId)
+    private void OnBuild(int tab, int level)
     {
-        if ((uint)slotId < (uint)boundDomainSites.Length && hasBoundDomainSite[slotId])
-            OnSiteActionClicked(in boundDomainSites[slotId]);
+        if ((uint)tab >= TabCount || level < 1 || level > Levels) return;
+        Order(OpsService.OrderBuild, tab == TabFob ? OpsDoctrine.Core(level) : OpsDoctrine.Branch(TabFamily[tab], level), 0f, 0f);
     }
 
-    private void OnDomainActionClicked(int slotId)
+    private void OnPack(int tab, int level)
     {
-        int tab = slotId / ActionsPerDomain;
-        int idx = slotId % ActionsPerDomain;
-        if ((uint)tab < (uint)TabCount && (uint)idx < (uint)ActionsPerDomain)
-            OnActionClicked(DomainActions[tab, idx]);
+        if (tab <= TabFob || tab >= TabCount || level < 1 || level > Levels) return;
+        Order(OpsService.OrderDismantle, OpsDoctrine.Branch(TabFamily[tab], level), 0f, 0f);
+    }
+
+    private void Order(byte order, OpsModule module, float x, float z)
+    {
+        OpsService svc = OpsService.Active;
+        AvUiSound.Play(svc != null && svc.RequestBaseOrder(order, module, x, z) ? AvUiCue.Confirm : AvUiCue.Caution);
+        lastOpsRev = -1;
+        Refresh();
+    }
+
+    private void FocusBase()
+    {
+        if (!hasOwnBase) { AvUiSound.Play(AvUiCue.Caution); return; }
+        AvUiSound.Play(CommandOverlayState.MapProjection.Focus(ownBase.X, ownBase.Z) ? AvUiCue.Press : AvUiCue.Caution);
+    }
+
+    private void FocusSatellite()
+    {
+        if (!TryBestSite(WarOpsSiteKind.Satellite, out WarOpsSiteView s) || !s.Alive) { AvUiSound.Play(AvUiCue.Caution); return; }
+        Vector2 span = TheaterFrame.Resolve();
+        bool over = OpsOrbit.GroundPoint(s.Side, WarState.GameTime, span.x, span.y, out float x, out float z);
+        AvUiSound.Play(over && CommandOverlayState.MapProjection.Focus(x, z) ? AvUiCue.Press : AvUiCue.Caution);
+    }
+
+    private void FocusSelectedZone()
+    {
+        if (TryGetSelectedZone(out WarZoneView z)) { CommandOverlayState.MapProjection.Focus(z.X, z.Z); AvUiSound.Play(AvUiCue.Press); }
+        else AvUiSound.Play(AvUiCue.Caution);
     }
 
     private void CycleTargetZone(int delta)
@@ -738,32 +822,33 @@ internal sealed class OpsSitesPanel : MfdPage
         Refresh();
     }
 
-    private void FocusSelectedZone()
+    private void ToggleTargetPick()
     {
-        if (TryGetSelectedZone(out WarZoneView z)) { CommandOverlayState.MapProjection.Focus(z.X, z.Z); AvUiSound.Play(AvUiCue.Press); }
-        else AvUiSound.Play(AvUiCue.Caution);
-    }
-
-    private void LaunchArmedOnSelectedZone()
-    {
-        if (!hasArmedAction || !TryGetSelectedZone(out WarZoneView zone)) { AvUiSound.Play(AvUiCue.Caution); return; }
-        ExecuteArmedOnZone(in zone);
-    }
-
-    private void ExecuteArmedOnZone(in WarZoneView zone)
-    {
-        byte side = WarState.LocalSide;
-        if (!WarState.Available || side == 0 || !hasArmedAction) { AvUiSound.Play(AvUiCue.Caution); return; }
-        WarOpsResult res = WarState.CallOpsAction(side, armedActionId, zone.Id, 0, 0, zone.X, zone.Z);
-        AvUiSound.Play(res.Accepted ? AvUiCue.Confirm : AvUiCue.Caution);
-        if (res.Accepted) { CancelArmedAndPick(playSound: false); lastOpsRev = -1; }
+        if (pick == Pick.Target) CancelArmedAndPick(playSound: true);
+        else
+        {
+            CancelArmedAndPick(playSound: false);
+            pick = Pick.Target;
+            MapPicker.TryArm(MapPicker.Support, MapPicker.GestureRight, "OPS TARGET · CLICK A ZONE");
+            AvUiSound.Play(AvUiCue.Engage);
+        }
         Refresh();
+    }
+
+    private void CancelArmedAndPick(bool playSound)
+    {
+        bool wasAny = armed || pick != Pick.None;
+        armed = leftPickDown = rightPickDown = false;
+        pick = Pick.None;
+        armedId = default;
+        DisarmMapPicker();
+        if (playSound && wasAny) AvUiSound.Play(AvUiCue.Release);
     }
 
     private void TickMapInteractions()
     {
-        if (!hasArmedAction && !mapPickOnlyMode) { leftPickDown = rightPickDown = false; return; }
-        if (Input.GetKeyDown(KeyCode.Escape)) { DisarmActionWithSound(); return; }
+        if (!armed && pick == Pick.None) { leftPickDown = rightPickDown = false; return; }
+        if (Input.GetKeyDown(KeyCode.Escape)) { CancelArmedAndPick(playSound: true); Refresh(); return; }
         if (MapPicker.IsBusy && !MapPicker.IsOwner(MapPicker.Support)) { leftPickDown = rightPickDown = false; return; }
 
         DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -773,34 +858,29 @@ internal sealed class OpsSitesPanel : MfdPage
         if (rightPickDown && Input.GetMouseButtonUp(1))
         {
             rightPickDown = false;
-            if (IsClick(rightPickPos, Input.mousePosition) && IsPointerOverMap(map, Input.mousePosition)) { DisarmActionWithSound(); return; }
+            if (IsClick(rightPickPos, Input.mousePosition) && IsPointerOverMap(map, Input.mousePosition)) { CancelArmedAndPick(playSound: true); Refresh(); return; }
         }
 
         if (Input.GetMouseButtonDown(0)) { leftPickPos = Input.mousePosition; leftPickDown = IsPointerOverMap(map, leftPickPos); }
-        if (leftPickDown && Input.GetMouseButtonUp(0))
-        {
-            leftPickDown = false;
-            if (IsClick(leftPickPos, Input.mousePosition) && IsPointerOverMap(map, Input.mousePosition) &&
-                map.TryGetCursorCoordinates(out GlobalPosition worldPos) && TryFindNearestZone(worldPos.x, worldPos.z, out WarZoneView clickedZone))
-            {
-                selectedZoneId = clickedZone.Id;
-                if (hasArmedAction) ExecuteArmedOnZone(in clickedZone);
-                else { mapPickOnlyMode = false; DisarmMapPicker(); AvUiSound.Play(AvUiCue.Confirm); Refresh(); }
-            }
-        }
-    }
+        if (!leftPickDown || !Input.GetMouseButtonUp(0)) return;
+        leftPickDown = false;
+        if (!IsClick(leftPickPos, Input.mousePosition) || !IsPointerOverMap(map, Input.mousePosition) ||
+            !map.TryGetCursorCoordinates(out GlobalPosition worldPos)) return;
 
-    private bool TryFindNearestZone(float wx, float wz, out WarZoneView zone)
-    {
-        zone = default;
-        if (targetZones.Count == 0) return false;
-        float bestD2 = float.MaxValue;
-        for (int i = 0; i < targetZones.Count; i++)
+        if (pick == Pick.Found || pick == Pick.Move)
         {
-            float d2 = DistSq(wx, wz, targetZones[i].X, targetZones[i].Z);
-            if (d2 < bestD2) { bestD2 = d2; zone = targetZones[i]; }
+            byte order = pick == Pick.Found ? OpsService.OrderFound : OpsService.OrderRelocate;
+            CancelArmedAndPick(playSound: false);
+            Order(order, default, worldPos.x, worldPos.z);
+            return;
         }
-        return bestD2 < float.MaxValue;
+        if (!TryFindNearestZone(worldPos.x, worldPos.z, out WarZoneView clicked)) return;
+        if (armed) { FireArmedAt(in clicked); return; }
+        selectedZoneId = clicked.Id;
+        pick = Pick.None;
+        DisarmMapPicker();
+        AvUiSound.Play(AvUiCue.Confirm);
+        Refresh();
     }
 
     private bool IsPointerOverMap(DynamicMap map, Vector2 pos)
@@ -833,101 +913,199 @@ internal sealed class OpsSitesPanel : MfdPage
         return over;
     }
 
-    private static bool IsClick(Vector2 a, Vector2 b) => (b - a).sqrMagnitude <= ClickDragThresholdPx * ClickDragThresholdPx;
-    private static void DisarmMapPicker() => MapPicker.Disarm(MapPicker.Support);
+    // ---- data ----
 
-    private bool TryPickBestSiteOfKind(WarOpsSiteKind kind, byte side, out WarOpsSiteView best)
+    /// <summary>The sites the local player calls OPS through: their own FOB's, and their side's satellite.</summary>
+    private void CollectSideSites(byte side)
     {
-        best = default;
-        bool found = false;
-        for (int i = 0; i < sideSites.Count; i++)
-        {
-            WarOpsSiteView s = sideSites[i];
-            if (s.Side == side && s.Kind == kind && (!found || (s.Alive && !best.Alive) || (s.Alive == best.Alive && s.Health01 > best.Health01)))
-            { best = s; found = true; }
-        }
-        return found;
-    }
-
-    private static bool HasAliveEnemySite(WarOpsSiteKind kind, byte localSide)
-    {
+        sideSites.Clear();
+        OpsService svc = OpsService.Active;
+        hasOwnBase = side != 0 && svc != null && svc.TryGetOwnBase(out ownBase);
+        if (!hasOwnBase) ownBase = null;
+        for (int f = 0; f < familyFactor.Length; f++) familyFactor[f] = hasOwnBase ? OpsDoctrine.CostFactor(ownBase.Doctrine, (WarOpsFamily)f) : 1f;
+        if (side == 0) return;
         IReadOnlyList<WarOpsSiteView> all = WarState.OpsSites;
         for (int i = 0; i < all.Count; i++)
-            if (all[i].Alive && all[i].Side != 0 && all[i].Side != localSide && all[i].Kind == kind) return true;
+        {
+            WarOpsSiteView s = all[i];
+            if (s.Side != side) continue;
+            if (s.Kind == WarOpsSiteKind.Satellite ? s.Alive : hasOwnBase && Array.IndexOf(ownBase.SiteIds, s.Id) >= 0) sideSites.Add(s);
+        }
+    }
+
+    /// <summary>A kind appears once per FOB; the satellite once per side.</summary>
+    private bool TryBestSite(WarOpsSiteKind kind, out WarOpsSiteView best)
+    {
+        for (int i = 0; i < sideSites.Count; i++)
+        {
+            if (sideSites[i].Kind != kind) continue;
+            best = sideSites[i];
+            return true;
+        }
+        best = default;
         return false;
     }
 
-    private static bool HasActiveSpaceDenial(IReadOnlyList<WarEffectView> effects, byte side, float gameTime)
+    private void ResolveTargetZones(in WarSnapshotView snap, byte side, int tab)
     {
-        if (effects == null || side == 0) return false;
+        targetZones.Clear();
+        IReadOnlyList<WarZoneView> zones = snap.Zones;
+        if (zones == null || zones.Count == 0) { selectedZoneId = 0; return; }
+        for (int i = 0; i < zones.Count; i++) targetZones.Add(zones[i]);
+
+        zoneComparer.Side = side;
+        zoneComparer.HasRef = false;
+        if (TryBestSite(TabGround[tab], out WarOpsSiteView s) && s.Alive)
+        {
+            zoneComparer.HasRef = true;
+            zoneComparer.RefX = s.X;
+            zoneComparer.RefZ = s.Z;
+        }
+        else if (hasOwnBase)
+        {
+            zoneComparer.HasRef = true;
+            zoneComparer.RefX = ownBase.X;
+            zoneComparer.RefZ = ownBase.Z;
+        }
+        targetZones.Sort(zoneComparer);
+
+        for (int i = 0; i < targetZones.Count; i++) if (targetZones[i].Id == selectedZoneId) return;
+        selectedZoneId = targetZones[0].Id;
+    }
+
+    private bool TryGetSelectedZone(out WarZoneView zone)
+    {
+        for (int i = 0; i < targetZones.Count; i++)
+            if (targetZones[i].Id == selectedZoneId) { zone = targetZones[i]; return true; }
+        zone = default;
+        return false;
+    }
+
+    private bool TryFindNearestZone(float wx, float wz, out WarZoneView zone)
+    {
+        zone = default;
+        float bestD2 = float.MaxValue;
+        for (int i = 0; i < targetZones.Count; i++)
+        {
+            float d2 = DistSq(wx, wz, targetZones[i].X, targetZones[i].Z);
+            if (d2 < bestD2) { bestD2 = d2; zone = targetZones[i]; }
+        }
+        return bestD2 < float.MaxValue;
+    }
+
+    private string SatelliteWhere(in Ctx c)
+    {
+        if (OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out float x, out float z)) return "Over " + ZoneShortAt(x, z);
+        float back = 1f;
+        while (back < OpsOrbit.PeriodS && !OpsOrbit.GroundPoint(c.Side, c.GameTime + back, c.Span.x, c.Span.y, out _, out _)) back += 1f;
+        return "Below horizon · back in " + Clock(back);
+    }
+
+    private static bool HasAliveEnemySatellite(byte side)
+    {
+        IReadOnlyList<WarOpsSiteView> all = WarState.OpsSites;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].Alive && all[i].Side != 0 && all[i].Side != side && all[i].Kind == WarOpsSiteKind.Satellite) return true;
+        return false;
+    }
+
+    private static bool HasSpaceDenial(IReadOnlyList<WarEffectView> effects, byte side, float gameTime)
+    {
+        if (effects == null) return false;
         for (int i = 0; i < effects.Count; i++)
         {
             WarEffectView e = effects[i];
-            if (e.TargetKind == WarEffectTargetKind.Side && e.TargetId == side &&
-                string.Equals(e.Label, "asat_launch", StringComparison.Ordinal) &&
+            if (e.TargetKind == WarEffectTargetKind.Side && e.TargetId == side && string.Equals(e.Label, "asat_launch", StringComparison.Ordinal) &&
                 (e.UntilGameTime <= 0f || gameTime < e.UntilGameTime)) return true;
         }
         return false;
     }
 
-    private float ClosestSiteDistanceKm(in WarZoneView z)
+    private static void SetMapFocus(int tab, bool hasTarget, float x, float z, float armedRange, WarOpsSiteKind armedSite)
     {
-        float bestD2 = float.MaxValue;
-        for (int i = 0; i < sideSites.Count; i++)
-            if (sideSites[i].Alive) { float d2 = DistSq(z.X, z.Z, sideSites[i].X, sideSites[i].Z); if (d2 < bestD2) bestD2 = d2; }
-        return bestD2 < float.MaxValue ? Mathf.Sqrt(bestD2) / 1000f : -1f;
+        if (tab == ActiveTab && hasTarget == HasTarget && x == TargetX && z == TargetZ && armedRange == ArmedRangeM && armedSite == ArmedSite) return;
+        ActiveTab = tab; HasTarget = hasTarget; TargetX = x; TargetZ = z; ArmedRangeM = armedRange; ArmedSite = armedSite;
+        FocusRevision++;
     }
 
+    // ---- formatting ----
+
+    private static void SetButton(AvControl b, string label, AvButtonStyle style, bool interactable)
+    {
+        if (b == null) return;
+        b.Label = label;
+        b.SetStyle(style);
+        b.Interactable = interactable;
+    }
+
+    private static bool IsClick(Vector2 a, Vector2 b) => (b - a).sqrMagnitude <= ClickDragThresholdPx * ClickDragThresholdPx;
+    private static void DisarmMapPicker() => MapPicker.Disarm(MapPicker.Support);
     private static float DistSq(float ax, float az, float bx, float bz) { float dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }
+    private static float Dist(float ax, float az, float bx, float bz) => Mathf.Sqrt(DistSq(ax, az, bx, bz));
+    private static string Km(float m) => (m / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " KM";
+    private static string Sec(float s) => Mathf.CeilToInt(Mathf.Max(0f, s)).ToString(CultureInfo.InvariantCulture) + "S";
+
+    private static string Clock(float s)
+    {
+        int t = Mathf.CeilToInt(Mathf.Max(0f, s));
+        return (t / 60).ToString(CultureInfo.InvariantCulture) + ":" + (t % 60).ToString("00", CultureInfo.InvariantCulture);
+    }
+
     private static string ZoneTitle(in WarZoneView z) => string.IsNullOrEmpty(z.Name) ? "ZONE " + z.Id : z.Name.ToUpperInvariant();
-    private static string ResolveZoneShort(int zoneId) => zoneId > 0 && WarState.TryGetZone(zoneId, out WarZoneView z) && !string.IsNullOrEmpty(z.Name) ? z.Name.ToUpperInvariant() : "FRONT";
-    private static float EffectiveActionCost(byte side, float baseCost) =>
+    private static string ZoneShort(int zoneId) =>
+        zoneId > 0 && WarState.TryGetZone(zoneId, out WarZoneView z) && !string.IsNullOrEmpty(z.Name) ? z.Name.ToUpperInvariant() : "REAR";
+
+    private static string ZoneShortAt(float x, float z)
+    {
+        IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+        int best = -1;
+        float bestD2 = float.MaxValue;
+        for (int i = 0; zones != null && i < zones.Count; i++)
+        {
+            float d2 = DistSq(x, z, zones[i].X, zones[i].Z);
+            if (d2 < bestD2) { bestD2 = d2; best = i; }
+        }
+        return best >= 0 ? ZoneTitle(zones[best]) : "THEATER";
+    }
+
+    private static float EffectiveCost(byte side, float baseCost) =>
         OpsDefinitions.EffectiveCost(baseCost, side != 0 ? WarState.GetOpsCostFactor(side) : 1f);
 
-    private static string FormatSec(float remS, float fallbackS) => Mathf.CeilToInt(remS >= 0f ? remS : fallbackS).ToString(CultureInfo.InvariantCulture) + "S";
+    /// <summary>A mission's Pool cost through this player's FOB: the side's factor and the branch's specialist factor.</summary>
+    private float MissionCost(byte side, in OpsActionDef def) => EffectiveCost(side, def.Cost * familyFactor[(int)def.Family & 3]);
 
-    private static void FocusSite(in WarOpsSiteView site)
-    {
-        if (CommandOverlayState.MapProjection.Focus(site.X, site.Z)) AvUiSound.Play(AvUiCue.Press);
-        else AvUiSound.Play(AvUiCue.Caution);
-    }
+    private static string Cost(float pool) => Mathf.RoundToInt(pool).ToString(CultureInfo.InvariantCulture) + "P";
 
-    private void OnSiteActionClicked(in WarOpsSiteView site)
+    private static string FamilyName(WarOpsFamily family) => family switch
     {
-        if (site.Alive) { FocusSite(in site); return; }
-        OpsService svc = OpsService.Active;
-        if (svc != null && svc.RequestPriorityRebuild(site.Id)) { priorityOrderedSiteIds.Add(site.Id); AvUiSound.Play(AvUiCue.Confirm); }
-        else
-        {
-            AvUiSound.Play(AvUiCue.Caution);
-            int rebuildCostInt = Mathf.RoundToInt(EffectiveActionCost(site.Side, OpsService.PriorityRebuildPoolCost));
-            if (HudBus.Bound) HudBus.Notice("support", HudTone.Caution, "PRIORITY REBUILD UNAVAILABLE (NEED " + rebuildCostInt + "P)", null);
-        }
-        lastOpsRev = -1;
-        Refresh();
-    }
+        WarOpsFamily.Fires => "FIRES",
+        WarOpsFamily.Space => "SPACE",
+        WarOpsFamily.Cyber => "CYBER",
+        _ => "SOF",
+    };
 
-    private static string CleanSiteName(WarOpsSiteKind kind) => kind switch
+    internal static string SiteName(WarOpsSiteKind kind) => kind switch
     {
-        WarOpsSiteKind.Artillery => "ARTILLERY",
-        WarOpsSiteKind.LaunchPad => "LAUNCH PAD",
-        WarOpsSiteKind.Satellite => "ORBITAL SAT",
+        WarOpsSiteKind.Artillery => "BATTERY",
+        WarOpsSiteKind.LaunchPad => "LAUNCH SITE",
+        WarOpsSiteKind.Satellite => "SATELLITE",
         WarOpsSiteKind.EwTruck => "EW TRUCK",
         WarOpsSiteKind.DataCenter => "DATA CENTER",
         WarOpsSiteKind.SofCamp => "SOF CAMP",
         _ => "OPS SITE",
     };
 
-    private static AvIcon SiteIcon(WarOpsSiteKind kind) => kind switch
+    private static AvIcon TabIcon(int tab) => tab switch
     {
-        WarOpsSiteKind.Artillery => AvIcon.Bomb,
-        WarOpsSiteKind.LaunchPad => AvIcon.Rocket,
-        WarOpsSiteKind.Satellite => AvIcon.Satellite,
-        WarOpsSiteKind.EwTruck => AvIcon.Radar2,
-        WarOpsSiteKind.DataCenter => AvIcon.Database,
-        WarOpsSiteKind.SofCamp => AvIcon.Crosshair,
-        _ => AvIcon.CallDown,
+        TabFob => AvIcon.Flag,
+        TabSpace => AvIcon.Satellite,
+        TabCyber => AvIcon.Radar2,
+        TabSof => AvIcon.Helicopter,
+        _ => AvIcon.Bomb,
     };
+
+    private static int TargetPriority(in WarZoneView z, byte side) =>
+        side == 0 || z.CandidateOwner != 0 ? 0 : (z.Owner != side ? 1 : 2);
 
     private sealed class TargetZoneComparer : IComparer<WarZoneView>
     {

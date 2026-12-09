@@ -12,28 +12,34 @@ internal static class MapScenery
 {
     private const float Square = 2560f;
     private const int MinimumInstanceBatch = 16;
+    private const int SolidMinimumInstanceBatch = 16;
+    private const int SolidThreeLodMinimumBatch = 48;
+    private const float SolidNearBand = 450f, SolidMidBand = 1300f;
 
     private sealed class Part { public Mesh Mesh; public int SubMesh; public Matrix4x4 Pose; public Material Material; }
     private sealed class Shape
     {
         public GameObject Template;
+        public readonly List<Part> NearParts = new List<Part>();
         public readonly List<Part> Parts = new List<Part>();
         public readonly List<Part> FarParts = new List<Part>();
         public KitManifest.Kind Kind;
         public List<SceneryRecord> Instances;
+        public Mesh ColliderMesh;
+        public bool ColliderConvex;
         public bool Solid;
     }
     private sealed class Batch { public Vector3 Origin; public Material Material; public List<CombineInstance> Pieces = new List<CombineInstance>(); }
     internal sealed class PlacementBatch
     {
-        public Mesh Mesh;
+        public Mesh Mesh, MidMesh, FarMesh;
         public Material Material, Fallback;
         public Vector3[] Positions;
         public Vector4[] Poses;
         public float Radius, Distance;
         public Bounds Bounds;
         public bool CastShadows;
-        public float MinRange, MaxRange;
+        public float NearRange, MidRange;
     }
 
     private static ManualLogSource logger;
@@ -92,12 +98,26 @@ internal static class MapScenery
             if (shape.Solid)
             {
                 solids++;
-                GameObject solid = Object.Instantiate(shape.Template, scenery);
-                solid.name = draw + "_" + kind.name;
-                solid.transform.SetLocalPositionAndRotation(Position(record), Quaternion.Euler(0f, record.YawDegrees, 0f));
-                solid.transform.localScale = Vector3.one * Scale(record);
-                foreach (Transform part in solid.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = PhysicsLayers.Statics;
-                solid.SetActive(true);
+                if (shape.ColliderMesh != null && shape.Instances != null)
+                {
+                    var colliderGo = new GameObject(draw + "_" + kind.name) { layer = PhysicsLayers.Statics };
+                    colliderGo.transform.SetParent(scenery, false);
+                    colliderGo.transform.SetLocalPositionAndRotation(Position(record), Quaternion.Euler(0f, record.YawDegrees, 0f));
+                    colliderGo.transform.localScale = Vector3.one * Scale(record);
+                    var collider = colliderGo.AddComponent<MeshCollider>();
+                    collider.sharedMesh = shape.ColliderMesh;
+                    collider.convex = shape.ColliderConvex;
+                    if (!headless) shape.Instances.Add(record);
+                }
+                else
+                {
+                    GameObject solid = Object.Instantiate(shape.Template, scenery);
+                    solid.name = draw + "_" + kind.name;
+                    solid.transform.SetLocalPositionAndRotation(Position(record), Quaternion.Euler(0f, record.YawDegrees, 0f));
+                    solid.transform.localScale = Vector3.one * Scale(record);
+                    foreach (Transform part in solid.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = PhysicsLayers.Statics;
+                    solid.SetActive(true);
+                }
             }
             else if (!headless)
             {
@@ -118,7 +138,9 @@ internal static class MapScenery
             mesh.UploadMeshData(true);
             entry.Owned.Add(mesh);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = batch.Value.Material;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = batch.Value.Material;
+            if (batch.Key.StartsWith("s_", StringComparison.Ordinal)) mr.shadowCastingMode = ShadowCastingMode.Off;
         }
         scenery.gameObject.AddComponent<MapSceneryCuller>();
         logger?.LogInfo("[Maps] scenery: " + solids + " solids" + (entry.Field != null ? ", " + seated + " of " + count + " seated on the GPU terrain's surface" : ""));
@@ -131,7 +153,10 @@ internal static class MapScenery
         int x = Mathf.FloorToInt(position.x / Square), z = Mathf.FloorToInt(position.z / Square);
         var origin = new Vector3((x + .5f) * Square, 0f, (z + .5f) * Square);
         Matrix4x4 pose = Matrix4x4.TRS(position - origin, Quaternion.Euler(0f, record.YawDegrees, 0f), Vector3.one * Scale(record));
-        foreach (Part part in Range(shape.Kind) != 's' && shape.FarParts.Count > 0 ? shape.FarParts : shape.Parts)
+        IEnumerable<Part> parts = shape.Solid
+            ? (shape.NearParts.Count > 0 ? shape.NearParts : shape.Parts)
+            : (Range(shape.Kind) != 's' && shape.FarParts.Count > 0 ? shape.FarParts : shape.Parts);
+        foreach (Part part in parts)
         {
             int material = materials.IndexOf(part.Material);
             if (material < 0)
@@ -166,39 +191,54 @@ internal static class MapScenery
             if (shape == null || shape.Instances == null) continue;
             int count = shape.Instances.Count;
             if (count == 0) continue;
-            if (count < MinimumInstanceBatch && !IsFoliage(shape.Kind.name))
+            int minBatch = shape.Solid ? SolidMinimumInstanceBatch : MinimumInstanceBatch;
+            if (count < minBatch && !IsFoliage(shape.Kind.name))
             {
                 foreach (SceneryRecord record in shape.Instances) AddCombined(shape, record, combined, combinedMaterials);
                 continue;
             }
 
-            Part part = shape.Parts[0];
-            Mesh mesh = Posed(part, entry);
-            if (!instanceMaterials.TryGetValue(part.Material, out Material material))
+            Part primary = shape.Solid && shape.NearParts.Count == 1 ? shape.NearParts[0] : shape.Parts[0];
+            Mesh mesh = Posed(primary, entry);
+            if (!instanceMaterials.TryGetValue(primary.Material, out Material material))
             {
-                material = new Material(shader) { name = part.Material.name + " Instanced", enableInstancing = true };
-                material.CopyPropertiesFromMaterial(part.Material);
+                material = new Material(shader) { name = primary.Material.name + " Instanced", enableInstancing = true };
+                material.CopyPropertiesFromMaterial(primary.Material);
                 material.enableInstancing = true;
-                material.SetFloat("_SceneryIce", part.Material.shader.name == "Boscali/MapKitIce" ? 1f : 0f);
-                instanceMaterials.Add(part.Material, material);
+                material.SetFloat("_SceneryIce", primary.Material.shader.name == "Boscali/MapKitIce" ? 1f : 0f);
+                instanceMaterials.Add(primary.Material, material);
                 entry.Owned.Add(material);
             }
-            Part far = shape.FarParts.Count == 1 ? shape.FarParts[0] : null;
-            if (count < SceneryCells.MinInstances || far == null || far.Mesh.subMeshCount != 1 || far.Material != part.Material)
-                entry.SceneryInstances.Add(BuildBatch(shape, shape.Instances, mesh, material, part.Material));
-            else
+
+            Part mid = shape.Solid && count >= SolidThreeLodMinimumBatch && shape.NearParts.Count == 1 && shape.Parts.Count == 1
+                && shape.Parts[0].Mesh.subMeshCount == 1 && shape.Parts[0].Material == primary.Material ? shape.Parts[0] : null;
+            Part far = shape.FarParts.Count == 1 && shape.FarParts[0].Mesh.subMeshCount == 1
+                && shape.FarParts[0].Material == primary.Material ? shape.FarParts[0] : null;
+            if (shape.Solid && mid == null && far == null && shape.NearParts.Count == 1 && shape.Parts.Count == 1
+                && shape.Parts[0].Mesh.subMeshCount == 1 && shape.Parts[0].Material == primary.Material)
             {
-                Mesh farMesh = Posed(far, entry);
-                PlacementBatch near = BuildBatch(shape, shape.Instances, mesh, material, part.Material);
-                near.MaxRange = SceneryCells.NearBand;
-                PlacementBatch distant = BuildBatch(shape, shape.Instances, farMesh, material, part.Material);
-                distant.MinRange = SceneryCells.NearBand;
-                Bounds box = near.Bounds;
-                box.Encapsulate(distant.Bounds);
-                near.Bounds = distant.Bounds = box;
-                entry.SceneryInstances.Add(near);
-                entry.SceneryInstances.Add(distant);
+                far = shape.Parts[0];
             }
+
+            PlacementBatch batch = BuildBatch(shape, shape.Instances, mesh, material, primary.Material);
+            if (shape.Solid && mid != null && far != null)
+            {
+                batch.MidMesh = Posed(mid, entry);
+                batch.FarMesh = Posed(far, entry);
+                batch.NearRange = SolidNearBand;
+                batch.MidRange = SolidMidBand;
+            }
+            else if (far != null && (shape.Solid || count >= SceneryCells.MinInstances))
+            {
+                batch.FarMesh = Posed(far, entry);
+                batch.NearRange = shape.Solid ? SolidNearBand : SceneryCells.NearBand;
+            }
+            else if (batch.CastShadows && batch.Distance > SolidNearBand)
+            {
+                batch.FarMesh = mesh;
+                batch.NearRange = SolidNearBand;
+            }
+            entry.SceneryInstances.Add(batch);
             placements += count;
         }
         if (placements > 0)
@@ -234,12 +274,14 @@ internal static class MapScenery
         float sway = material.HasProperty("_Sway") ? material.GetFloat("_Sway") : 0f;
         float radius = (mesh.bounds.center.magnitude + mesh.bounds.extents.magnitude) * maxScale + 1.42f * Mathf.Abs(sway);
         bounds.Expand(2f * radius);
-        float distance = Range(shape.Kind) == 's' ? MapSceneryCuller.Near : Range(shape.Kind) == 'm' ? MapSceneryCuller.Middle : 200000f;
+        char draw = Range(shape.Kind);
+        float distance = draw == 's' ? MapSceneryCuller.Near : draw == 'm' ? MapSceneryCuller.Middle : 200000f;
+        bool castShadows = shape.Solid ? (draw != 's' || shape.Kind.radius >= 3.5f) : (draw == 's' && IsFoliage(shape.Kind.name));
         return new PlacementBatch
         {
             Mesh = mesh, Material = material, Fallback = fallback, Positions = positions, Poses = poses,
-            Radius = radius, Distance = distance, Bounds = bounds, MaxRange = distance,
-            CastShadows = Range(shape.Kind) == 's' && IsFoliage(shape.Kind.name),
+            Radius = radius, Distance = distance, Bounds = bounds,
+            CastShadows = castShadows,
         };
     }
 
@@ -261,20 +303,29 @@ internal static class MapScenery
         }
         var shape = new Shape { Template = template, Kind = kind };
         shape.Solid = kind.solid || template.GetComponentInChildren<MeshCollider>(true) != null;
-        if (shape.Solid) return shape;
+        MeshCollider rootCollider = shape.Solid ? template.GetComponent<MeshCollider>() : null;
+        if (shape.Solid && (!instancing || rootCollider == null || rootCollider.sharedMesh == null || template.GetComponentsInChildren<MeshCollider>(true).Length != 1))
+            return shape;
+        if (shape.Solid)
+        {
+            shape.ColliderMesh = rootCollider.sharedMesh;
+            shape.ColliderConvex = rootCollider.convex;
+        }
         Matrix4x4 toTemplate = template.transform.worldToLocalMatrix;
         bool levels = template.GetComponent<LODGroup>() != null;
         foreach (MeshFilter filter in template.GetComponentsInChildren<MeshFilter>(true))
         {
-            List<Part> level = !levels || filter.name == "lod1" ? shape.Parts : filter.name == "lod2" ? shape.FarParts : null;
+            List<Part> level = !levels || filter.name == "lod1" ? shape.Parts : filter.name == "lod2" ? shape.FarParts
+                : shape.Solid && filter.name == "lod0" ? shape.NearParts : null;
             if (level == null) continue;
             Mesh mesh = filter.sharedMesh;
             var renderer = filter.GetComponent<MeshRenderer>();
             Material[] materials = renderer != null ? renderer.sharedMaterials : null;
             if (mesh == null || materials == null || materials.Length == 0) continue;
-            if (!mesh.isReadable && level == shape.FarParts) continue;
+            if (!mesh.isReadable && (level == shape.FarParts || level == shape.NearParts)) continue;
             if (!mesh.isReadable)
             {
+                if (shape.Solid) return shape;
                 Plugin.Logger?.LogWarning("[Maps] kit_" + kind.name + "_" + variant + " has a mesh that cannot be read (bake it with Read/Write on); those items are left out.");
                 return null;
             }
@@ -285,7 +336,7 @@ internal static class MapScenery
                 if (material != null) level.Add(new Part { Mesh = mesh, SubMesh = sub, Pose = pose, Material = material });
             }
         }
-        if (shape.Parts.Count == 0) return null;
+        if (shape.Parts.Count == 0) return shape.Solid ? shape : null;
         if (instancing && shape.Parts.Count == 1)
         {
             Part part = shape.Parts[0];

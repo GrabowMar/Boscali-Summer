@@ -13,7 +13,7 @@ internal sealed class JobCard : AvPart
 {
     private const float Pad = 12f, Gap = 6f;
     private readonly AvFrame frame;
-    private readonly Image headHit, rule;
+    private readonly Image rail, headBack, headHit, rule;
     private readonly TMP_Text code, disclosure, state, title, money, line, next, detail;
     private readonly AvControl locate, act, release;
     private readonly AvControl[] controls;
@@ -33,8 +33,11 @@ internal sealed class JobCard : AvPart
     internal JobCard(RectTransform parent, Action<JobCard> pick, Action<JobCard> onLocate, Action<JobCard> onAct, Action<JobCard> onRelease)
     {
         Rect = AvLay.Child(parent, "Job card");
-        frame = AvFrame.Add(Rect, "Card frame", AvChamfer.Diagonal(4f));
+        frame = AvFrame.Add(Rect, "Card frame", AvChamfer.Diagonal(6f));
+        frame.Stroke = 1f;
         frame.raycastTarget = false;
+        headBack = AvLay.Solid(Rect, "Header back", Color.clear);
+        rail = AvLay.Solid(Rect, "Rail", Color.clear);
         headHit = AvLay.Solid(Rect, "Card header", Color.clear);
         rule = AvLay.Solid(Rect, "Action divider", Color.clear);
         AvHit hit = AvHit.On(headHit);
@@ -139,6 +142,7 @@ internal sealed class JobCard : AvPart
         float metaHeight = Mathf.Max(AvText.Height(code, sourceWidth), AvText.Height(state, stateWidth));
         if (place)
         {
+            AvLay.Place(headBack.rectTransform, 1f, 1f, Mathf.Max(0f, width - 2f), metaHeight + 13f);
             AvLay.Place(code, Pad, y, sourceWidth, metaHeight);
             AvLay.Place(state, Pad + metaWidth - stateWidth, y, stateWidth, metaHeight);
             AvLay.Place(disclosure, width - Pad - 16f, y, 16f, 16f);
@@ -167,7 +171,12 @@ internal sealed class JobCard : AvPart
             AvLay.Place(rule.rectTransform, Pad, y, inner, 1f);
         }
         y += Gap + ArrangeControls(inner, y + Gap, place);
-        if (!Expanded) return y + 9f;
+        if (!Expanded)
+        {
+            float collapsedH = y + 9f;
+            if (place) AvLay.Place(rail.rectTransform, 0f, 3f, 3f, Mathf.Max(0f, collapsedH - 6f));
+            return collapsedH;
+        }
 
         y += Pad;
         float nextHeight = AvText.Height(next, inner);
@@ -187,7 +196,9 @@ internal sealed class JobCard : AvPart
             if (place) actions.Place(new AvSlot(Pad, y, inner, height));
             y += height;
         }
-        return y + Pad;
+        float totalH = y + Pad;
+        if (place) AvLay.Place(rail.rectTransform, 0f, 3f, 3f, Mathf.Max(0f, totalH - 6f));
+        return totalH;
     }
 
     private float ArrangeControls(float inner, float top, bool place)
@@ -218,6 +229,11 @@ internal sealed class JobCard : AvPart
         Color toneColor = tone == AvState.Inert ? AvInk.Dim : AvInk.State(tone);
         frame.Paint(Expanded || row.Mine ? AvInk.Raised : AvInk.Surface,
             Expanded ? AvInk.Key.WithAlpha(.75f) : row.Mine ? toneColor.WithAlpha(.6f) : hovered && Expandable ? AvInk.Frame : AvInk.Hairline);
+        frame.Bracket = Expanded ? 8f : row.Mine ? 6f : hovered && Expandable ? 5f : 0f;
+        frame.BracketColor = Expanded ? AvInk.Key : row.Mine ? toneColor : AvInk.Frame;
+        frame.SetVerticesDirty();
+        headBack.color = (Expanded || row.Mine ? AvInk.Surface : AvInk.Raised).WithAlpha(0.65f);
+        rail.color = Expanded ? AvInk.Key : row.Mine ? toneColor : row.ActLive ? toneColor.WithAlpha(0.75f) : AvInk.Hairline;
         rule.color = AvInk.Hairline;
         disclosure.color = Expanded ? AvInk.Key : AvInk.Dim;
         code.color = AvInk.Dim;

@@ -111,7 +111,7 @@ internal static partial class VanillaMfdRebuild
 
         if (screen.TryGetComponent<TargetListSelector>(out var target)) return new TargetPresenter(screen, target);
 
-        if (screen.TryGetComponent<ObjectiveInfoList>(out var mission)) return screen.isActive ? new MissionPresenter(screen) : null;
+        if (screen.TryGetComponent<ObjectiveInfoList>(out var mission)) return new MissionPresenter(screen);
 
         return null;
     }

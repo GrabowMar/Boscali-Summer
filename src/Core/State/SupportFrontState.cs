@@ -125,6 +125,18 @@ internal static class SupportFrontState
         }
     }
 
+    /// <summary>Server: an air-launched ASAT reached its kill altitude for this faction; Support kills the hostile satellite.</summary>
+    internal static class AirAsat
+    {
+        private static Action<FactionHQ> strike;
+
+        public static void Strike(FactionHQ attacker) => strike?.Invoke(attacker);
+
+        public static void Bind(Action<FactionHQ> handler) => strike = handler;
+
+        public static void Unbind() => strike = null;
+    }
+
     public static Func<byte, GlobalPosition, string> CastHandler;
 
     public static string CastAt(byte actionId, GlobalPosition target) =>
@@ -140,5 +152,6 @@ internal static class SupportFrontState
         CommandPlatform.Provider = null;
         CameraTarget.Unbind();
         Perks.Unbind();
+        AirAsat.Unbind();
     }
 }

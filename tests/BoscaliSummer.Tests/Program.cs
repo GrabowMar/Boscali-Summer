@@ -17,7 +17,12 @@ internal static class Program
         ContentManifestTests.Run();
         WarSpineTests.Run();
         OpsDomainTests.Run();
+        OpsBaseTests.Run();
         UiPureTests.Run();
+        TuningDomainTests.Run();
+        AnomalyDomainTests.Run();
+        Sa74DomainTests.Run();
+        Kr37DomainTests.Run();
         return TestRunner.Summary();
     }
 }

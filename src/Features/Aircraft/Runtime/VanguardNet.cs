@@ -95,10 +95,13 @@ internal struct RemoraState
 [NetworkMessage]
 internal struct Sa74State
 {
-    internal byte Protocol, Kind;
+    internal byte Protocol, Kind, Mode, Burst;
     internal uint Epoch, Id, Owner;
     internal Vector3 Position;
+    internal Vector3 LaunchPosition;
     internal float Age;
+    internal float YieldKilotons;
+    internal float BurstHeightM;
     internal int Events;
 }
 
@@ -1021,7 +1024,8 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
 
 internal sealed class Sa74Net : MonoBehaviour, ISceneService
 {
-    private const byte ProtocolVersion = 2;
+    private const byte ProtocolVersion = 3;
+    private const byte KindSite = 0, KindRelease = 1, KindLaunch = 2, KindAbort = 3;
     private static Sa74Net instance;
     private static uint dropId, dropEpoch;
     private static float droppedAt;
@@ -1036,17 +1040,40 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
 
     internal static void WriteState(NetworkWriter w, Sa74State v)
     {
-        w.WriteByte(v.Protocol); w.WriteByte(v.Kind); w.WritePackedUInt32(v.Epoch); w.WritePackedUInt32(v.Id);
-        w.WritePackedUInt32(v.Owner); w.WriteVector3(v.Position); w.WriteSingle(v.Age); w.WriteInt32(v.Events);
+        w.WriteByte(v.Protocol);
+        w.WriteByte(v.Kind);
+        w.WriteByte(v.Mode);
+        w.WriteByte(v.Burst);
+        w.WritePackedUInt32(v.Epoch);
+        w.WritePackedUInt32(v.Id);
+        w.WritePackedUInt32(v.Owner);
+        w.WriteVector3(v.Position);
+        w.WriteVector3(v.LaunchPosition);
+        w.WriteSingle(v.Age);
+        w.WriteSingle(v.YieldKilotons);
+        w.WriteSingle(v.BurstHeightM);
+        w.WriteInt32(v.Events);
     }
 
     internal static Sa74State ReadState(NetworkReader r)
     {
         byte protocol = r.ReadByte();
-        return protocol != ProtocolVersion ? new Sa74State { Protocol = protocol } : new Sa74State
+        if (protocol != ProtocolVersion) return new Sa74State { Protocol = protocol };
+        return new Sa74State
         {
-            Protocol = protocol, Kind = r.ReadByte(), Epoch = r.ReadPackedUInt32(), Id = r.ReadPackedUInt32(), Owner = r.ReadPackedUInt32(),
-            Position = r.ReadVector3(), Age = r.ReadSingle(), Events = r.ReadInt32()
+            Protocol = protocol,
+            Kind = r.ReadByte(),
+            Mode = r.ReadByte(),
+            Burst = r.ReadByte(),
+            Epoch = r.ReadPackedUInt32(),
+            Id = r.ReadPackedUInt32(),
+            Owner = r.ReadPackedUInt32(),
+            Position = r.ReadVector3(),
+            LaunchPosition = r.ReadVector3(),
+            Age = r.ReadSingle(),
+            YieldKilotons = r.ReadSingle(),
+            BurstHeightM = r.ReadSingle(),
+            Events = r.ReadInt32()
         };
     }
 
@@ -1057,10 +1084,14 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() || Time.unscaledTime < nextSnapshot) return;
         nextSnapshot = Time.unscaledTime + 3f;
         if (dropEpoch != Sa74Fallout.Epoch) { dropId = 0; dropEpoch = Sa74Fallout.Epoch; }
-        if (!Sa74Fallout.Active)
-            if (NetHub.Live != null) NetHub.Live.Broadcast(new Sa74State { Protocol = ProtocolVersion, Epoch = Sa74Fallout.Epoch }, excludeLocalPlayer: true);
-        foreach (Sa74Fallout.Site site in Sa74Fallout.Sites) Broadcast(site);
-        if (dropId != 0 && !Sa74Fallout.Active && Time.time - droppedAt < 180f) BroadcastRelease();
+        if (!Sa74Fallout.Active && Sa74IcbmService.ActiveCount == 0 && NetHub.Live != null)
+            NetHub.Live.Broadcast(new Sa74State { Protocol = ProtocolVersion, Kind = KindSite, Epoch = Sa74Fallout.Epoch }, excludeLocalPlayer: true);
+        for (int i = 0; i < Sa74Fallout.Sites.Count; i++) Broadcast(Sa74Fallout.Sites[i]);
+        IReadOnlyList<Sa74IcbmFlight> flights = Sa74IcbmService.ActiveFlights;
+        for (int i = 0; i < flights.Count; i++) BroadcastLaunch(flights[i]);
+        IReadOnlyList<Sa74IcbmFlight> orbital = Sa74IcbmService.OrbitalFlights;
+        for (int i = 0; i < orbital.Count; i++) BroadcastLaunch(orbital[i]);
+        if (dropId != 0 && !Sa74Fallout.Active && Time.time - droppedAt < 180f) BroadcastRelease(dropEpoch, dropId, Mathf.Max(0f, Time.time - droppedAt));
     }
 
     internal static void OnClientAuthenticated(INetworkPlayer player)
@@ -1072,9 +1103,15 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
             !player.IsAuthenticated || !player.IsConnected) return;
         if (instance != null) instance.nextSnapshot = Mathf.Min(instance.nextSnapshot, Time.unscaledTime + 1.5f);
         if (dropEpoch != Sa74Fallout.Epoch) { dropId = 0; dropEpoch = Sa74Fallout.Epoch; }
-        if (!Sa74Fallout.Active) NetHub.Live.SendTo(player, new Sa74State { Protocol = ProtocolVersion, Epoch = Sa74Fallout.Epoch });
+        if (!Sa74Fallout.Active && Sa74IcbmService.ActiveCount == 0)
+            NetHub.Live.SendTo(player, new Sa74State { Protocol = ProtocolVersion, Kind = KindSite, Epoch = Sa74Fallout.Epoch });
         for (int i = 0; i < Sa74Fallout.Sites.Count; i++) NetHub.Live.SendTo(player, ToState(Sa74Fallout.Sites[i]));
-        if (dropId != 0 && !Sa74Fallout.Active && Time.time - droppedAt < 180f) NetHub.Live.SendTo(player, ReleaseState());
+        IReadOnlyList<Sa74IcbmFlight> flights = Sa74IcbmService.ActiveFlights;
+        for (int i = 0; i < flights.Count; i++) NetHub.Live.SendTo(player, ToLaunchState(flights[i]));
+        IReadOnlyList<Sa74IcbmFlight> orbital = Sa74IcbmService.OrbitalFlights;
+        for (int i = 0; i < orbital.Count; i++) NetHub.Live.SendTo(player, ToLaunchState(orbital[i]));
+        if (dropId != 0 && !Sa74Fallout.Active && Time.time - droppedAt < 180f)
+            NetHub.Live.SendTo(player, ReleaseState(dropEpoch, dropId, Mathf.Max(0f, Time.time - droppedAt)));
     }
 
     internal static void Released()
@@ -1083,21 +1120,69 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
         if (dropEpoch != Sa74Fallout.Epoch) { dropId = 0; dropEpoch = Sa74Fallout.Epoch; }
         droppedAt = Time.time;
         RadioAftermath.Release(dropEpoch, ++dropId, Time.time, 0f);
-        BroadcastRelease();
+        BroadcastRelease(dropEpoch, dropId, 0f);
     }
 
-    private static Sa74State ReleaseState() => new Sa74State
+    internal static void BroadcastRelease(uint epoch, uint id, float age)
     {
-        Protocol = ProtocolVersion, Kind = 1, Epoch = dropEpoch, Id = dropId,
-        Age = Mathf.Max(0f, Time.time - droppedAt)
+        if (!GameAccess.IsServer()) return;
+        dropEpoch = epoch;
+        dropId = id;
+        droppedAt = Time.time - age;
+        if (NetHub.Live != null) NetHub.Live.Broadcast(ReleaseState(epoch, id, age), excludeLocalPlayer: true);
+    }
+
+    private static Sa74State ReleaseState(uint epoch, uint id, float age) => new Sa74State
+    {
+        Protocol = ProtocolVersion, Kind = KindRelease, Epoch = epoch, Id = id, Age = age
     };
 
-    private static void BroadcastRelease() { if (NetHub.Live != null) NetHub.Live.Broadcast(ReleaseState(), excludeLocalPlayer: true); }
+    internal static void BroadcastLaunch(Sa74IcbmFlight flight)
+    {
+        if (!GameAccess.IsServer() || flight == null || NetHub.Live == null) return;
+        NetHub.Live.Broadcast(ToLaunchState(flight), excludeLocalPlayer: true);
+    }
+
+    internal static void BroadcastAbort(uint epoch, uint launchId)
+    {
+        if (!GameAccess.IsServer() || NetHub.Live == null) return;
+        NetHub.Live.Broadcast(new Sa74State { Protocol = ProtocolVersion, Kind = KindAbort, Epoch = epoch, Id = launchId }, excludeLocalPlayer: true);
+    }
+
+    internal static void BroadcastEpochReset(uint epoch)
+    {
+        if (!GameAccess.IsServer() || NetHub.Live == null) return;
+        NetHub.Live.Broadcast(new Sa74State { Protocol = ProtocolVersion, Kind = KindSite, Epoch = epoch, Id = 0u, Events = 0 }, excludeLocalPlayer: true);
+    }
+
+    private static Sa74State ToLaunchState(Sa74IcbmFlight flight) => new Sa74State
+    {
+        Protocol = ProtocolVersion,
+        Kind = KindLaunch,
+        Mode = (byte)flight.Mode,
+        Burst = (byte)flight.Burst,
+        Epoch = flight.Epoch,
+        Id = flight.LaunchId,
+        Owner = flight.FactionSide,
+        Position = flight.TargetPos.AsVector3(),
+        LaunchPosition = flight.LaunchPos.AsVector3(),
+        Age = Mathf.Max(0f, Time.time - flight.StartedAt),
+        YieldKilotons = flight.YieldKt,
+        BurstHeightM = flight.BurstHeightM
+    };
 
     private static Sa74State ToState(Sa74Fallout.Site site) => new Sa74State
     {
-        Protocol = ProtocolVersion, Epoch = Sa74Fallout.Epoch, Id = site.Id, Owner = site.Owner,
-        Position = site.Position.AsVector3(), Age = Mathf.Max(0f, Time.time - site.Started), Events = Sa74Fallout.Events
+        Protocol = ProtocolVersion,
+        Kind = KindSite,
+        Epoch = Sa74Fallout.Epoch,
+        Id = site.Id,
+        Owner = site.Owner,
+        Position = site.Position.AsVector3(),
+        Age = Mathf.Max(0f, Time.time - site.Started),
+        YieldKilotons = site.YieldKilotons,
+        BurstHeightM = site.BurstHeightM,
+        Events = Sa74Fallout.Events
     };
 
     internal static void Broadcast(Sa74Fallout.Site site) { if (NetHub.Live != null) NetHub.Live.Broadcast(ToState(site), excludeLocalPlayer: true); }
@@ -1105,17 +1190,49 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
     internal static void Receive(INetworkPlayer _, Sa74State state)
     {
         if (!MissionProfile.AllowsModule("vanguard") || GameAccess.IsServer() || state.Protocol != ProtocolVersion ||
-            float.IsNaN(state.Age) || float.IsInfinity(state.Age)) return;
-        if (state.Age < 0f || state.Age > 864000f) return;
-        if (state.Kind == 1)
+            !float.IsFinite(state.Age) || state.Age < 0f || state.Age > 864000f) return;
+        if (state.Kind == KindRelease)
         {
             if (state.Epoch != Sa74Fallout.Epoch) Sa74Fallout.ReceiveReset(state.Epoch);
             RadioAftermath.Release(state.Epoch, state.Id, Time.time, state.Age);
             return;
         }
-        if (state.Kind != 0) return;
-        if (state.Id == 0 && state.Events == 0) { Sa74Fallout.ReceiveReset(state.Epoch); return; }
-        if (state.Events < 1 || !Sa74Fallout.Finite(state.Position)) return;
-        Sa74Fallout.Receive(state.Epoch, state.Id, state.Position, state.Age, state.Owner, state.Events);
+        if (state.Kind == KindAbort)
+        {
+            Sa74IcbmService.ReceiveAbort(state.Epoch, state.Id);
+            return;
+        }
+        if (state.Kind == KindLaunch && state.Mode == (byte)Sa74LaunchMode.Orbital)
+        {
+            // SA-74K satellite launch: no warhead, so no yield or burst to check.
+            if (!Sa74Fallout.Finite(state.Position) || !Sa74Fallout.Finite(state.LaunchPosition)) return;
+            Sa74IcbmService.ReceiveOrbitalLaunch(state.Id, (byte)Mathf.Clamp((int)state.Owner, 0, 255),
+                new GlobalPosition(state.LaunchPosition), new GlobalPosition(state.Position), state.Age);
+            return;
+        }
+        if (state.Kind == KindLaunch)
+        {
+            if (state.Mode > (byte)Sa74LaunchMode.Instant || state.Burst > (byte)Sa74BurstMode.Surface ||
+                !float.IsFinite(state.YieldKilotons) || state.YieldKilotons <= 0f || state.YieldKilotons > 500000f ||
+                !float.IsFinite(state.BurstHeightM) || state.BurstHeightM < 0f || state.BurstHeightM > 100000f ||
+                !Sa74Fallout.Finite(state.Position) || !Sa74Fallout.Finite(state.LaunchPosition)) return;
+            Sa74IcbmService.ReceiveLaunch(
+                state.Epoch, state.Id, (byte)Mathf.Clamp((int)state.Owner, 0, 255),
+                (Sa74LaunchMode)state.Mode, (Sa74BurstMode)state.Burst,
+                state.YieldKilotons, state.BurstHeightM,
+                new GlobalPosition(state.LaunchPosition), new GlobalPosition(state.Position), state.Age);
+            return;
+        }
+        if (state.Kind != KindSite) return;
+        if (state.Id == 0 && state.Events == 0)
+        {
+            Sa74Fallout.ReceiveReset(state.Epoch);
+            Sa74IcbmService.ReceiveAbortAll(state.Epoch);
+            return;
+        }
+        if (state.Events < 1 || !Sa74Fallout.Finite(state.Position) ||
+            !float.IsFinite(state.YieldKilotons) || state.YieldKilotons <= 0f || state.YieldKilotons > 500000f ||
+            !float.IsFinite(state.BurstHeightM) || state.BurstHeightM < 0f || state.BurstHeightM > 100000f) return;
+        Sa74Fallout.Receive(state.Epoch, state.Id, state.Position, state.Age, state.Owner, state.Events, state.YieldKilotons, state.BurstHeightM);
     }
 }

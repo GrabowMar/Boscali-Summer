@@ -31,7 +31,15 @@ internal sealed class KaijuRules
     public const float LaserFireSeconds = 5f;
     public const int HeartGuard = 12;
 
-    private float nextLaser = 8f, nextSpike = 4f, nextSwipe, nextRoar = 30f;
+    private float nextLaser, nextSpike, nextSwipe, nextRoar;
+
+    public KaijuRules(float startTime = 0f)
+    {
+        nextLaser = startTime + 8f;
+        nextSpike = startTime + 4f;
+        nextRoar = startTime + 30f;
+        nextSwipe = startTime;
+    }
 
     public KaijuAction Choose(float now, KaijuSense s, KaijuDamage d)
     {

@@ -8,12 +8,14 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvFrame : MaskableGraphic
 {
     public AvChamfer Chamfer;
-    public float Stroke = 0.8f;
+    public float Stroke = AvGeomMath.DefaultStroke;
     public float Bracket;
+    public float TopAccentHeight;
     public bool Fill = true;
     public Color FillColor = new Color(0f, 0f, 0f, 0.5f);
     public Color StrokeColor = Color.white;
     public Color BracketColor = Color.white;
+    public Color TopAccentColor = Color.clear;
 
     public static AvFrame Add(RectTransform parent, string name, AvChamfer chamfer)
     {
@@ -44,24 +46,101 @@ public sealed class AvFrame : MaskableGraphic
         vh.Clear();
         Rect r = GetPixelAdjustedRect();
         if (r.width <= 0f || r.height <= 0f) return;
-        float s = StrokeColor.a > 0f ? Mathf.Clamp(Stroke, 0f, .5f * Mathf.Min(r.width, r.height)) : 0f;
+
+        float requestedStroke = StrokeColor.a > 0f ? Stroke : 0f;
+        Span<AvV2> outer = stackalloc AvV2[8];
+        Span<AvV2> inner = stackalloc AvV2[8];
+        float s = AvGeomMath.MiteredBorderContours(r.xMin, r.yMin, r.xMax, r.yMax, Chamfer, requestedStroke, outer, inner);
+
         if (Fill && FillColor.a > 0f)
-            AvMesh.Quad(vh, r.xMin + s, r.yMin + s, r.xMax - s, r.yMax - s, FillColor);
+        {
+            Span<AvV2> fillPoly = stackalloc AvV2[8];
+            int count = AvGeomMath.CompactContour(inner, fillPoly);
+            EmitFan(vh, fillPoly, count, FillColor);
+        }
+
+        if (TopAccentHeight > 0f && TopAccentColor.a > 0f)
+        {
+            float iw = r.width - 2f * s;
+            float ih = r.height - 2f * s;
+            if (iw > 0f && ih > 0f)
+            {
+                AvChamfer cOut = AvGeomMath.ClampChamfer(Chamfer, r.width, r.height);
+                float inset = s * 0.58578643763f;
+                var cIn = new AvChamfer
+                {
+                    TL = Mathf.Max(0f, cOut.TL - inset),
+                    TR = Mathf.Max(0f, cOut.TR - inset),
+                    BR = Mathf.Max(0f, cOut.BR - inset),
+                    BL = Mathf.Max(0f, cOut.BL - inset),
+                };
+                Span<AvV2> accentPoly = stackalloc AvV2[6];
+                int accentCount = AvGeomMath.TopAccentPolygon(
+                    r.xMin + s, r.yMin + s, r.xMax - s, r.yMax - s,
+                    cIn, TopAccentHeight, accentPoly);
+                EmitFan(vh, accentPoly, accentCount, TopAccentColor);
+            }
+        }
+
         if (s > 0f)
         {
-            AvMesh.Quad(vh, r.xMin, r.yMin, r.xMax, r.yMin + s, StrokeColor);
-            AvMesh.Quad(vh, r.xMin, r.yMax - s, r.xMax, r.yMax, StrokeColor);
-            AvMesh.Quad(vh, r.xMin, r.yMin + s, r.xMin + s, r.yMax - s, StrokeColor);
-            AvMesh.Quad(vh, r.xMax - s, r.yMin + s, r.xMax, r.yMax - s, StrokeColor);
+            for (int i = 0; i < 8; i++)
+            {
+                int next = (i + 1) & 7;
+                bool outerSame = AvGeomMath.Near(outer[i], outer[next]);
+                bool innerSame = AvGeomMath.Near(inner[i], inner[next]);
+                if (outerSame && innerSame) continue;
+                if (innerSame) EmitTriangle(vh, outer[i], outer[next], inner[i], StrokeColor);
+                else if (outerSame) EmitTriangle(vh, outer[i], inner[next], inner[i], StrokeColor);
+                else EmitQuad(vh, outer[i], outer[next], inner[next], inner[i], StrokeColor);
+            }
         }
+
         if (Bracket > 0f && BracketColor.a > 0f)
         {
-            float t = Mathf.Max(1f, s), L = Mathf.Min(Bracket, Mathf.Min(r.width, r.height) * 0.4f);
-            AvMesh.Quad(vh, r.xMin, r.yMax - t, r.xMin + L, r.yMax, BracketColor);
-            AvMesh.Quad(vh, r.xMin, r.yMax - L, r.xMin + t, r.yMax - t, BracketColor);
-            AvMesh.Quad(vh, r.xMax - L, r.yMin, r.xMax, r.yMin + t, BracketColor);
-            AvMesh.Quad(vh, r.xMax - t, r.yMin + t, r.xMax, r.yMin + L, BracketColor);
+            Span<AvV2> quads = stackalloc AvV2[48];
+            int qCount = AvGeomMath.CornerBrackets(
+                r.xMin, r.yMin, r.xMax, r.yMax,
+                Chamfer, Bracket, Mathf.Max(1f, s), quads);
+            for (int q = 0; q < qCount; q++)
+            {
+                int o = q * 4;
+                if (AvGeomMath.Near(quads[o + 2], quads[o + 3]))
+                    EmitTriangle(vh, quads[o], quads[o + 1], quads[o + 2], BracketColor);
+                else
+                    EmitQuad(vh, quads[o], quads[o + 1], quads[o + 2], quads[o + 3], BracketColor);
+            }
         }
+    }
+
+    private static void EmitFan(VertexHelper vh, ReadOnlySpan<AvV2> poly, int count, Color color)
+    {
+        if (count < 3) return;
+        int start = vh.currentVertCount;
+        for (int i = 0; i < count; i++)
+            vh.AddVert(new Vector3(poly[i].X, poly[i].Y), color, Vector4.zero);
+        for (int i = 1; i + 1 < count; i++)
+            vh.AddTriangle(start, start + i, start + i + 1);
+    }
+
+    private static void EmitTriangle(VertexHelper vh, AvV2 a, AvV2 b, AvV2 c, Color color)
+    {
+        int start = vh.currentVertCount;
+        vh.AddVert(new Vector3(a.X, a.Y), color, Vector4.zero);
+        vh.AddVert(new Vector3(b.X, b.Y), color, Vector4.zero);
+        vh.AddVert(new Vector3(c.X, c.Y), color, Vector4.zero);
+        vh.AddTriangle(start, start + 1, start + 2);
+    }
+
+    private static void EmitQuad(VertexHelper vh, AvV2 a, AvV2 b, AvV2 c, AvV2 d, Color color)
+    {
+        int start = vh.currentVertCount;
+        vh.AddVert(new Vector3(a.X, a.Y), color, Vector4.zero);
+        vh.AddVert(new Vector3(b.X, b.Y), color, Vector4.zero);
+        vh.AddVert(new Vector3(c.X, c.Y), color, Vector4.zero);
+        vh.AddVert(new Vector3(d.X, d.Y), color, Vector4.zero);
+        vh.AddTriangle(start, start + 1, start + 2);
+        vh.AddTriangle(start, start + 2, start + 3);
     }
 }
 

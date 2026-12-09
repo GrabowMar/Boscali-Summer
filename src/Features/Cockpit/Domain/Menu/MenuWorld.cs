@@ -243,6 +243,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool SkylarkActive, SkylarkMast;
         public int SkylarkDrive, SkylarkVector;
         public string SkylarkBattery = "";
+        public bool Kr37Active, Kr37WingFolded;
+        public string Kr37WingFoldBlock;
         public string SkywellStock = "";
         public bool PitAvailable;
         public byte PitMode;

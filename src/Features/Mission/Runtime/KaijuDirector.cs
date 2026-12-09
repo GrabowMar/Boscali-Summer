@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using BepInEx.Configuration;
 using UnityEngine;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -86,6 +88,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         }
         if (remote != null) Destroy(remote.gameObject);
         remote = null;
+        KaijuNet.ClearPendingSpikes();
         lastAction = KaijuNet.Gone;
         nextSend = 0f;
         lastElapsed = 0f;
@@ -94,6 +97,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
     private void Update()
     {
         if (IsActive) KaijuAssets.EnsureRegistered();
+        KaijuNet.FlushPendingSpikes();
         if (brain == null) return;
         if (!IsActive || !GameAccess.IsServer() || !MissionManager.IsRunning)
         {
@@ -109,6 +113,51 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         if (Time.time < nextSend) return;
         nextSend = Time.time + 0.1f;
         Broadcast();
+    }
+
+    internal static bool TryReadHud(out string title, out string detail, out float bar, out HudTone tone)
+    {
+        KaijuDirector dir = Instance;
+        KaijuBody body = dir != null ? dir.Body : null;
+        if (dir == null || !dir.IsActive || body == null || dir.Dead)
+        {
+            title = null;
+            detail = null;
+            bar = -1f;
+            tone = HudTone.Info;
+            return false;
+        }
+        int broken = body.Broken;
+        int guard = KaijuRules.HeartGuard;
+        bool heartOpen = broken >= guard;
+        title = "KAIJU";
+        if (heartOpen)
+        {
+            float heartHp = 1f;
+            Building heart = body.Nodes != null && KaijuRig.HeartIndex < body.Nodes.Length ? body.Nodes[KaijuRig.HeartIndex] : null;
+            if (heart != null && !heart.disabled)
+            {
+                List<UnitPart> parts = heart.GetAllParts();
+                if (parts != null && parts.Count > 0 && parts[0] != null)
+                    heartHp = Mathf.Clamp01(parts[0].hitPoints / 100f);
+            }
+            else if (heart != null && heart.disabled)
+            {
+                heartHp = 0f;
+            }
+            bar = heartHp;
+            detail = "HEART EXPOSED · " + Mathf.RoundToInt(heartHp * 100f) + "%";
+            tone = HudTone.Warning;
+        }
+        else
+        {
+            int remaining = Mathf.Max(0, guard - broken);
+            bar = Mathf.Clamp01(remaining / (float)guard);
+            bool raging = body.Nodes != null && broken * 2 >= body.Nodes.Length - 1;
+            detail = (raging ? "ENRAGED · " : "") + broken + "/" + guard + " WEAKSPOTS";
+            tone = raging ? HudTone.Warning : HudTone.Caution;
+        }
+        return true;
     }
 
     public string CannotSummon()
@@ -145,7 +194,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
     public string Dismiss()
     {
         if (brain == null) return "No kaiju.";
-        KaijuNet.Send(new KaijuState { Gen = gen, Action = KaijuNet.Gone });
+        if (GhostSide.RemoteClients()) KaijuNet.Send(new KaijuState { Gen = gen, Action = KaijuNet.Gone });
         brain.Despawn();
         if (brain.Body != null) Destroy(brain.Body.gameObject);
         brain = null;
@@ -154,6 +203,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
 
     private void Broadcast()
     {
+        if (!GhostSide.RemoteClients()) return;
         KaijuNet.Send(BuildState());
     }
 
@@ -168,16 +218,23 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         Vector3 p = body.Position.AsVector3(), aim = body.Aim.AsVector3();
         return new KaijuState
         {
-            Gen = gen, Action = (byte)body.Action, X = p.x, Y = p.y, Z = p.z, Yaw = body.Yaw,
+            Gen = gen, Action = (byte)body.Action,
+            WalkPlayback = (byte)Mathf.Clamp(Mathf.RoundToInt(body.WalkPlayback * 100f), 0, 255),
+            X = p.x, Y = p.y, Z = p.z, Yaw = body.Yaw,
             Elapsed = Time.time - body.ActionStart, AimX = aim.x, AimY = aim.y, AimZ = aim.z, HasAim = body.HasAim,
         };
     }
 
     public void Receive(KaijuState s)
     {
+        if (!IsActive) return;
         if (s.Action == KaijuNet.Gone)
         {
-            if (remote != null && remote.Gen == s.Gen) Destroy(remote.gameObject);
+            if (remote != null && remote.Gen == s.Gen)
+            {
+                Destroy(remote.gameObject);
+                remote = null;
+            }
             return;
         }
         var at = new GlobalPosition(s.X, s.Y, s.Z);
@@ -188,13 +245,16 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
             if (remote == null) return;
             remote.Smooth = true;
             lastAction = KaijuNet.Gone;
+            if (s.Action == (byte)KaijuAction.Rise) SpookAudio.Play(SpookAudio.Wake, 1f);
         }
         remote.Position = at;
         remote.Yaw = s.Yaw;
         remote.Aim = new GlobalPosition(s.AimX, s.AimY, s.AimZ);
         remote.HasAim = s.HasAim;
+        remote.WalkPlayback = Mathf.Clamp(s.WalkPlayback / 100f, 0.2f, 2.5f);
         if (s.Action != lastAction || s.Elapsed + 0.05f < lastElapsed)
         {
+            remote.PendingSeekElapsed = s.Elapsed;
             remote.Action = (KaijuAction)s.Action;
             remote.ActionStart = Time.time - s.Elapsed;
         }
@@ -202,6 +262,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         lastElapsed = s.Elapsed;
     }
 
+    // shortcut: Kaiju binds to opposing native HQ in multiplayer because SpookSide is single-player only; add networked boss faction when MP extra sides exist
     private static FactionHQ EnemyHq()
     {
         GameManager.GetLocalHQ(out FactionHQ mine);

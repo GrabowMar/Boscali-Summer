@@ -8,9 +8,6 @@ namespace BoscaliSummer.Features.Support.Runtime;
 
 internal sealed class CyberOpsHandler : IOpsFamilyHandler
 {
-    private static readonly string[] EwTruckKeys = { "HLT-R", "Truck2-R", "RadarContainer1" };
-    private static readonly string[] DataCenterKeys = { "RadarContainer1", "HLT-R", "Truck2-R" };
-
     private struct ActiveZoneOp
     {
         public int SiteId;
@@ -27,9 +24,6 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     private static OpsService staticOps;
 
     private OpsService ops;
-    private VehicleDefinition ewTruckDef;
-    private VehicleDefinition dataCenterDef;
-    private Encyclopedia cachedEncyclopedia;
     private HudLineHandle jamHudHandle;
     private string lastHudText = string.Empty;
     private float nextHudWarnAt;
@@ -43,17 +37,12 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     {
         ops = opsService;
         staticOps = opsService;
-        ops.RegisterSiteFactory(WarOpsSiteKind.EwTruck, TrySpawnEwTruck);
-        ops.RegisterSiteFactory(WarOpsSiteKind.DataCenter, TrySpawnDataCenter);
     }
 
     public void Reset()
     {
         activeAdNetDown.Clear();
         activeBlackouts.Clear();
-        cachedEncyclopedia = null;
-        ewTruckDef = null;
-        dataCenterDef = null;
         if (jamHudHandle != null)
         {
             jamHudHandle.Release();
@@ -66,8 +55,6 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     public void Tick(float dt, float now)
     {
         if (ops == null) return;
-        EnsureDefs();
-        SpawnMissingSites();
         PruneExpired(WarState.GameTime);
         UpdateLocalPlayerHud(now);
     }
@@ -86,7 +73,9 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         {
             case WarOpsActionId.JamRadar:
                 OpsService.ApplyDefaultZoneEffect(ctx);
-                causalSentence = $"EW truck jamming {ctx.TargetName} (-45% radar for {(int)MathF.Round(ctx.Def.DurationS)}s)";
+                // A jammer is a loud emitter: the enemy gets a fix on the truck.
+                OpsService.RevealToEnemies(ctx.OwnerHq, ctx.SiteUnit);
+                causalSentence = $"EW truck jamming {ctx.TargetName}: radar -45% for {(int)MathF.Round(ctx.Def.DurationS)}s, truck exposed";
                 return true;
 
             case WarOpsActionId.AdNetDown:
@@ -232,73 +221,6 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                 Label = OpsDefinitions.CommsBlackoutTag,
             });
         }
-    }
-
-    private void SpawnMissingSites()
-    {
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs == null) return;
-
-        foreach (FactionHQ hq in hqs)
-        {
-            if (hq == null) continue;
-            byte side = ops.SideOf(hq);
-            if (side == 0) continue;
-
-            if (ewTruckDef != null && !ops.HasSiteOfKind(side, WarOpsSiteKind.EwTruck) &&
-                !ops.IsReplenishPending(side, WarOpsSiteKind.EwTruck))
-                TrySpawnEwTruck(side, 0);
-
-            if (dataCenterDef != null && !ops.HasSiteOfKind(side, WarOpsSiteKind.DataCenter) &&
-                !ops.IsReplenishPending(side, WarOpsSiteKind.DataCenter))
-                TrySpawnDataCenter(side, 0);
-        }
-    }
-
-    private bool TrySpawnEwTruck(byte side, int preferredZoneId) =>
-        TrySpawnCyberVehicle(side, preferredZoneId, WarOpsSiteKind.EwTruck, ewTruckDef, frontPreferred: true, "BS_OPS_EW_");
-
-    private bool TrySpawnDataCenter(byte side, int preferredZoneId) =>
-        TrySpawnCyberVehicle(side, preferredZoneId, WarOpsSiteKind.DataCenter, dataCenterDef, frontPreferred: false, "BS_OPS_DC_");
-
-    private bool TrySpawnCyberVehicle(
-        byte side, int preferredZoneId, WarOpsSiteKind kind, VehicleDefinition def, bool frontPreferred, string namePrefix)
-    {
-        if (ops == null || def == null || Spawner.i == null) return false;
-        FactionHQ hq = ops.FindHqForSide(side);
-        if (hq == null) return false;
-
-        WarZoneView zone = default;
-        bool hasZone = preferredZoneId > 0 && WarState.TryGetZone(preferredZoneId, out zone) && zone.Owner == side;
-        if (!hasZone)
-        {
-            WarSnapshotView snap = WarState.Snapshot;
-            hasZone = frontPreferred
-                ? OpsService.TryPickFrontSpawnZone(snap, side, out zone)
-                : OpsService.TryPickRearSpawnZone(snap, side, out zone);
-        }
-        if (!hasZone) return false;
-
-        if (!OpsService.TryFindSpawnSpot(zone.X, zone.Z, out GlobalPosition pos)) return false;
-
-        GroundVehicle unit = Spawner.i.SpawnVehicle(
-            def.unitPrefab, pos, Quaternion.identity, Vector3.zero, hq,
-            namePrefix + side + "_" + (ops.SitesSpawnedCount + 1), 1f, true, null);
-        if (unit == null) return false;
-
-        unit.SetHoldPosition(true);
-        OpsSiteRecord rec = ops.RegisterSite(side, kind, zone.Id, unit, pos.x, pos.z, tracksUnit: true);
-        ops.Logger?.LogInfo($"[Support.Cyber] Spawned side-{side} {OpsDefinitions.SiteLabel(kind)} #{rec.Id} near {zone.Name}");
-        return true;
-    }
-
-    private void EnsureDefs()
-    {
-        Encyclopedia enc = Encyclopedia.i;
-        if (enc == null || ReferenceEquals(enc, cachedEncyclopedia)) return;
-        cachedEncyclopedia = enc;
-        ewTruckDef = OpsService.FindVehicleDef(EwTruckKeys, VehicleType.RDR, VehicleType.TRUCK);
-        dataCenterDef = OpsService.FindVehicleDef(DataCenterKeys, VehicleType.RDR, VehicleType.TRUCK);
     }
 
     private static bool IsZoneEffectActiveForSide(string effectTag, byte localSide, float x, float z, float gameTime)

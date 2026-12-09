@@ -9,19 +9,6 @@ using BoscaliSummer.Features.Support.Visuals;
 namespace BoscaliSummer.Features.Support.Patches;
 
 [HarmonyPatch]
-internal static class SpaceLaunchPadArtPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.NativeCore.BuildingOnStartClient;
-    private static bool Prepare() => TargetMethod() != null;
-
-    private static void Postfix(Building __instance)
-    {
-        try { if (__instance != null) SpacePadArt.Attach(__instance); }
-        catch (Exception e) { PatchGuard.Report("Support.SpaceLaunchPadArt", e); }
-    }
-}
-
-[HarmonyPatch]
 internal static class SpaceOrbitalClientStartPatch
 {
     private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileOnStartClient;

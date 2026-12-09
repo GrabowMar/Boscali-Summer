@@ -202,6 +202,7 @@ internal static class MfdMapFooter
     private static RectTransform chrome;
     private static RectTransform instrumentsSlot;
     private static RectTransform contextSlot;
+    private static AvFrame footerBackground;
     private static Vector2 chromeSize;
 
     private static RectSnapshot instruments;
@@ -209,6 +210,8 @@ internal static class MfdMapFooter
     private static RectSnapshot spectator;
     private static RectSnapshot unitDebug;
     private static float nextUnitProbe;
+    private static float nextSync;
+    private static int lastStyleGen = -1;
 
     private const float UnitProbeInitialSeconds = 1f;
     private const float UnitProbeMaxSeconds = 30f;
@@ -228,6 +231,7 @@ internal static class MfdMapFooter
         BuildChrome(footerArea.size);
         PlaceSlots(footerArea.size);
         AdoptNativeSurfaces(mfd);
+        if (lastStyleGen != AvStyleHost.FuiGeneration) Restyle();
 
         footer.SetAsLastSibling();
     }
@@ -235,10 +239,19 @@ internal static class MfdMapFooter
     public static void Tick()
     {
         if (footer == null) return;
-        instruments?.StyleText(true);
-        airbase?.StyleText();
-        spectator?.StyleText();
-        unitDebug?.StyleText();
+        if (lastStyleGen != AvStyleHost.FuiGeneration)
+        {
+            Restyle();
+            nextSync = 0f;
+        }
+        if (Time.unscaledTime >= nextSync)
+        {
+            nextSync = Time.unscaledTime + 0.1f;
+            instruments?.StyleText(true);
+            airbase?.StyleText();
+            spectator?.StyleText();
+            unitDebug?.StyleText();
+        }
 
         if ((unitDebug == null || unitDebug.Target == null) && Time.unscaledTime >= nextUnitProbe)
         {
@@ -313,9 +326,12 @@ internal static class MfdMapFooter
             chrome = null;
             instrumentsSlot = null;
             contextSlot = null;
+            footerBackground = null;
             chromeSize = Vector2.zero;
+            lastStyleGen = -1;
         }
         nextUnitProbe = 0f;
+        nextSync = 0f;
         unitProbeInterval = UnitProbeInitialSeconds;
     }
 
@@ -376,6 +392,8 @@ internal static class MfdMapFooter
         background.Stroke = 0f;
         background.raycastTarget = false;
         background.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.SurfaceInert), Color.clear);
+        footerBackground = background;
+        lastStyleGen = AvStyleHost.FuiGeneration;
 
         chrome = FindOrCreateLayer(footer, ChromeName);
         instrumentsSlot = FindOrCreateLayer(footer, InstrumentsSlotName);
@@ -404,6 +422,7 @@ internal static class MfdMapFooter
             Object.Destroy(chrome.GetChild(i).gameObject);
 
         chromeSize = size;
+        lastStyleGen = AvStyleHost.FuiGeneration;
         var area = new Rect(0f, 0f, size.x, size.y);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         Color frame = AvStyleHost.FuiColor("frame", AvTheme.Frame);
@@ -529,6 +548,22 @@ internal static class MfdMapFooter
                 target.sizeDelta.y);
         }
         snapshot.StyleText(slot == instrumentsSlot);
+    }
+
+    private static void Restyle()
+    {
+        lastStyleGen = AvStyleHost.FuiGeneration;
+        if (footerBackground != null)
+            footerBackground.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.SurfaceInert), Color.clear);
+        if (footer != null && chrome != null && footer.sizeDelta.x > 1f && footer.sizeDelta.y > 1f)
+        {
+            chromeSize = Vector2.zero;
+            BuildChrome(footer.sizeDelta);
+        }
+        instruments?.StyleText(true);
+        airbase?.StyleText();
+        spectator?.StyleText();
+        unitDebug?.StyleText();
     }
 
     private static RectTransform FindOrCreateLayer(RectTransform parent, string name)

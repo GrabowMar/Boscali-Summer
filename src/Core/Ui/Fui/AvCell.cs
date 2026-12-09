@@ -219,13 +219,18 @@ public sealed class AvCell : AvPart
             edge = AvStyleHost.Resolve(selected.Border, edge).WithAlpha(.75f);
         }
         if (on && interactable && hover && !pressed) edge = Color.Lerp(edge, AvInk.Ink, .35f);
+        Color ledColor = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
         frame.Paint(fill, edge);
+        frame.Bracket = !interactable ? 0f : hover || on ? 4f : 0f;
+        frame.BracketColor = on ? ledColor : AvInk.Frame;
+        frame.TopAccentHeight = on ? 2f : 0f;
+        frame.TopAccentColor = on ? ledColor : Color.clear;
+        frame.SetVerticesDirty();
         title.color = AvStyleHost.Resolve(c.Color, AvTheme.TextPrimary);
         sub.color = interactable ? AvStyleHost.FuiInk("cell-sub", AvTheme.Dim) : AvInk.Muted;
-        stateWord.color = AvStyleHost.FuiInk("cell-state", AvTheme.Disabled, on ? "on" : null);
+        stateWord.color = AvStyleHost.FuiInk("cell-state", AvTheme.Dim, on ? "on" : null);
         if (!interactable) stateWord.color = Color.Lerp(sub.color, stateWord.color, .5f);
-        led.color = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
-        if (!interactable) led.color = led.color.WithAlpha(.75f);
+        led.color = interactable ? ledColor : ledColor.WithAlpha(.75f);
         if (HasGlyph) glyph.color = on ? led.color : sub.color;
         if (HasSprite) spriteImg.color = interactable ? Color.white : new Color(1f, 1f, 1f, 0.55f);
     }

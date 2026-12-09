@@ -14,6 +14,7 @@ internal static class KaijuAssets
     private static GameObject body, spike, blister, node;
     private static bool loaded, nodeTried;
     private static ClientObjectManager registeredWith;
+    private static NetworkIdentity[] nodeRegBuffer;
 
     public static GameObject Body => Load() ? body : null;
     public static GameObject Spike => Load() ? spike : null;
@@ -33,17 +34,29 @@ internal static class KaijuAssets
         var networkManager = GameAccess.NetworkManagerOrNull;
         ClientObjectManager objects = networkManager != null ? networkManager.ClientObjectManager : null;
         if (objects == null || (objects == registeredWith && !force) || Node == null) return;
-        objects.RegisterPrefab(Node.GetComponent<NetworkIdentity>());
+        NetworkIdentity identity = Node.GetComponent<NetworkIdentity>();
+        if (identity == null) return;
+        nodeRegBuffer ??= new[] { identity };
+        nodeRegBuffer[0] = identity;
+        objects.RegisterPrefabs(nodeRegBuffer, skipExisting: true);
         registeredWith = objects;
     }
 
     public static void Release()
     {
+        if (registeredWith != null && node != null)
+        {
+            NetworkIdentity identity = node.GetComponent<NetworkIdentity>();
+            if (identity != null) registeredWith.UnregisterPrefab(identity);
+        }
         AssetStore.ReleaseBundle(Resource, true);
         if (node != null && node.transform.parent != null) UnityEngine.Object.Destroy(node.transform.parent.gameObject);
         body = spike = blister = node = null;
+        nodeRegBuffer = null;
         loaded = nodeTried = false;
         registeredWith = null;
+        KaijuBody.ReleaseCaches();
+        KaijuBrain.ReleaseCaches();
     }
 
     private static bool Load()
@@ -98,18 +111,36 @@ internal static class KaijuAssets
         GameObject go = UnityEngine.Object.Instantiate(donor.unitPrefab, holder.transform);
         go.name = NodeKey;
 
+        // Keep the registered donor BuildingDefinition (clones fail Encyclopedia lookup in Mirage DefinitionWriters)
+        // and hide guard-node map clutter via KaijuBody.SuppressGuardMapIcons().
         Building building = go.GetComponent<Building>();
         building.capturable = false;
         building.wreckage = null;
         building.repairTime = 1e9f;
+
+        Rigidbody rb = go.GetComponent<Rigidbody>();
+        if (rb == null) rb = go.AddComponent<Rigidbody>();
+        rb.isKinematic = true;
+        rb.useGravity = false;
+        building.rb = rb;
+
         foreach (LODGroup lod in go.GetComponentsInChildren<LODGroup>(true)) UnityEngine.Object.DestroyImmediate(lod);
         foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
         foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
+
         UnitPart part = go.GetComponentInChildren<UnitPart>(true);
-        part.disintegrateObjects = Array.Empty<GameObject>();
-        part.transform.localPosition = Vector3.zero;
-        part.gameObject.AddComponent<SphereCollider>().radius = 30f;
-        go.GetComponent<NetworkIdentity>().PrefabHash = NodePrefabHash;
+        if (part != null)
+        {
+            part.damageEffects?.Clear();
+            part.disintegrationEffects = Array.Empty<GameObject>();
+            part.disintegrateObjects = Array.Empty<GameObject>();
+            if (part.damageMaterial != null && part.damageMaterial.renderers != null)
+                part.damageMaterial.renderers.Clear();
+            part.transform.localPosition = Vector3.zero;
+            part.gameObject.AddComponent<SphereCollider>().radius = 30f;
+        }
+        NetworkIdentity identity = go.GetComponent<NetworkIdentity>();
+        if (identity != null) identity.PrefabHash = NodePrefabHash;
         Debug.Log("[Kaiju] hardpoint template cloned from " + donor.jsonKey);
         return go;
     }

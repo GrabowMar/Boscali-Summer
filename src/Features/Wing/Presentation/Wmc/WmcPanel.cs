@@ -128,6 +128,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         band = tactical.BuildBand(console.Root);
         console.HeaderBand(band);
         band.Resized = SeatBand;
+        band.Restyled = RestyleHeaderControls;
         pages = new IWmcPage[] { tactical, form, route, behaviour, supply };
         for (int i = 0; i < pages.Length; i++) pages[i].Build(console.Page(i), console.Ticker, i);
         console.PageChanged += OnPage;
@@ -144,8 +145,15 @@ internal sealed class WmcPanel : MfdPage, IWingService
     private void BuildFitButton()
     {
         fitButton = AvControl.Make(Console.Root, new AvControl.Spec("FIT", PressFit, AvButtonStyle.Quiet));
-        AvLay.Place(fitButton.Rect, AvTokens.PanelWidth - AvGridTokens.Pad - 56f, 3f, 56f, AvGridTokens.Header - 6f);
+        fitButton.SingleLine();
+        // Keep clear of AvConsole's right-aligned page counter badge (01 / 05) in the header.
+        AvLay.Place(fitButton.Rect, AvTokens.PanelWidth - AvGridTokens.Pad - 134f, 4f, 62f, AvGridTokens.Header - 8f);
         SetFit(0);
+    }
+
+    private void RestyleHeaderControls()
+    {
+        if (fitButton != null) fitButton.Restyle();
     }
 
     private void PressFit()

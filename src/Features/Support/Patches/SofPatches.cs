@@ -46,30 +46,3 @@ internal static class SofAircraftDisabledPatch
         }
     }
 }
-
-[HarmonyPatch]
-internal static class SofHeliWaypointPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.MissionPositionTryGetClosestPosition;
-    private static bool Prepare() => TargetMethod() != null;
-
-    private static bool Prefix(Unit unit, out GlobalPosition destination, ref bool __result)
-    {
-        destination = default;
-        if (!GameAccess.IsServer() || !SofOpsHandler.HasActiveHeliWaypoints || unit == null) return true;
-        try
-        {
-            if (SofOpsHandler.TryGetHeliWaypoint(unit, out GlobalPosition wp))
-            {
-                destination = wp;
-                __result = true;
-                return false;
-            }
-        }
-        catch (Exception e)
-        {
-            PatchGuard.Report("Support.SofHeliWaypoint", e);
-        }
-        return true;
-    }
-}

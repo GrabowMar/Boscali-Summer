@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
+using UnityEngine;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -9,7 +11,7 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 [NetworkMessage]
 internal struct KaijuState
 {
-    public byte Protocol, Gen, Action;
+    public byte Protocol, Gen, Action, WalkPlayback;
     public float X, Y, Z, Yaw, Elapsed, AimX, AimY, AimZ;
     public bool HasAim;
 }
@@ -23,14 +25,19 @@ internal struct KaijuSpikes
 
 internal static class KaijuNet
 {
-    internal const byte ProtocolVersion = 1;
+    internal const byte ProtocolVersion = 2;
     public const byte Gone = 255;
+
+    private static readonly HashSet<uint> PendingSpikes = new HashSet<uint>();
+    private static readonly List<uint> ResolvedSpikes = new List<uint>(16);
+    private static float pendingUntil;
 
     internal static void WriteState(NetworkWriter w, KaijuState v)
     {
         w.WriteByte(v.Protocol);
         w.WriteByte(v.Gen);
         w.WriteByte(v.Action);
+        w.WriteByte(v.WalkPlayback);
         w.WriteSingle(v.X); w.WriteSingle(v.Y); w.WriteSingle(v.Z);
         w.WriteSingle(v.Yaw); w.WriteSingle(v.Elapsed);
         w.WriteSingle(v.AimX); w.WriteSingle(v.AimY); w.WriteSingle(v.AimZ);
@@ -43,7 +50,7 @@ internal static class KaijuNet
         if (protocol != ProtocolVersion) return new KaijuState { Protocol = protocol };
         return new KaijuState
         {
-            Protocol = protocol, Gen = r.ReadByte(), Action = r.ReadByte(),
+            Protocol = protocol, Gen = r.ReadByte(), Action = r.ReadByte(), WalkPlayback = r.ReadByte(),
             X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(), Yaw = r.ReadSingle(), Elapsed = r.ReadSingle(),
             AimX = r.ReadSingle(), AimY = r.ReadSingle(), AimZ = r.ReadSingle(), HasAim = r.ReadBoolean(),
         };
@@ -82,11 +89,36 @@ internal static class KaijuNet
         NetHub.Live.SendTo(peer, state);
     }
 
-    internal static void SendSpikes(uint[] ids)
+    internal static void SendSpikes(List<uint> ids)
     {
-        if (NetHub.Live == null || ids == null || ids.Length == 0) return;
-        NetHub.Live.Broadcast(new KaijuSpikes { Protocol = ProtocolVersion, Ids = ids }, excludeLocalPlayer: true);
+        if (NetHub.Live == null || ids == null || ids.Count == 0) return;
+        var arr = new uint[ids.Count];
+        ids.CopyTo(arr);
+        NetHub.Live.Broadcast(new KaijuSpikes { Protocol = ProtocolVersion, Ids = arr }, excludeLocalPlayer: true);
     }
+
+    internal static void FlushPendingSpikes()
+    {
+        if (PendingSpikes.Count == 0) return;
+        if (Time.time > pendingUntil)
+        {
+            PendingSpikes.Clear();
+            return;
+        }
+        ResolvedSpikes.Clear();
+        foreach (uint id in PendingSpikes)
+        {
+            if (UnitRegistry.TryGetUnit(new PersistentID { Id = id }, out Unit unit) && unit is Missile missile)
+            {
+                KaijuBody.Restyle(missile);
+                ResolvedSpikes.Add(id);
+            }
+        }
+        for (int i = 0; i < ResolvedSpikes.Count; i++) PendingSpikes.Remove(ResolvedSpikes[i]);
+        ResolvedSpikes.Clear();
+    }
+
+    internal static void ClearPendingSpikes() => PendingSpikes.Clear();
 
     private static bool IsAuthorizedServerMessage(INetworkPlayer sender)
     {
@@ -111,8 +143,16 @@ internal static class KaijuNet
     internal static void OnSpikes(INetworkPlayer sender, KaijuSpikes spikes)
     {
         if (spikes.Protocol != ProtocolVersion || spikes.Ids == null || !IsAuthorizedServerMessage(sender)) return;
-        foreach (uint id in spikes.Ids)
+        for (int i = 0; i < spikes.Ids.Length; i++)
+        {
+            uint id = spikes.Ids[i];
             if (UnitRegistry.TryGetUnit(new PersistentID { Id = id }, out Unit unit) && unit is Missile missile)
                 KaijuBody.Restyle(missile);
+            else
+            {
+                PendingSpikes.Add(id);
+                pendingUntil = Time.time + 3f;
+            }
+        }
     }
 }

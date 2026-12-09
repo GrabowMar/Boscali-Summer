@@ -25,8 +25,7 @@ public readonly struct AvPopupEntry
 
 public sealed class AvPopup
 {
-    public const int MaxRows = 7;
-    private const int PagedRows = MaxRows - 1;
+    public const int MaxRows = 7; // rows per page unless Show gets a taller area
     private const float RowH = 32f, Inset = 4f;
     private static AvPopup open;
 
@@ -79,8 +78,9 @@ public sealed class AvPopup
         open = this;
 
         int total = entries?.Count ?? 0;
-        bool paged = total > MaxRows;
-        int perPage = paged ? PagedRows : MaxRows;
+        int capacity = Mathf.Max(MaxRows, Mathf.FloorToInt((area.height - Inset * 2f) / RowH));
+        bool paged = total > capacity;
+        int perPage = paged ? capacity - 1 : capacity;
         int pages = paged ? Mathf.CeilToInt(total / (float)perPage) : 1;
         page = pages > 0 ? ((page % pages) + pages) % pages : 0;
         int first = page * perPage;
@@ -93,7 +93,7 @@ public sealed class AvPopup
         list.sizeDelta = new Vector2(area.width, height);
         ground.PaintCard("card raised", AvTheme.SurfaceRaised, AvTheme.Frame);
 
-        while (rows.Count < MaxRows) rows.Add(new Row(list, rows.Count));
+        while (rows.Count < capacity) rows.Add(new Row(list, rows.Count));
         for (int i = 0; i < rows.Count; i++)
         {
             float y = Inset + i * RowH;

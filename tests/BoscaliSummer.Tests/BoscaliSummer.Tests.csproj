@@ -71,6 +71,7 @@
     <Compile Include="$(RepoSrc)/Core/Math/Filters.cs" Link="Core/Math/Filters.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/Pidf.cs" Link="Core/Math/Pidf.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/Deterministic.cs" Link="Core/Math/Deterministic.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/CloudClearance.cs" Link="Core/Math/CloudClearance.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Chatter/ChatterTypes.cs" Link="Core/Ai/Chatter/ChatterTypes.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/FlightTypes.cs" Link="Core/Ai/Flight/Control/FlightTypes.cs" />
@@ -111,6 +112,8 @@
     <Compile Include="$(RepoSrc)/Core/State/TheaterState.cs" Link="Core/State/TheaterState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/SecondaryObjectivesState.cs" Link="Core/State/SecondaryObjectivesState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WarState.cs" Link="Core/State/WarState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WeatherState.cs" Link="Core/State/WeatherState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/Sa74ControlState.cs" Link="Core/State/Sa74ControlState.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Real Feature Domain Sources">
@@ -124,10 +127,15 @@
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarOrders.cs" Link="Features/Theater/Domain/War/WarOrders.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSupplyLogic.cs" Link="Features/Theater/Domain/War/WarSupplyLogic.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTheaterRules.cs" Link="Features/Theater/Domain/War/WarTheaterRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/WarIntel.cs" Link="Features/Command/Domain/WarIntel.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioParser.cs" Link="Features/Mission/Domain/ScenarioParser.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioRunner.cs" Link="Features/Mission/Domain/ScenarioRunner.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/HellRules.cs" Link="Features/Mission/Domain/HellRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/KaijuRules.cs" Link="Features/Mission/Domain/KaijuRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/AceRules.cs" Link="Features/Mission/Domain/AceRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/SpookModels.cs" Link="Features/Mission/Domain/SpookModels.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsCatalog.cs" Link="Features/Multiplayer/Domain/CommsCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsBoard.cs" Link="Features/Multiplayer/Domain/CommsBoard.cs" />
@@ -148,6 +156,13 @@
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingServiceDecisions.cs" Link="Features/Wing/Domain/WingServiceDecisions.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsDefinitions.cs" Link="Features/Support/Domain/OpsDefinitions.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsPlanner.cs" Link="Features/Support/Domain/OpsPlanner.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsOrbit.cs" Link="Features/Support/Domain/OpsOrbit.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsRoute.cs" Link="Features/Support/Domain/OpsRoute.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsDoctrine.cs" Link="Features/Support/Domain/OpsDoctrine.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsBaseLayout.cs" Link="Features/Support/Domain/OpsBaseLayout.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/TuningDomain.cs" Link="Features/Aircraft/Domain/TuningDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Domain.cs" Link="Features/Aircraft/Domain/Kr37Domain.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Test Project Sources">

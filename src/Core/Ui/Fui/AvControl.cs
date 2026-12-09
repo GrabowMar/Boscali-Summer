@@ -25,6 +25,9 @@ public sealed class AvControl : MonoBehaviour
     private Color? accent;
     private AvUiCue cue = AvUiCue.Press;
     private AvHelpTip tip;
+    private float preferredWidth = -1f, preferredFontSize, preferredDeltaX;
+    private string preferredText;
+    private TMP_FontAsset preferredFont;
 
     public RectTransform Rect => (RectTransform)transform;
     public event Action Clicked;
@@ -89,26 +92,41 @@ public sealed class AvControl : MonoBehaviour
     public bool Latched { get => latched; set { if (latched == value) return; latched = value; if (value && fx != null) fx.Play(AvFxKind.Shine, 0.2f); Restyle(); } }
     public bool Armed { get => armed; set { if (armed == value) return; armed = value; if (fx != null) fx.Set(value ? AvFxKind.Glow : AvFxKind.None, 0.5f, 10f); Restyle(); } }
     public bool Interactable { get => interactable; set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); } }
-    public string Label { get => text.text; set => AvText.Set(text, value); }
+    public string Label { get => text.text; set { if (AvText.Set(text, value)) preferredWidth = -1f; } }
     public Color? Accent { get => accent; set { if (accent == value) return; accent = value; Restyle(); } }
     public float Bracket { get => frame.Bracket; set { if (frame.Bracket == value) return; frame.Bracket = value; frame.SetVerticesDirty(); } }
     public AvUiCue Cue { get => cue; set { cue = value; hit.Cue = value; } }
     public TMP_Text Glyph => glyph;
 
-    public void SetIcon(AvIcon icon) { if (glyph != null && icon != AvIcon.None) { AvIcons.Set(glyph, icon, AvGridTokens.IconInline); glyph.color = text.color; } }
-    public void SingleLine() => AvText.Fit(text, false);
+    public void SetIcon(AvIcon icon)
+    {
+        if (glyph != null && icon != AvIcon.None)
+        {
+            AvIcons.Set(glyph, icon, AvGridTokens.IconInline);
+            glyph.color = text.color;
+            preferredWidth = -1f;
+        }
+    }
+
+    public void SingleLine()
+    {
+        AvText.Fit(text, false);
+        preferredWidth = -1f;
+    }
 
     public void SetLabelRole(AvTextRole role)
     {
         bool wrap = text.enableWordWrapping;
         AvType.Apply(text, role);
         AvText.Fit(text, wrap);
+        preferredWidth = -1f;
     }
 
     public void SetLabelInsets(float left, float top, float right, float bottom)
     {
         text.rectTransform.offsetMin = new Vector2(left, bottom);
         text.rectTransform.offsetMax = new Vector2(-right, -top);
+        preferredWidth = -1f;
     }
 
     public string Help { get => tip != null ? tip.Text : null; set => tip = AvHelpTip.Attach(frame.gameObject, value, text); }
@@ -116,7 +134,30 @@ public sealed class AvControl : MonoBehaviour
     public float PreferredHeight(float width) =>
         AvText.Height(text, Mathf.Max(1f, width + text.rectTransform.sizeDelta.x)) - text.rectTransform.sizeDelta.y + 10f;
 
-    internal float PreferredWidth => AvText.Width(text) - text.rectTransform.sizeDelta.x;
+    internal float PreferredWidth
+    {
+        get
+        {
+            if (text == null) return 0f;
+            float dx = text.rectTransform.sizeDelta.x;
+            if (!text.isActiveAndEnabled || text.font == null)
+                return AvText.Width(text) - dx;
+            if (preferredWidth >= 0f &&
+                ReferenceEquals(preferredText, text.text) &&
+                ReferenceEquals(preferredFont, text.font) &&
+                preferredFontSize == text.fontSize &&
+                preferredDeltaX == dx)
+                return preferredWidth;
+            float width = AvText.Width(text) - dx;
+            if (!text.isActiveAndEnabled) return width;
+            preferredText = text.text;
+            preferredFont = text.font;
+            preferredFontSize = text.fontSize;
+            preferredDeltaX = dx;
+            preferredWidth = width;
+            return preferredWidth;
+        }
+    }
 
     public void Restyle()
     {

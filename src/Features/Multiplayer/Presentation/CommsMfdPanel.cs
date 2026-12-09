@@ -10,6 +10,7 @@ namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
 internal sealed partial class CommsMfdPanel : MfdPage
 {
+    private new const string Title = "COMMS";
     private const float NoticeSeconds = 6f;
     private const float PlotWantedFor = 0.5f;
 
@@ -21,7 +22,9 @@ internal sealed partial class CommsMfdPanel : MfdPage
 
     private readonly CommsSettings settings;
     private readonly CommsService comms;
+    private AvConsole console;
     private AvChip[] chips;
+    private AvSegmented audienceBar;
     private bool viewOpen;
     private float plotWantedUntil;
 
@@ -46,7 +49,9 @@ internal sealed partial class CommsMfdPanel : MfdPage
 
     protected override void Clear()
     {
+        console = null;
         chips = null;
+        audienceBar = null;
         if (viewOpen) AvInput.Deselect();
         viewOpen = false;
         if (comms != null) comms.PanelOpen = false;
@@ -67,17 +72,42 @@ internal sealed partial class CommsMfdPanel : MfdPage
 
     protected override void Compose(AvConsole console)
     {
+        this.console = console;
         chips = console.Chips(2);
         BindAudienceChip();
         AvFlow page = console.Page(0);
-        BuildCallsPage(page);
-        BuildNetPage(page);
+        BuildCommsPage(page);
         console.Orders(0, "Calls go to your team; 'here' calls also ping your aircraft. Mute hides a player on your screen only.");
+    }
+
+    private void BuildCommsPage(AvFlow p)
+    {
+        AvCard audienceCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, "NET AUDIENCE"));
+        audienceBar = audienceCard.Flow.Add(new AvSegmented(
+            audienceCard.Flow.Content,
+            "TRANSMIT TO",
+            new[] { "FACTION", "ALL" },
+            () => comms != null && comms.Channel == CommsChannel.All ? 1 : 0,
+            index =>
+            {
+                if (comms == null) return;
+                bool wantAll = index == 1;
+                if ((comms.Channel == CommsChannel.All) != wantAll)
+                    comms.ToggleChannel();
+                RefreshSoon();
+            }));
+        audienceBar.Options[0].Help = "FACTION: pings, labels and drawings reach your own side only.";
+        audienceBar.Options[1].Help = "ALL: next mark reaches both factions once, then reverts to FACTION. Host can disable ALL.";
+
+        BuildCallsPage(p);
+        BuildNetPage(p);
     }
 
     private void BuildCallsPage(AvFlow p)
     {
-        p.Section(AvIcon.Message2, "BREVITY CALLS", "ALWAYS TO TEAM");
+        AvCard callsCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, "QUICK BREVITY CALLS"));
+        AvFlow cf = callsCard.Flow;
+        cf.Section(AvIcon.Message2, "BREVITY CALLS", "ALWAYS TO TEAM");
         var callSpecs = new AvControl.Spec[CommsCatalog.Calls.Length];
         var callHelps = new string[callSpecs.Length];
         for (int i = 0; i < callSpecs.Length; i++)
@@ -89,13 +119,13 @@ internal sealed partial class CommsMfdPanel : MfdPage
                 (brevity.MarksPosition ? " Also pins a ping to your aircraft." : "") +
                 " Always goes to your team.";
         }
-        ButtonGrid(p, callSpecs, 3, callHelps);
+        ButtonGrid(cf, callSpecs, 3, callHelps);
     }
 
     public override void Refresh()
     {
-        AvConsole console = Console;
-        if (console == null || comms == null) return;
+        AvConsole activeConsole = console != null ? console : Console;
+        if (activeConsole == null || comms == null) return;
         CommsClientState state = comms.State;
         float now = Time.unscaledTime;
 
@@ -103,9 +133,16 @@ internal sealed partial class CommsMfdPanel : MfdPage
         string connText = comms.HostSilent ? "HOST SILENT"
             : !online ? "NO LINK"
             : comms.IsHost ? "LINK UP · HOSTING" : "LINK UP";
-        chips[0].Set(connText, !online || comms.HostSilent ? AvState.Caution : AvState.Info);
-        chips[1].Set(comms.Channel == CommsChannel.Team ? "NET TEAM · CHANGE" : "NET ALL · CHANGE",
-            comms.Channel == CommsChannel.Team ? AvState.Ready : AvState.Caution);
+        if (chips != null && chips.Length >= 2)
+        {
+            chips[0].Set(connText, !online || comms.HostSilent ? AvState.Caution : AvState.Info);
+            chips[1].Set(comms.Channel == CommsChannel.Team ? "NET TEAM · CHANGE" : "NET ALL · CHANGE",
+                comms.Channel == CommsChannel.Team ? AvState.Ready : AvState.Caution);
+            if (chips.Length >= 3)
+                chips[2].Set(comms.Tool != CommsTool.None ? ToolCaption(comms.Tool, comms.PingKind) : "MAP FREE",
+                    comms.Tool != CommsTool.None ? AvState.Info : AvState.Inert);
+        }
+        if (audienceBar != null) audienceBar.Refresh();
         RefreshLog();
 
         string alert = comms.HostSilent
@@ -115,9 +152,9 @@ internal sealed partial class CommsMfdPanel : MfdPage
         string ambient = state.Notice != null && !state.NoticeIsError && now - state.NoticeAt < NoticeSeconds
             ? state.Notice
             : "";
-        if (alert != null) console.Footer.Set(alert, AvState.Caution);
-        else if (prompt != null) console.Footer.Set(prompt, AvState.Info);
-        else console.Footer.Set(ambient, AvState.Inert);
+        if (alert != null) activeConsole.Footer.Set(alert, AvState.Caution);
+        else if (prompt != null) activeConsole.Footer.Set(prompt, AvState.Info);
+        else activeConsole.Footer.Set(ambient, AvState.Inert);
     }
 
     private void BindAudienceChip()

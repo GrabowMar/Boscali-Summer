@@ -76,8 +76,11 @@ internal sealed partial class CommsMfdPanel
     {
         shownTool = (CommsTool)255;
         shownPingKind = shownPenInk = shownPenWidth = -1;
-        plotSection = p.Section(AvIcon.Pencil, "PLOT", "MAP FREE");
-        var deck = p.Add(new AvButtonGrid(p.Content, 6));
+
+        AvCard plotCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, "TACTICAL PLOT & DRAWING"));
+        AvFlow pf = plotCard.Flow;
+        plotSection = pf.Section(AvIcon.Pencil, "PLOT", "MAP FREE");
+        var deck = pf.Add(new AvButtonGrid(pf.Content, 4));
         toolButtons = new AvControl[ToolRow.Length + 2];
         for (int i = 0; i < ToolRow.Length; i++)
         {
@@ -96,36 +99,36 @@ internal sealed partial class CommsMfdPanel
 
         var inks = new Color[CommsCatalog.Pens.Length];
         for (int i = 0; i < inks.Length; i++) inks[i] = CommsMesh.Ink(i);
-        penRow = p.Add(new InkDeck(p.Content, inks, ink => comms.PenInk = ink,
+        penRow = pf.Add(new InkDeck(pf.Content, inks, ink => comms.PenInk = ink,
             CommsCatalog.PenWidthNames, w => comms.PenWidth = w));
         for (int i = 0; i < penRow.Swatches.Length; i++)
             penRow.Swatches[i].Help = CommsCatalog.Pens[i].Name + " ink, for the pen and the shapes.";
         for (int i = 0; i < penRow.Widths.Length; i++) penRow.Widths[i].Help = "Stroke width for the pen and shapes. " + HoldHint();
 
-        AvSection markers = p.Section(AvIcon.MapPin, "MARKERS", "RIGHT-CLICK THE MAP");
-        var pingSpecs = new AvControl.Spec[CommsCatalog.PalettePings];
-        for (int i = 0; i < pingSpecs.Length; i++)
+        AvCard markCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, "MAP MARKERS & TEXT"));
+        AvFlow mf = markCard.Flow;
+        mf.Section(AvIcon.MapPin, "MARKERS", "RIGHT-CLICK THE MAP");
+        var pingGrid = mf.Add(new AvButtonGrid(mf.Content, 3));
+        pingButtons = new AvControl[CommsCatalog.PalettePings];
+        for (int i = 0; i < pingButtons.Length; i++)
         {
             int kind = i;
             PingKind ping = CommsCatalog.Pings[i];
-            pingSpecs[i] = new AvControl.Spec(ping.Code, () =>
+            pingButtons[i] = pingGrid.Add(new AvControl.Spec(ping.Code, () =>
             {
                 comms.PingKind = kind;
                 comms.SetTool(CommsTool.Ping);
-            }, ToneStyle(ping.Tone), PingIcons[i]);
+            }, ToneStyle(ping.Tone), PingIcons[i]));
+            pingButtons[i].Help = ping.Code + " ping: " + ping.Phrase + ". Pick it, then right-click the map.";
         }
-        AvButtons pingRow = p.Buttons(pingSpecs);
-        pingButtons = pingRow.Controls;
-        for (int i = 0; i < pingButtons.Length; i++)
-            pingButtons[i].Help = CommsCatalog.Pings[i].Code + " ping: " + CommsCatalog.Pings[i].Phrase + ". Pick it, then right-click the map.";
 
-        labelField = new AvField(p.Content, "TEXT: FARP HERE, CAP EAST…", CommsText.MaxLabel, _ => ArmLabel());
+        labelField = new AvField(mf.Content, "TEXT: FARP HERE, CAP EAST…", CommsText.MaxLabel, _ => ArmLabel());
         Tip(labelField, "Words for the map, up to " + CommsText.MaxLabel + " characters. Press PLACE, then right-click where they go.");
-        var placeRow = new AvButtons(p.Content, new[] { new AvControl.Spec("PLACE", ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin) });
+        var placeRow = new AvButtons(mf.Content, new[] { new AvControl.Spec("PLACE", ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin) });
         placeRow.Controls[0].Help = "Arm the text label, then right-click the map where it belongs.";
-        p.Row(labelField, placeRow);
+        mf.Row(labelField, placeRow);
 
-        var clearRow = new AvButtons(p.Content,
+        var clearRow = new AvButtons(mf.Content,
             new[]
             {
                 new AvControl.Spec("CLEAR MY MARKS", () => comms.ClearMine(), AvButtonStyle.Quiet, AvIcon.Eraser),
@@ -134,8 +137,8 @@ internal sealed partial class CommsMfdPanel
         clearAllButton = clearRow.Controls[1];
         clearRow.Controls[0].Help = "Clear yours: remove everything you have put on the map.";
         clearAllButton.Help = "Clear all (host only): wipe every mark from the shared map.";
-        p.Add(clearRow);
-        return new AvPart[] { plotSection, deck, penRow, markers, pingRow, labelField, placeRow, clearRow };
+        mf.Add(clearRow);
+        return new AvPart[] { plotCard, markCard };
     }
 
     private void ArmLabel()

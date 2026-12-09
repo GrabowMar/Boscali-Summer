@@ -68,16 +68,22 @@ internal sealed partial class SqdMfdPanel
     {
         if (WingRosterState.SquadAvailable && MissionProfile.AllowsModule("wing"))
         {
-            p.Section(AvIcon.UsersGroup, "SQUADRON", null);
+            p.Section(AvIcon.UsersGroup, "SQUADRON", "ROSTER & PILOT STUDIO");
             WingRosterState.BuildSquadron(TabStudio, p, Console);
         }
-        else p.Add(new AvNote(p.Content, AvTextRole.Micro)).Set("SQUADRON · THE WING MODULE IS OFF");
+        else
+        {
+            var offCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "SQUADRON"));
+            offCard.Flow.Section(AvIcon.UsersGroup, "SQUADRON", "INACTIVE");
+            offCard.Flow.Add(new AvNote(offCard.Flow.Content, AvTextRole.Micro)).Set("SQUADRON · THE WING MODULE IS OFF");
+        }
 
-        float half = AvFlowMath.ColumnWidth(p.Inner, 2, AvGridTokens.Gap);
-        p.Section(AvIcon.Shield, "SQUADRON INSIGNIA", null);
-        studioEmblem = new AvPortrait(p.Content, "Emblem", "NO ART", StudioEmblemHeight)
+        var emblemCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "SQUADRON INSIGNIA"));
+        emblemCard.Flow.Section(AvIcon.Shield, "EMBLEM & NAME", "LOCAL COSMETIC");
+        float half = AvFlowMath.ColumnWidth(emblemCard.Flow.Inner, 2, AvGridTokens.Gap);
+        studioEmblem = new AvPortrait(emblemCard.Flow.Content, "Emblem", "NO ART", StudioEmblemHeight)
         { Help = "Your squadron insignia, shown on the pilot card. Local cosmetic only; nothing is uploaded." };
-        AvCard squadronCard = new AvCard(p.Content, Console.Ticker, half);
+        AvCard squadronCard = new AvCard(emblemCard.Flow.Content, Console.Ticker, half, null, false, "inert");
         studioSquadronField = squadronCard.Flow.Add(new AvField(squadronCard.Flow.Content, "SQUADRON NAME", 24,
             value => settings.SquadronName.Value = value ?? string.Empty));
         studioSquadronField.Text = squadronName;
@@ -89,10 +95,11 @@ internal sealed partial class SqdMfdPanel
             new AvControl.Spec("NO ART", ClearArtFile, AvButtonStyle.Quiet));
         emblemButtons.Controls[0].Help = "Print four fresh proofs below. Your insignia stays as it is until you tap one.";
         emblemButtons.Controls[1].Help = "Use the generated insignia instead of a PNG.";
-        p.Row(studioEmblem, squadronCard);
+        emblemCard.Flow.Row(studioEmblem, squadronCard);
 
-        p.Section(AvIcon.Sticker, "PROOF SHEET", "TAP A PROOF TO ADOPT IT");
-        studioProofs = p.Add(new SqdProofStrip(p.Content, ProofCount, AdoptProof,
+        var proofCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "PROOF SHEET"));
+        proofCard.Flow.Section(AvIcon.Sticker, "PROOFS", "TAP A PROOF TO ADOPT IT");
+        studioProofs = proofCard.Flow.Add(new SqdProofStrip(proofCard.Flow.Content, ProofCount, AdoptProof,
             "Tap to adopt this proof. The insignia you had takes its place on the sheet, so a swap can always be undone."));
         int seed = NextSeed();
         for (int i = 0; i < ProofCount; i++)
@@ -101,41 +108,44 @@ internal sealed partial class SqdMfdPanel
             proofDesigns[i] = EmblemDesign.Random(seed + i * 7919);
         }
 
-        p.Section(AvIcon.Stack2, "LAYERS", null);
+        var layersCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "EMBLEM LAYERS & FINISH"));
+        layersCard.Flow.Section(AvIcon.Stack2, "LAYERS");
         studioLayers = new AvStepper[EmblemDesign.LayerCount];
         for (int i = 0; i < studioLayers.Length; i++)
         {
             var layer = (EmblemLayer)i;
-            studioLayers[i] = new AvStepper(p.Content, LayerLabels[i], () => emblem.Name(layer),
+            studioLayers[i] = new AvStepper(layersCard.Flow.Content, LayerLabels[i], () => emblem.Name(layer),
                 () => StepLayer(layer, -1), () => StepLayer(layer, 1));
             StepperHelp(studioLayers[i], LayerHelp[i]);
-            if ((i & 1) == 1) p.Row(studioLayers[i - 1], studioLayers[i]);
+            if ((i & 1) == 1) layersCard.Flow.Row(studioLayers[i - 1], studioLayers[i]);
         }
 
-        studioArt = new AvStepper(p.Content, "ART",
+        studioArt = new AvStepper(layersCard.Flow.Content, "ART",
             () => emblemFileIndex >= 0 && emblemFileIndex < emblemFiles.Length
                 ? System.IO.Path.GetFileNameWithoutExtension(emblemFiles[emblemFileIndex]) : "GENERATED",
             () => CycleArtFile(-1), () => CycleArtFile(1));
-        studioPaint = new AvStepper(p.Content, "PAINT", () => PaintNames[(int)settings.EmblemPaint.Value],
+        studioPaint = new AvStepper(layersCard.Flow.Content, "PAINT", () => PaintNames[(int)settings.EmblemPaint.Value],
             () => CyclePaint(-1), () => CyclePaint(1));
         StepperHelp(studioArt, "PNG in the emblem folder (GENERATED keeps the insignia above)");
         StepperHelp(studioPaint, "tail-fin paint: OFF, full COLOUR, or two-grey LOW-VIS. Only you see it, on your own aircraft");
-        p.Row(studioArt, studioPaint);
+        layersCard.Flow.Row(studioArt, studioPaint);
 
         if (CockpitState.Kneeboard.Available)
         {
-            p.Section(AvIcon.Pencil, "KNEEBOARD", null);
-            studioKneeboardArt = new AvPortrait(p.Content, "Kneeboard", "WRITTEN", StudioKneeboardHeight)
+            var kneeCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "COCKPIT KNEEBOARD"));
+            kneeCard.Flow.Section(AvIcon.Pencil, "KNEEBOARD");
+            studioKneeboardArt = new AvPortrait(kneeCard.Flow.Content, "Kneeboard", "WRITTEN", StudioKneeboardHeight)
             { Help = "The card on your cockpit kneeboard (look down at your free-hand thigh). Local cosmetic." };
-            studioKneeboard = new AvStepper(p.Content, "CARD",
+            studioKneeboard = new AvStepper(kneeCard.Flow.Content, "CARD",
                 () => CockpitState.Kneeboard.Name(CockpitState.Kneeboard.Selected),
                 () => CockpitState.Kneeboard.Selected--, () => CockpitState.Kneeboard.Selected++);
             StepperHelp(studioKneeboard, "kneeboard card. MISSION CARD writes your sortie; the others are pictures strapped to your thigh");
-            p.Row(studioKneeboardArt, studioKneeboard);
+            kneeCard.Flow.Row(studioKneeboardArt, studioKneeboard);
         }
 
-        p.Section(AvIcon.UsersGroup, "YOUR PILOT", null);
-        studioFlyAs = p.Add(new AvStepper(p.Content, "FLY AS",
+        var flyAsCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "ACTIVE DOSSIER PILOT"));
+        flyAsCard.Flow.Section(AvIcon.UsersGroup, "YOUR PILOT");
+        studioFlyAs = flyAsCard.Flow.Add(new AvStepper(flyAsCard.Flow.Content, "FLY AS",
             () => string.IsNullOrEmpty(settings.PilotProfile.Value) ? "SQUADRON RECORD" : settings.PilotProfile.Value.ToUpperInvariant(),
             () => StepFlyAs(-1), () => StepFlyAs(1)));
         StepperHelp(studioFlyAs, "saved pilot to fly as (SQUADRON RECORD shows the host's generated pilot)");
@@ -262,16 +272,20 @@ internal sealed partial class SqdMfdPanel
         PerkView[] perks = progression != null ? progression.GetPerks() : Array.Empty<PerkView>();
         if (perks.Length == 0)
         {
-            AvRow empty = p.Add(new AvRow(p.Content));
+            var emptyCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "PILOT SKILL DECK"));
+            emptyCard.Flow.Section(AvIcon.Star, "CATALOG", "UNAVAILABLE");
+            AvRow empty = emptyCard.Flow.Add(new AvRow(emptyCard.Flow.Content));
             empty.Set("NO SKILL CATALOG", "This host has not configured an OPS skill catalog, so there is nothing to unlock.", "", AvState.Inert);
             return;
         }
         var lanes = new List<SkillLane>(4);
         for (int i = 0; i < perks.Length; i++) LaneOf(lanes, perks[i].Branch).Nodes.Add(perks[i]);
-        skillBoard = p.Add(new SkillBoard(p.Content, Console.Ticker, lanes, SelectSkill), 1f);
+        var deckCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, "PILOT SKILL DECK"), 1f);
+        deckCard.Flow.Section(AvIcon.Star, "3-LANE PROGRESSION", "TAP AN OPEN GRADE");
+        skillBoard = deckCard.Flow.Add(new SkillBoard(deckCard.Flow.Content, Console.Ticker, lanes, SelectSkill), 1f);
         skillRows.AddRange(skillBoard.Rows); skillBranches.AddRange(skillBoard.Branches);
 
-        AvCard detail = new AvCard(p.Content, Console.Ticker, p.Inner, null, true, "raised");
+        AvCard detail = new AvCard(p.Content, Console.Ticker, p.Inner, "SELECTED GRADE", true, "raised");
         skillStripTitle = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.Head) { MinHeight = 14f, StretchText = true });
         skillStripEffect = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.DataStrong) { MinHeight = 14f, StretchText = true });
         skillStripDetail = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.Prose) { MinHeight = 38f, StretchText = true });
@@ -491,17 +505,17 @@ internal sealed partial class SqdMfdPanel
         public override void Restyle()
         {
             AvStyle inert = AvStyleHost.FuiStyle("card inert");
-            Color fill = AvStyleHost.Resolve(inert.Background, AvTheme.SurfaceInert), stroke = AvTheme.Hairline, accent = AvTheme.RailInert, ink = AvInk.Ink;
+            Color fill = AvStyleHost.Resolve(inert.Background, AvTheme.SurfaceInert), stroke = AvStyleHost.Resolve(inert.Border, AvTheme.Hairline), accent = AvTheme.RailInert, ink = AvInk.Ink;
             switch (state)
             {
                 case SkillNodeState.Held: accent = AvInk.State(AvState.Ready); stroke = accent.WithAlpha(.55f); break;
                 case SkillNodeState.Open: accent = AvTheme.RailInfo; stroke = accent.WithAlpha(.7f); if (hover) fill = AvStyleHost.FuiFill("row", fill, "hover"); break;
                 case SkillNodeState.Selected: accent = SqdTone.Select; fill = AvStyleHost.FuiFill("cell", accent.WithAlpha(.16f), "on"); stroke = accent; break;
-                default: ink = AvTheme.Disabled; break;
+                default: ink = AvInk.Dim; break;
             }
             frame.Paint(fill, stroke); rail.color = accent;
-            glyph.color = icon.color = state == SkillNodeState.Locked ? AvTheme.Disabled : accent;
-            label.color = ink; effect.color = state == SkillNodeState.Locked ? AvTheme.Disabled : SqdTone.Text(AvState.Ready);
+            glyph.color = icon.color = state == SkillNodeState.Locked ? AvInk.Dim : accent;
+            label.color = ink; effect.color = state == SkillNodeState.Locked ? AvInk.Dim : SqdTone.Text(AvState.Ready);
             if (Connector != null) Connector.color = state == SkillNodeState.Held ? AvInk.State(AvState.Ready).WithAlpha(.8f) : AvTheme.Hairline;
         }
     }
