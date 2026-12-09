@@ -193,6 +193,7 @@ internal sealed class AircraftModule : FeatureModule
         AircraftCapabilityState.OrbitalCapableProvider = orbitalCapable;
         AircraftCapabilityState.OrbitalBoosterFittedProvider = orbitalBooster;
         AircraftCapabilityState.IsOrbitalSortie = orbitalBooster;
+        ctx.AddNetMessage<NightjarCloakState>(NightjarCloakNet.Write, NightjarCloakNet.Read, onClient: NightjarCloakNet.Receive);
 
         // GIGAFLY
         var gigaflyHangar = ctx.Settings("Gigafly").Toggle("HangarAvailable", false,
