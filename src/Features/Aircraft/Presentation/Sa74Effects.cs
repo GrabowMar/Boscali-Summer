@@ -315,8 +315,13 @@ internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
     private readonly Dictionary<uint, ReentryVoice> reentryVoices = new Dictionary<uint, ReentryVoice>();
     private readonly List<uint> staleReentryKeys = new List<uint>();
 
+    // The game's own nuclear thump and rumble, taken from the donor blast the first time it spawns (Sa74NativeBlastAudioPatch)
+    // and layered under the synthesized blast: it is the sound players already know, pitched down for a bigger yield.
+    private const float NativeWaveGain = 0.55f, NativeRumbleGain = 0.42f, NativeWavePitch = 0.8f, NativeRumblePitch = 0.85f;
+
     private GameObject audioRoot;
     private AudioClip clipNear, clipFar, clipEmp, clipReverseWind, clipLaunch, clipStageSep, clipSiren, clipReentry;
+    private AudioClip clipNativeWave, clipNativeRumble;
     private bool audioInitialized;
     private uint epoch;
 
@@ -333,6 +338,8 @@ internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
         internal int VoiceFar = -1;
         internal int VoiceWind = -1;
         internal int VoiceEcho = -1;
+        internal int VoiceNativeWave = -1;
+        internal int VoiceNativeRumble = -1;
         internal float CachedShakeScale;
     }
 
@@ -373,6 +380,24 @@ internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
 
     internal static float ArrivalSeconds(float distance, float yieldKt = Sa74BlastShape.DefaultYieldKt) =>
         Sa74BlastShape.ArrivalSeconds(distance, yieldKt);
+
+    // Matched by clip name so a game update that reorders the arrays, or adds variants (water bursts use WaterNuke*),
+    // cannot swap the layers.
+    internal static void OfferNativeClips(ExplosionAudio.ExplosionSound[] sounds)
+    {
+        Sa74BlastAudio owner = instance;
+        if (owner == null || sounds == null) return;
+        foreach (ExplosionAudio.ExplosionSound sound in sounds)
+        {
+            if (sound == null || sound.clips == null) continue;
+            foreach (AudioClip clip in sound.clips)
+            {
+                if (clip == null) continue;
+                if (clip.name.IndexOf("innards", StringComparison.OrdinalIgnoreCase) >= 0) owner.clipNativeRumble = clip;
+                else if (clip.name.IndexOf("nuke_wave", StringComparison.OrdinalIgnoreCase) >= 0) owner.clipNativeWave = clip;
+            }
+        }
+    }
 
     internal static void PlayLaunchCue(Vector3 localPos)
     {
@@ -585,6 +610,16 @@ internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
                     if (farBlend > 0.01f && clipFar != null && FxVoiceBus.TryOneShot(24f))
                         arrival.VoiceFar = StartPoolVoice(clipFar, mixer, gain * farBlend, 1f, pan, Mathf.Min(cutoff, 2800f));
 
+                    if (arrival.VoiceNear >= 0 || arrival.VoiceFar >= 0)
+                    {
+                        if (clipNativeWave != null && FxVoiceBus.TryOneShot(clipNativeWave.length / NativeWavePitch))
+                            arrival.VoiceNativeWave = StartPoolVoice(clipNativeWave, mixer, gain * NativeWaveGain, NativeWavePitch, pan,
+                                Mathf.Min(cutoff, 4200f));
+                        if (clipNativeRumble != null && FxVoiceBus.TryOneShot(clipNativeRumble.length / NativeRumblePitch))
+                            arrival.VoiceNativeRumble = StartPoolVoice(clipNativeRumble, mixer, gain * NativeRumbleGain, NativeRumblePitch,
+                                pan * 0.5f, Mathf.Min(cutoff, 2400f));
+                    }
+
                     if (cameras != null && (arrival.VoiceNear >= 0 || arrival.VoiceFar >= 0))
                         cameras.ShakeCamera(1.4f * shakeScale, 0.22f * shakeScale);
                 }
@@ -618,6 +653,9 @@ internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
             UpdateActiveBlastVoice(ref arrival.VoiceWind, mixer, gain * 0.76f, pan * 0.85f, Mathf.Min(cutoff, cockpit ? 1800f : 6500f),
                 cameras, arrival.CachedShakeScale * 0.45f);
             UpdateActiveBlastVoice(ref arrival.VoiceEcho, mixer, gain * 0.42f, -pan * 0.45f, Mathf.Min(cutoff, cockpit ? 1100f : 1500f),
+                cameras, 0f);
+            UpdateActiveBlastVoice(ref arrival.VoiceNativeWave, mixer, gain * NativeWaveGain, pan, Mathf.Min(cutoff, 4200f), cameras, 0f);
+            UpdateActiveBlastVoice(ref arrival.VoiceNativeRumble, mixer, gain * NativeRumbleGain, pan * 0.5f, Mathf.Min(cutoff, 2400f),
                 cameras, 0f);
         }
     }
@@ -685,7 +723,8 @@ internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
     }
 
     private static bool HasActiveVoice(Arrival a) =>
-        a.VoiceNear >= 0 || a.VoiceFar >= 0 || a.VoiceWind >= 0 || a.VoiceEcho >= 0;
+        a.VoiceNear >= 0 || a.VoiceFar >= 0 || a.VoiceWind >= 0 || a.VoiceEcho >= 0
+        || a.VoiceNativeWave >= 0 || a.VoiceNativeRumble >= 0;
 
     private void StopArrivalVoices(Arrival a)
     {
@@ -693,6 +732,8 @@ internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
         StopVoice(ref a.VoiceFar);
         StopVoice(ref a.VoiceWind);
         StopVoice(ref a.VoiceEcho);
+        StopVoice(ref a.VoiceNativeWave);
+        StopVoice(ref a.VoiceNativeRumble);
     }
 
     private void StopVoice(ref int index)

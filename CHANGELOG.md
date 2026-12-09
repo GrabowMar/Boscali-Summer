@@ -29,6 +29,7 @@ Four support families tied directly to live map sites — destroying a site take
 - **Vanguard:** realistic 3D/PBR store and blueprint models and updated icons.
 - **ASAT-79 Apogee** is back as a Vanguard store on ARM1 stations, with its own two-stage model: zoom-climb above 8.5 km, faster than Mach 1, 20–75° nose-up, and fire. The booster and the clamshell shroud drop away, and at 30 km the kill vehicle destroys the hostile satellite. Fired outside that envelope it self-destructs.
 - **Gigafly anomaly:** hangar toggle under **MISC > SPOOKTOBER**, AK turret, and native URP/Lit visuals.
+- **SA-74N effects overhaul:** a much brighter flash that whites the screen out for half a second and glares again at the thermal peak (the **Reduced Flashes** setting still tames it), a hotter yellow-white fireball, and a mushroom cloud scaled to the open record (about 66 km tall, a broad hollow cap on a thick stem). The game's own nuclear thump and rumble now sit under the blast sound, and the game's own lens flare fires with the flash.
 
 ### 🖥️ Rebuilt UI & smoother frames
 

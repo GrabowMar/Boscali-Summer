@@ -261,14 +261,38 @@ internal static class Sa74Flash
     public static float DoubleFlash(float age, float yieldKt)
     {
         if (!IsFinite(age) || age < 0f) return 0f;
+        float prompt = (float)System.Math.Exp(-age / 0.045f);
+        return Clamp01(System.Math.Max(prompt, ThermalPulse(age, yieldKt)));
+    }
+
+    // The second (thermal) maximum on its own, ~0.042 W^0.44 s after the burst. The screen grade drives the first pulse
+    // through Dazzle instead, so it does not count twice.
+    public static float ThermalPulse(float age, float yieldKt)
+    {
+        if (!IsFinite(age) || age < 0f) return 0f;
         float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
         float tPeak2 = 0.042f * (float)System.Math.Pow(w, 0.44);
         float tDipStart = System.Math.Max(0.11f, tPeak2 * 0.08f);
-        float prompt = (float)System.Math.Exp(-age / 0.045f);
         float decayTau = System.Math.Max(3f, tPeak2 * 2.05f);
-        float thermal = 0.88f * (0.03f + 0.97f * SmoothStep(tDipStart, tPeak2, age))
+        return 0.88f * (0.03f + 0.97f * SmoothStep(tDipStart, tPeak2, age))
             * (float)System.Math.Exp(-System.Math.Max(0f, age - tPeak2) / decayTau);
-        return Clamp01(System.Math.Max(prompt, thermal));
+    }
+
+    // Post-exposure stops at the screen peak. The first pulse is over in milliseconds but the retina is not: the display
+    // stays pegged white for ~0.15 s and recovers on a log scale over a second or two. The thermal maximum then glares.
+    public const float WhiteoutStops = 9f, ThermalStops = 3.4f;
+
+    public static float Dazzle(float age) =>
+        !IsFinite(age) || age < 0f ? 0f : age < 0.15f ? 1f : (float)System.Math.Exp(-(age - 0.15f) / 0.55f);
+
+    // Flash blindness reaches much further than the lighting falloff in Range(): a 74 Mt pulse still dazzles at 100 km,
+    // and the burst brightens the whole scene even when the observer looks away (Facing's floor).
+    public static float ExposureStops(float age, float yieldKt, float distance, float facingDot)
+    {
+        if (!IsFinite(distance) || !IsFinite(facingDot)) return 0f;
+        float r = System.Math.Max(0f, distance) / 60000f;
+        float seen = Facing(facingDot) / (1f + r * r);
+        return seen * System.Math.Max(Dazzle(age) * WhiteoutStops, ThermalPulse(age, yieldKt) * ThermalStops);
     }
 
     public static float IonHalo(float age)
@@ -289,10 +313,8 @@ internal static class Sa74Flash
     public static float Facing(float dot)
     {
         float facing = System.Math.Max(0f, System.Math.Min(1f, (dot + .05f) / 1.05f));
-        return .12f + .88f * facing * facing;
+        return .25f + .75f * facing * facing;
     }
-    public static float GlareGain(float age) => age < .45f ? 18f :
-        10f * (float)System.Math.Exp(-System.Math.Max(0f, age - 5.8f) / 4f);
 }
 
 internal readonly struct Sa74CloudSample
@@ -357,28 +379,37 @@ internal static class Sa74CloudKinematics
 
         float riseTau = 82f * hScale;
         float riseFrac = 1f - (float)System.Math.Exp(-age / riseTau);
-        // At 74 Mt: fireball peaks ~4.87 km, cap center climbs to ~27-28 km (cap top ~31 km, anvil ~32 km).
+        // At 74 Mt: fireball peaks ~4.87 km; the cap climbs the troposphere fast (~31 km by 4 min), then slowly through the
+        // stratosphere to a ~66 km top and ~64 km width by 15 min (Tsar's cap spanned ~95 km, but the cloud shader's noise
+        // is sized for a cap of this order and goes grainy on a wider one).
         float fireballPeak = 4870f * s;
         float fireballGrow = SmoothStep(0f, 5.8f * (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.35), age);
         float fireballCool = 1f - 0.42f * SmoothStep(10f, 95f, age);
         float fireballRadius = (160f * s + (fireballPeak - 160f * s) * fireballGrow) * fireballCool;
 
-        float capTopTarget = 31000f * hScale + h * 0.12f;
-        float capHeight = (1800f * s + 5600f * s * SmoothStep(4f, 65f, age)) * (1f - 0.14f * SmoothStep(180f, 600f, age));
+        // Open record: Ivy Mike (10 Mt) and Castle Bravo (15 Mt) topped out near 40 km, Tsar Bomba (50 Mt) at ~64 km with a
+        // ~95 km cap, so the settled top is ~66 km x (W/74 Mt)^0.30 and the stratospheric stage supplies what the first lacks.
+        float topScale = (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.30);
+        float stratosphere = SmoothStep(60f * hScale, 420f * hScale, age);
+        float capTopTarget = 31000f * hScale + 35000f * topScale * stratosphere + h * 0.12f;
+        float capHeight = (1800f * s + 5600f * s * SmoothStep(4f, 65f, age) + 7000f * s * SmoothStep(100f, 600f, age))
+            * (1f - 0.14f * SmoothStep(180f, 600f, age));
         float capBaseAlt = h + (capTopTarget - capHeight * 0.5f - h) * riseFrac;
         float capAltitude = System.Math.Max(h, capBaseAlt);
 
         float capForm = SmoothStep(4f, 22f, age);
         float capSpread = SmoothStep(10f, 140f, age);
-        float capRadius = fireballRadius * (0.75f + 0.50f * capForm) + 6250f * s * capSpread;
+        float capRadius = fireballRadius * (0.75f + 0.50f * capForm) + 6250f * s * capSpread
+            + 8000f * s * SmoothStep(100f, 700f, age);
         float anvilGrow = SmoothStep(20f, 175f, age);
-        float anvilRadius = capRadius * 0.90f + 5600f * s * anvilGrow;
+        float anvilRadius = capRadius * 0.90f + 5600f * s * anvilGrow + 8400f * s * SmoothStep(150f, 900f, age);
 
         float overshootProfile = SmoothStep(18f, 75f, age) * (1f - 0.22f * SmoothStep(240f, 700f, age));
         float overshootHeight = 5100f * hScale * overshootProfile;
         float overshootRadius = capRadius * 0.46f * SmoothStep(18f, 80f, age);
 
-        float stemRadius = 1520f * s + 560f * s * SmoothStep(14f, 150f, age);
+        // Bravo's stem was ~7 km across; a megaton-class stem thickens as the cloud swells around it.
+        float stemRadius = 1520f * s + 560f * s * SmoothStep(14f, 150f, age) + 3000f * s * SmoothStep(100f, 600f, age);
         float connect = SmoothStep(4f, 18f * hScale, age);
         float lateLift = 0.28f * SmoothStep(120f * hScale, 360f * hScale, age);
         float stemBaseGap = h > 50f ? System.Math.Max(0f, h * System.Math.Max(1f - connect, lateLift)) : 0f;

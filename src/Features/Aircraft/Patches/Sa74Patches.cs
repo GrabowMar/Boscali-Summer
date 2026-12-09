@@ -162,11 +162,12 @@ internal static class Sa74LightningPatch
 [HarmonyPatch(typeof(ExplosionAudio), "Start")]
 internal static class Sa74NativeBlastAudioPatch
 {
-    private static bool Prefix(ExplosionAudio __instance)
+    private static bool Prefix(ExplosionAudio __instance, ExplosionAudio.ExplosionSound[] ___explosionSounds)
     {
         try
         {
             if (__instance == null || !Sa74BlastAudio.OwnsNativeAudio || __instance.GetComponentInParent<Sa74BlastTag>() == null) return true;
+            Sa74BlastAudio.OfferNativeClips(___explosionSounds);
             foreach (AudioSource source in __instance.GetComponentsInChildren<AudioSource>(true)) { source.Stop(); source.enabled = false; }
             UnityEngine.Object.Destroy(__instance);
             return false;

@@ -679,9 +679,12 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, col);
             return;
         }
+        // Yellow-white while the ball is hot (it radiates near 6000 K at its second maximum), cooling to orange and red by ~30 s;
+        // a red limb from the start bloomed pink.
+        float cooled = Scalar.SmoothStep(6f, 30f, age);
         mat.SetColor(PropColorCore, new Color(8.0f, 7.6f, 6.8f, 1f));
-        mat.SetColor(PropColorMid, new Color(4.6f, 1.85f, 0.36f, 1f));
-        mat.SetColor(PropColorLimb, new Color(1.1f, 0.16f, 0.04f, 1f));
+        mat.SetColor(PropColorMid, Color.Lerp(new Color(6.2f, 3.3f, 0.95f, 1f), new Color(4.6f, 1.85f, 0.36f, 1f), cooled));
+        mat.SetColor(PropColorLimb, Color.Lerp(new Color(2.6f, 0.62f, 0.14f, 1f), new Color(1.1f, 0.16f, 0.04f, 1f), cooled));
         mat.SetColor(PropColorIon, new Color(1.8f, 1.1f, 6.5f, 1f));
         mat.SetFloat(PropEmission, emission);
         mat.SetFloat(PropAge, age);
