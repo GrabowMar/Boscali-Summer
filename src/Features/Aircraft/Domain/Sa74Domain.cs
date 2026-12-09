@@ -514,7 +514,11 @@ internal enum Sa74IcbmPhase : byte
     Stage2Ascent = 2,
     MidcourseCoast = 3,
     TerminalReentry = 4,
-    Impact = 5
+    Impact = 5,
+    /// <summary>Orbital launch: the third stage's burn, then payload separation.</summary>
+    UpperStage = 6,
+    /// <summary>Orbital launch: end of the ascent, the payload is in orbit.</summary>
+    Orbit = 7
 }
 
 internal readonly struct Sa74TrajectorySpec
@@ -587,6 +591,16 @@ internal static class Sa74Trajectory
     public const float Stage2SepS = 46f;
     public const float Stage3SepS = 61f;
 
+    // Orbital launch (mode 3): the SA-74K satellite launcher, cold-launched like the ICBM, then three burns to orbit.
+    // Target is the insertion point's ground projection, OrbitalDownrangeM out; Stage3Detached means payload separation.
+    public const float OrbitalDurationS = 150f;
+    public const float OrbitalDownrangeM = 190000f;
+    public const float OrbitalStage1SepS = 55f;
+    public const float OrbitalFairingSepS = 70f;
+    public const float OrbitalStage2SepS = 105f;
+    public const float OrbitalPayloadSepS = 136f;
+    private const float OrbitalUpperBurnoutS = 133f;
+
     private readonly struct Knot
     {
         public readonly float T, DownrangeFrac, DownrangeRate, AltM, AltRate;
@@ -608,12 +622,26 @@ internal static class Sa74Trajectory
         new Knot(85.0f, 1.000f, 0.0065f,     0f,  -2050f),
     };
 
+    // Gravity turn compressed ~4x: slow rise off the silo, ~52 deg at staging (28 km), ~5 deg at insertion (118 km).
+    // Altitudes are above the launch point.
+    private static readonly Knot[] OrbitalKnots =
+    {
+        new Knot(0f,     0.0000f, 0.00000f,      0f,   18f),
+        new Knot(1.8f,   0.000018f, 0.00002f,   42f,   20f),
+        new Knot(20f,    0.0040f, 0.00035f,   2600f,  300f),
+        new Knot(55f,    0.0800f, 0.00450f,  28000f, 1100f),
+        new Knot(105f,   0.4500f, 0.00950f,  85000f, 1100f),
+        new Knot(135f,   0.8000f, 0.01350f, 112000f,  500f),
+        new Knot(150f,   1.0000f, 0.01400f, 118000f,  250f),
+    };
+
     public static float DurationSeconds(byte launchMode)
     {
         switch (launchMode)
         {
             case 0: return FullArcDurationS;
             case 1: return TerminalDurationS;
+            case 3: return OrbitalDurationS;
             default: return 0f;
         }
     }
@@ -637,7 +665,50 @@ internal static class Sa74Trajectory
         if (spec.LaunchMode == 1)
             return EvaluateTerminal(spec.LaunchPos, burstTarget, dir, flatRange, t);
 
+        if (spec.LaunchMode == 3)
+            return EvaluateOrbital(spec.LaunchPos, dir, flatRange, t);
+
         return EvaluateFullArc(spec.LaunchPos, burstTarget, dir, flatRange, t);
+    }
+
+    private static Sa74TrajectorySample EvaluateOrbital(Vec3 launchPos, Vec3 dir, float flatRange, float t)
+    {
+        t = System.Math.Min(t, OrbitalDurationS);
+        int seg = 0;
+        while (seg < OrbitalKnots.Length - 2 && t >= OrbitalKnots[seg + 1].T) seg++;
+        Knot a = OrbitalKnots[seg];
+        Knot b = OrbitalKnots[seg + 1];
+        float dt = b.T - a.T;
+        float u = Clamp01((t - a.T) / dt);
+        Hermite(u, dt, a.DownrangeFrac, a.DownrangeRate, b.DownrangeFrac, b.DownrangeRate, out float drFrac, out float drVel);
+        Hermite(u, dt, a.AltM, a.AltRate, b.AltM, b.AltRate, out float climb, out float altVel);
+
+        float altM = launchPos.Y + climb;
+        Vec3 pos = new Vec3(launchPos.X + dir.X * (drFrac * flatRange), altM, launchPos.Z + dir.Z * (drFrac * flatRange));
+        Vec3 vel = new Vec3(dir.X * (drVel * flatRange), altVel, dir.Z * (drVel * flatRange));
+        float speed = vel.Length;
+        Vec3 fwd = speed > 0.5f ? vel / speed : Vec3.Up;
+
+        Sa74IcbmPhase phase;
+        float thrust;
+        if (t >= OrbitalDurationS) { phase = Sa74IcbmPhase.Orbit; thrust = 0f; }
+        else if (t < 1.8f) { phase = Sa74IcbmPhase.ColdLaunch; thrust = SmoothStep(1.1f, 1.8f, t); }
+        else if (t < OrbitalStage1SepS) { phase = Sa74IcbmPhase.Stage1Boost; thrust = 1f; }
+        else if (t < OrbitalStage2SepS)
+        {
+            phase = Sa74IcbmPhase.Stage2Ascent;
+            thrust = SmoothStep(OrbitalStage1SepS + 0.6f, OrbitalStage1SepS + 1.4f, t);
+        }
+        else
+        {
+            phase = Sa74IcbmPhase.UpperStage;
+            thrust = SmoothStep(OrbitalStage2SepS + 0.6f, OrbitalStage2SepS + 1.4f, t) * (1f - SmoothStep(OrbitalUpperBurnoutS, OrbitalUpperBurnoutS + 0.6f, t));
+        }
+
+        return new Sa74TrajectorySample(
+            pos, vel, fwd, phase,
+            t >= OrbitalStage1SepS, t >= OrbitalStage2SepS, t >= OrbitalFairingSepS, t >= OrbitalPayloadSepS,
+            thrust, Clamp01((altM - 10000f) / 18000f), 0f, altM, speed, OrbitalDurationS - t);
     }
 
     private static Sa74TrajectorySample EvaluateFullArc(Vec3 launchPos, Vec3 burstTarget, Vec3 dir, float flatRange, float t)

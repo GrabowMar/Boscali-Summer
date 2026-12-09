@@ -397,10 +397,13 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
 
     internal static Sa74IcbmService Instance { get; private set; }
     private static readonly List<Sa74IcbmFlight> flights = new List<Sa74IcbmFlight>(MaxActiveLaunches);
+    // SA-74K satellite launches: kept apart so salvo limits, aborts, fallout resets and detonation never touch them.
+    private static readonly List<Sa74IcbmFlight> orbitalFlights = new List<Sa74IcbmFlight>(MaxActiveLaunches);
     private static uint nextLaunchId;
     private static uint nextReleaseId;
 
     internal static IReadOnlyList<Sa74IcbmFlight> ActiveFlights => flights;
+    internal static IReadOnlyList<Sa74IcbmFlight> OrbitalFlights => orbitalFlights;
     internal static int ActiveCount => flights.Count;
 
     private void Awake()
@@ -424,6 +427,36 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
             BuildStatusSummary,
             AbortAllServer,
             ClearAllServer);
+        Sa74ControlState.BindOrbitalLaunch(LaunchOrbital);
+    }
+
+    private static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide)
+    {
+        if (!GameAccess.IsServer() || Datum.origin == null || !MissionProfile.AllowsModule("vanguard") ||
+            orbitalFlights.Count >= MaxActiveLaunches) return 0f;
+        var dir = new Vector3(downrange.x - site.x, 0f, downrange.z - site.z);
+        dir = dir.sqrMagnitude > 1f ? dir.normalized : Vector3.right;
+        var target = new GlobalPosition(site.x + dir.x * Sa74Trajectory.OrbitalDownrangeM, site.y, site.z + dir.z * Sa74Trajectory.OrbitalDownrangeM);
+        Sa74Net.BroadcastLaunch(SpawnOrbital(++nextLaunchId, factionSide, site, target, 0f));
+        return Sa74Trajectory.OrbitalDurationS;
+    }
+
+    internal static void ReceiveOrbitalLaunch(uint id, byte factionSide, GlobalPosition site, GlobalPosition target, float age)
+    {
+        // Late snapshots of a flight that already made orbit here would only flash it back for a frame.
+        if (Instance == null || Datum.origin == null || id == 0u || age > Sa74Trajectory.OrbitalDurationS - 4f) return;
+        for (int i = 0; i < orbitalFlights.Count; i++)
+            if (orbitalFlights[i].LaunchId == id) return;
+        if (orbitalFlights.Count < MaxActiveLaunches) SpawnOrbital(id, factionSide, site, target, age);
+    }
+
+    private static Sa74IcbmFlight SpawnOrbital(uint launchId, byte factionSide, GlobalPosition site, GlobalPosition target, float age)
+    {
+        var flight = new Sa74IcbmFlight(Sa74Fallout.Epoch, launchId, factionSide, Sa74LaunchMode.Orbital, Sa74BurstMode.Airburst,
+            0f, 0f, site, target, Time.time - age);
+        orbitalFlights.Add(flight);
+        if (!Application.isBatchMode && age < 2f) Sa74BlastAudio.PlayLaunchCue(site.ToLocalPosition());
+        return flight;
     }
 
     private static string BuildStatusSummary()
@@ -546,6 +579,12 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
             flight.Dispose();
             flights.RemoveAt(i);
         }
+        for (int i = orbitalFlights.Count - 1; i >= 0; i--)
+        {
+            if (orbitalFlights[i].Tick(now, dt)) continue;
+            orbitalFlights[i].Dispose();
+            orbitalFlights.RemoveAt(i);
+        }
     }
 
     private static GlobalPosition ComputeLaunchOrigin(GlobalPosition targetGlobal, Sa74LaunchMode mode, byte factionSide, uint seed)
@@ -612,9 +651,18 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
         flights.Clear();
     }
 
+    private static void ClearOrbital()
+    {
+        for (int i = orbitalFlights.Count - 1; i >= 0; i--)
+            orbitalFlights[i].Dispose();
+        orbitalFlights.Clear();
+        Sa74LaunchFx.ClearAll();
+    }
+
     public void ResetForScene()
     {
         ClearFlights();
+        ClearOrbital();
         nextLaunchId = 0;
         nextReleaseId = 0;
     }
@@ -622,6 +670,7 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
     private void OnDestroy()
     {
         ClearFlights();
+        ClearOrbital();
         if (Instance == this)
         {
             Instance = null;
@@ -633,6 +682,9 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
 internal sealed class Sa74IcbmFlight
 {
     private const string HudChannel = "vg.sa74";
+    private const string OrbitalHudChannel = "vg.sa74k";
+    // SA-74K payload section sits on the stage-3 collar (art Z +8.35, where the warhead fairing starts).
+    private const float PayloadBaseZ = 8.35f, StowedScale = 0.12f;
     private const string VfxBundle = "BoscaliSummer.Vanguard.sa74n-vfx.bundle";
     private static readonly int ColorHotId = Shader.PropertyToID("_ColorHot");
     private static readonly int ColorOuterId = Shader.PropertyToID("_ColorOuter");
@@ -667,7 +719,8 @@ internal sealed class Sa74IcbmFlight
     private readonly List<DebrisPiece> debris = new List<DebrisPiece>(6);
     private GameObject root;
     private Transform stage1, interstage12, stage2, stage3, fairingL, fairingR, warheadRv;
-    private Transform nozzle1, nozzle2, nozzle3, rvNose;
+    private Transform nozzle1, nozzle2, nozzle3, rvNose, satWings, satAntenna;
+    private Sa74LaunchFx launchFx;
     private MeshRenderer plume1, plume2, plume3, reentryFx;
     private Material matBoost, matVacuum, matReentry;
     private MaterialPropertyBlock mpbBoost, mpbVacuum, mpbReentry;
@@ -677,7 +730,7 @@ internal sealed class Sa74IcbmFlight
     private ParticleSystem.EmissionModule reentryEmission;
     private HudLineHandle hudLine;
     private float nextHud;
-    private bool sep1Done, sepFairingDone, sep2Done, sep3Done, reentryNoticed, hasPlasmaShader;
+    private bool sep1Done, sepFairingDone, sep2Done, sep3Done, reentryNoticed, hasPlasmaShader, payloadAttached;
 
     private sealed class DebrisPiece
     {
@@ -751,16 +804,57 @@ internal sealed class Sa74IcbmFlight
         if (nozzle3 == null) nozzle3 = stage3;
         rvNose = FindChild(art.transform, "RV_Nose");
         if (rvNose == null) rvNose = warheadRv != null ? warheadRv : root.transform;
+        if (Mode == Sa74LaunchMode.Orbital) AttachPayload();
 
         EnsureSharedVfx(out _, out _);
         BuildPlumeRenderers();
-        BuildSmokeTrail();
-        BuildReentryTrail();
+        if (Mode == Sa74LaunchMode.Orbital)
+        {
+            launchFx = new Sa74LaunchFx(LaunchId);
+        }
+        else
+        {
+            BuildSmokeTrail();
+            BuildReentryTrail();
+        }
 
         if (Sample.Stage1Detached) { HideImmediate(stage1); HideImmediate(interstage12); sep1Done = true; }
         if (Sample.FairingDetached) { HideImmediate(fairingL); HideImmediate(fairingR); sepFairingDone = true; }
         if (Sample.Stage2Detached) { HideImmediate(stage2); sep2Done = true; }
         if (Sample.Stage3Detached) { HideImmediate(stage3); sep3Done = true; }
+    }
+
+    // SA-74K: the warhead gives way to Support's fairing and satellite; without them the stock fairing flies empty.
+    private void AttachPayload()
+    {
+        HideImmediate(warheadRv);
+        GameObject payload = Sa74ControlState.BuildOrbitalPayload(FactionSide, root.transform);
+        if (payload == null) return;
+        HideImmediate(fairingL);
+        HideImmediate(fairingR);
+        payloadAttached = true;
+        // Keep the model's import rotation and scale: they turn its +Y axis into the rocket's +Z.
+        payload.transform.localPosition = new Vector3(0f, 0f, PayloadBaseZ);
+        fairingL = payload.transform.Find("Fairing_L");
+        fairingR = payload.transform.Find("Fairing_R");
+        Transform adapter = payload.transform.Find("Adapter");
+        if (adapter != null && stage3 != null) adapter.SetParent(stage3, true);
+        Transform satellite = payload.transform.Find("Satellite");
+        satWings = satellite != null ? satellite.Find("Wings") : null;
+        satAntenna = satellite != null ? satellite.Find("Antenna") : null;
+        TickDeploy();
+    }
+
+    // Model axes: solar wings unfold along X; the antenna boom runs out along Z before its reflector opens in X/Y.
+    private void TickDeploy()
+    {
+        float t = Elapsed - Sa74Trajectory.OrbitalPayloadSepS;
+        float wings = Mathf.SmoothStep(StowedScale, 1f, (t - 1.5f) / 7f);
+        if (satWings != null) satWings.localScale = new Vector3(wings, 1f, 1f);
+        if (satAntenna == null) return;
+        float boom = Mathf.SmoothStep(StowedScale, 1f, (t - 2f) / 4f);
+        float dish = Mathf.SmoothStep(StowedScale, 1f, (t - 6f) / 6f);
+        satAntenna.localScale = new Vector3(dish, dish, boom);
     }
 
     private static Transform FindChild(Transform rootTransform, string name)
@@ -959,12 +1053,17 @@ internal sealed class Sa74IcbmFlight
     {
         Elapsed = Mathf.Max(0f, now - StartedAt);
         Sample = Sa74Trajectory.Evaluate(spec, Elapsed);
-        PhaseLabel = LabelOf(Sample.Phase);
+        PhaseLabel = Mode == Sa74LaunchMode.Orbital && Sample.Stage3Detached ? "PAYLOAD SEPARATION" : LabelOf(Sample.Phase);
 
         if (Sample.Phase == Sa74IcbmPhase.Impact)
         {
             Impacted = true;
             Sa74BlastAudio.StopReentryCue(LaunchId);
+            ReleaseHud();
+            return false;
+        }
+        if (Sample.Phase == Sa74IcbmPhase.Orbit)
+        {
             ReleaseHud();
             return false;
         }
@@ -981,6 +1080,7 @@ internal sealed class Sa74IcbmFlight
             TickSeparations(localPos, fwd, now);
             TickPlumes(localPos, fwd);
             TickDebris(dt);
+            if (Mode == Sa74LaunchMode.Orbital) TickLaunch(dt);
         }
 
         if (!Application.isBatchMode)
@@ -1004,10 +1104,23 @@ internal sealed class Sa74IcbmFlight
         return true;
     }
 
+    private void TickLaunch(float dt)
+    {
+        TickDeploy();
+        if (launchFx == null) return;
+        Transform nozzle = !sep1Done ? nozzle1 : !sep2Done ? nozzle2 : nozzle3;
+        Vector3 nozzlePos = nozzle != null ? nozzle.position : root.transform.position;
+        launchFx.Tick(nozzlePos, new Vector3(Sample.Vel.X, Sample.Vel.Y, Sample.Vel.Z), LaunchPos.ToLocalPosition(),
+            Sample.AltitudeM, Sample.AltitudeM - LaunchPos.y, sep3Done ? 0f : Sample.PlumeThrust01, Sample.PlumeExpansion01,
+            Sample.Phase == Sa74IcbmPhase.ColdLaunch, dt);
+    }
+
     private void TickSeparations(Vector3 localPos, Vector3 fwd, float now)
     {
         Vector3 vel = new Vector3(Sample.Vel.X, Sample.Vel.Y, Sample.Vel.Z);
         Vector3 right = root.transform.right;
+        if (launchFx != null && (!sep1Done && Sample.Stage1Detached || !sep2Done && Sample.Stage2Detached))
+            launchFx.Burst(localPos + fwd * (sep1Done ? 6.5f : -1.2f), Sample.AltitudeM);
         if (!sep1Done && Sample.Stage1Detached)
         {
             sep1Done = true;
@@ -1023,8 +1136,8 @@ internal sealed class Sa74IcbmFlight
         if (!sepFairingDone && Sample.FairingDetached)
         {
             sepFairingDone = true;
-            DetachPart(fairingL, vel - right * 22f - fwd * 6f, new Vector3(0.5f, -1.6f, 0.4f), 18f);
-            DetachPart(fairingR, vel + right * 22f - fwd * 6f, new Vector3(0.5f, 1.6f, -0.4f), 18f);
+            DetachPart(fairingL, vel - right * 22f - fwd * 6f, FairingSpin(fairingL, new Vector3(0.5f, -1.6f, 0.4f)), 18f);
+            DetachPart(fairingR, vel + right * 22f - fwd * 6f, FairingSpin(fairingR, new Vector3(0.5f, 1.6f, -0.4f)), 18f);
         }
         if (!sep2Done && Sample.Stage2Detached)
         {
@@ -1039,6 +1152,10 @@ internal sealed class Sa74IcbmFlight
             Sa74BlastAudio.PlayStageSepCue(localPos);
         }
     }
+
+    // Spins are in the rocket's frame; the SA-74K payload halves keep their model's import rotation, so map it into theirs.
+    private Vector3 FairingSpin(Transform half, Vector3 spin) =>
+        payloadAttached && half != null ? half.InverseTransformDirection(root.transform.TransformDirection(spin)) : spin;
 
     private void DetachPart(Transform part, Vector3 vel, Vector3 spin, float lifetime)
     {
@@ -1107,13 +1224,16 @@ internal sealed class Sa74IcbmFlight
         if (now < nextHud) return;
         nextHud = now + 0.1f;
         if (!HudBus.Bound) return;
+        bool orbital = Mode == Sa74LaunchMode.Orbital;
         if (hudLine == null)
         {
-            VanguardHudFeeds.DeclareChannel(HudChannel, "FLASHBACK");
-            hudLine = VanguardHudFeeds.Acquire(HudChannel, HudChannel, "icbm_" + LaunchId);
+            string channel = orbital ? OrbitalHudChannel : HudChannel;
+            VanguardHudFeeds.DeclareChannel(channel, orbital ? "SA-74K" : "FLASHBACK");
+            hudLine = VanguardHudFeeds.Acquire(channel, channel, "icbm_" + LaunchId);
         }
         float progress = Duration > 0.1f ? Mathf.Clamp01(Elapsed / Duration) : 1f;
-        hudLine?.Set(HudTone.Warning, PhaseLabel, "TTI " + Mathf.CeilToInt(Sample.TimeToImpactS) + " S", progress);
+        if (orbital) hudLine?.Set(HudTone.Info, PhaseLabel, "ORBIT T-" + Mathf.CeilToInt(Sample.TimeToImpactS) + " S", progress);
+        else hudLine?.Set(HudTone.Warning, PhaseLabel, "TTI " + Mathf.CeilToInt(Sample.TimeToImpactS) + " S", progress);
     }
 
     private void ReleaseHud()
@@ -1131,6 +1251,8 @@ internal sealed class Sa74IcbmFlight
             case Sa74IcbmPhase.Stage2Ascent: return "STAGE 2 ASCENT";
             case Sa74IcbmPhase.MidcourseCoast: return "MIDCOURSE COAST";
             case Sa74IcbmPhase.TerminalReentry: return "RV REENTRY";
+            case Sa74IcbmPhase.UpperStage: return "STAGE 3 BURN";
+            case Sa74IcbmPhase.Orbit: return "ORBIT";
             default: return "IMPACT";
         }
     }
@@ -1178,6 +1300,8 @@ internal sealed class Sa74IcbmFlight
     {
         Sa74BlastAudio.StopReentryCue(LaunchId);
         ReleaseHud();
+        if (launchFx != null) launchFx.Release();
+        launchFx = null;
         for (int i = 0; i < debris.Count; i++)
             if (debris[i].Go != null) UnityEngine.Object.Destroy(debris[i].Go);
         debris.Clear();

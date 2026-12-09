@@ -633,11 +633,13 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             grade.postExposure.Override(flashExposure + AtmosphereExposure);
 
             // Grey-brown ash winter with balanced warm firestorm dusk so anvil whites, blue lightning & embers keep contrast.
+            // The fire's cast stays light: a grade has no distance falloff, so a strong one turns the far haze and horizon tan
+            // (2026-12-09); the plume's glow and the flash/ember lights carry the fire's warmth.
             Color filter = Color.Lerp(Color.white, new Color(.84f, .81f, .76f), darkBlend);
-            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .74f, .52f), fireBlend * .40f));
+            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .74f, .52f), fireBlend * .20f));
             grade.contrast.Override((12f * darkBlend + 8f * fireBlend) * (1f - .6f * nightBlend));
             grade.saturation.Override(-34f * darkBlend + 10f * fireBlend * (1f - darkBlend));
-            balance.temperature.Override(-12f * darkBlend + 22f * fireBlend); balance.tint.Override(-6f * darkBlend + 4f * fireBlend);
+            balance.temperature.Override(-12f * darkBlend); balance.tint.Override(-6f * darkBlend);
 
             radiationGrainBase = .05f * combinedRadiation;
             radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);

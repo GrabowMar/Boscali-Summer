@@ -23,7 +23,7 @@ internal static class SpaceBundleCache
         if (!loaded)
         {
             loaded = true;
-            Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground");
+            Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground", "Slv_Fairing");
             Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
         }
         if (string.IsNullOrEmpty(prefabName) || !prefabs.TryGetValue(prefabName, out GameObject src) || src == null) return null;
@@ -33,6 +33,23 @@ internal static class SpaceBundleCache
         AssetStore.UseGameShaders(go);
         ApplyEmissive(go);
         return go;
+    }
+
+    /// <summary>SA-74K payload section, base at the parent's origin and nose +Z (its root keeps the model import rotation and scale): fairing halves, stage adapter and the side's satellite on its seat.</summary>
+    internal static GameObject BuildPayload(byte side, Transform parent)
+    {
+        GameObject payload = Spawn("Slv_Fairing", parent, "Payload");
+        if (payload == null) return null;
+        // Same pick as the sky orbiter, so the satellite that reaches orbit is the one that went up.
+        bool hostile = WarState.LocalSide != 0 && side != WarState.LocalSide;
+        GameObject sat = Spawn(hostile ? "Sat_Optical" : "Sat_Radar", payload.transform, "Satellite");
+        if (sat == null) return payload;
+        // Both models share one import frame (the rotation and x100 scale sit on each root), so the satellite nests with an identity transform.
+        Transform seat = payload.transform.Find("Seat");
+        Transform mount = sat.transform.Find("Mount");
+        sat.transform.SetLocalPositionAndRotation((seat != null ? seat.localPosition : Vector3.zero) - (mount != null ? mount.localPosition : Vector3.zero), Quaternion.identity);
+        sat.transform.localScale = Vector3.one;
+        return payload;
     }
 
     private static void Load(string bundleName, params string[] names)

@@ -1089,6 +1089,8 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
         for (int i = 0; i < Sa74Fallout.Sites.Count; i++) Broadcast(Sa74Fallout.Sites[i]);
         IReadOnlyList<Sa74IcbmFlight> flights = Sa74IcbmService.ActiveFlights;
         for (int i = 0; i < flights.Count; i++) BroadcastLaunch(flights[i]);
+        IReadOnlyList<Sa74IcbmFlight> orbital = Sa74IcbmService.OrbitalFlights;
+        for (int i = 0; i < orbital.Count; i++) BroadcastLaunch(orbital[i]);
         if (dropId != 0 && !Sa74Fallout.Active && Time.time - droppedAt < 180f) BroadcastRelease(dropEpoch, dropId, Mathf.Max(0f, Time.time - droppedAt));
     }
 
@@ -1106,6 +1108,8 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
         for (int i = 0; i < Sa74Fallout.Sites.Count; i++) NetHub.Live.SendTo(player, ToState(Sa74Fallout.Sites[i]));
         IReadOnlyList<Sa74IcbmFlight> flights = Sa74IcbmService.ActiveFlights;
         for (int i = 0; i < flights.Count; i++) NetHub.Live.SendTo(player, ToLaunchState(flights[i]));
+        IReadOnlyList<Sa74IcbmFlight> orbital = Sa74IcbmService.OrbitalFlights;
+        for (int i = 0; i < orbital.Count; i++) NetHub.Live.SendTo(player, ToLaunchState(orbital[i]));
         if (dropId != 0 && !Sa74Fallout.Active && Time.time - droppedAt < 180f)
             NetHub.Live.SendTo(player, ReleaseState(dropEpoch, dropId, Mathf.Max(0f, Time.time - droppedAt)));
     }
@@ -1196,6 +1200,14 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
         if (state.Kind == KindAbort)
         {
             Sa74IcbmService.ReceiveAbort(state.Epoch, state.Id);
+            return;
+        }
+        if (state.Kind == KindLaunch && state.Mode == (byte)Sa74LaunchMode.Orbital)
+        {
+            // SA-74K satellite launch: no warhead, so no yield or burst to check.
+            if (!Sa74Fallout.Finite(state.Position) || !Sa74Fallout.Finite(state.LaunchPosition)) return;
+            Sa74IcbmService.ReceiveOrbitalLaunch(state.Id, (byte)Mathf.Clamp((int)state.Owner, 0, 255),
+                new GlobalPosition(state.LaunchPosition), new GlobalPosition(state.Position), state.Age);
             return;
         }
         if (state.Kind == KindLaunch)

@@ -169,6 +169,41 @@ internal static class Sa74DomainTests
             TestRunner.Assert(Math.Abs(inst.Pos.Y - 1205f) < 0.1f, "Instant mode preserves burst height");
         });
 
+        TestRunner.Run("Sa74Trajectory Orbital climbs to orbit with staging and never reenters or impacts", () =>
+        {
+            const byte orbital = (byte)Sa74LaunchMode.Orbital;
+            var spec = new Sa74TrajectorySpec(new Vec3(0f, 120f, 0f), new Vec3(Sa74Trajectory.OrbitalDownrangeM, 0f, 0f), orbital, 0f, 0f);
+            TestRunner.AssertEqual(Sa74Trajectory.OrbitalDurationS, Sa74Trajectory.DurationSeconds(orbital), "Orbital duration");
+            float prevAlt = float.MinValue, prevRange = float.MinValue;
+            for (float t = 0f; t <= Sa74Trajectory.OrbitalDurationS + 5f; t += 0.25f)
+            {
+                Sa74TrajectorySample s = Sa74Trajectory.Evaluate(spec, t);
+                TestRunner.Assert(s.AltitudeM >= prevAlt - 0.01f && s.Pos.X >= prevRange - 0.01f, $"Climbs and moves downrange monotonically (t={t})");
+                TestRunner.Assert(s.PlasmaHeat01 == 0f && s.Phase != Sa74IcbmPhase.TerminalReentry && s.Phase != Sa74IcbmPhase.Impact, $"No reentry or impact (t={t})");
+                TestRunner.Assert(s.Forward.Y > 0f, $"Always nose up (t={t})");
+                prevAlt = s.AltitudeM; prevRange = s.Pos.X;
+            }
+
+            Sa74TrajectorySample pop = Sa74Trajectory.Evaluate(spec, 0.5f);
+            Sa74TrajectorySample boost = Sa74Trajectory.Evaluate(spec, 30f);
+            Sa74TrajectorySample staging = Sa74Trajectory.Evaluate(spec, Sa74Trajectory.OrbitalStage1SepS + 0.3f);
+            Sa74TrajectorySample stage2 = Sa74Trajectory.Evaluate(spec, 80f);
+            Sa74TrajectorySample upper = Sa74Trajectory.Evaluate(spec, 120f);
+            Sa74TrajectorySample deployed = Sa74Trajectory.Evaluate(spec, 140f);
+            Sa74TrajectorySample end = Sa74Trajectory.Evaluate(spec, Sa74Trajectory.OrbitalDurationS);
+
+            TestRunner.AssertEqual(Sa74IcbmPhase.ColdLaunch, pop.Phase, "Silo ejection first");
+            TestRunner.Assert(pop.PlumeThrust01 == 0f && pop.AltitudeM < 200f, "Unlit and low during ejection");
+            TestRunner.Assert(boost.Phase == Sa74IcbmPhase.Stage1Boost && boost.PlumeThrust01 == 1f && !boost.Stage1Detached, "Stage 1 burning at 30 s");
+            TestRunner.Assert(staging.Stage1Detached && staging.PlumeThrust01 == 0f && !staging.FairingDetached, "Coast gap at stage 1 separation");
+            TestRunner.Assert(stage2.Phase == Sa74IcbmPhase.Stage2Ascent && stage2.FairingDetached && !stage2.Stage2Detached, "Stage 2 burning, fairing gone");
+            TestRunner.Assert(upper.Phase == Sa74IcbmPhase.UpperStage && upper.Stage2Detached && upper.PlumeThrust01 == 1f && !upper.Stage3Detached, "Upper stage burning");
+            TestRunner.Assert(deployed.Stage3Detached && deployed.PlumeThrust01 == 0f, "Payload separated after burnout");
+            TestRunner.AssertEqual(Sa74IcbmPhase.Orbit, end.Phase, "Orbit at the end of the ascent");
+            TestRunner.Assert(Math.Abs(end.AltitudeM - 118120f) < 1f && Math.Abs(end.Pos.X - Sa74Trajectory.OrbitalDownrangeM) < 1f, $"Insertion at 118 km over the target point (got {end.AltitudeM}, {end.Pos.X})");
+            TestRunner.Assert(boost.AltitudeM > 6000f && boost.AltitudeM < 16000f, $"Gravity turn altitude at 30 s (got {boost.AltitudeM})");
+        });
+
         TestRunner.Run("NuclearCloudPlumes Publish, Clear, MaxPlumes cap, and HasYoungPlume", () =>
         {
             NuclearCloudPlumes.Clear();

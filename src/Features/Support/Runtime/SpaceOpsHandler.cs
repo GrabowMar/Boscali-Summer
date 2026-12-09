@@ -15,6 +15,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     internal const string AsatUniquePrefix = "BS_OPS_ASAT:";
     internal const float AsatAscentDurationS = 20f;
     private const float AsatLiftOffDelayS = 1.5f, SweepRefreshIntervalS = 4.5f;
+    private const float SiloSetbackM = 28000f, SiloEdgeMarginM = 3000f, SiloStepBackM = 2500f;
     private const int MaxRevealPerPass = 48;
 
     private static readonly string[] PreferredAsatDonorKeys = { "CruiseMissile", "AGM_heavy", "SAM_Radar1" };
@@ -44,6 +45,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     private readonly List<AsatFlight> activeAsats = new List<AsatFlight>(4);
     private readonly List<byte> activeSidesScratch = new List<byte>(8);
     private readonly Dictionary<byte, float> spaceDeniedUntilBySide = new Dictionary<byte, float>(4);
+    // SA-74K launches in flight (Time.time at orbit) and sides whose satellite is up, linked or not.
+    private readonly Dictionary<byte, float> orbitAtBySide = new Dictionary<byte, float>(4);
+    private readonly HashSet<byte> sidesInOrbit = new HashSet<byte>();
     private OpsService ops;
     private Encyclopedia cachedEncyclopedia;
     private MissileDefinition asatDonorDef;
@@ -62,6 +66,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         for (int i = activeAsats.Count - 1; i >= 0; i--)
             if (activeAsats[i].Rocket != null) SpaceAsatRocket.Remove(activeAsats[i].Rocket);
         activeAsats.Clear(); activeSweeps.Clear(); pendingPasses.Clear(); activeSidesScratch.Clear(); spaceDeniedUntilBySide.Clear();
+        orbitAtBySide.Clear(); sidesInOrbit.Clear();
         cachedEncyclopedia = null; asatDonorDef = null;
         if (SpaceVisuals.Active != null) SpaceVisuals.Active.ResetForScene();
     }
@@ -301,6 +306,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             ops.NotifySiteDestroyed(enemySat.Id, $"ASAT hit! Satellite destroyed — side {enemySide} space recon denied");
 
         spaceDeniedUntilBySide[enemySide] = gameTime + denialS;
+        sidesInOrbit.Remove(enemySide);
         WarState.AddOrUpdateEffect(new WarEffectSpec
         {
             SourceId = sourceId, TargetKind = WarEffectTargetKind.Side, TargetId = enemySide,
@@ -311,7 +317,10 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         ops.MarkDirtyAndSync();
     }
 
-    /// <summary>A side's satellite is linked while one of its FOBs has a ground station, outside any space denial.</summary>
+    /// <summary>
+    /// A side's satellite is linked while one of its FOBs has a ground station, outside any space denial. The first
+    /// satellite, and each replacement after an ASAT kill, rides an SA-74K up first; a lost link relinks at once.
+    /// </summary>
     private void EnsureSatellites(float gameTime)
     {
         activeSidesScratch.Clear();
@@ -321,9 +330,48 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         for (int i = 0; i < activeSidesScratch.Count; i++)
         {
             byte side = activeSidesScratch[i];
-            if (ops.HasSiteOfKind(side, WarOpsSiteKind.LaunchPad) && !ops.HasSiteOfKind(side, WarOpsSiteKind.Satellite) && !IsSpaceDenied(side, gameTime))
-                TrySpawnSatelliteForSite(side, 0);
+            bool station = ops.HasSiteOfKind(side, WarOpsSiteKind.LaunchPad);
+            if (orbitAtBySide.TryGetValue(side, out float orbitAt))
+            {
+                if (Time.time < orbitAt) continue;
+                orbitAtBySide.Remove(side);
+                sidesInOrbit.Add(side);
+                if (station) ops.BroadcastFeedback(side, 0, "Satellite", "SA-74K payload in orbit — satellite link up", isAi: false, HudTone.Ready);
+            }
+            if (!station || ops.HasSiteOfKind(side, WarOpsSiteKind.Satellite) || IsSpaceDenied(side, gameTime)) continue;
+            if (sidesInOrbit.Contains(side) || !TryLaunchSatellite(side)) TrySpawnSatelliteForSite(side, 0);
         }
+    }
+
+    /// <summary>Server: the side's satellite goes up on an SA-74K; false when no launcher can fly it.</summary>
+    private bool TryLaunchSatellite(byte side)
+    {
+        OpsSiteRecord station = FindSiteBySideAndKind(side, WarOpsSiteKind.LaunchPad);
+        if (station == null || Datum.origin == null) return false;
+        GlobalPosition silo = FindSilo(station.X, station.Z, TheaterFrame.Resolve());
+        // Downrange is the theatre centre, so the climb-out is seen from the front.
+        float toOrbit = Sa74ControlState.LaunchOrbital(silo, new GlobalPosition(0f, silo.y, 0f), side);
+        if (toOrbit <= 0f) return false;
+        orbitAtBySide[side] = Time.time + toOrbit;
+        ops.BroadcastFeedback(side, station.ZoneId, "Satellite", $"SA-74K satellite launch — orbit in {Mathf.CeilToInt(toOrbit)}s", isAi: false, HudTone.Info);
+        ops.Logger?.LogInfo($"[Support.Space] SA-74K launch for side-{side} from ({silo.x:F0}, {silo.z:F0})");
+        return true;
+    }
+
+    /// <summary>A silo deep in the side's rear: out from the theatre centre past the station, stepping back off water and slopes.</summary>
+    private static GlobalPosition FindSilo(float stationX, float stationZ, Vector2 span)
+    {
+        var station = new Vector2(stationX, stationZ);
+        Vector2 outward = station.sqrMagnitude > 1f ? station.normalized : Vector2.right;
+        float hx = span.x * 0.5f - SiloEdgeMarginM, hz = span.y * 0.5f - SiloEdgeMarginM;
+        for (float back = SiloSetbackM; back >= 0f; back -= SiloStepBackM)
+        {
+            Vector2 p = station + outward * back;
+            Vector3 probe = new GlobalPosition(Mathf.Clamp(p.x, -hx, hx), 1400f, Mathf.Clamp(p.y, -hz, hz)).ToLocalPosition();
+            if (GroundPlacement.DryGround(probe, out Vector3 ground)) return ground.ToGlobalPosition();
+        }
+        var fallback = new GlobalPosition(stationX, 0f, stationZ);
+        return PathfindingAgent.RaycastTerrain(fallback, out RaycastHit hit) ? hit.point.ToGlobalPosition() : fallback;
     }
 
     private bool TrySpawnSatelliteForSite(byte side, int preferredZoneId)
@@ -332,6 +380,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         // In orbit, not in a zone: zone 0 keeps the pad's zone name off the satellite.
         SpaceVisuals.ComputeOrbitalGroundPoint(side, WarState.GameTime, out float sx, out float sz);
         ops.RegisterSite(side, WarOpsSiteKind.Satellite, 0, null, sx, sz, tracksUnit: false);
+        sidesInOrbit.Add(side);
         ops.Logger?.LogInfo($"[Support.Space] Linked side-{side} Orbital Satellite");
         return true;
     }

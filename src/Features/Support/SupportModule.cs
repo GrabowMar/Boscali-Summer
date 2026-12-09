@@ -58,6 +58,8 @@ internal sealed class SupportModule : FeatureModule
         opsService.RegisterHandler(new FiresOpsHandler());
         opsService.RegisterHandler(new SpaceOpsHandler());
         ctx.OnTeardown(opsService.TeardownReset);
+        Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload);
+        ctx.OnTeardown(() => Sa74ControlState.BindOrbitalPayload(null));
 
         ctx.AddNetMessage<OpsSnapshotMessage>(
             OpsNet.WriteSnapshot, OpsNet.ReadSnapshot, null, opsNet.ReceiveSnapshot);

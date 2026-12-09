@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.State;
 
-internal enum Sa74LaunchMode : byte { FullArc = 0, Terminal = 1, Instant = 2 }
+internal enum Sa74LaunchMode : byte { FullArc = 0, Terminal = 1, Instant = 2, Orbital = 3 }
 
 internal enum Sa74BurstMode : byte { Airburst = 0, LowAirburst = 1, Surface = 2 }
 
@@ -14,7 +14,15 @@ internal static class Sa74ControlState
 
     public delegate string LaunchHandler(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide);
 
+    /// <summary>Server: lifts a satellite off <paramref name="site"/>, flying towards <paramref name="downrange"/>; seconds to orbit.</summary>
+    public delegate float OrbitalLaunchHandler(GlobalPosition site, GlobalPosition downrange, byte factionSide);
+
+    /// <summary>The launcher's payload section: children Fairing_L, Fairing_R and Satellite (with Wings), nose +Z.</summary>
+    public delegate GameObject OrbitalPayloadBuilder(byte factionSide, Transform parent);
+
     private static LaunchHandler launch;
+    private static OrbitalLaunchHandler orbitalLaunch;
+    private static OrbitalPayloadBuilder orbitalPayload;
     private static Func<int> activeLaunchCount;
     private static Func<int> siteCount;
     private static Func<string> statusSummary;
@@ -32,6 +40,17 @@ internal static class Sa74ControlState
         launch != null ? launch(target, mode, burst, yieldKt, factionSide) : "SA-74N ICBM service is offline.";
 
     public static int AbortActive() => abortActive != null ? abortActive() : 0;
+
+    /// <summary>Seconds until the satellite reaches orbit; 0 when no launcher is bound (the caller links it at once).</summary>
+    public static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide) =>
+        orbitalLaunch != null ? orbitalLaunch(site, downrange, factionSide) : 0f;
+
+    public static GameObject BuildOrbitalPayload(byte factionSide, Transform parent) =>
+        orbitalPayload != null ? orbitalPayload(factionSide, parent) : null;
+
+    public static void BindOrbitalLaunch(OrbitalLaunchHandler handler) => orbitalLaunch = handler;
+
+    public static void BindOrbitalPayload(OrbitalPayloadBuilder builder) => orbitalPayload = builder;
 
     public static void ClearAftermath() => clearAftermath?.Invoke();
 
@@ -57,6 +76,7 @@ internal static class Sa74ControlState
     public static void Unbind()
     {
         launch = null;
+        orbitalLaunch = null;
         activeLaunchCount = null;
         siteCount = null;
         statusSummary = null;
@@ -72,6 +92,7 @@ internal static class Sa74ControlState
     public static void ClearBindings()
     {
         Unbind();
+        orbitalPayload = null;
         SceneryBlastCleared = null;
         NuclearCloudPlumes.Clear();
     }

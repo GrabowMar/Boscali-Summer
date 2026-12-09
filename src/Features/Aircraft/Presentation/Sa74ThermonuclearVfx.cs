@@ -383,8 +383,9 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             }
         }
 
-        // 8. Vertical Mach-Stem Wall (Airburst)
-        if (kin.MachAlpha > 0.004f && kin.MachRadius > 15f && kin.MachHeight > 15f)
+        // 8. Vertical Mach-Stem Wall (Airburst), legacy only like the meshes above: the volumetric plume writes no depth, so
+        // the wall's far side drew over it as a hard flat line, a grey "drum" under an airburst (2026-12-09).
+        if (!volumetricActive && kin.MachAlpha > 0.004f && kin.MachRadius > 15f && kin.MachHeight > 15f)
         {
             SetActive(machWallRnd, true);
             machWallXf.position = groundOrigin;
