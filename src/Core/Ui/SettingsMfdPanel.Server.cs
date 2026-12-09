@@ -51,10 +51,22 @@ internal sealed partial class SettingsMfdPanel
 
         if (tables.Count == 0)
         {
-            flow.Section(AvIcon.Flag, "WORLD RULES", "NOT INSTALLED");
+            flow.Section(AvIcon.Flag, "World rules", "not installed");
             flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("No settings are published here. The features that own them are not running in this session.");
             return;
         }
+
+        var banner = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall));
+        void RefreshBanner()
+        {
+            bool isHost = HostAuthority();
+            banner.Set(isHost
+                ? "HOST AUTHORITY · Changes apply live to the session and save automatically."
+                : "CLIENT READ-ONLY · Showing live server rules controlled by the host.",
+                isHost ? AvState.Ready : AvState.Info);
+        }
+        RefreshBanner();
+        flow.Ticker.Add(page, AvTickRate.Slow, RefreshBanner);
 
         for (int i = 1; i < tables.Count; i++)
         {
@@ -79,11 +91,12 @@ internal sealed partial class SettingsMfdPanel
             {
                 if (host == HostAuthority()) return;
                 host = HostAuthority();
-                section.SetCaption(host ? "LIVE" : "LOCKED, HOST ONLY");
+                section.SetCaption(host ? "live" : "locked · host only");
             }
             Caption();
             flow.Ticker.Add(page, AvTickRate.Slow, Caption);
 
+            SetToggleGrid toggles = null;
             SetRingRow dials = null;
             int dialCount = 0;
             for (int r = 0; r < table.Rows.Count; r++)
@@ -92,16 +105,19 @@ internal sealed partial class SettingsMfdPanel
                 if (row.Kind == HostSettingKind.Toggle)
                 {
                     dials = null;
-                    ServerToggleCell(flow, page, table, row);
+                    if (toggles == null) toggles = flow.Add(new SetToggleGrid(flow.Content));
+                    ServerToggleCell(flow, page, table, row, toggles);
                 }
                 else if (row.Level01 >= 0f && TryPercent(row.ValueText, out _))
                 {
+                    toggles = null;
                     if (dials == null || dialCount >= 3) { dials = flow.Add(new SetRingRow(flow.Content)); dialCount = 0; }
                     dialCount++;
                     ServerLevelRing(flow, dials, page, table, row);
                 }
                 else
                 {
+                    toggles = null;
                     dials = null;
                     ServerStepper(flow, page, table, row);
                 }
@@ -146,17 +162,18 @@ internal sealed partial class SettingsMfdPanel
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
     }
 
-    private void ServerToggleCell(AvFlow flow, int page, HostSettingsTable table, HostSettingView row)
+    private void ServerToggleCell(AvFlow flow, int page, HostSettingsTable table, HostSettingView row, SetToggleGrid grid)
     {
         SetToggleBar cell = null;
-        cell = flow.Add(new SetToggleBar(flow.Content, row.Label, () => row.Value, _ =>
+        cell = new SetToggleBar(grid.Rect, row.Label, () => row.Value, _ =>
         {
             if (!RowInteractive(row)) return;
             table.Toggle(row.Id);
             table.Refresh();
             Echo(row.Label + " — " + (row.Value ? "ON" : "OFF"));
             Changed();
-        }));
+        });
+        grid.Add(cell);
         void Refresh()
         {
             cell.Interactable = RowInteractive(row);
@@ -171,8 +188,8 @@ internal sealed partial class SettingsMfdPanel
     {
         Ring(flow, dials, page, row.Label, () => row.ValueText,
             () => row.Level01 >= 0f ? Mathf.Clamp01(row.Level01) : TryPercent(row.ValueText, out float v) ? Mathf.Clamp01(v) : 0f,
+            null,
             d => { table.Step(row.Id, d); table.Refresh(); },
-            () => RowInteractive(row) && row.CanDecrease, () => RowInteractive(row) && row.CanIncrease,
             row.Help, () => RowInteractive(row), () => RowReason(row));
     }
 

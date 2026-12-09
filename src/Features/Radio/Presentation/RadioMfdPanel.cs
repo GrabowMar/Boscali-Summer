@@ -12,8 +12,8 @@ namespace BoscaliSummer.Features.Radio.Presentation;
 
 internal sealed class RadioMfdPanel : MfdPage
 {
-    private const int TabReceiver = 0, TabDeck = 1, TabChannels = 2, PresetRows = 6, DeckPageSize = 10;
-    private const float ListRowHeight = 33f, ActivitySeconds = 3f, VolumeStep = .1f;
+    private const int TabReceiver = 0, TabChannels = 1, TabDeck = 2, PresetRows = 6, DeckPageSize = 10;
+    private const float ActivitySeconds = 3f, VolumeStep = .1f;
     private const string PlayTip = "Play or pause the selected track.";
     private const string PlayNoLibraryTip = "Add MP3, OGG or WAV music, then press RESCAN.";
     private const string PlayNoTracksTip = "This folder has no tracks.";
@@ -33,11 +33,13 @@ internal sealed class RadioMfdPanel : MfdPage
     }
 
     private readonly RadioManager manager;
+    private AvChip[] chips;
     private RadioOnAirPart onAirPart;
     private RadioStripPart dialStrip, deckStrip, militaryStrip;
-    private AvStatRow receiverStats, deckStats, channelStats;
-    private AvKeyHeader volumeHeader, presetHeader, folderHeader;
-    private readonly AvRow[] stationRows = new AvRow[PresetRows];
+    private RadioStatRow receiverStats, deckStats, channelStats;
+    private RadioVolumeSlider volumeSlider;
+    private AvKeyHeader presetHeader, folderHeader;
+    private readonly RadioStationRow[] stationRows = new RadioStationRow[PresetRows];
     private AvRow nowRow;
     private AvHazardBar deckBar;
     private AvAlert emptyAlert, commsOffAlert;
@@ -46,17 +48,15 @@ internal sealed class RadioMfdPanel : MfdPage
     private readonly RadioStripPart[] channelRows = new RadioStripPart[(int)ChatterChannel.Enemy + 1];
     private AvSegmented density;
     private bool deckHadFolders = true;
-    private int presetShown = PresetRows, stationPage, iconRevision = -1;
-    private float cachedPresetViewport = -1f, cachedPresetWidth = -1f;
-    private int cachedDeckFolder = -1, cachedDeckCount = -1, cachedDeckRevision = -1, cachedDeckActive = -2, cachedDeckPercent = -2;
+    private int presetShown = PresetRows, stationPage;
     private AvConsole subscribedConsole;
     private readonly long[] stationKey = new long[PresetRows];
 
     public RadioMfdPanel(RadioManager radio)
-        : base(MfdSlots.Rad, "RADIO", "BoscaliRadio.Screen", false, MfdMount.Wrap,
-            (AvIcon.Radio, "BROADCAST"), (AvIcon.Music, "MUSIC"), (AvIcon.Antenna, "CHANNELS"))
+        : base(MfdSlots.Rad, "Radio", "BoscaliRadio.Screen", false, MfdMount.Wrap,
+            (AvIcon.Radio, "Broadcast"), (AvIcon.Antenna, "Military"), (AvIcon.Music, "Music"))
     {
-        Rail = new MfdRailInfo("RADIO", AvIcon.Radio, MfdRailGroup.System, 2);
+        Rail = new MfdRailInfo("Radio", AvIcon.Radio, MfdRailGroup.System, 2);
         manager = radio;
     }
 
@@ -71,10 +71,12 @@ internal sealed class RadioMfdPanel : MfdPage
             subscribedConsole = null;
         }
         RadioStationIconCache.Clear();
+        chips = null;
         onAirPart = null;
         dialStrip = deckStrip = militaryStrip = null;
         receiverStats = deckStats = channelStats = null;
-        volumeHeader = presetHeader = folderHeader = null;
+        volumeSlider = null;
+        presetHeader = folderHeader = null;
         nowRow = null;
         deckBar = null;
         emptyAlert = commsOffAlert = null;
@@ -86,10 +88,6 @@ internal sealed class RadioMfdPanel : MfdPage
         Array.Clear(channelRows, 0, channelRows.Length);
         presetShown = PresetRows;
         stationPage = 0;
-        iconRevision = -1;
-        cachedPresetViewport = cachedPresetWidth = -1f;
-        cachedDeckFolder = cachedDeckCount = cachedDeckRevision = -1;
-        cachedDeckActive = cachedDeckPercent = -2;
     }
 
     protected override RectTransform Build(RectTransform host, float height)
@@ -101,10 +99,12 @@ internal sealed class RadioMfdPanel : MfdPage
 
     protected override void Compose(AvConsole console)
     {
-        console.FillHeight = true; // the receiver fits its preset rows to the viewport, so it must keep the full height
+        console.SetEyebrow("SYSTEM");
+        chips = console.Chips(1);
+        chips[0].Set("Receiving", AvState.Ready);
         BuildReceiver(Console.Page(TabReceiver));
-        BuildDeck(Console.Page(TabDeck));
         BuildChannels(Console.Page(TabChannels));
+        BuildDeck(Console.Page(TabDeck));
         if (subscribedConsole != null) subscribedConsole.PageChanged -= RefreshPage;
         subscribedConsole = console;
         if (subscribedConsole != null) subscribedConsole.PageChanged += RefreshPage;
@@ -113,44 +113,40 @@ internal sealed class RadioMfdPanel : MfdPage
     private void RefreshPage(int page)
     {
         if (page == TabReceiver) RefreshReceiver();
-        else if (page == TabDeck) RefreshDeck();
-        else RefreshChannels();
+        else if (page == TabChannels) RefreshChannels();
+        else RefreshDeck();
     }
 
     private void BuildReceiver(AvFlow p)
     {
         onAirPart = p.Add(new RadioOnAirPart(p.Content));
-        onAirPart.Help = "Station music, adverts and news. Military communications use the independent channel below.";
+        onAirPart.Help = "Station music, adverts and news. Military communications use the independent tab.";
+
         dialStrip = p.Add(new RadioStripPart(p.Content,
-            new RadioStripItem("PREV", () => { if (manager != null) manager.SeekStation(-1); }, AvButtonStyle.Quiet, AvIcon.None),
-            new RadioStripItem("PLAY", () => { if (manager != null) manager.TogglePlayback(); }, AvButtonStyle.Primary, AvIcon.None, 1.4f),
-            new RadioStripItem("NEXT", () => { if (manager != null) manager.SeekStation(1); }, AvButtonStyle.Quiet, AvIcon.None),
-            new RadioStripItem("STOP", () => { if (manager != null) manager.Stop(); }, AvButtonStyle.Danger, AvIcon.None)));
+            new RadioStripItem(string.Empty, () => { if (manager != null) manager.SeekStation(-1); }, AvButtonStyle.Default, AvIcon.ChevronLeft, fixedWidth: 34f),
+            new RadioStripItem("Play", () => { if (manager != null) manager.TogglePlayback(); }, AvButtonStyle.Primary, AvIcon.PlayerPlay, 1.8f),
+            new RadioStripItem(string.Empty, () => { if (manager != null) manager.SeekStation(1); }, AvButtonStyle.Default, AvIcon.ChevronRight, fixedWidth: 34f),
+            new RadioStripItem("Stop all", () => { if (manager != null) manager.StopAll(); }, AvButtonStyle.Danger, AvIcon.PlayerStop, 1.1f)));
         dialStrip[0].Help = "Listen to the previous station.";
         dialStrip[1].Help = "Play or pause this station.";
         dialStrip[2].Help = "Listen to the next station.";
-        dialStrip[3].Help = "Stop station programming. Military receive stays on.";
+        dialStrip[3].Help = "Stop station and music deck, handing audio back to the game.";
 
-        receiverStats = AvStatRow.AddTo(p, "DIAL", "BROADCAST", "MILITARY");
+        receiverStats = RadioStatRow.AddTo(p, ("DIAL", AvIcon.WaveSine), ("BROADCAST", AvIcon.Radio), ("MILITARY", AvIcon.Headset));
         receiverStats.SetHelp(0, "Tuned station frequency.");
-        receiverStats.SetHelp(1, "Station and local music playback level.");
-        receiverStats.SetHelp(2, "Independent military comms receiver state and volume.");
+        receiverStats.SetHelp(1, "Station playback state.");
+        receiverStats.SetHelp(2, "Independent military comms receiver state.");
 
-        volumeHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.Music, "BROADCAST VOLUME",
-            new AvControl.Spec("−", () => { if (manager != null) manager.NudgeVolume(-.1f); }, AvButtonStyle.Quiet),
-            new AvControl.Spec("+", () => { if (manager != null) manager.NudgeVolume(.1f); }, AvButtonStyle.Quiet)));
-        volumeHeader[0].Help = "Lower station and music deck volume.";
-        volumeHeader[1].Help = "Raise station and music deck volume.";
+        volumeSlider = p.Add(new RadioVolumeSlider(p.Content, "Broadcast volume", target =>
+        {
+            if (manager == null) return;
+            float snapped = Mathf.Clamp01(Mathf.Round(target * 20f) / 20f);
+            manager.NudgeVolume(snapped - manager.VolumeLevel);
+            RefreshReceiver();
+        }));
+        volumeSlider.Help = "Drag or click to adjust broadcast and music deck volume.";
 
-        militaryStrip = p.Add(new RadioStripPart(p.Content,
-            new RadioStripItem("MILITARY ON", () => { if (manager != null) manager.ToggleMilitary(); }, AvButtonStyle.Toggle, AvIcon.None, 4f),
-            new RadioStripItem("VOL −", () => { if (manager != null) manager.NudgeMilitaryVolume(-.1f); }, AvButtonStyle.Quiet, AvIcon.None),
-            new RadioStripItem("VOL +", () => { if (manager != null) manager.NudgeMilitaryVolume(.1f); }, AvButtonStyle.Quiet, AvIcon.None)));
-        militaryStrip[0].Help = "Receive military speech independently of station playback. Off stops the current transmission.";
-        militaryStrip[1].Help = "Lower military speech volume.";
-        militaryStrip[2].Help = "Raise military speech volume.";
-
-        presetHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.ListDetails, "STATIONS",
+        presetHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.ListDetails, "Stations",
             new AvControl.Spec(string.Empty, () => { if (manager != null) manager.Rescan(); }, AvButtonStyle.Quiet, AvIcon.Refresh),
             new AvControl.Spec(string.Empty, () => { if (stationPage > 0) stationPage--; RefreshReceiver(); }, AvButtonStyle.Quiet, AvIcon.ChevronLeft),
             new AvControl.Spec(string.Empty, () => { stationPage++; RefreshReceiver(); }, AvButtonStyle.Quiet, AvIcon.ChevronRight)));
@@ -161,114 +157,114 @@ internal sealed class RadioMfdPanel : MfdPage
         for (int i = 0; i < PresetRows; i++)
         {
             int slot = i;
-            stationRows[i] = p.Add(new AvRow(p.Content, () => { if (manager != null) manager.SelectChannel(stationPage * presetShown + slot); }));
-            stationRows[i].BadgeSlot = true;
+            stationRows[i] = p.Add(new RadioStationRow(p.Content, () => { if (manager != null) manager.SelectChannel(stationPage * presetShown + slot); }));
         }
         p.Ticker.Add(TabReceiver, AvTickRate.Slow, RefreshReceiver);
-        Console.Orders(TabReceiver, "Choose a station to listen. Military receive works with music stopped.");
+        Console.Orders(TabReceiver, "Choose a station, then play.");
     }
 
     private void RefreshReceiver()
     {
         if (manager == null || Console == null || onAirPart == null) return;
-        if (iconRevision != manager.StationRevision) { RadioStationIconCache.Clear(); iconRevision = manager.StationRevision; }
-        onAirPart.SetCompact(Console.Page(TabReceiver).ViewportHeight > 0f && Console.Page(TabReceiver).ViewportHeight < 380f);
         bool live = manager.IsEngaged && !manager.IsPaused;
         int selected = manager.SelectedChannel;
-        onAirPart.Set(manager.CurrentChannelColor, manager.HasChannels ? RadioStationIconCache.Get(manager.GetChannelIconPath(selected)) : null,
-            manager.CurrentChannelCode + " · " + manager.TunedDial.FrequencyText,
-            manager.CurrentChannelName, live && manager.NuclearBlackout ? "STATIC" : live ? "ON AIR" : manager.IsPaused ? "PAUSED" : "OFF", live, manager.ShowLine,
-            manager.NuclearBlackout ? "SIGNAL LOST" : live ? (manager.IsTalking ? "BROADCAST" : "NOW PLAYING") : "STATION PROGRAMMING",
-            manager.IsEngaged ? manager.CurrentTrackTitle : "Choose a station, then play",
-            live && !manager.NuclearBlackout ? manager.Progress : 0f,
-            live && !manager.NuclearBlackout && manager.Duration > 0f ? AvNum.Clock(manager.Elapsed) + " / " + AvNum.Clock(manager.Duration) : string.Empty,
-            live && !manager.NuclearBlackout ? "NEXT  " + manager.NextBreakText : string.Empty, string.Empty);
+        if (chips != null && chips.Length > 0)
+        {
+            if (manager.NuclearBlackout) chips[0].Set("Signal lost", AvState.Danger);
+            else if (live) chips[0].Set("Receiving", AvState.Ready);
+            else if (manager.ReceiveMilitary) chips[0].Set("Receiving", AvState.Ready);
+            else chips[0].Set("Stand-by", AvState.Info);
+        }
 
         RadioDial dial = manager.TunedDial;
-        receiverStats.Set(0, dial.FrequencyText, dial.Band == RadioBand.Mw ? "kHz" : "MHz", live ? AvState.Ready : AvState.Info);
-        receiverStats.Set(1, manager.BroadcastEnabled ? AvNum.Percent(manager.VolumeLevel) : "OFF",
-            live ? "ON AIR" : manager.IsPaused ? "PAUSED" : "IDLE",
-            manager.BroadcastEnabled ? (live ? AvState.Ready : AvState.Info) : AvState.Inert,
-            manager.BroadcastEnabled ? manager.VolumeLevel : 0f);
-        receiverStats.Set(2, manager.ReceiveMilitary ? AvNum.Percent(manager.MilitaryVolume) : "OFF",
-            manager.NuclearBlackout ? "BLACKOUT" : manager.ReceiveMilitary ? "RX" : "MUTED",
-            manager.NuclearBlackout ? AvState.Danger : manager.ReceiveMilitary ? AvState.Ready : AvState.Inert,
-            manager.ReceiveMilitary ? manager.MilitaryVolume : 0f);
+        string stateWord = manager.NuclearBlackout ? "TUNED · STATIC"
+            : live ? "TUNED · ON AIR"
+            : manager.IsPaused ? "TUNED · PAUSED" : "TUNED · IDLE";
+        string subLine = manager.NuclearBlackout ? "SIGNAL LOST"
+            : manager.IsEngaged ? (!string.IsNullOrEmpty(manager.ShowLine) ? manager.ShowLine + " · " + manager.CurrentTrackTitle : manager.CurrentTrackTitle)
+            : manager.GetChannelSubtitle(selected);
+        string bandWord = dial.Band == RadioBand.Mw ? "kHz" : "MHz";
+        string mono = RadioMonogram.FromName(manager.CurrentChannelName, manager.CurrentChannelCode);
+        float dialNorm = dial.Band == RadioBand.Mw
+            ? Mathf.InverseLerp(RadioBands.MwMinKilohertz, RadioBands.MwMaxKilohertz, dial.Kilohertz)
+            : dial.Band == RadioBand.Air
+                ? Mathf.InverseLerp(RadioBands.AirMinKilohertz, RadioBands.AirMaxKilohertz, dial.Kilohertz)
+                : Mathf.InverseLerp(RadioBands.FmMinKilohertz, RadioBands.FmMaxKilohertz, dial.Kilohertz);
+        int sigBars = manager.NuclearBlackout ? 0
+            : live ? 5
+            : manager.IsPaused ? 3
+            : manager.HasChannels ? 4 : 0;
+        onAirPart.Set(manager.CurrentChannelColor, mono, stateWord, manager.CurrentChannelName, subLine,
+            dial.FrequencyText, bandWord, dialNorm, sigBars, manager.NuclearBlackout, live, dial.Band == RadioBand.Mw);
 
-        volumeHeader.SetCaption(AvNum.Percent(manager.VolumeLevel));
-        militaryStrip[0].Label = manager.ReceiveMilitary ? "MILITARY ON · " + AvNum.Percent(manager.MilitaryVolume) : "MILITARY OFF";
-        militaryStrip[0].Latched = manager.ReceiveMilitary;
-        dialStrip[1].Label = live ? "PAUSE" : manager.IsPaused ? "RESUME" : "PLAY";
+        receiverStats.Set(0, dial.FrequencyText + " " + bandWord,
+            manager.HasChannels ? "station " + (selected + 1) + " of " + manager.ChannelCount : "none", AvState.Info);
+        receiverStats.Set(1, live ? "On air" : manager.IsPaused ? "Paused" : "Off",
+            live ? AvNum.Percent(manager.VolumeLevel) : "press Play",
+            live ? AvState.Ready : AvState.Inert);
+
+        ChatterService chatter = ChatterService.Instance;
+        int milCount = chatter != null && chatter.Active ? chatter.ChannelCount : 0;
+        receiverStats.Set(2, manager.ReceiveMilitary ? (milCount > 0 ? "On · " + milCount + " ch" : "On") : "Off",
+            manager.NuclearBlackout ? "blackout" : manager.ReceiveMilitary ? "standard traffic" : "muted",
+            manager.NuclearBlackout ? AvState.Danger : manager.ReceiveMilitary ? AvState.Ready : AvState.Inert);
+
+        volumeSlider.Set(manager.VolumeLevel);
+
+        dialStrip[1].Label = live ? "Pause" : manager.IsPaused ? "Resume" : "Play";
+        dialStrip[1].SetIcon(live ? AvIcon.PlayerPause : AvIcon.PlayerPlay);
         dialStrip[1].Latched = live;
-        for (int i = 0; i < 4; i++) dialStrip[i].Interactable = manager.HasChannels && manager.BroadcastEnabled;
+        for (int i = 0; i < 3; i++) dialStrip[i].Interactable = manager.HasChannels && manager.BroadcastEnabled;
 
-        FitPresetRows();
         int pages = Math.Max(1, (manager.ChannelCount + presetShown - 1) / presetShown);
         stationPage = Mathf.Clamp(stationPage, 0, pages - 1);
-        presetHeader.SetCaption(RangeText(stationPage, presetShown, manager.ChannelCount, "NO STATIONS"));
+        presetHeader.SetCaption(manager.ChannelCount == 0 ? "no stations"
+            : pages > 1 ? AvNum.Fixed(stationPage * presetShown + 1, 0) + " - " + AvNum.Fixed(Math.Min(manager.ChannelCount, (stationPage + 1) * presetShown), 0) + " of " + AvNum.Fixed(manager.ChannelCount, 0)
+            : "pick one, then Play");
         presetHeader[1].Interactable = stationPage > 0;
         presetHeader[2].Interactable = stationPage + 1 < pages;
+
+        int visibleOnPage = Mathf.Clamp(manager.ChannelCount - stationPage * presetShown, 0, presetShown);
         for (int i = 0; i < PresetRows; i++)
         {
             int index = stationPage * presetShown + i;
-            AvRow row = stationRows[i];
-            row.SetShown(i < presetShown && index < manager.ChannelCount);
-            if (index >= manager.ChannelCount) continue;
+            RadioStationRow row = stationRows[i];
+            bool show = i < presetShown && index < manager.ChannelCount;
+            row.SetShown(show);
+            if (!show) continue;
             bool active = index == selected;
-            long key = ((long)(manager.StationRevision + 1) * 1000 + index + 1) * 2 + (active ? 1 : 0);
+            bool last = i == visibleOnPage - 1;
+            long key = ((long)(manager.StationRevision + 1) * 1000 + index + 1) * 4 + (active ? 2 : 0) + (last ? 1 : 0);
             if (stationKey[i] == key) continue;
             stationKey[i] = key;
-            row.Set(manager.GetChannelName(index), manager.GetChannelSubtitle(index), active ? "TUNED" : manager.GetChannelDial(index).FrequencyText,
-                active ? AvState.Ready : AvState.Info);
-            row.Armed = active;
-            row.Interactable = true;
-            row.Help = "Listen to " + manager.GetChannelName(index) + ".";
-            Sprite badge = RadioStationIconCache.Get(manager.GetChannelIconPath(index));
-            row.SetBadge(badge != null ? badge.texture : null);
+            string name = manager.GetChannelName(index);
+            row.Set(manager.GetChannelColor(index), RadioMonogram.FromName(name, active ? manager.CurrentChannelCode : null),
+                name, manager.GetChannelSubtitle(index), manager.GetChannelDial(index).FrequencyText, active, !last);
+            row.Help = "Listen to " + name + ".";
         }
         Console.Footer.Set(manager.Status, AvState.Inert);
     }
 
-    private void FitPresetRows()
-    {
-        AvFlow p = Console.Page(TabReceiver);
-        float vh = p.ViewportHeight;
-        float width = p.Inner;
-        if (Mathf.Approximately(vh, cachedPresetViewport) && Mathf.Approximately(width, cachedPresetWidth))
-            return;
-        cachedPresetViewport = vh;
-        cachedPresetWidth = width;
-        float fixedHeight = 2f * AvGridTokens.Pad + 7f * AvGridTokens.Gap + onAirPart.Measure(width) + dialStrip.Measure(width) +
-            receiverStats.Measure(width) + volumeHeader.Measure(width) + militaryStrip.Measure(width) + presetHeader.Measure(width);
-        float rowHeight = ListRowHeight;
-        foreach (AvRow row in stationRows) if (row != null) rowHeight = Mathf.Max(rowHeight, row.Measure(width) + AvGridTokens.Gap);
-        int shown = vh <= 0f ? PresetRows : Mathf.Clamp(Mathf.FloorToInt((vh - fixedHeight) / rowHeight), 1, PresetRows);
-        if (shown == presetShown) return;
-        int first = stationPage * presetShown;
-        presetShown = shown;
-        stationPage = first / shown;
-    }
-
     private void BuildDeck(AvFlow p)
     {
-        deckStats = AvStatRow.AddTo(p, "FOLDER", "TRACK", "LIBRARY");
+        deckStats = RadioStatRow.AddTo(p, ("FOLDER", AvIcon.Folder), ("TRACK", AvIcon.Music), ("LIBRARY", AvIcon.ListDetails));
         deckStats.SetHelp(0, "Active local music folder.");
         deckStats.SetHelp(1, "Selected track and playback state.");
         deckStats.SetHelp(2, "Total discovered local tracks and playback mode.");
 
         nowRow = p.Add(new AvRow(p.Content));
         nowRow.Help = "The track on the deck and its place in the folder. Click a track in the list below to play it.";
-        deckBar = p.Add(new AvHazardBar(p.Content, "POSITION"));
+        deckBar = p.Add(new AvHazardBar(p.Content, "Position"));
         deckBar.Help = "Playback position: elapsed and total time of the current track.";
 
         deckStrip = p.Add(new RadioStripPart(p.Content,
-            new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckPrevious(); }, AvButtonStyle.Quiet, AvIcon.ChevronLeft),
-            new RadioStripItem("PLAY", () => { if (manager != null) manager.DeckTogglePlayback(); }, AvButtonStyle.Primary, AvIcon.PlayerPlay, 1.9f),
-            new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckNext(); }, AvButtonStyle.Quiet, AvIcon.ChevronRight),
-            new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckStop(); }, AvButtonStyle.Danger, AvIcon.PlayerStop),
-            new RadioStripItem("SHUFFLE", () => { if (manager != null) manager.DeckToggleShuffle(); }, AvButtonStyle.Toggle, AvIcon.None, 1.9f, true),
-            new RadioStripItem("REPEAT", () => { if (manager != null) manager.DeckToggleRepeat(); }, AvButtonStyle.Toggle, AvIcon.None, 1.9f),
-            new RadioStripItem("STOP ALL", () => { if (manager != null) manager.StopAll(); }, AvButtonStyle.Danger, AvIcon.None, 2.1f, true)));
+            new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckPrevious(); }, AvButtonStyle.Default, AvIcon.ChevronLeft, fixedWidth: 34f),
+            new RadioStripItem("Play", () => { if (manager != null) manager.DeckTogglePlayback(); }, AvButtonStyle.Primary, AvIcon.PlayerPlay, 1.8f),
+            new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckNext(); }, AvButtonStyle.Default, AvIcon.ChevronRight, fixedWidth: 34f),
+            new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckStop(); }, AvButtonStyle.Danger, AvIcon.PlayerStop, fixedWidth: 34f),
+            new RadioStripItem("Shuffle", () => { if (manager != null) manager.DeckToggleShuffle(); }, AvButtonStyle.Toggle, AvIcon.Refresh, 1.6f, true),
+            new RadioStripItem("Repeat", () => { if (manager != null) manager.DeckToggleRepeat(); }, AvButtonStyle.Toggle, AvIcon.History, 1.6f),
+            new RadioStripItem("Stop all", () => { if (manager != null) manager.StopAll(); }, AvButtonStyle.Danger, AvIcon.PlayerStop, 1.7f, true)));
         deckStrip[0].Help = "Previous track in this folder.";
         deckStrip[1].Help = PlayTip;
         deckStrip[2].Help = "Next track in this folder.";
@@ -277,7 +273,7 @@ internal sealed class RadioMfdPanel : MfdPage
 
         emptyAlert = p.Add(new AvAlert(p.Content));
 
-        folderHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.Music, "MUSIC",
+        folderHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.Music, "Music",
             new AvControl.Spec(string.Empty, () => { NudgeFolder(-1); RefreshDeck(); }, AvButtonStyle.Quiet, AvIcon.ChevronLeft),
             new AvControl.Spec(string.Empty, () => { NudgeFolder(1); RefreshDeck(); }, AvButtonStyle.Quiet, AvIcon.ChevronRight),
             new AvControl.Spec(string.Empty, () => { if (manager != null) manager.Rescan(); }, AvButtonStyle.Quiet, AvIcon.Refresh),
@@ -294,7 +290,7 @@ internal sealed class RadioMfdPanel : MfdPage
             new[]
             {
                 new AvColumn<DeckTrackRow>("#", r => r.Number, fixedWidth: 32f),
-                new AvColumn<DeckTrackRow>("TRACK", r => r.Title, weight: 1f),
+                new AvColumn<DeckTrackRow>("Track", r => r.Title, weight: 1f),
             },
             rowState: r => r.Active ? AvState.Ready : AvState.Info,
             rowBadge: r => r.Active ? AvNum.Percent(r.Progress) : string.Empty,
@@ -319,17 +315,17 @@ internal sealed class RadioMfdPanel : MfdPage
         bool loaded = hasFolders && trackCount > 0;
 
         deckStats.Set(0, hasFolders ? (folder + 1) + " / " + folders : "0 / 0",
-            hasFolders ? manager.DeckFolderName(folder) : "NONE", hasFolders ? AvState.Info : AvState.Inert);
+            hasFolders ? manager.DeckFolderName(folder) : "none", hasFolders ? AvState.Info : AvState.Inert);
         deckStats.Set(1, loaded ? track + " / " + trackCount : "--",
-            playing ? (manager.DeckPaused ? "PAUSED" : "PLAYING") : "STOPPED",
+            playing ? (manager.DeckPaused ? "paused" : "playing") : "stopped",
             playing ? AvState.Ready : AvState.Info);
-        deckStats.Set(2, manager.LocalTrackCount + " TRK",
-            manager.Shuffle ? (manager.RepeatTrack ? "SHUF·RPT" : "SHUFFLE") : (manager.RepeatTrack ? "REPEAT" : "ORDER"),
+        deckStats.Set(2, manager.LocalTrackCount + " trk",
+            manager.Shuffle ? (manager.RepeatTrack ? "shuf · rpt" : "shuffle") : (manager.RepeatTrack ? "repeat" : "order"),
             manager.LocalTrackCount > 0 ? AvState.Ready : AvState.Inert);
 
         string trackTitle = loaded ? manager.DeckCurrentTitle : string.Empty;
         string position = loaded
-            ? "TRACK " + AvNum.Fixed(track, 0) + " / " + AvNum.Fixed(trackCount, 0)
+            ? "Track " + AvNum.Fixed(track, 0) + " / " + AvNum.Fixed(trackCount, 0)
             : string.Empty;
         string timeText = playing
             ? AvNum.Clock(manager.DeckElapsed) + " / " + AvNum.Clock(manager.DeckDuration)
@@ -345,7 +341,7 @@ internal sealed class RadioMfdPanel : MfdPage
         bool playEnabled = loaded;
         deckStrip[0].Interactable = playEnabled;
         AvControl play = deckStrip[1];
-        play.Label = manager.DeckPaused ? "RESUME" : manager.DeckPlaying ? "PAUSE" : hasFolders ? "PLAY" : "NO LIB";
+        play.Label = manager.DeckPaused ? "Resume" : manager.DeckPlaying ? "Pause" : hasFolders ? "Play" : "No lib";
         play.SetIcon(manager.DeckPlaying && !manager.DeckPaused ? AvIcon.PlayerPause : AvIcon.PlayerPlay);
         Gate(play, playEnabled, PlayTip, hasFolders ? PlayNoTracksTip : PlayNoLibraryTip);
         play.Latched = manager.DeckPlaying && !manager.DeckPaused;
@@ -354,15 +350,15 @@ internal sealed class RadioMfdPanel : MfdPage
         AvControl shuffle = deckStrip[4];
         shuffle.Latched = manager.Shuffle;
         SetHelp(shuffle, manager.Shuffle
-            ? "Shuffle is on: random track order, for the music page and the radio programme. Click to play in order."
-            : "Shuffle is off. Click for random track order, on the music page and the radio programme.");
+            ? "Shuffle is on: random track order."
+            : "Shuffle is off. Click for random track order.");
         AvControl repeat = deckStrip[5];
         repeat.Latched = manager.RepeatTrack;
         SetHelp(repeat, manager.RepeatTrack
-            ? "Repeat is on: the current track loops. Click to advance to the next track instead."
-            : "Repeat is off. Click to loop the current track instead of advancing.");
+            ? "Repeat is on: current track loops."
+            : "Repeat is off. Click to loop current track.");
 
-        folderHeader.SetTitle(hasFolders ? manager.DeckFolderName(folder) : "MUSIC");
+        folderHeader.SetTitle(hasFolders ? manager.DeckFolderName(folder) : "Music");
         folderHeader.SetCaption(FolderRangeText());
         Gate(folderHeader[0], hasFolders && folder > 0, FolderPreviousTip, hasFolders ? FirstFolderTip : PlayNoTracksTip);
         Gate(folderHeader[1], hasFolders && folder + 1 < folders, FolderNextTip, hasFolders ? LastFolderTip : PlayNoTracksTip);
@@ -426,31 +422,40 @@ internal sealed class RadioMfdPanel : MfdPage
             Console.Page(TabDeck).RequestRelayout();
         }
         if (!hasFolders)
-            emptyAlert.Show(AvIcon.AlertTriangle, "NO MUSIC ON FILE",
-                "Put MP3, OGG or WAV files in BepInEx/config/BoscaliSummer/Music, then press the rescan key. " +
-                "The folder key opens it.", AvState.Caution);
+            emptyAlert.Show(AvIcon.AlertTriangle, "No music on file",
+                "Put MP3, OGG or WAV files in BepInEx/config/BoscaliSummer/Music, then press Rescan.", AvState.Caution);
         else if (trackCount == 0)
-            emptyAlert.Show(AvIcon.Music, "FOLDER EMPTY",
-                "Choose another folder with the arrow keys, or add MP3/OGG/WAV files and press RESCAN.", AvState.Info);
+            emptyAlert.Show(AvIcon.Music, "Folder empty",
+                "Choose another folder or add MP3/OGG/WAV files and press Rescan.", AvState.Info);
         else emptyAlert.Hide();
         Console.Footer.Set(hasFolders ? manager.DeckStatus : string.Empty, AvState.Inert);
     }
 
+    private int cachedDeckFolder = -1, cachedDeckCount = -1, cachedDeckRevision = -1, cachedDeckActive = -2, cachedDeckPercent = -2;
+
     private void BuildChannels(AvFlow p)
     {
         commsOffAlert = p.Add(new AvAlert(p.Content));
-        channelStats = AvStatRow.AddTo(p, "RECEIVING", "DENSITY", "EFFECTS");
+        channelStats = RadioStatRow.AddTo(p, ("RECEIVING", AvIcon.Antenna), ("DENSITY", AvIcon.Activity), ("EFFECTS", AvIcon.WaveSine));
         channelStats.SetHelp(0, "Enabled military radio channels.");
         channelStats.SetHelp(1, "Current routine chatter traffic density.");
         channelStats.SetHelp(2, "Radio voice filter and static bed status.");
+
+        militaryStrip = p.Add(new RadioStripPart(p.Content,
+            new RadioStripItem("Military Rx", () => { if (manager != null) manager.ToggleMilitary(); }, AvButtonStyle.Toggle, AvIcon.Antenna, 3.5f),
+            new RadioStripItem("Vol −", () => { if (manager != null) manager.NudgeMilitaryVolume(-.1f); }, AvButtonStyle.Default, AvIcon.None, 1f),
+            new RadioStripItem("Vol +", () => { if (manager != null) manager.NudgeMilitaryVolume(.1f); }, AvButtonStyle.Default, AvIcon.None, 1f)));
+        militaryStrip[0].Help = "Receive military speech independently of station playback.";
+        militaryStrip[1].Help = "Lower military speech volume.";
+        militaryStrip[2].Help = "Raise military speech volume.";
 
         for (int i = 0; i < channelRows.Length; i++)
         {
             int channel = i;
             RadioStripPart row = channelRows[i] = p.Add(new RadioStripPart(p.Content,
-                new RadioStripItem(string.Empty, () => ToggleChannel(channel), AvButtonStyle.Toggle, AvIcon.None, 4f),
-                new RadioStripItem("VOL −", () => NudgeChannel(channel, -VolumeStep), AvButtonStyle.Quiet, AvIcon.None),
-                new RadioStripItem("VOL +", () => NudgeChannel(channel, VolumeStep), AvButtonStyle.Quiet, AvIcon.None),
+                new RadioStripItem(string.Empty, () => ToggleChannel(channel), AvButtonStyle.Toggle, AvIcon.Headset, 4f),
+                new RadioStripItem("Vol −", () => NudgeChannel(channel, -VolumeStep), AvButtonStyle.Quiet, AvIcon.None),
+                new RadioStripItem("Vol +", () => NudgeChannel(channel, VolumeStep), AvButtonStyle.Quiet, AvIcon.None),
                 new RadioStripItem("RX", null, AvButtonStyle.Toggle, AvIcon.None, .8f)));
             row[0].Help = "Receive this channel. Off silences it completely.";
             row[1].Help = "Lower this channel's volume.";
@@ -459,7 +464,7 @@ internal sealed class RadioMfdPanel : MfdPage
             row[3].Interactable = false;
         }
 
-        density = p.Add(new AvSegmented(p.Content, "TRAFFIC DENSITY", DensityNames,
+        density = p.Add(new AvSegmented(p.Content, "Traffic density", DensityNames,
             () => { ChatterService c = ChatterService.Instance; return c != null && c.Active ? (int)c.Density : -1; },
             choice => { ChatterService c = ChatterService.Instance; if (c != null && c.Active) c.Density = (ChatterDensity)choice; }));
         density.Options[0].Help = "No ambient chatter and long gaps between status calls. Combat calls are not thinned.";
@@ -472,11 +477,16 @@ internal sealed class RadioMfdPanel : MfdPage
     private void RefreshChannels()
     {
         if (Console == null || commsOffAlert == null) return;
+        if (manager != null && militaryStrip != null)
+        {
+            militaryStrip[0].Label = manager.ReceiveMilitary ? "Military Rx · " + AvNum.Percent(manager.MilitaryVolume) : "Military Rx · Off";
+            militaryStrip[0].Latched = manager.ReceiveMilitary;
+        }
         ChatterService chatter = ChatterService.Instance;
         bool live = chatter != null && chatter.Active;
         if (live) commsOffAlert.Hide();
         else if (!commsOffAlert.Shown)
-            commsOffAlert.Show(AvIcon.Antenna, "COMMS MODULE OFF", "Military radio chatter is not loaded for this mission.", AvState.Caution);
+            commsOffAlert.Show(AvIcon.Antenna, "Comms module off", "Military radio chatter is not loaded for this mission.", AvState.Caution);
 
         int receiving = 0;
         int count = live ? chatter.ChannelCount : 0;
@@ -488,7 +498,7 @@ internal sealed class RadioMfdPanel : MfdPage
             if (!shown) continue;
             bool on = chatter.ChannelEnabled(i);
             if (on) receiving++;
-            row[0].Label = on ? chatter.ChannelLabel(i) + " · " + AvNum.Percent(chatter.ChannelVolume(i)) : chatter.ChannelLabel(i) + " OFF";
+            row[0].Label = on ? chatter.ChannelLabel(i) + " · " + AvNum.Percent(chatter.ChannelVolume(i)) : chatter.ChannelLabel(i) + " Off";
             row[0].Latched = on;
             row[1].Interactable = on;
             row[2].Interactable = on;
@@ -498,16 +508,16 @@ internal sealed class RadioMfdPanel : MfdPage
         channelStats.SetShown(live);
         if (live)
         {
-            channelStats.Set(0, receiving + " / " + count, "ON", receiving > 0 ? AvState.Ready : AvState.Caution,
+            channelStats.Set(0, receiving + " / " + count, "on", receiving > 0 ? AvState.Ready : AvState.Caution,
                 count > 0 ? receiving / (float)count : 0f);
             int d = (int)chatter.Density;
-            channelStats.Set(1, d >= 0 && d < DensityNames.Length ? DensityNames[d] : "--", "TRAFFIC", AvState.Info);
-            channelStats.Set(2, chatter.EffectsEnabled ? "RADIO FX" : "DRY", "AUDIO", chatter.EffectsEnabled ? AvState.Ready : AvState.Inert);
+            channelStats.Set(1, d >= 0 && d < DensityNames.Length ? DensityNames[d] : "--", "traffic", AvState.Info);
+            channelStats.Set(2, chatter.EffectsEnabled ? "Radio FX" : "Dry", "audio", chatter.EffectsEnabled ? AvState.Ready : AvState.Inert);
         }
 
         density.SetShown(live);
         if (live) density.Refresh();
-        Console.Footer.Set(live ? AvNum.Fixed(receiving, 0) + " / " + AvNum.Fixed(count, 0) + " CHANNELS ON" : string.Empty, AvState.Inert);
+        Console.Footer.Set(live ? AvNum.Fixed(receiving, 0) + " / " + AvNum.Fixed(count, 0) + " channels on" : string.Empty, AvState.Inert);
     }
 
     private void ToggleChannel(int channel)
@@ -540,15 +550,7 @@ internal sealed class RadioMfdPanel : MfdPage
     {
         if (manager == null || manager.DeckFolderCount == 0) return "0 / 0";
         return AvNum.Fixed(manager.DeckFolder + 1, 0) + " / " + AvNum.Fixed(manager.DeckFolderCount, 0) +
-            " · " + AvNum.Fixed(manager.DeckTrackCount, 0) + " TRK";
-    }
-
-    private static string RangeText(int page, int perPage, int count, string empty)
-    {
-        if (count <= 0) return empty;
-        int first = page * perPage + 1;
-        int last = Math.Min(count, first + perPage - 1);
-        return AvNum.Fixed(first, 0) + " - " + AvNum.Fixed(last, 0) + " OF " + AvNum.Fixed(count, 0);
+            " · " + AvNum.Fixed(manager.DeckTrackCount, 0) + " trk";
     }
 
     private static void Gate(AvControl control, bool enabled, string yes, string no)

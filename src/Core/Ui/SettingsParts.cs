@@ -10,31 +10,41 @@ namespace BoscaliSummer.Core.Ui;
 
 internal sealed class SetToggleBar : AvPart
 {
-    private const float H = 24f, Pad = 10f, Stripe = 2f, TrackW = 24f, TrackH = 8f, KnobW = 10f, StateW = 30f;
-    private readonly AvFrame frame;
-    private readonly Image stripe, track, knob;
-    private readonly TMP_Text title, stateWord;
+    private const float H = 40f, IconSize = 13f, TrackW = 34f, TrackH = 20f, KnobSize = 14f, KnobPad = 3f;
+    private readonly AvFrame hitFrame, pill, knob;
+    private readonly Image divider;
+    private readonly TMP_Text icon, title;
     private readonly Func<bool> get;
-    private bool on, hover, interactable = true;
+    private bool on, hover, interactable = true, showDivider = true;
     private float width;
     private AvHelpTip helpTip;
     private string lastHelp;
     private int styledKey = -1, styledGen = -1;
 
-    public SetToggleBar(RectTransform parent, string titleText, Func<bool> get, Action<bool> set)
+    public SetToggleBar(RectTransform parent, string titleText, Func<bool> get, Action<bool> set, bool dividerAtBottom = true, AvIcon glyph = AvIcon.None)
     {
         this.get = get;
-        Rect = AvLay.Child(parent, "Cell " + titleText);
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(3f));
-        AvLay.Fill(frame.rectTransform);
-        stripe = AvLay.Solid(Rect, "Stripe", Color.clear);
-        title = AvText.Make(Rect, "Title", AvTextRole.Label, titleText, TextAlignmentOptions.MidlineLeft);
+        showDivider = dividerAtBottom;
+        Rect = AvLay.Child(parent, "Toggle " + titleText);
+
+        hitFrame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
+        AvLay.Fill(hitFrame.rectTransform);
+
+        icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: true), IconSize, Color.white);
+
+        title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, false);
-        stateWord = AvText.Make(Rect, "State", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-        track = AvLay.Solid(Rect, "Track", Color.clear);
-        knob = AvLay.Solid(Rect, "Knob", Color.clear);
-        stripe.raycastTarget = track.raycastTarget = knob.raycastTarget = false;
-        AvHit hit = AvHit.On(frame);
+
+        pill = AvLay.Framed(Rect, "Track", default, Color.clear, Color.clear, 0f);
+        pill.Radius = TrackH * 0.5f;
+
+        knob = AvLay.Framed(Rect, "Knob", default, Color.clear, Color.clear, 0f);
+        knob.Radius = KnobSize * 0.5f;
+
+        divider = AvLay.Solid(Rect, "Divider", Color.clear);
+        divider.enabled = showDivider;
+
+        AvHit hit = AvHit.On(hitFrame);
         hit.Hover = h => { hover = h; Restyle(); };
         hit.Click = e =>
         {
@@ -51,7 +61,7 @@ internal sealed class SetToggleBar : AvPart
         {
             if (lastHelp == value) return;
             lastHelp = value;
-            if (helpTip == null) helpTip = AvHelpTip.Attach(frame.gameObject, value, title);
+            if (helpTip == null) helpTip = AvHelpTip.Attach(hitFrame.gameObject, value, title);
             else helpTip.Text = value;
         }
     }
@@ -59,14 +69,19 @@ internal sealed class SetToggleBar : AvPart
     public bool Interactable
     {
         get => interactable;
-        set { if (interactable == value) return; interactable = value; frame.GetComponent<AvHit>().Interactable = value; Restyle(); }
+        set { if (interactable == value) return; interactable = value; hitFrame.GetComponent<AvHit>().Interactable = value; Restyle(); }
+    }
+
+    public bool ShowDivider
+    {
+        get => showDivider;
+        set { if (showDivider == value) return; showDivider = value; divider.enabled = value; }
     }
 
     public void Refresh()
     {
         bool now = get();
         if (now != on) { on = now; PlaceKnob(); }
-        AvText.Set(stateWord, on ? "ON" : "OFF");
         Restyle();
     }
 
@@ -76,19 +91,20 @@ internal sealed class SetToggleBar : AvPart
     {
         base.Place(s);
         width = s.W;
-        float right = s.W - Pad - TrackW;
-        AvLay.Place(stripe.rectTransform, 0f, 4f, Stripe, s.H - 8f);
-        AvLay.Place(title.rectTransform, Pad, 0f, right - StateW - 6f - Pad, s.H);
-        AvLay.Place(stateWord.rectTransform, right - StateW - 6f, 0f, StateW, s.H);
-        AvLay.Place(track.rectTransform, right, (s.H - TrackH) * .5f, TrackW, TrackH);
+        float trackX = Mathf.Max(0f, s.W - TrackW);
+        AvLay.Place(icon.rectTransform, 2f, (s.H - IconSize) * 0.5f, IconSize, IconSize);
+        AvLay.Place(title.rectTransform, 20f, 0f, Mathf.Max(0f, trackX - 28f), s.H);
+        AvLay.Place(pill.rectTransform, trackX, (s.H - TrackH) * 0.5f, TrackW, TrackH);
+        AvLay.Place(divider.rectTransform, 0f, s.H - 1f, s.W, 1f);
         PlaceKnob();
     }
 
     private void PlaceKnob()
     {
         if (width <= 0f) return;
-        float x = width - Pad - TrackW + (on ? TrackW - KnobW : 0f);
-        AvLay.Place(knob.rectTransform, x, (H - TrackH) * .5f, KnobW, TrackH);
+        float trackX = Mathf.Max(0f, width - TrackW);
+        float kx = trackX + (on ? TrackW - KnobPad - KnobSize : KnobPad);
+        AvLay.Place(knob.rectTransform, kx, (H - KnobSize) * 0.5f, KnobSize, KnobSize);
     }
 
     public override void Restyle()
@@ -98,83 +114,153 @@ internal sealed class SetToggleBar : AvPart
         if (key == styledKey && gen == styledGen) return;
         styledKey = key;
         styledGen = gen;
-        string st = !interactable ? "disabled" : hover ? "hover" : null;
-        AvStyle c = AvStyleHost.FuiStyle("cell", st);
-        frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-        Color lit = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, "on");
-        Color dark = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
-        bool shown = on && interactable;
-        title.color = interactable ? AvStyleHost.Resolve(c.Color, AvTheme.TextPrimary) : AvTheme.Disabled;
-        stateWord.color = AvStyleHost.FuiInk("cell-state", AvTheme.Disabled, shown ? "on" : null);
-        stripe.color = shown ? lit : Color.clear;
-        track.color = shown ? lit.WithAlpha(.35f) : dark;
-        knob.color = shown ? lit : interactable ? AvStyleHost.FuiInk("cell-sub", AvTheme.Dim) : AvTheme.Disabled;
+
+        Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
+        Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
+        Color cy = AvInk.Select;
+        Color ink = AvInk.Ink;
+        Color muted = AvInk.Muted;
+
+        hitFrame.Paint(hover && interactable ? s3.WithAlpha(0.35f) : Color.clear, Color.clear);
+        title.color = interactable ? ink : muted;
+        bool lit = on && interactable;
+        icon.color = !interactable ? muted : lit ? cy.WithAlpha(0.88f) : AvInk.Dim.WithAlpha(0.75f);
+        pill.Paint(lit ? cy.WithAlpha(0.32f) : s4.WithAlpha(1f), Color.clear);
+        knob.Paint(lit ? cy : muted, Color.clear);
+        divider.color = AvInk.Hairline;
+        divider.enabled = showDivider;
     }
 }
 
-internal sealed class SetRingCell : AvPart
+internal sealed class SetToggleGrid : AvPart
 {
-    private const float Pad = 10f, H = 30f, BtnW = 26f, BtnH = 24f, Ladder = 2f;
-    private readonly AvFrame frame;
-    private readonly TMP_Text title, value;
-    private readonly AvGaugeGraphic dial;
-    private readonly AvControl minus, plus;
-    private AvState state = AvState.Ready;
-    private bool available = true;
-    private AvHelpTip frameTip;
-    private string lastHelp;
-    private float lastLevel = -1f;
-    private bool boundOnce, lastCanMinus, lastCanPlus;
+    private const float ColGap = 24f;
+    private readonly List<SetToggleBar> items = new List<SetToggleBar>(8);
 
-    public SetRingCell(RectTransform parent, string titleText, Action onMinus, Action onPlus)
+    public SetToggleGrid(RectTransform parent) { Rect = AvLay.Child(parent, "ToggleGrid"); }
+
+    public SetToggleBar Add(SetToggleBar bar)
     {
-        Rect = AvLay.Child(parent, "Cell " + titleText);
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(5f));
-        AvLay.Fill(frame.rectTransform);
-        frame.raycastTarget = true;
-        title = AvText.Make(Rect, "Title", AvTextRole.Label, titleText, TextAlignmentOptions.MidlineLeft);
+        bar.Parent = this;
+        items.Add(bar);
+        bar.Rect.SetParent(Rect, false);
+        return bar;
+    }
+
+    public override float Measure(float width)
+    {
+        int count = 0;
+        for (int i = 0; i < items.Count; i++) if (items[i].Shown) count++;
+        if (count == 0) return 0f;
+        int rows = (count + 1) / 2;
+        return rows * items[0].Measure(width);
+    }
+
+    public override void Place(AvSlot s)
+    {
+        base.Place(s);
+        float colW = AvFlowMath.ColumnWidth(s.W, 2, ColGap);
+        int idx = 0;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (!items[i].Shown) continue;
+            int col = idx % 2;
+            int row = idx / 2;
+            float h = items[i].Measure(colW);
+            items[i].Place(new AvSlot(col * (colW + ColGap), row * h, colW, h));
+            idx++;
+        }
+    }
+
+    public override void Restyle()
+    {
+        for (int i = 0; i < items.Count; i++) items[i].Restyle();
+    }
+}
+
+internal sealed class SetSliderRow : AvPart
+{
+    private const float H = 40f, IconSize = 13f, LabelW = 140f, ValueW = 48f, TrackH = 4f, ThumbSize = 16f, HaloPad = 3f;
+    private readonly AvFrame trackBack, trackFill, thumbHalo, thumb, hitFrame;
+    private readonly AvVector tickMarks;
+    private readonly TMP_Text icon, title, valueText;
+    private readonly Action<float> setNormalized;
+    private readonly Action<int> stepDelta;
+    private float level;
+    private bool available = true, hover;
+    private float trackX, trackW, placedH = H;
+    private AvHelpTip helpTip;
+    private string lastHelp;
+    private int styledGen = -1, drawnGen = -1;
+    private bool styledAvail = true, styledHover, drawnAvail = true;
+    private float drawnTrackX = -1f, drawnTrackW = -1f;
+
+    public SetSliderRow(RectTransform parent, string titleText, Action<float> onNormalized, Action<int> onStep = null, AvIcon glyph = AvIcon.None)
+    {
+        setNormalized = onNormalized;
+        stepDelta = onStep;
+        Rect = AvLay.Child(parent, "Slider " + titleText);
+
+        icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: false), IconSize, Color.white);
+        title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, false);
-        var go = new GameObject("Dial", typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(Rect, false);
-        dial = go.AddComponent<AvGaugeGraphic>();
-        dial.Shape = AvGaugeShape.Segments;
-        dial.Segments = 12;
-        dial.raycastTarget = false;
-        value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
-        AvText.Fit(value, false);
-        minus = AvControl.Make(Rect, new AvControl.Spec("", onMinus, AvButtonStyle.Quiet, AvIcon.Minus));
-        plus = AvControl.Make(Rect, new AvControl.Spec("", onPlus, AvButtonStyle.Quiet, AvIcon.Plus));
+
+        hitFrame = AvLay.Framed(Rect, "Hit", default, Color.clear, Color.clear, 0f);
+        hitFrame.raycastTarget = true;
+
+        tickMarks = AvVector.Create(Rect, "TrackTicks", 24);
+
+        trackBack = AvLay.Framed(Rect, "TrackBack", default, Color.clear, Color.clear, 0f);
+        trackBack.Radius = 2f;
+
+        trackFill = AvLay.Framed(Rect, "TrackFill", default, Color.clear, Color.clear, 0f);
+        trackFill.Radius = 2f;
+
+        thumbHalo = AvLay.Framed(Rect, "ThumbHalo", default, Color.clear, Color.clear, 0f);
+        thumbHalo.Radius = (ThumbSize + 2f * HaloPad) * 0.5f;
+
+        thumb = AvLay.Framed(Rect, "Thumb", default, Color.clear, Color.clear, 0f);
+        thumb.Radius = ThumbSize * 0.5f;
+
+        valueText = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
+        AvText.Fit(valueText, false);
+
+        SliderDrag drag = hitFrame.gameObject.AddComponent<SliderDrag>();
+        drag.Init(trackBack.rectTransform,
+            norm =>
+            {
+                if (!available) return;
+                if (setNormalized != null) setNormalized(norm);
+                else if (stepDelta != null)
+                {
+                    if (norm < level - 0.03f) stepDelta(-1);
+                    else if (norm > level + 0.03f) stepDelta(1);
+                }
+            },
+            h => { hover = h; Restyle(); });
         Restyle();
     }
 
-    public void Bind(string ringText, float level01, bool isAvailable, bool canMinus, bool canPlus,
-        string help, string minusHelp, string plusHelp)
+    public void Bind(string text, float level01, bool isAvailable, string help)
     {
-        string text = ringText ?? "";
-        if (value.text != text) value.text = text;
-        if (!boundOnce || !Mathf.Approximately(lastLevel, level01))
+        AvText.Set(valueText, text);
+        float next = Mathf.Clamp01(float.IsNaN(level01) ? 0f : level01);
+        if (!Mathf.Approximately(level, next))
         {
-            lastLevel = level01;
-            dial.Value = level01;
+            level = next;
+            PlaceThumb();
         }
-        if (isAvailable != available)
+        if (available != isAvailable)
         {
             available = isAvailable;
-            state = available ? AvState.Ready : AvState.Inert;
             Restyle();
         }
-        bool m = isAvailable && canMinus, p = isAvailable && canPlus;
-        if (!boundOnce || m != lastCanMinus) { lastCanMinus = m; minus.Interactable = m; }
-        if (!boundOnce || p != lastCanPlus) { lastCanPlus = p; plus.Interactable = p; }
-        if (!boundOnce || lastHelp != help)
+        if (lastHelp != help)
         {
             lastHelp = help;
-            if (frameTip == null) frameTip = AvHelpTip.Attach(frame.gameObject, help, title);
-            else frameTip.Text = help;
+            if (helpTip == null) helpTip = AvHelpTip.Attach(hitFrame.gameObject, help, title);
+            else helpTip.Text = help;
         }
-        minus.Help = minusHelp;
-        plus.Help = plusHelp;
-        boundOnce = true;
     }
 
     public override float Measure(float width) => H;
@@ -182,40 +268,129 @@ internal sealed class SetRingCell : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        float y = (H - Ladder - BtnH) * .5f, bx = s.W - Pad - 2f * BtnW - 2f;
-        AvLay.Place(minus.Rect, bx, y, BtnW, BtnH);
-        AvLay.Place(plus.Rect, bx + BtnW + 2f, y, BtnW, BtnH);
-        AvLay.Place(value.rectTransform, bx - 76f, 0f, 70f, H - Ladder);
-        AvLay.Place(title.rectTransform, Pad, 0f, bx - 82f - Pad, H - Ladder);
-        AvLay.Place((RectTransform)dial.transform, Pad, H - Ladder - 2f, s.W - 2f * Pad, Ladder);
+        placedH = s.H;
+        float lw = Mathf.Min(LabelW, s.W * 0.38f);
+        trackX = lw + 10f;
+        trackW = Mathf.Max(40f, s.W - trackX - ValueW - 10f);
+        AvLay.Place(icon.rectTransform, 2f, (s.H - IconSize) * 0.5f, IconSize, IconSize);
+        AvLay.Place(title.rectTransform, 20f, 0f, Mathf.Max(20f, lw - 20f), s.H);
+        AvLay.Place(hitFrame.rectTransform, trackX - 6f, 0f, trackW + 12f, s.H);
+        AvLay.Place(trackBack.rectTransform, trackX, (s.H - TrackH) * 0.5f - 2f, trackW, TrackH);
+        AvLay.Place(valueText.rectTransform, s.W - ValueW, 0f, ValueW, s.H);
+        PlaceThumb();
+        DrawTicks();
+    }
+
+    private void PlaceThumb()
+    {
+        if (trackW <= 0f) return;
+        float fillW = trackW * level;
+        float cy = placedH * 0.5f - 2f;
+        float ty = cy - TrackH * 0.5f;
+        AvLay.Place(trackFill.rectTransform, trackX, ty, Mathf.Max(0f, fillW), TrackH);
+        float cx = trackX + fillW;
+        float halo = ThumbSize + 2f * HaloPad;
+        AvLay.Place(thumbHalo.rectTransform, cx - halo * 0.5f, cy - halo * 0.5f, halo, halo);
+        AvLay.Place(thumb.rectTransform, cx - ThumbSize * 0.5f, cy - ThumbSize * 0.5f, ThumbSize, ThumbSize);
+    }
+
+    private void DrawTicks()
+    {
+        if (tickMarks == null || trackW <= 0f) return;
+        int gen = AvStyleHost.FuiGeneration;
+        if (drawnGen == gen && drawnAvail == available &&
+            Mathf.Approximately(drawnTrackX, trackX) && Mathf.Approximately(drawnTrackW, trackW))
+            return;
+        drawnGen = gen;
+        drawnAvail = available;
+        drawnTrackX = trackX;
+        drawnTrackW = trackW;
+
+        AvQuadBuffer b = tickMarks.Buffer;
+        b.Clear();
+        // Bottom-up coordinates: track bottom sits at (placedH * 0.5f + 2f) - TrackH * 0.5f
+        float trackBottom = placedH * 0.5f + 2f - TrackH * 0.5f;
+        float yTop = trackBottom - 2f;
+        Rgba majorCol = (available ? AvInk.Dim.WithAlpha(0.55f) : AvInk.Muted.WithAlpha(0.35f)).ToRgba();
+        Rgba minorCol = (available ? AvInk.Hairline.WithAlpha(0.70f) : AvInk.Muted.WithAlpha(0.25f)).ToRgba();
+        const int steps = 8;
+        for (int i = 0; i <= steps; i++)
+        {
+            float tx = trackX + trackW * (i / (float)steps);
+            bool major = (i & 1) == 0;
+            float th = major ? 5f : 3f;
+            AvStrokes.Line(b, tx, yTop, tx, yTop - th, major ? 1.1f : 0.9f, major ? majorCol : minorCol);
+        }
+        tickMarks.Commit();
     }
 
     public override void Restyle()
     {
-        AvStyle cell = AvStyleHost.FuiStyle("cell", available ? null : "disabled");
-        frame.Paint(AvStyleHost.Resolve(cell.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(cell.Border, AvTheme.Hairline));
-        title.color = available
-            ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)
-            : AvTheme.Disabled;
-        value.color = available
-            ? AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary)
-            : AvTheme.Disabled;
-        dial.Track = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
-        Color fill = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
-        dial.FillColor = fill;
-        dial.FillEnd = Color.Lerp(fill, Color.white, 0.25f);
-        dial.SetVerticesDirty();
-        minus.Restyle();
-        plus.Restyle();
+        int gen = AvStyleHost.FuiGeneration;
+        if (gen == styledGen && available == styledAvail && hover == styledHover) return;
+        styledGen = gen;
+        styledAvail = available;
+        styledHover = hover;
+
+        Color s1 = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
+        Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
+        Color cy = AvInk.Select;
+        Color ink = AvInk.Ink;
+        Color muted = AvInk.Muted;
+
+        icon.color = available ? (hover ? cy : AvInk.Dim.WithAlpha(0.80f)) : muted;
+        title.color = available ? ink : muted;
+        valueText.color = available ? ink : muted;
+        trackBack.Paint(s4.WithAlpha(1f), Color.clear);
+        trackFill.Paint(available ? cy : muted, Color.clear);
+        thumbHalo.Paint(s1.WithAlpha(1f), Color.clear);
+        thumb.Paint(available ? (hover ? cy : ink) : muted, Color.clear);
+        DrawTicks();
+    }
+
+    private sealed class SliderDrag : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerEnterHandler, IPointerExitHandler
+    {
+        private RectTransform track;
+        private Action<float> onValue;
+        private Action<bool> onHover;
+
+        public void Init(RectTransform trackRect, Action<float> onVal, Action<bool> hoverCb)
+        {
+            track = trackRect;
+            onValue = onVal;
+            onHover = hoverCb;
+        }
+
+        public void OnPointerEnter(PointerEventData e) => onHover?.Invoke(true);
+        public void OnPointerExit(PointerEventData e) => onHover?.Invoke(false);
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Left) Push(e);
+        }
+
+        public void OnDrag(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Left) Push(e);
+        }
+
+        private void Push(PointerEventData e)
+        {
+            if (track == null || onValue == null) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(track, e.position, e.pressEventCamera, out Vector2 local)) return;
+            Rect r = track.rect;
+            float norm = r.width > 0f ? Mathf.Clamp01((local.x - r.xMin) / r.width) : 0f;
+            onValue(norm);
+        }
     }
 }
 
 internal sealed class SetRingRow : AvPart
 {
-    private const float Gap = AvGridTokens.Gap;
+    private const float Gap = 0f;
     private readonly List<AvPart> cells = new List<AvPart>(4);
 
-    public SetRingRow(RectTransform parent) { Rect = AvLay.Child(parent, "RingRow"); }
+    public SetRingRow(RectTransform parent) { Rect = AvLay.Child(parent, "SliderGroup"); }
 
     public T Add<T>(T part) where T : AvPart
     {
@@ -255,5 +430,33 @@ internal sealed class SetRingRow : AvPart
     public override void Restyle()
     {
         for (int i = 0; i < cells.Count; i++) cells[i].Restyle();
+    }
+}
+
+internal static class SettingsIconLookup
+{
+    public static AvIcon For(string label, bool toggle)
+    {
+        string k = (label ?? "").ToUpperInvariant();
+        if (k.Contains("GLASS") || k.Contains("VIGNETTE") || k.Contains("VISIB") || k.Contains("BACKDROP") || k.Contains("OPACITY")) return AvIcon.Eye;
+        if (k.Contains("SCANLINE") || k.Contains("LIFE") || k.Contains("REACT") || k.Contains("SWAY") || k.Contains("SHAKE")) return AvIcon.Activity;
+        if (k.Contains("EFFECT") || k.Contains("PART") || k.Contains("ARC")) return AvIcon.LayersSubtract;
+        if (k.Contains("LIGHT") || k.Contains("GLARE") || k.Contains("HUE") || k.Contains("TINT")) return AvIcon.Star;
+        if (k.Contains("MOTION") || k.Contains("POWER") || k.Contains("BOOT") || k.Contains("BOOST")) return AvIcon.Bolt;
+        if (k.Contains("ORDER") || k.Contains("NOTICE") || k.Contains("COMM")) return AvIcon.Message2;
+        if (k.Contains("HELP")) return AvIcon.InfoCircle;
+        if (k.Contains("VOLUME") || k.Contains("SOUND") || k.Contains("AUDIO")) return AvIcon.Volume;
+        if (k.Contains("WING") || k.Contains("AIR") || k.Contains("JET")) return AvIcon.Plane;
+        if (k.Contains("MAP") || k.Contains("FEED") || k.Contains("TERRAIN") || k.Contains("GRID")) return AvIcon.Map2;
+        if (k.Contains("ALERT") || k.Contains("WARN")) return AvIcon.AlertTriangle;
+        if (k.Contains("MISSILE") || k.Contains("BEACON") || k.Contains("RETICLE") || k.Contains("TAC")) return AvIcon.Target;
+        if (k.Contains("VISOR") || k.Contains("HUD") || k.Contains("FRAME") || k.Contains("BROW")) return AvIcon.Focus2;
+        if (k.Contains("STORE") || k.Contains("LAMP") || k.Contains("GAUGE") || k.Contains("SYSTEM")) return AvIcon.Gauge;
+        if (k.Contains("CLOUD") || k.Contains("WEATHER") || k.Contains("RAIN")) return AvIcon.CloudRain;
+        if (k.Contains("SIZE") || k.Contains("SCALE")) return AvIcon.Maximize;
+        if (k.Contains("TEXT") || k.Contains("LABEL")) return AvIcon.Typography;
+        if (k.Contains("PILOT")) return AvIcon.Pilot;
+        if (k.Contains("SERVER") || k.Contains("HOST") || k.Contains("LOCK")) return AvIcon.Shield;
+        return toggle ? AvIcon.Settings : AvIcon.AdjustmentsHorizontal;
     }
 }

@@ -592,4 +592,13 @@ internal static partial class MfdTerrainRelief
             81920f / (VerticalScale * ModelWidth);
         return true;
     }
+
+    internal static bool TryFocusPosition(out GlobalPosition position)
+    {
+        position = default;
+        if (!IsDrawing || source == null || ModelSpanX <= 0f || ModelSpanZ <= 0f) return false;
+        position = new GlobalPosition(rig.FocusX / ModelSpanX * source.MapSize.x, 0f,
+            rig.FocusZ / ModelSpanZ * source.MapSize.y);
+        return true;
+    }
 }

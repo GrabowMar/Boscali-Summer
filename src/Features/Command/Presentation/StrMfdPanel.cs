@@ -8,10 +8,11 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// THEATER MFD: COMMAND (fronts, posture, offensives), CHAIN OF COMMAND (seat, doctrine, commanders, regiments), INTEL (state of the war).
+// THEATER MFD: COMMAND (KPIs, fronts, selected front card, offensives), CHAIN OF COMMAND (seat, doctrine, commanders, regiments), INTEL (balance of forces, enemy fronts, modifiers).
 internal sealed partial class StrMfdPanel : MfdPage
 {
     private const int TabCommand = 0;
@@ -27,8 +28,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private readonly AvNote[] offlineNotes = new AvNote[TabCount];
 
     private RectTransform registeredRoot;
-    private AvChip[] headerChips;
-    private AvRow seatRow;
+    private StrSeatHeaderBand seatBand;
     private AvControl seatButton;
 
     private int selectedFrontId;
@@ -49,7 +49,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private Vector2 leftPickPos;
 
     internal StrMfdPanel(CommandSettings config, IStrHub strHub)
-        : base(MfdSlots.Str, "THEATER", "BoscaliStrategic.Screen", true, MfdMount.Claim,
+        : base(MfdSlots.Str, "Theater", "BoscaliStrategic.Screen", true, MfdMount.Claim,
             (AvIcon.Crosshair, "COMMAND"),
             (AvIcon.Crown, "CHAIN OF COMMAND"),
             (AvIcon.Radar2, "INTEL"))
@@ -80,8 +80,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         WarState.ClearActivePreview();
 
         for (int i = 0; i < TabCount; i++) { liveParts[i].Clear(); offlineNotes[i] = null; }
-        headerChips = null;
-        seatRow = null;
+        seatBand = null;
         seatButton = null;
         ClearCommandParts();
         ClearChainParts();
@@ -121,14 +120,14 @@ internal sealed partial class StrMfdPanel : MfdPage
         registeredRoot = console.Root;
         MapUiPointer.Register(registeredRoot);
         console.PageChanged += OnPageChanged;
+        console.SetEyebrow("WAR");
 
-        seatRow = new AvRow(console.Root);
-        seatRow.Help = "Theater command seat. The AI general commands until a player takes the seat.";
-        seatButton = seatRow.AddTrailing(new AvControl.Spec("TAKE SEAT", OnSeatToggleClicked, AvButtonStyle.Primary));
+        seatButton = AvControl.Make(console.Root, new AvControl.Spec("TAKE SEAT", OnSeatToggleClicked, AvButtonStyle.Quiet));
         seatButton.SingleLine();
         seatButton.Cue = AvUiCue.Engage;
-        console.HeaderBand(seatRow);
-        headerChips = console.Chips(3);
+        seatButton.Help = "Theater command seat. The AI general commands until a player takes the seat.";
+        seatBand = new StrSeatHeaderBand(console.Root, seatButton);
+        console.HeaderRight(seatBand, 244f);
 
         for (int i = 0; i < TabCount; i++)
         {
@@ -140,7 +139,6 @@ internal sealed partial class StrMfdPanel : MfdPage
         ComposeIntelTab(console);
     }
 
-    // Parts that only make sense while the war runs; hidden with the offline note shown instead.
     private T Live<T>(int tab, T part) where T : AvPart
     {
         liveParts[tab].Add(part);
@@ -196,7 +194,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     public override void Refresh()
     {
-        if (Console == null || seatRow == null) return;
+        if (Console == null || seatBand == null) return;
 
         bool warUp = WarState.Available;
         byte side = warUp ? WarState.LocalSide : (byte)0;
@@ -218,8 +216,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         WarSnapshotView snap = WarState.Snapshot;
         WarSeatView seat = WarState.GetSeat(side);
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
-        BindSeatRow(seat, seated);
-        BindHeaderChips(in snap, side);
+        BindSeatBand(seat, seated);
 
         StrGeneralSeatModel.CollectSideFronts(in snap, side, scratch.Fronts);
         StrGeneralSeatModel.CollectSideRegiments(in snap, side, scratch.Regiments);
@@ -236,64 +233,38 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         DisarmTargetPicker();
         ClearDraft();
-        seatRow.Set(warUp ? "NO FACTION" : "THEATER OFFLINE", warUp ? "Join a faction to see its war" : "The strategic war is not running", string.Empty, AvState.Inert);
+        seatBand.Set(warUp ? "No faction" : "Theater offline", AvState.Inert);
         seatButton.Label = "TAKE SEAT";
         seatButton.Interactable = false;
         seatButton.SetStyle(AvButtonStyle.Quiet);
-        headerChips[0].Set("MOMENTUM --", AvState.Inert);
-        headerChips[1].Set("POOL --", AvState.Inert);
-        headerChips[2].Set("THEATER OFF", AvState.Inert);
         ShowLive(false, warUp ? "JOIN A FACTION TO COMMAND ITS WAR" : "THEATER WAR NOT ACTIVE");
         Console.Footer.Set(warUp ? "JOIN A FACTION TO COMMAND" : "THEATER INACTIVE", AvState.Inert);
     }
 
-    private void BindHeaderChips(in WarSnapshotView snap, byte side)
-    {
-        int pct = Mathf.RoundToInt(StrGeneralSeatModel.ComputeMomentumShare(in snap, side) * 100f);
-        headerChips[0].Set("MOMENTUM " + pct.ToString(CultureInfo.InvariantCulture) + "%",
-            pct >= 55 ? AvState.Ready : pct <= 45 ? AvState.Caution : AvState.Info);
-
-        if (WarState.TryGetPool(side, out WarPoolView pool))
-        {
-            int bal = Mathf.RoundToInt(pool.Balance);
-            headerChips[1].Set("POOL " + bal.ToString(CultureInfo.InvariantCulture) + " +" +
-                               Mathf.RoundToInt(pool.IncomePerMin).ToString(CultureInfo.InvariantCulture) + "/M",
-                bal >= 40 ? AvState.Ready : bal > 0 ? AvState.Info : AvState.Caution);
-        }
-        else headerChips[1].Set("POOL --", AvState.Inert);
-
-        WarDoctrine doc = WarState.GetDoctrine(side);
-        WarCabinetCardView card = WarState.GetCabinetCard(side);
-        if (card.Valid && card.ChosenIndex < 0) headerChips[2].Set("CABINET WAITING", AvState.Caution);
-        else if (snap.ActiveWorldEvent.Active) headerChips[2].Set("EVENT LIVE", AvState.Info);
-        else if (doc != WarDoctrine.None) headerChips[2].Set(StrGeneralSeatModel.DoctrineLabel(doc), AvState.Ready);
-        else headerChips[2].Set("NO DOCTRINE", AvState.Inert);
-    }
-
-    private void BindSeatRow(WarSeatView seat, bool seated)
+    private void BindSeatBand(WarSeatView seat, bool seated)
     {
         if (!seat.HasPlayerSeat)
         {
-            seatRow.Set("AI GENERAL", "Commands the theater until you take the seat", string.Empty, AvState.Inert);
+            seatBand.Set("AI general", AvState.Inert);
             seatButton.Label = "TAKE SEAT";
-            seatButton.SetStyle(AvButtonStyle.Primary);
+            seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Cue = AvUiCue.Engage;
             seatButton.Interactable = true;
             seatButton.Help = "Take command from the AI general.";
         }
         else if (seated)
         {
-            seatRow.Set("YOU HAVE COMMAND", "Your orders go to every front", string.Empty, AvState.Ready);
+            seatBand.Set("You have command", AvState.Ready);
             seatButton.Label = "RELEASE";
-            seatButton.SetStyle(AvButtonStyle.Default);
+            seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Cue = AvUiCue.Release;
             seatButton.Interactable = true;
             seatButton.Help = "Release the seat; the AI general takes over again.";
         }
         else
         {
-            string holder = string.IsNullOrWhiteSpace(seat.HolderName) ? "COMMANDER" : seat.HolderName.ToUpperInvariant();
-            seatRow.Set(holder, "An ally holds the command seat", string.Empty, AvState.Caution);
+            string holder = string.IsNullOrWhiteSpace(seat.HolderName) ? "Commander" : StrUiKit.MixedTitle(seat.HolderName);
+            seatBand.Set(holder + " commands", AvState.Caution);
             seatButton.Label = "HELD";
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Interactable = false;
@@ -484,6 +455,51 @@ internal sealed partial class StrMfdPanel : MfdPage
             string name = p.GetDisplayName(PlayerNameContext.Other);
             scratch.PlayerIds.Add(id);
             scratch.PlayerNames.Add(string.IsNullOrWhiteSpace(name) ? "PLAYER" : name.Trim());
+        }
+    }
+
+    // Header command seat pill + quiet Release/Take seat button aligned right per A · Glass.
+    private sealed class StrSeatHeaderBand : AvPart
+    {
+        private readonly StrPill pill;
+        private readonly AvControl button;
+        private float placedW = -1f;
+
+        public StrSeatHeaderBand(RectTransform parent, AvControl seatBtn)
+        {
+            Rect = AvLay.Child(parent, "SeatHeader");
+            pill = new StrPill(Rect, "SeatPill");
+            button = seatBtn;
+            button.Rect.SetParent(Rect, false);
+        }
+
+        public void Set(string status, AvState state)
+        {
+            pill.Set(status, state);
+            if (placedW > 0f) Layout(placedW, 28f);
+        }
+
+        public override float Measure(float width) => 28f;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            placedW = s.W;
+            Layout(s.W, s.H);
+        }
+
+        private void Layout(float w, float h)
+        {
+            float btnW = Mathf.Clamp(button.PreferredWidth + 8f, 60f, 96f);
+            float pillW = Mathf.Min(Mathf.Max(80f, pill.PreferredWidth), Mathf.Max(80f, w - btnW - 6f));
+            pill.Place(Mathf.Max(0f, w - btnW - 6f - pillW), (h - 22f) * 0.5f, pillW, 22f);
+            AvLay.Place(button.Rect, Mathf.Max(0f, w - btnW), (h - 26f) * 0.5f, btnW, 26f);
+        }
+
+        public override void Restyle()
+        {
+            pill.Restyle();
+            button.Restyle();
         }
     }
 }

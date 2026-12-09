@@ -18,9 +18,9 @@ public sealed class AvKeyHeader : AvPart
     public AvKeyHeader(RectTransform parent, AvIcon glyph, string titleText, params AvControl.Spec[] specs)
     {
         Rect = AvLay.Child(parent, "Header " + titleText);
-        icon = AvIcons.Make(Rect, glyph, AvGridTokens.IconHead, Color.white);
+        icon = AvIcons.Make(Rect, glyph, 14f, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft, true);
-        caption = AvText.Make(Rect, "Caption", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
+        caption = AvText.Make(Rect, "Caption", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
         rule = AvLay.Solid(Rect, "Rule", Color.clear);
         cap = AvLay.Solid(Rect, "Cap", Color.clear);
         buttons = new AvControl[specs.Length];
@@ -77,20 +77,20 @@ public sealed class AvKeyHeader : AvPart
             AvLay.Place(buttons[i].Rect, left + i * (ButtonW + ButtonGap), keyY + 1f, ButtonW, 25f);
         float captionW = Mathf.Min(AvText.Width(caption) + 2f, Mathf.Max(0f, left - 90f));
         float captionX = left - (buttons.Length == 0 ? 0f : 8f) - captionW;
-        AvLay.Place(icon.rectTransform, 0f, 5f, 16f, 16f);
-        AvLay.Place(title.rectTransform, 22f, 0f, titleRow ? w - 22f : TitleWidth(w), titleRow ? keyY : 26f);
+        AvLay.Place(icon.rectTransform, 0f, 6f, 14f, 14f);
+        AvLay.Place(title.rectTransform, 20f, 0f, titleRow ? w - 20f : TitleWidth(w), titleRow ? keyY : 26f);
         AvLay.Place(caption.rectTransform, captionX, keyY, captionW, 26f);
         AvLay.Place(rule.rectTransform, 0f, placedH - 1f, w, 1f);
-        AvLay.Place(cap.rectTransform, 0f, placedH - 3f, 28f, 3f);
+        AvLay.Place(cap.rectTransform, 0f, placedH - 2f, 28f, 2f);
     }
 
     public override void Restyle()
     {
-        title.color = AvStyleHost.FuiInk("section-title", AvTheme.RailInfo);
-        icon.color = AvStyleHost.FuiInk("section-icon", AvTheme.RailInfo);
-        caption.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
-        rule.color = AvStyleHost.FuiBorder("section", AvTheme.Hairline);
-        cap.color = title.color;
+        title.color = AvStyleHost.FuiInk("section-title", AvTheme.TextPrimary);
+        icon.color = AvStyleHost.FuiInk("section-icon", AvTheme.Dim);
+        caption.color = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
+        rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        cap.color = AvStyleHost.FuiColor("select", AvTheme.Accent);
         foreach (AvControl b in buttons) b.Restyle();
     }
 }

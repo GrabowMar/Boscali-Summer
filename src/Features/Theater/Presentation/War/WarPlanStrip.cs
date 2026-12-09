@@ -53,7 +53,7 @@ internal sealed class WarPlanStrip
     {
         bool hasPlan = !string.IsNullOrWhiteSpace(sentence);
         bool hasStatus = !string.IsNullOrWhiteSpace(poolText) || !string.IsNullOrWhiteSpace(doctrineText);
-        if (viewport == null || (!hasPlan && !hasStatus))
+        if (DynamicMap.mapMaximized || viewport == null || (!hasPlan && !hasStatus))
         {
             Hide();
             return;

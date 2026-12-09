@@ -1,46 +1,100 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvChip : AvPart
 {
-    private readonly Image back, rail;
+    private readonly AvFrame pill, dot;
     private readonly TMP_Text text;
     private AvState state;
     private string body = "";
+    private bool hasCustom, placed;
+    private Color customInk, customFill;
+    private AvSlot lastSlot;
+
+    public bool RightAlignPill;
 
     public AvChip(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "Chip");
-        back = AvLay.Solid(Rect, "Back", Color.clear); AvLay.Fill(back.rectTransform);
-        rail = AvLay.Solid(Rect, "Rail", Color.clear);
-        rail.rectTransform.anchorMin = Vector2.zero; rail.rectTransform.anchorMax = new Vector2(0f, 1f);
-        rail.rectTransform.pivot = new Vector2(0f, 0.5f); rail.rectTransform.sizeDelta = new Vector2(2f, 0f);
-        rail.rectTransform.anchoredPosition = Vector2.zero;
-        text = AvText.Make(Rect, "Text", AvTextRole.Micro);
+        pill = AvFrame.Add(Rect, "Pill", default);
+        pill.Radius = 11f; pill.Stroke = 0f; pill.Bracket = 0f;
+        dot = AvFrame.Add(Rect, "Dot", default);
+        dot.Radius = 3f; dot.Stroke = 0f; dot.Bracket = 0f;
+        text = AvText.Make(Rect, "Text", AvTextRole.Label);
         AvText.Fit(text, false);
-        AvLay.Fill(text.rectTransform); text.rectTransform.offsetMin = new Vector2(8f, 0f); text.rectTransform.offsetMax = new Vector2(-8f, 0f);
         Restyle();
     }
 
-    public override float Measure(float width) => AvGridTokens.ChipStrip;
+    public float PreferredWidth => Mathf.Ceil(28f + AvText.Width(text));
+
+    public override float Measure(float width) => 22f;
+
+    public override void Place(AvSlot s)
+    {
+        base.Place(s);
+        lastSlot = s;
+        placed = true;
+        Arrange(s);
+    }
+
+    private void Arrange(AvSlot s)
+    {
+        float pillW = RightAlignPill ? Mathf.Min(s.W, Mathf.Max(44f, PreferredWidth)) : s.W;
+        float pillX = RightAlignPill ? s.W - pillW : 0f;
+        float pillH = Mathf.Min(22f, s.H);
+        float pillY = (s.H - pillH) * 0.5f;
+        AvLay.Place(pill.rectTransform, pillX, pillY, pillW, pillH);
+        AvLay.Place(dot.rectTransform, pillX + 8f, pillY + (pillH - 6f) * 0.5f, 6f, 6f);
+        AvLay.Place(text.rectTransform, pillX + 20f, pillY, Mathf.Max(0f, pillW - 28f), pillH);
+    }
 
     public void Set(string value, AvState s)
     {
         string next = value ?? "";
-        if (next == body && s == state) return;
-        body = next; state = s; AvText.Set(text, AvStates.Glyph(s) + next);
+        if (!hasCustom && next == body && s == state) return;
+        hasCustom = false;
+        body = next; state = s;
+        if (AvText.Set(text, AvStates.Glyph(s) + next) && placed && RightAlignPill) Arrange(lastSlot);
+        Restyle();
+    }
+
+    public void SetCustom(string value, Color dotAndInk, Color? fillTint = null)
+    {
+        string next = value ?? "";
+        Color nextFill = fillTint ?? dotAndInk.WithAlpha(0.12f);
+        if (hasCustom && next == body && customInk == dotAndInk && customFill == nextFill) return;
+        hasCustom = true;
+        body = next; customInk = dotAndInk; customFill = nextFill;
+        if (AvText.Set(text, next) && placed && RightAlignPill) Arrange(lastSlot);
         Restyle();
     }
 
     public override void Restyle()
     {
+        if (hasCustom)
+        {
+            pill.Paint(customFill, Color.clear);
+            dot.Paint(customInk, Color.clear);
+            text.color = customInk;
+            return;
+        }
         AvStyle st = AvStyleHost.FuiStyle("chip", state);
-        back.color = AvStyleHost.Resolve(st.Background, AvTheme.SurfaceInert);
-        rail.color = AvStyleHost.Resolve(st.Rail, AvTheme.RailInert);
-        text.color = AvStyleHost.Resolve(st.Color, AvTheme.Dim);
+        if (state == AvState.Inert)
+        {
+            Color fill = AvStyleHost.Resolve(st.Background, AvTheme.SurfaceRaised);
+            Color ink = AvStyleHost.Resolve(st.Color, AvTheme.Dim);
+            pill.Paint(fill, Color.clear);
+            dot.Paint(ink, Color.clear);
+            text.color = ink;
+            return;
+        }
+        Color stateInk = AvStyleHost.Resolve(st.Color, AvInk.State(state));
+        Color stateFill = st.Background.HasValue ? AvStyleHost.Resolve(st.Background, stateInk.WithAlpha(0.12f)) : stateInk.WithAlpha(0.12f);
+        pill.Paint(stateFill, Color.clear);
+        dot.Paint(stateInk, Color.clear);
+        text.color = stateInk;
     }
 }

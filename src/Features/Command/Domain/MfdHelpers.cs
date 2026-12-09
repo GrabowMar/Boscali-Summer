@@ -16,6 +16,7 @@ internal enum VanillaMfdPanelId
     Pala,
     Tgt,
     Mis,
+    Hud,
 }
 
 internal static class VanillaMfdPanelCatalog
@@ -29,6 +30,7 @@ internal static class VanillaMfdPanelCatalog
             case VanillaMfdPanelId.Pala: return "PALA";
             case VanillaMfdPanelId.Tgt: return "TGT";
             case VanillaMfdPanelId.Mis: return "MIS";
+            case VanillaMfdPanelId.Hud: return "HUD";
             default: return "MFD";
         }
     }

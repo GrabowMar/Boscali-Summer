@@ -27,9 +27,9 @@ internal sealed class WeatherMfdPanel : MfdPage
     private bool footerHeld, footerManual;
 
     public WeatherMfdPanel(WeatherSettings config, WeatherManager manager)
-        : base(MfdSlots.Weather, "WEATHER", "BoscaliWeather.Screen", false, MfdMount.Host)
+        : base(MfdSlots.Weather, "Weather", "BoscaliWeather.Screen", false, MfdMount.Host)
     {
-        Rail = new MfdRailInfo("WEATHER", AvIcon.Cloud, MfdRailGroup.System, 1);
+        Rail = new MfdRailInfo("Weather", AvIcon.Cloud, MfdRailGroup.System, 1);
         settings = config;
         weather = manager;
     }
@@ -89,7 +89,7 @@ internal sealed class WeatherMfdPanel : MfdPage
         LunarData lunar = weather.GetLunarData();
 
         bool held = !hasBrief || brief.Held;
-        string nextText = held ? "HELD" : brief.NextKm >= 0f ? AvNum.Fixed(brief.NextKm, 0) + " KM" : "CLEAR";
+        string nextText = held ? "HELD" : brief.NextKm >= 0f ? AvNum.Fixed(brief.NextKm, 0) + " km" : "CLEAR";
         float nextFrac = held || brief.NextKm < 0f ? 0f : Mathf.Clamp01(1f - brief.NextKm / 150f);
         string story = hasBrief ? brief.Story : null;
         bool manual = weather.IsManualOverride;
@@ -97,14 +97,13 @@ internal sealed class WeatherMfdPanel : MfdPage
         if (footerText == null || footerHeld != held || footerManual != manual || footerStory != footerKey)
         {
             footerHeld = held; footerManual = manual; footerStory = footerKey;
-            footerText = manual ? "HELD // CTRL+O // " + regime.Name : held ? "HELD // TAPE" : "TAPE // " + story.ToUpperInvariant();
+            footerText = manual ? "Held (Ctrl+O) · " + regime.Name : held ? "Held · Tape paused" : "Tape · " + story;
         }
-        string footer = footerText;
 
         data.Next = nextText;
         data.NextFrac = nextFrac;
-        data.Footer = footer;
-        data.FooterState = AvState.Info;
+        data.Footer = footerText;
+        data.FooterState = manual ? AvState.Caution : AvState.Info;
         data.Regime = regime.Type;
         data.Code = regime.Code;
         data.Name = skyName;
@@ -170,6 +169,8 @@ internal sealed class WeatherMfdPanel : MfdPage
                 row.Regime = steps[i].Regime.Type;
                 row.Code = steps[i].Regime.Code;
                 row.Rain = steps[i].RainProbability;
+                row.Cover = steps[i].Regime.TargetConditions;
+                row.Deck = steps[i].Regime.TargetCloudHeight;
             }
             data.Forecast = forecastRows;
         }

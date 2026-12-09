@@ -3,17 +3,15 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-// Command-table layout: the map fills the canvas and every console part floats over it as a glass card.
+// Shared glass console layout: left rail, docked console + feed, large map with corner pills, map footer.
 internal static class MfdLayout
 {
-    public const float Edge = 16f;
-    public const float Gap = 16f;
-    public const float BarHeight = 48f;
-    public const float BottomHeight = 56f;
-    public const float CardsTop = Edge + BarHeight + Gap;
-    public const float SideWidth = 400f;
-    public const float FooterMax = 1000f;
-    public const float CardRadius = 10f;
+    public const float Edge = 8f;
+    public const float Gap = 8f;
+    public const float RailWidth = 168f;
+    public const float RailFoldedWidth = 56f;
+    public const float FooterHeight = 64f;
+    public const float CardRadius = 6f;
 
     public static bool Same(Vector2 a, Vector2 b) =>
         Mathf.Approximately(a.x, b.x) && Mathf.Approximately(a.y, b.y);
@@ -47,46 +45,58 @@ internal static class MfdLayout
 
     public static Columns Resolve(Vector2 canvasSize, float panelWidth = AvTokens.PanelWidth)
     {
-        if (MfdColumnFold.Folded) panelWidth = 0f;
         float w = canvasSize.x, h = canvasSize.y;
-        float left = -w * .5f, right = w * .5f, top = h * .5f, bottom = -h * .5f;
-        float side = Snap(Mathf.Clamp(w * .2f, 280f, SideWidth));
-        float cardsTop = top - CardsTop, cardsBottom = bottom + Edge + BottomHeight + Gap;
+        float left = -w * 0.5f, right = w * 0.5f, top = h * 0.5f, bottom = -h * 0.5f;
+        bool folded = MfdColumnFold.Folded || MfdColumnFold.CardsHidden;
+        float railWidth = folded ? RailFoldedWidth : RailWidth;
+        float innerHeight = Mathf.Max(0f, h - Edge * 2f);
 
-        var status = new Rect(left + Edge, top - Edge, side, BarHeight);
-        var corner = new Rect(right - Edge - side, top - Edge, side, BarHeight);
-        var rail = new Rect(status.xMax + Gap, top - Edge, Mathf.Max(0f, corner.x - status.xMax - Gap * 2f), BarHeight);
+        var rail = new Rect(left + Edge, top - Edge, railWidth, innerHeight);
 
-        var panel = new Rect(left + Edge, cardsTop, panelWidth, Mathf.Max(0f, cardsTop - cardsBottom));
+        Rect panel;
+        Rect log;
+        if (folded)
+        {
+            panel = new Rect(rail.xMax + Gap, top - Edge, 0f, 0f);
+            log = new Rect(rail.xMax + Gap, bottom + Edge, 0f, 0f);
+        }
+        else
+        {
+            float maxPanel = Mathf.Max(320f, w - Edge * 2f - railWidth - Gap * 2f - 360f);
+            float pw = Mathf.Clamp(panelWidth, 320f, maxPanel);
+            float feedHeight = MfdFieldLog.Hidden ? 0f : MfdFieldLog.Height;
+            float panelHeight = feedHeight > 0f
+                ? Mathf.Max(0f, innerHeight - feedHeight - Gap)
+                : innerHeight;
+            panel = new Rect(rail.xMax + Gap, top - Edge, pw, panelHeight);
+            log = feedHeight > 0f
+                ? new Rect(panel.x, panel.y - panel.height - Gap, pw, feedHeight)
+                : new Rect(panel.x, bottom + Edge, 0f, 0f);
+        }
 
-        bool cards = !MfdColumnFold.CardsHidden;
-        float logHeight = cards && !MfdFieldLog.Hidden ? MfdFieldLog.Height : 0f;
-        var log = new Rect(right - Edge - SideWidth, cardsTop, SideWidth, logHeight);
-        float toolsTop = logHeight > 0f ? cardsTop - logHeight - Gap : cardsTop;
-        var controls = new Rect(log.x, toolsTop, SideWidth, cards ? MfdMapControls.Height(h) : 0f);
+        float mapLeft = (folded ? rail.xMax : panel.xMax) + Gap;
+        float mapWidth = Mathf.Max(0f, right - Edge - mapLeft);
+        // Narrow screens (<1600px) use a 2-row footer so native instruments and context controls never collide.
+        float footerHeight = w < 1600f ? 96f : FooterHeight;
+        float mapHeight = Mathf.Max(0f, innerHeight - footerHeight - Gap);
 
-        float rowTop = bottom + Edge + BottomHeight;
-        var layers = new Rect(left + Edge, rowTop, Snap(Mathf.Clamp(w * .3f, 420f, 600f)), BottomHeight);
-        float footLeft = layers.xMax + Gap, footRight = right - Edge;
-        float footWidth = Mathf.Min(FooterMax, Mathf.Max(0f, footRight - footLeft));
-        var footer = new Rect(footLeft + (footRight - footLeft - footWidth) * .5f, rowTop, footWidth, BottomHeight);
+        var map = new Rect(mapLeft, top - Edge, mapWidth, mapHeight);
+        var footer = new Rect(mapLeft, bottom + Edge + footerHeight, mapWidth, footerHeight);
 
         return new Columns
         {
             Panel = panel,
             Log = log,
-            Map = new Rect(left, top, w, h),
-            Controls = controls,
+            Map = map,
+            Controls = map,
             Footer = footer,
             Rail = rail,
-            Status = status,
-            Corner = corner,
-            Layers = layers,
+            Status = default,
+            Corner = default,
+            Layers = default,
             Canvas = canvasSize,
         };
     }
-
-    private static float Snap(float v) => Mathf.Floor(v / 8f) * 8f;
 
     public static Vector2 CanvasSize(Canvas canvas)
     {

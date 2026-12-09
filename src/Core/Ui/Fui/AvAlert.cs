@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,28 +8,56 @@ namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvAlert : AvPart
 {
+    private const float PadX = 12f, PadY = 10f, IconSize = 18f, TextX = 38f;
     private readonly AvFrame frame;
     private readonly Image rail;
     private readonly TMP_Text icon, title, body;
     private readonly AvFx fx, railFx;
+    private AvControl action;
     private AvState state = AvState.Caution;
 
     public AvAlert(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "Alert");
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f)); AvLay.Fill(frame.rectTransform);
+        frame = AvFrame.Add(Rect, "Frame", default);
+        frame.Radius = 4f; frame.Stroke = 1f; frame.Bracket = 0f;
+        AvLay.Fill(frame.rectTransform);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
-        icon = AvIcons.Make(Rect, AvIcon.AlertTriangle, AvGridTokens.IconTool, Color.white);
+        icon = AvIcons.Make(Rect, AvIcon.AlertTriangle, IconSize, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.TopLeft, true);
-        body = AvText.Make(Rect, "Body", AvTextRole.Prose, "", TextAlignmentOptions.TopLeft, true);
+        body = AvText.Make(Rect, "Body", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         fx = AvFx.On(frame); railFx = AvFx.On(rail);
         Rect.gameObject.SetActive(false);
+    }
+
+    public void SetAction(string label, Action onClick)
+    {
+        if (string.IsNullOrEmpty(label) || onClick == null) { ClearAction(); return; }
+        if (action == null)
+        {
+            action = AvControl.Make(Rect, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
+            action.SingleLine();
+            action.SetLabelRole(AvTextRole.Label);
+        }
+        else
+        {
+            action.Label = label;
+            action.gameObject.SetActive(true);
+        }
+        Changed();
+    }
+
+    public void ClearAction()
+    {
+        if (action == null) return;
+        action.gameObject.SetActive(false);
+        Changed();
     }
 
     public void Show(AvIcon glyph, string t, string b, AvState st)
     {
         state = st == AvState.Danger ? AvState.Danger : AvState.Caution;
-        AvIcons.Set(icon, glyph == AvIcon.None ? AvIcon.AlertTriangle : glyph, AvGridTokens.IconTool);
+        AvIcons.Set(icon, glyph == AvIcon.None ? AvIcon.AlertTriangle : glyph, IconSize);
 
         AvBind.Text(title, t);
         AvBind.Text(body, b);
@@ -42,25 +71,49 @@ public sealed class AvAlert : AvPart
 
     public void Hide() => SetShown(false);
 
-    public override float Measure(float width) =>
-        !Rect.gameObject.activeSelf ? 0f : 10f + AvText.Height(title, width - 52f) + 4f + AvText.Height(body, width - 52f) + 10f;
+    private float ActionWidth => action != null && action.gameObject.activeSelf
+        ? Mathf.Clamp(action.PreferredWidth + 14f, 52f, 96f)
+        : 0f;
+
+    private float TextWidth(float width)
+    {
+        float actW = ActionWidth;
+        return Mathf.Max(40f, width - TextX - PadX - (actW > 0f ? actW + 8f : 0f));
+    }
+
+    public override float Measure(float width)
+    {
+        if (!Rect.gameObject.activeSelf) return 0f;
+        float tw = TextWidth(width);
+        float textH = AvText.Height(title, tw) + (body.text.Length > 0 ? 3f + AvText.Height(body, tw) : 0f);
+        return Mathf.Max(40f, PadY + textH + PadY);
+    }
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        float th = AvText.Height(title, s.W - 52f);
-        AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
-        AvLay.Place(icon.rectTransform, 12f, 10f, 22f, 22f);
-        AvLay.Place(title.rectTransform, 42f, 10f, s.W - 52f, th);
-        AvLay.Place(body.rectTransform, 42f, 14f + th, s.W - 52f, AvText.Height(body, s.W - 52f));
+        float tw = TextWidth(s.W);
+        float th = AvText.Height(title, tw);
+        AvLay.Place(rail.rectTransform, 0f, 0f, 2f, s.H);
+        AvLay.Place(icon.rectTransform, PadX, PadY + 1f, IconSize, IconSize);
+        AvLay.Place(title.rectTransform, TextX, PadY, tw, th);
+        if (body.text.Length > 0)
+            AvLay.Place(body.rectTransform, TextX, PadY + th + 3f, tw, AvText.Height(body, tw));
+        float actW = ActionWidth;
+        if (action != null && actW > 0f)
+            AvLay.Place(action.Rect, s.W - PadX - actW, (s.H - 26f) * 0.5f, actW, 26f);
     }
 
     public override void Restyle()
     {
         AvStyle a = AvStyleHost.FuiStyle(state == AvState.Danger ? "alert danger" : "alert");
-        frame.Paint(AvStyleHost.Resolve(a.Background, AvTheme.SurfaceRaised), AvStyleHost.Resolve(a.Border, AvTheme.Warning));
-        Color c = AvStyleHost.Resolve(a.Rail, AvTheme.Warning);
-        rail.color = c; icon.color = c; title.color = c;
-        body.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        Color c = AvStyleHost.Resolve(a.Rail, state == AvState.Danger ? AvTheme.Alert : AvTheme.Warning);
+        frame.Stroke = 1f;
+        frame.Paint(AvStyleHost.Resolve(a.Background, c.WithAlpha(0.08f)), AvStyleHost.Resolve(a.Border, c.WithAlpha(0.45f)));
+        rail.color = Color.clear;
+        icon.color = c;
+        title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        body.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+        if (action != null) action.Restyle();
     }
 }

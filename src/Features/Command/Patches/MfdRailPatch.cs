@@ -223,9 +223,27 @@ internal static class MfdRailPatch
 
         MfdPresentation.Capture(mfd);
 
+        MfdColumnFold.Ensure(canvas, columns);
         ResizeMap(__instance, columns);
         BuildRail(canvas, columns);
         DockPanels(canvas, columns);
+        if (!MfdColumnFold.Folded && MfdSinglePanelPatch.ActiveScreen == null)
+        {
+            if (!MfdRail.Open("STR") && !MfdRail.Open("WMC")) MfdRail.OpenFirst();
+            if (MfdSinglePanelPatch.ActiveScreen != null)
+            {
+                float w = MfdPanelDock.VisibleWidth(MfdSinglePanelPatch.ActiveScreen);
+                if (Mathf.Abs(w - currentPanelWidth) >= 1f &&
+                    MfdLayout.TryResolve(canvas, out MfdLayout.Columns updated, w))
+                {
+                    currentPanelWidth = w;
+                    columns = updated;
+                    ResizeMap(__instance, columns);
+                    MfdRail.Ensure(canvas, columns);
+                    MfdPanelDock.Ensure(canvas, columns);
+                }
+            }
+        }
         MfdMapDeck.Ensure(canvas, columns);
         MfdMapControls.Ensure(canvas, columns);
         EnsureFooter(canvas, columns);
@@ -233,6 +251,7 @@ internal static class MfdRailPatch
         MfdScreenFinish.Ensure(canvas);
 
         applied = true;
+        MfdRail.Refresh();
         Plugin.Logger.LogDebug("Boscali tactical map layout installed.");
     }
 
@@ -441,7 +460,11 @@ internal static class MfdRailPatch
         if (canvas == null) return;
         if (!MfdLayout.TryResolve(canvas, out MfdLayout.Columns columns, panelWidth)) return;
 
-        if (dynamicMap != null) ResizeMap(dynamicMap, columns);
+        if (dynamicMap != null)
+        {
+            MfdColumnFold.Ensure(canvas, columns);
+            ResizeMap(dynamicMap, columns);
+        }
 
         MfdRail.Ensure(canvas, columns);
         MfdPanelDock.Ensure(canvas, columns);

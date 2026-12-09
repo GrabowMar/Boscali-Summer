@@ -9,15 +9,15 @@ namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvRow : AvPart
 {
-    private const float PadX = 10f, PadY = 6f, ValueW = 88f, TrailW = 56f, ColumnGap = 8f, BadgeW = 22f;
+    private const float PadX = 10f, PadY = 7f, ValueMaxW = 88f, TrailW = 56f, ColumnGap = 8f, BadgeW = 22f;
     private readonly AvFrame frame;
-    private readonly Image rail;
+    private readonly Image rail, bottomRule;
     private readonly TMP_Text name, sub, value;
     private readonly AvHit hit;
     private RawImage badge;
     private readonly List<AvControl> trailing = new List<AvControl>(3);
     private AvState state = AvState.Info;
-    private bool hover, armed, badgeSlot, interactable = true;
+    private bool hover, armed, badgeSlot, interactable = true, dense;
     private AvSlot lastSlot;
     private bool placed;
     private int styledLook = -1, styledGen = -1, styledTrailing = -1;
@@ -25,9 +25,12 @@ public sealed class AvRow : AvPart
     public AvRow(RectTransform parent, Action onClick = null)
     {
         Rect = AvLay.Child(parent, "Row");
-        frame = AvFrame.Add(Rect, "Frame", default); AvLay.Fill(frame.rectTransform);
+        frame = AvFrame.Add(Rect, "Frame", default);
+        frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
+        AvLay.Fill(frame.rectTransform);
+        bottomRule = AvLay.Solid(Rect, "Rule", Color.clear);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
-        name = AvText.Make(Rect, "Name", AvTextRole.Label, "", TextAlignmentOptions.TopLeft, true);
+        name = AvText.Make(Rect, "Name", AvTextRole.Prose, "", TextAlignmentOptions.TopLeft, true);
         sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.TopRight);
         AvText.Fit(value, false);
@@ -40,6 +43,14 @@ public sealed class AvRow : AvPart
         Restyle();
     }
 
+    public bool Dense
+    {
+        get => dense;
+        set { if (dense == value) return; dense = value; LayoutChanged(); }
+    }
+
+    private float MinRowH => dense ? 30f : 34f;
+
     public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value, name); } }
     public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
 
@@ -51,15 +62,34 @@ public sealed class AvRow : AvPart
 
     public void Set(string n, string s, string v, AvState st = AvState.Info)
     {
-        bool grew = false;
-        if (name.text != (n ?? "")) { name.text = n ?? ""; grew = true; }
-        if (sub.text != (s ?? "")) { sub.text = s ?? ""; grew = true; }
-        if (value.text != (v ?? ""))
-        {
-            grew |= value.text.Length == 0 || string.IsNullOrEmpty(v);
-            value.text = v ?? "";
-        }
+        string nextN = n ?? "", nextS = s ?? "", nextV = v ?? "";
+        bool wasSingleLine = string.IsNullOrEmpty(sub.text);
+        bool isSingleLine = nextS.Length == 0;
+        bool nameChanged = name.text != nextN;
+        bool subChanged = sub.text != nextS;
+        bool valChanged = value.text != nextV;
+        bool valPresenceChanged = (value.text.Length == 0) != (nextV.Length == 0);
+
+        if (nameChanged) name.text = nextN;
+        if (subChanged) sub.text = nextS;
+        if (valChanged) value.text = nextV;
         if (st != state) { state = st; Restyle(); }
+
+        if (!nameChanged && !subChanged && !valChanged) return;
+
+        if (wasSingleLine && isSingleLine && trailing.Count == 0 && placed)
+        {
+            float vw = ValueColumnWidth(lastSlot.W);
+            float w = TextWidth(lastSlot.W, vw);
+            float nh = AvText.Height(name, w);
+            if (nh <= lastSlot.H - 4f && Mathf.Abs(Mathf.Max(MinRowH, nh + 2f * PadY) - lastSlot.H) < 0.5f)
+            {
+                PlaceSingleLineInline(lastSlot);
+                return;
+            }
+        }
+
+        bool grew = nameChanged || subChanged || valPresenceChanged || trailing.Count == 0;
         if (!grew) return;
 
         if (placed) Place(lastSlot);
@@ -104,8 +134,21 @@ public sealed class AvRow : AvPart
         Changed();
     }
 
-    private float InlineTextWidth(float width) => width - 2f * PadX - 4f - BadgeSpace -
-        (value.text.Length > 0 ? ValueW + ColumnGap : trailing.Count > 0 ? ColumnGap : 0f) - InlineActionsWidth;
+    private float ValueColumnWidth(float width)
+    {
+        if (value.text.Length == 0) return 0f;
+        float innerW = Mathf.Max(1f, width - 2f * PadX - 4f - BadgeSpace - InlineActionsWidth);
+        if (trailing.Count == 0)
+        {
+            float maxValW = Mathf.Max(0f, innerW * 0.46f);
+            float minValW = Mathf.Min(56f, maxValW);
+            return Mathf.Clamp(AvText.Width(value) + 8f, minValW, maxValW);
+        }
+        return ValueMaxW;
+    }
+
+    private float InlineTextWidth(float width, float valW) => width - 2f * PadX - 4f - BadgeSpace -
+        (valW > 0f ? valW + ColumnGap : trailing.Count > 0 ? ColumnGap : 0f) - InlineActionsWidth;
 
     private static float TrailingWidth(AvControl control) => Mathf.Max(TrailW, control.PreferredWidth);
 
@@ -114,16 +157,16 @@ public sealed class AvRow : AvPart
         get { float width = 0f; foreach (AvControl control in trailing) width += TrailingWidth(control) + 4f; return width; }
     }
 
-    private bool Stacked(float width) => trailing.Count > 0 && InlineTextWidth(width) < 80f;
+    private bool Stacked(float width, float valW) => trailing.Count > 0 && InlineTextWidth(width, valW) < 80f;
 
-    private float TextWidth(float width) => Mathf.Max(1f, Stacked(width)
-        ? width - 2f * PadX - 4f - BadgeSpace - (value.text.Length > 0 ? ValueW + ColumnGap : 0f)
-        : InlineTextWidth(width));
+    private float TextWidth(float width, float valW) => Mathf.Max(1f, Stacked(width, valW)
+        ? width - 2f * PadX - 4f - BadgeSpace - (valW > 0f ? valW + ColumnGap : 0f)
+        : InlineTextWidth(width, valW));
 
-    private float MainHeight(float textWidth)
+    private float MainHeight(float textWidth, float valW)
     {
         float h = AvText.Height(name, textWidth) + (sub.text.Length > 0 ? 2f + AvText.Height(sub, textWidth) : 0f);
-        if (value.text.Length > 0) h = Mathf.Max(h, AvText.Height(value, ValueW));
+        if (valW > 0f) h = Mathf.Max(h, AvText.Height(value, valW));
         return Mathf.Max(h, BadgeSpace > 0f ? BadgeW : 0f);
     }
 
@@ -138,28 +181,33 @@ public sealed class AvRow : AvPart
 
     public override float Measure(float width)
     {
-        bool stacked = Stacked(width);
-        float main = MainHeight(TextWidth(width)), actions = ActionsHeight(ActionWidth(width), stacked);
-        if (!stacked) return Mathf.Max(AvGridTokens.Row, Mathf.Max(main + 2f * PadY, actions + 4f));
-        return Mathf.Max(AvGridTokens.Row, main + ColumnGap + actions + 2f * PadY);
+        float valW = ValueColumnWidth(width);
+        bool stacked = Stacked(width, valW);
+        float main = MainHeight(TextWidth(width, valW), valW), actions = ActionsHeight(ActionWidth(width), stacked);
+        if (!stacked) return Mathf.Max(MinRowH, Mathf.Max(main + 2f * PadY, actions + 4f));
+        return Mathf.Max(MinRowH, main + ColumnGap + actions + 2f * PadY);
     }
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
         lastSlot = s; placed = true;
-        bool stacked = Stacked(s.W);
-        float w = TextWidth(s.W), nh = AvText.Height(name, w), main = MainHeight(w);
+        float valW = ValueColumnWidth(s.W);
+        bool stacked = Stacked(s.W, valW);
+        float w = TextWidth(s.W, valW), nh = AvText.Height(name, w), main = MainHeight(w, valW);
         float actionW = ActionWidth(s.W), actionH = ActionsHeight(actionW, stacked);
-        AvLay.Place(rail.rectTransform, 0f, 0f, 2f, s.H);
+        AvLay.Place(bottomRule.rectTransform, 0f, s.H - 1f, s.W, 1f);
+        AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
         float x0 = PadX + 4f + BadgeSpace;
         if (badge != null && badge.enabled) AvLay.Place(badge.rectTransform, PadX + 4f,
             stacked ? PadY + (main - BadgeW) * 0.5f : (s.H - BadgeW) * 0.5f, BadgeW, BadgeW);
 
-        bool centred = !stacked && trailing.Count > 0 && sub.text.Length == 0;
-        float textY = centred ? Mathf.Max(2f, (s.H - nh) * 0.5f) : PadY;
+        bool singleLine = !stacked && sub.text.Length == 0;
+        bool hasSub = sub.text.Length > 0;
+        float textY = singleLine ? Mathf.Max(2f, (s.H - nh) * 0.5f) : PadY;
         AvLay.Place(name.rectTransform, x0, textY, w, nh);
-        AvLay.Place(sub.rectTransform, x0, PadY + nh + 2f, w, AvText.Height(sub, w));
+        if (sub.gameObject.activeSelf != hasSub) sub.gameObject.SetActive(hasSub);
+        if (hasSub) AvLay.Place(sub.rectTransform, x0, PadY + nh + 2f, w, AvText.Height(sub, w));
         float x = s.W - PadX;
         if (stacked)
         {
@@ -174,10 +222,25 @@ public sealed class AvRow : AvPart
                 x -= controlW; AvLay.Place(trailing[i].Rect, x, (s.H - actionH) * 0.5f, controlW, actionH); x -= 4f;
             }
         }
-        if (value.text.Length > 0)
+        if (valW > 0f)
         {
-            float vh = AvText.Height(value, ValueW);
-            AvLay.Place(value.rectTransform, x - ValueW, centred ? Mathf.Max(2f, (s.H - vh) * 0.5f) : PadY, ValueW, vh);
+            float vh = AvText.Height(value, valW);
+            AvLay.Place(value.rectTransform, x - valW, singleLine ? Mathf.Max(2f, (s.H - vh) * 0.5f) : PadY, valW, vh);
+        }
+    }
+
+    private void PlaceSingleLineInline(AvSlot s)
+    {
+        float valW = ValueColumnWidth(s.W);
+        float w = TextWidth(s.W, valW);
+        float nh = AvText.Height(name, w);
+        float x0 = PadX + 4f + BadgeSpace;
+        float textY = Mathf.Max(2f, (s.H - nh) * 0.5f);
+        AvBind.Place(name.rectTransform, x0, textY, w, nh);
+        if (valW > 0f)
+        {
+            float vh = AvText.Height(value, valW);
+            AvBind.Place(value.rectTransform, s.W - PadX - valW, Mathf.Max(2f, (s.H - vh) * 0.5f), valW, vh);
         }
     }
 
@@ -188,10 +251,19 @@ public sealed class AvRow : AvPart
         styledLook = look; styledGen = AvStyleHost.FuiGeneration; styledTrailing = trailing.Count;
         string st = !interactable ? "disabled" : armed ? "armed" : hover ? "hover" : null;
         AvStyle r = AvStyleHost.FuiStyle("row", state, st);
-        Color edge = r.Border.HasValue ? AvStyleHost.Resolve(r.Border, Color.clear) : Color.clear;
-        if (interactable && armed && hover) edge = Color.Lerp(edge, AvInk.Ink, .35f);
-        frame.Paint(AvStyleHost.Resolve(r.Background, AvTheme.SurfaceInert), edge);
-        rail.color = AvStyleHost.Resolve(r.Rail, AvTheme.RailInfo);
+        Color fill = armed
+            ? AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised)
+            : hover
+                ? AvStyleHost.FuiColor("surface", AvTheme.Surface)
+                : r.Background.HasValue ? AvStyleHost.Resolve(r.Background, Color.clear) : Color.clear;
+        frame.Stroke = 0f;
+        frame.Paint(fill, Color.clear);
+        bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        rail.color = armed
+            ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
+            : state == AvState.Caution || state == AvState.Danger || state == AvState.Ready
+                ? AvStyleHost.Resolve(r.Rail, AvInk.State(state))
+                : Color.clear;
         name.color = !interactable ? AvInk.Muted : AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
         sub.color = !interactable ? AvInk.Muted : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
         value.color = !interactable ? AvInk.Muted : AvStyleHost.FuiInk("row-value", state, AvTheme.TextPrimary);

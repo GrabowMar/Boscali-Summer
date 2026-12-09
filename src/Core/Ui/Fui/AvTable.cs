@@ -36,7 +36,7 @@ public readonly struct AvColumn<TRow>
 
 public sealed class AvTable<TRow> : AvPart
 {
-    private const float HeaderH = 20f, RowH = 26f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
+    private const float HeaderH = 22f, StandardRowH = 34f, DenseRowH = 30f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
 
     private readonly AvColumn<TRow>[] columns;
     private readonly Func<TRow, AvState> rowState;
@@ -54,6 +54,7 @@ public sealed class AvTable<TRow> : AvPart
 
     private int selectedIndex = -1;
     private string emptyText = "NONE";
+    private bool dense;
 
     public AvTable(
         RectTransform parent,
@@ -80,17 +81,17 @@ public sealed class AvTable<TRow> : AvPart
             headerLabels = new TMP_Text[this.columns.Length];
             for (int i = 0; i < this.columns.Length; i++)
             {
-                headerLabels[i] = AvText.Make(headerRect, "H" + i, AvTextRole.Micro, this.columns[i].Header, this.columns[i].Align);
+                headerLabels[i] = AvText.Make(headerRect, "H" + i, AvTextRole.Label, this.columns[i].Header, this.columns[i].Align);
                 AvText.Fit(headerLabels[i], false);
             }
             headerRule = AvLay.Solid(headerRect, "Rule", Color.clear);
         }
 
         stack = new AvPagedStack<RowPart>(
-            Rect, ticker, Mathf.Clamp(pageSize, 1, AvList.MaxPageSize), 2f,
+            Rect, ticker, Mathf.Clamp(pageSize, 1, AvList.MaxPageSize), 0f,
             (p, slot) => new RowPart(this, p, slot),
             (itemIndex, part) => part.Bind(itemIndex, items[itemIndex]),
-            "Rows", AvList.MaxPageSize, pagerLead: 2f, startHidden: true, trailingGap: false);
+            "Rows", AvList.MaxPageSize, pagerLead: 4f, startHidden: true, trailingGap: false);
         stack.Parent = this;
 
         emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 20f };
@@ -104,6 +105,14 @@ public sealed class AvTable<TRow> : AvPart
     public int Page => stack.Page;
     public int PageSize => stack.PageSize;
     public int Count => items.Count;
+
+    public bool Dense
+    {
+        get => dense;
+        set { if (dense == value) return; dense = value; Refresh(); }
+    }
+
+    private float CurrentRowH => dense ? DenseRowH : StandardRowH;
 
     public int SelectedIndex
     {
@@ -178,9 +187,9 @@ public sealed class AvTable<TRow> : AvPart
 
     public override float Measure(float width)
     {
-        float h = showHeader ? HeaderH + 3f : 0f;
+        float h = showHeader ? HeaderH : 0f;
         if (items.Count == 0)
-            h += !string.IsNullOrEmpty(emptyText) ? emptyNote.Measure(width) : 0f;
+            h += !string.IsNullOrEmpty(emptyText) ? emptyNote.Measure(width) + 4f : 0f;
         else
             h += stack.Measure(width);
         return h;
@@ -193,14 +202,14 @@ public sealed class AvTable<TRow> : AvPart
         if (showHeader && headerRect != null)
         {
             AvLay.Place(headerRect, 0f, 0f, s.W, HeaderH);
-            PlaceColumns(s.W, (i, x, w) => AvLay.Place(headerLabels[i].rectTransform, x, 0f, w, HeaderH - 2f));
+            PlaceColumns(s.W, (i, x, w) => AvLay.Place(headerLabels[i].rectTransform, x, 0f, w, HeaderH - 3f));
             AvLay.Place(headerRule.rectTransform, 0f, HeaderH - 1f, s.W, 1f);
-            y = HeaderH + 3f;
+            y = HeaderH;
         }
         if (items.Count == 0)
         {
             stack.Place(new AvSlot(0f, y, s.W, 0f));
-            if (emptyNote.Shown) emptyNote.Place(new AvSlot(0f, y, s.W, emptyNote.Measure(s.W)));
+            if (emptyNote.Shown) emptyNote.Place(new AvSlot(0f, y + 4f, s.W, emptyNote.Measure(s.W)));
         }
         else
         {
@@ -212,9 +221,9 @@ public sealed class AvTable<TRow> : AvPart
     {
         if (showHeader && headerLabels != null)
         {
-            Color cap = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
+            Color cap = AvStyleHost.FuiInk("page-index", AvTheme.Disabled);
             for (int i = 0; i < headerLabels.Length; i++) headerLabels[i].color = cap;
-            if (headerRule != null) headerRule.color = AvStyleHost.FuiBorder("section", AvTheme.Hairline);
+            if (headerRule != null) headerRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
         }
         stack.Restyle();
         emptyNote.Restyle();
@@ -247,7 +256,7 @@ public sealed class AvTable<TRow> : AvPart
     {
         private readonly AvTable<TRow> owner;
         private readonly AvFrame frame;
-        private readonly Image rail;
+        private readonly Image rail, bottomRule;
         private readonly TMP_Text[] cells;
         private readonly AvFrame badgeFrame;
         private readonly TMP_Text badgeText;
@@ -263,21 +272,24 @@ public sealed class AvTable<TRow> : AvPart
         {
             this.owner = owner;
             Rect = AvLay.Child(parent, "TableRow " + slot);
-            frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(3f));
+            frame = AvFrame.Add(Rect, "Frame", default);
+            frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
+            bottomRule = AvLay.Solid(Rect, "Rule", Color.clear);
             rail = AvLay.Solid(Rect, "Rail", Color.clear);
 
             cells = new TMP_Text[owner.columns.Length];
             for (int i = 0; i < cells.Length; i++)
             {
-                cells[i] = AvText.Make(Rect, "C" + i, i == 0 ? AvTextRole.Label : AvTextRole.DataSmall, "", owner.columns[i].Align);
+                cells[i] = AvText.Make(Rect, "C" + i, i == 0 ? AvTextRole.Prose : AvTextRole.DataSmall, "", owner.columns[i].Align);
                 AvText.Fit(cells[i], false);
             }
 
             if (owner.showBadge)
             {
-                badgeFrame = AvFrame.Add(Rect, "Badge", AvChamfer.Diagonal(3f));
-                badgeText = AvText.Make(Rect, "BadgeText", AvTextRole.Micro, "", TextAlignmentOptions.Center);
+                badgeFrame = AvFrame.Add(Rect, "Badge", default);
+                badgeFrame.Radius = 3f; badgeFrame.Stroke = 0f; badgeFrame.Bracket = 0f;
+                badgeText = AvText.Make(Rect, "BadgeText", AvTextRole.Label, "", TextAlignmentOptions.Center);
                 AvText.Fit(badgeText, false);
             }
 
@@ -322,18 +334,19 @@ public sealed class AvTable<TRow> : AvPart
             Restyle();
         }
 
-        public override float Measure(float width) => RowH;
+        public override float Measure(float width) => owner.CurrentRowH;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            AvLay.Place(rail.rectTransform, 0f, 2f, 2f, s.H - 4f);
-            owner.PlaceColumns(s.W, (i, x, w) => AvLay.Place(cells[i].rectTransform, x, 0f, w, s.H));
+            AvLay.Place(bottomRule.rectTransform, 0f, s.H - 1f, s.W, 1f);
+            AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
+            owner.PlaceColumns(s.W, (i, x, w) => AvLay.Place(cells[i].rectTransform, x, 0f, w, s.H - 1f));
             if (badgeFrame != null && badgeText != null)
             {
                 float bx = s.W - PadX - BadgeW;
-                AvLay.Place(badgeFrame.rectTransform, bx, 4f, BadgeW, s.H - 8f);
-                AvLay.Place(badgeText.rectTransform, bx + 2f, 4f, BadgeW - 4f, s.H - 8f);
+                AvLay.Place(badgeFrame.rectTransform, bx, 6f, BadgeW, s.H - 12f);
+                AvLay.Place(badgeText.rectTransform, bx + 2f, 6f, BadgeW - 4f, s.H - 12f);
             }
         }
 
@@ -342,11 +355,18 @@ public sealed class AvTable<TRow> : AvPart
             bool selected = itemIndex >= 0 && itemIndex == owner.selectedIndex;
             string st = selected ? "armed" : hover ? "hover" : null;
             AvStyle r = AvStyleHost.FuiStyle("row", state, st);
-            Color edge = r.Border.HasValue ? AvStyleHost.Resolve(r.Border, Color.clear) : Color.clear;
-            if (selected && hover) edge = Color.Lerp(edge, AvInk.Ink, .35f);
-            frame.Paint(AvStyleHost.Resolve(r.Background, AvTheme.SurfaceInert), edge);
+            Color fill = selected
+                ? AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised)
+                : hover
+                    ? AvStyleHost.FuiColor("surface", AvTheme.Surface)
+                    : r.Background.HasValue ? AvStyleHost.Resolve(r.Background, Color.clear) : Color.clear;
+            frame.Stroke = 0f;
+            frame.Paint(fill, Color.clear);
+            bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
             Color stateColor = AvInk.State(state);
-            rail.color = state == AvState.Inert && !selected ? Color.clear : stateColor;
+            rail.color = selected
+                ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
+                : state == AvState.Caution || state == AvState.Danger || state == AvState.Ready ? stateColor : Color.clear;
 
             for (int i = 0; i < cells.Length; i++)
             {
@@ -357,15 +377,17 @@ public sealed class AvTable<TRow> : AvPart
                 }
                 else
                 {
-                    cells[i].color = i == 0
-                        ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)
-                        : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+                    cells[i].color = selected && i == 0 && owner.columns[0].FixedWidth > 0f
+                        ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
+                        : i == 0
+                            ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)
+                            : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
                 }
             }
 
             if (badgeFrame != null && badgeText != null)
             {
-                badgeFrame.Paint(stateColor.WithAlpha(.16f), stateColor.WithAlpha(.45f));
+                badgeFrame.Paint(stateColor.WithAlpha(.12f), Color.clear);
                 badgeText.color = stateColor;
             }
         }

@@ -62,10 +62,19 @@ internal static class MfdPanelDock
     }
     private static readonly List<ConsoleSize> consoleSizes = new List<ConsoleSize>();
     private static float fullHeight, dockWidth;
+    private static int lastGlassGen = -1;
 
     public static RectTransform Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
         if (canvas == null) return null;
+
+        if (columns.Panel.width <= 0f || columns.Panel.height <= 0f)
+        {
+            if (dock != null) AvBind.Active(dock, false);
+            SyncGlass();
+            MfdFieldLog.Ensure(canvas, columns);
+            return dock;
+        }
 
         if (dock == null)
         {
@@ -88,7 +97,7 @@ internal static class MfdPanelDock
         dockWidth = columns.Panel.width;
         dock.anchoredPosition = MfdLayout.TopLeftOf(columns.Panel);
         dock.localScale = Vector3.one;
-        Resize(FittedHeight(), force: true);
+        Resize(fullHeight, force: true);
 
         if (dock.TryGetComponent<Image>(out var bg))
         {
@@ -160,6 +169,7 @@ internal static class MfdPanelDock
 
         if (IsStockScreen(screen)) VanillaMfdRebuild.TryApply(screen);
 
+        AvConsoleLook.SetDockedInRail(true);
         MfdScreenChromePatch.SyncDockedState(screen);
         MfdPresentation.Apply(screen);
         FitConsoles(screen);
@@ -311,24 +321,10 @@ internal static class MfdPanelDock
         }
     }
 
-    // The dock hugs the open page, so a short page leaves the map clear below it instead of an empty card.
+    // Keep docked console at full columns.Panel.height (888f at 1080p) instead of shrinking short pages.
     internal static void FitToPage()
     {
-        if (dock != null && fullHeight > 0f) Resize(FittedHeight(), force: false);
-    }
-
-    private static float FittedHeight()
-    {
-        for (int i = 0; i < docked.Count; i++)
-        {
-            MFDScreen screen = docked[i].Screen;
-            if (screen == null || !screen.isActive || !IsDocked(screen)) continue;
-            for (int c = 0; c < consoleSizes.Count; c++)
-                if (consoleSizes[c].Screen == screen && consoleSizes[c].Console.Root != null)
-                    return consoleSizes[c].Console.FitHeight(fullHeight);
-            return fullHeight;
-        }
-        return fullHeight;
+        if (dock != null && fullHeight > 0f) Resize(fullHeight, force: false);
     }
 
     // Only the open page's console relayouts; a hidden one takes the dock height when it is shown (FitConsoles).
@@ -370,8 +366,14 @@ internal static class MfdPanelDock
         if (glass == null || glass.transform.parent != canvas.transform)
         {
             if (glass != null) Object.Destroy(glass.gameObject);
-            glass = MfdChromeLay.Glass((RectTransform)canvas.transform, GlassName);
+            glass = AvFrame.Add((RectTransform)canvas.transform, GlassName, default);
+            glass.Radius = MfdLayout.CardRadius;
+            glass.Stroke = 1f;
+            glass.Bracket = 0f;
+            glass.Shadow = 0f;
             glass.Fill = false;
+            glass.raycastTarget = false;
+            lastGlassGen = -1;
         }
         RectTransform rt = glass.rectTransform;
         rt.anchorMin = rt.anchorMax = dock.anchorMin;
@@ -388,7 +390,11 @@ internal static class MfdPanelDock
         if (glass == null) return;
         bool on = dock != null && dock.gameObject.activeInHierarchy && dock.rect.width > 1f && PageOpen();
         if (glass.gameObject.activeSelf != on) glass.gameObject.SetActive(on);
-        if (on) MfdChromeLay.PaintGlass(glass);
+        if (on && lastGlassGen != AvStyleHost.FuiGeneration)
+        {
+            lastGlassGen = AvStyleHost.FuiGeneration;
+            glass.Paint(Color.clear, AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
+        }
     }
 
     private static bool PageOpen()
@@ -495,6 +501,7 @@ internal static class MfdPanelDock
 
     public static void Restore(bool park = false)
     {
+        AvConsoleLook.SetDockedInRail(false);
         MfdFieldLog.Hide();
 
         int slotCount = slots.Count;

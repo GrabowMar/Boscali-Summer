@@ -69,6 +69,7 @@ internal static partial class VanillaMfdRebuild
         private Comparison<JobRow> jobOrder;
 
         private AvNote missionName, briefText, missionMeta;
+        private AvCard overviewCard, leadCard, briefCard;
         private AvRow leadObjective;
         private AvMetric scoreTile, taskTile;
         private AvSection ladderSection;
@@ -78,6 +79,7 @@ internal static partial class VanillaMfdRebuild
         private AvRow objectivesEmpty;
 
         private AvSection modeObjectiveSection, modeRouteSection, modeDetailSection;
+        private AvCard modeStatusCard, modeObjectiveCard, modeRouteCard, modeDetailCard;
         private AvRow modePhase, modeScore, modeTimer;
         private AvNote modeObjective, modeRoute, modeDetail, modeEmpty;
 
@@ -85,10 +87,10 @@ internal static partial class VanillaMfdRebuild
 
         protected override (AvIcon Icon, string Label)[] TabItems { get; } = new[]
         {
-            (AvIcon.Star, "JOBS"),
-            (AvIcon.Flag, "BRIEF"),
-            (AvIcon.Target, "GAMEMODE"),
-            (AvIcon.ListDetails, "TASKS"),
+            (AvIcon.Star, "Jobs"),
+            (AvIcon.Flag, "Brief"),
+            (AvIcon.Target, "Gamemode"),
+            (AvIcon.ListDetails, "Tasks"),
         };
 
         protected override string[] TabTips { get; } = new[]
@@ -106,8 +108,8 @@ internal static partial class VanillaMfdRebuild
             BuildBriefPage(CreatePage());
             BuildModePage(CreatePage());
             BuildTasksPage(CreatePage());
-            Console.Orders(PageJobs, "Select a job title to read its order. LOCATE shows its position on the map.");
-            Console.Orders(PageBrief, "TASKS lists individual objectives and their progress.");
+            Console.Orders(PageJobs, "Accept a job to add its steps to your HUD. Release hands it back.");
+            Console.Orders(PageBrief, "Tasks lists individual objectives and their progress.");
             Console.Orders(PageTasks, "Distances are measured to the nearest known objective position.");
             Console.Orders(PageMode, "The host supplies the match phase, scores and rules.");
         }
@@ -133,11 +135,11 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildJobsPage(AvFlow page)
         {
-            hudSection = page.Section(AvIcon.Bookmark, "YOUR JOBS", "ON HUD");
-            hudJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, HudPageSize, 6f,
+            hudSection = page.Section(AvIcon.Bookmark, "Your jobs", "0 active");
+            hudJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, HudPageSize, 8f,
                 (parent, slot) => BuildJob(parent), BindJob));
-            openSection = page.Section(AvIcon.ListDetails, "AVAILABLE JOBS");
-            openJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, OpenPageSize, 6f,
+            openSection = page.Section(AvIcon.ListDetails, "Available jobs", "0 open");
+            openJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, OpenPageSize, 8f,
                 (parent, slot) => BuildJob(parent), (index, card) => BindJob(hudShown + index, card)));
             openEmpty = page.Add(new AvRow(page.Content));
 
@@ -162,7 +164,7 @@ internal static partial class VanillaMfdRebuild
                     if (model.Contracts[i].Id == job.Id) { entry = model.Contracts[i]; break; }
             }
             bool expanded = entry != null && entry.Id == openSlipId;
-            card.Set(job, Range(job), entry, secondaryFresh, expanded);
+            card.Set(job, Range(job), entry, secondaryFresh, expanded, index + 1);
             if (expanded)
             {
                 card.Attach(taskPlot, taskActions);
@@ -217,6 +219,7 @@ internal static partial class VanillaMfdRebuild
             openShown = jobs.Count - hudShown;
             hudSection.SetShown(hudShown > 0);
             hudJobs.SetShown(hudShown > 0);
+            if (hudShown > 0) hudSection.SetCaption(hudShown + " active");
             openJobs.SetShown(openShown > 0);
             hudJobs.SetCount(hudShown);
             openJobs.SetCount(openShown);
@@ -224,14 +227,14 @@ internal static partial class VanillaMfdRebuild
             openEmpty.SetShown(openShown == 0);
             if (openShown == 0)
             {
-                string message = !model.Sources ? "NO JOB SOURCE RUNNING\nDynamic operations and Support are off in this mission." :
-                    hudShown > 0 ? "NO OTHER JOBS OPEN\nNew work is drawn from the live battlefield as the front moves." :
+                string message = !model.Sources ? "No job source running\nDynamic operations and Support are off in this mission." :
+                    hudShown > 0 ? "No other jobs open\nNew work is drawn from the live battlefield as the front moves." :
                     MfdSecondaryObjectives.EmptyMessage(!model.Installed ? BoardEmptyReason.Unavailable : !secondaryFresh ? BoardEmptyReason.LinkLost : BoardEmptyReason.Ready);
                 int split = message.IndexOf('\n');
                 openEmpty.Set(split < 0 ? message : message.Substring(0, split), split < 0 ? "" : message.Substring(split + 1), "",
                     model.Installed && !secondaryFresh ? AvState.Caution : AvState.Inert);
             }
-            openSection.SetCaption(openShown > 0 ? openShown + " OPEN" + (hasSelf ? "  ·  NEAREST FIRST" : "") : "");
+            openSection.SetCaption(openShown > 0 ? openShown + " open" + (hasSelf ? " · nearest first" : "") : "0 open");
         }
 
         private string Range(in JobRow job) =>
@@ -260,7 +263,7 @@ internal static partial class VanillaMfdRebuild
             if (!any)
             {
                 checklistSection.SetCaption("");
-                objectivesEmpty.Set(model.HasHq ? "NO TASKS ISSUED" : "TASK FEED OFFLINE",
+                objectivesEmpty.Set(model.HasHq ? "No tasks issued" : "Task feed offline",
                     "", "", AvState.Inert);
                 checklist.SetCount(0);
                 return;
@@ -292,25 +295,29 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildBriefPage(AvFlow page)
         {
-            var overview = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false, variant: "raised"));
-            missionName = overview.Flow.Add(new AvNote(overview.Flow.Content, AvTextRole.Headline, emphasize: true));
-            missionMeta = overview.Flow.Add(new AvNote(overview.Flow.Content, AvTextRole.DataSmall));
-            scoreTile = new AvMetric(page.Content, "FACTION SCORE");
-            taskTile = new AvMetric(page.Content, "TASKS COMPLETE");
+            overviewCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            overviewCard.SetHighlight(GlassKit.Select().WithAlpha(0.28f), GlassKit.Select());
+            missionName = overviewCard.Flow.Add(new AvNote(overviewCard.Flow.Content, AvTextRole.Title, emphasize: true));
+            missionMeta = overviewCard.Flow.Add(new AvNote(overviewCard.Flow.Content, AvTextRole.DataSmall));
+            scoreTile = new AvMetric(page.Content, "Faction score");
+            taskTile = new AvMetric(page.Content, "Tasks complete");
             AvHelpTip.Attach(scoreTile.Rect.gameObject, "Faction score. The bar tracks progress to the next escalation threshold.");
             page.Row(scoreTile, taskTile);
-            page.Section(AvIcon.Flag, "LEAD OBJECTIVE");
-            leadObjective = page.Add(new AvRow(page.Content));
-            page.Section(AvIcon.Clipboard, "BRIEFING");
-            briefText = page.Add(new AvNote(page.Content, AvTextRole.Prose, emphasize: true));
+            page.Section(AvIcon.Flag, "Lead objective");
+            leadCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            leadObjective = leadCard.Flow.Add(new AvRow(leadCard.Flow.Content));
+            page.Section(AvIcon.Clipboard, "Briefing");
+            briefCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            briefCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.4f), null);
+            briefText = briefCard.Flow.Add(new AvNote(briefCard.Flow.Content, AvTextRole.Prose, emphasize: true));
 
-            ladderSection = page.Section(AvIcon.ChartLine, "ESCALATION");
+            ladderSection = page.Section(AvIcon.ChartLine, "Escalation");
             ladder = page.Add(new EscalationLadderPart(page.Content));
         }
 
         private void BuildTasksPage(AvFlow page)
         {
-            checklistSection = page.Section(AvIcon.ListDetails, "MISSION OBJECTIVES");
+            checklistSection = page.Section(AvIcon.ListDetails, "Mission objectives");
             checklist = page.Add(new AvPagedStack<ChecklistRow>(page.Content, page.Ticker, ObjectivePageSize, 4f,
                 (parent, slot) => new ChecklistRow(parent), BindObjectiveRow));
             objectivesEmpty = page.Add(new AvRow(page.Content));
@@ -329,10 +336,15 @@ internal static partial class VanillaMfdRebuild
             if (lead >= 0)
             {
                 ObjectiveLine line = model.Objectives[lead];
+                leadCard.SetHighlight(GlassKit.Select().WithAlpha(0.28f), GlassKit.Select());
                 leadObjective.Set(line.Title, line.Kind + "  ·  " + AvNum.Percent(line.Fraction),
                     line.DistanceM >= 0f ? MfdMissionBoard.Distance(line.DistanceM) : "", AvState.Info);
             }
-            else leadObjective.Set("No active objective", "", "", AvState.Inert);
+            else
+            {
+                leadCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
+                leadObjective.Set("No active objective", "", "", AvState.Inert);
+            }
 
             float progress = 0f;
             AvState holding = AvState.Ready;
@@ -393,38 +405,47 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildModePage(AvFlow page)
         {
-            page.Section(AvIcon.Target, "MATCH STATUS");
-            modePhase = page.Add(new AvRow(page.Content));
-            modeObjectiveSection = page.Section(AvIcon.Flag, "MATCH OBJECTIVE");
-            modeObjective = page.Add(new AvNote(page.Content, AvTextRole.Prose, emphasize: true));
-            modeScore = page.Add(new AvRow(page.Content));
-            modeTimer = page.Add(new AvRow(page.Content));
-            modeRouteSection = page.Section(AvIcon.MapPin, "ROUTE");
-            modeRoute = page.Add(new AvNote(page.Content) { CollapseEmpty = true });
-            modeDetailSection = page.Section(AvIcon.Clipboard, "MATCH RULES");
-            modeDetail = page.Add(new AvNote(page.Content) { CollapseEmpty = true });
-            modeEmpty = page.Add(new AvNote(page.Content, "This mission uses its standard briefing and task list. No special gamemode is running."));
+            page.Section(AvIcon.Target, "Match status");
+            modeStatusCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            modePhase = modeStatusCard.Flow.Add(new AvRow(modeStatusCard.Flow.Content));
+            modeScore = modeStatusCard.Flow.Add(new AvRow(modeStatusCard.Flow.Content));
+            modeTimer = modeStatusCard.Flow.Add(new AvRow(modeStatusCard.Flow.Content));
+            modeEmpty = modeStatusCard.Flow.Add(new AvNote(modeStatusCard.Flow.Content, "This mission uses its standard briefing and task list. No special gamemode is running."));
+            modeObjectiveSection = page.Section(AvIcon.Flag, "Match objective");
+            modeObjectiveCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            modeObjectiveCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
+            modeObjective = modeObjectiveCard.Flow.Add(new AvNote(modeObjectiveCard.Flow.Content, AvTextRole.Prose, emphasize: true));
+            modeRouteSection = page.Section(AvIcon.MapPin, "Route");
+            modeRouteCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            modeRouteCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
+            modeRoute = modeRouteCard.Flow.Add(new AvNote(modeRouteCard.Flow.Content) { CollapseEmpty = true });
+            modeDetailSection = page.Section(AvIcon.Clipboard, "Match rules");
+            modeDetailCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            modeDetailCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
+            modeDetail = modeDetailCard.Flow.Add(new AvNote(modeDetailCard.Flow.Content) { CollapseEmpty = true });
         }
 
         private void RenderMode()
         {
             bool has = model.HasModeReport;
+            modeStatusCard.SetHighlight(has ? GlassKit.Select().WithAlpha(0.28f) : GlassKit.Hairline().WithAlpha(0.35f),
+                has ? GlassKit.Select() : null);
             modePhase.SetShown(has);
             modeEmpty.SetShown(!has);
             MissionDashboardStatus report = model.ModeReport;
             bool objective = has && !string.IsNullOrWhiteSpace(report.Objective);
             bool route = has && !string.IsNullOrWhiteSpace(report.Route);
             bool detail = has && !string.IsNullOrWhiteSpace(report.Detail);
-            modeObjectiveSection.SetShown(objective); modeObjective.SetShown(objective);
-            modeRouteSection.SetShown(route); modeRoute.SetShown(route);
-            modeDetailSection.SetShown(detail); modeDetail.SetShown(detail);
+            modeObjectiveSection.SetShown(objective); modeObjectiveCard.SetShown(objective); modeObjective.SetShown(objective);
+            modeRouteSection.SetShown(route); modeRouteCard.SetShown(route); modeRoute.SetShown(route);
+            modeDetailSection.SetShown(detail); modeDetailCard.SetShown(detail); modeDetail.SetShown(detail);
             modeScore.SetShown(has && report.Ready && report.HasScores);
             modeTimer.SetShown(has && report.Ready && report.HasTimer);
             if (!has) return;
             AvState state = report.Ready ? AvState.Info : AvState.Caution;
             modePhase.Set(report.Name, report.Ready ? report.Phase : "WAITING FOR HOST", "", state);
-            modeScore.Set("BDF  /  PALA", "TEAM SCORE", AvNum.Fixed(report.Score0, 0) + " : " + AvNum.Fixed(report.Score1, 0), AvState.Info);
-            modeTimer.Set("TIME REMAINING", "", AvNum.Clock(report.RemainingSeconds), AvState.Info);
+            modeScore.Set("BDF / PALA", "Team score", AvNum.Fixed(report.Score0, 0) + " : " + AvNum.Fixed(report.Score1, 0), AvState.Info);
+            modeTimer.Set("Time remaining", "", AvNum.Clock(report.RemainingSeconds), AvState.Info);
             modeObjective.Set(report.Objective);
             modeRoute.Set(report.Route);
             modeDetail.Set(report.Detail);

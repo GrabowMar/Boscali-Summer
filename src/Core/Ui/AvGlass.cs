@@ -12,7 +12,7 @@ public static class AvGlass
         frame.Stroke = 1f;
         frame.Bracket = 0f;
         frame.Shadow = 14f;
-        frame.ShadowColor = new Color(0f, 0f, 0f, .38f);
+        frame.ShadowColor = new Color(0f, 0f, 0f, .42f);
         frame.raycastTarget = false;
         Paint(frame);
         return frame;
@@ -23,6 +23,6 @@ public static class AvGlass
     {
         if (frame == null) return;
         Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
-        frame.Paint(ground.WithAlpha(solid ? .96f : Mathf.Min(ground.a, .86f)), AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(.08f));
+        frame.Paint(ground.WithAlpha(solid ? .96f : .92f), AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(.07f));
     }
 }

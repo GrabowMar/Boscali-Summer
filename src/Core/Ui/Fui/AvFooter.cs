@@ -78,27 +78,27 @@ public sealed class AvHelpTip : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
 public sealed class AvFooter : AvPart
 {
-    private const float TagW = 28f, StatusH = 17f, Top = 6f, Bottom = 5f, Indent = TagW + 2f * AvGridTokens.Pad;
+    private const float TagW = 28f, StatusH = 17f, Top = 8f, Bottom = 6f, PadX = 14f;
     private const int Dwell = 16;
 
-    private readonly Image back;
+    private readonly Image back, topRule;
     private readonly AvFooterGraphic art;
     private readonly AvFrame tag;
     private readonly RectTransform badge;
-    private readonly TMP_Text text, name, order, sop, tagText;
+    private readonly TMP_Text text, name, order, sop, tagText, statusIcon;
     private readonly TMP_Text[] status = new TMP_Text[AvAmbient.Lines];
     private AvState state;
     private string baseValue = "", baseText = "", hint, hintName = "";
     private string[] orders;
     private int orderIndex, orderTicks;
-    private bool statusShown = true, statusAvailable, orderOnly;
+    private bool statusShown = true, statusAvailable, orderOnly, inRestyle;
     private float width = AvTokens.PanelWidth, height = AvGridTokens.Footer;
 
     public AvFooter(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "Footer");
         back = AvLay.Solid(Rect, "Back", Color.clear); AvLay.Fill(back.rectTransform);
-        AvSurfaceGradient.Apply(back, Color.white, new Color(.72f, .77f, .79f, 1f));
+        topRule = AvLay.Solid(Rect, "TopRule", Color.clear);
         var artGo = new GameObject("Art", typeof(RectTransform), typeof(CanvasRenderer));
         artGo.transform.SetParent(Rect, false);
         AvLay.Fill((RectTransform)artGo.transform);
@@ -106,10 +106,13 @@ public sealed class AvFooter : AvPart
         art.raycastTarget = false;
 
         badge = AvLay.Child(Rect, "TipBadge");
-        tag = AvFrame.Add(badge, "TipTag", AvChamfer.Diagonal(4f)); tag.Stroke = 0f; AvLay.Fill(tag.rectTransform);
+        tag = AvFrame.Add(badge, "TipTag", default); tag.Radius = 3f; tag.Stroke = 0f; AvLay.Fill(tag.rectTransform);
         tagText = AvText.Make(badge, "TipWord", AvTextRole.Micro, "SYS", TextAlignmentOptions.Center);
         AvText.Fit(tagText, false);
         AvLay.Fill(tagText.rectTransform);
+        statusIcon = AvIcons.Make(badge, AvIcon.InfoCircle, 16f, Color.white);
+        AvLay.Fill(statusIcon.rectTransform);
+
         name = AvText.Make(Rect, "TipName", AvTextRole.Label);
         AvText.Fit(name, false);
         text = AvText.Make(Rect, "Text", AvTextRole.Prose, "", TextAlignmentOptions.TopLeft, true);
@@ -132,7 +135,9 @@ public sealed class AvFooter : AvPart
     {
         string next = value ?? "";
         if (baseValue == next && state == s) return;
-        baseValue = next; baseText = AvStates.Glyph(s) + next; state = s;
+        baseValue = next;
+        state = s;
+        baseText = CleanFooter ? next : AvStates.Glyph(s) + next;
         if (hint == null && AvText.Set(text, baseText)) Arrange();
         Restyle();
     }
@@ -180,10 +185,13 @@ public sealed class AvFooter : AvPart
         if (ShowStatus(any) | turned) Arrange();
     }
 
+    private static bool CleanFooter => AvStyleHost.Theme == AvThemeId.Tactical || AvConsoleLook.DockedInRail;
+
     private bool ShowStatus(bool on)
     {
         statusAvailable = on;
-        on &= hint == null && AvConsoleLook.Clock && width >= 300f && height >= AvGridTokens.Footer;
+        on &= hint == null && AvConsoleLook.Clock && width >= 300f && height >= AvGridTokens.Footer
+            && !CleanFooter;
         if (on == statusShown) return false;
         statusShown = on;
         foreach (TMP_Text line in status) line.enabled = on;
@@ -193,8 +201,7 @@ public sealed class AvFooter : AvPart
     public void Relook()
     {
         if (!AvConsoleLook.HoverHelp && hint != null) SetHint(null);
-        ShowStatus(statusAvailable);
-        Arrange();
+        Restyle();
     }
 
     public override void Place(AvSlot slot)
@@ -211,22 +218,25 @@ public sealed class AvFooter : AvPart
     private void Arrange()
     {
         bool compact = height < 36f, hovering = hint != null;
-        float right = AvGridTokens.Pad;
-        float colW = Mathf.Max(0f, width - Indent - right);
+        bool tactical = CleanFooter;
+        float badgeW = tactical ? 16f : TagW;
+        float indent = PadX + badgeW + 8f;
+        float colW = Mathf.Max(0f, width - indent - PadX);
         float readingHeight = height - (statusShown ? StatusH : 0f);
+        AvLay.Place(topRule.rectTransform, 0f, 0f, width, 1f);
         if (statusShown)
         {
-            float statusW = (width - 2f * AvGridTokens.Pad) / status.Length;
+            float statusW = (width - 2f * PadX) / status.Length;
             for (int i = 0; i < status.Length; i++)
-                AvLay.Place(status[i].rectTransform, AvGridTokens.Pad + i * statusW, height - StatusH, statusW, StatusH);
+                AvLay.Place(status[i].rectTransform, PadX + i * statusW, height - StatusH, statusW, StatusH);
         }
         float tagH = Mathf.Min(16f, Mathf.Max(0f, height));
-        AvLay.Place(badge, AvGridTokens.Pad, compact ? (height - tagH) * .5f : Top, TagW, tagH);
+        AvLay.Place(badge, PadX, compact ? (height - tagH) * .5f : Top + 1f, badgeW, tagH);
 
         bool named = hovering && !compact && hintName.Length > 0;
         name.enabled = named;
-        float y = compact ? 0f : Top - 1f;
-        if (named) { AvLay.Place(name.rectTransform, Indent, Top, colW, 14f); y = Top + 15f; }
+        float y = compact ? 0f : Top;
+        if (named) { AvLay.Place(name.rectTransform, indent, Top, colW, 14f); y = Top + 15f; }
         float room = compact ? height : Mathf.Max(0f, readingHeight - y - Bottom);
 
         float textH = room;
@@ -245,20 +255,31 @@ public sealed class AvFooter : AvPart
             if (showOrder)
             {
                 textH = statusH;
-                AvLay.Place(order.rectTransform, Indent, oy, colW, oroom);
+                AvLay.Place(order.rectTransform, indent, oy, colW, oroom);
                 float gy = Mathf.Max(oy + 1f, Top + 20f);
-                AvLay.Place(sop.rectTransform, AvGridTokens.Pad, gy, TagW, 16f);
-                art.SetPips(orders.Length, orderIndex, AvGridTokens.Pad, Mathf.Min(gy + 17f, readingHeight - 3f), TagW);
+                AvLay.Place(sop.rectTransform, PadX, gy, TagW, 16f);
+                art.SetPips(orders.Length, orderIndex, PadX, Mathf.Min(gy + 17f, readingHeight - 3f), TagW);
             }
         }
         order.enabled = showOrder;
         bool nextOrderOnly = showOrder && baseText.Length == 0;
         bool showBadge = hovering || showOrder || baseValue.Length > 0;
         AvBind.Active(badge, showBadge);
-        sop.enabled = showOrder && !nextOrderOnly;
+        sop.enabled = showOrder && !nextOrderOnly && !tactical;
         if (!showOrder) art.SetPips(0, 0, 0f, 0f, 0f);
-        AvLay.Place(text.rectTransform, Indent, y, colW, compact ? height : textH);
-        art.SetLayout(showBadge ? TagW : 0f, statusShown ? readingHeight : -1f);
+        bool singleTactical = tactical && !compact && !hovering && !showOrder && !named && baseText.Length > 0 && AvText.Height(text, colW) <= 22f;
+        if (singleTactical)
+        {
+            float th = Mathf.Min(room, Mathf.Max(18f, AvText.Height(text, colW)));
+            float centerY = (height - th) * 0.5f;
+            AvLay.Place(badge, PadX, (height - tagH) * 0.5f, badgeW, tagH);
+            AvLay.Place(text.rectTransform, indent, centerY, colW, th);
+        }
+        else
+        {
+            AvLay.Place(text.rectTransform, indent, y, colW, compact ? height : textH);
+        }
+        art.SetLayout(tactical ? 0f : (showBadge ? TagW : 0f), statusShown ? readingHeight : -1f);
 
         if (orderOnly != nextOrderOnly) { orderOnly = nextOrderOnly; Restyle(); }
     }
@@ -270,26 +291,48 @@ public sealed class AvFooter : AvPart
         return s.StartsWith("//") ? s.Substring(2).TrimStart() : s;
     }
 
-    public override float Measure(float width) => AvGridTokens.Footer;
+    public override float Measure(float width) =>
+        CleanFooter ? 48f : AvGridTokens.Footer;
 
     public override void Restyle()
     {
-        AvStyle s = AvStyleHost.FuiStyle("footer", state);
-        back.color = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceInert).WithAlpha(1f);
-        text.color = AvStyleHost.Resolve(hint != null ? AvStyleHost.FuiStyle("title").Color : s.Color, AvTheme.Dim);
+        if (inRestyle) return;
+        inRestyle = true;
+        try
+        {
+            bool tactical = CleanFooter;
+            string expectedBase = tactical ? baseValue : AvStates.Glyph(state) + baseValue;
+            if (baseText != expectedBase)
+            {
+                baseText = expectedBase;
+                if (hint == null) AvText.Set(text, baseText);
+            }
+            AvStyle s = AvStyleHost.FuiStyle("footer", state);
+            back.color = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceInert).WithAlpha(1f);
+            topRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+            text.color = AvStyleHost.Resolve(hint != null ? AvStyleHost.FuiStyle("title").Color : s.Color, AvTheme.Dim);
 
-        bool tip = hint != null || orderOnly;
-        AvState slabState = tip ? AvState.Info : state == AvState.Inert ? AvState.Ready : state;
-        Color slab = AvStyleHost.FuiFill("slab", slabState, AvTheme.Accent);
-        tag.Paint(slab.WithAlpha(.16f), Color.clear);
-        tagText.color = slab;
-        AvText.Set(tagText, tip ? "TIP" : "SYS");
-        name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
-        order.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
-        sop.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
-        art.Paint(slab, AvStyleHost.FuiFill("decor", AvTheme.Hairline), AvStyleHost.FuiFill("slab", AvState.Info, AvTheme.RailInfo));
-        status[0].color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
-        for (int i = 1; i < status.Length; i++) status[i].color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
+            bool tip = hint != null || orderOnly;
+            AvState slabState = tip ? AvState.Info : state == AvState.Inert ? AvState.Ready : state;
+            Color slab = AvStyleHost.FuiFill("slab", slabState, AvTheme.Accent);
+            AvIcon glyph = state == AvState.Danger ? AvIcon.AlertCircle : state == AvState.Caution ? AvIcon.AlertTriangle : AvIcon.InfoCircle;
+            AvIcons.Set(statusIcon, glyph, 16f);
+            statusIcon.enabled = tactical;
+            statusIcon.color = state == AvState.Danger || state == AvState.Caution ? slab : AvStyleHost.FuiColor("select", AvTheme.Accent);
+            tag.Fill = !tactical;
+            tag.Paint(slab.WithAlpha(.16f), Color.clear);
+            tagText.color = tactical ? Color.clear : slab;
+            AvText.Set(tagText, tip ? "TIP" : "SYS");
+            name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
+            order.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
+            sop.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
+            art.Paint(slab, AvStyleHost.FuiFill("decor", AvTheme.Hairline), AvStyleHost.FuiFill("slab", AvState.Info, AvTheme.RailInfo));
+            status[0].color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
+            for (int i = 1; i < status.Length; i++) status[i].color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
+            ShowStatus(statusAvailable);
+            Arrange();
+        }
+        finally { inRestyle = false; }
     }
 }
 
@@ -327,7 +370,7 @@ public sealed class AvFooterGraphic : MaskableGraphic
         Rect r = GetPixelAdjustedRect();
         if (r.width < 40f || r.height < 4f) return;
         float x0 = r.xMin + AvGridTokens.Pad;
-        AvMesh.Quad(vh, x0, r.yMax - 2f, x0 + tagW, r.yMax, accent);
+        if (tagW > 0f) AvMesh.Quad(vh, x0, r.yMax - 2f, x0 + tagW, r.yMax, accent);
         if (telemetryTop >= 0f && r.height > 24f)
         {
             float y = r.yMax - telemetryTop;

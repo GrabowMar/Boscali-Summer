@@ -10,25 +10,23 @@ namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
 internal sealed partial class CommsMfdPanel : MfdPage
 {
+    private new const string Title = "Comms";
     private const float NoticeSeconds = 6f;
     private const float PlotWantedFor = 0.5f;
 
-    private static readonly AvIcon[] CallIcons =
-    {
-        AvIcon.ArrowUpRight, AvIcon.AlertTriangle, AvIcon.Target, AvIcon.Radar2, AvIcon.AlertCircle,
-        AvIcon.Clock, AvIcon.ArrowBackUp, AvIcon.CircleCheck, AvIcon.InfoCircle, AvIcon.X, AvIcon.Heart, AvIcon.Flag,
-    };
-
     private readonly CommsSettings settings;
     private readonly CommsService comms;
+    private AvConsole console;
     private AvChip[] chips;
+    private CommsAudienceCard audienceCard;
     private bool viewOpen;
     private float plotWantedUntil;
 
     public CommsMfdPanel(CommsSettings config, CommsService service)
-        : base(MfdSlots.Comms, "COMMS", "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp)
+        : base(MfdSlots.Comms, Title, "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp,
+            (AvIcon.Headset, "Calls"), (AvIcon.ListDetails, "Log"))
     {
-        Rail = new MfdRailInfo("COMMS", AvIcon.Headset, MfdRailGroup.Map, 0);
+        Rail = new MfdRailInfo("Comms", AvIcon.Headset, MfdRailGroup.Map, 0);
         settings = config;
         comms = service;
     }
@@ -46,7 +44,9 @@ internal sealed partial class CommsMfdPanel : MfdPage
 
     protected override void Clear()
     {
+        console = null;
         chips = null;
+        audienceCard = null;
         if (viewOpen) AvInput.Deselect();
         viewOpen = false;
         if (comms != null) comms.PanelOpen = false;
@@ -65,37 +65,40 @@ internal sealed partial class CommsMfdPanel : MfdPage
         if (!open) AvInput.Deselect();
     }
 
-    protected override void Compose(AvConsole console)
+    protected override void Compose(AvConsole con)
     {
-        chips = console.Chips(2);
-        BindAudienceChip();
-        AvFlow page = console.Page(0);
-        BuildCallsPage(page);
-        BuildNetPage(page);
-        console.Orders(0, "Calls go to your team; 'here' calls also ping your aircraft. Mute hides a player on your screen only.");
+        console = con;
+        con.SetEyebrow("MAP");
+        chips = con.Chips(1);
+        BuildCommsPage(con.Page(0));
+        BuildLogPage(con.Page(1));
+        con.Orders(0, "Calls go to your team; 'here' calls also ping your aircraft.");
+        con.Orders(1, "Type a map label, press Pin label, then right-click the map. Mute hides a player on your screen only.");
     }
 
-    private void BuildCallsPage(AvFlow p)
+    private void BuildCommsPage(AvFlow p)
     {
-        p.Section(AvIcon.Message2, "BREVITY CALLS", "ALWAYS TO TEAM");
-        var callSpecs = new AvControl.Spec[CommsCatalog.Calls.Length];
-        var callHelps = new string[callSpecs.Length];
-        for (int i = 0; i < callSpecs.Length; i++)
+        audienceCard = p.Add(new CommsAudienceCard(p.Content, isAll =>
         {
-            int call = i;
-            BrevityCall brevity = CommsCatalog.Calls[i];
-            callSpecs[i] = new AvControl.Spec(brevity.Code, () => comms.Call(call), ToneStyle(brevity.Tone), CallIcons[i % CallIcons.Length]);
-            callHelps[i] = brevity.Code + ": " + brevity.Meaning +
-                (brevity.MarksPosition ? " Also pins a ping to your aircraft." : "") +
-                " Always goes to your team.";
-        }
-        ButtonGrid(p, callSpecs, 3, callHelps);
+            if (comms == null) return;
+            bool wantAll = comms.Channel == CommsChannel.All;
+            if (wantAll != isAll)
+            {
+                comms.ToggleChannel();
+                RefreshSoon();
+            }
+        }));
+
+        p.Section(AvIcon.Message2, "Brevity calls", "always to your team · also pings you");
+        p.Add(new CommsBrevityGrid(p.Content, call => { if (comms != null) comms.Call(call); }));
+
+        BuildNetPage(p);
     }
 
     public override void Refresh()
     {
-        AvConsole console = Console;
-        if (console == null || comms == null) return;
+        AvConsole con = console != null ? console : Console;
+        if (con == null || comms == null) return;
         CommsClientState state = comms.State;
         float now = Time.unscaledTime;
 
@@ -103,30 +106,24 @@ internal sealed partial class CommsMfdPanel : MfdPage
         string connText = comms.HostSilent ? "HOST SILENT"
             : !online ? "NO LINK"
             : comms.IsHost ? "LINK UP · HOSTING" : "LINK UP";
-        chips[0].Set(connText, !online || comms.HostSilent ? AvState.Caution : AvState.Info);
-        chips[1].Set(comms.Channel == CommsChannel.Team ? "NET TEAM · CHANGE" : "NET ALL · CHANGE",
-            comms.Channel == CommsChannel.Team ? AvState.Ready : AvState.Caution);
+        if (chips != null && chips.Length > 0)
+            chips[0].Set(connText, !online || comms.HostSilent ? AvState.Caution : AvState.Ready);
+
+        if (audienceCard != null)
+            audienceCard.Set(comms.Channel == CommsChannel.All, settings == null || settings.AllowAllChannel.Value);
+
         RefreshLog();
 
         string alert = comms.HostSilent
-            ? "HOST NOT ANSWERING \u00b7 NEEDS BOSCALI SUMMER"
+            ? "HOST NOT ANSWERING · NEEDS BOSCALI SUMMER"
             : state.Notice != null && state.NoticeIsError && now - state.NoticeAt < NoticeSeconds ? state.Notice : null;
         string prompt = comms.Tool != CommsTool.None ? comms.Prompt(comms.Tool) : null;
         string ambient = state.Notice != null && !state.NoticeIsError && now - state.NoticeAt < NoticeSeconds
             ? state.Notice
             : "";
-        if (alert != null) console.Footer.Set(alert, AvState.Caution);
-        else if (prompt != null) console.Footer.Set(prompt, AvState.Info);
-        else console.Footer.Set(ambient, AvState.Inert);
-    }
-
-    private void BindAudienceChip()
-    {
-        Image hit = AvLay.Solid(chips[1].Rect, "Change audience", Color.clear);
-        AvLay.Fill(hit.rectTransform);
-        AvHit.On(hit).Click = _ => { comms.ToggleChannel(); RefreshSoon(); };
-        AvHelpTip.Attach(hit.gameObject,
-            "Change audience on any COM page. TEAM reaches your side; ALL reaches both sides for one post, then returns to TEAM. The host can disable ALL.");
+        if (alert != null) con.Footer.Set(alert, AvState.Caution);
+        else if (prompt != null) con.Footer.Set(prompt, AvState.Info);
+        else con.Footer.Set(ambient, AvState.Inert);
     }
 
     private static string KeyName(KeyCode key)

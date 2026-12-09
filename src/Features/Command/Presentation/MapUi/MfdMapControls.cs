@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
@@ -13,75 +15,98 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-// The map-tools card (right column, under the feed) and the layers pill (bottom left).
+// Top-left LAYERS pill, bottom-left SELECT pill (with dropdown menus and contextual selection actions),
+// and compact top-center armed-picker prompt pill inside columns.Map.
 internal static class MfdMapControls
 {
     internal const string Name = "NOAvionics.MapControls";
     private const string LayersName = "NOAvionics.MapLayers";
+    private const string SelectName = "NOAvionics.MapSelect";
+    private const string SelectMenuName = "NOAvionics.MapSelectMenu";
+    private const string PromptName = "NOAvionics.MapPickerPill";
+
     internal const float HeaderHeight = 36f;
     internal const float RowHeight = 28f, RowPitch = 32f;
-    private const float Pad = 10f, Gap = 8f, LineHeight = 24f, LayersPad = 14f;
-    private const float SelectionHeight = RowPitch * 2f + RowHeight, ViewHeight = RowPitch + RowHeight;
-    private const float ExpandedHeight = HeaderHeight + SelectionHeight + Gap + ViewHeight + Gap + LineHeight + Pad;
-    private static RectTransform root, body, layers;
+
+    private const float Inset = 12f;
+    private const float LayersHeight = 40f;
+    private const float SelectHeight = 34f;
+    private const float PillBtnH = 26f;
+    private const float NavBtnH = 32f;
+    private const float MenuWidth = 164f;
+    private const float MenuRowH = 28f;
+    private const float MenuPad = 6f;
+    private const float MenuGap = 2f;
+
+    private static RectTransform root, layers, selectRoot, selectMenu, promptRoot;
     private static AvTicker ticker;
-    private static AvFrame frame, layersPlate;
-    private static Image rule;
-    private static TMP_Text title, status, theaterLine, layersKey;
-    private static AvControl collapse, strToggle, frontsToggle, operationToggle, sortiesToggle;
-    private static Vector2 laidSize, laidLayers;
-    private static bool laidFolded, layoutPending;
+    private static AvFrame layersPlate, selectPlate, selectMenuPlate, promptPlate;
+    private static Image selectSep1, selectSep2;
+    private static TMP_Text layersIcon, layersKey, theaterLine;
+    private static TMP_Text selectIcon, selectKey, trackCountText, promptIcon, promptText;
+    private static AvControl strToggle, frontsToggle, operationToggle, sortiesToggle;
+    private static AvControl clickDrop, dragDrop, boxDrop, frameBtn, typeBtn, clearBtn;
+    private static readonly List<MenuOption> menuOptions = new List<MenuOption>(3);
+
     private static float nextRead;
     private static string lastTheaterLine;
+    private static int openMenuKind = -1; // -1 none, 0 click, 1 drag, 2 box
+    private static int lastStyleGen = -1;
+    private static int lastTrackCount = -1;
+    private static bool lastAdds = true, lastBoxes;
+    private static MapBoxSide lastBoxSide = MapBoxSide.All;
+    private static string lastPrompt;
+    private static FactionHQ cachedFactionHq;
+    private static Faction cachedFaction;
+    private static string cachedFactionTag = "";
+    private static bool cachedTheaterValid;
+    private static bool cachedWarAvail, cachedWarEnabled, cachedHasSeat;
+    private static byte cachedLocalSide;
+    private static int cachedFrontCount;
+    private static string cachedVmFaction;
+    private static object cachedWarObj;
+
+    private sealed class MenuOption
+    {
+        public RectTransform Rect;
+        public AvFrame Frame;
+        public TMP_Text Label;
+        public TMP_Text Check;
+        public AvHit Hit;
+        public bool Hover;
+        public bool Active;
+        public Action Invoke;
+    }
 
     internal static RectTransform Root => root;
     internal static RectTransform SelectionSlot { get; private set; }
     internal static RectTransform ViewSlot { get; private set; }
-    internal static RectTransform TheaterSlot { get; private set; }
     internal static AvFooter Footer { get; private set; }
     internal static bool Folded { get; private set; }
     internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
+    internal static Rect MapArea { get; private set; }
 
-    internal static float Height(float canvasHeight) => Folded ? HeaderHeight : ExpandedHeight;
+    internal static float Height(float canvasHeight) => 0f;
 
     internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
         if (canvas == null) return;
+        MapArea = columns.Map;
         if (root == null || root.parent != canvas.transform) Build(canvas);
-        PlaceLayers(columns.Layers);
-        if (columns.Controls.height <= 0f)
-        {
-            if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
-            return;
-        }
-        root.anchorMin = root.anchorMax = new Vector2(.5f, .5f);
-        root.pivot = new Vector2(0f, 1f);
-        root.anchoredPosition = columns.Controls.position;
-        root.sizeDelta = columns.Controls.size;
-        root.localScale = Vector3.one;
-        if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
-        if (!MfdLayout.Near(laidSize, root.sizeDelta) || laidFolded != Folded) Layout();
-        ShowPage();
-        root.SetAsLastSibling();
-        RequestRefresh();
-    }
 
-    private static void PlaceLayers(Rect area)
-    {
-        layers.anchorMin = layers.anchorMax = new Vector2(.5f, .5f);
-        layers.pivot = new Vector2(0f, 1f);
-        layers.anchoredPosition = area.position;
-        layers.sizeDelta = area.size;
-        layers.localScale = Vector3.one;
-        if (!layers.gameObject.activeSelf) layers.gameObject.SetActive(true);
-        layers.SetAsLastSibling();
-        if (MfdLayout.Near(laidLayers, area.size)) return;
-        laidLayers = area.size;
-        float keyWidth = Mathf.Ceil(AvText.Width(layersKey)) + 10f;
-        MfdChromeLay.Place(layersKey.rectTransform, new Rect(LayersPad, 0f, keyWidth, area.height));
-        float stripX = LayersPad + keyWidth;
-        MfdChromeLay.Place(TheaterSlot, new Rect(stripX, -(area.height - RowHeight) * .5f, Mathf.Max(1f, area.width - stripX - LayersPad), RowHeight));
-        LayoutTheaterStrip(TheaterSlot.sizeDelta.x);
+        if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
+        root.pivot = new Vector2(0f, 1f);
+        root.anchoredPosition = MfdLayout.TopLeftOf(columns.Map);
+        root.sizeDelta = Vector2.zero;
+
+        PlaceLayers(columns.Map);
+        PlaceSelect(columns.Map);
+        PlacePrompt(columns.Map);
+        ReliefMapHud.SyncLayout(canvas, columns.Map);
+
+        if (lastStyleGen != AvStyleHost.FuiGeneration) Restyle();
+        RequestRefresh();
     }
 
     private static void Build(Canvas canvas)
@@ -89,131 +114,462 @@ internal static class MfdMapControls
         Reset();
         var layer = (RectTransform)canvas.transform;
         root = AvLay.Child(layer, Name);
-        AvLay.Nest(root, true);
+        AvLay.Nest(root, false);
         ticker = root.gameObject.AddComponent<AvTicker>();
-        frame = MfdChromeLay.Glass(root, "Frame");
-        AvLay.Fill(frame.rectTransform);
-        frame.raycastTarget = true;
-        title = AvText.Make(root, "Title", AvTextRole.Head, "MAP TOOLS", TextAlignmentOptions.MidlineLeft);
-        AvText.Size(title, 15f);
-        title.characterSpacing = 1f;
-        title.raycastTarget = false;
-        AvText.Fit(title, false);
-        status = AvText.Make(root, "Status", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-        status.raycastTarget = false;
-        AvText.Fit(status, false);
-        status.overflowMode = TextOverflowModes.Ellipsis;
-        collapse = AvControl.Make(root, new AvControl.Spec("", () => SetFolded(!Folded), AvButtonStyle.Quiet, AvIcon.ChevronDown));
-        collapse.Rect.name = "Collapse";
-        collapse.Bracket = 0f;
-        collapse.Help = "Fold the map tools to their header. The active tool stays armed.";
-        rule = AvLay.Solid(root, "HeaderRule", Color.clear);
-        rule.raycastTarget = false;
 
-        body = AvLay.Child(root, "Body");
-        SelectionSlot = AvLay.Child(body, "SelectionSlot");
-        ViewSlot = AvLay.Child(body, "ViewSlot");
-        Footer = new AvFooter(body);
+        // Inactive slots so legacy MapSelectionDeck / MfdMapOrbitControls dock silently without drawing duplicate cards.
+        SelectionSlot = AvLay.Child(root, "SelectionSlot");
+        SelectionSlot.gameObject.SetActive(false);
+        ViewSlot = AvLay.Child(root, "ViewSlot");
+        ViewSlot.gameObject.SetActive(false);
+        Footer = new AvFooter(root);
+        Footer.Rect.gameObject.SetActive(false);
 
-        layers = AvLay.Child(layer, LayersName);
-        AvLay.Nest(layers, true);
-        layersPlate = MfdChromeLay.Glass(layers, "Plate");
-        AvLay.Fill(layersPlate.rectTransform);
-        layersPlate.raycastTarget = true;
-        layersKey = AvText.Make(layers, "Key", AvTextRole.Micro, "LAYERS", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(layersKey, false);
-        layersKey.raycastTarget = false;
-        TheaterSlot = AvLay.Child(layers, "TheaterSlot");
-        BuildTheaterStrip();
+        BuildLayersPill(layer);
+        BuildSelectPill(layer);
+        BuildSelectMenu(layer);
+        BuildPromptPill(layer);
 
         root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
-        layers.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
-        ticker.Register(Footer);
         ticker.Register(new AvRestyleHook(Restyle));
         ticker.Add(-1, AvTickRate.Fast, Tick);
-        MapUiPointer.Register(root);
+        ticker.Frame = WatchMenu;
         MapUiPointer.Register(layers);
+        MapUiPointer.Register(selectRoot);
+        lastStyleGen = -1;
         Restyle();
     }
 
-    private static void Layout()
+    private static void BuildLayersPill(RectTransform layer)
     {
-        laidSize = root.sizeDelta;
-        laidFolded = Folded;
-        float width = laidSize.x, inner = Mathf.Max(1f, width - Pad * 2f);
-        AvLay.Place(title.rectTransform, Pad + 2f, 0f, 122f, HeaderHeight);
-        AvLay.Place(collapse.Rect, width - Pad - 28f, (HeaderHeight - 28f) * .5f, 28f, 28f);
-        AvLay.Place(rule.rectTransform, Pad, HeaderHeight - 1f, inner, 1f);
-        LayoutHeader();
-        AvLay.Place(body, Pad, HeaderHeight + Gap * .5f, inner, SelectionHeight + Gap + ViewHeight + Gap + LineHeight);
-        AvLay.Place(SelectionSlot, 0f, 0f, inner, SelectionHeight);
-        AvLay.Place(ViewSlot, 0f, SelectionHeight + Gap, inner, ViewHeight);
-        Footer.Place(new AvSlot(0f, SelectionHeight + Gap + ViewHeight + Gap, inner, LineHeight));
-        collapse.SetIcon(Folded ? AvIcon.ChevronUp : AvIcon.ChevronDown);
-    }
+        layers = AvLay.Child(layer, LayersName);
+        AvLay.Nest(layers, true);
+        layers.anchorMin = layers.anchorMax = new Vector2(0.5f, 0.5f);
+        layers.pivot = new Vector2(0f, 1f);
 
-    private static void LayoutHeader()
-    {
-        if (root == null) return;
-        float x = 132f;
-        float right = root.sizeDelta.x - Pad - 34f;
-        AvLay.Place(status.rectTransform, x, 0f, Mathf.Max(0f, right - x), HeaderHeight);
-        status.enabled = right - x >= 70f;
-    }
+        layersPlate = MfdChromeLay.SmokedGlass(layers, "Plate");
+        AvLay.Fill(layersPlate.rectTransform);
+        layersPlate.raycastTarget = true;
 
-    private static void ShowPage()
-    {
-        body.gameObject.SetActive(!Folded);
-        Footer.Rect.gameObject.SetActive(!Folded);
-        rule.gameObject.SetActive(!Folded);
-    }
+        layersIcon = AvIcons.Make(layers, AvIcon.LayersSubtract, 16f, Color.white);
+        layersIcon.raycastTarget = false;
+        layersKey = AvText.Make(layers, "Key", AvTextRole.Micro, "LAYERS", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(layersKey, false);
+        layersKey.raycastTarget = false;
 
-    private static void Tick()
-    {
-        if (layers == null || !layers.gameObject.activeInHierarchy || Time.unscaledTime < nextRead) return;
-        nextRead = Time.unscaledTime + .15f;
-        RefreshTheaterStrip();
-        if (!Shown) return;
-        if (layoutPending) { layoutPending = false; Layout(); }
-        string prompt = MapPicker.Prompt;
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        int count = map != null ? map.selectedIcons?.Count ?? 0 : 0;
-        AvText.Set(status, !string.IsNullOrEmpty(prompt) ? prompt : count + (count == 1 ? " TRACK SELECTED" : " TRACKS SELECTED"));
-        status.color = MapPicker.IsBusy ? AvInk.State(AvState.Caution) : AvInk.Dim;
-        string viewStatus = !Folded ? MapSelectionDeck.StatusLine : null;
-        if (!Folded)
-        {
-            string ambient = MfdTerrainRelief.IsDrawing
-                ? "LMB: SELECT/PAN · WHEEL: ZOOM · RMB-DRAG: ORBIT · RMB: MENU"
-                : "LMB: SELECT/PAN · WHEEL: ZOOM · DBL-CLICK: ZOOM · RMB: MENU";
-            Footer.Set(!string.IsNullOrEmpty(prompt) ? prompt : !string.IsNullOrEmpty(viewStatus) ? viewStatus : MfdMapInteractions.Feedback ??
-                ambient, MapPicker.IsBusy ? AvState.Caution : AvState.Inert);
-        }
-    }
-
-    private static void BuildTheaterStrip()
-    {
-        strToggle = MakeTheaterButton("STR", ToggleStrMaster,
+        strToggle = MakeLayerNav(layers, "Strategy", ToggleStrMaster,
             "STR strategic overlay master switch. Lit = shown.");
-        frontsToggle = MakeTheaterButton("FRONTS", ToggleFrontsLayer,
+        frontsToggle = MakeLayerNav(layers, "Fronts", ToggleFrontsLayer,
             "STR layer: unified frontline, trenches, zones and front HQs. Lit = shown.");
-        operationToggle = MakeTheaterButton("OPERATION", ToggleOperationLayer,
+        operationToggle = MakeLayerNav(layers, "Operations", ToggleOperationLayer,
             "STR layer: supply links, active offensives, regiments and order preview. Lit = shown.");
-        sortiesToggle = MakeTheaterButton("SORTIES", ToggleSortiesLayer,
+        sortiesToggle = MakeLayerNav(layers, "Sorties", ToggleSortiesLayer,
             "STR layer: OPS sites, cyber/SOF halos and battle flares. Lit = shown.");
-        theaterLine = AvText.Make(TheaterSlot, "Line", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(theaterLine, false);
-        theaterLine.overflowMode = TextOverflowModes.Ellipsis;
+
+        // Hidden SimHook readout preserved for compatibility.
+        theaterLine = AvText.Make(layers, "Line", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
+        MfdChromeLay.Place(theaterLine.rectTransform, new Rect(0f, 0f, 1f, 1f));
+        theaterLine.enabled = false;
         theaterLine.raycastTarget = false;
         lastTheaterLine = null;
     }
 
-    private static AvControl MakeTheaterButton(string text, System.Action onClick, string help)
+    private static AvControl MakeLayerNav(RectTransform parent, string label, Action onClick, string help)
     {
-        AvControl control = AvControl.Make(TheaterSlot, new AvControl.Spec(text, onClick, AvButtonStyle.Quiet));
-        control.Bracket = 0f;
-        control.Help = help;
-        return control;
+        AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
+        c.SetRadius(4f);
+        c.Bracket = 0f;
+        c.SetLabelRole(AvTextRole.Label);
+        TMP_Text txt = c.GetComponentInChildren<TMP_Text>(true);
+        if (txt != null)
+        {
+            txt.fontSize = 12f;
+            txt.fontStyle = FontStyles.Normal;
+            txt.characterSpacing = 0f;
+        }
+        c.SingleLine();
+        c.Help = help;
+        return c;
+    }
+
+    private static void BuildSelectPill(RectTransform layer)
+    {
+        selectRoot = AvLay.Child(layer, SelectName);
+        AvLay.Nest(selectRoot, true);
+        selectRoot.anchorMin = selectRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        selectRoot.pivot = new Vector2(0f, 0f);
+
+        selectPlate = MfdChromeLay.SmokedGlass(selectRoot, "Plate");
+        AvLay.Fill(selectPlate.rectTransform);
+        selectPlate.raycastTarget = true;
+
+        selectIcon = AvIcons.Make(selectRoot, AvIcon.Crosshair, 15f, Color.white);
+        selectIcon.raycastTarget = false;
+        selectKey = AvText.Make(selectRoot, "Key", AvTextRole.Micro, "SELECT", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(selectKey, false);
+        selectKey.raycastTarget = false;
+
+        clickDrop = MakePillDrop(selectRoot, "Click adds", () => ToggleSelectMenu(0),
+            "What clicking a map track does: adds to selection or selects only that track.");
+        dragDrop = MakePillDrop(selectRoot, "Drag pans", () => ToggleSelectMenu(1),
+            "What dragging left mouse on bare map does: pans view or draws a selection box.");
+        boxDrop = MakePillDrop(selectRoot, "Box: all", () => ToggleSelectMenu(2),
+            "Which tracks a box selection includes.");
+
+        selectSep1 = AvLay.Solid(selectRoot, "Sep1", Color.clear);
+        selectSep1.raycastTarget = false;
+
+        trackCountText = AvText.Make(selectRoot, "TrackCount", AvTextRole.DataSmall, "0 tracks", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(trackCountText, false);
+        trackCountText.raycastTarget = false;
+
+        selectSep2 = AvLay.Solid(selectRoot, "Sep2", Color.clear);
+        selectSep2.raycastTarget = false;
+
+        frameBtn = MakeSelectAction(selectRoot, "Frame", MfdMapInteractions.FrameSelection,
+            "Centre the map on selected tracks.");
+        typeBtn = MakeSelectAction(selectRoot, "Same type", MfdMapInteractions.SelectSameType,
+            "Select all visible tracks of the same type and side.");
+        clearBtn = MakeSelectAction(selectRoot, "Clear", MfdMapInteractions.ClearSelectionTool,
+            "Clear current track selection.");
+    }
+
+    private static AvControl MakePillDrop(RectTransform parent, string label, Action onClick, string help)
+    {
+        AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, AvIcon.ChevronDown, iconRight: true));
+        c.SetRadius(4f);
+        c.Bracket = 0f;
+        c.SingleLine();
+        c.SetLabelRole(AvTextRole.ProseSmall);
+        c.SetLabelInsets(8f, 0f, 22f, 0f);
+        c.Help = help;
+        return c;
+    }
+
+    private static AvControl MakeSelectAction(RectTransform parent, string label, Action onClick, string help)
+    {
+        AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
+        c.SetRadius(4f);
+        c.Bracket = 0f;
+        c.SingleLine();
+        c.SetLabelRole(AvTextRole.ProseSmall);
+        c.SetLabelInsets(7f, 0f, 7f, 0f);
+        c.Help = help;
+        return c;
+    }
+
+    private static void BuildSelectMenu(RectTransform layer)
+    {
+        selectMenu = AvLay.Child(layer, SelectMenuName);
+        AvLay.Nest(selectMenu, true);
+        selectMenu.anchorMin = selectMenu.anchorMax = new Vector2(0.5f, 0.5f);
+        selectMenu.pivot = new Vector2(0f, 0f);
+
+        selectMenuPlate = MfdChromeLay.SmokedGlass(selectMenu, "Plate");
+        AvLay.Fill(selectMenuPlate.rectTransform);
+        selectMenuPlate.raycastTarget = true;
+
+        for (int i = 0; i < 3; i++)
+        {
+            RectTransform rt = AvLay.Child(selectMenu, "Opt " + i);
+            AvFrame fr = AvFrame.Add(rt, "Frame", default);
+            fr.Radius = 4f;
+            fr.Stroke = 0f;
+            AvLay.Fill(fr.rectTransform);
+
+            TMP_Text lbl = AvText.Make(rt, "Label", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
+            AvText.Fit(lbl, false);
+            lbl.raycastTarget = false;
+            MfdChromeLay.Place(lbl.rectTransform, new Rect(10f, 0f, MenuWidth - MenuPad * 2f - 30f, MenuRowH));
+
+            TMP_Text chk = AvIcons.Make(rt, AvIcon.Check, 14f, Color.white);
+            chk.raycastTarget = false;
+            MfdChromeLay.Place(chk.rectTransform, new Rect(MenuWidth - MenuPad * 2f - 22f, -(MenuRowH - 14f) * 0.5f, 14f, 14f));
+
+            var opt = new MenuOption { Rect = rt, Frame = fr, Label = lbl, Check = chk };
+            AvHit hit = AvHit.On(fr);
+            hit.Hover = h => { opt.Hover = h; PaintMenuOption(opt); };
+            hit.Click = e =>
+            {
+                if (e.button != PointerEventData.InputButton.Left) return;
+                opt.Invoke?.Invoke();
+                CloseSelectMenu();
+            };
+            opt.Hit = hit;
+            menuOptions.Add(opt);
+        }
+        selectMenu.gameObject.SetActive(false);
+    }
+
+    private static void BuildPromptPill(RectTransform layer)
+    {
+        promptRoot = AvLay.Child(layer, PromptName);
+        AvLay.Nest(promptRoot, false);
+        promptRoot.anchorMin = promptRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        promptRoot.pivot = new Vector2(0.5f, 1f);
+
+        promptPlate = MfdChromeLay.SmokedGlass(promptRoot, "Plate");
+        AvLay.Fill(promptPlate.rectTransform);
+
+        promptIcon = AvIcons.Make(promptRoot, AvIcon.Crosshair, 14f, Color.white);
+        promptIcon.raycastTarget = false;
+        promptText = AvText.Make(promptRoot, "Text", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(promptText, false);
+        promptText.raycastTarget = false;
+
+        promptRoot.gameObject.SetActive(false);
+    }
+
+    private static void PlaceLayers(Rect map)
+    {
+        if (layers == null) return;
+        layers.anchoredPosition = new Vector2(map.x + Inset, map.y - Inset);
+        if (!layers.gameObject.activeSelf) layers.gameObject.SetActive(true);
+
+        float x = 12f;
+        MfdChromeLay.Place(layersIcon.rectTransform, new Rect(x, -(LayersHeight - 16f) * 0.5f, 16f, 16f));
+        x += 20f;
+        MfdChromeLay.Place(layersKey.rectTransform, new Rect(x, 0f, 44f, LayersHeight));
+        x += 48f;
+
+        x = PlaceLayerButton(strToggle, x, 68f);
+        x = PlaceLayerButton(frontsToggle, x, 60f);
+        x = PlaceLayerButton(operationToggle, x, 86f);
+        x = PlaceLayerButton(sortiesToggle, x, 64f);
+
+        layers.sizeDelta = new Vector2(x + 2f, LayersHeight);
+        layers.SetAsLastSibling();
+    }
+
+    private static float PlaceLayerButton(AvControl ctrl, float x, float minWidth)
+    {
+        float w = Mathf.Max(minWidth, Mathf.Ceil(ctrl.PreferredWidth) + 6f);
+        MfdChromeLay.Place(ctrl.Rect, new Rect(x, -(LayersHeight - NavBtnH) * 0.5f, w, NavBtnH));
+        return x + w + 2f;
+    }
+
+    private static void PlaceSelect(Rect map)
+    {
+        if (selectRoot == null) return;
+        selectRoot.anchoredPosition = new Vector2(map.x + Inset, map.y - map.height + Inset);
+        if (!selectRoot.gameObject.activeSelf) selectRoot.gameObject.SetActive(true);
+        LayoutSelectPill();
+        selectRoot.SetAsLastSibling();
+        if (openMenuKind >= 0 && selectMenu != null) selectMenu.SetAsLastSibling();
+    }
+
+    private static void LayoutSelectPill()
+    {
+        if (selectRoot == null) return;
+        float x = 12f;
+        float cy = -(SelectHeight - PillBtnH) * 0.5f;
+
+        MfdChromeLay.Place(selectIcon.rectTransform, new Rect(x, -(SelectHeight - 15f) * 0.5f, 15f, 15f));
+        x += 19f;
+        MfdChromeLay.Place(selectKey.rectTransform, new Rect(x, 0f, 44f, SelectHeight));
+        x += 48f;
+
+        x = PlaceSelectDrop(clickDrop, x, cy, 86f);
+        x = PlaceSelectDrop(dragDrop, x, cy, 86f);
+        x = PlaceSelectDrop(boxDrop, x, cy, 80f);
+
+        MfdChromeLay.Place(selectSep1.rectTransform, new Rect(x + 2f, -(SelectHeight - 18f) * 0.5f, 1f, 18f));
+        x += 9f;
+
+        bool anySelected = lastTrackCount > 0;
+        float countW = Mathf.Max(56f, Mathf.Ceil(AvText.Width(trackCountText)) + 10f);
+        MfdChromeLay.Place(trackCountText.rectTransform, new Rect(x, 0f, countW, SelectHeight));
+        x += countW + 4f;
+
+        selectSep2.gameObject.SetActive(anySelected);
+        frameBtn.gameObject.SetActive(anySelected);
+        typeBtn.gameObject.SetActive(anySelected);
+        clearBtn.gameObject.SetActive(anySelected);
+
+        if (anySelected)
+        {
+            MfdChromeLay.Place(selectSep2.rectTransform, new Rect(x, -(SelectHeight - 18f) * 0.5f, 1f, 18f));
+            x += 7f;
+            x = PlaceSelectAct(frameBtn, x, cy, 52f);
+            x = PlaceSelectAct(typeBtn, x, cy, 76f);
+            x = PlaceSelectAct(clearBtn, x, cy, 48f);
+        }
+
+        selectRoot.sizeDelta = new Vector2(x + 6f, SelectHeight);
+    }
+
+    private static float PlaceSelectDrop(AvControl ctrl, float x, float y, float minWidth)
+    {
+        float w = Mathf.Max(minWidth, Mathf.Ceil(ctrl.PreferredWidth) + 6f);
+        MfdChromeLay.Place(ctrl.Rect, new Rect(x, y, w, PillBtnH));
+        return x + w + 4f;
+    }
+
+    private static float PlaceSelectAct(AvControl ctrl, float x, float y, float minWidth)
+    {
+        float w = Mathf.Max(minWidth, Mathf.Ceil(ctrl.PreferredWidth) + 6f);
+        MfdChromeLay.Place(ctrl.Rect, new Rect(x, y, w, PillBtnH));
+        return x + w + 2f;
+    }
+
+    private static void PlacePrompt(Rect map)
+    {
+        if (promptRoot == null) return;
+        string prompt = MapPicker.IsBusy ? MapPicker.Prompt : null;
+        bool show = !string.IsNullOrEmpty(prompt);
+        AvBind.Active(promptRoot, show);
+        if (!show)
+        {
+            lastPrompt = null;
+            return;
+        }
+        if (prompt != lastPrompt)
+        {
+            lastPrompt = prompt;
+            AvText.Set(promptText, prompt + " · RMB place · Esc cancel");
+        }
+        float w = Mathf.Clamp(Mathf.Ceil(AvText.Width(promptText)) + 42f, 220f, Mathf.Max(220f, map.width - 580f));
+        promptRoot.sizeDelta = new Vector2(w, 30f);
+        promptRoot.anchoredPosition = new Vector2(map.x + map.width * 0.5f, map.y - Inset - 5f);
+        MfdChromeLay.Place(promptIcon.rectTransform, new Rect(10f, -8f, 14f, 14f));
+        MfdChromeLay.Place(promptText.rectTransform, new Rect(30f, 0f, w - 40f, 30f));
+        promptRoot.SetAsLastSibling();
+    }
+
+    private static void ToggleSelectMenu(int kind)
+    {
+        if (openMenuKind == kind) { CloseSelectMenu(); return; }
+        openMenuKind = kind;
+        SyncSelectDropLatch();
+        PopulateSelectMenu(kind);
+    }
+
+    private static void SyncSelectDropLatch()
+    {
+        if (clickDrop != null) clickDrop.Latched = openMenuKind == 0;
+        if (dragDrop != null) dragDrop.Latched = openMenuKind == 1;
+        if (boxDrop != null) boxDrop.Latched = openMenuKind == 2;
+    }
+
+    private static void PopulateSelectMenu(int kind)
+    {
+        if (selectMenu == null || selectRoot == null) return;
+        var settings = CommandSettings.Current;
+        bool adds = settings == null || settings.MapClickAdds == null || settings.MapClickAdds.Value;
+        bool boxes = settings != null && settings.MapLeftDragBox != null && settings.MapLeftDragBox.Value;
+        MapBoxSide side = settings != null && settings.MapBoxSide != null ? settings.MapBoxSide.Value : MapBoxSide.All;
+
+        int count = kind == 2 ? 3 : 2;
+        if (kind == 0)
+        {
+            SetOpt(0, "Click adds", adds, () => { if (settings != null && settings.MapClickAdds != null) settings.MapClickAdds.Value = true; });
+            SetOpt(1, "Click only", !adds, () => { if (settings != null && settings.MapClickAdds != null) settings.MapClickAdds.Value = false; });
+        }
+        else if (kind == 1)
+        {
+            SetOpt(0, "Drag pans", !boxes, () => { if (settings != null && settings.MapLeftDragBox != null) settings.MapLeftDragBox.Value = false; });
+            SetOpt(1, "Drag boxes", boxes, () => { if (settings != null && settings.MapLeftDragBox != null) settings.MapLeftDragBox.Value = true; });
+        }
+        else
+        {
+            SetOpt(0, "Box: all", side == MapBoxSide.All, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.All; });
+            SetOpt(1, "Box: hostile", side == MapBoxSide.Hostile, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.Hostile; });
+            SetOpt(2, "Box: own", side == MapBoxSide.Friendly, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.Friendly; });
+        }
+
+        for (int i = 0; i < menuOptions.Count; i++)
+        {
+            bool active = i < count;
+            menuOptions[i].Rect.gameObject.SetActive(active);
+            if (active)
+            {
+                MfdChromeLay.Place(menuOptions[i].Rect, new Rect(MenuPad, -(MenuPad + i * (MenuRowH + MenuGap)), MenuWidth - MenuPad * 2f, MenuRowH));
+                PaintMenuOption(menuOptions[i]);
+            }
+        }
+
+        float menuH = MenuPad * 2f + count * MenuRowH + Mathf.Max(0, count - 1) * MenuGap;
+        selectMenu.sizeDelta = new Vector2(MenuWidth, menuH);
+        AvControl anchorCtrl = kind == 0 ? clickDrop : kind == 1 ? dragDrop : boxDrop;
+        float xOffset = anchorCtrl != null ? anchorCtrl.Rect.anchoredPosition.x : 74f;
+        selectMenu.anchoredPosition = new Vector2(selectRoot.anchoredPosition.x + xOffset, selectRoot.anchoredPosition.y + SelectHeight + 6f);
+        selectMenu.gameObject.SetActive(true);
+        selectMenu.SetAsLastSibling();
+        MapUiPointer.Register(selectMenu);
+    }
+
+    private static void SetOpt(int idx, string text, bool active, Action invoke)
+    {
+        MenuOption opt = menuOptions[idx];
+        AvText.Set(opt.Label, text);
+        opt.Active = active;
+        opt.Hover = false;
+        opt.Invoke = () => { invoke(); RequestRefresh(); };
+    }
+
+    private static void CloseSelectMenu()
+    {
+        openMenuKind = -1;
+        SyncSelectDropLatch();
+        if (selectMenu != null && selectMenu.gameObject.activeSelf)
+        {
+            selectMenu.gameObject.SetActive(false);
+            MapUiPointer.Unregister(selectMenu);
+        }
+    }
+
+    private static void WatchMenu()
+    {
+        if (openMenuKind < 0) return;
+        if (Input.GetKeyDown(KeyCode.Escape)) { CloseSelectMenu(); return; }
+        if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1)) return;
+        Vector2 mouse = Input.mousePosition;
+        if (!MapUiPointer.Contains(selectMenu, mouse) && !MapUiPointer.Contains(selectRoot, mouse))
+            CloseSelectMenu();
+    }
+
+    private static void Tick()
+    {
+        if (layers == null || !layers.gameObject.activeInHierarchy) return;
+        if (lastStyleGen != AvStyleHost.FuiGeneration) Restyle();
+        if (Time.unscaledTime < nextRead) return;
+        nextRead = Time.unscaledTime + 0.12f;
+
+        RefreshTheaterStrip();
+        RefreshSelectPill();
+        PlacePrompt(MapArea);
+    }
+
+    private static void RefreshSelectPill()
+    {
+        if (selectRoot == null) return;
+
+        var settings = CommandSettings.Current;
+        bool adds = settings == null || settings.MapClickAdds == null || settings.MapClickAdds.Value;
+        bool boxes = settings != null && settings.MapLeftDragBox != null && settings.MapLeftDragBox.Value;
+        MapBoxSide side = settings != null && settings.MapBoxSide != null ? settings.MapBoxSide.Value : MapBoxSide.All;
+
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        int total = map != null && map.selectedIcons != null ? map.selectedIcons.Count : 0;
+
+        bool changed = total != lastTrackCount || adds != lastAdds || boxes != lastBoxes || side != lastBoxSide;
+        if (!changed) return;
+
+        lastTrackCount = total;
+        lastAdds = adds;
+        lastBoxes = boxes;
+        lastBoxSide = side;
+
+        clickDrop.Label = adds ? "Click adds" : "Click only";
+        dragDrop.Label = boxes ? "Drag boxes" : "Drag pans";
+        boxDrop.Label = side == MapBoxSide.Hostile ? "Box: hostile" : side == MapBoxSide.Friendly ? "Box: own" : "Box: all";
+
+        AvText.Set(trackCountText, AvNum.Fixed(total, 0) + (total == 1 ? " track" : " tracks"));
+        trackCountText.color = total > 0
+            ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
+            : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
+
+        LayoutSelectPill();
     }
 
     private static void ToggleStrMaster()
@@ -251,27 +607,6 @@ internal static class MfdMapControls
         RefreshTheaterStrip();
     }
 
-    private static void LayoutTheaterStrip(float width)
-    {
-        if (strToggle == null || theaterLine == null) return;
-        float total = strToggle.PreferredWidth + frontsToggle.PreferredWidth +
-                      operationToggle.PreferredWidth + sortiesToggle.PreferredWidth + 44f;
-        float maxButtons = Mathf.Max(180f, width - 160f);
-        float scale = Mathf.Min(1f, maxButtons / total), x = 0f;
-        x = PlaceTheaterButton(strToggle, x, scale);
-        x = PlaceTheaterButton(frontsToggle, x, scale);
-        x = PlaceTheaterButton(operationToggle, x, scale);
-        x = PlaceTheaterButton(sortiesToggle, x, scale);
-        AvLay.Place(theaterLine.rectTransform, x + 6f, 0f, Mathf.Max(1f, width - x - 6f), RowHeight);
-    }
-
-    private static float PlaceTheaterButton(AvControl control, float x, float scale)
-    {
-        float w = (control.PreferredWidth + 8f) * scale;
-        AvLay.Place(control.Rect, x, 0f, w, RowHeight);
-        return x + w + 4f * scale;
-    }
-
     private static void RefreshTheaterStrip()
     {
         if (strToggle == null || theaterLine == null) return;
@@ -293,7 +628,6 @@ internal static class MfdMapControls
             lastTheaterLine = text;
             AvText.Set(theaterLine, text);
         }
-        theaterLine.color = masterOn ? AvInk.Dim : AvInk.Muted;
     }
 
     private static string BuildTheaterLine(StrViewModel vm)
@@ -307,35 +641,68 @@ internal static class MfdMapControls
             int frontCount = 0;
             for (int i = 0; i < list.Count; i++)
                 if (side == 0 || list[i].Side == side) frontCount++;
-            string modeText = !CommandOverlayState.WarLayerEnabled ? "STR HIDDEN"
+            bool enabled = CommandOverlayState.WarLayerEnabled;
+            if (cachedTheaterValid && cachedWarAvail && cachedWarEnabled == enabled &&
+                cachedLocalSide == side && cachedHasSeat == seat.HasPlayerSeat &&
+                cachedFrontCount == frontCount && cachedVmFaction == faction)
+                return lastTheaterLine;
+            cachedTheaterValid = true;
+            cachedWarAvail = true;
+            cachedWarEnabled = enabled;
+            cachedLocalSide = side;
+            cachedHasSeat = seat.HasPlayerSeat;
+            cachedFrontCount = frontCount;
+            cachedVmFaction = faction;
+            string modeText = !enabled ? "STR HIDDEN"
                 : seat.HasPlayerSeat ? "CMD SEATED" : "AI COMMAND";
             string facPart = string.IsNullOrEmpty(faction) ? "" : " · " + faction;
             return modeText + facPart + " · " + frontCount.ToString(CultureInfo.InvariantCulture) + (frontCount == 1 ? " FRONT" : " FRONTS");
         }
         if (TheaterState.War != null && vm != null)
+        {
+            cachedTheaterValid = false;
             return StrPanelText.LayerLine(vm);
+        }
+        if (cachedTheaterValid && !cachedWarAvail && cachedVmFaction == faction && cachedWarObj == null)
+            return lastTheaterLine;
+        cachedTheaterValid = true;
+        cachedWarAvail = false;
+        cachedWarObj = null;
+        cachedVmFaction = faction;
         return string.IsNullOrEmpty(faction) ? "THEATER STANDBY" : "THEATER STANDBY · " + faction;
     }
 
     private static string ResolveLocalFactionTag()
     {
-        if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null) return "";
+        if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null)
+        {
+            cachedFactionHq = null;
+            cachedFaction = null;
+            cachedFactionTag = "";
+            return "";
+        }
+        if (hq == cachedFactionHq && hq.faction == cachedFaction) return cachedFactionTag;
+        cachedFactionHq = hq;
+        cachedFaction = hq.faction;
         string tag = hq.faction.factionTag;
-        if (!string.IsNullOrWhiteSpace(tag)) return tag.Trim().ToUpperInvariant();
-        string name = hq.faction.factionName;
-        return string.IsNullOrWhiteSpace(name) ? "" : name.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(tag)) cachedFactionTag = tag.Trim().ToUpperInvariant();
+        else
+        {
+            string name = hq.faction.factionName;
+            cachedFactionTag = string.IsNullOrWhiteSpace(name) ? "" : name.Trim().ToUpperInvariant();
+        }
+        return cachedFactionTag;
     }
 
-    internal static void RequestRefresh() { nextRead = 0f; layoutPending = true; }
+    internal static void RequestRefresh()
+    {
+        nextRead = 0f;
+        lastTrackCount = -1;
+    }
 
     internal static void SetFolded(bool folded)
     {
-        if (Folded == folded) return;
         Folded = folded;
-        Footer?.SetHint(null);
-        MfdRailPatch.ReLayoutNow();
-        if (root != null) { Layout(); ShowPage(); RequestRefresh(); }
-        MfdRail.Refresh();
     }
 
     internal static void Open()
@@ -343,55 +710,111 @@ internal static class MfdMapControls
         SetFolded(false);
         if (root == null && MfdRailPatch.IsApplied) MfdRailPatch.ReLayoutNow();
         RequestRefresh();
-        MfdRail.Refresh();
     }
 
     private static void Restyle()
     {
-        MfdChromeLay.PaintGlass(frame);
-        MfdChromeLay.PaintGlass(layersPlate);
-        if (rule != null) rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        if (title != null) title.color = AvInk.Key;
-        if (status != null) status.color = AvInk.Dim;
-        if (layersKey != null) layersKey.color = AvInk.Muted;
+        lastStyleGen = AvStyleHost.FuiGeneration;
+        MfdChromeLay.PaintSmoked(layersPlate);
+        MfdChromeLay.PaintSmoked(selectPlate);
+        MfdChromeLay.PaintSmoked(selectMenuPlate, solid: true);
+        if (promptPlate != null)
+        {
+            Color caution = AvStyleHost.FuiColor("caution", AvTheme.Warning);
+            Color bg = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(0.94f);
+            promptPlate.Paint(bg, caution.WithAlpha(0.85f));
+            if (promptIcon != null) promptIcon.color = caution;
+            if (promptText != null) promptText.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
+        }
 
-        if (root != null)
-            foreach (AvControl control in root.GetComponentsInChildren<AvControl>(true)) control.Restyle();
-        if (layers != null)
-            foreach (AvControl control in layers.GetComponentsInChildren<AvControl>(true)) control.Restyle();
+        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
+        Color hairline = AvStyleHost.FuiColor("frame", AvTheme.Frame);
+        if (layersIcon != null) layersIcon.color = muted;
+        if (layersKey != null) layersKey.color = muted;
+        if (selectIcon != null) selectIcon.color = muted;
+        if (selectKey != null) selectKey.color = muted;
+        if (selectSep1 != null) selectSep1.color = hairline;
+        if (selectSep2 != null) selectSep2.color = hairline;
+        if (trackCountText != null)
+            trackCountText.color = lastTrackCount > 0
+                ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
+                : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
+
+        RestyleControl(strToggle);
+        RestyleControl(frontsToggle);
+        RestyleControl(operationToggle);
+        RestyleControl(sortiesToggle);
+        RestyleControl(clickDrop);
+        RestyleControl(dragDrop);
+        RestyleControl(boxDrop);
+        RestyleControl(frameBtn);
+        RestyleControl(typeBtn);
+        RestyleControl(clearBtn);
+        for (int i = 0; i < menuOptions.Count; i++) PaintMenuOption(menuOptions[i]);
+    }
+
+    private static void RestyleControl(AvControl c)
+    {
+        if (c != null) c.Restyle();
+    }
+
+    private static void PaintMenuOption(MenuOption opt)
+    {
+        if (opt == null) return;
+        Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
+        Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color hoverFill = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
+
+        opt.Frame.Paint(opt.Hover ? hoverFill : Color.clear, Color.clear);
+        opt.Label.color = opt.Active || opt.Hover ? ink : dim;
+        opt.Check.gameObject.SetActive(opt.Active);
+        opt.Check.color = select;
     }
 
     internal static void Hide()
     {
+        CloseSelectMenu();
         if (root != null) root.gameObject.SetActive(false);
         if (layers != null) layers.gameObject.SetActive(false);
+        if (selectRoot != null) selectRoot.gameObject.SetActive(false);
+        if (promptRoot != null) promptRoot.gameObject.SetActive(false);
+        ReliefMapHud.Hide();
     }
 
     internal static void Reset()
     {
+        CloseSelectMenu();
+        if (layers != null) { MapUiPointer.Unregister(layers); UnityEngine.Object.Destroy(layers.gameObject); }
+        if (selectRoot != null) { MapUiPointer.Unregister(selectRoot); UnityEngine.Object.Destroy(selectRoot.gameObject); }
+        if (selectMenu != null) { MapUiPointer.Unregister(selectMenu); UnityEngine.Object.Destroy(selectMenu.gameObject); }
+        if (promptRoot != null) UnityEngine.Object.Destroy(promptRoot.gameObject);
         if (root != null)
         {
-            MapUiPointer.Unregister(root);
             root.gameObject.SetActive(false);
             root.name = Name + ".Retired";
-            Object.Destroy(root.gameObject);
+            UnityEngine.Object.Destroy(root.gameObject);
         }
-        if (layers != null)
-        {
-            MapUiPointer.Unregister(layers);
-            layers.gameObject.SetActive(false);
-            layers.name = LayersName + ".Retired";
-            Object.Destroy(layers.gameObject);
-        }
-        root = body = layers = null;
-        SelectionSlot = ViewSlot = TheaterSlot = null;
+        root = layers = selectRoot = selectMenu = promptRoot = null;
+        SelectionSlot = ViewSlot = null;
         Footer = null;
         ticker = null;
-        frame = layersPlate = null;
-        rule = null;
-        title = status = theaterLine = layersKey = null;
-        collapse = strToggle = frontsToggle = operationToggle = sortiesToggle = null;
-        lastTheaterLine = null;
-        laidSize = laidLayers = Vector2.zero;
+        layersPlate = selectPlate = selectMenuPlate = promptPlate = null;
+        selectSep1 = selectSep2 = null;
+        layersIcon = layersKey = theaterLine = selectIcon = selectKey = trackCountText = promptIcon = promptText = null;
+        strToggle = frontsToggle = operationToggle = sortiesToggle = null;
+        clickDrop = dragDrop = boxDrop = frameBtn = typeBtn = clearBtn = null;
+        menuOptions.Clear();
+        lastTheaterLine = lastPrompt = null;
+        cachedFactionHq = null;
+        cachedFaction = null;
+        cachedFactionTag = "";
+        cachedTheaterValid = false;
+        cachedVmFaction = null;
+        cachedWarObj = null;
+        openMenuKind = -1;
+        lastStyleGen = -1;
+        lastTrackCount = -1;
+        MapArea = default;
     }
 }

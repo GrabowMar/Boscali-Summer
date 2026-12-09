@@ -15,7 +15,9 @@ public sealed class AvField : AvPart
     public AvField(RectTransform parent, string placeholder, int maxChars, Action<string> submit)
     {
         Rect = AvLay.Child(parent, "Field");
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(4f)); AvLay.Fill(frame.rectTransform);
+        frame = AvFrame.Add(Rect, "Frame", default);
+        frame.Radius = 3f; frame.Stroke = 1f; frame.Bracket = 0f;
+        AvLay.Fill(frame.rectTransform);
         frame.raycastTarget = true;
         RectTransform area = AvLay.Child(Rect, "TextArea"); AvLay.Fill(area, 0f);
         area.offsetMin = new Vector2(10f, 4f); area.offsetMax = new Vector2(-10f, -4f);
@@ -46,14 +48,15 @@ public sealed class AvField : AvPart
 
     private void Release() { if (guarded) { guarded = false; AvInput.KeyboardGuard.Release(); } }
 
-    public override float Measure(float width) => AvGridTokens.Row;
+    public override float Measure(float width) => 32f;
 
     public override void Restyle()
     {
         AvStyle f = AvStyleHost.FuiStyle("field", focused ? "focus" : null);
         AvStyle b = AvStyleHost.FuiStyle("field");
-        frame.Paint(AvStyleHost.Resolve(f.Background.HasValue ? f.Background : b.Background, AvTheme.Surface),
-                    AvStyleHost.Resolve(f.Border, AvTheme.Hairline));
+        frame.Stroke = 1f;
+        frame.Paint(AvStyleHost.Resolve(f.Background.HasValue ? f.Background : b.Background, AvTheme.SurfaceSunken),
+                    AvStyleHost.Resolve(f.Border, AvTheme.Frame));
         text.color = AvStyleHost.Resolve(b.Color, AvTheme.TextPrimary);
         hint.color = AvStyleHost.FuiInk("field-hint", AvTheme.Disabled);
     }

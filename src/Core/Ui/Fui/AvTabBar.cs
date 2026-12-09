@@ -8,8 +8,10 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvTabBar : AvPart
 {
     public const int MaxPerRow = 6;
+    public const float TabHeight = 37f;
     private readonly AvControl[] tabs;
     private readonly bool[] hidden;
+    private readonly Image bottomRule;
     private readonly Action<int> onSelect;
     private AvSlot slot;
     private bool placed;
@@ -22,17 +24,19 @@ public sealed class AvTabBar : AvPart
     {
         Rect = AvLay.Child(parent, "Tabs");
         onSelect = select;
+        bottomRule = AvLay.Solid(Rect, "Rule", Color.clear);
         tabs = new AvControl[items.Length];
         hidden = new bool[items.Length];
         spots = new Vector3[items.Length];
         for (int i = 0; i < items.Length; i++)
         {
             int index = i;
-            tabs[i] = AvControl.Make(Rect, new AvControl.Spec(items[i].label, () => Select(index), AvButtonStyle.Default, items[i].icon), "tab");
+            tabs[i] = AvControl.Make(Rect, new AvControl.Spec(items[i].label, () => Select(index), AvButtonStyle.Tab, items[i].icon), "tab");
             tabs[i].SingleLine();
             tabs[i].Cue = AvUiCue.Navigate;
         }
         Selected = -1;
+        Restyle();
     }
 
     public int Selected { get; private set; }
@@ -75,7 +79,7 @@ public sealed class AvTabBar : AvPart
             {
                 if (hidden[i]) continue;
                 if (v % perRow == 0) used = 0f;
-                else used += 2f;
+                else used += 4f;
                 used += Mathf.Max(48f, tabs[i].PreferredWidth);
                 if (used > width) { fits = false; break; }
                 v++;
@@ -88,7 +92,7 @@ public sealed class AvTabBar : AvPart
     public override float Measure(float width)
     {
         int rows = Rows(width);
-        return rows * AvGridTokens.Tab + (rows - 1) * 2f;
+        return rows * TabHeight + (rows - 1) * 2f;
     }
 
     public override void Place(AvSlot s)
@@ -96,13 +100,14 @@ public sealed class AvTabBar : AvPart
         base.Place(s);
         slot = s;
         placed = true;
+        AvLay.Place(bottomRule.rectTransform, 0f, s.H - 1f, s.W, 1f);
         int count = Visible;
         if (count == 0) return;
         int rows = Rows(s.W), perRow = (count + rows - 1) / rows;
         for (int row = 0, v = 0; row < rows; row++)
         {
             int inRow = Mathf.Min(perRow, count - row * perRow);
-            float total = 0f, x = 0f, avail = Mathf.Max(0f, s.W - (inRow - 1) * 2f);
+            float total = 0f, x = 0f, avail = Mathf.Max(0f, s.W - (inRow - 1) * 4f);
             int start = v;
             for (int n = 0; n < inRow; v++) if (!hidden[v]) { total += Mathf.Max(48f, tabs[v].PreferredWidth); n++; }
             int end = v;
@@ -110,9 +115,9 @@ public sealed class AvTabBar : AvPart
             {
                 if (hidden[i]) continue;
                 float w = i == end - 1 ? Mathf.Max(0f, s.W - x) : Mathf.Floor(avail * Mathf.Max(48f, tabs[i].PreferredWidth) / total);
-                AvLay.Place(tabs[i].Rect, x, row * (AvGridTokens.Tab + 2f), w, AvGridTokens.Tab);
-                spots[i] = new Vector3(x, row * (AvGridTokens.Tab + 2f), w);
-                x += w + 2f;
+                AvLay.Place(tabs[i].Rect, x, row * (TabHeight + 2f), w, TabHeight);
+                spots[i] = new Vector3(x, row * (TabHeight + 2f), w);
+                x += w + 4f;
             }
         }
     }
@@ -136,7 +141,11 @@ public sealed class AvTabBar : AvPart
 
     public void SetAccent(Color? accent) { foreach (AvControl t in tabs) t.Accent = accent; }
 
-    public override void Restyle() { foreach (AvControl t in tabs) t.Restyle(); }
+    public override void Restyle()
+    {
+        bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        foreach (AvControl t in tabs) t.Restyle();
+    }
 }
 
 internal sealed class AvTabGlide : MonoBehaviour
@@ -174,7 +183,7 @@ internal sealed class AvTabGlide : MonoBehaviour
         float headFrom = right ? from.x + from.z : from.x, headTo = right ? to.x + to.z : to.x;
         float tailFrom = right ? from.x : from.x + from.z, tailTo = right ? to.x : to.x + to.z;
         float head = Mathf.Lerp(headFrom, headTo, lead), tail = Mathf.Lerp(tailFrom, tailTo, trail);
-        float y = Mathf.Lerp(from.y, to.y, lead) + AvGridTokens.Tab - 2f;
+        float y = Mathf.Lerp(from.y, to.y, lead) + AvTabBar.TabHeight - 2f;
         AvLay.Place((RectTransform)Bar.transform, Mathf.Min(head, tail), y, Mathf.Abs(head - tail), 2f);
     }
 }

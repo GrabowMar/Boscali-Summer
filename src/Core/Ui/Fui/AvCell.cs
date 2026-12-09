@@ -10,8 +10,8 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvCell : AvPart
 {
     private const float PadX = 10f, PadY = 7f, Led = 6f, StateW = 34f, StateGap = 8f, TileIconSize = 26f;
-    private AvFrame frame;
-    private Image led, spriteImg;
+    private AvFrame frame, led;
+    private Image spriteImg;
     private TMP_Text title, sub, stateWord, glyph;
     private Func<bool> get;
     private Action<bool> set;
@@ -33,8 +33,11 @@ public sealed class AvCell : AvPart
     {
         var c = new AvCell { get = get, set = set, onWord = onWord, offWord = offWord, tileMode = tile };
         c.Rect = AvLay.Child(parent, "Cell " + titleText);
-        c.frame = AvFrame.Add(c.Rect, "Frame", AvChamfer.Diagonal(5f)); AvLay.Fill(c.frame.rectTransform);
-        c.led = AvLay.Solid(c.Rect, "Led", Color.clear);
+        c.frame = AvFrame.Add(c.Rect, "Frame", default);
+        c.frame.Radius = 4f; c.frame.Stroke = 0f; c.frame.Bracket = 0f;
+        AvLay.Fill(c.frame.rectTransform);
+        c.led = AvFrame.Add(c.Rect, "Led", default);
+        c.led.Radius = 3f; c.led.Stroke = 0f; c.led.Bracket = 0f;
 
         if (spriteIcon != null)
         {
@@ -49,9 +52,9 @@ public sealed class AvCell : AvPart
             c.led.enabled = false;
         }
 
-        c.title = AvText.Make(c.Rect, "Title", AvTextRole.Label, titleText, tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
+        c.title = AvText.Make(c.Rect, "Title", AvTextRole.Prose, titleText, tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
         c.sub = AvText.Make(c.Rect, "Sub", AvTextRole.ProseSmall, subText ?? "", tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
-        c.stateWord = AvText.Make(c.Rect, "State", AvTextRole.DataSmall, "", TextAlignmentOptions.TopRight);
+        c.stateWord = AvText.Make(c.Rect, "State", AvTextRole.Label, "", TextAlignmentOptions.TopRight);
         AvText.Fit(c.stateWord, false);
         c.fx = AvFx.On(c.frame);
         AvHit hit = c.hit = AvHit.On(c.frame);
@@ -196,7 +199,7 @@ public sealed class AvCell : AvPart
 
         float x = PadX + Lead + 6f, textW = TextWidth(s.W);
         float titleH = AvText.Height(title, textW);
-        AvLay.Place(led.rectTransform, PadX, PadY + 4f, Led, Led);
+        AvLay.Place(led.rectTransform, PadX, PadY + 5f, Led, Led);
         if (HasSprite) AvLay.Place(spriteImg.rectTransform, PadX, PadY, Lead, Lead);
         if (HasGlyph) AvLay.Place(glyph.rectTransform, PadX, PadY, Lead, Lead);
         AvLay.Place(title.rectTransform, x, PadY, textW, titleH);
@@ -211,22 +214,25 @@ public sealed class AvCell : AvPart
         styledLook = look; styledGen = AvStyleHost.FuiGeneration;
         string st = !interactable ? "disabled" : pressed ? "pressed" : on ? "on" : hover ? "hover" : null;
         AvStyle c = AvStyleHost.FuiStyle("cell", st);
-        Color fill = AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), edge = AvStyleHost.Resolve(c.Border, AvTheme.Hairline);
+        Color fill = AvStyleHost.Resolve(c.Background, AvTheme.Surface);
+        Color edge = c.Border.HasValue ? AvStyleHost.Resolve(c.Border, Color.clear) : Color.clear;
         if (on && !interactable)
         {
             AvStyle selected = AvStyleHost.FuiStyle("cell", "on");
             fill = AvStyleHost.Resolve(selected.Background, fill); fill.a *= .7f;
-            edge = AvStyleHost.Resolve(selected.Border, edge).WithAlpha(.75f);
+            edge = selected.Border.HasValue ? AvStyleHost.Resolve(selected.Border, Color.clear).WithAlpha(.75f) : Color.clear;
         }
-        if (on && interactable && hover && !pressed) edge = Color.Lerp(edge, AvInk.Ink, .35f);
+        if (on && interactable && hover && !pressed && edge.a > 0f) edge = Color.Lerp(edge, AvInk.Ink, .35f);
+        frame.Stroke = edge.a > 0f ? 1f : 0f;
         frame.Paint(fill, edge);
         title.color = AvStyleHost.Resolve(c.Color, AvTheme.TextPrimary);
         sub.color = interactable ? AvStyleHost.FuiInk("cell-sub", AvTheme.Dim) : AvInk.Muted;
         stateWord.color = AvStyleHost.FuiInk("cell-state", AvTheme.Disabled, on ? "on" : null);
         if (!interactable) stateWord.color = Color.Lerp(sub.color, stateWord.color, .5f);
-        led.color = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
-        if (!interactable) led.color = led.color.WithAlpha(.75f);
-        if (HasGlyph) glyph.color = on ? led.color : sub.color;
+        Color ledColor = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
+        if (!interactable) ledColor = ledColor.WithAlpha(.75f);
+        led.Paint(ledColor, Color.clear);
+        if (HasGlyph) glyph.color = on ? ledColor : sub.color;
         if (HasSprite) spriteImg.color = interactable ? Color.white : new Color(1f, 1f, 1f, 0.55f);
     }
 

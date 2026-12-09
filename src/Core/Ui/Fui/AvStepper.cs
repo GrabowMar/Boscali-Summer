@@ -19,11 +19,11 @@ public sealed class AvStepper : AvPart
     {
         Rect = AvLay.Child(parent, "Stepper " + labelText);
         read = valueText;
-        label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
-        value = AvText.Make(Rect, "Value", AvTextRole.Data, "", TextAlignmentOptions.Center);
+        label = AvText.Make(Rect, "Label", AvTextRole.Prose, labelText, TextAlignmentOptions.MidlineLeft, true);
+        value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
         AvText.Fit(value, true);
-        minus = AvControl.Make(Rect, new AvControl.Spec("", () => { onMinus?.Invoke(); Refresh(); }, AvButtonStyle.Quiet, AvIcon.Minus));
-        plus = AvControl.Make(Rect, new AvControl.Spec("", () => { onPlus?.Invoke(); Refresh(); }, AvButtonStyle.Quiet, AvIcon.Plus));
+        minus = AvControl.Make(Rect, new AvControl.Spec("", () => { onMinus?.Invoke(); Refresh(); }, AvButtonStyle.Default, AvIcon.Minus));
+        plus = AvControl.Make(Rect, new AvControl.Spec("", () => { onPlus?.Invoke(); Refresh(); }, AvButtonStyle.Default, AvIcon.Plus));
         Refresh();
         Restyle();
     }

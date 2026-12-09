@@ -4,6 +4,7 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Patches;
 using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
@@ -64,6 +65,13 @@ internal static class MfdNewsTicker
             subscribedToLog = true;
         }
 
+        // Unified MfdFieldLog replaces the scrolling marquee bar whenever the tactical console layout is active.
+        if (MfdRailPatch.IsApplied)
+        {
+            AvBind.Active(root, false);
+            return;
+        }
+
         Rect area = ResolveArea(columns);
         if (area.width <= 1f || area.height <= 1f) return;
 
@@ -84,7 +92,7 @@ internal static class MfdNewsTicker
 
     public static void Tick()
     {
-        if (root == null || !DynamicMap.mapMaximized)
+        if (!DynamicMap.mapMaximized)
         {
             AvBind.Active(root, false);
             return;
@@ -96,12 +104,19 @@ internal static class MfdNewsTicker
             return;
         }
 
-        AvBind.Active(root, true);
-
         float now = Time.unscaledTime;
-
         PollTheaterState();
         HandleFreshUrgent(now);
+
+        if (MfdRailPatch.IsApplied)
+        {
+            AvBind.Active(root, false);
+            return;
+        }
+
+        if (root == null) return;
+        AvBind.Active(root, true);
+
         UpdateAlertVisuals(now);
 
         float speed = settings != null ? settings.NewsTickerSpeed.Value : DefaultSpeed;

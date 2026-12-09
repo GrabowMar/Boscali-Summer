@@ -1,49 +1,104 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Patches;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
+// Top-right VIEW smoked-glass toolbar (+ ? mouse/key popover), bottom-right LEGEND · SCALE pill,
+// and compact cursor telemetry strip perched above the legend pill.
 internal static class ReliefMapHud
 {
-    private const float PillW = 234f, PillH = 28f;
-    private const float ScaleW = 360f, ScaleH = 42f;
-    private const float Bleed = 10f; // the map background runs this far past each canvas edge
-    private static readonly float[] NiceKm = { .5f, 1f, 2f, 5f, 10f, 20f, 25f, 50f, 100f };
+    private const float Inset = 12f;
+    private const float ViewH = 34f;
+    private const float LegendH = 38f;
+    private const float TelemetryH = 26f;
+    private const float TelemetryMinW = 368f;
+    private const float BtnH = 26f;
+    private const float TiltW = 38f;
+    private const float TiltLiveW = 64f;
+    private const float FollowW = 62f;
+    private const float HelpW = 26f;
+    private const float PopoverW = 364f;
+    private const float PopoverH = 82f;
 
-    private static RectTransform pillRoot, scaleRoot;
-    private static AvFrame pillFrame;
-    private static AvControl northBtn, perspBtn, fitBtn;
+    private static readonly float[] NiceKm = { 0.5f, 1f, 2f, 5f, 10f, 20f, 25f, 50f, 100f };
+    private static readonly char[] GridSeparators = { ' ', '\n', '\r', '\t' };
+    private static readonly char[] telBuf = new char[128];
+
+    private static RectTransform viewRoot, legendRoot, telemetryRoot, helpPopover;
+    private static AvFrame viewFrame, legendFrame, telemetryFrame, helpFrame;
+    private static AvControl northBtn, topBtn, fitBtn, zoomOutBtn, zoomInBtn, tiltBtn, followBtn, helpBtn;
+    private static Image sep1, sep2, legendSep;
     private static TMP_Text needle, zoomLabel;
-    private static AvVector scaleVector;
-    private static TMP_Text scaleLabel, cursorLabel;
-    private static float lastBarPx = -1f, nextRead;
-    private static string lastScaleText = "", lastCursorText = "";
-    private static int lastTheme = -1, lastRev = -1;
-    private static bool lastDrawing, lastTopDown;
+    private static float tiltStartX;
+
+    private static AvVector compassVector, legendVector, scaleVector;
+    private static TMP_Text oursLabel, enemyLabel, neutralLabel, unknownLabel, scaleLabel, telemetryLabel;
+    private static TMP_Text helpHeader;
+    private static readonly TMP_Text[] helpKeys = new TMP_Text[8];
+    private static readonly TMP_Text[] helpDescs = new TMP_Text[8];
+    private static readonly AvFrame[] helpKeyBoxes = new AvFrame[8];
+
+    private static float lastBarPx = -1f, lastScaleKm = -1f, nextRead;
+    private static string lastDistText = "5 km", lastScaleGrid = "";
+    private static ulong lastTelHash;
+    private static int lastTheme = -1, lastRev = -1, lastZoom10 = -1, lastZoomLabel10 = -1, lastPitchDeg = -1, lastTiltLabelDeg = -1;
+    private static bool lastDrawing, lastTopDown, lastFollow, lastOwnAlive, lastTiltedLayout, lastTiltedLabel, helpOpen;
+    private static bool follow2D;
+    private static float lastFollow2DZoom = -1f;
+    private static Vector2 lastFollow2DOffset;
+    private static Rect lastMapArea;
+
+    // Cached grid & telemetry quantization keys to avoid per-tick string allocations when idle.
+    private static bool hasCachedGrid;
+    private static bool lastGridFromCursor;
+    private static float lastGridX, lastGridZ;
+    private static string cachedGridCode = "--";
+    private static int lastTelQx = int.MinValue, lastTelQz = int.MinValue, lastTelQe = int.MinValue;
+    private static int lastTelLegKind = -1, lastTelBrg = -1, lastTelKm10 = -1;
+    private static string lastTelGrid = "";
+
+    internal static void SyncLayout(Canvas canvas, Rect mapArea)
+    {
+        lastMapArea = mapArea;
+        if (canvas == null || !DynamicMap.mapMaximized) return;
+        var layer = (RectTransform)canvas.transform;
+        if (viewRoot == null || viewRoot.parent != layer || legendRoot == null || legendRoot.parent != layer)
+            Build(layer);
+
+        PlaceCorners(mapArea);
+    }
 
     internal static void Tick(DynamicMap map)
     {
-        if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null)
+        if (map == null || !DynamicMap.mapMaximized || map.maximizedMapCanvas == null)
         {
             Hide();
             return;
         }
-        RectTransform viewport = map.mapBackground.rectTransform;
-        RectTransform chrome = MapSelectionDeck.ChromeLayer(viewport);
-        if (chrome == null) { Hide(); return; }
-        if (pillRoot == null || pillRoot.parent != chrome || scaleRoot == null || scaleRoot.parent != chrome)
-            Build(chrome);
+        var layer = (RectTransform)map.maximizedMapCanvas.transform;
+        if (viewRoot == null || viewRoot.parent != layer || legendRoot == null || legendRoot.parent != layer)
+            Build(layer);
 
-        bool showPill = MfdMapControls.Shown;
-        if (pillRoot.gameObject.activeSelf != showPill)
+        if (lastMapArea.width <= 1f && MfdLayout.TryResolve(map.maximizedMapCanvas, out MfdLayout.Columns cols))
+            lastMapArea = cols.Map;
+
+        bool show = MfdMapControls.Shown && lastMapArea.width > 1f;
+        SetActiveRegistered(viewRoot, show);
+        SetActiveRegistered(legendRoot, show);
+        if (!show)
         {
-            pillRoot.gameObject.SetActive(showPill);
-            if (showPill) MapUiPointer.Register(pillRoot);
-            else MapUiPointer.Unregister(pillRoot);
+            AvBind.Active(telemetryRoot, false);
+            CloseHelp();
+            return;
         }
-        if (!scaleRoot.gameObject.activeSelf) scaleRoot.gameObject.SetActive(true);
+
+        PlaceCorners(lastMapArea);
+        WatchHelpPopover();
 
         bool restyle = AvStyleHost.FuiGeneration != lastTheme;
         if (restyle)
@@ -53,242 +108,912 @@ internal static class ReliefMapHud
         }
 
         bool drawing = MfdTerrainRelief.IsDrawing;
+        Aircraft own = null;
+        bool ownAlive = GameManager.GetLocalAircraft(out own) && own != null && !own.disabled;
+        if (drawing)
+        {
+            follow2D = false;
+        }
+        else if (follow2D)
+        {
+            if (!ownAlive)
+            {
+                follow2D = false;
+            }
+            else
+            {
+                float curZoom2D = map.GetZoomLevel();
+                if (!Mathf.Approximately(curZoom2D, lastFollow2DZoom))
+                {
+                    Center2DOnAircraft(map, own, curZoom2D);
+                }
+                else if ((map.positionOffset - lastFollow2DOffset).sqrMagnitude > 4f)
+                {
+                    follow2D = false;
+                }
+                else
+                {
+                    Center2DOnAircraft(map, own, curZoom2D);
+                }
+            }
+        }
+
         int rev = drawing ? MfdTerrainRelief.ViewRevision : -1;
-        bool topDown = ReliefNavigator.IsTopDown;
-        if (showPill && (restyle || rev != lastRev || drawing != lastDrawing || topDown != lastTopDown))
+        bool topDown = !drawing || ReliefNavigator.IsTopDown;
+        bool following = drawing ? ReliefNavigator.Following : follow2D;
+        float zoom = drawing ? MfdTerrainRelief.Zoom : map.GetZoomLevel();
+        int zoom10 = Mathf.RoundToInt(zoom * 10f);
+        int pitchDeg = drawing && !topDown ? Mathf.RoundToInt(MfdTerrainRelief.Pitch) : -1;
+
+        if (restyle || rev != lastRev || drawing != lastDrawing || topDown != lastTopDown ||
+            following != lastFollow || ownAlive != lastOwnAlive || zoom10 != lastZoom10 || pitchDeg != lastPitchDeg)
         {
             lastRev = rev;
             lastDrawing = drawing;
             lastTopDown = topDown;
-            RefreshPill(map, drawing, topDown);
+            lastFollow = following;
+            lastOwnAlive = ownAlive;
+            lastZoom10 = zoom10;
+            lastPitchDeg = pitchDeg;
+            RefreshViewToolbar(drawing, topDown, following, ownAlive, zoom, pitchDeg);
         }
 
         if (Time.unscaledTime >= nextRead)
         {
-            nextRead = Time.unscaledTime + .08f;
-            RefreshScaleAndReadout(map, drawing);
+            nextRead = Time.unscaledTime + 0.08f;
+            RefreshScaleAndTelemetry(map, drawing, ownAlive ? own : null);
         }
     }
 
-    private static void RefreshPill(DynamicMap map, bool drawing, bool topDown)
+    private static void SetActiveRegistered(RectTransform rt, bool active)
+    {
+        if (rt == null || rt.gameObject.activeSelf == active) return;
+        rt.gameObject.SetActive(active);
+        if (active) MapUiPointer.Register(rt);
+        else MapUiPointer.Unregister(rt);
+    }
+
+    private static void PlaceCorners(Rect map)
+    {
+        if (map.width <= 1f || map.height <= 1f) return;
+        if (viewRoot != null)
+        {
+            viewRoot.anchoredPosition = new Vector2(map.xMax - Inset, map.y - Inset);
+            AvBind.SiblingLast(viewRoot);
+        }
+        if (helpPopover != null && helpOpen)
+        {
+            helpPopover.anchoredPosition = new Vector2(map.xMax - Inset, map.y - Inset - ViewH - 6f);
+            AvBind.SiblingLast(helpPopover);
+        }
+        if (legendRoot != null)
+        {
+            legendRoot.anchoredPosition = new Vector2(map.xMax - Inset, map.y - map.height + Inset);
+            AvBind.SiblingLast(legendRoot);
+        }
+        if (telemetryRoot != null && telemetryRoot.gameObject.activeSelf)
+        {
+            telemetryRoot.anchoredPosition = new Vector2(map.xMax - Inset, map.y - map.height + Inset + LegendH + 6f);
+            AvBind.SiblingLast(telemetryRoot);
+        }
+    }
+
+    private static void RefreshViewToolbar(bool drawing, bool topDown, bool following, bool ownAlive, float zoom, int pitchDeg)
     {
         float yaw = drawing ? MfdTerrainRelief.Yaw : 0f;
         if (needle != null) needle.rectTransform.localEulerAngles = new Vector3(0f, 0f, yaw);
-        int deg = Mathf.RoundToInt(yaw);
-        northBtn.Label = deg == 0 ? "N" : (deg > 0 ? "+" : "-") + AvNum.Fixed(Mathf.Abs(deg), 0).PadLeft(3, '0') + "°";
+        if (compassVector != null) compassVector.color = drawing ? Color.white : Color.white.WithAlpha(0.45f);
+
         northBtn.Interactable = drawing;
+        topBtn.Interactable = drawing;
+        topBtn.Latched = drawing && topDown;
 
-        perspBtn.Interactable = drawing;
-        perspBtn.Latched = drawing && !topDown;
-        perspBtn.Label = !drawing ? "2D" : topDown ? "TOP" : "3D " + MfdChromeLay.TwoDigits(Mathf.RoundToInt(MfdTerrainRelief.Pitch)) + "°";
+        bool tilted = drawing && !topDown;
+        tiltBtn.Interactable = drawing;
+        tiltBtn.Latched = tilted;
+        if (tilted != lastTiltedLabel || (tilted && pitchDeg != lastTiltLabelDeg))
+        {
+            lastTiltedLabel = tilted;
+            lastTiltLabelDeg = pitchDeg;
+            tiltBtn.Label = tilted ? "Tilt " + AvNum.Fixed(pitchDeg, 0) + "°" : "Tilt";
+        }
+        if (tilted != lastTiltedLayout)
+        {
+            lastTiltedLayout = tilted;
+            LayoutRightToolbar(tilted);
+        }
 
-        float zoom = drawing ? MfdTerrainRelief.Zoom : map.GetZoomLevel();
-        zoomLabel.text = "×" + AvNum.Fixed(zoom, 1);
+        followBtn.Interactable = ownAlive;
+        followBtn.Latched = following;
+        followBtn.Help = ownAlive
+            ? (drawing ? "Follow your aircraft on the map." : "Center and follow your aircraft on the 2D map.")
+            : "Follow your aircraft on the map (no active ownship).";
+
+        helpBtn.Latched = helpOpen;
+        int zoom10 = Mathf.RoundToInt(zoom * 10f);
+        if (zoom10 != lastZoomLabel10)
+        {
+            lastZoomLabel10 = zoom10;
+            AvText.Set(zoomLabel, "×" + AvNum.Fixed(zoom, 1));
+        }
     }
 
-    private static void RefreshScaleAndReadout(DynamicMap map, bool drawing)
+    private static void LayoutRightToolbar(bool tilted)
     {
+        if (viewRoot == null || tiltBtn == null || followBtn == null || helpBtn == null) return;
+        float x = tiltStartX;
+        float cy = -(ViewH - BtnH) * 0.5f;
+        float tw = tilted ? TiltLiveW : TiltW;
+        MfdChromeLay.Place(tiltBtn.Rect, new Rect(x, cy, tw, BtnH));
+        x += tw + 2f;
+        MfdChromeLay.Place(followBtn.Rect, new Rect(x, cy, FollowW, BtnH));
+        x += FollowW + 2f;
+        MfdChromeLay.Place(helpBtn.Rect, new Rect(x, cy, HelpW, BtnH));
+        x += HelpW + 2f;
+        viewRoot.sizeDelta = new Vector2(x + 2f, ViewH);
+    }
+
+    private static void RefreshScaleAndTelemetry(DynamicMap map, bool drawing, Aircraft own)
+    {
+        if (map.mapBackground == null) return;
+
+        bool hasCursor = false;
+        GlobalPosition cursorPos = default;
+        float cursorElev = 0f;
+        bool hasElev = false;
+
+        if (!MapUiPointer.OverControls())
+        {
+            if (drawing)
+            {
+                if (MfdTerrainRelief.TryInspectCursor(out cursorPos, out cursorElev))
+                {
+                    hasCursor = true;
+                    hasElev = true;
+                }
+            }
+            else if (map.TryGetCursorCoordinates(out cursorPos))
+            {
+                hasCursor = true;
+            }
+        }
+
         float mpp = drawing ? MfdTerrainRelief.MetresPerViewportPixel()
             : map.mapImage != null && map.mapDisplayFactor > 0f
                 ? 1f / Mathf.Max(1e-5f, map.mapDisplayFactor * Mathf.Abs(map.mapImage.transform.lossyScale.x))
                 : 0f;
 
-        float canvasScale = scaleRoot.lossyScale.x > 0f && map.mapBackground.rectTransform.lossyScale.x > 0f
-            ? scaleRoot.lossyScale.x / map.mapBackground.rectTransform.lossyScale.x : 1f;
+        float canvasScale = legendRoot.lossyScale.x > 0f && map.mapBackground.rectTransform.lossyScale.x > 0f
+            ? legendRoot.lossyScale.x / map.mapBackground.rectTransform.lossyScale.x : 1f;
         float mPerUnit = mpp * canvasScale;
 
+        float barPx = 56f;
+        string distText = "5 km";
         if (mPerUnit > 0f)
         {
             float kmPerUnit = mPerUnit / 1000f;
             float km = NiceKm[0];
             for (int i = 0; i < NiceKm.Length; i++)
-                if (NiceKm[i] / kmPerUnit <= 116f) km = NiceKm[i];
-            float barPx = Mathf.Clamp(km / kmPerUnit, 24f, 120f);
-            string text = km < 1f ? AvNum.Fixed(km * 1000f, 0) + " M" : AvNum.Fixed(km, 0) + " KM";
-            if (Mathf.Abs(barPx - lastBarPx) > .4f || text != lastScaleText)
+                if (NiceKm[i] / kmPerUnit <= 78f) km = NiceKm[i];
+            barPx = Mathf.Clamp(km / kmPerUnit, 28f, 80f);
+            if (!Mathf.Approximately(km, lastScaleKm))
             {
-                lastBarPx = barPx;
-                lastScaleText = text;
-                scaleLabel.text = text;
-                RedrawScaleBar(barPx);
+                lastScaleKm = km;
+                lastDistText = km < 1f ? AvNum.Fixed(km * 1000f, 0) + " m" : AvNum.Fixed(km, 0) + " km";
             }
-        }
-        else if (lastScaleText != "")
-        {
-            lastScaleText = "";
-            scaleLabel.text = "";
-            scaleVector.Buffer.Clear();
-            scaleVector.Commit();
+            distText = lastDistText;
         }
 
-        string readout = BuildCursorReadout(map, drawing);
-        if (readout != lastCursorText)
+        string grid = ReadGridCode(map, drawing, hasCursor, cursorPos, own);
+        if (Mathf.Abs(barPx - lastBarPx) > 0.4f || distText != lastDistText || grid != lastScaleGrid || lastBarPx < 0f)
         {
-            lastCursorText = readout;
-            cursorLabel.text = readout;
+            lastBarPx = barPx;
+            lastDistText = distText;
+            lastScaleGrid = grid;
+            AvText.Set(scaleLabel, distText + " · " + grid);
+            RedrawScaleBar(barPx);
+            LayoutLegend();
         }
+
+        UpdateTelemetryStrip(map, hasCursor, cursorPos, hasElev, cursorElev, grid, own);
     }
 
-    private static string BuildCursorReadout(DynamicMap map, bool drawing)
+    private static string ReadGridCode(DynamicMap map, bool drawing, bool hasCursor, GlobalPosition cursorPos, Aircraft own)
     {
-        if (MapUiPointer.OverControls()) return "";
-        GlobalPosition pos;
-        float elev = 0f;
-        bool hasElev = false;
-        if (drawing)
+        if (map == null || map.gridLabels == null) return "--";
+
+        GlobalPosition samplePos = default;
+        bool hasSample = false;
+        if (hasCursor)
         {
-            if (!MfdTerrainRelief.TryInspectCursor(out pos, out elev)) return "";
-            hasElev = true;
+            samplePos = cursorPos;
+            hasSample = true;
         }
-        else if (!map.TryGetCursorCoordinates(out pos))
+        else if (drawing && MfdTerrainRelief.TryFocusPosition(out GlobalPosition focusPos))
         {
-            return "";
+            samplePos = focusPos;
+            hasSample = true;
+        }
+        else if (!drawing && map.mapDisplayFactor > 0f)
+        {
+            Vector2 offset = map.positionOffset + map.stationaryOffset;
+            samplePos = new GlobalPosition(offset.x / map.mapDisplayFactor, 0f, offset.y / map.mapDisplayFactor);
+            hasSample = true;
+        }
+        else if (own != null)
+        {
+            samplePos = own.GlobalPosition();
+            hasSample = true;
         }
 
-        string fix = "X " + AvNum.Signed(pos.x / 1000f, 1) + "  Z " + AvNum.Signed(pos.z / 1000f, 1) + " KM";
-        string alt = hasElev ? "  ·  " + AvNum.Fixed(elev, 0) + " M" : "";
-        string leg = MfdMapInteractions.FromMark(pos);
-        if (leg != null) return fix + alt + "  ·  MARK " + leg;
-        if (GameManager.GetLocalAircraft(out Aircraft own) && own != null && !own.disabled)
-            return fix + alt + "  ·  " + MfdMapInteractions.LegText(own.GlobalPosition(), pos);
-        return fix + alt;
+        if (hasSample && hasCachedGrid && hasCursor == lastGridFromCursor &&
+            Mathf.Abs(samplePos.x - lastGridX) < 1f && Mathf.Abs(samplePos.z - lastGridZ) < 1f)
+            return cachedGridCode;
+
+        string code = hasSample ? ExtractGridToken(map.gridLabels.GetGridPosition(samplePos)) : null;
+        if (code == null && !hasCursor && own != null)
+            code = ExtractGridToken(map.gridLabels.GetGridPosition(own.GlobalPosition()));
+        if (code == null && map.gridLabels.gridToolTip != null)
+            code = ExtractGridToken(map.gridLabels.gridToolTip.text);
+
+        cachedGridCode = code ?? "--";
+        if (hasSample)
+        {
+            hasCachedGrid = true;
+            lastGridFromCursor = hasCursor;
+            lastGridX = samplePos.x;
+            lastGridZ = samplePos.z;
+        }
+        else
+        {
+            hasCachedGrid = false;
+        }
+        return cachedGridCode;
+    }
+
+    private static string ExtractGridToken(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return null;
+        int start = 0;
+        int len = raw.Length;
+        while (start < len && IsGridSeparator(raw[start])) start++;
+        if (start >= len) return null;
+        int end = start;
+        while (end < len && !IsGridSeparator(raw[end])) end++;
+        int tokenLen = end - start;
+        if (tokenLen <= 0 || tokenLen > 6) return null;
+        return start == 0 && end == len ? raw : raw.Substring(start, tokenLen);
+    }
+
+    private static bool IsGridSeparator(char c)
+    {
+        for (int i = 0; i < GridSeparators.Length; i++)
+            if (GridSeparators[i] == c) return true;
+        return false;
+    }
+
+    private static void UpdateTelemetryStrip(DynamicMap map, bool hasCursor, GlobalPosition pos,
+        bool hasElev, float elev, string grid, Aircraft own)
+    {
+        if (telemetryRoot == null || telemetryLabel == null) return;
+        if (!hasCursor)
+        {
+            AvBind.Active(telemetryRoot, false);
+            return;
+        }
+
+        bool activated = AvBind.Active(telemetryRoot, true);
+
+        int qx = Mathf.RoundToInt(pos.x * 0.01f);
+        int qz = Mathf.RoundToInt(pos.z * 0.01f);
+        int qe = hasElev ? Mathf.RoundToInt(elev) : int.MinValue;
+
+        int legKind = 0; // 0 none, 1 mark, 2 own, 3 sel
+        GlobalPosition refPos = default;
+        if (MfdMapInteractions.Mark.HasValue)
+        {
+            legKind = 1;
+            refPos = MfdMapInteractions.Mark.Value;
+        }
+        else if (own != null)
+        {
+            legKind = 2;
+            refPos = own.GlobalPosition();
+        }
+        else if (TrySingleSelectionPos(map, out refPos))
+        {
+            legKind = 3;
+        }
+
+        int brg = 0, km10 = 0;
+        if (legKind != 0)
+        {
+            brg = MapFix.Bearing(refPos.x, refPos.z, pos.x, pos.z);
+            km10 = Mathf.RoundToInt(MapFix.Range(refPos.x, refPos.z, pos.x, pos.z) * 0.01f);
+        }
+
+        if (qx == lastTelQx && qz == lastTelQz && qe == lastTelQe &&
+            legKind == lastTelLegKind && brg == lastTelBrg && km10 == lastTelKm10 &&
+            grid == lastTelGrid)
+        {
+            if (activated) PlaceCorners(lastMapArea);
+            return;
+        }
+
+        lastTelQx = qx;
+        lastTelQz = qz;
+        lastTelQe = qe;
+        lastTelLegKind = legKind;
+        lastTelBrg = brg;
+        lastTelKm10 = km10;
+        lastTelGrid = grid;
+
+        int at = 0;
+        if (!string.IsNullOrEmpty(grid) && grid != "--")
+        {
+            at = AvNumFormat.Append(telBuf, at, grid);
+            at = AvNumFormat.Append(telBuf, at, "  ·  ");
+        }
+        at = AvNumFormat.Append(telBuf, at, "X ");
+        at = AvNumFormat.Write(telBuf, at, pos.x * 0.001f, 1, plusSign: true);
+        at = AvNumFormat.Append(telBuf, at, "  Z ");
+        at = AvNumFormat.Write(telBuf, at, pos.z * 0.001f, 1, plusSign: true);
+        at = AvNumFormat.Append(telBuf, at, " km");
+
+        if (hasElev)
+        {
+            at = AvNumFormat.Append(telBuf, at, "  ·  ");
+            at = AvNumFormat.Write(telBuf, at, elev, 0);
+            at = AvNumFormat.Append(telBuf, at, " m");
+        }
+
+        if (legKind != 0)
+        {
+            at = AvNumFormat.Append(telBuf, at, "  ·  ");
+            if (legKind == 1) at = AvNumFormat.Append(telBuf, at, "MARK ");
+            else if (legKind == 3) at = AvNumFormat.Append(telBuf, at, "SEL ");
+            if (brg < 100 && at < telBuf.Length) telBuf[at++] = '0';
+            if (brg < 10 && at < telBuf.Length) telBuf[at++] = '0';
+            at = AvNumFormat.Write(telBuf, at, brg, 0);
+            at = AvNumFormat.Append(telBuf, at, "° / ");
+            at = AvNumFormat.Write(telBuf, at, km10 * 0.1f, 1);
+            at = AvNumFormat.Append(telBuf, at, " km");
+        }
+
+        AvBind.Chars(telemetryLabel, telBuf, at, ref lastTelHash);
+        PlaceCorners(lastMapArea);
+    }
+
+    private static bool TrySingleSelectionPos(DynamicMap map, out GlobalPosition pos)
+    {
+        pos = default;
+        if (map == null || map.selectedIcons == null || map.selectedIcons.Count != 1) return false;
+        if (!(map.selectedIcons[0] is UnitMapIcon icon) || icon.unit == null || icon.unit.disabled) return false;
+        GameManager.GetLocalHQ(out FactionHQ hq);
+        if (hq == null || icon.unit.NetworkHQ == hq)
+        {
+            pos = icon.unit.GlobalPosition();
+            return true;
+        }
+        return hq.TryGetKnownPosition(icon.unit, out pos);
     }
 
     private static void RedrawScaleBar(float barPx)
     {
+        if (scaleVector == null) return;
         AvQuadBuffer b = scaleVector.Buffer;
         b.Clear();
-        Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-        Color back = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.82f);
-        float right = ScaleW - 6f, left = right - barPx, y = 7f;
-        Rgba inkR = ink.WithAlpha(.92f).ToRgba();
-        Rgba backR = back.ToRgba();
-        AvStrokes.Line(b, left - 2f, y, right + 2f, y, 4.5f, backR);
-        AvStrokes.Line(b, left, y, right, y, 1.8f, inkR);
-        AvStrokes.Line(b, left, y - 1f, left, y + 6f, 1.6f, inkR);
-        AvStrokes.Line(b, (left + right) * .5f, y - 1f, (left + right) * .5f, y + 4f, 1.2f, inkR);
-        AvStrokes.Line(b, right, y - 1f, right, y + 6f, 1.6f, inkR);
+        Rgba ink = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim).WithAlpha(0.92f).ToRgba();
+        float x0 = 0f, x1 = barPx, y0 = 1f, y1 = 7f;
+        AvStrokes.Line(b, x0, y0, x1, y0, 1.5f, ink);
+        AvStrokes.Line(b, x0 + 0.75f, y0, x0 + 0.75f, y1, 1.5f, ink);
+        AvStrokes.Line(b, (x0 + x1) * 0.5f, y0, (x0 + x1) * 0.5f, y0 + 4.5f, 1.2f, ink);
+        AvStrokes.Line(b, x1 - 0.75f, y0, x1 - 0.75f, y1, 1.5f, ink);
         scaleVector.Commit();
+    }
+
+    private static void RedrawLegendShapes()
+    {
+        if (legendVector == null) return;
+        AvQuadBuffer b = legendVector.Buffer;
+        b.Clear();
+
+        Rgba ours = AvStyleHost.FuiColor("info", AvTheme.RailInfo).ToRgba();
+        Rgba enemy = AvStyleHost.FuiColor("danger", AvTheme.Alert).ToRgba();
+        Rgba neutral = AvStyleHost.FuiColor("ready", AvTheme.Friendly).ToRgba();
+        Rgba unknown = AvStyleHost.FuiColor("caution", AvTheme.Warning).ToRgba();
+
+        float cy = LegendH * 0.5f;
+        // Ours: 13x9 blue hollow rectangle
+        DrawRectOutline(b, 12f, cy - 4.5f, 13f, 9f, 1.5f, ours);
+        // Enemy: hollow red diamond
+        AvStrokes.Diamond(b, 70f, cy, 5f, 1.5f, enemy);
+        // Neutral: 10x10 green hollow square
+        DrawRectOutline(b, 124f, cy - 5f, 10f, 10f, 1.5f, neutral);
+        // Unknown: dashed amber circle
+        AvStrokes.DashedRing(b, 192f, cy, 5f, 6, 0.55f, 1.5f, unknown);
+
+        legendVector.Commit();
+    }
+
+    private static void DrawRectOutline(AvQuadBuffer b, float x, float y, float w, float h, float stroke, Rgba c)
+    {
+        AvStrokes.Line(b, x, y, x + w, y, stroke, c);
+        AvStrokes.Line(b, x + w, y, x + w, y + h, stroke, c);
+        AvStrokes.Line(b, x + w, y + h, x, y + h, stroke, c);
+        AvStrokes.Line(b, x, y + h, x, y, stroke, c);
     }
 
     private static void FitView()
     {
+        follow2D = false;
         if (MfdTerrainRelief.IsDrawing) { ReliefNavigator.Fit(); return; }
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map == null) return;
         map.SetZoomLevel(1f);
         MapFocus.To(0f, 0f, false);
+        lastRev = -1;
+        lastZoom10 = -1;
     }
 
-    private static void Build(RectTransform chrome)
+    private static void SetTopDown()
+    {
+        if (!MfdTerrainRelief.IsDrawing) return;
+        if (!ReliefNavigator.IsTopDown) ReliefNavigator.TogglePerspective();
+        else ReliefNavigator.North();
+    }
+
+    private static void ToggleTilt()
+    {
+        if (!MfdTerrainRelief.IsDrawing) return;
+        ReliefNavigator.TogglePerspective();
+    }
+
+    private static void ToggleFollow()
+    {
+        if (MfdTerrainRelief.IsDrawing)
+        {
+            ReliefNavigator.ToggleFollow();
+            lastRev = -1;
+            return;
+        }
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map == null || !GameManager.GetLocalAircraft(out Aircraft own) || own == null || own.disabled)
+        {
+            follow2D = false;
+            lastFollow = false;
+            return;
+        }
+        follow2D = !follow2D;
+        if (follow2D) Center2DOnAircraft(map, own, map.GetZoomLevel());
+        lastRev = -1;
+    }
+
+    private static void Center2DOnAircraft(DynamicMap map, Aircraft own, float zoom)
+    {
+        GlobalPosition pos = own.GlobalPosition();
+        if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) return;
+        if (MapFocus.To(pos.x, pos.z, false))
+        {
+            lastFollow2DOffset = map.positionOffset;
+            lastFollow2DZoom = zoom;
+        }
+    }
+
+    private static void StepZoom(float factor)
+    {
+        if (MfdTerrainRelief.IsDrawing)
+        {
+            ReliefRig rig = MfdTerrainRelief.Rig;
+            float target = Mathf.Clamp(rig.Zoom * factor, ReliefRig.MinZoom, rig.ZoomLimit);
+            rig.ZoomAt(target, 0.5f, 0.5f, 0f);
+            lastRev = -1;
+            return;
+        }
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map == null) return;
+        float nextZoom = Mathf.Clamp(map.GetZoomLevel() * factor, 1f, 20f);
+        map.SetZoomLevel(nextZoom);
+        if (follow2D && GameManager.GetLocalAircraft(out Aircraft own) && own != null && !own.disabled)
+            Center2DOnAircraft(map, own, nextZoom);
+        lastRev = -1;
+        lastZoom10 = -1;
+    }
+
+    private static void Build(RectTransform layer)
     {
         Reset();
-
-        pillRoot = AvLay.Child(chrome, "NOAvionics.ReliefViewPill");
-        pillRoot.anchorMin = pillRoot.anchorMax = pillRoot.pivot = new Vector2(1f, 1f);
-        pillRoot.anchoredPosition = new Vector2(-(Bleed + MfdLayout.Edge + MfdLayout.SideWidth + MfdLayout.Gap), -(Bleed + MfdLayout.CardsTop));
-        pillRoot.sizeDelta = new Vector2(PillW, PillH);
-
-        pillFrame = MfdChromeLay.Glass(pillRoot, "Back", 8f);
-        AvLay.Fill(pillFrame.rectTransform);
-        pillFrame.raycastTarget = true;
-
-        float x = 5f;
-        northBtn = PillBtn("N", AvIcon.ArrowUp, ReliefNavigator.North,
-            "Compass: needle points north. Click for North-Up; click again while North-Up for top-down.", ref x, 66f);
-        needle = northBtn.Glyph;
-        perspBtn = PillBtn("TOP", AvIcon.None, ReliefNavigator.TogglePerspective,
-            "Switch between top-down chart view and tilted 3D relief.", ref x, 62f);
-        fitBtn = PillBtn("FIT", AvIcon.Maximize, FitView,
-            "Fit the whole mission map (Home key).", ref x, 52f);
-
-        zoomLabel = AvText.Make(pillRoot, "Zoom", AvTextRole.DataSmall, "×1.0", TextAlignmentOptions.MidlineRight);
-        MfdChromeLay.Place(zoomLabel.rectTransform, new Rect(x + 2f, -4f, PillW - x - 8f, 20f));
-        zoomLabel.raycastTarget = false;
-        AvText.Fit(zoomLabel, false);
-
-        scaleRoot = AvLay.Child(chrome, "NOAvionics.ReliefScaleHud");
-        scaleRoot.anchorMin = scaleRoot.anchorMax = scaleRoot.pivot = new Vector2(1f, 0f);
-        scaleRoot.anchoredPosition = new Vector2(-(Bleed + MfdLayout.Edge), Bleed + MfdLayout.Edge + MfdLayout.BottomHeight + MfdLayout.Gap);
-        scaleRoot.sizeDelta = new Vector2(ScaleW, ScaleH);
-
-        scaleVector = AvVector.Create(scaleRoot, "ScaleBar", 24);
-        scaleLabel = AvText.Make(scaleRoot, "ScaleText", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
-        scaleLabel.rectTransform.anchorMin = scaleLabel.rectTransform.anchorMax = scaleLabel.rectTransform.pivot = new Vector2(1f, 0f);
-        scaleLabel.rectTransform.anchoredPosition = new Vector2(-6f, 14f);
-        scaleLabel.rectTransform.sizeDelta = new Vector2(120f, 14f);
-        scaleLabel.raycastTarget = false;
-        AvText.Fit(scaleLabel, false);
-
-        cursorLabel = AvText.Make(scaleRoot, "CursorReadout", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
-        cursorLabel.rectTransform.anchorMin = cursorLabel.rectTransform.anchorMax = cursorLabel.rectTransform.pivot = new Vector2(1f, 0f);
-        cursorLabel.rectTransform.anchoredPosition = new Vector2(-6f, 28f);
-        cursorLabel.rectTransform.sizeDelta = new Vector2(ScaleW - 12f, 14f);
-        cursorLabel.raycastTarget = false;
-        AvText.Fit(cursorLabel, false);
+        BuildViewToolbar(layer);
+        BuildHelpPopover(layer);
+        BuildLegendPill(layer);
+        BuildTelemetryStrip(layer);
 
         lastTheme = -1;
         lastRev = -1;
+        lastZoom10 = -1;
+        lastPitchDeg = -1;
         lastBarPx = -1f;
-        lastScaleText = lastCursorText = "";
+        lastScaleKm = -1f;
+        lastDistText = "5 km";
+        lastScaleGrid = "";
+        lastTelHash = 0UL;
+        Restyle();
     }
 
-    private static AvControl PillBtn(string label, AvIcon icon, System.Action onClick, string help, ref float x, float width)
+    private static void BuildViewToolbar(RectTransform layer)
     {
-        AvControl c = AvControl.Make(pillRoot, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
-        MfdChromeLay.Place(c.Rect, new Rect(x, -4f, width, 20f));
+        viewRoot = AvLay.Child(layer, "NOAvionics.ReliefViewPill");
+        viewRoot.anchorMin = viewRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        viewRoot.pivot = new Vector2(1f, 1f);
+
+        viewFrame = MfdChromeLay.SmokedGlass(viewRoot, "Back");
+        AvLay.Fill(viewFrame.rectTransform);
+        viewFrame.raycastTarget = true;
+
+        float x = 4f;
+        float cy = -(ViewH - BtnH) * 0.5f;
+
+        northBtn = ToolbarBtn(viewRoot, "", AvIcon.ArrowUp, ReliefNavigator.North,
+            "Compass: points north. Click for North-Up; click again while North-Up for top-down.", ref x, cy, 26f);
+        needle = northBtn.Glyph;
+        compassVector = AvVector.Create(northBtn.Rect, "CompassDial", 48);
+        compassVector.rectTransform.SetSiblingIndex(1);
+        topBtn = ToolbarBtn(viewRoot, "Top", AvIcon.None, SetTopDown,
+            "Switch to straight top-down chart view.", ref x, cy, 38f);
+        fitBtn = ToolbarBtn(viewRoot, "Fit", AvIcon.Maximize, FitView,
+            "Fit the whole mission map (Home key).", ref x, cy, 46f);
+
+        sep1 = AvLay.Solid(viewRoot, "Sep1", Color.clear);
+        sep1.raycastTarget = false;
+        MfdChromeLay.Place(sep1.rectTransform, new Rect(x + 3f, -(ViewH - 18f) * 0.5f, 1f, 18f));
+        x += 9f;
+
+        zoomOutBtn = ToolbarBtn(viewRoot, "", AvIcon.Minus, () => StepZoom(1f / 1.35f),
+            "Zoom map out.", ref x, cy, 26f);
+        zoomLabel = AvText.Make(viewRoot, "Zoom", AvTextRole.DataSmall, "×1.0", TextAlignmentOptions.Center);
+        MfdChromeLay.Place(zoomLabel.rectTransform, new Rect(x, cy, 40f, BtnH));
+        zoomLabel.raycastTarget = false;
+        AvText.Fit(zoomLabel, false);
+        x += 42f;
+        zoomInBtn = ToolbarBtn(viewRoot, "", AvIcon.Plus, () => StepZoom(1.35f),
+            "Zoom map in.", ref x, cy, 26f);
+
+        sep2 = AvLay.Solid(viewRoot, "Sep2", Color.clear);
+        sep2.raycastTarget = false;
+        MfdChromeLay.Place(sep2.rectTransform, new Rect(x + 3f, -(ViewH - 18f) * 0.5f, 1f, 18f));
+        x += 9f;
+
+        tiltStartX = x;
+        tiltBtn = ToolbarBtn(viewRoot, "Tilt", AvIcon.None, ToggleTilt,
+            "Toggle tilted 3D terrain relief.", ref x, cy, TiltW);
+        followBtn = ToolbarBtn(viewRoot, "Follow", AvIcon.CurrentLocation, ToggleFollow,
+            "Follow your aircraft on the map.", ref x, cy, FollowW);
+        helpBtn = ToolbarBtn(viewRoot, "", AvIcon.QuestionMark, ToggleHelp,
+            "Show or hide mouse and keyboard map shortcuts.", ref x, cy, HelpW);
+
+        lastTiltedLayout = false;
+        LayoutRightToolbar(false);
+    }
+
+    private static AvControl ToolbarBtn(RectTransform parent, string label, AvIcon icon, System.Action onClick,
+        string help, ref float x, float y, float width)
+    {
+        AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
+        MfdChromeLay.Place(c.Rect, new Rect(x, y, width, BtnH));
         c.SingleLine();
         c.Bracket = 0f;
+        c.SetLabelRole(AvTextRole.ProseSmall);
+        if (c.Glyph != null && !string.IsNullOrEmpty(label))
+        {
+            AvIcons.Set(c.Glyph, icon, 12f);
+            RectTransform g = c.Glyph.rectTransform;
+            g.sizeDelta = new Vector2(12f, 12f);
+            g.anchoredPosition = new Vector2(6f, 0f);
+            c.SetLabelInsets(21f, 0f, 5f, 0f);
+        }
+        else if (!string.IsNullOrEmpty(label))
+        {
+            c.SetLabelInsets(6f, 0f, 6f, 0f);
+        }
         c.Help = help;
-        x += width + 3f;
+        x += width + 2f;
         return c;
+    }
+
+    private static void BuildHelpPopover(RectTransform layer)
+    {
+        helpPopover = AvLay.Child(layer, "NOAvionics.MapHelpPopover");
+        AvLay.Nest(helpPopover, true);
+        helpPopover.anchorMin = helpPopover.anchorMax = new Vector2(0.5f, 0.5f);
+        helpPopover.pivot = new Vector2(1f, 1f);
+        helpPopover.sizeDelta = new Vector2(PopoverW, PopoverH);
+
+        helpFrame = MfdChromeLay.SmokedGlass(helpPopover, "Plate");
+        AvLay.Fill(helpFrame.rectTransform);
+        helpFrame.raycastTarget = true;
+
+        helpHeader = AvText.Make(helpPopover, "Header", AvTextRole.Micro, "MOUSE & KEYS", TextAlignmentOptions.MidlineLeft);
+        MfdChromeLay.Place(helpHeader.rectTransform, new Rect(12f, -8f, PopoverW - 24f, 16f));
+        helpHeader.raycastTarget = false;
+        AvText.Fit(helpHeader, false);
+
+        string[] keys = { "LMB", "Wheel", "RMB drag", "RMB", "WASD", "Q/E", "R/F", "Home" };
+        string[] descs = { "select / pan", "zoom", "orbit", "menu", "pan", "turn", "tilt", "fit" };
+        float[] xs = { 12f, 118f, 196f, 292f, 12f, 96f, 162f, 224f };
+        float[] keyWs = { 32f, 40f, 56f, 32f, 38f, 28f, 26f, 38f };
+        float[] ys = { 28f, 28f, 28f, 28f, 52f, 52f, 52f, 52f };
+
+        for (int i = 0; i < 8; i++)
+        {
+            AvFrame kb = AvFrame.Add(helpPopover, "Key " + i, default);
+            kb.Radius = 3f;
+            kb.Stroke = 1f;
+            kb.raycastTarget = false;
+            MfdChromeLay.Place(kb.rectTransform, new Rect(xs[i], -ys[i], keyWs[i], 18f));
+            helpKeyBoxes[i] = kb;
+
+            TMP_Text kt = AvText.Make(kb.rectTransform, "K", AvTextRole.DataSmall, keys[i], TextAlignmentOptions.Center);
+            kt.fontSize = 11f;
+            kt.raycastTarget = false;
+            AvLay.Fill(kt.rectTransform);
+            AvText.Fit(kt, false);
+            helpKeys[i] = kt;
+
+            TMP_Text dt = AvText.Make(helpPopover, "Desc " + i, AvTextRole.ProseSmall, descs[i], TextAlignmentOptions.MidlineLeft);
+            dt.raycastTarget = false;
+            MfdChromeLay.Place(dt.rectTransform, new Rect(xs[i] + keyWs[i] + 4f, -ys[i], 68f, 18f));
+            AvText.Fit(dt, false);
+            helpDescs[i] = dt;
+        }
+
+        helpPopover.gameObject.SetActive(false);
+    }
+
+    private static void BuildLegendPill(RectTransform layer)
+    {
+        legendRoot = AvLay.Child(layer, "NOAvionics.ReliefScaleHud");
+        legendRoot.anchorMin = legendRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        legendRoot.pivot = new Vector2(1f, 0f);
+
+        legendFrame = MfdChromeLay.SmokedGlass(legendRoot, "Plate");
+        AvLay.Fill(legendFrame.rectTransform);
+        legendFrame.raycastTarget = true;
+
+        legendVector = AvVector.Create(legendRoot, "Shapes", 64);
+
+        oursLabel = LegendText("Ours", 29f, 36f);
+        enemyLabel = LegendText("Enemy", 79f, 40f);
+        neutralLabel = LegendText("Neutral", 138f, 44f);
+        unknownLabel = LegendText("Unknown", 201f, 54f);
+
+        legendSep = AvLay.Solid(legendRoot, "Sep", Color.clear);
+        legendSep.raycastTarget = false;
+        MfdChromeLay.Place(legendSep.rectTransform, new Rect(260f, -(LegendH - 22f) * 0.5f, 1f, 22f));
+
+        scaleVector = AvVector.Create(legendRoot, "ScaleBar", 16);
+        RectTransform sv = scaleVector.rectTransform;
+        sv.anchorMin = sv.anchorMax = sv.pivot = Vector2.zero;
+        sv.anchoredPosition = new Vector2(272f, 21f);
+        sv.sizeDelta = new Vector2(84f, 10f);
+
+        scaleLabel = AvText.Make(legendRoot, "ScaleText", AvTextRole.DataSmall, "5 km · --", TextAlignmentOptions.MidlineLeft);
+        scaleLabel.raycastTarget = false;
+        AvText.Fit(scaleLabel, false);
+
+        LayoutLegend();
+    }
+
+    private static void BuildTelemetryStrip(RectTransform layer)
+    {
+        telemetryRoot = AvLay.Child(layer, "NOAvionics.ReliefTelemetryHud");
+        telemetryRoot.anchorMin = telemetryRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        telemetryRoot.pivot = new Vector2(1f, 0f);
+        telemetryRoot.sizeDelta = new Vector2(TelemetryMinW, TelemetryH);
+
+        telemetryFrame = MfdChromeLay.SmokedGlass(telemetryRoot, "Plate");
+        AvLay.Fill(telemetryFrame.rectTransform);
+        telemetryFrame.raycastTarget = false;
+
+        telemetryLabel = AvText.Make(telemetryRoot, "Readout", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+        telemetryLabel.raycastTarget = false;
+        AvLay.Fill(telemetryLabel.rectTransform);
+        telemetryLabel.rectTransform.offsetMin = new Vector2(10f, 0f);
+        telemetryLabel.rectTransform.offsetMax = new Vector2(-10f, 0f);
+        AvText.Fit(telemetryLabel, false);
+
+        telemetryRoot.gameObject.SetActive(false);
+    }
+
+    private static TMP_Text LegendText(string label, float x, float width)
+    {
+        TMP_Text t = AvText.Make(legendRoot, label, AvTextRole.ProseSmall, label, TextAlignmentOptions.MidlineLeft);
+        MfdChromeLay.Place(t.rectTransform, new Rect(x, 0f, width, LegendH));
+        t.raycastTarget = false;
+        AvText.Fit(t, false);
+        return t;
+    }
+
+    private static void LayoutLegend()
+    {
+        if (legendRoot == null || scaleLabel == null) return;
+        float labelW = Mathf.Clamp(Mathf.Ceil(AvText.Width(scaleLabel)) + 6f, 84f, 132f);
+        float blockW = Mathf.Max(lastBarPx > 0f ? lastBarPx : 56f, labelW);
+        RectTransform sv = scaleVector.rectTransform;
+        sv.anchorMin = sv.anchorMax = sv.pivot = Vector2.zero;
+        sv.anchoredPosition = new Vector2(272f, 21f);
+        sv.sizeDelta = new Vector2(blockW, 10f);
+        MfdChromeLay.Place(scaleLabel.rectTransform, new Rect(272f, -18f, blockW, 16f));
+        float totalW = 272f + blockW + 12f;
+        legendRoot.sizeDelta = new Vector2(totalW, LegendH);
+        if (telemetryRoot != null)
+            telemetryRoot.sizeDelta = new Vector2(Mathf.Max(TelemetryMinW, totalW), TelemetryH);
+    }
+
+    private static void ToggleHelp()
+    {
+        if (helpOpen) CloseHelp();
+        else OpenHelp();
+    }
+
+    private static void OpenHelp()
+    {
+        helpOpen = true;
+        if (helpPopover != null)
+        {
+            helpPopover.gameObject.SetActive(true);
+            PlaceCorners(lastMapArea);
+            MapUiPointer.Register(helpPopover);
+        }
+        if (helpBtn != null) helpBtn.Latched = true;
+    }
+
+    private static void CloseHelp()
+    {
+        helpOpen = false;
+        if (helpPopover != null && helpPopover.gameObject.activeSelf)
+        {
+            helpPopover.gameObject.SetActive(false);
+            MapUiPointer.Unregister(helpPopover);
+        }
+        if (helpBtn != null) helpBtn.Latched = false;
+    }
+
+    private static void WatchHelpPopover()
+    {
+        if (!helpOpen) return;
+        if (Input.GetKeyDown(KeyCode.Escape)) { CloseHelp(); return; }
+        if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1)) return;
+        Vector2 mouse = Input.mousePosition;
+        if (!MapUiPointer.Contains(helpPopover, mouse) && !MapUiPointer.Contains(helpBtn.Rect, mouse))
+            CloseHelp();
     }
 
     private static void Restyle()
     {
-        MfdChromeLay.PaintGlass(pillFrame);
-        Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-        Color dim = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
+        MfdChromeLay.PaintSmoked(viewFrame);
+        MfdChromeLay.PaintSmoked(legendFrame);
+        MfdChromeLay.PaintSmoked(telemetryFrame);
+        MfdChromeLay.PaintSmoked(helpFrame, solid: true);
+
+        Color bracket = AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.45f);
+        if (viewFrame != null) viewFrame.SetBracket(4f, bracket);
+        if (legendFrame != null) legendFrame.SetBracket(4f, bracket);
+        if (telemetryFrame != null) telemetryFrame.SetBracket(4f, bracket);
+
+        Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
+        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
+        Color line2 = AvStyleHost.FuiColor("frame", AvTheme.Frame);
+        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(1f);
+
+        if (sep1 != null) sep1.color = line2;
+        if (sep2 != null) sep2.color = line2;
+        if (legendSep != null) legendSep.color = line2;
         if (zoomLabel != null) zoomLabel.color = dim;
-        if (scaleLabel != null) scaleLabel.color = ink;
-        if (cursorLabel != null) cursorLabel.color = ink.WithAlpha(.92f);
+        if (oursLabel != null) oursLabel.color = dim;
+        if (enemyLabel != null) enemyLabel.color = dim;
+        if (neutralLabel != null) neutralLabel.color = dim;
+        if (unknownLabel != null) unknownLabel.color = dim;
+        if (scaleLabel != null) scaleLabel.color = dim;
+        if (telemetryLabel != null) telemetryLabel.color = dim;
+        if (helpHeader != null) helpHeader.color = muted;
+
+        for (int i = 0; i < 8; i++)
+        {
+            if (helpKeyBoxes[i] != null) helpKeyBoxes[i].Paint(sunken, line2);
+            if (helpKeys[i] != null) helpKeys[i].color = dim;
+            if (helpDescs[i] != null) helpDescs[i].color = muted;
+        }
+
         if (northBtn != null) northBtn.Restyle();
-        if (perspBtn != null) perspBtn.Restyle();
+        if (topBtn != null) topBtn.Restyle();
         if (fitBtn != null) fitBtn.Restyle();
+        if (zoomOutBtn != null) zoomOutBtn.Restyle();
+        if (zoomInBtn != null) zoomInBtn.Restyle();
+        if (tiltBtn != null) tiltBtn.Restyle();
+        if (followBtn != null) followBtn.Restyle();
+        if (helpBtn != null) helpBtn.Restyle();
+
+        RedrawCompassDial();
+        RedrawLegendShapes();
         lastBarPx = -1f;
+    }
+
+    private static void RedrawCompassDial()
+    {
+        if (compassVector == null) return;
+        AvQuadBuffer b = compassVector.Buffer;
+        b.Clear();
+
+        const float cx = 13f;
+        const float cy = 13f;
+        const float r = 10.5f;
+        Rgba tick = Color.white.WithAlpha(0.18f).ToRgba();
+        Rgba northPip = AvStyleHost.FuiColor("select", AvInk.Select).ToRgba();
+
+        AvStrokes.Ring(b, cx, cy, r, 24, 1f, tick);
+        AvStrokes.Line(b, cx + 8.5f, cy, cx + 11.5f, cy, 1f, tick);
+        AvStrokes.Line(b, cx, cy - 8.5f, cx, cy - 11.5f, 1f, tick);
+        AvStrokes.Line(b, cx - 8.5f, cy, cx - 11.5f, cy, 1f, tick);
+        AvStrokes.Line(b, cx, cy + 8.25f, cx, cy + 12f, 1.8f, northPip);
+
+        compassVector.Commit();
     }
 
     internal static void Hide()
     {
-        if (pillRoot != null)
-        {
-            MapUiPointer.Unregister(pillRoot);
-            if (pillRoot.gameObject.activeSelf) pillRoot.gameObject.SetActive(false);
-        }
-        if (scaleRoot != null && scaleRoot.gameObject.activeSelf)
-            scaleRoot.gameObject.SetActive(false);
+        CloseHelp();
+        SetActiveRegistered(viewRoot, false);
+        SetActiveRegistered(legendRoot, false);
+        AvBind.Active(telemetryRoot, false);
     }
 
     internal static void Reset()
     {
-        if (pillRoot != null)
+        CloseHelp();
+        if (viewRoot != null)
         {
-            MapUiPointer.Unregister(pillRoot);
-            pillRoot.gameObject.SetActive(false);
-            Object.Destroy(pillRoot.gameObject);
+            MapUiPointer.Unregister(viewRoot);
+            viewRoot.gameObject.SetActive(false);
+            Object.Destroy(viewRoot.gameObject);
         }
-        if (scaleRoot != null)
+        if (legendRoot != null)
         {
-            scaleRoot.gameObject.SetActive(false);
-            Object.Destroy(scaleRoot.gameObject);
+            MapUiPointer.Unregister(legendRoot);
+            legendRoot.gameObject.SetActive(false);
+            Object.Destroy(legendRoot.gameObject);
         }
-        pillRoot = scaleRoot = null;
-        pillFrame = null;
-        northBtn = perspBtn = fitBtn = null;
-        needle = zoomLabel = scaleLabel = cursorLabel = null;
-        scaleVector = null;
+        if (telemetryRoot != null)
+        {
+            telemetryRoot.gameObject.SetActive(false);
+            Object.Destroy(telemetryRoot.gameObject);
+        }
+        if (helpPopover != null)
+        {
+            MapUiPointer.Unregister(helpPopover);
+            helpPopover.gameObject.SetActive(false);
+            Object.Destroy(helpPopover.gameObject);
+        }
+        viewRoot = legendRoot = telemetryRoot = helpPopover = null;
+        viewFrame = legendFrame = telemetryFrame = helpFrame = null;
+        northBtn = topBtn = fitBtn = zoomOutBtn = zoomInBtn = tiltBtn = followBtn = helpBtn = null;
+        sep1 = sep2 = legendSep = null;
+        needle = zoomLabel = oursLabel = enemyLabel = neutralLabel = unknownLabel = scaleLabel = telemetryLabel = helpHeader = null;
+        compassVector = legendVector = scaleVector = null;
+        for (int i = 0; i < 8; i++) { helpKeys[i] = helpDescs[i] = null; helpKeyBoxes[i] = null; }
         lastBarPx = -1f;
-        lastScaleText = lastCursorText = "";
-        lastTheme = lastRev = -1;
+        lastScaleKm = -1f;
+        lastDistText = "5 km";
+        lastScaleGrid = "";
+        lastTelHash = 0UL;
+        lastTheme = lastRev = lastZoom10 = lastZoomLabel10 = lastPitchDeg = lastTiltLabelDeg = -1;
+        lastDrawing = lastTopDown = lastFollow = lastOwnAlive = lastTiltedLayout = lastTiltedLabel = follow2D = helpOpen = false;
+        lastFollow2DZoom = -1f;
+        lastFollow2DOffset = default;
+        hasCachedGrid = false;
+        cachedGridCode = "--";
+        lastTelQx = lastTelQz = lastTelQe = int.MinValue;
+        lastTelLegKind = lastTelBrg = lastTelKm10 = -1;
+        lastTelGrid = "";
+        lastMapArea = default;
     }
 }

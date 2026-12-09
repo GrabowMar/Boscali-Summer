@@ -26,6 +26,12 @@ public sealed class AvControl : MonoBehaviour
     private AvUiCue cue = AvUiCue.Press;
     private AvHelpTip tip;
 
+    private string cachedWText;
+    private TMP_FontAsset cachedWFont;
+    private float cachedWSize, cachedWSpacing, cachedWInset, cachedWValue;
+    private FontStyles cachedWStyle;
+    private bool hasCachedW;
+
     public RectTransform Rect => (RectTransform)transform;
     public event Action Clicked;
 
@@ -35,16 +41,22 @@ public sealed class AvControl : MonoBehaviour
         var c = root.gameObject.AddComponent<AvControl>();
         c.baseClass = cssClass;
         c.classes = ClassesFor(cssClass, spec.Style);
-        c.frame = AvFrame.Add(root, "Frame", AvChamfer.Diagonal(4f));
-        c.frame.Bracket = cssClass == "tab" || spec.Style == AvButtonStyle.Quiet ? 0f : 3f;
+        bool isTab = cssClass == "tab" || spec.Style == AvButtonStyle.Tab;
+        bool isTacticalActuator = !isTab && (spec.Style == AvButtonStyle.Primary || spec.Style == AvButtonStyle.Danger);
+        c.frame = AvFrame.Add(root, "Frame", default);
+        c.frame.Radius = isTab || isTacticalActuator ? 0f : 3f;
+        c.frame.TacticalCut = isTacticalActuator ? 5f : 0f;
+        c.frame.Bracket = 0f;
+        c.frame.Stroke = 1f;
         AvLay.Fill(c.frame.rectTransform);
         c.rail = AvLay.Solid(root, "Rail", Color.clear);
         c.rail.rectTransform.anchorMin = new Vector2(0f, 0f); c.rail.rectTransform.anchorMax = new Vector2(1f, 0f);
         c.rail.rectTransform.pivot = new Vector2(0.5f, 0f); c.rail.rectTransform.sizeDelta = new Vector2(0f, 2f);
         c.rail.rectTransform.anchoredPosition = Vector2.zero;
+        float iconSz = isTab ? 12f : AvGridTokens.IconInline;
         if (spec.Icon != AvIcon.None)
         {
-            c.glyph = AvIcons.Make(root, spec.Icon, AvGridTokens.IconInline, Color.white);
+            c.glyph = AvIcons.Make(root, spec.Icon, iconSz, Color.white);
             c.iconRight = spec.IconRight && !string.IsNullOrEmpty(spec.Label);
             c.iconOnly = string.IsNullOrEmpty(spec.Label);
             var g = c.glyph.rectTransform;
@@ -53,11 +65,13 @@ public sealed class AvControl : MonoBehaviour
             g.sizeDelta = new Vector2(16f, 16f);
             g.anchoredPosition = c.iconOnly ? Vector2.zero : c.iconRight ? new Vector2(-8f, 0f) : new Vector2(8f, 0f);
         }
-        c.text = AvText.Make(root, "Label", AvTextRole.Head, spec.Label, TextAlignmentOptions.Center);
-        AvText.Fit(c.text, true);
+        c.text = AvText.Make(root, "Label", AvTextRole.Label, spec.Label, TextAlignmentOptions.Center);
+        c.text.fontSize = 12f;
+        AvText.Fit(c.text, !isTab);
         AvLay.Fill(c.text.rectTransform);
         bool hasInlineIcon = c.glyph != null && !c.iconOnly;
-        c.SetLabelInsets(hasInlineIcon && !c.iconRight ? 24f : 8f, 0f, hasInlineIcon && c.iconRight ? 24f : 8f, 0f);
+        float iconInset = isTab ? 22f : 26f;
+        c.SetLabelInsets(hasInlineIcon && !c.iconRight ? iconInset : 10f, 0f, hasInlineIcon && c.iconRight ? iconInset : 10f, 0f);
         if (spec.OnClick != null) c.Clicked += spec.OnClick;
         AvHit hit = c.hit = AvHit.On(c.frame);
         hit.Hover = h => { c.hover = h; if (h && c.interactable && c.fx != null) c.fx.Play(AvFxKind.Shine, 0.15f); c.Restyle(); };
@@ -88,67 +102,168 @@ public sealed class AvControl : MonoBehaviour
         Restyle();
     }
 
+    public void SetRadius(float radius)
+    {
+        if (Mathf.Approximately(frame.Radius, radius)) return;
+        frame.Radius = radius;
+        frame.SetVerticesDirty();
+    }
+
     public bool Latched { get => latched; set { if (latched == value) return; latched = value; if (value && fx != null) fx.Play(AvFxKind.Shine, 0.2f); Restyle(); } }
     public bool Armed { get => armed; set { if (armed == value) return; armed = value; if (fx != null) fx.Set(value ? AvFxKind.Glow : AvFxKind.None, 0.5f, 10f); Restyle(); } }
     public bool Interactable { get => interactable; set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); } }
-    public string Label { get => text.text; set => AvText.Set(text, value); }
+    public string Label
+    {
+        get => text.text;
+        set
+        {
+            if (!AvText.Set(text, value)) return;
+            hasCachedW = false;
+            if (glyph != null)
+            {
+                bool nowIconOnly = string.IsNullOrEmpty(value);
+                if (nowIconOnly != iconOnly)
+                {
+                    iconOnly = nowIconOnly;
+                    RectTransform g = glyph.rectTransform;
+                    g.anchorMin = g.anchorMax = iconOnly ? new Vector2(0.5f, 0.5f) : iconRight ? new Vector2(1f, 0.5f) : new Vector2(0f, 0.5f);
+                    g.pivot = iconOnly ? new Vector2(0.5f, 0.5f) : iconRight ? new Vector2(1f, 0.5f) : new Vector2(0f, 0.5f);
+                    g.anchoredPosition = iconOnly ? Vector2.zero : iconRight ? new Vector2(-8f, 0f) : new Vector2(8f, 0f);
+                }
+            }
+        }
+    }
     public Color? Accent { get => accent; set { if (accent == value) return; accent = value; Restyle(); } }
     public float Bracket { get => frame.Bracket; set { if (frame.Bracket == value) return; frame.Bracket = value; frame.SetVerticesDirty(); } }
     public AvUiCue Cue { get => cue; set { cue = value; hit.Cue = value; } }
     public TMP_Text Glyph => glyph;
 
-    public void SetIcon(AvIcon icon) { if (glyph != null && icon != AvIcon.None) { AvIcons.Set(glyph, icon, AvGridTokens.IconInline); glyph.color = text.color; } }
-    public void SingleLine() => AvText.Fit(text, false);
+    public void SetIcon(AvIcon icon)
+    {
+        if (glyph != null && icon != AvIcon.None)
+        {
+            AvIcons.Set(glyph, icon, baseClass == "tab" ? 12f : AvGridTokens.IconInline);
+            glyph.color = text.color;
+            hasCachedW = false;
+        }
+    }
+
+    public void SingleLine()
+    {
+        AvText.Fit(text, false);
+        hasCachedW = false;
+    }
 
     public void SetLabelRole(AvTextRole role)
     {
         bool wrap = text.enableWordWrapping;
         AvType.Apply(text, role);
         AvText.Fit(text, wrap);
+        hasCachedW = false;
     }
 
     public void SetLabelInsets(float left, float top, float right, float bottom)
     {
         text.rectTransform.offsetMin = new Vector2(left, bottom);
         text.rectTransform.offsetMax = new Vector2(-right, -top);
+        hasCachedW = false;
     }
 
     public string Help { get => tip != null ? tip.Text : null; set => tip = AvHelpTip.Attach(frame.gameObject, value, text); }
 
     public float PreferredHeight(float width) =>
-        AvText.Height(text, Mathf.Max(1f, width + text.rectTransform.sizeDelta.x)) - text.rectTransform.sizeDelta.y + 10f;
+        AvText.Height(text, Mathf.Max(1f, width + text.rectTransform.sizeDelta.x)) - text.rectTransform.sizeDelta.y + 12f;
 
-    internal float PreferredWidth => AvText.Width(text) - text.rectTransform.sizeDelta.x;
+    internal float PreferredWidth
+    {
+        get
+        {
+            if (text == null) return 0f;
+            float inset = text.rectTransform.sizeDelta.x;
+            if (!text.isActiveAndEnabled || text.font == null)
+                return AvText.Width(text) - inset;
+            string cur = text.text;
+            if (hasCachedW &&
+                ReferenceEquals(cachedWFont, text.font) &&
+                Mathf.Approximately(cachedWSize, text.fontSize) &&
+                Mathf.Approximately(cachedWSpacing, text.characterSpacing) &&
+                cachedWStyle == text.fontStyle &&
+                Mathf.Approximately(cachedWInset, inset) &&
+                (ReferenceEquals(cachedWText, cur) || cachedWText == cur))
+                return cachedWValue;
+            float val = AvText.Width(text) - inset;
+            cachedWText = cur;
+            cachedWFont = text.font;
+            cachedWSize = text.fontSize;
+            cachedWSpacing = text.characterSpacing;
+            cachedWStyle = text.fontStyle;
+            cachedWInset = inset;
+            cachedWValue = val;
+            hasCachedW = true;
+            return val;
+        }
+    }
 
     public void Restyle()
     {
         string state = !interactable ? "disabled" : pressed ? "pressed" : armed ? "armed" : latched ? "latched" : hover ? "hover" : null;
         AvStyle s = AvStyleHost.FuiStyle(classes, state);
-        Color back = AvStyleHost.Resolve(s.Background, AvTheme.Surface), edge = AvStyleHost.Resolve(s.Border, AvTheme.Frame);
+        Color back = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceRaised);
+        Color edge = s.Border.HasValue ? AvStyleHost.Resolve(s.Border, Color.clear) : Color.clear;
         Color ink = AvStyleHost.Resolve(s.Color, AvTheme.TextPrimary);
 
         if (!interactable && latched)
         {
             s = AvStyleHost.FuiStyle(classes, "latched");
-            Color on = AvStyleHost.Resolve(s.Background, AvTheme.Surface);
+            Color on = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceRaised);
             back = on.WithAlpha(on.a * 0.7f);
-            edge = AvStyleHost.Resolve(s.Border, AvTheme.Frame).WithAlpha(0.75f);
+            edge = s.Border.HasValue ? AvStyleHost.Resolve(s.Border, Color.clear).WithAlpha(0.75f) : Color.clear;
             ink = AvStyleHost.Resolve(s.Color, AvTheme.TextPrimary).WithAlpha(0.82f);
         }
-        if (interactable && hover && !pressed && (latched || armed)) edge = Color.Lerp(edge, ink, 0.35f);
+        if (interactable && !accent.HasValue && classes.Contains("primary"))
+        {
+            if (pressed) back = Color.Lerp(back, Color.black, 0.16f);
+            else if (hover) back = Color.Lerp(back, Color.white, 0.25f);
+        }
+        if (interactable && hover && !pressed && (latched || armed) && edge.a > 0f) edge = Color.Lerp(edge, ink, 0.35f);
         Color? railInk = null;
         if (accent.HasValue && interactable && !classes.Contains("danger"))
         {
             Color a = accent.Value;
-            if (classes.Contains("primary")) { back = a.WithAlpha(pressed ? 0.36f : hover ? 0.25f : 0.14f); edge = a; ink = Color.Lerp(Color.white, a, 0.15f); railInk = a; }
+            if (classes.Contains("primary")) { back = pressed ? Color.Lerp(a, Color.black, 0.16f) : hover ? Color.Lerp(a, Color.white, 0.25f) : a; edge = Color.clear; ink = AvStyleHost.FuiColor("ground", AvTheme.Ground); railInk = a; }
             else if (latched || armed || pressed) { back = a.WithAlpha(pressed ? 0.32f : hover ? 0.22f : 0.18f); edge = a; ink = Color.Lerp(Color.white, a, 0.25f); railInk = a; }
             else if (hover) { back = a.WithAlpha(0.1f); edge = a.WithAlpha(0.8f); ink = Color.white; }
             else edge = a.WithAlpha(0.35f);
         }
+        bool isTab = baseClass == "tab" || classes == "tab";
+        bool isTacticalActuator = !isTab && (classes.Contains("primary") || classes.Contains("danger"));
+        if (isTacticalActuator)
+        {
+            if (!Mathf.Approximately(frame.TacticalCut, 5f) || !Mathf.Approximately(frame.Radius, 0f))
+            {
+                frame.TacticalCut = 5f;
+                frame.Radius = 0f;
+                frame.SetVerticesDirty();
+            }
+        }
+        else if (frame.TacticalCut > 0f)
+        {
+            frame.TacticalCut = 0f;
+            frame.Radius = isTab ? 0f : 3f;
+            frame.SetVerticesDirty();
+        }
+        frame.Stroke = edge.a > 0f ? 1f : 0f;
         frame.Paint(back, edge);
         text.color = ink;
-        Color bracket = (accent ?? ink).WithAlpha(!interactable ? 0f : hover ? 1f : latched || armed ? 0.85f : 0f);
-        if (bracket != frame.BracketColor) { frame.BracketColor = bracket; frame.SetVerticesDirty(); }
+        if (!isTab && (latched || (hover && interactable)))
+        {
+            Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+            frame.SetBracket(4f, select.WithAlpha(0.35f));
+        }
+        else
+        {
+            frame.SetBracket(0f, Color.clear);
+        }
         if (glyph != null) glyph.color = ink;
         rail.color = railInk ?? (s.Rail.HasValue ? AvStyleHost.Resolve(s.Rail, Color.clear) : Color.clear);
         if (!interactable) rail.color = rail.color.WithAlpha(rail.color.a * .55f);
@@ -158,7 +273,7 @@ public sealed class AvControl : MonoBehaviour
 public sealed class AvButtons : AvPart
 {
     public AvControl[] Controls { get; }
-    public float MinHeight;
+    public float MinHeight = 32f;
 
     public AvButtons(RectTransform parent, AvControl.Spec[] specs)
     {

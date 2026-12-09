@@ -148,8 +148,9 @@ internal static class MapContextCard
         pin.Radius = 5f;
         pin.Stroke = 1.5f;
         pin.Fill = false;
-        back = MfdChromeLay.Glass(root, "Back");
+        back = MfdChromeLay.SmokedGlass(root, "Back");
         MfdChromeLay.Place(back.rectTransform, new Rect(0f, 0f, Width, 100f));
+        MfdChromeLay.PaintSmoked(back, solid: true);
         rail = MfdChromeLay.Rule(root, "Tone", new Rect(1f, -6f, 3f, 80f), Color.clear);
         title = AvText.Make(root, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
         MfdChromeLay.Place(title.rectTransform, new Rect(12f, -4f, Inner - 4f, 18f));

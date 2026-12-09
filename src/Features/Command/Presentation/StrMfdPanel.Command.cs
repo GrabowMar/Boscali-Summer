@@ -1,30 +1,37 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// COMMAND tab: pick a front, then set posture/tempo, launch an offensive or move a regiment; watch both sides' offensives.
+// COMMAND tab: 3 borderless KPI tiles, hairline Fronts table with Magenta selection, Selected front s2 card, hairline Offensives table.
 internal sealed partial class StrMfdPanel
 {
     private enum OrderMode : byte { None, Offensive, Move }
 
     private static readonly string[] PostureChoices = { "HOLD", "ATTACK", "FALL BACK" };
+    private static readonly AvIcon[] PostureIcons = { AvIcon.Shield, AvIcon.Swords, AvIcon.ArrowBackUp };
     private static readonly string[] TempoChoices = { "CAREFUL", "BALANCED", "RUSH" };
+    private static readonly AvIcon[] TempoIcons = { AvIcon.ShieldLock, AvIcon.Scale, AvIcon.Bolt };
 
+    private StrCommandKpiDeck commandKpiDeck;
     private AvNote planNote;
-    private AvTable<StrFrontSitrepRow> frontTable;
+    private StrSectionBar frontsSection;
+    private StrFrontTableDeck frontTable;
     private AvCard frontCard;
-    private AvKeyHeader frontHeader;
-    private AvRow commanderRow;
+    private StrSelectedFrontHeader frontHeader;
     private AvNote seatHint;
-    private AvSegmented postureStrip;
-    private AvSegmented tempoStrip;
+    private StrIconSegmented postureStrip;
+    private StrIconSegmented tempoStrip;
     private AvButtons modeBar;
     private AvTable<WarZoneView> targetTable;
     private AvButtons airAssaultBar;
@@ -32,8 +39,10 @@ internal sealed partial class StrMfdPanel
     private AvTable<StrFrontSitrepRow> destTable;
     private AvNote previewNote;
     private AvButtons confirmBar;
-    private AvTable<WarOffensiveRow> offensiveTable;
+    private StrSectionBar offensivesSection;
+    private StrOffensiveTableDeck offensiveTable;
 
+    private float prevMomentumPct = -1f;
     private OrderMode mode;
     private int selectedZoneId;
     private int selectedRegimentId;
@@ -46,33 +55,29 @@ internal sealed partial class StrMfdPanel
     private void ComposeCommandTab(AvConsole console)
     {
         AvFlow page = console.Page(TabCommand);
-        planNote = Live(TabCommand, page.Add(new AvNote(page.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = false, MinHeight = 20f }));
+        commandKpiDeck = Live(TabCommand, page.Add(new StrCommandKpiDeck(page.Content)));
+        planNote = Live(TabCommand, page.Add(new AvNote(page.Content, AvTextRole.ProseSmall, emphasize: false) { CollapseEmpty = true, MinHeight = 16f }));
 
-        frontTable = Live(TabCommand, page.Add(new AvTable<StrFrontSitrepRow>(page.Content, page.Ticker, 4, FrontColumns(),
-            rowState: r => r.State,
-            rowHelp: r => "Give orders to front " + r.Name + ".")));
-        frontTable.EmptyText = "NO ACTIVE FRONTS";
-        frontTable.RowClicked += (_, row) => SelectFront(row.FrontId);
+        frontsSection = Live(TabCommand, page.Add(new StrSectionBar(page.Content, "Fronts", string.Empty, AvIcon.Target)));
+        frontTable = Live(TabCommand, page.Add(new StrFrontTableDeck(page.Content, SelectFront)));
 
-        frontCard = Live(TabCommand, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, null, brackets: true)));
+        frontCard = Live(TabCommand, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, null, brackets: false)));
         AvFlow f = frontCard.Flow;
-        frontHeader = f.Add(new AvKeyHeader(f.Content, AvIcon.Flag, "FRONT"));
-        commanderRow = f.Add(new AvRow(f.Content));
-        commanderRow.Help = "The front commander, the bonus their trait gives, and whether the front HQ still stands.";
-        seatHint = f.Add(new AvNote(f.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true, MinHeight = 18f });
+        frontHeader = f.Add(new StrSelectedFrontHeader(f.Content));
+        seatHint = f.Add(new AvNote(f.Content, AvTextRole.ProseSmall, emphasize: true) { CollapseEmpty = true, MinHeight = 16f });
 
-        postureStrip = f.Add(new AvSegmented(f.Content, "POSTURE", PostureChoices, PostureIndex, i => StagePosture((WarPosture)i)));
+        postureStrip = f.Add(new StrIconSegmented(f.Content, "POSTURE", PostureChoices, PostureIcons, PostureIndex, i => StagePosture((WarPosture)i)));
         postureStrip.Options[0].Help = "Hold: dig in and build trenches on the line.";
         postureStrip.Options[1].Help = "Attack: the front pushes into the enemy line.";
         postureStrip.Options[2].Help = "Fall back: give ground to save the regiments.";
-        tempoStrip = f.Add(new AvSegmented(f.Content, "TEMPO", TempoChoices, TempoIndex, i => StageTempo((WarAggressiveness)i)));
+        tempoStrip = f.Add(new StrIconSegmented(f.Content, "TEMPO", TempoChoices, TempoIcons, TempoIndex, i => StageTempo((WarAggressiveness)i)));
         tempoStrip.Options[0].Help = "Careful: slower launches, fewer losses.";
         tempoStrip.Options[1].Help = "Balanced: standard launches and losses.";
         tempoStrip.Options[2].Help = "Rush: fastest launches, heavier losses.";
 
         modeBar = f.Buttons(
-            new AvControl.Spec("LAUNCH OFFENSIVE", () => ToggleMode(OrderMode.Offensive), AvButtonStyle.Default, AvIcon.Target),
-            new AvControl.Spec("MOVE REGIMENT", () => ToggleMode(OrderMode.Move), AvButtonStyle.Default, AvIcon.ChartArrows));
+            new AvControl.Spec("LAUNCH OFFENSIVE", () => ToggleMode(OrderMode.Offensive), AvButtonStyle.Primary, AvIcon.Rocket),
+            new AvControl.Spec("MOVE REGIMENT", () => ToggleMode(OrderMode.Move), AvButtonStyle.Default, AvIcon.ArrowRight));
         modeBar.Controls[0].SingleLine();
         modeBar.Controls[0].Help = "Pick an enemy zone up to three zones past this front and preview the offensive.";
         modeBar.Controls[1].SingleLine();
@@ -119,32 +124,21 @@ internal sealed partial class StrMfdPanel
         confirmBar.Controls[1].SingleLine();
         confirmBar.Controls[1].Help = "Drop this order.";
 
-        AvCard offensiveCard = Live(TabCommand, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "OFFENSIVES", brackets: true)));
-        AvFlow of = offensiveCard.Flow;
-        offensiveTable = of.Add(new AvTable<WarOffensiveRow>(of.Content, of.Ticker, 4, new[]
-        {
-            new AvColumn<WarOffensiveRow>("OBJECTIVE", r => r.Objective, weight: 1.6f),
-            new AvColumn<WarOffensiveRow>("SIDE", r => r.Ours ? "OURS" : "ENEMY", fixedWidth: 58f,
-                state: r => r.Ours ? AvState.Ready : AvState.Danger),
-            new AvColumn<WarOffensiveRow>("PHASE", r => r.Phase, fixedWidth: 70f),
-            new AvColumn<WarOffensiveRow>("PROG", r => r.Progress, align: TextAlignmentOptions.MidlineRight, fixedWidth: 52f),
-        },
-            rowState: r => r.Ours ? AvState.Ready : AvState.Danger,
-            rowHelp: r => (r.Ours ? "Our offensive on " : "Enemy offensive on ") + r.Objective + ". Click to show it on the map."));
-        offensiveTable.EmptyText = "NO OFFENSIVE UNDER WAY";
-        offensiveTable.RowClicked += (_, r) => FocusZone(r.TargetZoneId);
+        offensivesSection = Live(TabCommand, page.Add(new StrSectionBar(page.Content, "Offensives", string.Empty, AvIcon.Swords)));
+        offensiveTable = Live(TabCommand, page.Add(new StrOffensiveTableDeck(page.Content, FocusZone)));
 
         console.Orders(TabCommand,
-            "Pick a front in the table or on the map. With the command seat you set its posture and tempo, launch an offensive or move a regiment, then confirm.");
+            "Pick a front in the table or on the map. With command, set posture and tempo, launch an offensive or move a regiment.");
     }
 
     private void ClearCommandParts()
     {
+        commandKpiDeck = null;
         planNote = null;
+        frontsSection = null;
         frontTable = null;
         frontCard = null;
         frontHeader = null;
-        commanderRow = null;
         seatHint = null;
         postureStrip = null;
         tempoStrip = null;
@@ -155,16 +149,23 @@ internal sealed partial class StrMfdPanel
         destTable = null;
         previewNote = null;
         confirmBar = null;
+        offensivesSection = null;
         offensiveTable = null;
+        prevMomentumPct = -1f;
     }
 
     private void RenderCommandPage(in WarSnapshotView snap, WarSeatView seat, byte side, bool seated)
     {
-        BindPlanStrip(planNote, in snap, side, "The AI general is holding the line");
+        BindKpiDeck(in snap, side);
+        BindPlanStrip(planNote, in snap, side, string.Empty);
 
         StrGeneralSeatModel.CollectFrontSitrep(in snap, side, scratch.Fronts, scratch.FrontRows);
-        frontTable.SetItems(scratch.FrontRows);
-        frontTable.SelectedIndex = RowIndex(scratch.FrontRows, selectedFrontId);
+        int stagingCount = CountActiveOffensivesForSide(in snap, side);
+        string frontsSummary = scratch.Fronts.Count.ToString(CultureInfo.InvariantCulture) +
+                               (scratch.Fronts.Count == 1 ? " front" : " fronts") +
+                               (stagingCount > 0 ? " · " + stagingCount.ToString(CultureInfo.InvariantCulture) + " active" : string.Empty);
+        frontsSection.SetSummary(frontsSummary);
+        frontTable.Bind(in snap, scratch.Fronts, selectedFrontId);
 
         WarFrontView front = FindFront(selectedFrontId);
         bool hasFront = front.Id != 0;
@@ -174,16 +175,34 @@ internal sealed partial class StrMfdPanel
         frontCard.SetShown(hasFront);
         if (hasFront)
         {
-            frontHeader.SetTitle(StrGeneralSeatModel.FrontLabel(in snap, front));
-            frontHeader.SetCaption(StrGeneralSeatModel.PostureLabel(front.Posture) + " · " + StrGeneralSeatModel.AggressivenessLabel(front.Aggressiveness));
+            frontCard.SetHighlight(StrUiKit.PickedColor().WithAlpha(0.32f), StrUiKit.PickedColor());
+            string zoneTitle = StrUiKit.MixedTitle(StrGeneralSeatModel.ZoneName(in snap, front.HqZoneId));
+            if (string.IsNullOrEmpty(zoneTitle)) zoneTitle = "Front " + front.Id.ToString(CultureInfo.InvariantCulture);
+            string statusPill = StrUiKit.MixedTitle(StrGeneralSeatModel.PostureLabel(front.Posture)) + " · " +
+                                StrUiKit.MixedTitle(StrGeneralSeatModel.AggressivenessLabel(front.Aggressiveness));
+            AvState pillState = front.Posture == WarPosture.Attack ? AvState.Caution
+                : front.Posture == WarPosture.FallBack ? AvState.Danger : AvState.Inert;
+
             string hq = HqStatus(in front, snap.GameTime, out AvState hqState);
-            commanderRow.Set(StrGeneralSeatModel.FormatCommanderName(front.CommanderName),
-                StrGeneralSeatModel.CommanderTraitText(front.CommanderTrait) + " · " +
-                front.RegimentCount.ToString(CultureInfo.InvariantCulture) + " REGIMENTS",
-                hq, hqState);
+            string cmdName = StrUiKit.MixedTitle(StrGeneralSeatModel.FormatCommanderName(front.CommanderName));
+            string cmdDetail = StrUiKit.MixedTitle(StrGeneralSeatModel.CommanderTraitText(front.CommanderTrait)) + " · " +
+                               front.RegimentCount.ToString(CultureInfo.InvariantCulture) +
+                               (front.RegimentCount == 1 ? " regiment" : " regiments");
+
+            frontHeader.Bind(
+                "SELECTED FRONT · " + front.Id.ToString(CultureInfo.InvariantCulture),
+                zoneTitle,
+                statusPill,
+                pillState,
+                StrUiKit.InitialsOf(front.CommanderName),
+                cmdName,
+                cmdDetail,
+                hq,
+                hqState);
+
             seatHint.Set(canOrder ? string.Empty
-                : !seat.HasPlayerSeat ? "AI GENERAL IN COMMAND · TAKE THE SEAT TO GIVE ORDERS"
-                : "SEAT HELD BY " + seat.HolderName.ToUpperInvariant() + " · ORDERS LOCKED",
+                : !seat.HasPlayerSeat ? "AI general in command — click Take seat above to give orders."
+                : "Seat held by " + StrUiKit.MixedTitle(seat.HolderName) + " — orders locked.",
                 AvState.Caution);
         }
 
@@ -243,9 +262,54 @@ internal sealed partial class StrMfdPanel
         confirmBar.Controls[0].Interactable = hasStaged && stagedPreview.Valid;
 
         WarIntel.CollectOffensives(in snap, side, scratch.Offensives);
-        offensiveTable.SetItems(scratch.Offensives);
+        int offStaging = 0;
+        for (int i = 0; i < scratch.Offensives.Count; i++)
+            if (string.Equals(scratch.Offensives[i].Phase, "STAGING", StringComparison.Ordinal)) offStaging++;
+        offensivesSection.SetSummary(scratch.Offensives.Count == 0 ? "None active"
+            : offStaging > 0 ? offStaging.ToString(CultureInfo.InvariantCulture) + " staging"
+            : scratch.Offensives.Count.ToString(CultureInfo.InvariantCulture) + " active");
+        offensiveTable.Bind(scratch.Offensives);
 
         UpdateCommandFooter(seat, seated);
+    }
+
+    private void BindKpiDeck(in WarSnapshotView snap, byte side)
+    {
+        float share = StrGeneralSeatModel.ComputeMomentumShare(in snap, side);
+        int pct = Mathf.RoundToInt(share * 100f);
+        string delta = prevMomentumPct < 0f ? "steady"
+            : pct > prevMomentumPct ? "▲ rising"
+            : pct < prevMomentumPct ? "▼ falling"
+            : pct >= 55 ? "▲ holding" : "steady";
+        prevMomentumPct = pct;
+        AvState momState = pct >= 55 ? AvState.Ready : pct <= 45 ? AvState.Caution : AvState.Info;
+
+        string poolVal = "--";
+        string poolSub = "offline";
+        AvState poolSubState = AvState.Inert;
+        float pool01 = 0f;
+        if (WarState.TryGetPool(side, out WarPoolView pool))
+        {
+            poolVal = Mathf.RoundToInt(pool.Balance).ToString(CultureInfo.InvariantCulture);
+            pool01 = Mathf.Clamp01(pool.Balance / 100f);
+            int inc = Mathf.RoundToInt(pool.IncomePerMin);
+            poolSub = (inc >= 0 ? "+" : string.Empty) + inc.ToString(CultureInfo.InvariantCulture) + " / min";
+            poolSubState = inc > 0 ? AvState.Ready : AvState.Info;
+        }
+
+        WarDoctrine doc = WarState.GetDoctrine(side);
+        string docVal = doc == WarDoctrine.None ? "None" : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(doc));
+        string docSub = doc == WarDoctrine.None ? "Set in Chain of command" : StrGeneralSeatModel.DoctrineEffect(doc);
+        commandKpiDeck.Bind(pct, delta, momState, poolVal, poolSub, pool01, poolSubState, docVal, docSub, doc != WarDoctrine.None);
+    }
+
+    private static int CountActiveOffensivesForSide(in WarSnapshotView snap, byte side)
+    {
+        if (snap.Offensives == null) return 0;
+        int n = 0;
+        for (int i = 0; i < snap.Offensives.Count; i++)
+            if (snap.Offensives[i].Side == side && snap.Offensives[i].Phase != WarOffensivePhase.Cooldown) n++;
+        return n;
     }
 
     private string PreviewText(out AvState state)
@@ -269,14 +333,14 @@ internal sealed partial class StrMfdPanel
         if (mode == OrderMode.Offensive && MapPicker.IsBusy)
             Console.Footer.Set(MapPicker.Prompt, AvState.Caution);
         else if (!seat.HasPlayerSeat)
-            Console.Footer.Set("AI GENERAL IN COMMAND", AvState.Inert);
+            Console.Footer.Set("AI general in command. Click Take seat to order fronts.", AvState.Inert);
         else if (!seated)
-            Console.Footer.Set("SEAT HELD BY " + seat.HolderName.ToUpperInvariant(), AvState.Caution);
+            Console.Footer.Set("Seat held by " + StrUiKit.MixedTitle(seat.HolderName) + ".", AvState.Caution);
         else if (hasStaged)
-            Console.Footer.Set(stagedPreview.Valid ? "ORDER READY · CONFIRM TO SEND IT" : "ORDER NOT POSSIBLE · CHANGE IT",
+            Console.Footer.Set(stagedPreview.Valid ? "Order ready. Press Confirm order to send." : "Order not valid. Adjust selection or cancel.",
                 stagedPreview.Valid ? AvState.Ready : AvState.Caution);
         else
-            Console.Footer.Set("YOU HAVE COMMAND · PICK A FRONT AND AN ORDER", AvState.Ready);
+            Console.Footer.Set("You have command. Pick a front, then give it an order.", AvState.Ready);
     }
 
     private bool StagedFor(WarVerbKind verb, int frontId) =>
@@ -432,5 +496,659 @@ internal sealed partial class StrMfdPanel
     {
         for (int i = 0; i < rows.Count; i++) if (rows[i].FrontId == frontId) return i;
         return -1;
+    }
+
+    // 3 tactical .kv KPI tiles: Momentum, Pool, Doctrine — 18px AvIcons, 12-segment LED gauges, 3.5px corner fiducials.
+    private sealed class StrCommandKpiDeck : AvPart
+    {
+        private readonly AvFrame[] frames = new AvFrame[3];
+        private readonly TMP_Text[] eyebrows = new TMP_Text[3];
+        private readonly TMP_Text[] icons = new TMP_Text[3];
+        private readonly AvGaugeGraphic[] bars = new AvGaugeGraphic[3];
+        private readonly TMP_Text momVal, momDelta, poolVal, poolSub, docVal, docSub;
+        private AvState momState = AvState.Caution, poolState = AvState.Ready;
+        private bool docActive;
+
+        public StrCommandKpiDeck(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "CommandKpis");
+            string[] keys = { "MOMENTUM", "POOL", "DOCTRINE" };
+            AvIcon[] glyphs = { AvIcon.ChartArrows, AvIcon.Bolt, AvIcon.ShieldLock };
+            for (int i = 0; i < 3; i++)
+            {
+                frames[i] = AvFrame.Add(Rect, "Tile" + i, default);
+                frames[i].Radius = 4f;
+                frames[i].Stroke = 0f;
+                eyebrows[i] = AvText.Make(Rect, "Key" + i, AvTextRole.Label, keys[i]);
+                eyebrows[i].fontStyle = FontStyles.UpperCase;
+                AvText.Fit(eyebrows[i], false);
+                icons[i] = AvIcons.Make(Rect, glyphs[i], 18f, Color.white);
+
+                var barGo = new GameObject("Bar" + i, typeof(RectTransform), typeof(CanvasRenderer));
+                barGo.transform.SetParent(Rect, false);
+                bars[i] = barGo.AddComponent<AvGaugeGraphic>();
+                bars[i].Shape = AvGaugeShape.Segments;
+                bars[i].Segments = 12;
+                bars[i].SegmentGap = 1.5f;
+                bars[i].raycastTarget = false;
+            }
+            momVal = AvText.Make(Rect, "MomVal", AvTextRole.Display, "50%");
+            momDelta = AvText.Make(Rect, "MomDelta", AvTextRole.ProseSmall, "steady");
+
+            poolVal = AvText.Make(Rect, "PoolVal", AvTextRole.Display, "--");
+            poolSub = AvText.Make(Rect, "PoolSub", AvTextRole.DataSmall, "");
+            docVal = AvText.Make(Rect, "DocVal", AvTextRole.Title, "None");
+            docSub = AvText.Make(Rect, "DocSub", AvTextRole.ProseSmall, "Set in Chain of command");
+
+            AvText.Fit(momVal, false); AvText.Fit(momDelta, false);
+            AvText.Fit(poolVal, false); AvText.Fit(poolSub, false);
+            AvText.Fit(docVal, false); AvText.Fit(docSub, false);
+            Restyle();
+        }
+
+        public void Bind(int pct, string delta, AvState mState, string pVal, string pSub, float pool01, AvState pState, string dVal, string dSub, bool dOn)
+        {
+            AvText.Set(momVal, pct.ToString(CultureInfo.InvariantCulture) + "%");
+            AvText.Set(momDelta, delta);
+            bars[0].Value = Mathf.Clamp01(pct / 100f);
+            AvText.Set(poolVal, pVal);
+            AvText.Set(poolSub, pSub);
+            bars[1].Value = Mathf.Clamp01(pool01);
+            AvText.Set(docVal, dVal);
+            AvText.Set(docSub, dSub);
+            bars[2].Value = dOn ? 1f : 0f;
+            if (momState != mState || poolState != pState || docActive != dOn)
+            {
+                momState = mState;
+                poolState = pState;
+                docActive = dOn;
+                Restyle();
+            }
+        }
+
+        public override float Measure(float width) => 82f;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            float colW = AvFlowMath.ColumnWidth(s.W, 3, 8f);
+            for (int i = 0; i < 3; i++)
+            {
+                float x = i * (colW + 8f);
+                float ix = x + 12f, iw = Mathf.Max(0f, colW - 24f);
+                AvLay.Place(frames[i].rectTransform, x, 0f, colW, s.H);
+                AvLay.Place(eyebrows[i].rectTransform, ix, 8f, Mathf.Max(0f, iw - 22f), 14f);
+                AvLay.Place(icons[i].rectTransform, x + colW - 12f - 18f, 7f, 18f, 18f);
+                AvLay.Place((RectTransform)bars[i].transform, ix, s.H - 10f, iw, 4f);
+                if (i == 0)
+                {
+                    float vw = Mathf.Min(iw * 0.56f, AvText.Width(momVal) + 4f);
+                    AvLay.Place(momVal.rectTransform, ix, 24f, vw, 26f);
+                    AvLay.Place(momDelta.rectTransform, ix + vw + 4f, 30f, Mathf.Max(0f, iw - vw - 4f), 16f);
+                }
+                else if (i == 1)
+                {
+                    AvLay.Place(poolVal.rectTransform, ix, 24f, iw, 24f);
+                    AvLay.Place(poolSub.rectTransform, ix, 49f, iw, 16f);
+                }
+                else
+                {
+                    AvLay.Place(docVal.rectTransform, ix, 24f, iw, 24f);
+                    AvLay.Place(docSub.rectTransform, ix, 49f, iw, 16f);
+                }
+            }
+        }
+
+        public override void Restyle()
+        {
+            Color surface = AvInk.Surface;
+            Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+            Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+            Color track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+            for (int i = 0; i < 3; i++)
+            {
+                frames[i].SetTopSpecular(Color.white.WithAlpha(0.055f));
+                frames[i].SetBracket(3.5f, hairline.WithAlpha(0.55f));
+                frames[i].Paint(surface, Color.clear);
+                eyebrows[i].color = AvInk.Muted;
+                bars[i].Track = track;
+            }
+
+            Color momInk = AvInk.State(momState);
+            momVal.color = momInk;
+            momDelta.color = momInk;
+            icons[0].color = momState == AvState.Caution || momState == AvState.Danger ? momInk.WithAlpha(0.65f) : select.WithAlpha(0.45f);
+            bars[0].FillColor = bars[0].FillEnd = momInk;
+
+            poolVal.color = AvInk.Ink;
+            poolSub.color = poolState == AvState.Ready ? AvInk.State(AvState.Ready) : AvInk.Muted;
+            icons[1].color = poolState == AvState.Inert ? AvInk.Dim.WithAlpha(0.35f) : select.WithAlpha(0.45f);
+            bars[1].FillColor = bars[1].FillEnd = AvStyleHost.FuiFill("metric-fill", poolState, AvTheme.Accent);
+
+            docVal.color = docActive ? AvInk.Ink : AvInk.Dim;
+            docSub.color = AvInk.Dim;
+            icons[2].color = docActive ? select.WithAlpha(0.45f) : AvInk.Dim.WithAlpha(0.35f);
+            bars[2].FillColor = bars[2].FillEnd = AvStyleHost.FuiFill("metric-fill", docActive ? AvState.Ready : AvState.Inert, AvTheme.Accent);
+
+            for (int i = 0; i < 3; i++) bars[i].SetVerticesDirty();
+        }
+    }
+
+    // Hairline table for Fronts (# | Front | Status | Tempo | Force) with inline staging bar and 3px Magenta bar on selected front.
+    private sealed class StrFrontTableDeck : AvPart
+    {
+        private const int MaxRows = 6;
+        private const float HeadH = 20f, RowH = 34f;
+
+        private readonly Action<int> onPick;
+        private readonly TMP_Text[] headers = new TMP_Text[5];
+        private readonly Image headRule;
+        private readonly FrontSlot[] rows = new FrontSlot[MaxRows];
+        private readonly AvNote emptyNote;
+        private int count;
+
+        private sealed class FrontSlot
+        {
+            public RectTransform Rect;
+            public AvFrame Back;
+            public Image LeftBar, Hairline;
+            public TMP_Text Num, Name, PostureIcon, Status, Tempo, Force;
+            public AvGaugeGraphic Bar;
+            public AvHit Hit;
+            public int FrontId;
+            public bool Selected, Hover, ShowBar;
+            public AvState StatusState;
+        }
+
+        public StrFrontTableDeck(RectTransform parent, Action<int> onSelect)
+        {
+            onPick = onSelect;
+            Rect = AvLay.Child(parent, "FrontTable");
+            string[] cols = { "#", "FRONT", "STATUS", "TEMPO", "FORCE" };
+            for (int i = 0; i < 5; i++)
+            {
+                headers[i] = AvText.Make(Rect, "H" + i, AvTextRole.Label, cols[i],
+                    i == 4 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
+                headers[i].fontStyle = FontStyles.UpperCase;
+                AvText.Fit(headers[i], false);
+            }
+            headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
+
+            for (int i = 0; i < MaxRows; i++)
+            {
+                var r = new FrontSlot { Rect = AvLay.Child(Rect, "FrontRow" + i) };
+                r.Back = AvFrame.Add(r.Rect, "Back", default);
+                AvLay.Fill(r.Back.rectTransform);
+                r.LeftBar = AvLay.Solid(r.Rect, "SelBar", Color.clear);
+                r.Hairline = AvLay.Solid(r.Rect, "Line", Color.clear);
+                r.Num = AvText.Make(r.Rect, "Num", AvTextRole.DataSmall, string.Empty);
+                r.Name = AvText.Make(r.Rect, "Name", AvTextRole.Prose, string.Empty);
+                r.PostureIcon = AvIcons.Make(r.Rect, AvIcon.Shield, 12f, Color.white);
+                r.Status = AvText.Make(r.Rect, "Status", AvTextRole.ProseSmall, string.Empty);
+                r.Tempo = AvText.Make(r.Rect, "Tempo", AvTextRole.ProseSmall, string.Empty);
+                r.Force = AvText.Make(r.Rect, "Force", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
+                AvText.Fit(r.Num, false); AvText.Fit(r.Name, false);
+                AvText.Fit(r.Status, false); AvText.Fit(r.Tempo, false); AvText.Fit(r.Force, false);
+
+                var barGo = new GameObject("Bar", typeof(RectTransform), typeof(CanvasRenderer));
+                barGo.transform.SetParent(r.Rect, false);
+                r.Bar = barGo.AddComponent<AvGaugeGraphic>();
+                r.Bar.Shape = AvGaugeShape.Bar;
+                r.Bar.raycastTarget = false;
+                r.Bar.gameObject.SetActive(false);
+
+                r.Hit = AvHit.On(r.Back);
+                r.Hit.Hover = h => { r.Hover = h; PaintRow(r); };
+                r.Hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && r.FrontId != 0) onPick?.Invoke(r.FrontId); };
+                rows[i] = r;
+            }
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 26f };
+            emptyNote.Set("No active fronts.");
+            Restyle();
+        }
+
+        public void Bind(in WarSnapshotView snap, List<WarFrontView> fronts, int selectedFrontId)
+        {
+            int next = fronts != null ? Mathf.Min(fronts.Count, MaxRows) : 0;
+            bool countChanged = next != count;
+            count = next;
+            emptyNote.SetShown(count == 0);
+            for (int i = 0; i < MaxRows; i++)
+            {
+                FrontSlot r = rows[i];
+                bool show = i < count;
+                AvBind.Active(r.Rect, show);
+                if (!show) { r.FrontId = 0; continue; }
+
+                WarFrontView f = fronts[i];
+                r.FrontId = f.Id;
+                r.Selected = f.Id == selectedFrontId;
+                AvText.Set(r.Num, f.Id.ToString(CultureInfo.InvariantCulture));
+                string zName = StrUiKit.MixedTitle(StrGeneralSeatModel.ZoneName(in snap, f.HqZoneId));
+                AvText.Set(r.Name, string.IsNullOrEmpty(zName) ? "Front " + f.Id.ToString(CultureInfo.InvariantCulture) : zName);
+                AvText.Set(r.Tempo, StrUiKit.MixedTitle(StrGeneralSeatModel.AggressivenessLabel(f.Aggressiveness)));
+                AvText.Set(r.Force, f.RegimentCount.ToString(CultureInfo.InvariantCulture) + " reg");
+
+                string stText = StrUiKit.MixedTitle(StrGeneralSeatModel.PostureLabel(f.Posture));
+                AvState stState = !f.HqAlive ? AvState.Danger : AvState.Inert;
+                bool showBar = false;
+                float bar01 = 0f;
+                if (snap.Offensives != null)
+                {
+                    for (int o = 0; o < snap.Offensives.Count; o++)
+                    {
+                        WarOffensiveView off = snap.Offensives[o];
+                        if (off.Side != f.Side || off.FrontId != f.Id || off.Phase == WarOffensivePhase.Cooldown) continue;
+                        showBar = true;
+                        bar01 = off.Phase == WarOffensivePhase.BuildUp
+                            ? Mathf.Clamp01(1f - off.BuildUpRemainingS / 45f)
+                            : Mathf.Clamp01(off.Progress);
+                        stText = off.Phase == WarOffensivePhase.BuildUp ? "Staging" : "Push";
+                        stState = !f.HqAlive ? AvState.Danger : off.Phase == WarOffensivePhase.BuildUp ? AvState.Caution : AvState.Ready;
+                        break;
+                    }
+                }
+                r.ShowBar = showBar;
+                r.StatusState = stState;
+                AvBind.Active(r.Bar, showBar);
+                if (showBar) r.Bar.Value = bar01;
+                AvIcons.Set(r.PostureIcon, PostureIconOf(f.Posture), 12f);
+                AvText.Set(r.Status, stText);
+                PaintRow(r);
+            }
+            if (countChanged) Changed();
+        }
+
+        public override float Measure(float width) => HeadH + (count == 0 ? 28f : count * RowH);
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            float wNum = 34f, wSt = 104f, wTempo = 74f, wForce = 56f, pad = 8f, gap = 6f;
+            float wName = Mathf.Max(40f, s.W - wNum - wSt - wTempo - wForce - 2f * pad - 4f * gap);
+            float x0 = pad, x1 = x0 + wNum + gap, x2 = x1 + wName + gap, x3 = x2 + wSt + gap, x4 = x3 + wTempo + gap;
+
+            AvLay.Place(headers[0].rectTransform, x0, 0f, wNum, HeadH);
+            AvLay.Place(headers[1].rectTransform, x1, 0f, wName, HeadH);
+            AvLay.Place(headers[2].rectTransform, x2, 0f, wSt, HeadH);
+            AvLay.Place(headers[3].rectTransform, x3, 0f, wTempo, HeadH);
+            AvLay.Place(headers[4].rectTransform, x4, 0f, wForce, HeadH);
+            AvLay.Place(headRule.rectTransform, 0f, HeadH - 1f, s.W, 1f);
+
+            if (count == 0)
+            {
+                emptyNote.Place(new AvSlot(pad, HeadH + 4f, s.W - 2f * pad, 22f));
+                return;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                FrontSlot r = rows[i];
+                float ry = HeadH + i * RowH;
+                AvLay.Place(r.Rect, 0f, ry, s.W, RowH);
+                AvLay.Place(r.LeftBar.rectTransform, 0f, 0f, 3f, RowH);
+                AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
+                AvLay.Place(r.Num.rectTransform, x0, 0f, wNum, RowH);
+                AvLay.Place(r.Name.rectTransform, x1, 0f, wName, RowH);
+                AvLay.Place(r.PostureIcon.rectTransform, x2, (RowH - 12f) * 0.5f, 12f, 12f);
+                AvLay.Place(r.Status.rectTransform, x2 + 15f, 0f, r.ShowBar ? 48f : Mathf.Max(20f, wSt - 15f), RowH);
+                AvLay.Place((RectTransform)r.Bar.transform, x2 + 66f, (RowH - 4f) * 0.5f, 34f, 4f);
+                AvLay.Place(r.Tempo.rectTransform, x3, 0f, wTempo, RowH);
+                AvLay.Place(r.Force.rectTransform, x4, 0f, wForce, RowH);
+            }
+        }
+
+        public override void Restyle()
+        {
+            for (int i = 0; i < 5; i++) headers[i].color = AvInk.Muted;
+            headRule.color = AvInk.Hairline;
+            emptyNote.Restyle();
+            for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
+        }
+
+        private static void PaintRow(FrontSlot r)
+        {
+            Color bg = r.Selected ? AvInk.Raised : r.Hover ? AvInk.Surface : Color.clear;
+            r.Back.Paint(bg, Color.clear);
+            r.LeftBar.color = r.Selected ? StrUiKit.PickedColor() : Color.clear;
+            r.Hairline.color = AvInk.Hairline;
+            r.Num.color = r.Selected ? StrUiKit.PickedColor() : AvInk.Dim;
+            r.Name.color = AvInk.Ink;
+            Color stColor = r.StatusState == AvState.Inert ? AvInk.Dim : AvInk.State(r.StatusState);
+            r.PostureIcon.color = stColor;
+            r.Status.color = stColor;
+            r.Tempo.color = r.Selected ? AvInk.Ink : AvInk.Dim;
+            r.Force.color = r.Selected ? AvInk.Ink : AvInk.Dim;
+            r.Bar.Track = StrUiKit.RaisedSlot();
+            r.Bar.FillColor = r.Bar.FillEnd = stColor;
+            r.Bar.SetVerticesDirty();
+        }
+
+        private static AvIcon PostureIconOf(WarPosture p) => p switch
+        {
+            WarPosture.Attack => AvIcon.Swords,
+            WarPosture.FallBack => AvIcon.ArrowBackUp,
+            _ => AvIcon.Shield,
+        };
+    }
+
+    // Icon-equipped segmented control for Posture / Tempo with crisp single-line labels.
+    private sealed class StrIconSegmented : AvPart
+    {
+        private const float WellPad = 2f;
+        private readonly AvFrame well;
+        private readonly TMP_Text label;
+        private readonly AvControl[] options;
+        private readonly Func<int> get;
+
+        public AvControl[] Options => options;
+
+        public StrIconSegmented(RectTransform parent, string labelText, string[] choices, AvIcon[] icons, Func<int> getter, Action<int> set)
+        {
+            Rect = AvLay.Child(parent, "Segmented " + labelText);
+            get = getter;
+            well = AvFrame.Add(Rect, "Well", default);
+            well.Radius = 4f; well.Stroke = 0f; well.Bracket = 0f;
+            label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
+            options = new AvControl[choices.Length];
+            for (int i = 0; i < choices.Length; i++)
+            {
+                int index = i;
+                AvIcon icon = icons != null && i < icons.Length ? icons[i] : AvIcon.None;
+                options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => { set?.Invoke(index); Refresh(); }, AvButtonStyle.Default, icon), "seg-option");
+                options[i].SingleLine();
+                options[i].SetRadius(3f);
+                if (options[i].Glyph != null)
+                {
+                    options[i].Glyph.rectTransform.anchoredPosition = new Vector2(6f, 0f);
+                    options[i].SetLabelInsets(21f, 0f, 5f, 0f);
+                }
+            }
+            Refresh();
+            Restyle();
+        }
+
+        public void Refresh()
+        {
+            int sel = get != null ? get() : -1;
+            for (int i = 0; i < options.Length; i++) options[i].Latched = i == sel;
+        }
+
+        private bool Stacked(float width)
+        {
+            float widest = 0f;
+            foreach (AvControl option in options) widest = Mathf.Max(widest, option.PreferredWidth);
+            return label.text.Length > 0 && AvText.Width(label) + 8f + options.Length * widest + Mathf.Max(0, options.Length - 1) * 2f + 2f * WellPad > width;
+        }
+
+        private float GroupWidth(float width) =>
+            label.text.Length == 0 || Stacked(width) ? width : Mathf.Min(width * 0.76f, options.Length * 112f + 2f * WellPad);
+
+        private float ControlsHeight(float width)
+        {
+            float innerW = Mathf.Max(1f, width - 2f * WellPad);
+            float column = AvFlowMath.ColumnWidth(innerW, options.Length, 2f), height = 32f;
+            foreach (AvControl option in options) height = Mathf.Max(height, option.PreferredHeight(column) + 2f * WellPad);
+            return height;
+        }
+
+        public override float Measure(float width)
+        {
+            float group = GroupWidth(width), controls = ControlsHeight(group);
+            if (Stacked(width)) return AvText.Height(label, width) + 4f + controls;
+            return Mathf.Max(controls, label.text.Length == 0 ? 0f : AvText.Height(label, width - group - 8f) + 8f);
+        }
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            bool stacked = Stacked(s.W);
+            float gw = GroupWidth(s.W), innerW = Mathf.Max(0f, gw - 2f * WellPad);
+            float ow = AvFlowMath.ColumnWidth(innerW, options.Length, 2f), height = ControlsHeight(gw);
+            float labelH = stacked ? AvText.Height(label, s.W) : s.H, y = stacked ? labelH + 4f : (s.H - height) * 0.5f;
+            label.gameObject.SetActive(label.text.Length > 0);
+            AvLay.Place(label.rectTransform, 0f, 0f, stacked ? s.W : Mathf.Max(0f, s.W - gw - 8f), labelH);
+            float gx = s.W - gw;
+            AvLay.Place(well.rectTransform, gx, y, gw, height);
+            float optH = Mathf.Max(20f, height - 2f * WellPad);
+            for (int i = 0; i < options.Length; i++)
+                AvLay.Place(options[i].Rect, gx + WellPad + i * (ow + 2f), y + WellPad, ow, optH);
+        }
+
+        public override void Restyle()
+        {
+            well.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), Color.clear);
+            label.color = AvStyleHost.FuiInk("row-name", AvTheme.Dim);
+            foreach (AvControl o in options) o.Restyle();
+        }
+    }
+
+    // Selected front header + commander avatar row inside the highlighted s2 card.
+    private sealed class StrSelectedFrontHeader : AvPart
+    {
+        private readonly TMP_Text eyebrow, title, cmdName, cmdSub;
+        private readonly StrPill statusPill, hqPill;
+        private readonly StrAvatar avatar;
+        private float placedW = -1f;
+
+        public StrSelectedFrontHeader(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "SelectedFrontHeader");
+            eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Label, "SELECTED FRONT");
+            eyebrow.fontStyle = FontStyles.UpperCase;
+            title = AvText.Make(Rect, "Title", AvTextRole.Title, string.Empty);
+            statusPill = new StrPill(Rect, "StatusPill");
+
+            avatar = new StrAvatar(Rect, "CommanderAvatar", tacticalBadge: true);
+            cmdName = AvText.Make(Rect, "Commander", AvTextRole.Head, string.Empty);
+            cmdSub = AvText.Make(Rect, "Trait", AvTextRole.ProseSmall, string.Empty);
+            hqPill = new StrPill(Rect, "HqPill");
+
+            AvText.Fit(eyebrow, false); AvText.Fit(title, false);
+            AvText.Fit(cmdName, false); AvText.Fit(cmdSub, false);
+            Restyle();
+        }
+
+        public void Bind(string eb, string frontTitle, string statusText, AvState statusSt,
+            string initials, string commander, string detail, string hqText, AvState hqSt)
+        {
+            AvText.Set(eyebrow, eb);
+            AvText.Set(title, frontTitle);
+            statusPill.Set(statusText, statusSt);
+            Color rim = statusSt == AvState.Caution ? AvInk.State(AvState.Caution)
+                : statusSt == AvState.Danger ? AvInk.State(AvState.Danger) : AvInk.Select;
+            AvIcon rankIcon = statusSt == AvState.Inert ? AvIcon.Star : AvIcon.Crest;
+            avatar.SetBadge(initials, rankIcon, rim, AvInk.State(AvState.Caution));
+            AvText.Set(cmdName, commander);
+            AvText.Set(cmdSub, detail);
+            hqPill.Set(hqText, hqSt);
+            if (placedW > 0f) Arrange(placedW);
+        }
+
+        public override float Measure(float width) => 92f;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            placedW = s.W;
+            Arrange(s.W);
+        }
+
+        private void Arrange(float w)
+        {
+            float stW = Mathf.Min(w * 0.44f, Mathf.Max(84f, statusPill.PreferredWidth));
+            AvLay.Place(eyebrow.rectTransform, 0f, 0f, Mathf.Max(0f, w - stW - 8f), 14f);
+            AvLay.Place(title.rectTransform, 0f, 15f, Mathf.Max(0f, w - stW - 8f), 24f);
+            statusPill.Place(Mathf.Max(0f, w - stW), 8f, stW, 22f);
+
+            float cy = 50f;
+            avatar.Place(0f, cy, 36f);
+            float hqW = Mathf.Min(w * 0.34f, Mathf.Max(68f, hqPill.PreferredWidth));
+            float tx = 46f;
+            float tw = Mathf.Max(0f, w - tx - hqW - 8f);
+            AvLay.Place(cmdName.rectTransform, tx, cy, tw, 18f);
+            AvLay.Place(cmdSub.rectTransform, tx, cy + 19f, tw, 16f);
+            hqPill.Place(Mathf.Max(0f, w - hqW), cy + 7f, hqW, 22f);
+        }
+
+        public override void Restyle()
+        {
+            eyebrow.color = StrUiKit.PickedColor();
+            title.color = AvInk.Ink;
+            statusPill.Restyle();
+            avatar.Restyle();
+            cmdName.color = AvInk.Ink;
+            cmdSub.color = AvInk.Dim;
+            hqPill.Restyle();
+        }
+    }
+
+    // Hairline Offensives table (Objective | Side with APP-6 frame | Phase | Prog).
+    private sealed class StrOffensiveTableDeck : AvPart
+    {
+        private const int MaxRows = 6;
+        private const float HeadH = 20f, RowH = 34f;
+
+        private readonly Action<int> onFocus;
+        private readonly TMP_Text[] headers = new TMP_Text[4];
+        private readonly Image headRule;
+        private readonly OffSlot[] rows = new OffSlot[MaxRows];
+        private readonly AvNote emptyNote;
+        private int count;
+
+        private sealed class OffSlot
+        {
+            public RectTransform Rect;
+            public AvFrame Back;
+            public Image Hairline;
+            public TMP_Text PhaseIcon, Objective, SideText, Phase, Prog;
+            public StrApp6Mark Mark;
+            public AvHit Hit;
+            public int ZoneId;
+            public bool Ours, Hover, Staging;
+        }
+
+        public StrOffensiveTableDeck(RectTransform parent, Action<int> focusZone)
+        {
+            onFocus = focusZone;
+            Rect = AvLay.Child(parent, "OffensiveTable");
+            string[] cols = { "OBJECTIVE", "SIDE", "PHASE", "PROG" };
+            for (int i = 0; i < 4; i++)
+            {
+                headers[i] = AvText.Make(Rect, "H" + i, AvTextRole.Label, cols[i],
+                    i == 3 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
+                headers[i].fontStyle = FontStyles.UpperCase;
+                AvText.Fit(headers[i], false);
+            }
+            headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
+
+            for (int i = 0; i < MaxRows; i++)
+            {
+                var r = new OffSlot { Rect = AvLay.Child(Rect, "OffRow" + i) };
+                r.Back = AvFrame.Add(r.Rect, "Back", default);
+                AvLay.Fill(r.Back.rectTransform);
+                r.Hairline = AvLay.Solid(r.Rect, "Line", Color.clear);
+                r.PhaseIcon = AvIcons.Make(r.Rect, AvIcon.Rocket, 12f, Color.white);
+                r.Objective = AvText.Make(r.Rect, "Obj", AvTextRole.Prose, string.Empty);
+                r.Mark = StrApp6Mark.Add(r.Rect, "Mark", StrApp6Shape.Friendly);
+                r.SideText = AvText.Make(r.Rect, "Side", AvTextRole.ProseSmall, string.Empty);
+                r.Phase = AvText.Make(r.Rect, "Phase", AvTextRole.ProseSmall, string.Empty);
+                r.Prog = AvText.Make(r.Rect, "Prog", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
+                AvText.Fit(r.Objective, false); AvText.Fit(r.SideText, false);
+                AvText.Fit(r.Phase, false); AvText.Fit(r.Prog, false);
+
+                r.Hit = AvHit.On(r.Back);
+                r.Hit.Hover = h => { r.Hover = h; PaintRow(r); };
+                r.Hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && r.ZoneId != 0) onFocus?.Invoke(r.ZoneId); };
+                rows[i] = r;
+            }
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 26f };
+            emptyNote.Set("No offensive under way.");
+            Restyle();
+        }
+
+        public void Bind(List<WarOffensiveRow> list)
+        {
+            int next = list != null ? Mathf.Min(list.Count, MaxRows) : 0;
+            bool countChanged = next != count;
+            count = next;
+            emptyNote.SetShown(count == 0);
+            for (int i = 0; i < MaxRows; i++)
+            {
+                OffSlot r = rows[i];
+                bool show = i < count;
+                AvBind.Active(r.Rect, show);
+                if (!show) { r.ZoneId = 0; continue; }
+
+                WarOffensiveRow item = list[i];
+                r.ZoneId = item.TargetZoneId;
+                r.Ours = item.Ours;
+                r.Staging = string.Equals(item.Phase, "STAGING", StringComparison.OrdinalIgnoreCase);
+                r.Mark.Shape = item.Ours ? StrApp6Shape.Friendly : StrApp6Shape.Hostile;
+                r.Mark.SetVerticesDirty();
+                AvIcons.Set(r.PhaseIcon, r.Staging ? AvIcon.Clock : AvIcon.Rocket, 12f);
+                AvText.Set(r.Objective, StrUiKit.MixedTitle(item.Objective));
+                AvText.Set(r.SideText, item.Ours ? "Ours" : "Enemy");
+                AvText.Set(r.Phase, StrUiKit.MixedTitle(item.Phase));
+                AvText.Set(r.Prog, item.Progress);
+                PaintRow(r);
+            }
+            if (countChanged) Changed();
+        }
+
+        public override float Measure(float width) => HeadH + (count == 0 ? 28f : count * RowH);
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            float wSide = 96f, wPhase = 84f, wProg = 54f, pad = 8f, gap = 6f;
+            float wObj = Mathf.Max(40f, s.W - wSide - wPhase - wProg - 2f * pad - 3f * gap);
+            float x0 = pad, x1 = x0 + wObj + gap, x2 = x1 + wSide + gap, x3 = x2 + wPhase + gap;
+
+            AvLay.Place(headers[0].rectTransform, x0, 0f, wObj, HeadH);
+            AvLay.Place(headers[1].rectTransform, x1, 0f, wSide, HeadH);
+            AvLay.Place(headers[2].rectTransform, x2, 0f, wPhase, HeadH);
+            AvLay.Place(headers[3].rectTransform, x3, 0f, wProg, HeadH);
+            AvLay.Place(headRule.rectTransform, 0f, HeadH - 1f, s.W, 1f);
+
+            if (count == 0)
+            {
+                emptyNote.Place(new AvSlot(pad, HeadH + 4f, s.W - 2f * pad, 22f));
+                return;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                OffSlot r = rows[i];
+                float ry = HeadH + i * RowH;
+                AvLay.Place(r.Rect, 0f, ry, s.W, RowH);
+                AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
+                AvLay.Place(r.PhaseIcon.rectTransform, x0, (RowH - 12f) * 0.5f, 12f, 12f);
+                AvLay.Place(r.Objective.rectTransform, x0 + 16f, 0f, Mathf.Max(24f, wObj - 16f), RowH);
+                AvLay.Place(r.Mark.rectTransform, x1, (RowH - 14f) * 0.5f, 14f, 14f);
+                AvLay.Place(r.SideText.rectTransform, x1 + 20f, 0f, wSide - 20f, RowH);
+                AvLay.Place(r.Phase.rectTransform, x2, 0f, wPhase, RowH);
+                AvLay.Place(r.Prog.rectTransform, x3, 0f, wProg, RowH);
+            }
+        }
+
+        public override void Restyle()
+        {
+            for (int i = 0; i < 4; i++) headers[i].color = AvInk.Muted;
+            headRule.color = AvInk.Hairline;
+            emptyNote.Restyle();
+            for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
+        }
+
+        private static void PaintRow(OffSlot r)
+        {
+            r.Back.Paint(r.Hover ? AvInk.Surface : Color.clear, Color.clear);
+            r.Hairline.color = AvInk.Hairline;
+            r.Objective.color = AvInk.Ink;
+            Color sideColor = r.Ours ? StrUiKit.FriendlyBlue() : AvInk.State(AvState.Danger);
+            r.PhaseIcon.color = r.Staging ? AvInk.State(AvState.Caution) : sideColor;
+            r.Mark.color = sideColor;
+            r.SideText.color = sideColor;
+            r.Phase.color = AvInk.Dim;
+            r.Prog.color = AvInk.Ink;
+        }
     }
 }

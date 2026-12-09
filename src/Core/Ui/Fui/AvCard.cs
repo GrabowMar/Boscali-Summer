@@ -6,18 +6,20 @@ namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvCard : AvPart
 {
-    private const float Inset = 12f, TitleH = 22f;
+    private const float Inset = 12f, TitleH = 26f;
     private readonly AvFrame frame;
     private readonly TMP_Text title;
     private readonly RectTransform body;
     private readonly string classes;
+    private Color? highlightBorder, highlightLeftBar;
 
     public AvCard(RectTransform parent, AvTicker ticker, float width, string titleText = null, bool brackets = true, string variant = null)
     {
         Rect = AvLay.Child(parent, "Card " + titleText);
         classes = "card" + (variant != null ? " " + variant : "");
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f)); AvLay.Fill(frame.rectTransform);
-        frame.Bracket = brackets ? 8f : 0f;
+        frame = AvFrame.Add(Rect, "Frame", default);
+        frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+        AvLay.Fill(frame.rectTransform);
         if (!string.IsNullOrEmpty(titleText)) title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText);
         if (title != null) AvText.Fit(title, false);
         body = AvLay.Child(Rect, "Body");
@@ -29,6 +31,21 @@ public sealed class AvCard : AvPart
 
     public AvFlow Flow { get; }
 
+    public void SetHighlight(Color? border, Color? leftBar = null)
+    {
+        if (highlightBorder == border && highlightLeftBar == leftBar) return;
+        highlightBorder = border;
+        highlightLeftBar = leftBar;
+        Restyle();
+    }
+
+    public void SetTitleRole(AvTextRole role)
+    {
+        if (title == null) return;
+        AvType.Apply(title, role);
+        AvText.Fit(title, false);
+    }
+
     public override float Measure(float width)
     {
         Flow.EnsureLayout(width);
@@ -39,15 +56,24 @@ public sealed class AvCard : AvPart
     {
         base.Place(s);
         float top = title != null ? TitleH : 0f;
-        if (title != null) AvLay.Place(title.rectTransform, Inset, 4f, s.W - 2f * Inset, TitleH - 4f);
+        if (title != null) AvLay.Place(title.rectTransform, Inset, 6f, s.W - 2f * Inset, TitleH - 6f);
         AvLay.Place(body, 0f, top, s.W, s.H - top);
     }
 
     public override void Restyle()
     {
-        frame.PaintCard(classes, AvTheme.Surface, AvTheme.Hairline);
-        frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
-        frame.SetVerticesDirty();
+        AvStyle c = AvStyleHost.FuiStyle(classes);
+        Color fill = AvStyleHost.Resolve(c.Background, AvTheme.Surface);
+        Color edge = highlightBorder ?? (c.Border.HasValue ? AvStyleHost.Resolve(c.Border, Color.clear) : Color.clear);
+        frame.Stroke = edge.a > 0f ? 1f : 0f;
+        if (highlightLeftBar.HasValue || highlightBorder.HasValue)
+            frame.SetBracket(5f, (highlightLeftBar ?? highlightBorder.Value).WithAlpha(0.32f));
+        else
+            frame.SetBracket(0f, Color.clear);
+        frame.SetTopSpecular(classes == "card inert" ? Color.clear : Color.white.WithAlpha(0.055f));
+        frame.Paint(fill, edge);
+        if (highlightLeftBar.HasValue) frame.SetLeftBar(3f, highlightLeftBar.Value);
+        else frame.SetLeftBar(0f, Color.clear);
         if (title != null) title.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
     }
 }

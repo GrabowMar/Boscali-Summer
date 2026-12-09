@@ -2,6 +2,8 @@ using System;
 using BepInEx.Configuration;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
@@ -32,13 +34,13 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private bool tickerPending;
 
     public SettingsMfdPanel(SettingsRegistry settings, HostSettingsBoard hostBoard, ClientSettingsBoard clientBoard)
-        : base(MfdSlots.Set, "SETTINGS", "BoscaliSummer.SET", false, MfdMount.Wrap)
+        : base(MfdSlots.Set, "Settings", "BoscaliSummer.SET", false, MfdMount.Wrap)
     {
         this.ui = settings?.Ui;
         this.hostBoard = hostBoard;
         this.clientBoard = clientBoard;
         ShortName = "SET";
-        Rail = new MfdRailInfo("SETTINGS", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+        Rail = new MfdRailInfo("Settings", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
         configFile = settings?.File;
         if (configFile != null) configFile.SettingChanged += OnSettingChanged;
     }
@@ -91,9 +93,9 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     {
         if (server)
             return HostAuthority()
-                ? "Host controls are saved automatically."
+                ? "Server: host controls are saved automatically."
                 : "Locked. These are the host's values for this server.";
-        return "Changes apply now and are saved automatically.";
+        return "This pilot: saved on this machine. Host controls are saved automatically.";
     }
 
     protected override RectTransform Build(RectTransform host, float height)
@@ -119,26 +121,27 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private AvConsole BuildConsole(RectTransform body, float height, bool server)
     {
-        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", "SETTINGS", server ? 1 : 6, AvTokens.PanelWidth, height);
+        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", "Settings", server ? 1 : 6, AvTokens.PanelWidth, height);
+        c.SetEyebrow("SYSTEM");
 
         var mode = new ModeSwitch(c.Root, SwitchMode);
-        c.HeaderBand(mode);
+        c.HeaderRight(mode, 208f);
 
         if (server) BuildServerPage(c.Page(SRules), SRules);
         else
         {
             AvTabBar tabs = c.Tabs(
-                (AvIcon.Typography, "PANELS"),
-                (AvIcon.Map2, "MAP"),
+                (AvIcon.Typography, "Panels"),
+                (AvIcon.Map2, "Map"),
                 (AvIcon.Target, "HUD"),
-                (AvIcon.Eye, "VISUALS"),
-                (AvIcon.Gauge, "PERF"),
-                (AvIcon.DeviceFloppy, "SAVES"));
+                (AvIcon.Eye, "Visuals"),
+                (AvIcon.Gauge, "Perf"),
+                (AvIcon.DeviceFloppy, "Saves"));
             TabHelp.Apply(tabs,
                 "How every MFD panel looks: colour scheme, screen finish, panel motion and sound, and which screens the bezel offers.",
                 "Map display, mouse controls and the in-flight quick map.",
                 "TAC BOARD, visor overlays, flight aids, comms and cockpit controls.",
-                "What you feel and see: head motion, shakes, glare, pilot body, cockpit sound, sky, rain, sea, world effects and colour grade. Compat mod links close the page.",
+                "What you feel and see: head motion, shakes, glare, pilot body, cockpit sound, sky, rain, sea, world effects and colour grade.",
                 "One-click quality presets, client work budgets and maintenance. Factory reset requires a game restart.",
                 "Save the battle as it stands and load it later. Single player only.");
             BuildPanelsPage(c.Page(CPanels), CPanels);
@@ -207,16 +210,18 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     }
 
     private SetToggleBar ToggleCell(AvFlow flow, int page, string title, string help, Func<bool> get,
-        Action<bool> set, Func<bool> enabled = null, Func<string> reason = null)
+        Action<bool> set, Func<bool> enabled = null, Func<string> reason = null, SetToggleGrid grid = null, bool divider = true)
     {
-        SetToggleBar bar = null;
-        bar = flow.Add(new SetToggleBar(flow.Content, title, get, v =>
+        SetToggleBar bar = new SetToggleBar(grid != null ? grid.Rect : flow.Content, title, get, v =>
         {
             if (enabled != null && !enabled()) return;
             set(v);
             Echo(title + " — " + (get() ? "ON" : "OFF"));
             Changed();
-        }));
+        }, divider);
+        if (grid != null) grid.Add(bar);
+        else flow.Add(bar);
+
         void RefreshBar()
         {
             bool avail = enabled == null || enabled();
@@ -229,55 +234,60 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         return bar;
     }
 
-    private SetRingCell Ring(AvFlow flow, SetRingRow row, int page, string title, Func<string> get, Func<float> level01,
-        Action<int> change, Func<bool> decrease, Func<bool> increase, string help, Func<bool> enabled = null,
-        Func<string> reason = null, Func<string> ringText = null)
+    private SetSliderRow Ring(AvFlow flow, SetRingRow row, int page, string title, Func<string> get, Func<float> level01,
+        Action<float> setNorm, Action<int> step, string help, Func<bool> enabled = null, Func<string> reason = null)
     {
-        SetRingCell cell = null;
-        bool init = false, lastAvail = false, lastDec = false, lastInc = false;
+        SetSliderRow slider = null;
+        bool init = false, lastAvail = false;
         float lastLevel = -1f;
-        string lastText = null, lastShown = null, lastWhy = null;
+        string lastText = null, lastWhy = null;
         void Refresh()
         {
             bool avail = enabled == null || enabled();
             string text = get();
-            string shown = ringText != null ? ringText() : text;
             float lvl = level01();
-            bool dec = decrease();
-            bool inc = increase();
             string why = avail ? help : (reason != null ? reason() : help);
-            if (init && avail == lastAvail && dec == lastDec && inc == lastInc &&
-                Mathf.Approximately(lvl, lastLevel) && text == lastText && shown == lastShown && why == lastWhy)
+            if (init && avail == lastAvail && Mathf.Approximately(lvl, lastLevel) && text == lastText && why == lastWhy)
                 return;
-            init = true; lastAvail = avail; lastDec = dec; lastInc = inc;
-            lastLevel = lvl; lastText = text; lastShown = shown; lastWhy = why;
-            cell.Bind(shown, lvl, avail, dec, inc,
-                avail ? help + " Now " + text + "." : why,
-                avail ? help + " Decrease. Now " + text + "." : why,
-                avail ? help + " Increase. Now " + text + "." : why);
+            init = true; lastAvail = avail; lastLevel = lvl; lastText = text; lastWhy = why;
+            slider.Bind(text, lvl, avail, avail ? help + " Now " + text + "." : why);
         }
-        void Nudge(int d)
-        {
-            if ((enabled != null && !enabled()) || !(d < 0 ? decrease() : increase())) return;
-            change(d);
-            Echo(title + " — " + get());
-            Changed();
-            Refresh();
-        }
-        cell = new SetRingCell(flow.Content, title, () => Nudge(-1), () => Nudge(1));
-        row.Add(cell);
+        slider = new SetSliderRow(flow.Content, title,
+            setNorm != null ? norm =>
+            {
+                if (enabled != null && !enabled()) return;
+                setNorm(norm);
+                Echo(title + " — " + get());
+                Changed();
+                Refresh();
+            } : (Action<float>)null,
+            step != null ? d =>
+            {
+                if (enabled != null && !enabled()) return;
+                step(d);
+                Echo(title + " — " + get());
+                Changed();
+                Refresh();
+            } : (Action<int>)null);
+        row.Add(slider);
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
-        return cell;
+        return slider;
     }
 
-    private SetRingCell EntryRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry,
+    private SetSliderRow EntryRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry,
         float min, float max, float step, Func<float, string> text, string help, Func<bool> enabled = null, Func<string> reason = null) =>
         Ring(flow, row, page, title, () => text(entry.Value), () => Mathf.Clamp01((entry.Value - min) / (max - min)),
+            norm =>
+            {
+                float raw = Mathf.Lerp(min, max, norm);
+                float snapped = step > 0f ? Mathf.Round(raw / step) * step : raw;
+                entry.Value = Mathf.Clamp(Mathf.Round(snapped * 100f) / 100f, min, max);
+            },
             d => entry.Value = Mathf.Clamp(Mathf.Round((entry.Value + d * step) * 100f) / 100f, min, max),
-            () => entry.Value > min + .001f, () => entry.Value < max - .001f, help, enabled, reason);
+            help, enabled, reason);
 
-    private SetRingCell PercentRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry,
+    private SetSliderRow PercentRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry,
         float min, float max, float step, string help, Func<bool> enabled = null, Func<string> reason = null) =>
         EntryRing(flow, row, page, title, entry, min, max, step, v => AvNum.Percent(v), help, enabled, reason);
 
@@ -298,53 +308,109 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private sealed class ModeSwitch : AvPart
     {
-        private readonly AvControl pilot, server;
-        private readonly TMP_Text serverGlyph;
-        private bool lockedIcon;
+        private const float H = 32f;
+        private readonly AvFrame well, pilotBtn, serverBtn;
+        private readonly Image pilotBar, serverBar;
+        private readonly TMP_Text pilotGlyph, pilotText, serverText, serverGlyph;
+        private readonly AvHit pilotHit, serverHit;
+        private bool serverMode, host = true, hoverPilot, hoverServer;
+        private int styledGen = -1;
+        private bool styledServer, styledHost = true, styledHoverP, styledHoverS;
 
         public ModeSwitch(RectTransform parent, Action<bool> pick)
         {
             Rect = AvLay.Child(parent, "Mode");
             AvLay.Nest(Rect, true);
-            pilot = AvControl.Make(Rect, new AvControl.Spec("THIS PILOT", () => pick(false), AvButtonStyle.Default, AvIcon.User));
-            server = AvControl.Make(Rect, new AvControl.Spec("SERVER", () => pick(true), AvButtonStyle.Default, AvIcon.Database));
-            pilot.Help = "Settings for your own machine: panels, map, HUD, visuals and performance. Saved automatically and never shared.";
-            server.Help = "Rules of this game. Host-authoritative: the host can change them, everyone else sees them locked.";
-            Transform glyph = server.transform.Find("Icon " + AvIcon.Database);
-            serverGlyph = glyph != null ? glyph.GetComponent<TMP_Text>() : null;
+
+            well = AvLay.Framed(Rect, "SegWell", default, Color.clear, Color.clear, 0f);
+            well.Radius = 4f;
+
+            pilotBtn = AvLay.Framed(Rect, "ThisPilot", default, Color.clear, Color.clear, 0f);
+            pilotBtn.Radius = 3f;
+            pilotBar = AvLay.Solid(pilotBtn.rectTransform, "Bar", Color.clear);
+            pilotGlyph = AvIcons.Make(pilotBtn.rectTransform, AvIcon.Pilot, 13f, Color.white);
+            pilotText = AvText.Make(pilotBtn.rectTransform, "Label", AvTextRole.Label, "THIS PILOT", TextAlignmentOptions.Center);
+            AvText.Fit(pilotText, false);
+            pilotHit = AvHit.On(pilotBtn);
+            pilotHit.Hover = h => { hoverPilot = h; Restyle(); };
+            pilotHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(false); };
+
+            serverBtn = AvLay.Framed(Rect, "Server", default, Color.clear, Color.clear, 0f);
+            serverBtn.Radius = 3f;
+            serverBar = AvLay.Solid(serverBtn.rectTransform, "Bar", Color.clear);
+            serverGlyph = AvIcons.Make(serverBtn.rectTransform, AvIcon.Database, 13f, Color.white);
+            serverText = AvText.Make(serverBtn.rectTransform, "Label", AvTextRole.Label, "SERVER", TextAlignmentOptions.Center);
+            AvText.Fit(serverText, false);
+            serverHit = AvHit.On(serverBtn);
+            serverHit.Hover = h => { hoverServer = h; Restyle(); };
+            serverHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(true); };
+
+            AvHelpTip.Attach(pilotBtn.gameObject,
+                "Settings for your own machine: panels, map, HUD, visuals and performance. Saved automatically and never shared.", pilotText);
+            AvHelpTip.Attach(serverBtn.gameObject,
+                "Rules of this game. Host-authoritative: the host can change them, everyone else sees them locked.", serverText);
+            Restyle();
         }
 
-        public void Set(bool serverMode, bool host)
+        public void Set(bool server, bool isHost)
         {
-            pilot.Latched = !serverMode;
-            server.Latched = serverMode;
-
-            bool locked = !host;
-            if (serverGlyph != null && locked != lockedIcon)
-            {
-                lockedIcon = locked;
-                AvIcons.Set(serverGlyph, locked ? AvIcon.Lock : AvIcon.Database, AvGridTokens.IconInline);
-            }
+            if (serverMode == server && host == isHost) return;
+            serverMode = server;
+            host = isHost;
+            AvIcons.Set(serverGlyph, isHost ? AvIcon.Database : AvIcon.Lock, 13f);
+            Restyle();
         }
 
-        public override float Measure(float width)
-        {
-            float half = AvFlowMath.ColumnWidth(width, 2, AvGridTokens.Gap);
-            return Mathf.Max(AvGridTokens.ToolCell, Mathf.Max(pilot.PreferredHeight(half), server.PreferredHeight(half)));
-        }
+        public override float Measure(float width) => H;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float half = AvFlowMath.ColumnWidth(s.W, 2, AvGridTokens.Gap);
-            AvLay.Place(pilot.Rect, 0f, 0f, half, s.H);
-            AvLay.Place(server.Rect, half + AvGridTokens.Gap, 0f, half, s.H);
+            float w = s.W;
+            AvLay.Place(well.rectTransform, 0f, 0f, w, H);
+            float bw = (w - 6f) * 0.5f;
+            float bh = H - 4f;
+            AvLay.Place(pilotBtn.rectTransform, 2f, 2f, bw, bh);
+            AvLay.Place(serverBtn.rectTransform, 4f + bw, 2f, bw, bh);
+            AvLay.Place(pilotBar.rectTransform, 0f, bh - 2f, bw, 2f);
+            AvLay.Place(serverBar.rectTransform, 0f, bh - 2f, bw, 2f);
+            AvLay.Place(pilotGlyph.rectTransform, 7f, (bh - 13f) * 0.5f, 13f, 13f);
+            AvLay.Place(pilotText.rectTransform, 21f, 0f, Mathf.Max(10f, bw - 25f), bh);
+            AvLay.Place(serverGlyph.rectTransform, 8f, (bh - 13f) * 0.5f, 13f, 13f);
+            AvLay.Place(serverText.rectTransform, 22f, 0f, Mathf.Max(10f, bw - 26f), bh);
         }
 
         public override void Restyle()
         {
-            pilot.Restyle();
-            server.Restyle();
+            int gen = AvStyleHost.FuiGeneration;
+            if (gen == styledGen && serverMode == styledServer && host == styledHost &&
+                hoverPilot == styledHoverP && hoverServer == styledHoverS)
+                return;
+            styledGen = gen;
+            styledServer = serverMode;
+            styledHost = host;
+            styledHoverP = hoverPilot;
+            styledHoverS = hoverServer;
+
+            Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
+            Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
+            Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
+            Color ink = AvInk.Ink;
+            Color dim = AvInk.Dim;
+            Color cy = AvInk.Select;
+
+            well.Paint(s0, Color.clear);
+
+            bool pilotOn = !serverMode;
+            pilotBtn.Paint(pilotOn ? s4.WithAlpha(1f) : hoverPilot ? s3 : Color.clear, Color.clear);
+            pilotBar.color = pilotOn ? cy : Color.clear;
+            pilotText.color = pilotOn ? ink : dim;
+            pilotGlyph.color = pilotOn ? cy : dim;
+
+            serverBtn.Paint(serverMode ? s4.WithAlpha(1f) : hoverServer ? s3 : Color.clear, Color.clear);
+            serverBar.color = serverMode ? cy : Color.clear;
+            serverText.color = serverMode ? ink : dim;
+            serverGlyph.color = serverMode ? cy : dim;
         }
     }
 }

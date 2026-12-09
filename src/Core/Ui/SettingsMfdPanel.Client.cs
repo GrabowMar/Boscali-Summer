@@ -4,23 +4,17 @@ using BepInEx.Configuration;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
 internal sealed partial class SettingsMfdPanel
 {
-    private static readonly string[] FinishNames = { "CLEAR", "GLASS", "CRT", "CUSTOM" };
-    private static readonly string[] FinishBriefs =
+    private static readonly AvThemeId[] SchemeDisplayOrder =
     {
-        "CLEAR: a clean display with no surface finish. Panel feedback and interference remain controlled separately.",
-        "GLASS: smoked cover glass, restrained reflections, square edge glints and a fine bezel shadow. The default.",
-        "CRT: fine phosphor scanlines and a slow refresh band, with a little glass and square edge shading.",
-        "CUSTOM: tune reflection, texture, edge shading and signal yourself on the dials that open below.",
+        AvThemeId.Tactical, AvThemeId.Portal, AvThemeId.Steel, AvThemeId.Ace, AvThemeId.Phosphor,
+        AvThemeId.FieldOps, AvThemeId.Amber, AvThemeId.Glass, AvThemeId.NightOps, AvThemeId.Custom,
     };
-    private static readonly float[] FinishGlass = { 0f, .5f, .2f }, FinishScan = { 0f, 0f, .55f },
-        FinishEdge = { 0f, .35f, .6f }, FinishLife = { 0f, .5f, .6f };
 
     private static readonly string[] BoardScopeNames = { "ON", "OFF" };
     private static readonly BoardScopeMode[] ScopeModes = { BoardScopeMode.Auto, BoardScopeMode.Off };
@@ -64,7 +58,6 @@ internal sealed partial class SettingsMfdPanel
 
     private enum MaintenanceAction { None, ClearCache, FactoryReset }
 
-    private bool fineTune;
     private MaintenanceAction maintenanceAction;
     private string maintenanceMessage;
     private AvState maintenanceState = AvState.Inert;
@@ -76,103 +69,90 @@ internal sealed partial class SettingsMfdPanel
     {
         BuildSchemeSection(flow, page);
 
-        flow.Section(AvIcon.Typography, "SCREEN FINISH", "PICK ONE · OR CUSTOM");
-        var finishStrip = flow.Add(AvSegmented.Strip(flow.Content, FinishNames, () =>
-        {
-            int i = DisplayFinishIndex();
-            return fineTune || i < 0 ? 3 : i;
-        }, i =>
-        {
-            fineTune = i == 3;
-            if (i < 3) SetDisplayFinish(i);
-            Echo("SCREEN FINISH — " + FinishNames[i]);
-            Changed();
-        }));
-        for (int i = 0; i < finishStrip.Options.Length; i++) finishStrip.Options[i].Help = FinishBriefs[i];
+        flow.Section(AvIcon.Typography, "Screen finish", "the glass over every panel");
+        var finishGrid = flow.Add(new SetToggleGrid(flow.Content));
+        ToggleCell(flow, page, "Glass",
+            "Sky light, canopy reflection and the glass rim across the maximized MFD.",
+            () => ui.DisplayEffects.Value && ui.DisplayGlass.Value > 0.05f,
+            v => { ui.DisplayEffects.Value = true; ui.DisplayGlass.Value = v ? 0.5f : 0f; },
+            grid: finishGrid);
+        ToggleCell(flow, page, "Scanlines",
+            "Phosphor scanlines and the slow refresh band across the display.",
+            () => ui.DisplayEffects.Value && ui.DisplayScanlines.Value > 0.05f,
+            v => { ui.DisplayEffects.Value = true; ui.DisplayScanlines.Value = v ? 0.55f : 0f; },
+            grid: finishGrid);
+        ToggleCell(flow, page, "Vignette",
+            "Narrow square bezel shadow around the display.",
+            () => ui.DisplayEffects.Value && ui.DisplayVignette.Value > 0.05f,
+            v => { ui.DisplayEffects.Value = true; ui.DisplayVignette.Value = v ? 0.35f : 0f; },
+            grid: finishGrid);
+        ToggleCell(flow, page, "Screen life",
+            "Brief edge sweep on opening and subtle signal motion.",
+            () => ui.DisplayEffects.Value && ui.DisplayLife.Value > 0.05f,
+            v => { ui.DisplayEffects.Value = true; ui.DisplayLife.Value = v ? 0.5f : 0f; },
+            grid: finishGrid);
+        ToggleCell(flow, page, "Auto light",
+            "Let ambient light vary the glass reflection. OFF keeps it steady.",
+            () => ui.DisplayAutoLight.Value,
+            v => { ui.DisplayEffects.Value = true; ui.DisplayAutoLight.Value = v; },
+            grid: finishGrid, divider: false);
+        ToggleCell(flow, page, "Effects",
+            "Enable client-local MFD glass and display overlays. OFF gives a clean display.",
+            () => ui.DisplayEffects.Value,
+            v => ui.DisplayEffects.Value = v,
+            grid: finishGrid, divider: false);
 
-        var tune = flow.Add(new SetRingRow(flow.Content));
-        FinishRing(flow, tune, page, "GLASS REFLECTION", ui.DisplayGlass,
-            "Sky light, canopy reflection and the glass rim across the maximized MFD. 0% is a matte screen.");
-        FinishRing(flow, tune, page, "SCAN TEXTURE", ui.DisplayScanlines,
-            "Phosphor scanlines (one dark row in three screen pixels) and the refresh band. 0% is off.");
-        FinishRing(flow, tune, page, "EDGE SHADING", ui.DisplayVignette,
-            "A narrow square bezel shadow around the display. 0% is off.");
-        FinishRing(flow, tune, page, "LIVE SIGNAL", ui.DisplayLife,
-            "A brief edge sweep marks display opening; a slow refresh band and interference add signal motion. Content stays readable throughout. 0% is still.");
-        void RefreshFinish()
-        {
-            finishStrip.Refresh();
-            tune.SetShown(fineTune || DisplayFinishIndex() < 0);
-        }
-        RefreshFinish();
-        flow.Ticker.Add(page, AvTickRate.Slow, RefreshFinish);
+        var opacityRow = flow.Add(new SetRingRow(flow.Content));
+        PercentRing(flow, opacityRow, page, "Panel opacity", ui.DeckOpacity, .1f, 1f, .05f,
+            "Opacity of MFD panels and their backdrop. Lower values make panels more transparent.");
 
-        flow.Section(AvIcon.Bolt, "PANEL MOTION & SOUND", "EVERY CONSOLE");
-        var fx = flow.Add(new AvSegmented(flow.Content, "PANEL FX", new[] { "OFF", "LITE", "FULL" },
+        flow.Section(AvIcon.Bolt, "Motion and sound", "for this pilot");
+        var motionGrid = flow.Add(new SetToggleGrid(flow.Content));
+        ToggleCell(flow, page, "Page motion",
+            "Smooth panel animations and tab glides. OFF snaps animations immediately.",
+            () => !ui.AvionicsReducedMotion.Value,
+            v => ui.AvionicsReducedMotion.Value = !v,
+            grid: motionGrid);
+        ToggleCell(flow, page, "Frosted glass",
+            "Blurred world shows faintly through the MFD deck. OFF keeps plain tinted glass.",
+            () => ui.AvionicsBlurBehind.Value,
+            v => ui.AvionicsBlurBehind.Value = v,
+            grid: motionGrid);
+        ToggleCell(flow, page, "Standing orders",
+            "Each page's usage notes turn over in the footer under the status line.",
+            () => ui.PanelOrders.Value,
+            v => ui.PanelOrders.Value = v,
+            grid: motionGrid, divider: false);
+        ToggleCell(flow, page, "Hover help",
+            "Control help in the footer while the pointer is over a button.",
+            () => ui.PanelHoverHelp.Value,
+            v => ui.PanelHoverHelp.Value = v,
+            grid: motionGrid, divider: false);
+
+        var fx = flow.Add(new AvSegmented(flow.Content, "Panel FX", new[] { "OFF", "LITE", "FULL" },
             () => (int)ui.AvionicsFxTier.Value, i =>
             {
                 ui.AvionicsFxTier.Value = (AvFxTier)i;
-                Echo("PANEL FX — " + ui.AvionicsFxTier.Value.ToString().ToUpperInvariant());
+                Echo("Panel FX — " + ui.AvionicsFxTier.Value.ToString().ToUpperInvariant());
                 Changed();
             }));
-        fx.Options[0].Help = "OFF: stop animated panel effects. SCREEN FINISH still controls the display surface.";
-        fx.Options[1].Help = "LITE: keep the scan and shine effects, drop the heavier passes.";
+        fx.Options[0].Help = "OFF: stop animated panel effects.";
+        fx.Options[1].Help = "LITE: keep scan and shine effects, drop heavier passes.";
         fx.Options[2].Help = "FULL: every panel effect the scheme defines.";
         flow.Ticker.Add(page, AvTickRate.Slow, fx.Refresh);
 
-        ToggleCell(flow, page, "REDUCED MOTION", "Snap every panel animation to its end state, WMC included.",
-            () => ui.AvionicsReducedMotion.Value, v => ui.AvionicsReducedMotion.Value = v);
-        ToggleCell(flow, page, "FROSTED GLASS", "The blurred world shows faintly through the MFD and its panels. OFF keeps plain tinted glass.",
-            () => ui.AvionicsBlurBehind.Value, v => ui.AvionicsBlurBehind.Value = v);
-        ToggleCell(flow, page, "ADAPT TO LIGHT", "Let ambient light vary the glass reflection. OFF keeps it steady.",
-            () => ui.DisplayAutoLight.Value, v => { ui.DisplayEffects.Value = true; ui.DisplayAutoLight.Value = v; });
-        ToggleCell(flow, page, "STANDING ORDERS", "Each page's usage notes (SOP) turn over in the footer under the status line.",
-            () => ui.PanelOrders.Value, v => ui.PanelOrders.Value = v);
-        ToggleCell(flow, page, "HOVER HELP", "A control's help (TIP) in the footer while the pointer is over it.",
-            () => ui.PanelHoverHelp.Value, v => ui.PanelHoverHelp.Value = v);
         var tone = flow.Add(new SetRingRow(flow.Content));
-        PercentRing(flow, tone, page, "UI VOLUME", ui.UiSoundVolume, 0f, 1f, .1f,
+        PercentRing(flow, tone, page, "UI volume", ui.UiSoundVolume, 0f, 1f, .05f,
             "Volume of interface clicks and hover sounds. 0% is silent.");
 
         BuildBoardRows(flow, page, SettingsTab.Panels);
     }
 
-    private SetRingCell FinishRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry, string help) =>
-        Ring(flow, row, page, title, () => AvNum.Percent(entry.Value), () => Mathf.Clamp01(entry.Value), d =>
-            {
-                ui.DisplayEffects.Value = true;
-                entry.Value = Mathf.Clamp01(Mathf.Round((entry.Value + d * .1f) * 100f) / 100f);
-            },
-            () => entry.Value > .001f, () => entry.Value < .999f, help);
-
-    private void SetDisplayFinish(int index)
-    {
-        BatchSave(() =>
-        {
-            ui.DisplayEffects.Value = true;
-            ui.DisplayGlass.Value = FinishGlass[index];
-            ui.DisplayScanlines.Value = FinishScan[index];
-            ui.DisplayVignette.Value = FinishEdge[index];
-            ui.DisplayLife.Value = FinishLife[index];
-        });
-    }
-
-    private int DisplayFinishIndex()
-    {
-        if (!ui.DisplayEffects.Value) return -1;
-        for (int i = 0; i < 3; i++)
-            if (Mathf.Approximately(ui.DisplayGlass.Value, FinishGlass[i]) &&
-                Mathf.Approximately(ui.DisplayScanlines.Value, FinishScan[i]) &&
-                Mathf.Approximately(ui.DisplayVignette.Value, FinishEdge[i]) &&
-                Mathf.Approximately(ui.DisplayLife.Value, FinishLife[i])) return i;
-        return -1;
-    }
-
     private void BuildMapPage(AvFlow flow, int page)
     {
-        flow.Section(AvIcon.Map2, "MAP DISPLAY", "DECK");
+        flow.Section(AvIcon.Map2, "Map display", "deck");
         var levels = flow.Add(new SetRingRow(flow.Content));
-        PercentRing(flow, levels, page, "MFD OPACITY", ui.DeckOpacity, .1f, 1f, .05f,
+        PercentRing(flow, levels, page, "Panel opacity", ui.DeckOpacity, .1f, 1f, .05f,
             "Opacity of MFD panels and their backdrop. Lower values make the panels more transparent.");
 
         BuildBoardRows(flow, page, SettingsTab.Map);
@@ -180,7 +160,7 @@ internal sealed partial class SettingsMfdPanel
 
     private void BuildHudPage(AvFlow flow, int page)
     {
-        AvTabs tabs = AvTabs.Segmented(flow, new[] { "BOARD", "VISOR", "FLIGHT AIDS", "CONTROLS" });
+        AvTabs tabs = AvTabs.Segmented(flow, new[] { "Board", "Visor", "Flight aids", "Controls" });
 
         BuildTacBoardRows(tabs.Page(0), tabs.Page(1), page);
         BuildBoardRows(tabs.Page(1), page, SettingsTab.Hud, section => section == "TERRAIN");
@@ -195,8 +175,8 @@ internal sealed partial class SettingsMfdPanel
         bool hasCompat = HasAnyVisibleRows(SettingsTab.Compat);
         if (!hasVisuals && !hasCompat)
         {
-            flow.Section(AvIcon.Eye, "VISUALS", "UNAVAILABLE");
-            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("NOTHING INSTALLED FOR THIS PAGE");
+            flow.Section(AvIcon.Eye, "Visuals", "unavailable");
+            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("Nothing installed for this page.");
             return;
         }
         if (hasVisuals)
@@ -211,7 +191,7 @@ internal sealed partial class SettingsMfdPanel
     {
         if (clientBoard != null)
         {
-            flow.Section(AvIcon.Gauge, "VISUAL PRESETS", "ONE CLICK · EVERY VISUAL");
+            flow.Section(AvIcon.Gauge, "Visual presets", "one click · every visual");
             AvSegmented strip = null;
             strip = flow.Add(AvSegmented.Strip(flow.Content, ClientPreset.Names, () =>
             {
@@ -235,26 +215,26 @@ internal sealed partial class SettingsMfdPanel
 
     private void BuildMaintenance(AvFlow flow, int page)
     {
-        flow.Section(AvIcon.Trash, "MAINTENANCE", "CLIENT");
+        flow.Section(AvIcon.Trash, "Maintenance", "client");
 
         var note = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         note.Set("", AvState.Inert);
 
         AvButtons row = flow.Buttons(
-            new AvControl.Spec("CLEAR CACHE", () => OnMaintenanceButton(MaintenanceAction.ClearCache), AvButtonStyle.Default, AvIcon.Trash),
-            new AvControl.Spec("FACTORY RESET", () => OnMaintenanceButton(MaintenanceAction.FactoryReset), AvButtonStyle.Danger, AvIcon.Refresh));
+            new AvControl.Spec("Clear cache", () => OnMaintenanceButton(MaintenanceAction.ClearCache), AvButtonStyle.Default, AvIcon.Trash),
+            new AvControl.Spec("Factory reset", () => OnMaintenanceButton(MaintenanceAction.FactoryReset), AvButtonStyle.Danger, AvIcon.Refresh));
         AvControl cacheBtn = row.Controls[0];
         AvControl resetBtn = row.Controls[1];
-        AvButtons cancelRow = flow.Buttons(new AvControl.Spec("CANCEL", CancelMaintenance, AvButtonStyle.Quiet, AvIcon.X));
+        AvButtons cancelRow = flow.Buttons(new AvControl.Spec("Cancel", CancelMaintenance, AvButtonStyle.Quiet, AvIcon.X));
         AvControl cancelBtn = cancelRow.Controls[0];
 
         void Refresh()
         {
             bool armCache = maintenanceAction == MaintenanceAction.ClearCache;
             bool armReset = maintenanceAction == MaintenanceAction.FactoryReset;
-            cacheBtn.Label = armCache ? "CONFIRM CLEAR" : "CLEAR CACHE";
+            cacheBtn.Label = armCache ? "Confirm clear" : "Clear cache";
             cacheBtn.Armed = armCache;
-            resetBtn.Label = armReset ? "CONFIRM RESET" : "FACTORY RESET";
+            resetBtn.Label = armReset ? "Confirm reset" : "Factory reset";
             resetBtn.Armed = armReset;
             cancelRow.SetShown(maintenanceAction != MaintenanceAction.None);
 
@@ -326,8 +306,8 @@ internal sealed partial class SettingsMfdPanel
         {
             Row = new AvRow(parent) { Parent = this };
             Rect = Row.Rect;
-            LoadBtn = Row.AddTrailing(new AvControl.Spec("LOAD", () => { if (BoundKey != null) onLoad(BoundKey); }, AvButtonStyle.Primary));
-            DeleteBtn = Row.AddTrailing(new AvControl.Spec("DELETE", () => { if (BoundKey != null) onDelete(BoundKey); }, AvButtonStyle.Danger));
+            LoadBtn = Row.AddTrailing(new AvControl.Spec("Load", () => { if (BoundKey != null) onLoad(BoundKey); }, AvButtonStyle.Primary, AvIcon.Refresh));
+            DeleteBtn = Row.AddTrailing(new AvControl.Spec("Delete", () => { if (BoundKey != null) onDelete(BoundKey); }, AvButtonStyle.Danger, AvIcon.Trash));
         }
 
         public override float Measure(float width) => Row.Measure(width);
@@ -337,7 +317,7 @@ internal sealed partial class SettingsMfdPanel
 
     private void BuildSavesPage(AvFlow flow, int page)
     {
-        flow.Section(AvIcon.DeviceFloppy, "BATTLE SAVES", "SINGLE PLAYER");
+        flow.Section(AvIcon.DeviceFloppy, "Battle saves", "single player");
         var status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         AvControl saveButton = null;
         AvNote feedback = null;
@@ -412,8 +392,8 @@ internal sealed partial class SettingsMfdPanel
         }
 
         AvButtons actions = flow.Buttons(
-            new AvControl.Spec("SAVE BATTLE", SaveNow, AvButtonStyle.Primary, AvIcon.DeviceFloppy),
-            new AvControl.Spec("REFRESH", RefreshSaves, AvButtonStyle.Default, AvIcon.Refresh));
+            new AvControl.Spec("Save battle", SaveNow, AvButtonStyle.Primary, AvIcon.DeviceFloppy),
+            new AvControl.Spec("Refresh", RefreshSaves, AvButtonStyle.Default, AvIcon.Refresh));
         saveButton = actions.Controls[0];
         saveButton.Help = "Write the running battle to disk as a mission file with live positions, health, ammo, funds, airbases and module state.";
         actions.Controls[1].Help = "Rescan the BoscaliSummer/saves folder.";
@@ -430,7 +410,7 @@ internal sealed partial class SettingsMfdPanel
                 r.Row.Help = "LOAD replaces the running battle; DELETE removes the file from BoscaliSummer/saves.";
                 bool canLoad = BattleSaves.Blocked == null;
                 r.LoadBtn.Interactable = canLoad;
-                r.LoadBtn.Label = savesArmed == key ? "CONFIRM" : "LOAD";
+                r.LoadBtn.Label = savesArmed == key ? "Confirm" : "Load";
                 r.LoadBtn.SetStyle(savesArmed == key ? AvButtonStyle.Danger : AvButtonStyle.Primary);
                 r.LoadBtn.Help = !canLoad ? BattleSaves.Blocked
                     : savesArmed == key ? "Click again to replace the running battle with this save."
@@ -446,15 +426,15 @@ internal sealed partial class SettingsMfdPanel
     {
         if (!TacBoardState.Available)
         {
-            flow.Section(AvIcon.Target, "TAC BOARD", "UNAVAILABLE");
-            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("TAC BOARD NOT INSTALLED");
+            flow.Section(AvIcon.Target, "Tac board", "unavailable");
+            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("TAC BOARD not installed.");
             return;
         }
 
         Func<bool> on = () => TacBoardState.Enabled;
         Func<string> off = () => "Turn on TAC BOARD first.";
 
-        flow.Section(AvIcon.Target, "TAC BOARD", null);
+        flow.Section(AvIcon.Target, "Tac board", null);
         ToggleCell(flow, page, "TAC BOARD",
             "Off hides the board and gives back the game's own weapon, countermeasure and power panels.",
             () => TacBoardState.Enabled, v => TacBoardState.Enabled = v);
@@ -463,57 +443,60 @@ internal sealed partial class SettingsMfdPanel
             i => TacBoardState.ScopeMode = ScopeModes[i], on, off);
 
         var look = flow.Add(new SetRingRow(flow.Content));
-        BoardRing(flow, look, page, "SIZE", () => TacBoardState.Scale, v => TacBoardState.Scale = v, 0.6f, 1.4f, .05f, v => AvNum.Percent(v),
+        BoardRing(flow, look, page, "Size", () => TacBoardState.Scale, v => TacBoardState.Scale = v, 0.6f, 1.4f, .05f, v => AvNum.Percent(v),
             "How big the whole board is.", on, off);
-        BoardRing(flow, look, page, "BACKGROUNDS", () => TacBoardState.Shade, v => TacBoardState.Shade = v, 0f, 1f, .05f, v => AvNum.Percent(v),
-            "The one soft backdrop behind every block of the HUD: the board, the left column, the map, the wing strip and the centre alerts. 0% draws none.", () => true, off);
-        BoardRing(flow, look, page, "TEXT EDGE", () => TacBoardState.TextEdge, v => TacBoardState.TextEdge = v, 0f, 0.25f, .01f, v => v < .005f ? "OFF" : v.ToString("0.00"),
-            "A hair-thin dark edge round every letter of the HUD so small words stay sharp on bright sky. OFF draws none.", () => true, off);
+        BoardRing(flow, look, page, "Backdrops", () => TacBoardState.Shade, v => TacBoardState.Shade = v, 0f, 1f, .05f, v => AvNum.Percent(v),
+            "The soft backdrop behind every block of the HUD. 0% draws none.", () => true, off);
+        BoardRing(flow, look, page, "Text edge", () => TacBoardState.TextEdge, v => TacBoardState.TextEdge = v, 0f, 0.25f, .01f, v => v < .005f ? "OFF" : v.ToString("0.00"),
+            "Hair-thin dark edge round every letter of the HUD so small words stay sharp on bright sky.", () => true, off);
 
-        flow.Section(AvIcon.ListDetails, "TAC BOARD PARTS", null);
-        ToggleCell(flow, page, "STORES AND POWER", "The weapon, countermeasure and power readouts.",
-            () => TacBoardState.ShowStores, v => TacBoardState.ShowStores = v, on, off);
-        ToggleCell(flow, page, "LAMPS AND GAUGES", "The lamp line and the gauge row.",
+        flow.Section(AvIcon.ListDetails, "Tac board parts", null);
+        var partsGrid = flow.Add(new SetToggleGrid(flow.Content));
+        ToggleCell(flow, page, "Stores and power", "The weapon, countermeasure and power readouts.",
+            () => TacBoardState.ShowStores, v => TacBoardState.ShowStores = v, on, off, partsGrid);
+        ToggleCell(flow, page, "Lamps and gauges", "The lamp line and the gauge row.",
             () => TacBoardState.ShowLamps || TacBoardState.ShowGauges,
-            v => { TacBoardState.ShowLamps = v; TacBoardState.ShowGauges = v; }, on, off);
-        ToggleCell(flow, page, "NOTICES", "The NOTICE line in the left column. Needs FEED AND MAP on.",
+            v => { TacBoardState.ShowLamps = v; TacBoardState.ShowGauges = v; }, on, off, partsGrid);
+        ToggleCell(flow, page, "Notices", "The NOTICE line in the left column. Needs FEED AND MAP on.",
             () => TacBoardState.ShowTicker, v => TacBoardState.ShowTicker = v,
             () => TacBoardState.Enabled && TacBoardState.Corners,
-            () => !TacBoardState.Enabled ? "Turn on TAC BOARD first." : "Turn on FEED AND MAP first.");
-        ToggleCell(flow, page, "SYSTEMS BLOCK", "The fire, engine and fuel strip under the lamps. Its warnings still post when hidden.",
-            () => TacBoardState.ShowSystems, v => TacBoardState.ShowSystems = v, on, off);
-        ToggleCell(flow, page, "FEED AND MAP", "Draw the kill feed and map frame in the board's look. Stays on with the board off.",
-            () => TacBoardState.Corners, v => TacBoardState.Corners = v);
+            () => !TacBoardState.Enabled ? "Turn on TAC BOARD first." : "Turn on FEED AND MAP first.", partsGrid);
+        ToggleCell(flow, page, "Systems block", "The fire, engine and fuel strip under the lamps.",
+            () => TacBoardState.ShowSystems, v => TacBoardState.ShowSystems = v, on, off, partsGrid);
+        ToggleCell(flow, page, "Feed and map", "Draw the kill feed and map frame in the board's look.",
+            () => TacBoardState.Corners, v => TacBoardState.Corners = v, grid: partsGrid, divider: false);
 
-        visor.Section(AvIcon.Eye, "COCKPIT VISOR", null);
-        ToggleCell(visor, page, "CENTRE ALERTS", "MISSILE / PULL UP / LOCKED banner at the top centre, missile arrows round the reticle, HIT and DESTROYED calls. Stays on with the board off.",
-            () => TacBoardState.CentreAlerts, v => TacBoardState.CentreAlerts = v);
-        ToggleCell(visor, page, "VISOR FRAME", "The curved brow rail at the top centre with bearing marks, and the visor's rim: corner lines, side ticks and the etched line of identity along the bottom edge. Cockpit view. Stays on with the board off.",
-            () => TacBoardState.Brow, v => TacBoardState.Brow = v);
-        ToggleCell(visor, page, "VISOR POWER-ON", "The visor boots when you take the seat: a self-test of what the aircraft really reports, then the zones come alive one by one. A respawn only re-syncs. A real warning cuts it short. Cockpit view.",
-            () => TacBoardState.Boot, v => TacBoardState.Boot = v);
-        ToggleCell(visor, page, "FUEL AND THROTTLE ARCS", "Two segmented arcs hugging the reticle in place of the game's plain fuel and throttle arcs. Cockpit view. Stays on with the board off.",
-            () => TacBoardState.Arcs, v => TacBoardState.Arcs = v);
+        visor.Section(AvIcon.Eye, "Cockpit visor", null);
+        var visorGrid = visor.Add(new SetToggleGrid(visor.Content));
+        ToggleCell(visor, page, "Centre alerts", "MISSILE / PULL UP / LOCKED banner at the top centre.",
+            () => TacBoardState.CentreAlerts, v => TacBoardState.CentreAlerts = v, grid: visorGrid);
+        ToggleCell(visor, page, "Visor frame", "The curved brow rail at top centre and visor rim ticks.",
+            () => TacBoardState.Brow, v => TacBoardState.Brow = v, grid: visorGrid);
+        ToggleCell(visor, page, "Visor power-on", "The visor boots when you take the seat.",
+            () => TacBoardState.Boot, v => TacBoardState.Boot = v, grid: visorGrid, divider: false);
+        ToggleCell(visor, page, "Fuel & throttle arcs", "Segmented arcs hugging the reticle.",
+            () => TacBoardState.Arcs, v => TacBoardState.Arcs = v, grid: visorGrid, divider: false);
 
-        visor.Section(AvIcon.Target, "WORLD MARKERS", null);
-        ToggleCell(visor, page, "MISSILE LINES", "Your missiles joined to their targets with the seconds to impact; every missile coming at you boxed with its next two seconds.",
-            () => TacBoardState.ArMissiles, v => TacBoardState.ArMissiles = v);
-        ToggleCell(visor, page, "BEACONS", "A pillar over the nearest friendly field at JOKER, BINGO or with damage, and over a live contract zone.",
-            () => TacBoardState.ArBeacons, v => TacBoardState.ArBeacons = v);
+        visor.Section(AvIcon.Target, "World markers", null);
+        var worldGrid = visor.Add(new SetToggleGrid(visor.Content));
+        ToggleCell(visor, page, "Missile lines", "Your missiles joined to targets with seconds to impact.",
+            () => TacBoardState.ArMissiles, v => TacBoardState.ArMissiles = v, grid: worldGrid, divider: false);
+        ToggleCell(visor, page, "Beacons", "A pillar over the nearest friendly field at JOKER/BINGO/damage.",
+            () => TacBoardState.ArBeacons, v => TacBoardState.ArBeacons = v, grid: worldGrid, divider: false);
 
-        visor.Section(AvIcon.Activity, "MOTION AND SOUND", null);
-        ToggleCell(visor, page, "VISOR REACTIONS", "The visor reacts like a helmet display: symbols shake and dim under heavy G, glitch when you are hit, stutter out under an EMP, flash once for a new warning, breathe faintly when calm. Never with reduced motion. Cockpit view.",
-            () => TacBoardState.Reactive, v => TacBoardState.Reactive = v);
-        ToggleCell(visor, page, "VISOR SWAY", "The symbols lag a little behind head movement, as if hung just off the glass.",
-            () => TacBoardState.Sway, v => TacBoardState.Sway = v, on, off);
+        visor.Section(AvIcon.Activity, "Motion and sound", null);
+        var vMotionGrid = visor.Add(new SetToggleGrid(visor.Content));
+        ToggleCell(visor, page, "Visor reactions", "Symbols shake under heavy G and glitch on hit.",
+            () => TacBoardState.Reactive, v => TacBoardState.Reactive = v, grid: vMotionGrid);
+        ToggleCell(visor, page, "Visor sway", "Symbols lag behind head movement.",
+            () => TacBoardState.Sway, v => TacBoardState.Sway = v, on, off, vMotionGrid);
+        ToggleCell(visor, page, "HUD reactions", "Brackets spin in on a new target.",
+            () => TacBoardState.HudFx, v => TacBoardState.HudFx = v, grid: vMotionGrid, divider: false);
         var snd = visor.Add(new SetRingRow(visor.Content));
-        BoardRing(visor, snd, page, "VISOR SOUND", () => TacBoardState.VisorSound, v => TacBoardState.VisorSound = v, 0f, 1f, .05f, v => v < .025f ? "OFF" : AvNum.Percent(v),
+        BoardRing(visor, snd, page, "Visor sound", () => TacBoardState.VisorSound, v => TacBoardState.VisorSound = v, 0f, 1f, .05f, v => v < .025f ? "OFF" : AvNum.Percent(v),
             "Set the volume of visor, warning and menu cues. Set to OFF to mute them.", () => true, off);
 
-        ToggleCell(visor, page, "HUD REACTIONS", "Brackets spin in on a new target; the HUD glitches for a moment when a hit damages the aircraft. REDUCED MOTION keeps it still.",
-            () => TacBoardState.HudFx, v => TacBoardState.HudFx = v);
-
-        AvControl reset = flow.Buttons(new AvControl.Spec("RESET TAC BOARD", () =>
+        AvControl reset = flow.Buttons(new AvControl.Spec("Reset TAC BOARD", () =>
         {
             TacBoardState.ResetToDefaults();
             Echo("TAC BOARD options reset to defaults.");
@@ -554,11 +537,17 @@ internal sealed partial class SettingsMfdPanel
         return strip;
     }
 
-    private SetRingCell BoardRing(AvFlow flow, SetRingRow row, int page, string title, Func<float> get, Action<float> set, float min, float max,
+    private SetSliderRow BoardRing(AvFlow flow, SetRingRow row, int page, string title, Func<float> get, Action<float> set, float min, float max,
         float step, Func<float, string> text, string help, Func<bool> enabled, Func<string> reason) =>
         Ring(flow, row, page, title, () => text(get()), () => Mathf.Clamp01((get() - min) / (max - min)),
+            norm =>
+            {
+                float raw = Mathf.Lerp(min, max, norm);
+                float snapped = step > 0f ? Mathf.Round(raw / step) * step : raw;
+                set(Mathf.Clamp(Mathf.Round(snapped * 100f) / 100f, min, max));
+            },
             d => set(Mathf.Clamp(Mathf.Round((get() + d * step) * 100f) / 100f, min, max)),
-            () => get() > min + .001f, () => get() < max - .001f, help, enabled, reason);
+            help, enabled, reason);
 
     private void BuildBoardRows(AvFlow flow, int page, SettingsTab tab, Func<string, bool> sectionFilter = null)
     {
@@ -585,8 +574,9 @@ internal sealed partial class SettingsMfdPanel
         for (int sIdx = 0; sIdx < sections.Count; sIdx++)
         {
             string section = sections[sIdx];
-            flow.Section(ClientSectionIcon(section), section, tab == SettingsTab.Compat ? "COMPAT" : null);
+            flow.Section(ClientSectionIcon(section), ClientSectionTitle(section), tab == SettingsTab.Compat ? "COMPAT" : null);
 
+            SetToggleGrid toggles = null;
             SetRingRow dials = null;
             string activeRingGroup = null;
             bool inDials = false;
@@ -594,17 +584,19 @@ internal sealed partial class SettingsMfdPanel
             for (int rIdx = 0; rIdx < rows.Count; rIdx++)
             {
                 ClientSetting row = rows[rIdx];
-                if (row.Tab != tab || row.Section != section) continue;
+                if (row.Tab != tab || !string.Equals(row.Section, section, StringComparison.OrdinalIgnoreCase)) continue;
                 if (tab == SettingsTab.Compat && (row.Gate == null || row.Gate() != null)) continue;
 
                 if (row is ClientSettingToggle t)
                 {
                     inDials = false;
                     dials = null;
-                    ToggleCell(flow, page, t.Label, t.Help, () => t.Value, v => { t.Set(v); }, () => t.Available, () => t.Reason);
+                    if (toggles == null) toggles = flow.Add(new SetToggleGrid(flow.Content));
+                    ToggleCell(flow, page, ClientSettingLabel(t.Label), t.Help, () => t.Value, v => { t.Set(v); }, () => t.Available, () => t.Reason, toggles);
                 }
                 else if (row is ClientSettingLevel l)
                 {
+                    toggles = null;
                     if (!inDials || (l.RingGroup != null && l.RingGroup != activeRingGroup))
                     {
                         dials = flow.Add(new SetRingRow(flow.Content));
@@ -612,11 +604,12 @@ internal sealed partial class SettingsMfdPanel
                         activeRingGroup = l.RingGroup;
                     }
                     Ring(flow, dials, page, l.Label, () => l.Text, () => l.Level01,
-                        d => l.Nudge(d), () => l.CanStep(-1), () => l.CanStep(1),
+                        null, d => l.Nudge(d),
                         l.Help, () => l.Available, () => l.Reason);
                 }
                 else if (row is ClientSettingChoice ch)
                 {
+                    toggles = null;
                     inDials = false;
                     dials = null;
                     AvSegmented seg = flow.Add(new AvSegmented(flow.Content, ch.Label, ch.Names,
@@ -650,7 +643,7 @@ internal sealed partial class SettingsMfdPanel
         {
             ClientSetting row = rows[i];
             if (row.Tab != tab) continue;
-            if (section != null && row.Section != section) continue;
+            if (section != null && !string.Equals(row.Section, section, StringComparison.OrdinalIgnoreCase)) continue;
             if (tab == SettingsTab.Compat && (row.Gate == null || row.Gate() != null)) continue;
             return true;
         }
@@ -660,13 +653,23 @@ internal sealed partial class SettingsMfdPanel
     private static AvIcon ClientSectionIcon(string section)
     {
         for (int i = 0; i < KnownClientSections.Length; i++)
-            if (KnownClientSections[i].Section == section) return KnownClientSections[i].Icon;
+            if (string.Equals(KnownClientSections[i].Section, section, StringComparison.OrdinalIgnoreCase)) return KnownClientSections[i].Icon;
         return AvIcon.Settings;
+    }
+
+    private static string ClientSectionTitle(string section) =>
+        string.Equals(section, "SCREENS", StringComparison.OrdinalIgnoreCase) ? "Screens" : section;
+
+    private static string ClientSettingLabel(string label)
+    {
+        if (string.Equals(label, "WING PANEL", StringComparison.OrdinalIgnoreCase)) return "Wing panel";
+        if (string.Equals(label, "REDUCE WMC MOTION", StringComparison.OrdinalIgnoreCase)) return "Reduce wing motion";
+        return label;
     }
 
     private void BoardResetButton(AvFlow flow, SettingsTab tab, string name)
     {
-        AvControl reset = flow.Buttons(new AvControl.Spec("RESET " + name, () =>
+        AvControl reset = flow.Buttons(new AvControl.Spec("Reset " + name.ToLowerInvariant(), () =>
         {
             if (clientBoard != null)
                 BatchSave(() =>
@@ -689,7 +692,7 @@ internal sealed partial class SettingsMfdPanel
     {
         IReadOnlyList<ClientKeySetting> keys = clientBoard?.Keys;
         if (keys == null || keys.Count == 0) return;
-        flow.Section(AvIcon.AdjustmentsHorizontal, "KEYS", "CLICK, THEN PRESS A KEY");
+        flow.Section(AvIcon.AdjustmentsHorizontal, "Keys", "click, then press a key");
         foreach (ClientKeySetting key in keys) KeyBindControl.Add(flow, key);
     }
 
@@ -724,7 +727,7 @@ internal sealed partial class SettingsMfdPanel
 
     private void BuildSchemeSection(AvFlow flow, int page)
     {
-        flow.Section(AvIcon.Star, "COLOUR SCHEME", "AVIONICS");
+        flow.Section(AvIcon.Star, "Colour scheme", "every page · this machine only");
         var board = flow.Add(new SetSchemeBoard(flow.Content, ui.AvionicsTheme, () =>
         {
             Echo("SCHEME — " + AvThemes.Names[(int)ui.AvionicsTheme.Value]);
@@ -733,11 +736,11 @@ internal sealed partial class SettingsMfdPanel
         flow.Ticker.Add(page, AvTickRate.Slow, board.Refresh);
 
         var custom = flow.Add(new SetRingRow(flow.Content));
-        EntryRing(flow, custom, page, "KEY HUE", ui.AvionicsCustomKeyHue, 0f, 360f, 15f, v => Mathf.RoundToInt(v) + "\u00b0",
+        EntryRing(flow, custom, page, "Key hue", ui.AvionicsCustomKeyHue, 0f, 360f, 15f, v => Mathf.RoundToInt(v) + "\u00b0",
             "Hue of keys and selection for CUSTOM.");
-        EntryRing(flow, custom, page, "GLASS HUE", ui.AvionicsCustomGlassHue, 0f, 360f, 15f, v => Mathf.RoundToInt(v) + "\u00b0",
+        EntryRing(flow, custom, page, "Glass hue", ui.AvionicsCustomGlassHue, 0f, 360f, 15f, v => Mathf.RoundToInt(v) + "\u00b0",
             "Hue of the panel glass for CUSTOM.");
-        PercentRing(flow, custom, page, "GLASS TINT", ui.AvionicsCustomGlassTint, 0f, 1f, .05f,
+        PercentRing(flow, custom, page, "Glass tint", ui.AvionicsCustomGlassTint, 0f, 1f, .05f,
             "How much of its hue the CUSTOM panel glass carries.");
         void RefreshCustom() => custom.SetShown(ui.AvionicsTheme.Value == AvThemeId.Custom);
         RefreshCustom();
@@ -746,10 +749,10 @@ internal sealed partial class SettingsMfdPanel
 
     private sealed class SetSchemeBoard : AvPart
     {
-        private const float Gap = 5f, CardHeight = 68f;
+        private const float Gap = 6f, CardHeight = 62f;
         private readonly ConfigEntry<AvThemeId> entry;
         private readonly Action picked;
-        private readonly SchemeCell[] cells = new SchemeCell[AvThemes.Names.Length];
+        private readonly SchemeCell[] cells = new SchemeCell[SchemeDisplayOrder.Length];
         private int selected = -1, generation = -1, customGeneration = -1;
 
         public SetSchemeBoard(RectTransform parent, ConfigEntry<AvThemeId> themeEntry, Action onPick)
@@ -759,10 +762,10 @@ internal sealed partial class SettingsMfdPanel
             Rect = AvLay.Child(parent, "SchemeBoard");
             for (int i = 0; i < cells.Length; i++)
             {
-                int index = i;
-                cells[i] = new SchemeCell(Rect, AvThemes.Names[i], i == (int)AvThemeId.Custom, () =>
+                AvThemeId id = SchemeDisplayOrder[i];
+                cells[i] = new SchemeCell(Rect, AvThemes.Names[(int)id], id == AvThemeId.Tactical, id == AvThemeId.Custom, () =>
                 {
-                    entry.Value = (AvThemeId)index;
+                    entry.Value = id;
                     Refresh();
                     picked?.Invoke();
                 });
@@ -775,67 +778,90 @@ internal sealed partial class SettingsMfdPanel
             int now = (int)entry.Value;
             if (now == selected && generation == AvStyleHost.FuiGeneration && customGeneration == AvStyleHost.CustomGeneration) return;
             selected = now; generation = AvStyleHost.FuiGeneration; customGeneration = AvStyleHost.CustomGeneration;
-            for (int i = 0; i < cells.Length; i++) cells[i].Bind(i == now, Preview(i));
+            for (int i = 0; i < cells.Length; i++)
+            {
+                AvThemeId id = SchemeDisplayOrder[i];
+                cells[i].Bind((int)id == now, Preview(id));
+            }
         }
 
-        private static SchemePreview Preview(int index)
+        private static SchemePreview Preview(AvThemeId id)
         {
-            AvPalette p = AvStyleHost.PreviewPalette((AvThemeId)index);
+            AvPalette p = AvStyleHost.PreviewPalette(id);
             return new SchemePreview
             {
                 Ground = AvTheme.Unity(p.Ground),
-                Surface = AvTheme.Unity(p.SurfaceRaised),
-                Frame = AvTheme.Unity(p.Frame),
+                Surface = AvTheme.Unity(p.Surface),
+                SurfaceRaised = AvTheme.Unity(p.SurfaceRaised),
                 Ink = AvTheme.Unity(p.Ink),
+                Dim = AvTheme.Unity(p.InkDim),
+                Muted = AvTheme.Unity(p.InkMuted),
                 Key = AvTheme.Unity(p.Key),
                 Caution = AvTheme.Unity(p.Caution),
-                Danger = AvTheme.Unity(p.Danger),
+                Ready = AvTheme.Unity(p.Ready),
+                Select = AvInk.Select,
+                Picked = AvStyleHost.FuiColor("picked", AvTheme.Picked),
             };
         }
 
         public override float Measure(float width)
         {
-            int rows = Mathf.CeilToInt(cells.Length / 3f);
+            int rows = Mathf.CeilToInt(cells.Length / 5f);
             return rows * CardHeight + (rows - 1) * Gap;
         }
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float w = AvFlowMath.ColumnWidth(slot.W, 3, Gap);
+            float w = AvFlowMath.ColumnWidth(slot.W, 5, Gap);
             for (int i = 0; i < cells.Length; i++)
-                cells[i].Place((i % 3) * (w + Gap), (i / 3) * (CardHeight + Gap), w, CardHeight);
+                cells[i].Place((i % 5) * (w + Gap), (i / 5) * (CardHeight + Gap), w, CardHeight);
         }
 
         public override void Restyle() => Refresh();
 
-        private struct SchemePreview { public Color Ground, Surface, Frame, Ink, Key, Caution, Danger; }
+        private struct SchemePreview { public Color Ground, Surface, SurfaceRaised, Ink, Dim, Muted, Key, Caution, Ready, Select, Picked; }
 
         private sealed class SchemeCell
         {
             private readonly RectTransform rect;
-            private readonly AvFrame card, swatch;
-            private readonly Image border, rail, band, c1, c2, c3;
-            private readonly TMP_Text name, tag;
+            private readonly AvFrame card, dot0, dot1, dot2;
+            private readonly TMP_Text name, badge, plusIcon;
             private readonly AvHit hit;
+            private readonly bool isNew, isCustom;
             private bool hover, selected;
             private SchemePreview preview;
 
-            public SchemeCell(RectTransform parent, string label, bool isCustom, Action pick)
+            public SchemeCell(RectTransform parent, string label, bool showNew, bool custom, Action pick)
             {
+                isNew = showNew;
+                isCustom = custom;
                 rect = AvLay.Child(parent, "Scheme " + label);
-                card = AvFrame.Add(rect, "Card", AvChamfer.Diagonal(4f)); AvLay.Fill(card.rectTransform);
-                card.Bracket = 4f;
-                swatch = AvFrame.Add(rect, "Swatch", AvChamfer.Diagonal(3f));
-                border = AvLay.Solid(rect, "Edge", Color.clear);
-                rail = AvLay.Solid(rect, "Rail", Color.clear);
-                band = AvLay.Solid(rect, "Band", Color.clear);
-                c1 = AvLay.Solid(rect, "Key", Color.clear);
-                c2 = AvLay.Solid(rect, "Caution", Color.clear);
-                c3 = AvLay.Solid(rect, "Danger", Color.clear);
-                name = AvText.Make(rect, "Name", AvTextRole.Label, label, TextAlignmentOptions.MidlineLeft);
-                tag = AvText.Make(rect, "Tag", AvTextRole.Micro, isCustom ? "EDIT" : "", TextAlignmentOptions.MidlineRight);
-                AvText.Fit(name, false); AvText.Fit(tag, false);
+                card = AvLay.Framed(rect, "Card", default, Color.clear, Color.clear, 1f);
+                card.Radius = 4f;
+                AvLay.Fill(card.rectTransform);
+
+                dot0 = AvLay.Framed(rect, "Dot0", default, Color.clear, Color.clear, 0.75f);
+                dot0.Radius = 2f;
+                dot1 = AvLay.Framed(rect, "Dot1", default, Color.clear, Color.clear, 0.75f);
+                dot1.Radius = 2f;
+                dot2 = AvLay.Framed(rect, "Dot2", default, Color.clear, Color.clear, 0.75f);
+                dot2.Radius = 2f;
+                if (isCustom)
+                {
+                    dot0.gameObject.SetActive(false);
+                    dot1.gameObject.SetActive(false);
+                    dot2.gameObject.SetActive(false);
+                    plusIcon = AvIcons.Make(rect, AvIcon.Plus, 14f, Color.white);
+                }
+                else if (isNew)
+                {
+                    badge = AvText.Make(rect, "New", AvTextRole.Micro, "NEW", TextAlignmentOptions.MidlineRight);
+                    AvText.Fit(badge, false);
+                }
+
+                name = AvText.Make(rect, "Name", AvTextRole.Micro, label, TextAlignmentOptions.MidlineLeft);
+                AvText.Fit(name, false);
                 hit = AvHit.On(card);
                 hit.Hover = h => { hover = h; Paint(); };
                 hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(); };
@@ -847,34 +873,41 @@ internal sealed partial class SettingsMfdPanel
             public void Place(float x, float y, float w, float h)
             {
                 AvLay.Place(rect, x, y, w, h);
-                AvLay.Place(swatch.rectTransform, 6f, 6f, w - 12f, 34f);
-                AvLay.Place(border.rectTransform, 6f, 6f, w - 12f, 1.5f);
-                AvLay.Place(rail.rectTransform, 6f, 8f, 3f, 32f);
-                AvLay.Place(band.rectTransform, 14f, 12f, (w - 28f) * 0.52f, 22f);
-                float sx = w - 42f;
-                AvLay.Place(c1.rectTransform, sx, 16f, 9f, 14f);
-                AvLay.Place(c2.rectTransform, sx + 11f, 16f, 9f, 14f);
-                AvLay.Place(c3.rectTransform, sx + 22f, 16f, 9f, 14f);
-                AvLay.Place(name.rectTransform, 8f, 44f, w - 44f, 18f);
-                AvLay.Place(tag.rectTransform, w - 36f, 44f, 28f, 18f);
+                if (plusIcon != null)
+                {
+                    AvLay.Place(plusIcon.rectTransform, 10f, 10f, 14f, 14f);
+                }
+                else
+                {
+                    AvLay.Place(dot0.rectTransform, 10f, 11f, 12f, 12f);
+                    AvLay.Place(dot1.rectTransform, 25f, 11f, 12f, 12f);
+                    AvLay.Place(dot2.rectTransform, 40f, 11f, 12f, 12f);
+                    if (badge != null) AvLay.Place(badge.rectTransform, 56f, 10f, Mathf.Max(20f, w - 64f), 14f);
+                }
+                AvLay.Place(name.rectTransform, 10f, h - 24f, Mathf.Max(12f, w - 20f), 14f);
             }
 
             private void Paint()
             {
-                Color key = preview.Key;
-                card.Paint(selected ? key.WithAlpha(.16f) : hover ? preview.Surface.WithAlpha(.95f) : preview.Ground.WithAlpha(.9f),
-                    selected ? key : hover ? preview.Frame : preview.Frame.WithAlpha(.45f));
-                card.BracketColor = selected ? key : hover ? key.WithAlpha(.7f) : Color.clear;
-                card.SetVerticesDirty();
-                swatch.Paint(preview.Ground.WithAlpha(1f), preview.Frame.WithAlpha(.5f));
-                border.color = preview.Frame;
-                rail.color = key;
-                band.color = preview.Surface.WithAlpha(1f);
-                c1.color = key;
-                c2.color = preview.Caution;
-                c3.color = preview.Danger;
-                name.color = selected ? key : preview.Ink;
-                tag.color = selected ? key : preview.Ink.WithAlpha(.55f);
+                Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
+                Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
+                Color ring = selected ? preview.Picked.WithAlpha(0.75f) : Color.clear;
+                card.Paint(selected || hover ? s3 : s2, ring);
+                card.SetLeftBar(selected ? 3f : 0f, preview.Picked);
+                card.SetBracket(selected ? 4f : 0f, preview.Picked.WithAlpha(0.75f));
+                Color dotEdge = new Color(1f, 1f, 1f, 0.14f);
+                if (!isCustom)
+                {
+                    dot0.Paint(preview.Ground.WithAlpha(1f), dotEdge);
+                    dot1.Paint(preview.Key.WithAlpha(1f), dotEdge);
+                    dot2.Paint(preview.Caution.WithAlpha(1f), dotEdge);
+                }
+                else if (plusIcon != null)
+                {
+                    plusIcon.color = selected ? AvInk.Ink : AvInk.Muted;
+                }
+                if (badge != null) badge.color = AvInk.State(AvState.Ready);
+                name.color = selected ? AvInk.Ink : AvInk.Dim;
             }
         }
     }

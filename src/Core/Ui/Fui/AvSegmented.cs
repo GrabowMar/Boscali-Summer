@@ -7,6 +7,8 @@ namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvSegmented : AvPart
 {
+    private const float WellPad = 2f;
+    private readonly AvFrame well;
     private readonly TMP_Text label;
     private readonly AvControl[] options;
     public AvControl[] Options => options;
@@ -16,12 +18,16 @@ public sealed class AvSegmented : AvPart
     {
         Rect = AvLay.Child(parent, "Segmented " + labelText);
         get = getter;
+        well = AvFrame.Add(Rect, "Well", default);
+        well.Radius = 4f; well.Stroke = 0f; well.Bracket = 0f;
         label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
         options = new AvControl[choices.Length];
         for (int i = 0; i < choices.Length; i++)
         {
             int index = i;
-            options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => { set?.Invoke(index); Refresh(); }, AvButtonStyle.Default));
+            options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => { set?.Invoke(index); Refresh(); }, AvButtonStyle.Default), "seg-option");
+            options[i].SingleLine();
+            options[i].SetRadius(3f);
         }
         Refresh();
         Restyle();
@@ -36,15 +42,16 @@ public sealed class AvSegmented : AvPart
     {
         float widest = 0f;
         foreach (AvControl option in options) widest = Mathf.Max(widest, option.PreferredWidth);
-        return label.text.Length > 0 && AvText.Width(label) + 8f + options.Length * widest + Mathf.Max(0, options.Length - 1) * 2f > width;
+        return label.text.Length > 0 && AvText.Width(label) + 8f + options.Length * widest + Mathf.Max(0, options.Length - 1) * 2f + 2f * WellPad > width;
     }
 
-    private float GroupWidth(float width) => label.text.Length == 0 || Stacked(width) ? width : Mathf.Min(width * 0.62f, options.Length * 86f);
+    private float GroupWidth(float width) => label.text.Length == 0 || Stacked(width) ? width : Mathf.Min(width * 0.68f, options.Length * 90f + 2f * WellPad);
 
     private float ControlsHeight(float width)
     {
-        float column = AvFlowMath.ColumnWidth(width, options.Length, 2f), height = AvGridTokens.Row;
-        foreach (AvControl option in options) height = Mathf.Max(height, option.PreferredHeight(column));
+        float innerW = Mathf.Max(1f, width - 2f * WellPad);
+        float column = AvFlowMath.ColumnWidth(innerW, options.Length, 2f), height = 32f;
+        foreach (AvControl option in options) height = Mathf.Max(height, option.PreferredHeight(column) + 2f * WellPad);
         return height;
     }
 
@@ -59,16 +66,22 @@ public sealed class AvSegmented : AvPart
     {
         base.Place(s);
         bool stacked = Stacked(s.W);
-        float gw = GroupWidth(s.W), ow = AvFlowMath.ColumnWidth(gw, options.Length, 2f), height = ControlsHeight(gw);
+        float gw = GroupWidth(s.W), innerW = Mathf.Max(0f, gw - 2f * WellPad);
+        float ow = AvFlowMath.ColumnWidth(innerW, options.Length, 2f), height = ControlsHeight(gw);
         float labelH = stacked ? AvText.Height(label, s.W) : s.H, y = stacked ? labelH + 4f : (s.H - height) * 0.5f;
         label.gameObject.SetActive(label.text.Length > 0);
         AvLay.Place(label.rectTransform, 0f, 0f, stacked ? s.W : Mathf.Max(0f, s.W - gw - 8f), labelH);
-        for (int i = 0; i < options.Length; i++) AvLay.Place(options[i].Rect, s.W - gw + i * (ow + 2f), y, ow, height);
+        float gx = s.W - gw;
+        AvLay.Place(well.rectTransform, gx, y, gw, height);
+        float optH = Mathf.Max(20f, height - 2f * WellPad);
+        for (int i = 0; i < options.Length; i++)
+            AvLay.Place(options[i].Rect, gx + WellPad + i * (ow + 2f), y + WellPad, ow, optH);
     }
 
     public override void Restyle()
     {
-        label.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        well.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), Color.clear);
+        label.color = AvStyleHost.FuiInk("row-name", AvTheme.Dim);
         foreach (AvControl o in options) o.Restyle();
     }
 }

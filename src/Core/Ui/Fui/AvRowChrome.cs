@@ -18,11 +18,12 @@ public sealed class AvRowChrome
         string railName = "Rail")
     {
         Frame = AvFrame.Add(parent, frameName, chamfer);
+        Frame.Stroke = 0f; Frame.Bracket = 0f;
         AvLay.Fill(Frame.rectTransform);
         Rail = withRail ? AvLay.Solid(parent, railName, Color.clear) : null;
     }
 
-    public void Place(float height, float railInsetY = 0f, float railWidth = 2f)
+    public void Place(float height, float railInsetY = 0f, float railWidth = 3f)
     {
         if (Rail != null)
             AvLay.Place(Rail.rectTransform, 0f, railInsetY, railWidth, Mathf.Max(0f, height - 2f * railInsetY));
@@ -36,15 +37,17 @@ public sealed class AvRowChrome
         string stylePrefix = "row")
     {
         AvStyle style = AvStyleHost.FuiStyle(stylePrefix, state, subState);
-        Color edge = style.Border.HasValue ? AvStyleHost.Resolve(style.Border, Color.clear) : Color.clear;
-        if (armedHoverBoost) edge = Color.Lerp(edge, AvInk.Ink, .35f);
-        Frame.Paint(AvStyleHost.Resolve(style.Background, AvTheme.SurfaceInert), edge);
+        Color edge = subState == "armed" && style.Border.HasValue ? AvStyleHost.Resolve(style.Border, Color.clear) : Color.clear;
+        if (armedHoverBoost && edge.a > 0f) edge = Color.Lerp(edge, AvInk.Ink, .35f);
+        Frame.Stroke = edge.a > 0f ? 1f : 0f;
+        Frame.Paint(AvStyleHost.Resolve(style.Background, Color.clear), edge);
         if (Rail != null)
             Rail.color = activeRail ? AvStyleHost.Resolve(style.Rail, AvTheme.RailInfo) : Color.clear;
     }
 
     public void PaintCustom(Color fill, Color border, Color railColor)
     {
+        Frame.Stroke = border.a > 0f ? 1f : 0f;
         Frame.Paint(fill, border);
         if (Rail != null) Rail.color = railColor;
     }
@@ -54,6 +57,7 @@ public sealed class AvKeyValueRow : AvPart
 {
     private const float PadX = 10f, Gap = 6f, ValueMinW = 72f;
     private readonly AvRowChrome chrome;
+    private readonly Image bottomRule;
     private readonly TMP_Text key, value;
     private readonly Image meterTrack, meterFill;
     private readonly float rowHeight;
@@ -66,13 +70,14 @@ public sealed class AvKeyValueRow : AvPart
         RectTransform parent,
         string keyText = "",
         bool withMeter = false,
-        float height = 22f,
+        float height = 28f,
         AvChamfer chamfer = default)
     {
-        rowHeight = Mathf.Max(16f, height);
+        rowHeight = Mathf.Max(18f, height);
         Rect = AvLay.Child(parent, "KeyValueRow");
         chrome = new AvRowChrome(Rect, chamfer, withRail: true);
-        key = AvText.Make(Rect, "Key", AvTextRole.DataSmall, keyText ?? "", TextAlignmentOptions.MidlineLeft);
+        bottomRule = AvLay.Solid(Rect, "Rule", Color.clear);
+        key = AvText.Make(Rect, "Key", AvTextRole.ProseSmall, keyText ?? "", TextAlignmentOptions.MidlineLeft);
         value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
         AvText.Fit(key, false);
         AvText.Fit(value, false);
@@ -118,11 +123,12 @@ public sealed class AvKeyValueRow : AvPart
         base.Place(slot);
         lastSlot = slot;
         placed = true;
-        chrome.Place(slot.H, railInsetY: 2f);
+        AvLay.Place(bottomRule.rectTransform, 0f, slot.H - 1f, slot.W, 1f);
+        chrome.Place(slot.H, railInsetY: 0f);
         float innerW = Mathf.Max(1f, slot.W - 2f * PadX - 4f);
         float valW = Mathf.Min(Mathf.Max(ValueMinW, AvText.Width(value) + 4f), innerW * 0.55f);
         float keyW = Mathf.Max(1f, innerW - valW - Gap);
-        float textH = meterTrack != null ? Mathf.Max(12f, slot.H - 5f) : slot.H;
+        float textH = meterTrack != null ? Mathf.Max(14f, slot.H - 7f) : slot.H - 1f;
         AvLay.Place(key.rectTransform, PadX + 4f, 0f, keyW, textH);
         AvLay.Place(value.rectTransform, slot.W - PadX - valW, 0f, valW, textH);
         PlaceMeter(slot);
@@ -136,14 +142,15 @@ public sealed class AvKeyValueRow : AvPart
         AvLay.Show(meterFill, hasFill);
         if (!hasFill) return;
         float barW = Mathf.Max(0f, slot.W - 2f * PadX - 4f);
-        float y = slot.H - 4f;
-        AvLay.Place(meterTrack.rectTransform, PadX + 4f, y, barW, 2f);
-        AvLay.Place(meterFill.rectTransform, PadX + 4f, y, barW * Mathf.Clamp01(fill01), 2f);
+        float y = slot.H - 6f;
+        AvLay.Place(meterTrack.rectTransform, PadX + 4f, y, barW, 4f);
+        AvLay.Place(meterFill.rectTransform, PadX + 4f, y, barW * Mathf.Clamp01(fill01), 4f);
     }
 
     public override void Restyle()
     {
-        chrome.Paint(state, activeRail: state != AvState.Inert);
+        chrome.Paint(state, activeRail: state == AvState.Caution || state == AvState.Danger || state == AvState.Ready);
+        bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
         key.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
         value.color = state == AvState.Caution || state == AvState.Danger
             ? AvInk.State(state)

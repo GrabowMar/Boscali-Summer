@@ -32,16 +32,16 @@ internal sealed class WmcPanel : MfdPage, IWingService
     private float bandHeight = -1f, fitAt;
     private WmcBehaviour behaviour;
     private WmcSupply supply;
-    private int shownPage = -1, fitStep = -1;
+    private int shownPage = -1, fitStep = 2;
     private readonly HashSet<int> pageFaults = new HashSet<int>();
-    private bool wasVisible, warned;
-    private static readonly string[] FitLabels = { "FIT", "ALL", "FOLLOW" };
-    private AvControl fitButton;
+    private bool wasVisible, warned, headerStale;
+    private WmcCameraBar fitBar;
+    private TMP_Text headerTelemetry;
     private string[] shownGuide;
     private string statusAlert, statusPrompt, statusAmbient;
 
     public WmcPanel()
-        : base("WMC", "WING", "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
+        : base("WMC", "Wing", "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
     {
         Rail = new MfdRailInfo("WING", AvIcon.Formation, MfdRailGroup.Sortie, 0);
         Instance = this;
@@ -105,7 +105,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         pages = null; tactical = null; form = null; route = null; band = null; bandHeight = -1f;
         behaviour = null; supply = null; shownPage = -1; shownGuide = null;
         pageFaults.Clear(); wasVisible = false; statusAlert = statusPrompt = statusAmbient = null;
-        fitButton = null; fitStep = -1;
+        fitBar = null; headerTelemetry = null; headerStale = false; fitStep = 2;
         for (int i = 0; i < headerKeys.Length; i++) headerKeys[i] = -1;
         context.Selection.Clear(); context.Map.Disarm(); PauseKeyHold.ReleaseAll(); context.Draft.Clear();
         overlay.Destroy(); WingMarkers.Reset(); WmcMotion.Reset(); warned = false;
@@ -123,7 +123,9 @@ internal sealed class WmcPanel : MfdPage, IWingService
     protected override void Compose(AvConsole console)
     {
         WmcMotion.Attach(Root);
-        BuildFitButton();
+        console.SetEyebrow("SORTIE");
+        console.SetTitle("Wing");
+        BuildHeaderControls(console);
         tactical = new WmcTactical(); form = new WmcForm(); route = new WmcRoute(); behaviour = new WmcBehaviour(); supply = new WmcSupply();
         band = tactical.BuildBand(console.Root);
         console.HeaderBand(band);
@@ -141,21 +143,30 @@ internal sealed class WmcPanel : MfdPage, IWingService
         bandHeight = h; Console.Relayout();
     }
 
-    private void BuildFitButton()
+    private void BuildHeaderControls(AvConsole console)
     {
-        fitButton = AvControl.Make(Console.Root, new AvControl.Spec("FIT", PressFit, AvButtonStyle.Quiet));
-        AvLay.Place(fitButton.Rect, AvTokens.PanelWidth - AvGridTokens.Pad - 56f, 3f, 56f, AvGridTokens.Header - 6f);
-        SetFit(0);
+        headerTelemetry = AvText.Make(console.Root, "Telemetry", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(headerTelemetry, false);
+        headerTelemetry.overflowMode = TextOverflowModes.Ellipsis;
+        AvLay.Place(headerTelemetry.rectTransform, 72f, 29f, AvTokens.PanelWidth - 16f - 156f - 8f - 72f, 20f);
+        headerTelemetry.color = AvInk.Dim;
+        console.Ticker.Register(new AvRestyleHook(() =>
+        {
+            if (headerTelemetry != null) headerTelemetry.color = headerStale ? AvInk.State(AvState.Danger) : AvInk.Dim;
+        }));
+        fitBar = new WmcCameraBar(console.Root, () => fitStep, PressCamera);
+        console.HeaderRight(fitBar, 156f);
+        SetFit(WmcMap.Following ? 2 : 0);
     }
 
-    private void PressFit()
+    private void PressCamera(int step)
     {
         fitAt = Time.unscaledTime;
-        switch (fitStep)
+        switch (step)
         {
             case 0:
                 var box = new MapBox();
-                Aircraft player = context.Wing?.Player;
+                Aircraft player = context.Wing != null ? context.Wing.Player : null;
                 if (player != null) box.Add(player.GlobalPosition().x, player.GlobalPosition().z);
                 for (int i = 0; i < context.Count; i++)
                 {
@@ -163,19 +174,17 @@ internal sealed class WmcPanel : MfdPage, IWingService
                     if (u == null) continue;
                     GlobalPosition g = u.GlobalPosition(); box.Add(g.x, g.z);
                 }
-                WmcMap.Fit(box); SetFit(1);
+                WmcMap.Fit(box); SetFit(0);
                 break;
-            case 1: WmcMap.All(); SetFit(2); break;
-            default: WmcMap.Follow(); SetFit(0); break;
+            case 1: WmcMap.All(); SetFit(1); break;
+            default: WmcMap.Follow(); SetFit(2); break;
         }
     }
 
     private void SetFit(int step)
     {
-        if (fitButton == null || step == fitStep) return;
         fitStep = step;
-        fitButton.Label = FitLabels[step];
-        fitButton.Help = step == 0 ? "Frame your aircraft and wing on the map." : step == 1 ? "Show the whole map." : "Follow your aircraft on the map.";
+        if (fitBar != null) fitBar.Refresh();
     }
 
     private void OnPage(int tab) { WmcNameField.BlurAny(); AvPopup.CloseAny(); form?.CloseShapes(); RefreshSoon(); }
@@ -184,7 +193,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
     private void Fill()
     {
         WingService wing = WingService.Instance;
-        context.Wing = wing; context.Client = WingNet.ClientOnly; context.MissionTime = wing?.MissionTime ?? 0f;
+        context.Wing = wing; context.Client = WingNet.ClientOnly; context.MissionTime = wing != null ? wing.MissionTime : 0f;
         if (!context.Client) { context.Count = wing != null ? wing.FillSnapshot(context.Rows) : 0; context.Stale = false; }
         else
         {
@@ -226,7 +235,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
 
     private void RefreshHeader()
     {
-        if (fitStep > 0 && Time.unscaledTime - fitAt > 1f && WmcMap.Following) SetFit(0);
+        if (fitStep != 2 && Time.unscaledTime - fitAt > 1f && WmcMap.Following) SetFit(2);
         int airborne = 0;
         for (int i = 0; i < context.Count; i++)
         {
@@ -235,7 +244,18 @@ internal sealed class WmcPanel : MfdPage, IWingService
         }
         int max = WingService.MaxMembers, pending = !context.Client && SpawnService.Instance != null ? SpawnService.Instance.PendingTotal : 0;
         if (Changed(0, context.Count * 100000 + max * 1000 + airborne * 100 + pending * 4 + (context.Client ? 2 : 0) + (context.Stale ? 1 : 0)))
-            Console.SetTitle(WmcHeader.Title(context.Count, max, airborne, pending, context.Client, context.Stale, out _));
+        {
+            headerStale = context.Client && context.Stale;
+            string telemetry = context.Client
+                ? (context.Stale ? "Link lost · " : "Client · host's ") + WmcText.N(context.Count)
+                : context.Count <= 0 && pending <= 0 ? "No wing"
+                : WmcText.N(context.Count) + " / " + WmcText.N(max) + " · " + WmcText.N(airborne) + " airborne · " + WmcText.N(pending) + " inbound";
+            if (headerTelemetry != null)
+            {
+                AvText.Set(headerTelemetry, telemetry);
+                headerTelemetry.color = headerStale ? AvInk.State(AvState.Danger) : AvInk.Dim;
+            }
+        }
         int hostiles = context.Wing != null && !context.Client ? context.Wing.HostilesNear() : -1;
         band.SetVitals(WingVitals.Of(context.Rows, context.Count), hostiles);
     }
@@ -391,4 +411,22 @@ internal static class WmcDraw
 {
     public static void Place(RectTransform t, Rect r) => AvLay.Place(t, r.x, -r.y, r.width, r.height);
     public static AvFrame Outline(RectTransform parent, Rect r, Color color) { AvFrame f = AvFrame.Add(parent, "Outline", default); Place(f.rectTransform, r); f.Fill = false; f.Paint(Color.clear, color); f.raycastTarget = false; return f; }
+}
+
+internal sealed class WmcCameraBar : AvPart
+{
+    private readonly AvSegmented seg;
+
+    public WmcCameraBar(RectTransform parent, Func<int> getter, Action<int> set)
+    {
+        Rect = AvLay.Child(parent, "CameraBar");
+        seg = AvSegmented.Strip(Rect, new[] { "Fit", "All", "Follow" }, getter, set);
+        string[] tips = { "Frame your aircraft and wing on the map.", "Show the whole map.", "Follow your aircraft on the map." };
+        for (int i = 0; i < seg.Options.Length; i++) seg.Options[i].Help = tips[i];
+    }
+
+    public void Refresh() => seg.Refresh();
+    public override float Measure(float width) => 32f;
+    public override void Place(AvSlot s) { base.Place(s); seg.Place(new AvSlot(0f, 0f, s.W, s.H)); }
+    public override void Restyle() => seg.Restyle();
 }

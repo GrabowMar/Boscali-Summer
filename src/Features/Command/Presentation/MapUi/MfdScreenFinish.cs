@@ -2,21 +2,28 @@ using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
 internal static class MfdScreenFinish
 {
     private const string RootName = "NOAvionics.ScreenFinish";
+    private const string BackdropName = "NOAvionics.CanvasBackdrop";
 
     private const int DisplayOrder = 30002;
     private static RectTransform root;
+    private static RectTransform backdrop;
+    private static Image backdropImage;
+    private static int lastBackdropGen = -1;
 
     public static void Ensure(Canvas source)
     {
         if (source == null) return;
         Vector2 size = MfdLayout.CanvasSize(source);
         if (size.x <= 1f || size.y <= 1f) return;
+
+        EnsureBackdrop(source);
 
         Transform host = source.transform.parent;
         if (root != null && root.parent != host) Restore();
@@ -73,18 +80,90 @@ internal static class MfdScreenFinish
         destination.referencePixelsPerUnit = source.referencePixelsPerUnit;
     }
 
+    public static void EnsureBackdrop(Canvas source)
+    {
+        if (source == null || !DynamicMap.mapMaximized || !MfdPresentation.Expanded)
+        {
+            AvBind.Active(backdrop, false);
+            return;
+        }
+
+        if (backdrop != null && backdrop.parent != source.transform)
+        {
+            DestroyBackdrop();
+        }
+
+        if (backdrop == null)
+        {
+            Transform existing = source.transform.Find(BackdropName);
+            if (existing != null)
+            {
+                backdrop = existing as RectTransform;
+                backdropImage = existing.GetComponent<Image>();
+            }
+        }
+
+        if (backdrop == null)
+        {
+            var go = new GameObject(BackdropName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            backdrop = (RectTransform)go.transform;
+            backdrop.SetParent(source.transform, worldPositionStays: false);
+            go.layer = source.gameObject.layer;
+            backdropImage = go.GetComponent<Image>();
+            lastBackdropGen = -1;
+        }
+        else if (backdropImage == null)
+        {
+            backdropImage = backdrop.gameObject.GetComponent<Image>();
+            if (backdropImage == null) backdropImage = backdrop.gameObject.AddComponent<Image>();
+            lastBackdropGen = -1;
+        }
+
+        AvLay.Fill(backdrop);
+        backdropImage.sprite = null;
+        backdropImage.type = Image.Type.Simple;
+        backdropImage.raycastTarget = false;
+        backdropImage.enabled = true;
+        AvBind.Active(backdrop, true);
+        RefreshBackdrop();
+        AvBind.SiblingFirst(backdrop);
+    }
+
+    public static void RefreshBackdrop()
+    {
+        if (backdropImage == null || backdrop == null || !backdrop.gameObject.activeSelf) return;
+        int gen = AvStyleHost.FuiGeneration;
+        if (lastBackdropGen == gen) return;
+        lastBackdropGen = gen;
+        AvBind.Color(backdropImage, AvStyleHost.FuiColor("bg", AvTheme.Bg).WithAlpha(1f));
+    }
+
     public static void Park()
     {
         AvBind.Active(root, false);
+        AvBind.Active(backdrop, false);
     }
 
     public static void Restore()
     {
+        DestroyBackdrop();
         if (root != null)
         {
             root.gameObject.SetActive(false);
             Object.Destroy(root.gameObject);
         }
         root = null;
+    }
+
+    private static void DestroyBackdrop()
+    {
+        if (backdrop != null)
+        {
+            backdrop.gameObject.SetActive(false);
+            Object.Destroy(backdrop.gameObject);
+        }
+        backdrop = null;
+        backdropImage = null;
+        lastBackdropGen = -1;
     }
 }

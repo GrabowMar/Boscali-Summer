@@ -18,14 +18,14 @@ public static class AvThemes
 
     // shortcut: fixed palette kept in code like CUSTOM, not packed into core-ui.bsa; move it to the kit's avionics.*.avss when the bundle is next repacked.
     public const string TacticalPalette =
-        "/* Tactical · command-table glass: smoked navy cards over the map, cyan press, green ready. */\n:root {\n" +
-        "  ground:          #0A0F15 d1;\n  surface:         #131B24 f2;\n  surface-raised:  #1A242F f5;\n" +
-        "  surface-inert:   #0D131A e6;\n  surface-sunken:  #080C11 e6;\n  hairline:        #2A3745 d0;\n" +
-        "  frame:           #3A4B5D e0;\n  ink:             #E8EEF4;\n  ink-dim:         #A8B5C2;\n" +
-        "  ink-muted:       #8A9AA9;\n  key:             #4FCBF2;\n  select:          #4FCBF2;\n" +
-        "  ready:           #45DDA0;\n  caution:         #F6BC4A;\n  effort:          #F6BC4A;\n" +
-        "  danger:          #FF6B66;\n  info:            #6AA6FF;\n  inert:           #22303D a6;\n" +
-        "  friendly:        friendly;\n  hostile:         hostile;\n" +
+        "/* Tactical · A · Glass console: flat dark slate surfaces, cyan press, magenta picked, semantic lights. */\n:root {\n" +
+        "  ground:          #0A0F15 d1;\n  surface:         #131B24 fa;\n  surface-raised:  #1A242F fc;\n" +
+        "  surface-inert:   #0D131A f6;\n  surface-sunken:  #0A0F15 f8;\n  hairline:        #1E2934 f0;\n" +
+        "  frame:           #2A3745 f0;\n  ink:             #E8EEF4;\n  ink-dim:         #A8B5C2;\n" +
+        "  ink-muted:       #8494A3;\n  key:             #4FCBF2;\n  select:          #4FCBF2;\n" +
+        "  picked:          #E584FF;\n  ready:           #45DDA0;\n  caution:         #F6BC4A;\n" +
+        "  effort:          #F6BC4A;\n  danger:          #FF6B66;\n  info:            #6AA6FF;\n" +
+        "  inert:           #22303D a6;\n  friendly:        friendly;\n  hostile:         hostile;\n" +
         "}\n";
 
     public static string CustomPalette(float keyHue, float glassHue, float glassTint)
@@ -42,7 +42,7 @@ public static class AvThemes
             Role("ink", Lift(Hsv(keyHue, 0.04f, 0.96f), raised), null) +
             Role("ink-dim", Lift(Hsv(glassHue, 0.14f * t, 0.78f), raised), null) +
             Role("ink-muted", Lift(Hsv(glassHue, 0.18f * t, 0.66f), raised), null) +
-            Role("key", key, null) + Role("select", key, null) + Role("ready", key, null) +
+            Role("key", key, null) + Role("select", key, null) + "  picked: #E584FF;\n" + Role("ready", key, null) +
             "  caution: #F5BA56;\n  effort: #F5BA56;\n  danger: #FF695B;\n" + Role("info", info, null) +
             Role("inert", Hsv(glassHue, 0.40f * t, 0.33f), "a6") + "  friendly: friendly;\n  hostile: hostile;\n}\n";
     }

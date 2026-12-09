@@ -42,8 +42,8 @@ public sealed class AvScrollView
 
     public void Restyle()
     {
-        track.color = AvStyleHost.FuiFill("scrollbar", AvTheme.Hairline).WithAlpha(.12f);
-        thumb.color = AvStyleHost.FuiFill("scrollbar-thumb", AvTheme.Frame);
+        track.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.32f);
+        thumb.color = AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.45f);
     }
 
     private Scrollbar MakeScrollbar(RectTransform parent)
@@ -52,10 +52,10 @@ public sealed class AvScrollView
         var hit = bar.gameObject.AddComponent<Image>();
         hit.color = Color.clear;
         hit.raycastTarget = true;
-        track = Rail(bar, "Track");
+        track = Rail(bar, "Track", 1.5f, 8.5f);
         RectTransform area = AvLay.Child(bar, "Area"); AvLay.Fill(area);
         RectTransform handle = AvLay.Child(area, "Handle"); AvLay.Fill(handle);
-        thumb = Rail(handle, "Thumb");
+        thumb = Rail(handle, "Thumb", 2.5f, 8f);
         var sb = bar.gameObject.AddComponent<Scrollbar>();
         sb.direction = Scrollbar.Direction.BottomToTop;
         sb.handleRect = handle;
@@ -63,13 +63,13 @@ public sealed class AvScrollView
         return sb;
     }
 
-    private static Image Rail(RectTransform parent, string name)
+    private static Image Rail(RectTransform parent, string name, float width, float xOffset)
     {
         Image image = AvLay.Solid(parent, name, Color.clear);
         RectTransform r = image.rectTransform;
         r.anchorMin = Vector2.zero; r.anchorMax = new Vector2(0f, 1f);
         r.pivot = new Vector2(0f, 0.5f);
-        r.sizeDelta = new Vector2(3f, 0f); r.anchoredPosition = new Vector2(7f, 0f);
+        r.sizeDelta = new Vector2(width, 0f); r.anchoredPosition = new Vector2(xOffset, 0f);
         return image;
     }
 }

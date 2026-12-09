@@ -34,24 +34,38 @@ internal static class MfdRailCatalog
     public static MfdRailEntry For(string label)
     {
         string code = Sanitise(label, MaxCodeLength);
-        MfdPage page = MfdPages.Find(code);
-        if (page != null && page.Rail.Name != null)
-            return new MfdRailEntry(code, page.Rail.Name, page.Rail.Glyph, page.Rail.Group, page.Rail.Place);
-
         switch (code)
         {
-            case "MIS": return new MfdRailEntry(code, "MISSIONS", AvIcon.Clipboard, MfdRailGroup.War, 1);
-            case "FAC": return new MfdRailEntry(code, "FACTION", AvIcon.Crest, MfdRailGroup.War, 3);
-            case "BDF": return new MfdRailEntry(code, "BOSCALI HQ", AvIcon.Crest, MfdRailGroup.War, 4);
-            case "PALA": return new MfdRailEntry(code, "PALA HQ", AvIcon.Crest, MfdRailGroup.War, 5);
-            case "MAP": return new MfdRailEntry(code, "MAP", AvIcon.Map2, MfdRailGroup.Map, 1);
-            case "TGT": return new MfdRailEntry(code, "TARGETS", AvIcon.Designator, MfdRailGroup.Map, 2);
-            case "MFD": return new MfdRailEntry(code, "DISPLAY", AvIcon.Focus2, MfdRailGroup.System, 3);
-            default: return new MfdRailEntry(code, null, NeutralGlyph, MfdRailGroup.Aux, 0);
+            case "WMC":
+            case "WING": return new MfdRailEntry(code, "Wing", AvIcon.Formation, MfdRailGroup.Sortie, 0);
+            case "PILOT":
+            case "SQD": return new MfdRailEntry(code, "Pilot", AvIcon.Pilot, MfdRailGroup.Sortie, 1);
+            case "STR": return new MfdRailEntry(code, "Theater", AvIcon.Flag, MfdRailGroup.War, 0);
+            case "MIS": return new MfdRailEntry(code, "Missions", AvIcon.Clipboard, MfdRailGroup.War, 1);
+            case "OPS": return new MfdRailEntry(code, "Ops", AvIcon.CallDown, MfdRailGroup.War, 2);
+            case "FAC": return new MfdRailEntry(code, "Faction", AvIcon.Shield, MfdRailGroup.War, 3);
+            case "BDF": return new MfdRailEntry(code, "Boscali HQ", AvIcon.Shield, MfdRailGroup.War, 4);
+            case "PALA": return new MfdRailEntry(code, "PALA HQ", AvIcon.Shield, MfdRailGroup.War, 5);
+            case "COM": return new MfdRailEntry(code, "Comms", AvIcon.Headset, MfdRailGroup.Map, 0);
+            case "MAP": return new MfdRailEntry(code, "Map", AvIcon.Map2, MfdRailGroup.Map, 1);
+            case "TGT": return new MfdRailEntry(code, "Targets", AvIcon.Target, MfdRailGroup.Map, 2);
+            case "DRN": return new MfdRailEntry(code, "Drones", AvIcon.Drone, MfdRailGroup.Map, 3);
+            case "SET": return new MfdRailEntry(code, "Settings", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+            case "ENV": return new MfdRailEntry(code, "Weather", AvIcon.Cloud, MfdRailGroup.System, 1);
+            case "RAD": return new MfdRailEntry(code, "Radio", AvIcon.Radio, MfdRailGroup.System, 2);
+            case "HUD":
+            case "MFD": return new MfdRailEntry(code, "Display", AvIcon.Focus2, MfdRailGroup.System, 3);
+            case "MISC": return new MfdRailEntry(code, "Misc", AvIcon.Skull, MfdRailGroup.Aux, 1);
         }
+
+        MfdPage page = MfdPages.Find(code);
+        if (page != null && page.Rail.Name != null)
+            return new MfdRailEntry(code, PrettyName(page.Rail.Name), page.Rail.Glyph, page.Rail.Group, page.Rail.Place);
+
+        return new MfdRailEntry(code, PrettyName(code), NeutralGlyph, MfdRailGroup.Aux, 10);
     }
 
-    public static bool OffRail(string code) => code == "HUD";
+    public static bool OffRail(string code) => false;
 
     public static string GroupName(MfdRailGroup group)
     {
@@ -60,8 +74,29 @@ internal static class MfdRailCatalog
             case MfdRailGroup.Sortie: return "SORTIE";
             case MfdRailGroup.War: return "WAR";
             case MfdRailGroup.Map: return "MAP";
-            default: return "SYSTEM";
+            case MfdRailGroup.System: return "SYSTEM";
+            default: return "MISC";
         }
+    }
+
+    private static string PrettyName(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return "";
+        var sb = new StringBuilder(raw.Length);
+        bool wordStart = true;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            if (char.IsWhiteSpace(c))
+            {
+                sb.Append(' ');
+                wordStart = true;
+                continue;
+            }
+            sb.Append(wordStart ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c));
+            wordStart = false;
+        }
+        return sb.ToString();
     }
 
     public static string Sanitise(string text, int maxLength)

@@ -202,6 +202,7 @@ internal static class MfdMapFooter
     private static RectTransform chrome;
     private static RectTransform instrumentsSlot;
     private static RectTransform contextSlot;
+    private static AvFrame background;
     private static Vector2 chromeSize;
 
     private static RectSnapshot instruments;
@@ -209,6 +210,8 @@ internal static class MfdMapFooter
     private static RectSnapshot spectator;
     private static RectSnapshot unitDebug;
     private static float nextUnitProbe;
+    private static float nextSync = -1f;
+    private static int lastStyleGen = -1;
 
     private const float UnitProbeInitialSeconds = 1f;
     private const float UnitProbeMaxSeconds = 30f;
@@ -235,10 +238,34 @@ internal static class MfdMapFooter
     public static void Tick()
     {
         if (footer == null) return;
-        instruments?.StyleText(true);
-        airbase?.StyleText();
-        spectator?.StyleText();
-        unitDebug?.StyleText();
+        int gen = AvStyleHost.FuiGeneration;
+        bool restyle = gen != lastStyleGen;
+        if (restyle)
+        {
+            lastStyleGen = gen;
+            if (background != null)
+            {
+                Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+                MfdChromeLay.PaintSurface(background);
+                background.SetTopSpecular(Color.white.WithAlpha(0.08f));
+                background.SetBracket(5f, select.WithAlpha(0.32f));
+            }
+            if (chrome != null && chromeSize.x > 0f && chromeSize.y > 0f)
+            {
+                Vector2 size = chromeSize;
+                chromeSize = Vector2.zero;
+                BuildChrome(size);
+            }
+        }
+
+        if (restyle || Time.unscaledTime >= nextSync)
+        {
+            nextSync = Time.unscaledTime + 0.1f;
+            instruments?.StyleText(true);
+            airbase?.StyleText();
+            spectator?.StyleText();
+            unitDebug?.StyleText();
+        }
 
         if ((unitDebug == null || unitDebug.Target == null) && Time.unscaledTime >= nextUnitProbe)
         {
@@ -318,6 +345,9 @@ internal static class MfdMapFooter
         }
         nextUnitProbe = 0f;
         unitProbeInterval = UnitProbeInitialSeconds;
+        nextSync = -1f;
+        lastStyleGen = -1;
+        background = null;
     }
 
     public static void Reset()
@@ -367,13 +397,20 @@ internal static class MfdMapFooter
         AvBind.Active(footer, true);
 
         if (footer.TryGetComponent<Image>(out var legacy)) Object.DestroyImmediate(legacy);
-        if (!footer.TryGetComponent<AvFrame>(out var background))
+        if (!footer.TryGetComponent<AvFrame>(out background))
         {
             if (footer.GetComponent<CanvasRenderer>() == null) footer.gameObject.AddComponent<CanvasRenderer>();
             background = footer.gameObject.AddComponent<AvFrame>();
         }
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         background.Fill = true;
-        MfdChromeLay.Glaze(background);
+        background.Radius = MfdLayout.CardRadius;
+        background.Stroke = 1f;
+        background.SetBracket(5f, select.WithAlpha(0.32f));
+        background.Shadow = 0f;
+        background.raycastTarget = false;
+        background.SetTopSpecular(Color.white.WithAlpha(0.08f));
+        MfdChromeLay.PaintSurface(background);
         MapUiPointer.Register(footer);
 
         chrome = FindOrCreateLayer(footer, ChromeName);
@@ -404,11 +441,44 @@ internal static class MfdMapFooter
 
         chromeSize = size;
         Color frame = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
+
+        float tickStart = 16f;
+        float tickEnd = size.x - 16f;
+        if (tickEnd > tickStart)
+        {
+            int tickCount = Mathf.FloorToInt((tickEnd - tickStart) / 24f) + 1;
+            AvVector scaleTicks = AvVector.Create(chrome, "ScaleTicks", Mathf.Max(16, tickCount));
+            var tickCol = new Rgba(1f, 1f, 1f, 0.07f);
+            float yTop = size.y - 1f;
+            int idx = 0;
+            for (float tx = tickStart; tx <= tickEnd; tx += 24f, idx++)
+            {
+                float th = (idx & 3) == 0 ? 6f : 3f;
+                scaleTicks.Buffer.Add(tx - 0.5f, yTop - th, tx - 0.5f, yTop, tx + 0.5f, yTop, tx + 0.5f, yTop - th,
+                    tickCol, tickCol, tickCol, tickCol);
+            }
+            scaleTicks.Commit(true);
+        }
 
         if (size.y < 90f)
         {
-            float dividerX = FooterInset + (size.x - FooterInset * 2f - RowGap) * 0.50f + RowGap * 0.5f;
-            MfdChromeLay.Rule(chrome, "Divider", new Rect(dividerX, -FooterInset - 4f, 1f, size.y - FooterInset * 2f - 8f), frame);
+            Color capColor = AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.7f);
+            float labelW = 84f;
+            TMP_Text tag = AvText.Make(chrome, "Tag", AvTextRole.Micro, "MAP FOOTER", TextAlignmentOptions.MidlineLeft);
+            tag.color = muted;
+            tag.raycastTarget = false;
+            AvText.Fit(tag, false);
+            MfdChromeLay.Place(tag.rectTransform, new Rect(20f, 0f, labelW, size.y));
+
+            float div1X = 20f + labelW + 12f;
+            BuildBayDivider(chrome, "Divider1", div1X, 16f, size.y - 32f, frame, capColor);
+
+            float instX = div1X + 16f;
+            float remaining = Mathf.Max(1f, size.x - instX - 20f - 32f);
+            float instW = remaining * 0.48f;
+            float div2X = instX + instW + 16f;
+            BuildBayDivider(chrome, "Divider", div2X, 16f, size.y - 32f, frame, capColor);
         }
         else
         {
@@ -416,8 +486,16 @@ internal static class MfdMapFooter
             float contextHeight = Mathf.Min(48f, innerHeight * 0.52f);
             float dividerY = -(FooterInset + Mathf.Max(0f, innerHeight - contextHeight) + RowGap * 0.5f);
             MfdChromeLay.Rule(chrome, "Divider",
-                new Rect(FooterInset, dividerY, Mathf.Max(0f, size.x - FooterInset * 2f), 1f), frame);
+                new Rect(FooterInset, dividerY, Mathf.Max(0f, size.x - FooterInset * 2f), 1f), frame).raycastTarget = false;
         }
+    }
+
+    private static void BuildBayDivider(RectTransform parent, string name, float x, float topY, float height, Color lineColor, Color capColor)
+    {
+        float h = Mathf.Max(4f, height);
+        MfdChromeLay.Rule(parent, name, new Rect(x, -topY, 1f, h), lineColor).raycastTarget = false;
+        MfdChromeLay.Rule(parent, name + "CapTop", new Rect(x - 1.5f, -topY, 4f, 1f), capColor).raycastTarget = false;
+        MfdChromeLay.Rule(parent, name + "CapBot", new Rect(x - 1.5f, -(topY + h - 1f), 4f, 1f), capColor).raycastTarget = false;
     }
 
     private static void PlaceSlots(Vector2 size)
@@ -426,12 +504,15 @@ internal static class MfdMapFooter
         float innerHeight = Mathf.Max(0f, size.y - FooterInset * 2f);
         if (size.y < 90f)
         {
-            float instrumentsWidth = (innerWidth - RowGap) * 0.50f;
+            float instX = 132f;
+            float remaining = Mathf.Max(1f, size.x - instX - 20f - 32f);
+            float instrumentsWidth = remaining * 0.48f;
+            float contextX = instX + instrumentsWidth + 32f;
+            float contextWidth = Mathf.Max(1f, size.x - 20f - contextX);
             MfdChromeLay.Place(instrumentsSlot,
-                new Rect(FooterInset, -FooterInset, instrumentsWidth, innerHeight));
+                new Rect(instX, -FooterInset, instrumentsWidth, innerHeight));
             MfdChromeLay.Place(contextSlot,
-                new Rect(FooterInset + instrumentsWidth + RowGap, -FooterInset,
-                    innerWidth - instrumentsWidth - RowGap, innerHeight));
+                new Rect(contextX, -FooterInset, contextWidth, innerHeight));
         }
         else
         {

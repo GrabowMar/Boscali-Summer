@@ -111,7 +111,15 @@ internal static partial class VanillaMfdRebuild
 
         if (screen.TryGetComponent<TargetListSelector>(out var target)) return new TargetPresenter(screen, target);
 
-        if (screen.TryGetComponent<ObjectiveInfoList>(out var mission)) return screen.isActive ? new MissionPresenter(screen) : null;
+        if (screen.TryGetComponent<ObjectiveInfoList>(out var mission)) return new MissionPresenter(screen);
+
+        if (screen.TryGetComponent<HUDOptions>(out var hud)) return new HudPresenter(screen, hud);
+        HUDOptions childHud = screen.GetComponentInChildren<HUDOptions>(true);
+        if (childHud != null) return new HudPresenter(screen, childHud);
+        HUDOptions globalHud = SceneSingleton<HUDOptions>.i;
+        if ((globalHud != null && globalHud.screen == screen) ||
+            string.Equals(screen.shortName, "HUD", StringComparison.OrdinalIgnoreCase))
+            return new HudPresenter(screen, globalHud);
 
         return null;
     }
@@ -147,6 +155,7 @@ internal static partial class VanillaMfdRebuild
         private readonly List<GraphicState> externalGraphics = new List<GraphicState>();
         private readonly List<SelectableState> externalSelectables = new List<SelectableState>();
         private readonly Transform ownView;
+        private readonly bool wasAircraftOnly;
 
         public readonly MFDScreen Screen;
         public GameObject View;
@@ -156,6 +165,7 @@ internal static partial class VanillaMfdRebuild
         {
             Screen = screen;
             this.ownView = ownView;
+            wasAircraftOnly = screen.aircraftOnly;
             originalDisplay = screen.displayPanel;
 
             originalGroup = originalDisplay.GetComponent<CanvasGroup>();
@@ -212,6 +222,7 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < layoutDrivers.Count; i++) layoutDrivers[i].Disable();
             for (int i = 0; i < externalGraphics.Count; i++) externalGraphics[i].Mute();
             for (int i = 0; i < externalSelectables.Count; i++) externalSelectables[i].Mute();
+            if (Presenter != null && Presenter.Id == VanillaMfdPanelId.Hud) Screen.aircraftOnly = false;
             if (View != null)
             {
                 Screen.displayPanel = View;
@@ -223,6 +234,7 @@ internal static partial class VanillaMfdRebuild
         {
             View = view;
             Presenter = presenter;
+            if (presenter != null && presenter.Id == VanillaMfdPanelId.Hud) Screen.aircraftOnly = false;
             Screen.displayPanel = view;
             view.SetActive(Screen.isActive);
         }
@@ -231,6 +243,7 @@ internal static partial class VanillaMfdRebuild
         {
             if (Screen != null)
             {
+                Screen.aircraftOnly = wasAircraftOnly;
                 if (Screen.displayPanel == View) Screen.displayPanel = originalDisplay;
 
                 if (rootImage != null)
@@ -271,6 +284,7 @@ internal static partial class VanillaMfdRebuild
             }
 
             if (keepView && View != null) { View.SetActive(false); return; }
+            if (Presenter != null && Presenter.Id == VanillaMfdPanelId.Hud) Screen.aircraftOnly = false;
             if (View != null) UnityEngine.Object.Destroy(View);
             View = null;
         }
