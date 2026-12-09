@@ -105,5 +105,36 @@ internal static class Kr37DomainTests
             TestRunner.Assert(Math.Abs(Kr37Domain.ComputeKrd9WingStowDeg(0.20f) - 90f) < 0.01f, "Stowed angle 90 deg");
             TestRunner.Assert(Math.Abs(Kr37Domain.ComputeKrd9WingStowDeg(0.60f)) < 0.01f, "Deployed angle 0 deg");
         });
+
+        TestRunner.Run("Gear strokes about a tenth of a metre at rest and soft fields cannot snap a leg", () =>
+        {
+            TestRunner.Assert(Math.Abs(Kr37Domain.NoseGear.LoadShare + 2f * Kr37Domain.MainGear.LoadShare - 1f) < 1e-4f,
+                "Nose and both mains carry the whole weight");
+            foreach (var (name, gear) in new[] { ("nose", Kr37Domain.NoseGear), ("main", Kr37Domain.MainGear) })
+            {
+                float stroke = Kr37Domain.GearTuneMassKg * 9.81f * gear.LoadShare / gear.SpringRate;
+                TestRunner.Assert(stroke > 0.08f && stroke < 0.14f, $"{name} static stroke {stroke:F3} m");
+                TestRunner.Assert(gear.MaxCompression < gear.Travel, $"{name} can still break on a hard landing");
+                // LandingGear.FixedUpdate on soil: pressure p = load / (contactArea * 1e4), worst sink 0.003 p, and the
+                // leg snaps once 2.5 * sink^2 * p^2 * wheelSpeed passes the spring rate.
+                float p = Kr37Domain.StoMtowKg * 9.81f * gear.LoadShare / (gear.ContactArea * 10000f);
+                float snapSpeed = gear.SpringRate / (2.5f * (0.003f * p) * (0.003f * p) * p * p);
+                TestRunner.Assert(snapSpeed > 300f, $"{name} soft-ground snap speed {snapSpeed:F0} m/s at STO MTOW");
+            }
+        });
+
+        TestRunner.Run("Nose steering narrows with speed so a full-lock taxi turn stays under 0.5 g", () =>
+        {
+            TestRunner.Assert(Math.Abs(Kr37Domain.NoseSteerLockDeg(0f, 45f) - 45f) < 1e-3f, "Full lock when parked");
+            TestRunner.Assert(Math.Abs(Kr37Domain.NoseSteerLockDeg(5f, 45f) - 45f) < 1e-3f, "Full lock at walking-pace taxi");
+            float last = 45f;
+            foreach (float v in new[] { 7f, 10f, 12.5f, 20f, 40f, 80f })
+            {
+                float lockDeg = Kr37Domain.NoseSteerLockDeg(v, 45f);
+                float lateralG = v * v * (float)Math.Tan(lockDeg * Math.PI / 180.0) / Kr37Domain.GearWheelbaseM / 9.81f;
+                TestRunner.Assert(lockDeg < last && lateralG < 0.51f, $"{v} m/s: lock {lockDeg:F1} deg, {lateralG:F2} g");
+                last = lockDeg;
+            }
+        });
     }
 }
