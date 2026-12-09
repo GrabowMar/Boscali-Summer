@@ -18,11 +18,12 @@ internal static class MfdFieldLog
     private const float HeadH = 40f;
     private const float RowH = 28f;
     private const float PadX = 16f;
-    private const float SegWidth = 216f;
+    private const float SegWidth = 102f;
     private const float SegHeight = 28f;
     private const int RowCount = 4;
 
-    private static readonly string[] FilterNames = { "All", "Combat", "Wire" };
+    private static readonly AvIcon[] FilterIcons = { AvIcon.ListDetails, AvIcon.Swords, AvIcon.Broadcast };
+    private static readonly string[] FilterTips = { "All Events", "Combat Feed", "Command Wire" };
 
     private sealed class RowSlot
     {
@@ -313,26 +314,24 @@ internal static class MfdFieldLog
         for (int i = 0; i < filterButtons.Length; i++)
         {
             int idx = i;
-            RectTransform btnRt = AvLay.Child(segWell.rectTransform, "Seg " + FilterNames[i]);
+            RectTransform btnRt = AvLay.Child(segWell.rectTransform, "Seg " + idx);
             AvFrame btnFrame = AvFrame.Add(btnRt, "Frame", default);
             btnFrame.Radius = 0f;
             btnFrame.Stroke = 0f;
             btnFrame.Bracket = 0f;
             AvLay.Fill(btnFrame.rectTransform);
 
-            TMP_Text btnText = AvText.Make(btnRt, "Label", AvTextRole.Head, FilterNames[i], TextAlignmentOptions.Center);
-            btnText.fontSize = 12f;
-            btnText.fontStyle = FontStyles.Normal;
-            btnText.characterSpacing = 0f;
-            btnText.raycastTarget = false;
-            AvText.Fit(btnText, false);
-            AvLay.Fill(btnText.rectTransform);
+            TMP_Text btnIcon = AvIcons.Make(btnRt, FilterIcons[i], 14f, Color.white);
+            btnIcon.alignment = TextAlignmentOptions.Center;
+            btnIcon.raycastTarget = false;
+            AvLay.Fill(btnIcon.rectTransform);
 
-            var seg = new SegButton { Rect = btnRt, Frame = btnFrame, Label = btnText };
+            var seg = new SegButton { Rect = btnRt, Frame = btnFrame, Label = btnIcon };
             AvHit hit = AvHit.On(btnFrame);
             hit.Cue = AvUiCue.Navigate;
             hit.Hover = on => { seg.Hover = on; PaintSeg(seg); };
             hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) SetFilter(idx); };
+            MfdMapControls.BindToolbarTip(btnFrame, () => FilterTips[idx], null);
             seg.Hit = hit;
             filterButtons[i] = seg;
         }
@@ -452,7 +451,7 @@ internal static class MfdFieldLog
             float foldX = w - 8f - 26f;
             MfdChromeLay.Place(foldBtn.Rect, new Rect(foldX, -7f, 26f, 26f));
 
-            float segW = Mathf.Min(SegWidth, Mathf.Max(140f, foldX - 6f - (PadX + 176f)));
+            float segW = Mathf.Min(SegWidth, Mathf.Max(84f, foldX - 6f - (PadX + 176f)));
             float segX = foldX - 6f - segW;
             MfdChromeLay.Place(segWell.rectTransform, new Rect(segX, -6f, segW, SegHeight));
             float segItemW = (segW - 8f) / 3f;
@@ -535,9 +534,9 @@ internal static class MfdFieldLog
 
         if (seg.Active)
         {
-            seg.Frame.Paint(raised, Color.clear);
+            seg.Frame.Paint(Color.Lerp(raised, select, 0.14f), Color.clear);
             seg.Frame.SetBottomBar(2f, select);
-            seg.Label.color = ink;
+            seg.Label.color = Color.Lerp(Color.white, select, 0.28f);
         }
         else
         {

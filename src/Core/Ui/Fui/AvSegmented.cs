@@ -14,7 +14,7 @@ public sealed class AvSegmented : AvPart
     public AvControl[] Options => options;
     private readonly Func<int> get;
 
-    public AvSegmented(RectTransform parent, string labelText, string[] choices, Func<int> getter, Action<int> set)
+    public AvSegmented(RectTransform parent, string labelText, string[] choices, Func<int> getter, Action<int> set, AvIcon[] icons = null, float glyphSize = 14.5f)
     {
         Rect = AvLay.Child(parent, "Segmented " + labelText);
         get = getter;
@@ -25,9 +25,11 @@ public sealed class AvSegmented : AvPart
         for (int i = 0; i < choices.Length; i++)
         {
             int index = i;
-            options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => { set?.Invoke(index); Refresh(); }, AvButtonStyle.Default), "seg-option");
+            AvIcon icon = icons != null && i < icons.Length ? icons[i] : AvIcon.None;
+            options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => { set?.Invoke(index); Refresh(); }, AvButtonStyle.Default, icon), "seg-option");
             options[i].SingleLine();
             options[i].SetRadius(0f);
+            if (icon != AvIcon.None && string.IsNullOrEmpty(choices[i])) options[i].SetGlyphSize(glyphSize);
         }
         Refresh();
         Restyle();
@@ -37,6 +39,9 @@ public sealed class AvSegmented : AvPart
 
     public static AvSegmented Strip(RectTransform parent, string[] choices, Func<int> getter, Action<int> set) =>
         new AvSegmented(parent, "", choices, getter, set);
+
+    public static AvSegmented IconStrip(RectTransform parent, AvIcon[] icons, Func<int> getter, Action<int> set, float glyphSize = 14.5f) =>
+        new AvSegmented(parent, "", new string[icons.Length], getter, set, icons, glyphSize);
 
     private bool Stacked(float width)
     {
