@@ -23,16 +23,6 @@ internal static class MfdChromeLay
         return img;
     }
 
-    public static AvFrame Outline(RectTransform parent, string name, Rect area, Color color, AvChamfer chamfer, float stroke = 1f)
-    {
-        AvFrame frame = AvFrame.Add(parent, name, chamfer);
-        Place(frame.rectTransform, area);
-        frame.Fill = false;
-        frame.Stroke = stroke;
-        frame.StrokeColor = color;
-        return frame;
-    }
-
     public static AvFrame Panel(RectTransform parent, string name, Rect area, Color fill, Color stroke, AvChamfer chamfer, float strokeWidth = 1f)
     {
         AvFrame frame = AvFrame.Add(parent, name, chamfer);
@@ -43,6 +33,14 @@ internal static class MfdChromeLay
         frame.StrokeColor = stroke;
         return frame;
     }
+
+    // A command-table card (AvGlass).
+    public static AvFrame Glass(RectTransform parent, string name, float radius = MfdLayout.CardRadius) =>
+        AvGlass.Glaze(AvFrame.Add(parent, name, default), radius);
+
+    public static AvFrame Glaze(AvFrame frame, float radius = MfdLayout.CardRadius) => AvGlass.Glaze(frame, radius);
+
+    public static void PaintGlass(AvFrame frame, bool solid = false) => AvGlass.Paint(frame, solid);
 
     public static string TwoDigits(int value)
     {

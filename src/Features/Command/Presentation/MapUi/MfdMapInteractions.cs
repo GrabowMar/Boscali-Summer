@@ -391,7 +391,7 @@ internal static class MfdMapInteractions
             FactionMode side = DynamicMap.GetFactionMode(contact.unit.NetworkHQ, false);
             kind = side == FactionMode.Enemy ? "HOSTILE TRACK" : side == FactionMode.Friendly ? "OWN TRACK" : "TRACK";
             tone = side == FactionMode.Enemy ? AvStyleHost.FuiColor("danger", AvTheme.Alert)
-                : side == FactionMode.Friendly ? AvStyleHost.FuiColor("friendly", AvTheme.Friendly) : AvStyleHost.FuiColor("muted", AvTheme.Dim);
+                : side == FactionMode.Friendly ? AvStyleHost.FuiColor("friendly", AvTheme.Friendly) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
         }
         else if (airbase != null)
         {
@@ -804,9 +804,10 @@ internal static class MfdMapInteractions
         int limit = Mathf.Min(map.mapIcons.Count, MaximumScannedIcons);
         for (int i = 0; i < limit; i++)
         {
-            if (!Pickable(map.mapIcons[i], localAircraft, out UnitMapIcon icon)) continue;
+            // Distance first: Pickable runs the vanilla exclusion filters, worth paying only for icons under the cursor.
+            if (!(map.mapIcons[i] is UnitMapIcon icon) || icon.iconImage == null) continue;
             float distance = (IconScreen(icon) - screen).sqrMagnitude;
-            if (distance >= best) continue;
+            if (distance >= best || !Pickable(icon, localAircraft, out _)) continue;
             best = distance;
             nearest = icon;
         }

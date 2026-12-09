@@ -25,37 +25,6 @@ internal readonly struct MfdRailEntry
     public bool HasName => !string.IsNullOrEmpty(Name);
 }
 
-internal readonly struct MfdRailPlan
-{
-    public const float KeyMax = 60f;
-    public const float KeyMin = 44f;
-    public const float Gap = 2f;
-    public const float Pad = 4f;
-    public const float GroupHeight = 16f;
-
-    public readonly bool Fits;
-    public readonly bool Groups;
-    public readonly float KeyHeight;
-
-    private MfdRailPlan(bool fits, bool groups, float keyHeight)
-    {
-        Fits = fits;
-        Groups = groups;
-        KeyHeight = (float)System.Math.Floor(System.Math.Min(KeyMax, keyHeight));
-    }
-
-    public static MfdRailPlan Resolve(float height, int keys, int groups)
-    {
-        if (keys <= 0) return new MfdRailPlan(true, false, KeyMax);
-
-        float body = height - Pad * 2f - (keys - 1) * Gap;
-        float dressed = (body - groups * GroupHeight) / keys;
-
-        if (dressed >= 46f) return new MfdRailPlan(true, true, dressed);
-        return new MfdRailPlan(body / keys >= KeyMin, false, body / keys);
-    }
-}
-
 internal static class MfdRailCatalog
 {
     private const int MaxCodeLength = 8;

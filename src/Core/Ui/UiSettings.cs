@@ -38,8 +38,8 @@ internal sealed class UiSettings
         AvionicsCustomGlassTint = av.Entry("CustomGlassTint", 0.6f,
             "Custom scheme: how much of its hue the panel glass carries (0 = neutral grey).", new AcceptableValueRange<float>(0f, 1f));
 
-        AvionicsTheme = av.Entry("Theme", AvThemeId.Portal,
-            "Panel color theme: Portal, Steel, Ace, Phosphor, FieldOps (FIELD OPS), Amber (AMBER CRT), Glass (GLASS MFD), NightOps (NIGHT OPS), Custom (built from the three Custom* keys). Unknown saved names fall back to Portal.");
+        AvionicsTheme = av.Entry("Theme", AvThemeId.Tactical,
+            "Panel color theme: Tactical (TACTICAL, smoked command-table glass), Portal, Steel, Ace, Phosphor, FieldOps (FIELD OPS), Amber (AMBER CRT), Glass (GLASS MFD), NightOps (NIGHT OPS), Custom (built from the three Custom* keys). Unknown saved names fall back to Tactical.");
         AvionicsFxTier = av.Entry("FxTier", AvFxTier.Lite,
             "Panel effects: Off (none), Lite (glass and static glow), Full (shine, scan-in, alerts, EMP glitch).");
         AvionicsBlurBehind = av.Entry("FrostedGlass", false,

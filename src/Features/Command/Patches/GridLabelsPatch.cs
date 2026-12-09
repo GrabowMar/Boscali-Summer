@@ -117,11 +117,17 @@ internal static class GridLabelsPatch
 
         UnityEngine.UI.Text tooltip = gridLabels.gridToolTip;
         if (tooltip != null)
+        {
             tooltip.transform.localPosition = (Vector3)tooltipPos;
+            MfdTerrainRelief.Halo(tooltip);
+        }
 
         UnityEngine.UI.Text aircraft = gridLabels.gridAircraft;
         if (aircraft != null)
+        {
             aircraft.transform.localPosition = (Vector3)aircraftPos;
+            MfdTerrainRelief.Halo(aircraft);
+        }
     }
 
     internal static IEnumerable<CodeInstruction> TranspileOnMapChanged(IEnumerable<CodeInstruction> instructions)

@@ -43,7 +43,10 @@ public sealed class AvConsole
     private int bandPage = -1;
     private readonly AvGroundGraphic graticule;
     private readonly RawImage consoleArt;
-    private float bodyHeight;
+    private float bodyHeight, bodyTop, footerHeight;
+
+    // A console whose page sizes its rows to the viewport: a host gives it the full height, never its content height.
+    public bool FillHeight;
     private readonly string[][] orders;
     private readonly string id;
 
@@ -252,6 +255,16 @@ public sealed class AvConsole
 
     public void Relayout() => Layout();
 
+    // The height that shows the open page whole, chrome included, capped at room. A page with grow parts and a
+    // FillHeight console take all of the room.
+    public float FitHeight(float room)
+    {
+        if (FillHeight || CurrentPage < 0) return room;
+        AvFlow page = flows[CurrentPage];
+        page.Settle();
+        return page.Grows ? room : Mathf.Min(room, bodyTop + page.ContentHeight + footerHeight);
+    }
+
     public void SetHeight(float value)
     {
         if (float.IsNaN(value) || float.IsInfinity(value)) return;
@@ -403,6 +416,8 @@ public sealed class AvConsole
         float bodyH = Mathf.Max(0f, height - footerH - y);
         AvLay.Place(bodyRect, 0f, y, width, bodyH);
         bodyHeight = bodyH;
+        bodyTop = y;
+        footerHeight = footerH;
         scrollView.Place(width, bodyH);
         foreach (AvFlow f in flows) f.ViewportHeight = bodyH;
         AvLay.Place(scanCover.rectTransform, 0f, 0f, width, AvGridTokens.Header);

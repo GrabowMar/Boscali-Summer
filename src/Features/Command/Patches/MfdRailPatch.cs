@@ -120,9 +120,6 @@ internal static class MfdRailPatch
     private static readonly List<ButtonSnapshot> buttons = new List<ButtonSnapshot>();
     private static readonly List<ContainerSkin> containers = new List<ContainerSkin>();
 
-    private static GameObject mapFrame;
-    private const string MapFrameName = "NOAvionics.MapFrame";
-
     private static MapSnapshot map;
     private static bool applied;
     private static float currentPanelWidth = AvTokens.PanelWidth;
@@ -142,6 +139,8 @@ internal static class MfdRailPatch
         {
             MfdPanelDock.DockModScreens(MfdPanelInstaller.ResolveMfd());
             ReLayoutForActiveScreen(MfdSinglePanelPatch.ActiveScreen);
+            MfdPanelDock.FitToPage();
+            MfdPanelDock.SyncGlass();
         }
         DynamicMap display = SceneSingleton<DynamicMap>.i;
         MfdScreenFinish.Ensure(display == null ? null : display.maximizedMapCanvas);
@@ -162,7 +161,7 @@ internal static class MfdRailPatch
         {
             int activeButtons = MfdRail.Count(MapUiAccess.GetLeftButtons(mfd), MapUiAccess.GetLeftScreens(mfd)) +
                                 MfdRail.Count(MapUiAccess.GetRightButtons(mfd), MapUiAccess.GetRightScreens(mfd));
-            if (MfdRail.Fits(columns.Rail.height, activeButtons))
+            if (MfdRail.Fits(columns.Rail.width, activeButtons))
                 BuildRail(canvas, columns);
         }
 
@@ -207,11 +206,11 @@ internal static class MfdRailPatch
         List<Button> rightButtons = MapUiAccess.GetRightButtons(mfd);
         int activeButtons = MfdRail.Count(leftButtons, MapUiAccess.GetLeftScreens(mfd)) +
                             MfdRail.Count(rightButtons, MapUiAccess.GetRightScreens(mfd));
-        if (!MfdRail.Fits(columns.Rail.height, activeButtons))
+        if (!MfdRail.Fits(columns.Rail.width, activeButtons))
         {
             Plugin.Logger.LogWarning(
                 "Expanded map kept the stock bezel: " + activeButtons +
-                " active MFD buttons do not fit the rail at this canvas height.");
+                " page keys do not fit the top bar at this canvas width.");
             return;
         }
 
@@ -286,47 +285,8 @@ internal static class MfdRailPatch
 
         dynamicMap.mapScaleCurrent = Mathf.Min(size.x, size.y);
 
-        EnsureMapFrame(dynamicMap.maximizedMapCanvas, columns);
         MfdColumnFold.Ensure(dynamicMap.maximizedMapCanvas, columns);
         GridLabelsPatch.RepositionCornerReadouts(dynamicMap.gridLabels);
-    }
-
-    private static void EnsureMapFrame(Canvas canvas, MfdLayout.Columns columns)
-    {
-        if (canvas == null) return;
-
-        if (mapFrame == null)
-        {
-            Transform existing = canvas.transform.Find(MapFrameName);
-            mapFrame = existing != null ? existing.gameObject : null;
-        }
-
-        if (mapFrame == null)
-        {
-            mapFrame = new GameObject(MapFrameName, typeof(RectTransform));
-            mapFrame.GetComponent<RectTransform>().SetParent(canvas.transform, worldPositionStays: false);
-        }
-        else
-        {
-            AvBind.Active(mapFrame, true);
-            for (int i = mapFrame.transform.childCount - 1; i >= 0; i--)
-                Object.Destroy(mapFrame.transform.GetChild(i).gameObject);
-        }
-
-        var rt = mapFrame.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0f, 1f);
-        rt.sizeDelta = new Vector2(columns.Map.width, columns.Map.height);
-        rt.anchoredPosition = MfdLayout.TopLeftOf(columns.Map);
-        rt.localScale = Vector3.one;
-
-        var area = new Rect(0f, 0f, columns.Map.width, columns.Map.height);
-        Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        AvFrame viewportFrame = MfdChromeLay.Outline(rt, "ViewportFrame", area, hairline, AvChamfer.All(0f));
-        viewportFrame.Bracket = 12f;
-        viewportFrame.BracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.85f);
-
-        rt.SetAsLastSibling();
     }
 
     private static void BuildRail(Canvas canvas, MfdLayout.Columns columns)
@@ -515,7 +475,6 @@ internal static class MfdRailPatch
 
         if (onMinimize)
         {
-            AvBind.Active(mapFrame, false);
             MfdColumnFold.Hide();
             MfdNewsTicker.Park();
             MfdMapFooter.Restore(park: true);
@@ -526,13 +485,6 @@ internal static class MfdRailPatch
         }
         else
         {
-            if (mapFrame != null)
-            {
-                mapFrame.SetActive(false);
-                mapFrame.name = MapFrameName + ".Retired";
-                Object.Destroy(mapFrame);
-                mapFrame = null;
-            }
             MfdColumnFold.Hide();
             MfdNewsTicker.Restore(park: false);
             MfdMapFooter.Restore(park: false);
@@ -552,13 +504,6 @@ internal static class MfdRailPatch
         currentPanelWidth = AvTokens.PanelWidth;
         buttons.Clear();
         containers.Clear();
-        if (mapFrame != null)
-        {
-            mapFrame.SetActive(false);
-            mapFrame.name = MapFrameName + ".Retired";
-            Object.Destroy(mapFrame);
-            mapFrame = null;
-        }
         MfdColumnFold.Reset();
         MfdMapControls.Reset();
         MfdNewsTicker.Reset();

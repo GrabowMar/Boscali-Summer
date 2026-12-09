@@ -255,15 +255,25 @@ internal sealed class KeepOut
         float own = OverlapCost(x, y, w, h) * Dear + Hits(x, y, w, h, segs) * OnLine + Inside(x, y, w, h, rimX, rimY, rimR);
         if (own <= 0f) return;
         float stepX = Math.Max(4f, w / 2f), stepY = Math.Max(4f, h / 2f), best = own, bx = x, by = y;
-        int cols = (int)Math.Ceiling(Math.Max(0f, xMax - w - xMin) / stepX) + 1, rows = (int)Math.Ceiling(Math.Max(0f, yMax - h - yMin) / stepY) + 1;
-        for (int j = 0; j < rows; j++)
+        int cols = (int)Math.Ceiling(Math.Max(0f, xMax - w - xMin) / stepX) + 1, rows = (int)Math.Ceiling(Math.Max(0f, yMax - h - yMin) / stepY) + 1, bestAt = -1;
+        // Same pick as scanning every cell in row order (cheapest, first wins ties), but the cells round the start go first,
+        // so the distance term alone rules out most of the grid: the full scan cost ~110 us a label on a busy RWR page.
+        int i0 = Math.Clamp((int)Math.Round((x - xMin) / stepX), 0, cols - 1), j0 = Math.Clamp((int)Math.Round((y - yMin) / stepY), 0, rows - 1);
+        for (int pass = 0; pass < 2; pass++)
         {
-            float gy = (float)Math.Round(Scalar.Clamp(yMin + j * stepY, yMin, Math.Max(yMin, yMax - h)));
-            for (int i = 0; i < cols; i++)
+            int jA = pass == 0 ? Math.Max(0, j0 - 4) : 0, jB = pass == 0 ? Math.Min(rows, j0 + 5) : rows;
+            int iA = pass == 0 ? Math.Max(0, i0 - 2) : 0, iB = pass == 0 ? Math.Min(cols, i0 + 3) : cols;
+            for (int j = jA; j < jB; j++)
             {
-                float gx = (float)Math.Round(Scalar.Clamp(xMin + i * stepX, xMin, Math.Max(xMin, xMax - w)));
-                float cost = OverlapCost(gx, gy, w, h) * Dear + Hits(gx, gy, w, h, segs) * OnLine + Inside(gx, gy, w, h, rimX, rimY, rimR) + Math.Abs(gx - x) + Math.Abs(gy - y);
-                if (cost < best) { best = cost; bx = gx; by = gy; }
+                float gy = (float)Math.Round(Scalar.Clamp(yMin + j * stepY, yMin, Math.Max(yMin, yMax - h)));
+                for (int i = iA; i < iB; i++)
+                {
+                    float gx = (float)Math.Round(Scalar.Clamp(xMin + i * stepX, xMin, Math.Max(xMin, xMax - w)));
+                    if (Math.Abs(gx - x) + Math.Abs(gy - y) > best) continue;
+                    float cost = OverlapCost(gx, gy, w, h) * Dear + Hits(gx, gy, w, h, segs) * OnLine + Inside(gx, gy, w, h, rimX, rimY, rimR) + Math.Abs(gx - x) + Math.Abs(gy - y);
+                    int at = j * cols + i;
+                    if (cost < best || (cost == best && at < bestAt)) { best = cost; bestAt = at; bx = gx; by = gy; }
+                }
             }
         }
         x = bx;

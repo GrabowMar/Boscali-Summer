@@ -67,6 +67,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private bool everBooted, bootApplied, bootWarning;
     private string identityAirframe = "";
     private float nextRead;
+    private int threatsSeen;
     private bool hudYielded, mapSuppressed;
     private System.Func<int, bool> missileFlying;
     private HudSettings settings;
@@ -404,10 +405,20 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         if (!suppressedNow && mapSuppressed) nextRead = 0f;
         mapSuppressed = suppressedNow;
 
+        // A launch, a defeated missile or a new lock reads at once instead of waiting up to 100 ms for the next beat.
+        if (threats.Version != threatsSeen) { threatsSeen = threats.Version; nextRead = 0f; }
+
         float clock = Time.unscaledTime;
         if (clock < nextRead)
         {
             if (!suppressedNow) panel.Animate(clock);
+            if (thirdPerson && ownAircraft != null && cluster.FlightShown)
+            {
+                // Bank pointer and slip ball track every frame; the digits stay on the 10 Hz read.
+                Transform t = ownAircraft.transform;
+                Vector3 lv = ownAircraft.rb != null ? t.InverseTransformDirection(ownAircraft.rb.velocity) : Vector3.zero;
+                cluster.Steer(Attitude.Bank(t.right.y, t.up.y), Attitude.Slip(lv.x, lv.z));
+            }
             return;
         }
         nextRead = clock + .1f;

@@ -67,9 +67,12 @@ internal static class MfdReliefAirbaseIconPatch
 internal static class MfdReliefObjectivePatch
 {
     [HarmonyPostfix]
-    private static void Postfix(ObjectiveMarker __instance) =>
+    private static void Postfix(ObjectiveMarker __instance)
+    {
+        MfdTerrainRelief.HaloObjective(__instance);
         MfdTerrainRelief.ProjectMarker(__instance.transform,
             SceneSingleton<DynamicMap>.i != null ? SceneSingleton<DynamicMap>.i.mapDisplayFactor : 0f);
+    }
 }
 
 [HarmonyPatch(typeof(TargetMarker), "Update")]

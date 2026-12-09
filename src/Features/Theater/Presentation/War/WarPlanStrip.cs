@@ -12,7 +12,8 @@ internal sealed class WarPlanStrip
     private const float DefaultTopOffset = -20f;
     private const float FrameClearance = -18f;
     private const float TickerGap = 8f;
-    private const float PadLeft = 11f;
+    private const float PillRadius = 8f;
+    private const float PadLeft = 14f;
     private const float PadRight = 10f;
     private const float PillGap = 6f;
     private const float BarWidth = 56f;
@@ -211,7 +212,7 @@ internal sealed class WarPlanStrip
         Dispose();
         FindTicker(viewport);
         root = CreatePill(viewport, "Boscali War Plan Strip", 220f, out planFrame);
-        accent = AvLay.Rule(root, "Accent", 2f, 3f, 3f, StripHeight - 6f, AvInk.Friendly);
+        accent = AvLay.Rule(root, "Accent", 6f, 6f, 3f, StripHeight - 12f, AvInk.Friendly);
         label = CreateLabel(root, "PlanText", PadLeft, PadRight, TextAlignmentOptions.MidlineLeft, AvInk.Ink);
 
         statusRoot = CreatePill(viewport, "Boscali War Status Pill", 240f, out statusFrame);
@@ -276,19 +277,8 @@ internal sealed class WarPlanStrip
 
     private void ApplyPalette(bool doctrineActive)
     {
-        Color ground = AvInk.Ground.WithAlpha(0.95f);
-        Color border = AvInk.Frame.WithAlpha(0.95f);
-        Color bracket = AvInk.Select.WithAlpha(0.85f);
-        if (planFrame != null)
-        {
-            planFrame.Paint(ground, border);
-            if (planFrame.BracketColor != bracket) { planFrame.BracketColor = bracket; planFrame.SetVerticesDirty(); }
-        }
-        if (statusFrame != null)
-        {
-            statusFrame.Paint(ground, border);
-            if (statusFrame.BracketColor != bracket) { statusFrame.BracketColor = bracket; statusFrame.SetVerticesDirty(); }
-        }
+        AvGlass.Paint(planFrame);
+        AvGlass.Paint(statusFrame);
         if (label != null) label.color = AvInk.Ink;
         if (poolLabel != null) poolLabel.color = AvInk.Ink;
         if (docLabel != null) docLabel.color = doctrineActive ? AvInk.Select : AvInk.Dim;
@@ -334,13 +324,9 @@ internal sealed class WarPlanStrip
         group.blocksRaycasts = false;
         group.interactable = false;
 
-        frame = AvFrame.Add(pill, "Frame", AvChamfer.Diagonal(4f));
+        // The map's glass, so the pills sit with the command-table cards round them (2026-12-07).
+        frame = AvGlass.Glaze(AvFrame.Add(pill, "Frame", default), PillRadius);
         AvLay.Fill(frame.rectTransform);
-        frame.Stroke = 1.25f;
-        frame.Bracket = 6f;
-        frame.BracketColor = AvInk.Select.WithAlpha(0.85f);
-        frame.raycastTarget = false;
-        frame.Paint(AvInk.Ground.WithAlpha(0.95f), AvInk.Frame.WithAlpha(0.95f));
         return pill;
     }
 

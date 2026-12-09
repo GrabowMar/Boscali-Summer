@@ -36,6 +36,7 @@ public sealed class AvFlow
     public float Width { get; private set; }
     public float Inner => math.Inner;
     public float ContentHeight { get; private set; }
+    public bool Grows { get; private set; }
     internal event Action HeightChanged;
 
     private float viewport;
@@ -96,6 +97,12 @@ public sealed class AvFlow
     {
         pending = true;
         if (Ticker == null) Relayout();
+    }
+
+    // Runs a relayout that is still waiting for the next tick, so a page opened this frame measures true.
+    internal void Settle()
+    {
+        if (pending) Relayout();
     }
 
     internal void MarkChanged(AvPart part)
@@ -200,6 +207,7 @@ public sealed class AvFlow
                 natural += h + AvGridTokens.Gap;
                 weights += grow[i];
             }
+            Grows = weights > 0f;
             float extra = viewport > 0f && weights > 0f ? Mathf.Max(0f, viewport - natural) : 0f;
             math.Reset();
             for (int i = 0; i < lines.Count; i++)

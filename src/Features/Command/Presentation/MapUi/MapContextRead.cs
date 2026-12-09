@@ -15,7 +15,7 @@ internal static class MapContextRead
     internal static Color Fill(DynamicMap map, GlobalPosition ground, GlobalPosition? mark, List<MapMenuRow> rows)
     {
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-        Color muted = AvStyleHost.FuiColor("muted", AvTheme.Dim);
+        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
         Color danger = AvStyleHost.FuiColor("danger", AvTheme.Alert);
         Color ready = AvStyleHost.FuiColor("ready", AvTheme.Accent);
         rows.Clear();

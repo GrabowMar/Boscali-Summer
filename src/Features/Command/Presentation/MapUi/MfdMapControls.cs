@@ -13,21 +13,23 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
+// The map-tools card (right column, under the feed) and the layers pill (bottom left).
 internal static class MfdMapControls
 {
     internal const string Name = "NOAvionics.MapControls";
-    internal const float HeaderHeight = 28f;
+    private const string LayersName = "NOAvionics.MapLayers";
+    internal const float HeaderHeight = 36f;
     internal const float RowHeight = 28f, RowPitch = 32f;
-    private const float Pad = 6f, Gap = 12f, ContentHeight = RowPitch * 2f + RowHeight, ScrollbarHeight = 8f;
-    private const float ExpandedHeight = HeaderHeight + Pad * 2f + ContentHeight + ScrollbarHeight;
-    private static RectTransform root, body, view;
-    private static AvScrollView viewScroll;
+    private const float Pad = 10f, Gap = 8f, LineHeight = 24f, LayersPad = 14f;
+    private const float SelectionHeight = RowPitch * 2f + RowHeight, ViewHeight = RowPitch + RowHeight;
+    private const float ExpandedHeight = HeaderHeight + SelectionHeight + Gap + ViewHeight + Gap + LineHeight + Pad;
+    private static RectTransform root, body, layers;
     private static AvTicker ticker;
-    private static AvFrame frame;
-    private static Image header, rule;
-    private static TMP_Text title, status, theaterLine;
+    private static AvFrame frame, layersPlate;
+    private static Image rule;
+    private static TMP_Text title, status, theaterLine, layersKey;
     private static AvControl collapse, strToggle, frontsToggle, operationToggle, sortiesToggle;
-    private static Vector2 laidSize;
+    private static Vector2 laidSize, laidLayers;
     private static bool laidFolded, layoutPending;
     private static float nextRead;
     private static string lastTheaterLine;
@@ -46,6 +48,12 @@ internal static class MfdMapControls
     {
         if (canvas == null) return;
         if (root == null || root.parent != canvas.transform) Build(canvas);
+        PlaceLayers(columns.Layers);
+        if (columns.Controls.height <= 0f)
+        {
+            if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
+            return;
+        }
         root.anchorMin = root.anchorMax = new Vector2(.5f, .5f);
         root.pivot = new Vector2(0f, 1f);
         root.anchoredPosition = columns.Controls.position;
@@ -58,20 +66,35 @@ internal static class MfdMapControls
         RequestRefresh();
     }
 
+    private static void PlaceLayers(Rect area)
+    {
+        layers.anchorMin = layers.anchorMax = new Vector2(.5f, .5f);
+        layers.pivot = new Vector2(0f, 1f);
+        layers.anchoredPosition = area.position;
+        layers.sizeDelta = area.size;
+        layers.localScale = Vector3.one;
+        if (!layers.gameObject.activeSelf) layers.gameObject.SetActive(true);
+        layers.SetAsLastSibling();
+        if (MfdLayout.Near(laidLayers, area.size)) return;
+        laidLayers = area.size;
+        float keyWidth = Mathf.Ceil(AvText.Width(layersKey)) + 10f;
+        MfdChromeLay.Place(layersKey.rectTransform, new Rect(LayersPad, 0f, keyWidth, area.height));
+        float stripX = LayersPad + keyWidth;
+        MfdChromeLay.Place(TheaterSlot, new Rect(stripX, -(area.height - RowHeight) * .5f, Mathf.Max(1f, area.width - stripX - LayersPad), RowHeight));
+        LayoutTheaterStrip(TheaterSlot.sizeDelta.x);
+    }
+
     private static void Build(Canvas canvas)
     {
         Reset();
-        root = AvLay.Child((RectTransform)canvas.transform, Name);
+        var layer = (RectTransform)canvas.transform;
+        root = AvLay.Child(layer, Name);
         AvLay.Nest(root, true);
         ticker = root.gameObject.AddComponent<AvTicker>();
-        frame = AvFrame.Add(root, "Frame", AvChamfer.All(0f));
+        frame = MfdChromeLay.Glass(root, "Frame");
         AvLay.Fill(frame.rectTransform);
         frame.raycastTarget = true;
-        frame.Stroke = 1f;
-        frame.Bracket = 0f;
-        header = AvLay.Solid(root, "Header", Color.clear);
-        AvSurfaceGradient.ApplyHeader(header);
-        title = AvText.Make(root, "Title", AvTextRole.Head, "MAP CONTROLS", TextAlignmentOptions.MidlineLeft);
+        title = AvText.Make(root, "Title", AvTextRole.Head, "MAP TOOLS", TextAlignmentOptions.MidlineLeft);
         AvText.Size(title, 15f);
         title.characterSpacing = 1f;
         title.raycastTarget = false;
@@ -83,32 +106,33 @@ internal static class MfdMapControls
         collapse = AvControl.Make(root, new AvControl.Spec("", () => SetFolded(!Folded), AvButtonStyle.Quiet, AvIcon.ChevronDown));
         collapse.Rect.name = "Collapse";
         collapse.Bracket = 0f;
-        collapse.Help = "Collapse map controls to return their space to the map. The active tool stays armed.";
+        collapse.Help = "Fold the map tools to their header. The active tool stays armed.";
         rule = AvLay.Solid(root, "HeaderRule", Color.clear);
         rule.raycastTarget = false;
 
         body = AvLay.Child(root, "Body");
-        view = AvLay.Child(body, "View");
-        viewScroll = new AvScrollView(view, true);
+        SelectionSlot = AvLay.Child(body, "SelectionSlot");
+        ViewSlot = AvLay.Child(body, "ViewSlot");
+        Footer = new AvFooter(body);
 
-        viewScroll.Scroll.horizontal = true;
-        viewScroll.Scroll.vertical = false;
-        viewScroll.Scroll.verticalScrollbar = null;
-        viewScroll.Scroll.horizontalScrollbar = viewScroll.Bar;
-        viewScroll.Scroll.horizontalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-        viewScroll.Bar.direction = Scrollbar.Direction.LeftToRight;
-        AvLay.Fill((RectTransform)viewScroll.Bar.transform.Find("Track"));
-        AvLay.Fill((RectTransform)viewScroll.Bar.transform.Find("Area/Handle/Thumb"));
-        SelectionSlot = AvLay.Child(viewScroll.Content, "SelectionSlot");
-        ViewSlot = AvLay.Child(viewScroll.Content, "ViewSlot");
-        TheaterSlot = AvLay.Child(viewScroll.Content, "TheaterSlot");
+        layers = AvLay.Child(layer, LayersName);
+        AvLay.Nest(layers, true);
+        layersPlate = MfdChromeLay.Glass(layers, "Plate");
+        AvLay.Fill(layersPlate.rectTransform);
+        layersPlate.raycastTarget = true;
+        layersKey = AvText.Make(layers, "Key", AvTextRole.Micro, "LAYERS", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(layersKey, false);
+        layersKey.raycastTarget = false;
+        TheaterSlot = AvLay.Child(layers, "TheaterSlot");
         BuildTheaterStrip();
-        Footer = new AvFooter(viewScroll.Content);
+
         root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
+        layers.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
         ticker.Register(Footer);
         ticker.Register(new AvRestyleHook(Restyle));
         ticker.Add(-1, AvTickRate.Fast, Tick);
         MapUiPointer.Register(root);
+        MapUiPointer.Register(layers);
         Restyle();
     }
 
@@ -116,38 +140,23 @@ internal static class MfdMapControls
     {
         laidSize = root.sizeDelta;
         laidFolded = Folded;
-        float width = laidSize.x;
-        AvLay.Place(header.rectTransform, 1f, 1f, width - 2f, HeaderHeight - 1f);
-        AvLay.Place(title.rectTransform, 10f, 0f, 122f, HeaderHeight);
-        AvLay.Place(collapse.Rect, width - 34f, 2f, 28f, HeaderHeight - 4f);
-        AvLay.Place(rule.rectTransform, 8f, HeaderHeight - 1f, width - 16f, 1f);
+        float width = laidSize.x, inner = Mathf.Max(1f, width - Pad * 2f);
+        AvLay.Place(title.rectTransform, Pad + 2f, 0f, 122f, HeaderHeight);
+        AvLay.Place(collapse.Rect, width - Pad - 28f, (HeaderHeight - 28f) * .5f, 28f, 28f);
+        AvLay.Place(rule.rectTransform, Pad, HeaderHeight - 1f, inner, 1f);
         LayoutHeader();
-        float inner = Mathf.Max(1f, width - Pad * 2f);
-        float height = ContentHeight + ScrollbarHeight;
-        AvLay.Place(body, Pad, HeaderHeight + Pad, inner, height);
-        AvLay.Fill(view);
-        viewScroll.Place(inner, height);
-        AvLay.Place((RectTransform)viewScroll.Bar.transform, 0f, ContentHeight, inner, ScrollbarHeight);
-        AvLay.Place(viewScroll.Viewport, 0f, 0f, inner, ContentHeight);
-        float contentWidth = Mathf.Max(1040f, inner);
-        float selectionWidth = Mathf.Clamp((contentWidth - Gap) * .52f, 520f, 650f);
-        float viewX = selectionWidth + Gap;
-        AvLay.Place(SelectionSlot, 0f, 0f, selectionWidth, RowPitch + RowHeight);
-        AvLay.Place(ViewSlot, viewX, 0f, contentWidth - viewX, RowPitch + RowHeight);
-        AvLay.Place(TheaterSlot, 0f, RowPitch * 2f, selectionWidth, RowHeight);
-        LayoutTheaterStrip(selectionWidth);
-        Footer.Place(new AvSlot(viewX, RowPitch * 2f + 2f, contentWidth - viewX, RowHeight - 4f));
-        float offset = viewScroll.Content.anchoredPosition.x;
-        AvLay.Place(viewScroll.Content, 0f, 0f, contentWidth, ContentHeight);
-        viewScroll.Content.anchoredPosition = new Vector2(Mathf.Clamp(offset, Mathf.Min(0f, inner - contentWidth), 0f), 0f);
+        AvLay.Place(body, Pad, HeaderHeight + Gap * .5f, inner, SelectionHeight + Gap + ViewHeight + Gap + LineHeight);
+        AvLay.Place(SelectionSlot, 0f, 0f, inner, SelectionHeight);
+        AvLay.Place(ViewSlot, 0f, SelectionHeight + Gap, inner, ViewHeight);
+        Footer.Place(new AvSlot(0f, SelectionHeight + Gap + ViewHeight + Gap, inner, LineHeight));
         collapse.SetIcon(Folded ? AvIcon.ChevronUp : AvIcon.ChevronDown);
     }
 
     private static void LayoutHeader()
     {
         if (root == null) return;
-        float x = 148f;
-        float right = root.sizeDelta.x - 46f;
+        float x = 132f;
+        float right = root.sizeDelta.x - Pad - 34f;
         AvLay.Place(status.rectTransform, x, 0f, Mathf.Max(0f, right - x), HeaderHeight);
         status.enabled = right - x >= 70f;
     }
@@ -161,8 +170,10 @@ internal static class MfdMapControls
 
     private static void Tick()
     {
-        if (!Shown || Time.unscaledTime < nextRead) return;
+        if (layers == null || !layers.gameObject.activeInHierarchy || Time.unscaledTime < nextRead) return;
         nextRead = Time.unscaledTime + .15f;
+        RefreshTheaterStrip();
+        if (!Shown) return;
         if (layoutPending) { layoutPending = false; Layout(); }
         string prompt = MapPicker.Prompt;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -172,9 +183,8 @@ internal static class MfdMapControls
         string viewStatus = !Folded ? MapSelectionDeck.StatusLine : null;
         if (!Folded)
         {
-            RefreshTheaterStrip();
             string ambient = MfdTerrainRelief.IsDrawing
-                ? "LMB: SELECT/PAN · WHEEL: ZOOM · RMB-DRAG / ALT-DRAG: ORBIT · RMB: MENU"
+                ? "LMB: SELECT/PAN · WHEEL: ZOOM · RMB-DRAG: ORBIT · RMB: MENU"
                 : "LMB: SELECT/PAN · WHEEL: ZOOM · DBL-CLICK: ZOOM · RMB: MENU";
             Footer.Set(!string.IsNullOrEmpty(prompt) ? prompt : !string.IsNullOrEmpty(viewStatus) ? viewStatus : MfdMapInteractions.Feedback ??
                 ambient, MapPicker.IsBusy ? AvState.Caution : AvState.Inert);
@@ -338,20 +348,23 @@ internal static class MfdMapControls
 
     private static void Restyle()
     {
-        if (frame != null) frame.Paint(AvInk.Ground.WithAlpha(.95f), AvInk.Frame.WithAlpha(.85f));
-        if (header != null) header.color = AvInk.Raised.WithAlpha(.9f);
-        if (rule != null) rule.color = AvInk.Frame.WithAlpha(.65f);
+        MfdChromeLay.PaintGlass(frame);
+        MfdChromeLay.PaintGlass(layersPlate);
+        if (rule != null) rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
         if (title != null) title.color = AvInk.Key;
         if (status != null) status.color = AvInk.Dim;
+        if (layersKey != null) layersKey.color = AvInk.Muted;
 
         if (root != null)
             foreach (AvControl control in root.GetComponentsInChildren<AvControl>(true)) control.Restyle();
-        viewScroll?.Restyle();
+        if (layers != null)
+            foreach (AvControl control in layers.GetComponentsInChildren<AvControl>(true)) control.Restyle();
     }
 
     internal static void Hide()
     {
         if (root != null) root.gameObject.SetActive(false);
+        if (layers != null) layers.gameObject.SetActive(false);
     }
 
     internal static void Reset()
@@ -363,16 +376,22 @@ internal static class MfdMapControls
             root.name = Name + ".Retired";
             Object.Destroy(root.gameObject);
         }
-        root = body = view = null;
+        if (layers != null)
+        {
+            MapUiPointer.Unregister(layers);
+            layers.gameObject.SetActive(false);
+            layers.name = LayersName + ".Retired";
+            Object.Destroy(layers.gameObject);
+        }
+        root = body = layers = null;
         SelectionSlot = ViewSlot = TheaterSlot = null;
         Footer = null;
-        viewScroll = null;
         ticker = null;
-        frame = null;
-        header = rule = null;
-        title = status = theaterLine = null;
+        frame = layersPlate = null;
+        rule = null;
+        title = status = theaterLine = layersKey = null;
         collapse = strToggle = frontsToggle = operationToggle = sortiesToggle = null;
         lastTheaterLine = null;
-        laidSize = Vector2.zero;
+        laidSize = laidLayers = Vector2.zero;
     }
 }

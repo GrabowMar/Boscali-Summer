@@ -116,13 +116,13 @@ internal static partial class MfdTerrainRelief
         return false;
     }
 
-    private const int TileCount = 16;
+    private const int TileCount = 16, BuildSteps = TileCount + SurroundSides;
     private static int tilesBuilt;
     private static bool styleTried;
 
     internal static void Prewarm()
     {
-        if (unavailable || (sceneRoot != null && tilesBuilt >= TileCount)) return;
+        if (unavailable || (sceneRoot != null && tilesBuilt >= BuildSteps)) return;
         if (CommandSettings.Current?.MapRelief3D?.Value != true ||
             CommandSettings.Current?.MapTerrainImage?.Value != true) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -155,12 +155,13 @@ internal static partial class MfdTerrainRelief
             BuildShell(shader);
             return false;
         }
-        if (tilesBuilt < TileCount)
+        if (tilesBuilt < BuildSteps)
         {
-            BuildTile(tilesBuilt % 4, tilesBuilt / 4);
+            if (tilesBuilt < TileCount) BuildTile(tilesBuilt % 4, tilesBuilt / 4);
+            else BuildSurround(tilesBuilt - TileCount);
             tilesBuilt++;
         }
-        return tilesBuilt >= TileCount;
+        return tilesBuilt >= BuildSteps;
     }
 
     private static void BuildTile(int tx, int tz)
@@ -247,12 +248,14 @@ internal static partial class MfdTerrainRelief
         if (waterMaterial.HasProperty("_Cull")) waterMaterial.SetFloat("_Cull", 0f);
         waterMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         waterMaterial.renderQueue = 2950;
-        Mesh water = MakeSeaSurface();
+        // The tint spans the open sea too; the collider and the control field keep to the map square.
+        Mesh water = MakeSeaSurface(0f), openWater = MakeSeaSurface(SkirtReach * Mathf.Max(ModelSpanX, ModelSpanZ));
         meshes.Add(water);
+        meshes.Add(openWater);
         var sea = new GameObject("SeaSurface", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
         sea.layer = TerrainLayer;
         sea.transform.SetParent(sceneRoot.transform, false);
-        sea.GetComponent<MeshFilter>().sharedMesh = water;
+        sea.GetComponent<MeshFilter>().sharedMesh = openWater;
         sea.GetComponent<MeshRenderer>().sharedMaterial = waterMaterial;
         MeshCollider seaCollider = sea.GetComponent<MeshCollider>();
         seaCollider.sharedMesh = water;
@@ -286,6 +289,9 @@ internal static partial class MfdTerrainRelief
         data.volumeLayerMask = 0;
 
         if (ground != null) groundMaterial.SetColor("_Haze", camera.backgroundColor);
+        // Vertex alpha carries the veil; the material colour, linearised by Unity, keeps it the exact background colour.
+        veilMaterial = FieldMaterial(shader, 1f, 2960);
+        veilMaterial.color = camera.backgroundColor;
     }
 
     private static Shader groundShader;
@@ -398,7 +404,7 @@ internal static partial class MfdTerrainRelief
         var coastUv = new Vector2[vertices.Length];
         var colors = new Color32[vertices.Length];
         var triangles = new int[TileCells * TileCells * 6];
-        Vector3 light = new Vector3(-0.45f, 0.82f, -0.35f).normalized;
+        Vector3 light = Sun;
         float metersPerModel = 81920f / (VerticalScale * ModelWidth);
         for (int z = 0; z < side; z++)
         for (int x = 0; x < side; x++)
@@ -411,17 +417,8 @@ internal static partial class MfdTerrainRelief
                 Mathf.Lerp(atlas.y, atlas.w, gz / (float)(Samples - 1)));
             float west = ModelHeight(gx - 1, gz), east = ModelHeight(gx + 1, gz);
             float south = ModelHeight(gx, gz - 1), north = ModelHeight(gx, gz + 1);
-            float riseX = east - west;
-            float dx = riseX / (2f * cellX);
-            float riseZ = north - south;
-            float dz = riseZ / (2f * cellZ);
-            Vector3 normal = new Vector3(-dx, 1f, -dz).normalized;
             int sample = gz * Samples + gx;
-            float slopeDrop = Mathf.Sqrt(riseX * riseX + riseZ * riseZ) * .5f * metersPerModel;
-            int coast = shore != null && shore.Length == heights.Length
-                ? shore[sample] : ReliefLight.CoastReach;
-            byte shade = ReliefLight.Shade(Vector3.Dot(normal, light), slopeDrop,
-                Mathf.Max(heights[sample], 0f), peakMeters, coast, dryLand[sample]);
+            byte shade = SampleShade(gx, gz, light, out int coast);
             colors[at] = new Color32(shade, shade, shade, 255);
 
             float ridge = gx > 0 && gz > 0 && gx < Samples - 1 && gz < Samples - 1
@@ -447,9 +444,326 @@ internal static partial class MfdTerrainRelief
         return result;
     }
 
-    private static Mesh MakeSeaSurface()
+    // Baked light for heightfield sample (gx, gz): the terrain tiles and the open sea's inner ring share it, so they meet seamlessly.
+    private static byte SampleShade(int gx, int gz, Vector3 light, out int coast)
     {
-        float x = ModelSpanX * .5f, z = ModelSpanZ * .5f;
+        float cellX = ModelSpanX / (Samples - 1), cellZ = ModelSpanZ / (Samples - 1);
+        float metersPerModel = 81920f / (VerticalScale * ModelWidth);
+        float riseX = ModelHeight(gx + 1, gz) - ModelHeight(gx - 1, gz);
+        float riseZ = ModelHeight(gx, gz + 1) - ModelHeight(gx, gz - 1);
+        Vector3 normal = new Vector3(-riseX / (2f * cellX), 1f, -riseZ / (2f * cellZ)).normalized;
+        int sample = gz * Samples + gx;
+        float slopeDrop = Mathf.Sqrt(riseX * riseX + riseZ * riseZ) * .5f * metersPerModel;
+        coast = shore != null && shore.Length == heights.Length ? shore[sample] : ReliefLight.CoastReach;
+        return ReliefLight.Shade(Vector3.Dot(normal, light), slopeDrop,
+            Mathf.Max(heights[sample], 0f), peakMeters, coast, dryLand[sample]);
+    }
+
+    // Surround (2026-12-07): the map fills the screen, so the relief runs on past the square: land continues as land and
+    // water as water, decided along the border. Where the edge is land, the heightfield is mirrored outward (height, texture
+    // and coasts stay continuous), generalised more with distance through a blur pyramid so mirrored features never read as
+    // copies, and from half a span out each ray settles on its border's broad level. Where the edge is sea, open sea runs
+    // out instead (border depth blurred along the edge, easing within ApronEase spans to the deepest border water), so a sea
+    // map never grows mirrored islands. A land share smoothed along the border blends the two where they meet. A veil in the
+    // background colour dims everything outside the theatre. One mesh per side with its opening corner keeps 16-bit indices
+    // and spreads the build over frames; ring 0 is the terrain border itself. No collider: clicks still end at the map edge.
+    // Sun in the north-west (upper left in plan view), the cartographic convention: light from the south reads as inverted relief.
+    private static readonly Vector3 Sun = new Vector3(-0.45f, 0.82f, 0.35f).normalized;
+    private const int SurroundSides = 4, SurroundArc = 32, NearRings = 12, PyramidTop = 6, DryBlur = 16;
+    private const float RingGrowth = .14f, BlurRate = .1f, ApronEase = .25f, DryRamp = 12f, SkirtReach = 8f, SeaBlur = .45f;
+    private const float VeilNear = .30f, VeilFar = .62f, VeilLift = .05f;
+    private static float[][] pyramid;
+    private static float[] ringReach, borderDry;
+    private static float[][] ringSea;
+    private static float seaFloor;
+
+    private static void BuildSurround(int side)
+    {
+        ringReach ??= RingReach();
+        if (pyramid == null)
+        {
+            pyramid = BuildPyramid();
+            ReadBorder();
+        }
+        Mesh ground = MakeSurround(side, out Mesh veil);
+        meshes.Add(ground);
+        meshes.Add(veil);
+        AddFieldTile(ground, "Surround", groundMaterial, 0f).enabled = true;
+        AddFieldTile(veil, "SurroundVeil", veilMaterial, VeilLift).enabled = true;
+        if (side != SurroundSides - 1) return;
+        pyramid = null;
+        borderDry = null;
+        ringSea = null;
+    }
+
+    // Ring distances in samples: one sample apart near the edge, then growing; one ring on the mirror fold a span out (so no
+    // strip interpolates its texture across the fold), a last detailed ring at two spans, and a flat skirt far beyond.
+    private static float[] RingReach()
+    {
+        float span = Samples - 1, reach = 0f;
+        var rings = new List<float>(64) { 0f };
+        while (reach < 2f * span)
+        {
+            float next = reach < NearRings ? reach + 1f : reach * (1f + RingGrowth);
+            if (reach < span && next > span) next = span;
+            reach = Mathf.Min(next, 2f * span);
+            rings.Add(reach);
+        }
+        rings.Add(SkirtReach * span);
+        return rings.ToArray();
+    }
+
+    // Border samples counter-clockwise from the south-west corner: 4 * (Samples - 1), each corner opening its side.
+    private static Vector2Int BorderSample(int p)
+    {
+        int last = Samples - 1, m = p % last;
+        switch (p / last)
+        {
+            case 0: return new Vector2Int(m, 0);
+            case 1: return new Vector2Int(last, m);
+            case 2: return new Vector2Int(last - m, last);
+            default: return new Vector2Int(0, last - m);
+        }
+    }
+
+    // Per border sample: the dry share over DryBlur samples each way, and for each ring the border depth blurred along the edge
+    // (land counts as the sea floor, so a coast on the edge drops straight to open sea). Three box passes make a near-Gaussian,
+    // so depth contours off a shallow edge curve out smoothly instead of forming wedges (2026-12-07 Heartland capture).
+    private static void ReadBorder()
+    {
+        int count = 4 * (Samples - 1);
+        seaFloor = OpenSeaFloor();
+        var dry = new float[count];
+        var depth = new float[count];
+        for (int p = 0; p < count; p++)
+        {
+            Vector2Int at = BorderSample(p);
+            int sample = at.y * Samples + at.x;
+            dry[p] = dryLand[sample] ? 1f : 0f;
+            depth[p] = heights[sample] < 0f ? heights[sample] : seaFloor;
+        }
+        borderDry = BoxBlur(dry, DryBlur);
+        ringSea = new float[ringReach.Length][];
+        for (int j = 0; j < ringSea.Length; j++)
+        {
+            int half = Mathf.Min(count / 2 - 1, Mathf.RoundToInt(SeaBlur * ringReach[j]));
+            ringSea[j] = BoxBlur(BoxBlur(BoxBlur(depth, half), half), half);
+        }
+    }
+
+    // Average over half samples each way round the closed border.
+    private static float[] BoxBlur(float[] values, int half)
+    {
+        int count = values.Length;
+        if (half <= 0) return values;
+        var result = new float[count];
+        double sum = 0d;
+        for (int o = -half; o <= half; o++) sum += values[(o + count) % count];
+        for (int p = 0; p < count; p++)
+        {
+            result[p] = (float)(sum / (2 * half + 1));
+            sum += values[(p + half + 1) % count] - values[(p - half + count) % count];
+        }
+        return result;
+    }
+
+    // The deepest water on the border (a map with none gets the flat-sea depth).
+    private static float OpenSeaFloor()
+    {
+        float low = 0f;
+        int side = Samples - 1;
+        for (int i = 0; i <= side; i++)
+            low = Mathf.Min(low, Mathf.Min(Mathf.Min(heights[i], heights[side * Samples + i]),
+                Mathf.Min(heights[i * Samples], heights[i * Samples + side])));
+        return low < 0f ? low : -FlatSeaDepth;
+    }
+
+    // Open sea off border sample p on ring j: the border depth blurred along the edge, easing to the floor.
+    private static float OpenSea(int p, int j) =>
+        Mathf.Lerp(Mathf.Min(ringSea[j][p], -2f), seaFloor, Mathf.SmoothStep(0f, 1f, ringReach[j] / (ApronEase * (Samples - 1))));
+
+    private static Mesh MakeSurround(int side, out Mesh veil)
+    {
+        int last = Samples - 1, count = SurroundArc + 1 + last, rings = ringReach.Length, border = 4 * last;
+        Vector2Int from = BorderSample(side * last), to = BorderSample((side + 1) % 4 * last);
+        Vector2Int step = new Vector2Int(Math.Sign(to.x - from.x), Math.Sign(to.y - from.y));
+        float opening = 180f + 90f * side;
+        Vector2 outward = Direction(opening + 90f);
+        var ox = new int[count];
+        var oz = new int[count];
+        var ray = new Vector2[count];
+        var mark = new int[count];
+        // Counter-clockwise: the corner fan, the edge, and the next corner's first ray (the next side's fan starts there too).
+        for (int i = 0; i < count; i++)
+        {
+            Vector2Int at = i <= SurroundArc ? from : i < count - 1 ? from + step * (i - SurroundArc) : to;
+            ox[i] = at.x;
+            oz[i] = at.y;
+            ray[i] = i <= SurroundArc ? Direction(opening + 90f * i / SurroundArc) : outward;
+            mark[i] = i <= SurroundArc ? side * last : i < count - 1 ? side * last + i - SurroundArc : (side + 1) % 4 * last;
+        }
+
+        float cellX = ModelSpanX / last, cellZ = ModelSpanZ / last, span = last;
+        float metersPerModel = 81920f / (VerticalScale * ModelWidth);
+        float sampleXMetres = source.MapSize.x / last, sampleZMetres = source.MapSize.y / last;
+        Vector3 light = Sun;
+        Vector4 atlas = styleTexture != null ? new Vector4(0f, 0f, 1f, 1f) : DataUtility.GetOuterUV(sprite);
+        bool shores = shore != null && shore.Length == heights.Length;
+        var vertices = new Vector3[count * rings];
+        var uv = new Vector2[vertices.Length];
+        var coastUv = new Vector2[vertices.Length];
+        var colors = new Color32[vertices.Length];
+        var veiled = new Color32[vertices.Length];
+        for (int i = 0; i < count; i++)
+        {
+            int origin = oz[i] * Samples + ox[i], p = mark[i] % border;
+            float far = Generalised(ox[i], oz[i], PyramidTop), dryHere = dryLand[origin] ? 1f : 0f;
+            int originCoast = shores ? shore[origin] : ReliefLight.CoastReach;
+            for (int j = 0; j < rings; j++)
+            {
+                int at = j * count + i;
+                float reach = ringReach[j], x = ox[i] + ray[i].x * reach, z = oz[i] + ray[i].y * reach;
+                float h, coast, ridge = 0f;
+                byte shade;
+                if (j == 0)
+                {
+                    h = heights[origin];
+                    shade = SampleShade(ox[i], oz[i], light, out int edge);
+                    coast = edge;
+                }
+                else
+                {
+                    // Land weight: the origin's own medium at the edge (so ring 0 joins exactly), the smoothed share beyond.
+                    float landShare = Mathf.Lerp(dryHere, borderDry[p], Mathf.SmoothStep(0f, 1f, reach / DryRamp));
+                    float sea = OpenSea(p, j), seaCoast = Mathf.Min(ReliefLight.CoastReach, originCoast + reach);
+                    if (landShare <= 0f)
+                    {
+                        h = sea;
+                        coast = seaCoast;
+                        shade = ReliefLight.Shade(light.y, 0f, 0f, peakMeters, (int)coast, false);
+                    }
+                    else
+                    {
+                        float level = Mathf.Clamp(Mathf.Log(Mathf.Max(1f, BlurRate * reach), 2f), 0f, PyramidTop);
+                        float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f * span, 2f * span, reach));
+                        float delta = Mathf.Max(1f, Mathf.Pow(2f, level));
+                        h = Height(x, z);
+                        float slopeX = (Height(x + delta, z) - Height(x - delta, z)) / (2f * delta);
+                        float slopeZ = (Height(x, z + delta) - Height(x, z - delta)) / (2f * delta);
+                        Vector3 normal = new Vector3(-slopeX / (metersPerModel * cellX), 1f, -slopeZ / (metersPerModel * cellZ)).normalized;
+                        int nearest = Mathf.RoundToInt(Fold(z)) * Samples + Mathf.RoundToInt(Fold(x));
+                        float landCoast = Mathf.Min(ReliefLight.CoastReach, (shores ? shore[nearest] : ReliefLight.CoastReach) + 2f * level);
+                        coast = Mathf.Lerp(seaCoast, landCoast, landShare);
+                        bool dry = h > 0f;
+                        shade = ReliefLight.Shade(Vector3.Dot(normal, light), Mathf.Sqrt(slopeX * slopeX + slopeZ * slopeZ),
+                            Mathf.Max(h, 0f), peakMeters, (int)coast, dry);
+                        if (level < 1f)
+                            ridge = (1f - level) * landShare * ReliefLight.Ridge(h, Height(x - 1f, z), Height(x + 1f, z),
+                                Height(x, z - 1f), Height(x, z + 1f), sampleXMetres, sampleZMetres, (int)coast, dry);
+
+                        float Height(float px, float pz) =>
+                            Mathf.Lerp(sea, Mathf.Lerp(Generalised(Fold(px), Fold(pz), level), far, settle), landShare);
+                    }
+                }
+                vertices[at] = new Vector3(-ModelSpanX * .5f + x * cellX, (h - seaLevel) / metersPerModel, -ModelSpanZ * .5f + z * cellZ);
+                uv[at] = new Vector2(Mathf.Lerp(atlas.x, atlas.z, Fold(x) / span), Mathf.Lerp(atlas.y, atlas.w, Fold(z) / span));
+                coastUv[at] = new Vector2(coast, ridge);
+                colors[at] = new Color32(shade, shade, shade, 255);
+                float fade = reach / span;
+                float dim = VeilNear * Mathf.SmoothStep(0f, 1f, fade / .12f) +
+                    (VeilFar - VeilNear) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, 1.5f, fade));
+                veiled[at] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(255f * dim));
+            }
+        }
+
+        var triangles = new int[(rings - 1) * (count - 1) * 6];
+        for (int j = 0, t = 0; j < rings - 1; j++)
+        for (int i = 0; i < count - 1; i++, t += 6)
+        {
+            int a = j * count + i, b = a + 1;
+            triangles[t] = a;
+            triangles[t + 1] = a + count;
+            triangles[t + 2] = b;
+            triangles[t + 3] = b;
+            triangles[t + 4] = a + count;
+            triangles[t + 5] = b + count;
+        }
+        var mesh = new Mesh { name = "NOAvionics.Surround" };
+        mesh.vertices = vertices;
+        mesh.uv = uv;
+        mesh.uv2 = coastUv;
+        mesh.colors32 = colors;
+        mesh.triangles = triangles;
+        mesh.RecalculateBounds();
+        veil = new Mesh { name = "NOAvionics.SurroundVeil" };
+        veil.vertices = vertices;
+        veil.colors32 = veiled;
+        veil.triangles = triangles;
+        veil.RecalculateBounds();
+        return mesh;
+
+        static Vector2 Direction(float degrees) =>
+            new Vector2(Mathf.Cos(degrees * Mathf.Deg2Rad), Mathf.Sin(degrees * Mathf.Deg2Rad));
+    }
+
+    // Halving levels of the heightfield ([1 2 1] tent, mirrored at the edge); level k has (Samples - 1) / 2^k + 1 samples a side.
+    private static float[][] BuildPyramid()
+    {
+        var levels = new float[PyramidTop + 1][];
+        levels[0] = heights;
+        for (int k = 1; k <= PyramidTop; k++)
+        {
+            float[] fine = levels[k - 1];
+            int fineSide = ((Samples - 1) >> (k - 1)) + 1, side = ((Samples - 1) >> k) + 1;
+            var coarse = new float[side * side];
+            for (int z = 0; z < side; z++)
+            for (int x = 0; x < side; x++)
+            {
+                float sum = 0f;
+                for (int b = -1; b <= 1; b++)
+                for (int a = -1; a <= 1; a++)
+                    sum += (2 - Math.Abs(a)) * (2 - Math.Abs(b)) *
+                        fine[Reflect(2 * z + b, fineSide) * fineSide + Reflect(2 * x + a, fineSide)];
+                coarse[z * side + x] = sum / 16f;
+            }
+            levels[k] = coarse;
+        }
+        return levels;
+    }
+
+    // The heightfield at a fractional pyramid level, sampled bilinearly in level-0 sample coordinates (0..Samples - 1).
+    private static float Generalised(float x, float z, float level)
+    {
+        int low = Mathf.Min((int)level, PyramidTop);
+        float near = Bilinear(low, x, z);
+        return low >= PyramidTop || level <= low ? near : Mathf.Lerp(near, Bilinear(low + 1, x, z), level - low);
+    }
+
+    private static float Bilinear(int k, float x, float z)
+    {
+        float[] grid = pyramid[k];
+        int side = ((Samples - 1) >> k) + 1;
+        x /= 1 << k;
+        z /= 1 << k;
+        int x0 = Mathf.Min((int)x, side - 2), z0 = Mathf.Min((int)z, side - 2), at = z0 * side + x0;
+        float fx = x - x0, fz = z - z0;
+        return Mathf.Lerp(Mathf.Lerp(grid[at], grid[at + 1], fx), Mathf.Lerp(grid[at + side], grid[at + side + 1], fx), fz);
+    }
+
+    // A sample coordinate mirrored into the heightfield at each edge, so the field repeats every two spans.
+    private static float Fold(float s)
+    {
+        const float span = Samples - 1, period = 2f * span;
+        s %= period;
+        if (s < 0f) s += period;
+        return s > span ? period - s : s;
+    }
+
+    private static int Reflect(int i, int side) => i < 0 ? -i : i >= side ? 2 * (side - 1) - i : i;
+
+    private static Mesh MakeSeaSurface(float reach)
+    {
+        float x = ModelSpanX * .5f + reach, z = ModelSpanZ * .5f + reach;
         var mesh = new Mesh { name = "NOAvionics.SeaSurface" };
         mesh.vertices = new[] {
             new Vector3(-x, SeaSurfaceHeight, -z), new Vector3(-x, SeaSurfaceHeight, z),
@@ -519,9 +833,9 @@ internal static partial class MfdTerrainRelief
             SeaSurfaceHeight + .035f),
         (z / (float)(Samples - 1) - .5f) * ModelSpanZ);
 
+    // Mirrored past the edge, as the surround continues it, so border samples shade the same from either side.
     private static float ModelHeight(int x, int z) =>
-        (heights[Mathf.Clamp(z, 0, Samples - 1) * Samples +
-            Mathf.Clamp(x, 0, Samples - 1)] - seaLevel) *
+        (heights[Reflect(z, Samples) * Samples + Reflect(x, Samples)] - seaLevel) *
         VerticalScale * ModelWidth / 81920f;
 
     private static float GroundHeight(float worldX, float worldZ)

@@ -251,7 +251,7 @@ internal static class TapeBearings
 
 internal static class TapeLayout
 {
-    public const int MaxMarks = 6;
+    public const int MaxMarks = 6, MaxSpikes = 3;
 
     public const float TriGap = 3f, TriDepth = 7f, TriHalf = 4f, ChevronOut = 12f, ChevronSize = 7f;
 
@@ -278,7 +278,8 @@ internal sealed class TapeMarkSet
 
     public void Add(float compassDeg, TapeTone tone, string label, float urgency)
     {
-        if (count >= Capacity || string.IsNullOrEmpty(label) || float.IsNaN(compassDeg) || float.IsInfinity(compassDeg)) return;
+        // An empty label is a glyph-only mark.
+        if (count >= Capacity || label == null || float.IsNaN(compassDeg) || float.IsInfinity(compassDeg)) return;
         candidates[count++] = new TapeMark { Abs = compassDeg, Tone = tone, Label = label, Urgency = float.IsNaN(urgency) ? 1000f : urgency };
     }
 
@@ -297,7 +298,7 @@ internal sealed class TapeMarkSet
         {
             TapeMark c = candidates[i];
             c.X = TapeBearings.X(c.Abs - headingDeg, tape, out c.Beyond);
-            c.LabelW = TapeLayout.LabelWidth(c.Label.Length);
+            c.LabelW = c.Label.Length == 0 ? 0f : TapeLayout.LabelWidth(c.Label.Length);
             c.Low = Math.Abs(c.X - tape.CentreX) < TapeLayout.CentreClear;
             if (c.Beyond != 0 && PinnedTwin(c)) continue;
             if (!Place(ref c, tape)) continue;
@@ -308,13 +309,14 @@ internal sealed class TapeMarkSet
     private bool PinnedTwin(in TapeMark c)
     {
         for (int k = 0; k < Count; k++)
-            if (shown[k].Beyond == c.Beyond && shown[k].Label == c.Label) return true;
+            if (shown[k].Beyond == c.Beyond && (shown[k].Label == c.Label || c.LabelW <= 0f)) return true;
         return false;
     }
 
     private bool Place(ref TapeMark c, in TapeFrame tape)
     {
         float reach = tape.HalfRangeDeg * tape.PxPerDeg + 40f;
+        if (c.LabelW <= 0f) return Math.Abs(c.X - tape.CentreX) <= reach;
         for (int attempt = 0; attempt < 3; attempt++)
         {
             float dx = 0f;
@@ -323,7 +325,7 @@ internal sealed class TapeMarkSet
                 float shift = 0f;
                 for (int k = 0; k < Count; k++)
                 {
-                    if (shown[k].Low != c.Low) continue;
+                    if (shown[k].Low != c.Low || shown[k].LabelW <= 0f) continue;
                     float need = (shown[k].LabelW + c.LabelW) * 0.5f + TapeLayout.LabelGap - Math.Abs(shown[k].X + shown[k].LabelDx - c.X);
                     if (need > 0f) { shift = need; break; }
                 }
@@ -332,9 +334,11 @@ internal sealed class TapeMarkSet
             }
             float centre = c.X + dx;
             if (Math.Abs(centre - tape.CentreX) > reach) continue;
+            // A top-row label shifted into the centre would print over the heading readout ("16SPK").
+            if (!c.Low && Math.Abs(centre - tape.CentreX) < TapeLayout.CentreClear) continue;
             bool clash = false;
             for (int k = 0; k < Count && !clash; k++)
-                clash = shown[k].Low == c.Low && Math.Abs(shown[k].X + shown[k].LabelDx - centre) < (shown[k].LabelW + c.LabelW) * 0.5f + TapeLayout.LabelGap;
+                clash = shown[k].Low == c.Low && shown[k].LabelW > 0f && Math.Abs(shown[k].X + shown[k].LabelDx - centre) < (shown[k].LabelW + c.LabelW) * 0.5f + TapeLayout.LabelGap;
             if (clash) continue;
             c.LabelDx = dx;
             return true;

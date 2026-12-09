@@ -72,6 +72,8 @@ internal static partial class MfdTerrainRelief
         if (!IsDrawing || icon == null || icon.iconImage == null || mapDisplayFactor <= 0f ||
             owner == null || owner.mapImage == null) return;
         Transform symbol = icon.iconImage.transform;
+        if (icon is UnitMapIcon still && Unchanged(still, symbol)) return;
+        Quaternion nativeRotation = symbol.localRotation;
         Vector3 native = symbol.localPosition;
         float fixX = native.x / mapDisplayFactor, fixZ = native.y / mapDisplayFactor;
         if (!iconFixes.TryGetValue(icon, out IconFix fix))
@@ -115,14 +117,45 @@ internal static partial class MfdTerrainRelief
         }
 
         PlaceProjectedIcon(icon, fix, poseExact);
+        if (icon is UnitMapIcon placed) Remember(placed, fix, symbol, nativeRotation);
     }
 
-    private static void ReprojectCachedIcons()
+    // Vanilla re-sends a fifth of all icons every frame; one whose inputs match the last full placement in this epoch
+    // gets that placement's transform back, skipping projection, stems and plates (about a microsecond against five).
+    private static bool Unchanged(UnitMapIcon icon, Transform symbol)
+    {
+        if (!poseExact || !iconFixes.TryGetValue(icon, out IconFix fix) || fix.Epoch != placeEpoch ||
+            fix.KeyPosition != icon.globalPosition || fix.KeyColor != icon.iconImage.color ||
+            fix.KeySelected != selectedSet.Contains(icon) || fix.KeyScale != symbol.localScale ||
+            fix.KeyRotation != symbol.localRotation || fix.KeyShown != icon.iconImage.isActiveAndEnabled) return false;
+        symbol.localPosition = fix.OutPosition;
+        symbol.localScale = fix.OutScale;
+        symbol.localRotation = fix.OutRotation;
+        return true;
+    }
+
+    private static void Remember(UnitMapIcon icon, IconFix fix, Transform symbol, Quaternion nativeRotation)
+    {
+        fix.Epoch = poseExact ? placeEpoch : -1;
+        fix.LookEpoch = lookEpoch;
+        fix.KeyPosition = icon.globalPosition;
+        fix.KeyScale = fix.NativeScale;
+        fix.KeyRotation = nativeRotation;
+        fix.KeyShown = icon.iconImage.isActiveAndEnabled;
+        fix.KeySelected = selectedSet.Contains(icon);
+        fix.KeyColor = icon.iconImage.color;
+        fix.OutPosition = symbol.localPosition;
+        fix.OutScale = symbol.localScale;
+        fix.OutRotation = symbol.localRotation;
+    }
+
+    private static void ReprojectCachedIcons(bool place, bool move = false)
     {
         if (owner == null || owner.mapImage == null) return;
         RectTransform imageRect = MapImageRect(owner.mapImage);
         if (imageRect == null) return;
         bool fast = poseExact;
+        float overview = MapSymbology.Overview();
         staleIconFixes.Clear();
         foreach (KeyValuePair<MapIcon, IconFix> entry in iconFixes)
         {
@@ -131,7 +164,10 @@ internal static partial class MfdTerrainRelief
                 if (staleIconFixes.Count < 64) staleIconFixes.Add(entry.Key);
                 continue;
             }
-            PlaceProjectedIcon(entry.Key, entry.Value, fast, bulk: true);
+            if (!place) continue;
+            // Stems (airborne, selected, airbases) change length and lift with the view: those few get the full placement.
+            if (move && !entry.Value.Stem) MoveProjectedIcon(entry.Key, entry.Value, overview);
+            else PlaceProjectedIcon(entry.Key, entry.Value, fast, bulk: true);
         }
         foreach (MapIcon icon in staleIconFixes)
         {
@@ -178,7 +214,27 @@ internal static partial class MfdTerrainRelief
         if (ReferenceEquals(parent, fastParent)) return modelToParent;
         fastParent = parent;
         modelToParent = parent.worldToLocalMatrix * modelToUi;
+        parentToWorld = parent.localToWorldMatrix;
         return modelToParent;
+    }
+
+    // True when the projection only grew or shrank and shifted since `then` (a zoom or pan of the orthographic camera):
+    // every model direction then lands at the same angle, so headings, stems and plates placed under `then` still hold.
+    private static bool Scaled(Matrix4x4 now, Matrix4x4 then)
+    {
+        float a = 0f, b = 0f;
+        for (int c = 0; c < 3; c++)
+        for (int r = 0; r < 3; r++)
+        {
+            a += now[r, c] * now[r, c];
+            b += then[r, c] * then[r, c];
+        }
+        if (b <= 0f) return false;
+        float k = Mathf.Sqrt(a / b), tolerance = 1e-4f * Mathf.Sqrt(a);
+        for (int c = 0; c < 3; c++)
+        for (int r = 0; r < 3; r++)
+            if (Mathf.Abs(now[r, c] - k * then[r, c]) > tolerance) return false;
+        return true;
     }
 }
 

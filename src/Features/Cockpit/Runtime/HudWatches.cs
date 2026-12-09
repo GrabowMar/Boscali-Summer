@@ -477,7 +477,8 @@ internal sealed class MissileTracker
 
 internal sealed class ThreatWatch
 {
-    private const int MaxKnown = 16, MaxEmitters = 8, TrailSamples = 10;
+    // 16 radar records so a busy sky (WarBox runs ~14) doesn't evict and re-add them, which re-dated each one as fresh and kept the RWR page on its 20 Hz animation path.
+    private const int MaxKnown = 16, MaxEmitters = 16, TrailSamples = 10;
     private const float TrailStepS = 0.22f;
 
     private sealed class Inbound
@@ -504,7 +505,11 @@ internal sealed class ThreatWatch
     private MissileWarning warning;
     private readonly List<Inbound> tracks = new List<Inbound>(8);
     private readonly EmitterRec[] emitters = new EmitterRec[MaxEmitters];
+    private readonly float[] emitterRange = new float[MaxEmitters];
     private int emitterCount, counter;
+
+    /// <summary>Bumps when a missile appears or goes, or a new lock starts, so the board can read at once instead of on its 10 Hz beat.</summary>
+    public int Version { get; private set; }
     private Unit lockEmitter, spikeEmitter;
     private float lastLock = float.NegativeInfinity, lastSpike = float.NegativeInfinity;
     private float lockSince, spikeSince;
@@ -600,9 +605,16 @@ internal sealed class ThreatWatch
             if (!e.Active || e.IsLock != locked) { e.Since = now; e.Active = true; e.IsLock = locked; }
             e.Held = !locked && !spiked;
         }
-        for (int i = 0; i < emitterCount && emitterOut < into.Length; i++)
+        for (int i = 0; i < emitterCount; i++) emitterRange[i] = (emitters[i].Unit.transform.position - own.position).sqrMagnitude;
+        // The scope gets the records that matter most: locks first, then the nearest.
+        int taken = 0;
+        while (emitterOut < into.Length && emitterOut < emitterCount)
         {
-            EmitterRec e = emitters[i];
+            int best = -1;
+            for (int i = 0; i < emitterCount; i++)
+                if ((taken & (1 << i)) == 0 && (best < 0 || (emitters[i].IsLock != emitters[best].IsLock ? emitters[i].IsLock : emitterRange[i] < emitterRange[best]))) best = i;
+            taken |= 1 << best;
+            EmitterRec e = emitters[best];
             Vector3 rel = e.Unit.transform.position - own.position;
             into[emitterOut++] = new ThreatEmitter { Id = e.Unit.GetInstanceID(), Name = e.Name, Lock = e.IsLock, Held = e.Held, BearingDeg = Bearing(own, rel), RangeM = rel.magnitude, AgeS = now - e.Since };
         }
@@ -725,6 +737,7 @@ internal sealed class ThreatWatch
         try { seeker = missile.GetSeekerType() ?? ""; }
         catch (Exception ex) { ModLog.WarnOnce("Hud.ThreatWatch.KnownSeeker", ex); seeker = ""; }
         tracks.Add(new Inbound { Ref = missile, Number = ++counter, Since = now, Seeker = seeker, Class = ThreatMath.ClassOf(seeker) });
+        Version++;
     }
 
     private void OnMissileKnown(MissileWarning.OnMissileWarning e) => AddKnown(e.missile, Time.unscaledTime);
@@ -736,6 +749,7 @@ internal sealed class ThreatWatch
             if (!ReferenceEquals(tracks[i].Ref, e.missile)) continue;
             if (e.missile == null || e.missile.disabled) tracks.RemoveAt(i);
             else if (!tracks[i].Defeated) tracks[i].DefeatedAt = Time.unscaledTime;
+            Version++;
             return;
         }
     }
@@ -746,7 +760,7 @@ internal sealed class ThreatWatch
         float now = Time.unscaledTime;
         if (e.isTarget)
         {
-            if (now - lastLock > HudThreats.LockHold) lockSince = now;
+            if (now - lastLock > HudThreats.LockHold) { lockSince = now; Version++; }
             lastLock = now;
             lockEmitter = e.emitter;
         }

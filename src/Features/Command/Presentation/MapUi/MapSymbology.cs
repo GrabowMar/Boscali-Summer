@@ -23,6 +23,7 @@ internal static class MapSymbology
         internal Sprite GlyphSprite;
         internal float Relative = 1f;
         internal Vector2 PlateSize;
+        internal Vector3 PlateScale;
     }
 
     private static readonly Symbol NotApplicable = new Symbol();
@@ -43,12 +44,14 @@ internal static class MapSymbology
         if (symbol == NotApplicable) return;
         if (relief) return;
         Fit(icon, SceneSingleton<DynamicMap>.i != null &&
-            SceneSingleton<DynamicMap>.i.selectedIcons.Contains(icon));
+            SceneSingleton<DynamicMap>.i.selectedIcons.Contains(icon), out _);
         Sync(icon);
     }
 
-    internal static bool Fit(UnitMapIcon icon, bool selected)
+    // unit: the glyph's scale per unit of Overview(), so a zoom can regrow it without measuring (zero if left as is).
+    internal static bool Fit(UnitMapIcon icon, bool selected, out Vector3 unit)
     {
+        unit = Vector3.zero;
         if (!Enabled || icon == null || icon.iconImage == null) return false;
         if (!symbols.TryGetValue(icon, out Symbol symbol)) symbol = Prepare(icon);
         if (symbol == NotApplicable || symbol.Plate == null) return false;
@@ -58,12 +61,25 @@ internal static class MapSymbology
         float pixels = Mathf.Max(rect.rect.width, rect.rect.height);
         float lossy = Mathf.Max(Mathf.Abs(transform.lossyScale.x), Mathf.Abs(transform.lossyScale.y));
         if (pixels < .01f || lossy < .0001f) return true;
-        float overview = MfdTerrainRelief.IsDrawing
-            ? Mathf.Lerp(.84f, 1f, Mathf.InverseLerp(1f, 2f, MfdTerrainRelief.Zoom)) : 1f;
+        float overview = Overview();
         float glyph = MediumPlate * overview * SizeFactor() * symbol.Relative / PlateRatio *
             (selected ? SelectedGrowth : 1f) * layerScale;
-        transform.localScale *= glyph / (pixels * lossy);
+        Vector3 scale = transform.localScale * (glyph / (pixels * lossy));
+        transform.localScale = scale;
+        unit = scale / overview;
         return true;
+    }
+
+    // Glyphs sit a little smaller over the whole relief map so a dense theatre stays legible, reaching full size at 2x.
+    internal static float Overview() => MfdTerrainRelief.IsDrawing
+        ? Mathf.Lerp(.84f, 1f, Mathf.InverseLerp(1f, 2f, MfdTerrainRelief.Zoom)) : 1f;
+
+    // A zoom or pan moves the hit plate with its glyph and regrows it by the glyph's growth since the last Sync.
+    internal static void Follow(UnitMapIcon icon, Vector3 position, float growth)
+    {
+        if (!symbols.TryGetValue(icon, out Symbol symbol) || symbol.PlateRect == null) return;
+        symbol.PlateRect.position = position;
+        symbol.PlateRect.localScale = new Vector3(symbol.PlateScale.x * growth, symbol.PlateScale.y * growth, 1f);
     }
 
     internal static void Sync(UnitMapIcon icon)
@@ -81,6 +97,7 @@ internal static class MapSymbology
         if (plate.rotation != Quaternion.identity) plate.rotation = Quaternion.identity;
         float ratio = Mathf.Abs(transform.lossyScale.x) / Mathf.Max(.0001f, Mathf.Abs(layer.lossyScale.x));
         Vector3 scale = new Vector3(ratio, ratio, 1f);
+        symbol.PlateScale = scale;
         if (plate.localScale != scale) plate.localScale = scale;
         if (glyphRect != null)
         {
