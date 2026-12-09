@@ -97,7 +97,7 @@ internal sealed class AvPortrait : AvPart
     public bool RaisedBack;
     public bool Reticle;
 
-    public AvPortrait(RectTransform parent, string name, string fallbackWord = "NO VISUAL", float measuredHeight = AvGridTokens.Metric, float cornerRadius = 4f)
+    public AvPortrait(RectTransform parent, string name, string fallbackWord = "NO VISUAL", float measuredHeight = AvGridTokens.Metric, float cornerRadius = 0f)
     {
         height = measuredHeight;
         Rect = AvLay.Child(parent, "Portrait " + name);
@@ -183,7 +183,7 @@ internal sealed class SqdProofStrip : AvPart
         for (int i = 0; i < count; i++)
         {
             int index = i;
-            frames[i] = AvFrame.Add(Rect, "Proof " + i, default(AvChamfer)); frames[i].Radius = 4f;
+            frames[i] = AvFrame.Add(Rect, "Proof " + i, default(AvChamfer)); frames[i].Radius = 0f;
             var go = new GameObject("Image", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(frames[i].rectTransform, false);
             images[i] = go.AddComponent<Image>();
@@ -257,7 +257,7 @@ internal sealed class SqdStatRow : AvPart
             string keyText = items[i].Key ?? "";
             var c = new StatCell { Rect = AvLay.Child(Rect, "Stat " + keyText) };
             c.Frame = AvFrame.Add(c.Rect, "Frame", default);
-            c.Frame.Radius = 4f; c.Frame.Stroke = 0f; c.Frame.Bracket = 3.5f;
+            c.Frame.Radius = 0f; c.Frame.Stroke = 0f; c.Frame.Bracket = 3.5f;
             AvLay.Fill(c.Frame.rectTransform);
             c.Rail = AvLay.Solid(c.Rect, "Rail", Color.clear);
             c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, keyText);
@@ -401,7 +401,7 @@ internal sealed class SqdStudioStepper : AvPart
     {
         Rect = AvLay.Child(parent, "StudioStepper " + labelText);
         chrome = new AvRowChrome(Rect, default, withRail: true);
-        chrome.Frame.Radius = 4f;
+        chrome.Frame.Radius = 0f;
         badge = AvIcons.Make(Rect, icon, IconSize, Color.white);
         stepper = new AvStepper(Rect, labelText, valueText, onMinus, onPlus) { Parent = this, ValueMax = valueMax };
         AvHit hit = AvHit.On(chrome.Frame);
@@ -441,37 +441,29 @@ internal sealed class SqdAceEmptyView : AvPart
     private readonly AvFrame frame;
     private readonly Image rail;
     private readonly AvVector reticle;
-    private readonly TMP_Text title, sub;
-    private float width = 320f;
+    private readonly TMP_Text title;
 
     public SqdAceEmptyView(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "AceEmpty");
         frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 3.5f;
+        frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 3.5f;
         AvLay.Fill(frame.rectTransform);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
         reticle = AvVector.Create(Rect, "TargetWings", 96);
-        title = AvText.Make(Rect, "Title", AvTextRole.Head, "NO ACE WINGS ON RECORD", TextAlignmentOptions.TopLeft);
+        title = AvText.Make(Rect, "Title", AvTextRole.Head, "NO ACE WINGS ON RECORD", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, false);
-        sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall,
-            "Aces are filed here as you meet them. An ace kill earns +1 skill point.",
-            TextAlignmentOptions.TopLeft, true);
         Restyle();
     }
 
-    private float TextW(float w) => Mathf.Max(80f, w - Pad - ArtW - 12f - Pad);
-
-    public override float Measure(float width) => Mathf.Max(MinH, Pad + 18f + 2f + AvText.Height(sub, TextW(width)) + Pad);
+    public override float Measure(float width) => MinH;
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        width = s.W;
         AvLay.Place(rail.rectTransform, 0f, 3f, 2f, s.H - 6f);
-        float tx = Pad + ArtW + 12f, tw = TextW(s.W);
-        AvLay.Place(title.rectTransform, tx, Pad, tw, 18f);
-        AvLay.Place(sub.rectTransform, tx, Pad + 20f, tw, Mathf.Max(16f, s.H - Pad - 20f - Pad));
+        float tx = Pad + ArtW + 12f, tw = Mathf.Max(80f, s.W - tx - Pad);
+        AvLay.Place(title.rectTransform, tx, 0f, tw, s.H);
         DrawReticle(s.H);
     }
 
@@ -512,7 +504,6 @@ internal sealed class SqdAceEmptyView : AvPart
         frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
         rail.color = AvInk.Hairline;
         title.color = AvInk.Ink;
-        sub.color = AvInk.Dim;
-        if (width > 0f) DrawReticle(Measure(width));
+        DrawReticle(MinH);
     }
 }

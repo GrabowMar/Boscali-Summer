@@ -233,7 +233,7 @@ internal sealed partial class CommsMfdPanel
                     Tone = ping.Tone,
                 };
                 t.Frame = AvFrame.Add(t.Rect, "Frame", default);
-                t.Frame.Radius = 3f;
+                t.Frame.Radius = 0f;
                 t.Frame.Stroke = 0f;
                 t.Frame.Bracket = 0f;
                 AvLay.Fill(t.Frame.rectTransform);

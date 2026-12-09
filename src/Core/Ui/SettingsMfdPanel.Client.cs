@@ -69,7 +69,7 @@ internal sealed partial class SettingsMfdPanel
     {
         BuildSchemeSection(flow, page);
 
-        flow.Section(AvIcon.Typography, "Screen finish", "the glass over every panel");
+        flow.Section(AvIcon.Typography, "Screen finish", null);
         var finishGrid = flow.Add(new SetToggleGrid(flow.Content));
         ToggleCell(flow, page, "Glass",
             "Sky light, canopy reflection and the glass rim across the maximized MFD.",
@@ -106,7 +106,7 @@ internal sealed partial class SettingsMfdPanel
         PercentRing(flow, opacityRow, page, "Panel opacity", ui.DeckOpacity, .1f, 1f, .05f,
             "Opacity of MFD panels and their backdrop. Lower values make panels more transparent.");
 
-        flow.Section(AvIcon.Bolt, "Motion and sound", "for this pilot");
+        flow.Section(AvIcon.Bolt, "Motion and sound", null);
         var motionGrid = flow.Add(new SetToggleGrid(flow.Content));
         ToggleCell(flow, page, "Page motion",
             "Smooth panel animations and tab glides. OFF snaps animations immediately.",
@@ -727,7 +727,7 @@ internal sealed partial class SettingsMfdPanel
 
     private void BuildSchemeSection(AvFlow flow, int page)
     {
-        flow.Section(AvIcon.Star, "Colour scheme", "every page · this machine only");
+        flow.Section(AvIcon.Star, "Colour scheme", null);
         var board = flow.Add(new SetSchemeBoard(flow.Content, ui.AvionicsTheme, () =>
         {
             Echo("SCHEME — " + AvThemes.Names[(int)ui.AvionicsTheme.Value]);
@@ -838,15 +838,15 @@ internal sealed partial class SettingsMfdPanel
                 isCustom = custom;
                 rect = AvLay.Child(parent, "Scheme " + label);
                 card = AvLay.Framed(rect, "Card", default, Color.clear, Color.clear, 1f);
-                card.Radius = 4f;
+                card.Radius = 0f;
                 AvLay.Fill(card.rectTransform);
 
                 dot0 = AvLay.Framed(rect, "Dot0", default, Color.clear, Color.clear, 0.75f);
-                dot0.Radius = 2f;
+                dot0.Radius = 0f;
                 dot1 = AvLay.Framed(rect, "Dot1", default, Color.clear, Color.clear, 0.75f);
-                dot1.Radius = 2f;
+                dot1.Radius = 0f;
                 dot2 = AvLay.Framed(rect, "Dot2", default, Color.clear, Color.clear, 0.75f);
-                dot2.Radius = 2f;
+                dot2.Radius = 0f;
                 if (isCustom)
                 {
                     dot0.gameObject.SetActive(false);

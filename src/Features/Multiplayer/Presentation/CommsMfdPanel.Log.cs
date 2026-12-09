@@ -55,7 +55,7 @@ internal sealed partial class CommsMfdPanel
 
     private void BuildNetPage(AvFlow page)
     {
-        playersSection = page.Section(AvIcon.UsersGroup, "Stations heard", "mute hides a player on your screen only");
+        playersSection = page.Section(AvIcon.UsersGroup, "Stations heard", string.Empty);
         rosterEmpty = page.Add(new StationsEmptyCard(page.Content));
         rosterEmpty.Set(comms != null && comms.Online, comms != null && comms.IsHost, comms != null && comms.HostSilent);
         roster = page.Add(new AvPagedStack<StationRow>(page.Content, page.Ticker, PlayerRows,
@@ -202,7 +202,7 @@ internal sealed partial class CommsMfdPanel
         roster.SetShown(others > 0);
         rosterEmpty.SetShown(others == 0);
         playersSection.SetCaption(others == 0
-            ? "mute hides a player on your screen only"
+            ? string.Empty
             : AvNum.Fixed(others, 0) + (others == 1 ? " station" : " stations") +
               (muted > 0 ? " · " + AvNum.Fixed(muted, 0) + " muted" : ""));
     }
@@ -245,7 +245,7 @@ internal sealed partial class CommsMfdPanel
 
             sideFrame = AvLay.Framed(Rect, "SideFrame", default, Color.clear, Color.clear, 1.5f);
             sideFrame.Fill = false;
-            sideFrame.Radius = 1f;
+            sideFrame.Radius = 0f;
 
             callsign = AvText.Make(Rect, "Name", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(callsign, false);
@@ -321,7 +321,7 @@ internal sealed partial class CommsMfdPanel
         {
             Rect = AvLay.Child(parent, "FeedEmptyCard");
             frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 1f);
-            frame.Radius = 4f;
+            frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
             icon = AvIcons.Make(Rect, AvIcon.Broadcast, IconSz, Color.white);
             readout = AvText.Make(Rect, "Readout", AvTextRole.Micro, "[NET // LISTENING ON CHANNEL]", TextAlignmentOptions.MidlineLeft);

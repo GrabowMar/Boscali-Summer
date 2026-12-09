@@ -46,6 +46,7 @@ internal static class CommandOverlayState
     public static bool WarLayerFronts { get; private set; } = true;
     public static bool WarLayerOperation { get; private set; } = true;
     public static bool WarLayerSorties { get; private set; } = true;
+    public static int SelectedFrontId { get; private set; }
 
     public static void SetWarLayerEnabled(bool enabled)
     {
@@ -72,6 +73,13 @@ internal static class CommandOverlayState
     {
         if (WarLayerSorties == enabled) return;
         WarLayerSorties = enabled;
+        WarLayersChanged?.Invoke();
+    }
+
+    public static void SetSelectedFrontId(int frontId)
+    {
+        if (SelectedFrontId == frontId) return;
+        SelectedFrontId = frontId;
         WarLayersChanged?.Invoke();
     }
 
@@ -198,6 +206,7 @@ internal static class CommandOverlayState
         WarLayerFronts = true;
         WarLayerOperation = true;
         WarLayerSorties = true;
+        SelectedFrontId = 0;
     }
 
     public static void ClearBindings()
@@ -211,6 +220,7 @@ internal static class CommandOverlayState
         WarLayerFronts = true;
         WarLayerOperation = true;
         WarLayerSorties = true;
+        SelectedFrontId = 0;
         GetTerrainGhost = null;
         SetTerrainGhost = null;
         MapProjection.Unbind();

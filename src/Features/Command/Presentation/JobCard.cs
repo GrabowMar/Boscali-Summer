@@ -40,7 +40,7 @@ internal sealed class JobCard : AvPart
     {
         Rect = AvLay.Child(parent, "Job card");
         frame = AvFrame.Add(Rect, "Card frame", default);
-        frame.Radius = 4f;
+        frame.Radius = 0f;
         frame.Stroke = 1f;
         frame.Bracket = 0f;
         frame.raycastTarget = false;
@@ -52,7 +52,7 @@ internal sealed class JobCard : AvPart
         hit.Hover = h => { hovered = h; Restyle(); };
 
         iconBadgeFrame = AvFrame.Add(Rect, "IconBadge", default);
-        iconBadgeFrame.Radius = 3f;
+        iconBadgeFrame.Radius = 0f;
         iconBadgeFrame.Stroke = 1f;
         iconBadgeFrame.Bracket = 3f;
         iconBadgeFrame.raycastTarget = false;
@@ -62,7 +62,7 @@ internal sealed class JobCard : AvPart
         AvText.Fit(serialTag, false);
 
         kindFrame = AvFrame.Add(Rect, "Kind pill", default);
-        kindFrame.Radius = 3f;
+        kindFrame.Radius = 0f;
         kindFrame.Stroke = 1f;
         kindFrame.Bracket = 0f;
         kindFrame.raycastTarget = false;
@@ -381,6 +381,9 @@ internal sealed class JobCard : AvPart
             : row.Mine ? picked.WithAlpha(0.28f) : Color.clear;
         frame.SetLeftBar(row.Mine ? 3f : 2f, row.Mine ? picked : kindColor.WithAlpha(0.68f));
         frame.Paint(Expanded ? VanillaMfdRebuild.GlassKit.Raised() : VanillaMfdRebuild.GlassKit.Card(), border);
+        Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.075f);
+        AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
+        frame.rectTransform.SetAsFirstSibling();
 
         Color badgeTint = row.Mine ? picked : kindColor;
         iconBadgeFrame.SetBracket(3f, badgeTint.WithAlpha(0.55f));
@@ -420,7 +423,9 @@ internal sealed class JobCard : AvPart
         string sign = job.Pay > 0 ? "+" : "-";
         int abs = Mathf.Abs(job.Pay);
         string num = abs >= 100000 ? AvNum.Fixed(abs / 1000000f, 1) + " M" : AvNum.Thousands(abs);
-        return string.IsNullOrEmpty(job.Currency) ? sign + num : sign + num + " " + job.Currency;
+        bool omitCurrency = string.IsNullOrEmpty(job.Currency) ||
+            string.Equals(job.Currency, "ALLOCATION", StringComparison.OrdinalIgnoreCase);
+        return omitCurrency ? sign + num : sign + num + " " + job.Currency;
     }
 
     private static string BuildMeta(in JobRow job, string km, string where, SecondaryObjectiveView contract)
@@ -437,7 +442,8 @@ internal sealed class JobCard : AvPart
             if (sb.Length > 0) sb.Append(" · ");
             sb.Append(Clean(contract.AcceptedBy));
         }
-        else if (!string.IsNullOrWhiteSpace(job.State) && !job.Mine)
+        else if (!string.IsNullOrWhiteSpace(job.State) && !job.Mine &&
+            job.State.IndexOf("OFFER", StringComparison.OrdinalIgnoreCase) < 0)
         {
             if (sb.Length > 0) sb.Append(" · ");
             sb.Append(Clean(job.State));

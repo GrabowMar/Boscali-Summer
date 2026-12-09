@@ -21,6 +21,7 @@ internal static class MfdMapControls
 {
     internal const string Name = "NOAvionics.MapControls";
     private const string LayersName = "NOAvionics.MapLayers";
+    private const string LayersMenuName = "NOAvionics.MapLayersMenu";
     private const string SelectName = "NOAvionics.MapSelect";
     private const string SelectMenuName = "NOAvionics.MapSelectMenu";
     private const string PromptName = "NOAvionics.MapPickerPill";
@@ -34,23 +35,27 @@ internal static class MfdMapControls
     private const float PillBtnH = 26f;
     private const float NavBtnH = 32f;
     private const float MenuWidth = 164f;
+    private const float LayersMenuWidth = 172f;
     private const float MenuRowH = 28f;
     private const float MenuPad = 6f;
     private const float MenuGap = 2f;
 
-    private static RectTransform root, layers, selectRoot, selectMenu, promptRoot;
+    private static RectTransform root, layers, layersMenu, selectRoot, selectMenu, promptRoot;
     private static AvTicker ticker;
-    private static AvFrame layersPlate, selectPlate, selectMenuPlate, promptPlate;
-    private static Image selectSep1, selectSep2;
+    private static AvFrame layersPlate, layersMenuPlate, selectPlate, selectMenuPlate, promptPlate;
+    private static Image layersSep, selectSep1, selectSep2;
     private static TMP_Text layersIcon, layersKey, theaterLine;
     private static TMP_Text selectIcon, selectKey, trackCountText, promptIcon, promptText;
     private static AvControl strToggle, frontsToggle, operationToggle, sortiesToggle;
+    private static AvControl roadsToggle, intelDrop;
     private static AvControl clickDrop, dragDrop, boxDrop, frameBtn, typeBtn, clearBtn;
     private static readonly List<MenuOption> menuOptions = new List<MenuOption>(3);
+    private static readonly List<MenuOption> layersMenuOptions = new List<MenuOption>(5);
 
     private static float nextRead;
     private static string lastTheaterLine;
     private static int openMenuKind = -1; // -1 none, 0 click, 1 drag, 2 box
+    private static bool layersMenuOpen;
     private static int lastStyleGen = -1;
     private static int lastTrackCount = -1;
     private static bool lastAdds = true, lastBoxes;
@@ -85,6 +90,22 @@ internal static class MfdMapControls
     internal static bool Folded { get; private set; }
     internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
     internal static Rect MapArea { get; private set; }
+    internal static float LayersWidth => layers != null ? layers.sizeDelta.x : 440f;
+
+    internal static Rect GetLayersCollarExclusion(float mapH) =>
+        layers != null && layers.gameObject.activeSelf
+            ? new Rect(Inset - 4f, mapH - Inset - LayersHeight - 4f, layers.sizeDelta.x + 8f, LayersHeight + 8f)
+            : default;
+
+    internal static Rect GetSelectCollarExclusion() =>
+        selectRoot != null && selectRoot.gameObject.activeSelf
+            ? new Rect(Inset - 4f, Inset - 4f, selectRoot.sizeDelta.x + 8f, SelectHeight + 8f)
+            : default;
+
+    internal static Rect GetPromptCollarExclusion(float mapW, float mapH) =>
+        promptRoot != null && promptRoot.gameObject.activeSelf
+            ? new Rect(mapW * 0.5f - promptRoot.sizeDelta.x * 0.5f - 6f, mapH - Inset - 35f - 4f, promptRoot.sizeDelta.x + 12f, 38f)
+            : default;
 
     internal static float Height(float canvasHeight) => 0f;
 
@@ -126,6 +147,7 @@ internal static class MfdMapControls
         Footer.Rect.gameObject.SetActive(false);
 
         BuildLayersPill(layer);
+        BuildLayersMenu(layer);
         BuildSelectPill(layer);
         BuildSelectMenu(layer);
         BuildPromptPill(layer);
@@ -166,6 +188,16 @@ internal static class MfdMapControls
         sortiesToggle = MakeLayerNav(layers, "Sorties", ToggleSortiesLayer,
             "STR layer: OPS sites, cyber/SOF halos and battle flares. Lit = shown.");
 
+        layersSep = AvLay.Solid(layers, "Sep", Color.clear);
+        layersSep.raycastTarget = false;
+
+        roadsToggle = MakeLayerNav(layers, "Roads", ToggleRoadsLayer,
+            "Toggle road network overlay on 3D terrain relief.");
+        roadsToggle.SetLabelInsets(7f, 0f, 7f, 0f);
+
+        intelDrop = MakeLayerDrop(layers, "Intel", ToggleLayersMenu,
+            "Toggle tactical map intelligence overlays.");
+
         // Hidden SimHook readout preserved for compatibility.
         theaterLine = AvText.Make(layers, "Line", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
         MfdChromeLay.Place(theaterLine.rectTransform, new Rect(0f, 0f, 1f, 1f));
@@ -174,10 +206,79 @@ internal static class MfdMapControls
         lastTheaterLine = null;
     }
 
+    private static AvControl MakeLayerDrop(RectTransform parent, string label, Action onClick, string help)
+    {
+        AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, AvIcon.ChevronDown, iconRight: true));
+        c.SetRadius(0f);
+        c.Bracket = 0f;
+        c.SetLabelRole(AvTextRole.Label);
+        TMP_Text txt = c.GetComponentInChildren<TMP_Text>(true);
+        if (txt != null)
+        {
+            txt.fontSize = 12f;
+            txt.fontStyle = FontStyles.Normal;
+            txt.characterSpacing = 0f;
+        }
+        if (c.Glyph != null)
+        {
+            AvIcons.Set(c.Glyph, AvIcon.ChevronDown, 12f);
+            RectTransform g = c.Glyph.rectTransform;
+            g.sizeDelta = new Vector2(12f, 12f);
+            g.anchoredPosition = new Vector2(-6f, 0f);
+        }
+        c.SingleLine();
+        c.SetLabelInsets(7f, 0f, 20f, 0f);
+        c.Help = help;
+        return c;
+    }
+
+    private static void BuildLayersMenu(RectTransform layer)
+    {
+        layersMenu = AvLay.Child(layer, LayersMenuName);
+        AvLay.Nest(layersMenu, true);
+        layersMenu.anchorMin = layersMenu.anchorMax = new Vector2(0.5f, 0.5f);
+        layersMenu.pivot = new Vector2(0f, 1f);
+
+        layersMenuPlate = MfdChromeLay.SmokedGlass(layersMenu, "Plate");
+        AvLay.Fill(layersMenuPlate.rectTransform);
+        layersMenuPlate.raycastTarget = true;
+
+        for (int i = 0; i < 5; i++)
+        {
+            RectTransform rt = AvLay.Child(layersMenu, "Opt " + i);
+            AvFrame fr = AvFrame.Add(rt, "Frame", default);
+            fr.Radius = 0f;
+            fr.Stroke = 0f;
+            AvLay.Fill(fr.rectTransform);
+
+            TMP_Text lbl = AvText.Make(rt, "Label", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
+            AvText.Fit(lbl, false);
+            lbl.raycastTarget = false;
+            MfdChromeLay.Place(lbl.rectTransform, new Rect(10f, 0f, LayersMenuWidth - MenuPad * 2f - 30f, MenuRowH));
+
+            TMP_Text chk = AvIcons.Make(rt, AvIcon.Check, 14f, Color.white);
+            chk.raycastTarget = false;
+            MfdChromeLay.Place(chk.rectTransform, new Rect(LayersMenuWidth - MenuPad * 2f - 22f, -(MenuRowH - 14f) * 0.5f, 14f, 14f));
+
+            var opt = new MenuOption { Rect = rt, Frame = fr, Label = lbl, Check = chk };
+            AvHit hit = AvHit.On(fr);
+            hit.Hover = h => { opt.Hover = h; PaintMenuOption(opt); };
+            hit.Click = e =>
+            {
+                if (e.button != PointerEventData.InputButton.Left) return;
+                opt.Invoke?.Invoke();
+                PopulateLayersMenu();
+            };
+            opt.Hit = hit;
+            layersMenuOptions.Add(opt);
+        }
+        layersMenu.gameObject.SetActive(false);
+    }
+
     private static AvControl MakeLayerNav(RectTransform parent, string label, Action onClick, string help)
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
-        c.SetRadius(4f);
+        c.SetRadius(0f);
         c.Bracket = 0f;
         c.SetLabelRole(AvTextRole.Label);
         TMP_Text txt = c.GetComponentInChildren<TMP_Text>(true);
@@ -237,7 +338,7 @@ internal static class MfdMapControls
     private static AvControl MakePillDrop(RectTransform parent, string label, Action onClick, string help)
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, AvIcon.ChevronDown, iconRight: true));
-        c.SetRadius(4f);
+        c.SetRadius(0f);
         c.Bracket = 0f;
         c.SingleLine();
         c.SetLabelRole(AvTextRole.ProseSmall);
@@ -249,7 +350,7 @@ internal static class MfdMapControls
     private static AvControl MakeSelectAction(RectTransform parent, string label, Action onClick, string help)
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
-        c.SetRadius(4f);
+        c.SetRadius(0f);
         c.Bracket = 0f;
         c.SingleLine();
         c.SetLabelRole(AvTextRole.ProseSmall);
@@ -273,7 +374,7 @@ internal static class MfdMapControls
         {
             RectTransform rt = AvLay.Child(selectMenu, "Opt " + i);
             AvFrame fr = AvFrame.Add(rt, "Frame", default);
-            fr.Radius = 4f;
+            fr.Radius = 0f;
             fr.Stroke = 0f;
             AvLay.Fill(fr.rectTransform);
 
@@ -332,13 +433,26 @@ internal static class MfdMapControls
         MfdChromeLay.Place(layersKey.rectTransform, new Rect(x, 0f, 44f, LayersHeight));
         x += 48f;
 
-        x = PlaceLayerButton(strToggle, x, 68f);
-        x = PlaceLayerButton(frontsToggle, x, 60f);
-        x = PlaceLayerButton(operationToggle, x, 86f);
-        x = PlaceLayerButton(sortiesToggle, x, 64f);
+        x = PlaceLayerButton(strToggle, x, 64f);
+        x = PlaceLayerButton(frontsToggle, x, 54f);
+        x = PlaceLayerButton(operationToggle, x, 80f);
+        x = PlaceLayerButton(sortiesToggle, x, 58f);
+
+        if (layersSep != null)
+        {
+            MfdChromeLay.Place(layersSep.rectTransform, new Rect(x + 2f, -(LayersHeight - 18f) * 0.5f, 1f, 18f));
+            x += 7f;
+        }
+        if (roadsToggle != null) x = PlaceLayerButton(roadsToggle, x, 52f);
+        if (intelDrop != null) x = PlaceLayerButton(intelDrop, x, 58f);
 
         layers.sizeDelta = new Vector2(x + 2f, LayersHeight);
         layers.SetAsLastSibling();
+        if (layersMenuOpen && layersMenu != null)
+        {
+            PositionLayersMenu(map);
+            layersMenu.SetAsLastSibling();
+        }
     }
 
     private static float PlaceLayerButton(AvControl ctrl, float x, float minWidth)
@@ -439,9 +553,102 @@ internal static class MfdMapControls
     private static void ToggleSelectMenu(int kind)
     {
         if (openMenuKind == kind) { CloseSelectMenu(); return; }
+        CloseLayersMenu();
         openMenuKind = kind;
         SyncSelectDropLatch();
         PopulateSelectMenu(kind);
+    }
+
+    private static void ToggleLayersMenu()
+    {
+        if (layersMenuOpen) { CloseLayersMenu(); return; }
+        CloseSelectMenu();
+        layersMenuOpen = true;
+        if (intelDrop != null) intelDrop.Latched = true;
+        PopulateLayersMenu();
+    }
+
+    private static void PopulateLayersMenu()
+    {
+        if (layersMenu == null || layers == null) return;
+        ComMapOverlay com = ComMapOverlay.Active;
+        LogisticsMapOverlay log = LogisticsMapOverlay.Active;
+        CommandSettings settings = CommandSettings.Current;
+
+        bool controlOn = com != null && com.ControlFieldVisible;
+        bool supplyOn = log != null && log.SupplyVisible;
+        bool industryOn = log != null && log.IndustryVisible;
+        bool threatOn = settings != null && settings.ThreatHeat != null && settings.ThreatHeat.Value;
+        bool minisOn = settings != null && settings.MapMinis3D != null && settings.MapMinis3D.Value;
+
+        SetLayerOpt(0, "Control field", controlOn, () =>
+        {
+            ComMapOverlay c = ComMapOverlay.Active;
+            if (c != null) c.SetControlFieldVisible(!c.ControlFieldVisible);
+        });
+        SetLayerOpt(1, "Supply routes", supplyOn, () =>
+        {
+            LogisticsMapOverlay l = LogisticsMapOverlay.Active;
+            if (l != null) l.SetSupplyVisible(!l.SupplyVisible);
+        });
+        SetLayerOpt(2, "Industry sites", industryOn, () =>
+        {
+            LogisticsMapOverlay l = LogisticsMapOverlay.Active;
+            if (l != null) l.SetIndustryVisible(!l.IndustryVisible);
+        });
+        SetLayerOpt(3, "Threat rings", threatOn, () =>
+        {
+            CommandSettings s = CommandSettings.Current;
+            if (s != null && s.ThreatHeat != null) s.ThreatHeat.Value = !s.ThreatHeat.Value;
+        });
+        SetLayerOpt(4, "3D unit minis", minisOn, () =>
+        {
+            CommandSettings s = CommandSettings.Current;
+            if (s != null && s.MapMinis3D != null) s.MapMinis3D.Value = !s.MapMinis3D.Value;
+        });
+
+        for (int i = 0; i < layersMenuOptions.Count; i++)
+        {
+            MfdChromeLay.Place(layersMenuOptions[i].Rect,
+                new Rect(MenuPad, -(MenuPad + i * (MenuRowH + MenuGap)), LayersMenuWidth - MenuPad * 2f, MenuRowH));
+            PaintMenuOption(layersMenuOptions[i]);
+        }
+
+        float menuH = MenuPad * 2f + layersMenuOptions.Count * MenuRowH + Mathf.Max(0, layersMenuOptions.Count - 1) * MenuGap;
+        layersMenu.sizeDelta = new Vector2(LayersMenuWidth, menuH);
+        PositionLayersMenu(MapArea);
+        layersMenu.gameObject.SetActive(true);
+        layersMenu.SetAsLastSibling();
+        MapUiPointer.Register(layersMenu);
+    }
+
+    private static void PositionLayersMenu(Rect map)
+    {
+        if (layersMenu == null || layers == null) return;
+        float xOffset = intelDrop != null ? intelDrop.Rect.anchoredPosition.x : 340f;
+        float x = layers.anchoredPosition.x + xOffset;
+        if (map.width > 1f) x = Mathf.Min(x, map.xMax - Inset - LayersMenuWidth);
+        layersMenu.anchoredPosition = new Vector2(x, layers.anchoredPosition.y - LayersHeight - 6f);
+    }
+
+    private static void SetLayerOpt(int idx, string text, bool active, Action invoke)
+    {
+        MenuOption opt = layersMenuOptions[idx];
+        AvText.Set(opt.Label, text);
+        opt.Active = active;
+        opt.Invoke = () => { invoke(); RequestRefresh(); };
+    }
+
+    private static void CloseLayersMenu()
+    {
+        layersMenuOpen = false;
+        for (int i = 0; i < layersMenuOptions.Count; i++) layersMenuOptions[i].Hover = false;
+        if (intelDrop != null) intelDrop.Latched = false;
+        if (layersMenu != null && layersMenu.gameObject.activeSelf)
+        {
+            layersMenu.gameObject.SetActive(false);
+            MapUiPointer.Unregister(layersMenu);
+        }
     }
 
     private static void SyncSelectDropLatch()
@@ -520,12 +727,19 @@ internal static class MfdMapControls
 
     private static void WatchMenu()
     {
-        if (openMenuKind < 0) return;
-        if (Input.GetKeyDown(KeyCode.Escape)) { CloseSelectMenu(); return; }
+        if (openMenuKind < 0 && !layersMenuOpen) return;
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            CloseSelectMenu();
+            CloseLayersMenu();
+            return;
+        }
         if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1)) return;
         Vector2 mouse = Input.mousePosition;
-        if (!MapUiPointer.Contains(selectMenu, mouse) && !MapUiPointer.Contains(selectRoot, mouse))
+        if (openMenuKind >= 0 && !MapUiPointer.Contains(selectMenu, mouse) && !MapUiPointer.Contains(selectRoot, mouse))
             CloseSelectMenu();
+        if (layersMenuOpen && !MapUiPointer.Contains(layersMenu, mouse) && !MapUiPointer.Contains(layers, mouse))
+            CloseLayersMenu();
     }
 
     private static void Tick()
@@ -578,6 +792,22 @@ internal static class MfdMapControls
         RefreshTheaterStrip();
     }
 
+    private static void ToggleRoadsLayer()
+    {
+        RoadMapOverlay roads = RoadMapOverlay.Active;
+        if (roads != null)
+        {
+            roads.SetVisible(!roads.Visible);
+        }
+        else
+        {
+            CommandSettings settings = CommandSettings.Current;
+            if (settings != null && settings.MapRoads != null)
+                settings.MapRoads.Value = !settings.MapRoads.Value;
+        }
+        RefreshTheaterStrip();
+    }
+
     private static void ToggleFrontsLayer() => ToggleLayer(StrLayers.Fronts);
     private static void ToggleOperationLayer() => ToggleLayer(StrLayers.Operation);
     private static void ToggleSortiesLayer() => ToggleLayer(StrLayers.Sorties);
@@ -621,6 +851,17 @@ internal static class MfdMapControls
         frontsToggle.Latched = frontsOn;
         operationToggle.Latched = opOn;
         sortiesToggle.Latched = sortiesOn;
+
+        if (roadsToggle != null)
+        {
+            RoadMapOverlay roads = RoadMapOverlay.Active;
+            bool roadsOn = roads != null
+                ? roads.Visible
+                : CommandSettings.Current != null && CommandSettings.Current.MapRoads != null && CommandSettings.Current.MapRoads.Value;
+            roadsToggle.Latched = roadsOn;
+        }
+        if (intelDrop != null) intelDrop.Latched = layersMenuOpen;
+        if (layersMenuOpen) PopulateLayersMenu();
 
         string text = BuildTheaterLine(hub != null ? hub.Current : null);
         if (text != lastTheaterLine)
@@ -716,6 +957,7 @@ internal static class MfdMapControls
     {
         lastStyleGen = AvStyleHost.FuiGeneration;
         MfdChromeLay.PaintSmoked(layersPlate);
+        MfdChromeLay.PaintSmoked(layersMenuPlate, solid: true);
         MfdChromeLay.PaintSmoked(selectPlate);
         MfdChromeLay.PaintSmoked(selectMenuPlate, solid: true);
         if (promptPlate != null)
@@ -731,6 +973,7 @@ internal static class MfdMapControls
         Color hairline = AvStyleHost.FuiColor("frame", AvTheme.Frame);
         if (layersIcon != null) layersIcon.color = muted;
         if (layersKey != null) layersKey.color = muted;
+        if (layersSep != null) layersSep.color = hairline;
         if (selectIcon != null) selectIcon.color = muted;
         if (selectKey != null) selectKey.color = muted;
         if (selectSep1 != null) selectSep1.color = hairline;
@@ -744,6 +987,8 @@ internal static class MfdMapControls
         RestyleControl(frontsToggle);
         RestyleControl(operationToggle);
         RestyleControl(sortiesToggle);
+        RestyleControl(roadsToggle);
+        RestyleControl(intelDrop);
         RestyleControl(clickDrop);
         RestyleControl(dragDrop);
         RestyleControl(boxDrop);
@@ -751,6 +996,7 @@ internal static class MfdMapControls
         RestyleControl(typeBtn);
         RestyleControl(clearBtn);
         for (int i = 0; i < menuOptions.Count; i++) PaintMenuOption(menuOptions[i]);
+        for (int i = 0; i < layersMenuOptions.Count; i++) PaintMenuOption(layersMenuOptions[i]);
     }
 
     private static void RestyleControl(AvControl c)
@@ -775,6 +1021,7 @@ internal static class MfdMapControls
     internal static void Hide()
     {
         CloseSelectMenu();
+        CloseLayersMenu();
         if (root != null) root.gameObject.SetActive(false);
         if (layers != null) layers.gameObject.SetActive(false);
         if (selectRoot != null) selectRoot.gameObject.SetActive(false);
@@ -785,7 +1032,9 @@ internal static class MfdMapControls
     internal static void Reset()
     {
         CloseSelectMenu();
+        CloseLayersMenu();
         if (layers != null) { MapUiPointer.Unregister(layers); UnityEngine.Object.Destroy(layers.gameObject); }
+        if (layersMenu != null) { MapUiPointer.Unregister(layersMenu); UnityEngine.Object.Destroy(layersMenu.gameObject); }
         if (selectRoot != null) { MapUiPointer.Unregister(selectRoot); UnityEngine.Object.Destroy(selectRoot.gameObject); }
         if (selectMenu != null) { MapUiPointer.Unregister(selectMenu); UnityEngine.Object.Destroy(selectMenu.gameObject); }
         if (promptRoot != null) UnityEngine.Object.Destroy(promptRoot.gameObject);
@@ -795,16 +1044,17 @@ internal static class MfdMapControls
             root.name = Name + ".Retired";
             UnityEngine.Object.Destroy(root.gameObject);
         }
-        root = layers = selectRoot = selectMenu = promptRoot = null;
+        root = layers = layersMenu = selectRoot = selectMenu = promptRoot = null;
         SelectionSlot = ViewSlot = null;
         Footer = null;
         ticker = null;
-        layersPlate = selectPlate = selectMenuPlate = promptPlate = null;
-        selectSep1 = selectSep2 = null;
+        layersPlate = layersMenuPlate = selectPlate = selectMenuPlate = promptPlate = null;
+        layersSep = selectSep1 = selectSep2 = null;
         layersIcon = layersKey = theaterLine = selectIcon = selectKey = trackCountText = promptIcon = promptText = null;
-        strToggle = frontsToggle = operationToggle = sortiesToggle = null;
+        strToggle = frontsToggle = operationToggle = sortiesToggle = roadsToggle = intelDrop = null;
         clickDrop = dragDrop = boxDrop = frameBtn = typeBtn = clearBtn = null;
         menuOptions.Clear();
+        layersMenuOptions.Clear();
         lastTheaterLine = lastPrompt = null;
         cachedFactionHq = null;
         cachedFaction = null;
@@ -813,6 +1063,7 @@ internal static class MfdMapControls
         cachedVmFaction = null;
         cachedWarObj = null;
         openMenuKind = -1;
+        layersMenuOpen = false;
         lastStyleGen = -1;
         lastTrackCount = -1;
         MapArea = default;

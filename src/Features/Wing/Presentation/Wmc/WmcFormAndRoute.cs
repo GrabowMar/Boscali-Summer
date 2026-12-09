@@ -471,7 +471,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
     {
         Rect = AvLay.Child(parent, "RouteStatusStrip");
         frame = AvFrame.Add(Rect, "Frame", default(AvChamfer));
-        frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 3.5f; frame.raycastTarget = false;
+        frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 3.5f; frame.raycastTarget = false;
         AvLay.Fill(frame.rectTransform);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
         tape = AvVector.Create(Rect, "CorridorTape", 160);
@@ -658,6 +658,9 @@ internal sealed class WmcRouteStatusStrip : AvPart
         Color accent = state == AvState.Inert ? AvInk.Hairline : AvInk.State(state);
         frame.SetBracket(3.5f, accent.WithAlpha(state == AvState.Inert ? 0.35f : 0.55f));
         frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.14f);
+        AvTextures.AttachBacking(Rect, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
+        frame.rectTransform.SetAsFirstSibling();
         rail.color = accent;
         leftText.color = state == AvState.Inert ? AvInk.Dim : AvInk.Ink;
         rightText.color = state == AvState.Inert ? AvInk.Muted : AvInk.State(state);
@@ -714,7 +717,7 @@ internal sealed class WmcPlanCard : AvPart
 
     public WmcPlanCard(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "PlanCard"); card = AvFrame.Add(Rect, "Card", default(AvChamfer)); card.Radius = 4f; card.Stroke = 0f; card.Bracket = 0f; AvLay.Fill(card.rectTransform);
+        Rect = AvLay.Child(parent, "PlanCard"); card = AvFrame.Add(Rect, "Card", default(AvChamfer)); card.Radius = 0f; card.Stroke = 0f; card.Bracket = 0f; AvLay.Fill(card.rectTransform);
         vector = AvVector.Create(Rect, "Plan", 1024);
         caption = Word("Caption", TextAlignmentOptions.TopLeft); scaleWord = Word("Scale", TextAlignmentOptions.BottomRight);
         leaderWord = Word("Leader", TextAlignmentOptions.TopLeft); empty = Word("Empty", TextAlignmentOptions.Center);
@@ -751,7 +754,7 @@ internal sealed class WmcPlanCard : AvPart
         if (data != null) Draw();
     }
 
-    public void Show(StationData d, string note) { bool was = Blank; data = d; AvBind.Text(empty, Blank ? note ?? "" : ""); if (was != Blank) Changed(); Draw(); }
+    public void Show(StationData d, string note) { bool was = Blank; data = d; AvBind.Text(empty, Blank ? note ?? "" : ""); if (was != Blank) { SyncScopeBacking(); Changed(); } Draw(); }
     private static Rgba Rg(Color c) => c.ToRgba();
 
     private void Draw()
@@ -903,9 +906,19 @@ internal sealed class WmcPlanCard : AvPart
     private static int Member(StationData d, int slot) { if (!d.HaveLive) return -1; for (int m = 0; m < d.Count; m++) if (d.Slot[m] == slot) return m; return -1; }
     private static void Dashed(AvQuadBuffer b, float x0, float y0, float x1, float y1, Rgba c) => AvStrokes.DashedLine(b, x0, y0, x1, y1, 3f, 2f, 0.9f, c);
 
+    private void SyncScopeBacking()
+    {
+        Color scopeTint = Blank
+            ? Color.clear
+            : Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.16f);
+        AvTextures.AttachBacking(Rect, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
+        card.rectTransform.SetAsFirstSibling();
+    }
+
     public override void Restyle()
     {
         card.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        SyncScopeBacking();
         Color subInk = AvInk.Dim;
         AvBind.Color(caption, subInk); AvBind.Color(scaleWord, subInk); AvBind.Color(empty, subInk);
         if (data != null) Draw();
@@ -925,7 +938,7 @@ internal sealed class WmcStationRows : AvPart
         for (int i = 0; i < rows.Length; i++)
         {
             var r = new Row { Frame = AvFrame.Add(Rect, "Row" + i, default(AvChamfer)), Rail = AvLay.Solid(Rect, "Rail" + i, Color.clear) };
-            r.Frame.Radius = 4f; r.Frame.Stroke = 0f; r.Frame.raycastTarget = false;
+            r.Frame.Radius = 0f; r.Frame.Stroke = 0f; r.Frame.raycastTarget = false;
             r.Who = T("Who" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft); r.Slot = T("Slot" + i, AvTextRole.Label, TextAlignmentOptions.MidlineLeft);
             r.Err = T("Err" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight); r.Word = T("Word" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
             rows[i] = r; SetShown(r, false);
@@ -1002,7 +1015,7 @@ internal sealed class WmcShapeCells : AvPart
         {
             int k = i; cells[i] = AvControl.Make(Rect, new AvControl.Spec("", () => press(k)()));
             cells[i].Bracket = 0f;
-            cells[i].SetRadius(3f);
+            cells[i].SetRadius(0f);
             glyphs[i] = AvVector.Create(cells[i].Rect, "Glyph", 24);
             names[i] = AvText.Make(cells[i].Rect, "Name", AvTextRole.Micro, "", TextAlignmentOptions.Bottom);
             AvText.Fit(names[i], false); names[i].overflowMode = TextOverflowModes.Ellipsis;
@@ -1068,7 +1081,7 @@ internal sealed class WmcSpacingRow : AvPart
         Rect = AvLay.Child(parent, "SpacingRow");
         minus = AvControl.Make(Rect, new AvControl.Spec("", onMinus, AvButtonStyle.Quiet, AvIcon.Minus));
         plus = AvControl.Make(Rect, new AvControl.Spec("", onPlus, AvButtonStyle.Quiet, AvIcon.Plus));
-        track = AvFrame.Add(Rect, "Track", default(AvChamfer)); track.Radius = 4f; track.Stroke = 0f; track.raycastTarget = false;
+        track = AvFrame.Add(Rect, "Track", default(AvChamfer)); track.Radius = 0f; track.Stroke = 0f; track.raycastTarget = false;
         thumb = AvLay.Solid(Rect, "Thumb", Color.clear);
         for (int i = 0; i < ticks.Length; i++)
         {

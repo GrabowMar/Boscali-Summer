@@ -288,7 +288,7 @@ public sealed class AvTable<TRow> : AvPart
             if (owner.showBadge)
             {
                 badgeFrame = AvFrame.Add(Rect, "Badge", default);
-                badgeFrame.Radius = 3f; badgeFrame.Stroke = 0f; badgeFrame.Bracket = 0f;
+                badgeFrame.Radius = 0f; badgeFrame.Stroke = 0f; badgeFrame.Bracket = 0f;
                 badgeText = AvText.Make(Rect, "BadgeText", AvTextRole.Label, "", TextAlignmentOptions.Center);
                 AvText.Fit(badgeText, false);
             }

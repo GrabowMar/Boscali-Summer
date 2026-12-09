@@ -353,7 +353,7 @@ internal static class MfdPanelDock
     {
         if (target.GetComponent<Mask>() != null || target.GetComponent<Graphic>() != null) return;
         AvFrame shape = target.gameObject.AddComponent<AvFrame>();
-        shape.Radius = MfdLayout.CardRadius;
+        shape.Radius = 0f;
         shape.Stroke = 0f;
         shape.raycastTarget = false;
         shape.Paint(Color.white, Color.clear);
@@ -367,7 +367,7 @@ internal static class MfdPanelDock
         {
             if (glass != null) Object.Destroy(glass.gameObject);
             glass = AvFrame.Add((RectTransform)canvas.transform, GlassName, default);
-            glass.Radius = MfdLayout.CardRadius;
+            glass.Radius = 0f;
             glass.Stroke = 1f;
             glass.Bracket = 0f;
             glass.Shadow = 0f;

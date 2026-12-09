@@ -20,7 +20,7 @@ public sealed class AvAlert : AvPart
     {
         Rect = AvLay.Child(parent, "Alert");
         frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 4f; frame.Stroke = 1f; frame.Bracket = 0f;
+        frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f;
         AvLay.Fill(frame.rectTransform);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
         icon = AvIcons.Make(Rect, AvIcon.AlertTriangle, IconSize, Color.white);

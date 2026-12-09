@@ -106,7 +106,7 @@ public sealed class AvFooter : AvPart
         art.raycastTarget = false;
 
         badge = AvLay.Child(Rect, "TipBadge");
-        tag = AvFrame.Add(badge, "TipTag", default); tag.Radius = 3f; tag.Stroke = 0f; AvLay.Fill(tag.rectTransform);
+        tag = AvFrame.Add(badge, "TipTag", default); tag.Radius = 0f; tag.Stroke = 0f; AvLay.Fill(tag.rectTransform);
         tagText = AvText.Make(badge, "TipWord", AvTextRole.Micro, "SYS", TextAlignmentOptions.Center);
         AvText.Fit(tagText, false);
         AvLay.Fill(tagText.rectTransform);
@@ -241,7 +241,7 @@ public sealed class AvFooter : AvPart
 
         float textH = room;
         bool showOrder = false;
-        if (!compact && !hovering && orders != null && AvConsoleLook.Orders)
+        if (!tactical && !compact && !hovering && orders != null && AvConsoleLook.Orders)
         {
             float statusH = baseText.Length > 0 ? Mathf.Min(AvText.Height(text, colW), room) : 0f;
             float oy = y + statusH + (statusH > 0f ? 3f : 0f), oroom = readingHeight - Bottom - oy;
@@ -292,7 +292,7 @@ public sealed class AvFooter : AvPart
     }
 
     public override float Measure(float width) =>
-        CleanFooter ? 48f : AvGridTokens.Footer;
+        CleanFooter ? 26f : AvGridTokens.Footer;
 
     public override void Restyle()
     {
@@ -307,18 +307,26 @@ public sealed class AvFooter : AvPart
                 baseText = expectedBase;
                 if (hint == null) AvText.Set(text, baseText);
             }
+            bool isAlert = state == AvState.Danger || state == AvState.Caution;
+            bool isHover = hint != null;
+            bool quietRest = tactical && !isHover && !isAlert;
             AvStyle s = AvStyleHost.FuiStyle("footer", state);
-            back.color = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceInert).WithAlpha(1f);
-            topRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-            text.color = AvStyleHost.Resolve(hint != null ? AvStyleHost.FuiStyle("title").Color : s.Color, AvTheme.Dim);
+            Color restBg = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(0.95f);
+            back.color = quietRest ? restBg : AvStyleHost.Resolve(s.Background, AvTheme.SurfaceInert).WithAlpha(1f);
+            Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+            topRule.color = quietRest ? hairline.WithAlpha(0.55f) : hairline;
+            Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
+            text.color = quietRest
+                ? muted
+                : AvStyleHost.Resolve(isHover ? AvStyleHost.FuiStyle("title").Color : s.Color, AvTheme.Dim);
 
-            bool tip = hint != null || orderOnly;
+            bool tip = isHover || orderOnly;
             AvState slabState = tip ? AvState.Info : state == AvState.Inert ? AvState.Ready : state;
             Color slab = AvStyleHost.FuiFill("slab", slabState, AvTheme.Accent);
             AvIcon glyph = state == AvState.Danger ? AvIcon.AlertCircle : state == AvState.Caution ? AvIcon.AlertTriangle : AvIcon.InfoCircle;
             AvIcons.Set(statusIcon, glyph, 16f);
             statusIcon.enabled = tactical;
-            statusIcon.color = state == AvState.Danger || state == AvState.Caution ? slab : AvStyleHost.FuiColor("select", AvTheme.Accent);
+            statusIcon.color = isAlert ? slab : isHover ? AvStyleHost.FuiColor("select", AvTheme.Accent) : muted;
             tag.Fill = !tactical;
             tag.Paint(slab.WithAlpha(.16f), Color.clear);
             tagText.color = tactical ? Color.clear : slab;

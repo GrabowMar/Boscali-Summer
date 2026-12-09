@@ -145,7 +145,7 @@ internal static class MapContextCard
         root.pivot = new Vector2(0f, 1f);
         leader = AvLay.Solid(root, "Leader", Color.clear);
         pin = AvFrame.Add(root, "Pin", default);
-        pin.Radius = 5f;
+        pin.Radius = 0f;
         pin.Stroke = 1.5f;
         pin.Fill = false;
         back = MfdChromeLay.SmokedGlass(root, "Back");
@@ -209,7 +209,7 @@ internal static class MapContextCard
             var row = new Row();
             row.Rect = AvLay.Child(root, "Action " + rows.Count);
             row.Back = AvFrame.Add(row.Rect, "Back", default);
-            row.Back.Radius = 6f;
+            row.Back.Radius = 0f;
             AvLay.Fill(row.Back.rectTransform);
             row.Icon = AvIcons.Make(row.Rect, AvIcon.Target, 15f, Color.white);
             MfdChromeLay.Place(row.Icon.rectTransform, new Rect(6f, -4f, 16f, 16f));

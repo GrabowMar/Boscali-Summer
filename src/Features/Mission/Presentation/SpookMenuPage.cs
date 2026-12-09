@@ -14,7 +14,7 @@ namespace BoscaliSummer.Features.Mission.Presentation;
 
 internal static class SpookMenuPage
 {
-    private static readonly string[] Captions = { "eyes only · four encounters", "it hears your radio", "do not look back", "count your wingmen" };
+    private static readonly string[] Captions = { "it hears your radio", "do not look back", "count your wingmen" };
 
     private sealed class Theme
     {
@@ -51,7 +51,7 @@ internal static class SpookMenuPage
 
     public static void Build(int page, AvFlow flow, AvConsole av, SpookConsole console, Func<bool> kaijuAvailable, Func<bool> gigaflyAvailable)
     {
-        AvSection section = flow.Section(AvIcon.Skull, "Incident files", Captions[0]);
+        AvSection section = flow.Section(AvIcon.Skull, "Incident files", null);
         float resetArmedUntil = float.NegativeInfinity;
         int shownChain = -1;
         bool shownResetArmed = false;
@@ -60,11 +60,10 @@ internal static class SpookMenuPage
         ContainmentLedgerCard ledgerCard = flow.Add(new ContainmentLedgerCard(flow.Content, () => resetAction?.Invoke()));
         AvControl resetBtn = ledgerCard.ResetButton;
 
-        AvNote briefing = flow.Add(new AvNote(flow.Content, AvTextRole.Prose, emphasize: true));
         HangarToggleRow gigaflyHangar = flow.Add(new HangarToggleRow(
             flow.Content,
             "Gigafly in hangars",
-            "Make the Gigafly flyable from airbase hangars",
+            null,
             () => AircraftCapabilityState.Gigafly.HangarAvailable,
             on =>
             {
@@ -144,7 +143,7 @@ internal static class SpookMenuPage
             lastSlow = now;
             int slot = (int)(now / 6f);
             bool creepy = Roll(slot, 1) % 4 == 0;
-            section.SetCaption(creepy ? Captions[1 + Roll(slot, 2) % 3] : Captions[0]);
+            section.SetCaption(creepy ? Captions[Roll(slot, 2) % Captions.Length] : null);
             if (creepy && slot != whisperedSlot && !opened)
             {
                 whisperedSlot = slot;
@@ -161,12 +160,6 @@ internal static class SpookMenuPage
             bool remoteClients = GhostSide.RemoteClients();
             bool airborne = GameManager.GetLocalAircraft(out Aircraft localAc) && localAc != null && !localAc.disabled;
             string activeTelemetry = active.HasValue ? ReadActiveTelemetry(active.Value) : null;
-
-            briefing.Set(!host
-                ? "Only the host can summon or banish. Kaiju defeats count for every pilot; the other three are solo only."
-                : remoteClients
-                    ? "Remote pilot connected: KAIJU works in multiplayer; Fallen Ace, Hell's Army and Gigafly are solo only."
-                    : "Summon ahead of your aircraft. Kaiju works in MP; the other three are solo only. One encounter at a time.");
 
             bool gigaReady = gigaflyAvailable() && AircraftCapabilityState.Gigafly.Available;
             bool gigaOn = AircraftCapabilityState.Gigafly.HangarAvailable;
@@ -272,11 +265,11 @@ internal static class SpookMenuPage
         {
             Rect = AvLay.Child(parent, "ContainmentLedger");
             frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 1f);
-            frame.Radius = 4f;
+            frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
 
             iconBack = AvLay.Framed(Rect, "IconBack", default, Color.clear, Color.clear, 1f);
-            iconBack.Radius = 3f;
+            iconBack.Radius = 0f;
             icon = AvIcons.Make(iconBack.rectTransform, AvIcon.Skull, IconSize, Color.white);
 
             title = AvText.Make(Rect, "Title", AvTextRole.Head, "Contained 0 / 4", TextAlignmentOptions.MidlineLeft);
@@ -287,7 +280,7 @@ internal static class SpookMenuPage
             for (int i = 0; i < pips.Length; i++)
             {
                 pips[i] = AvLay.Framed(Rect, "Pip " + i, default, Color.clear, Color.clear, 0f);
-                pips[i].Radius = 2f;
+                pips[i].Radius = 0f;
             }
 
             ResetButton = AvControl.Make(Rect, new AvControl.Spec("Reset record", onReset, AvButtonStyle.Quiet));
@@ -389,17 +382,17 @@ internal static class SpookMenuPage
             AvBind.Active(dossier, false);
 
             actionBack = AvLay.Framed(Rect, "LiveActions", default, Color.clear, Color.clear, 1f);
-            actionBack.Radius = 4f;
+            actionBack.Radius = 0f;
 
             statusBarFrame = AvLay.Framed(Rect, "StatusBar", default, Color.clear, Color.clear, 1f);
-            statusBarFrame.Radius = 3f;
+            statusBarFrame.Radius = 0f;
 
             unavailable = MakeText("AssetUnavailable", AvTextRole.Prose, "", wrap: true);
             unavailable.enabled = false;
             status = MakeText("Status", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineLeft);
 
             modeBadgeFrame = AvLay.Framed(Rect, "ModeBadge", default, Color.clear, Color.clear, 1f);
-            modeBadgeFrame.Radius = 3f;
+            modeBadgeFrame.Radius = 0f;
             modeBadgeText = MakeText("ModeBadgeText", AvTextRole.Micro, theme.MultiplayerOk ? "MP OK" : "SOLO ONLY", TextAlignmentOptions.Center);
 
             record = MakeText("Record", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
@@ -615,16 +608,17 @@ internal static class SpookMenuPage
             this.get = get;
             Rect = AvLay.Child(parent, "Toggle " + titleText);
             frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
-            frame.Radius = 4f;
+            frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
 
             icon = AvIcons.Make(Rect, glyph, IconSize, Color.white);
             title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(title, false);
             sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, subText ?? "", TextAlignmentOptions.TopLeft, true);
+            sub.gameObject.SetActive(!string.IsNullOrEmpty(subText));
 
             pill = AvLay.Framed(Rect, "StatusPill", default, Color.clear, Color.clear, 1f);
-            pill.Radius = PillH * 0.5f;
+            pill.Radius = 0f;
             pillText = AvText.Make(pill.rectTransform, "Text", AvTextRole.Micro, "OFF", TextAlignmentOptions.Center);
             AvText.Fit(pillText, false);
 
@@ -670,23 +664,25 @@ internal static class SpookMenuPage
 
         public override float Measure(float width)
         {
+            bool hasSub = !string.IsNullOrEmpty(sub.text);
             float tx = PadX + IconSize + Gap;
             float textW = Mathf.Max(80f, width - tx - Gap - PillW - PadX);
-            float h = 18f + 2f + AvText.Height(sub, textW);
-            return Mathf.Max(52f, h + 2f * PadY);
+            float h = hasSub ? 18f + 2f + AvText.Height(sub, textW) : 18f;
+            return Mathf.Max(hasSub ? 52f : 40f, h + 2f * PadY);
         }
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
+            bool hasSub = !string.IsNullOrEmpty(sub.text);
             float tx = PadX + IconSize + Gap;
             float textW = Mathf.Max(80f, s.W - tx - Gap - PillW - PadX);
-            float sh = AvText.Height(sub, textW);
-            float contentH = 18f + 2f + sh;
+            float sh = hasSub ? AvText.Height(sub, textW) : 0f;
+            float contentH = hasSub ? 18f + 2f + sh : 18f;
             float top = (s.H - contentH) * 0.5f;
             AvLay.Place(icon.rectTransform, PadX, (s.H - IconSize) * 0.5f, IconSize, IconSize);
             AvLay.Place(title.rectTransform, tx, top, textW, 18f);
-            AvLay.Place(sub.rectTransform, tx, top + 20f, textW, sh);
+            if (hasSub) AvLay.Place(sub.rectTransform, tx, top + 20f, textW, sh);
             AvLay.Place(pill.rectTransform, s.W - PadX - PillW, (s.H - PillH) * 0.5f, PillW, PillH);
             AvLay.Fill(pillText.rectTransform);
         }

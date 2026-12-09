@@ -1363,8 +1363,8 @@ internal sealed class TacticalSectorGrid
     }
 
     private const float RimInset = 0.9f;
-    private const float RimStrength = 0.7f;
-    private const float HatchStrength = 0.55f;
+    private const float RimStrength = 0.95f;
+    private const float HatchStrength = 0.70f;
     private const float NoMansLandFade = 0.55f;
     private const float TintHoldSteps = 8f;
 

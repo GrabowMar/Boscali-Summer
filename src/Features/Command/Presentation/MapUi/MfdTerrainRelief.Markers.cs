@@ -535,7 +535,8 @@ internal static partial class MfdTerrainRelief
         line.sizeDelta = new Vector2(1.25f / scale, length);
         RectTransform foot = mark.Foot.rectTransform;
         foot.localPosition = ground;
-        foot.sizeDelta = Vector2.one * (3.5f / scale);
+        foot.localEulerAngles = new Vector3(0f, 0f, 45f);
+        foot.sizeDelta = Vector2.one * (4.2f / scale);
         Color tone = icon.iconImage.color;
         mark.Line.color = tone.WithAlpha(.72f);
         mark.Foot.color = tone.WithAlpha(.95f);

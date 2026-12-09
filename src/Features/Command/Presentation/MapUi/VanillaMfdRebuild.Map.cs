@@ -143,7 +143,7 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildTools(AvFlow page)
         {
-            markSection = page.Section(AvIcon.Designator, "Mark", "only you");
+            markSection = page.Section(AvIcon.Designator, "Mark", "");
             var markCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
             AvFlow mf = markCard.Flow;
             markReadout = mf.Add(new MarkReadoutPart(mf.Content));
@@ -160,7 +160,7 @@ internal static partial class VanillaMfdRebuild
             plotOff = page.Add(new AvNote(page.Content, "Plot off: Comms is switched off in F1."));
             if (CommsState.PlotScreen.Available) plotParts = CommsState.PlotScreen.Build(page);
 
-            viewSection = page.Section(AvIcon.Focus2, "View", "the relief camera");
+            viewSection = page.Section(AvIcon.Focus2, "View", "");
             viewBar = MakeButtonBar(page,
                 new ButtonSpec("North up", ReliefNavigator.North, AvButtonStyle.Default, AvIcon.CurrentLocation,
                     "North up (click again while North-Up to return to straight top-down view)."),
@@ -174,7 +174,7 @@ internal static partial class VanillaMfdRebuild
                     "Keyboard camera flight: W/A/S/D pan, Q/E turn, R/F tilt while the map is open."));
             viewTools = viewBar.Controls;
 
-            selectSection = page.Section(AvIcon.Target, "Select", "left mouse · Shift boxes in · Ctrl boxes out");
+            selectSection = page.Section(AvIcon.Target, "Select", "");
             selectBar = MakeButtonBar(page,
                 new ButtonSpec("Frame", MfdMapInteractions.FrameSelection, AvButtonStyle.Default, AvIcon.Focus2,
                     "Frame: centre the map on what is selected."),
@@ -234,7 +234,7 @@ internal static partial class VanillaMfdRebuild
             markTools[2].Latched = armed == MfdMapInteractions.MarkTool.Fix;
             markTools[1].Interactable = MfdMapInteractions.ZoneOffered;
             markTools[3].Interactable = marked || zoned;
-            string markCaption = (marked ? "range mark set" : "only you") + (zoned ? " · LZ set" : "");
+            string markCaption = marked && zoned ? "range mark · LZ set" : marked ? "range mark set" : zoned ? "LZ set" : "";
             if (markCaption != lastMarkCaption)
             {
                 lastMarkCaption = markCaption;
@@ -552,7 +552,7 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "Symbol Key");
                 frame = AvFrame.Add(Rect, "Frame", default);
-                frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+                frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
                 AvLay.Fill(frame.rectTransform);
                 for (int i = 0; i < Entries.Length; i++)
                 {
@@ -631,7 +631,7 @@ internal static partial class VanillaMfdRebuild
                     int idx = i;
                     RectTransform r = AvLay.Child(Rect, "Tile " + i);
                     AvFrame f = AvFrame.Add(r, "Frame", default);
-                    f.Radius = 4f; f.Stroke = 1f; f.Bracket = 3.5f;
+                    f.Radius = 0f; f.Stroke = 1f; f.Bracket = 3.5f;
                     AvLay.Fill(f.rectTransform);
 
                     AvIcon glyph = glyphFn != null ? glyphFn(i) : AvIcon.Circle;
@@ -762,7 +762,7 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "Legend");
                 frame = AvFrame.Add(Rect, "Frame", default);
-                frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+                frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
                 AvLay.Fill(frame.rectTransform);
                 for (int i = 0; i < LegendLabels.Length; i++)
                 {
@@ -887,7 +887,7 @@ internal static partial class VanillaMfdRebuild
         protected override string AmbientStatus() => !Available
             ? "Waiting for map"
             : selectedPage == ToolsPage
-                ? MfdMapInteractions.Feedback ?? "Arm a tool here, then right-click the map"
-                : AvNum.Fixed(visibleLayers, 0) + "/" + AvNum.Fixed(ShownLayerTarget(), 0) + " layers";
+                ? (MfdMapInteractions.Feedback ?? "")
+                : "";
     }
 }

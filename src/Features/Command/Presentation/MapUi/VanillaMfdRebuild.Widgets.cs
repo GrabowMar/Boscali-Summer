@@ -251,11 +251,11 @@ internal static partial class VanillaMfdRebuild
             onClick = clicked;
             Rect = AvLay.Child(parent, "PillSwitch");
             track = AvFrame.Add(Rect, "Track", default);
-            track.Radius = 10f;
+            track.Radius = 0f;
             track.Stroke = 0f;
             AvLay.Fill(track.rectTransform);
             knob = AvFrame.Add(Rect, "Knob", default);
-            knob.Radius = 7f;
+            knob.Radius = 0f;
             knob.Stroke = 0f;
             hit = AvHit.On(track);
             hit.Hover = h => { hover = h; Restyle(); };
@@ -337,11 +337,11 @@ internal static partial class VanillaMfdRebuild
             onClick = clicked;
             Rect = AvLay.Child(parent, "InlineChip");
             frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 11f;
+            frame.Radius = 0f;
             frame.Stroke = 0f;
             AvLay.Fill(frame.rectTransform);
             dot = AvFrame.Add(Rect, "Dot", default);
-            dot.Radius = 3f;
+            dot.Radius = 0f;
             dot.Stroke = 0f;
             label = AvText.Make(Rect, "Label", AvTextRole.Micro, text ?? "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(label, false);

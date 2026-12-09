@@ -177,6 +177,18 @@ internal sealed class AircraftTrailGraphic : MaskableGraphic
                 core.a = (byte)(165f * Mathf.Clamp01(1f - age / TrailSeconds) * track.Ink.a / 255f);
 
                 MapStroke.Segment(mesh, from, to, 1.4f, 2.4f, core);
+                if ((bi & 1) == 0)
+                {
+                    Vector2 delta = to - from;
+                    float len = delta.magnitude;
+                    if (len >= 2.5f)
+                    {
+                        Vector2 perp = new Vector2(-delta.y, delta.x) * (2.2f / len);
+                        Color32 tickInk = core;
+                        tickInk.a = (byte)(core.a * 0.85f);
+                        MapStroke.Segment(mesh, to - perp, to + perp, 0.75f, 1.0f, tickInk);
+                    }
+                }
             }
 
             int newest = (track.Next + Samples - 1) % Samples;

@@ -16,10 +16,10 @@ internal static class ReliefMapHud
     private const float ViewH = 34f;
     private const float LegendH = 38f;
     private const float TelemetryH = 26f;
-    private const float TelemetryMinW = 368f;
+    private const float TelemetryMinW = 408f;
     private const float BtnH = 26f;
-    private const float TiltW = 38f;
-    private const float TiltLiveW = 64f;
+    private const float TiltW = 46f;
+    private const float TiltLiveW = 70f;
     private const float FollowW = 62f;
     private const float HelpW = 26f;
     private const float PopoverW = 364f;
@@ -27,7 +27,7 @@ internal static class ReliefMapHud
 
     private static readonly float[] NiceKm = { 0.5f, 1f, 2f, 5f, 10f, 20f, 25f, 50f, 100f };
     private static readonly char[] GridSeparators = { ' ', '\n', '\r', '\t' };
-    private static readonly char[] telBuf = new char[128];
+    private static readonly char[] telBuf = new char[160];
 
     private static RectTransform viewRoot, legendRoot, telemetryRoot, helpPopover;
     private static AvFrame viewFrame, legendFrame, telemetryFrame, helpFrame;
@@ -58,9 +58,26 @@ internal static class ReliefMapHud
     private static bool lastGridFromCursor;
     private static float lastGridX, lastGridZ;
     private static string cachedGridCode = "--";
-    private static int lastTelQx = int.MinValue, lastTelQz = int.MinValue, lastTelQe = int.MinValue;
+    private static int lastTelQx = int.MinValue, lastTelQz = int.MinValue, lastTelQe = int.MinValue, lastTelQs = int.MinValue;
     private static int lastTelLegKind = -1, lastTelBrg = -1, lastTelKm10 = -1;
     private static string lastTelGrid = "";
+
+    internal static float ViewWidth => viewRoot != null ? viewRoot.sizeDelta.x : 340f;
+
+    internal static Rect GetViewCollarExclusion(float mapW, float mapH) =>
+        viewRoot != null && viewRoot.gameObject.activeSelf
+            ? new Rect(mapW - Inset - viewRoot.sizeDelta.x - 4f, mapH - Inset - ViewH - 4f, viewRoot.sizeDelta.x + 8f, ViewH + 8f)
+            : default;
+
+    internal static Rect GetLegendCollarExclusion(float mapW) =>
+        legendRoot != null && legendRoot.gameObject.activeSelf
+            ? new Rect(mapW - Inset - legendRoot.sizeDelta.x - 4f, Inset - 4f, legendRoot.sizeDelta.x + 8f, LegendH + 8f)
+            : default;
+
+    internal static Rect GetTelemetryCollarExclusion(float mapW) =>
+        telemetryRoot != null && telemetryRoot.gameObject.activeSelf
+            ? new Rect(mapW - Inset - telemetryRoot.sizeDelta.x - 4f, Inset + LegendH + 2f, telemetryRoot.sizeDelta.x + 8f, TelemetryH + 8f)
+            : default;
 
     internal static void SyncLayout(Canvas canvas, Rect mapArea)
     {
@@ -70,6 +87,7 @@ internal static class ReliefMapHud
         if (viewRoot == null || viewRoot.parent != layer || legendRoot == null || legendRoot.parent != layer)
             Build(layer);
 
+        ReliefChartCollar.SyncLayout(canvas, mapArea);
         PlaceCorners(mapArea);
     }
 
@@ -94,9 +112,11 @@ internal static class ReliefMapHud
         {
             AvBind.Active(telemetryRoot, false);
             CloseHelp();
+            ReliefChartCollar.Hide();
             return;
         }
 
+        ReliefChartCollar.Tick(map, lastMapArea, true);
         PlaceCorners(lastMapArea);
         WatchHelpPopover();
 
@@ -215,7 +235,7 @@ internal static class ReliefMapHud
         {
             lastTiltedLabel = tilted;
             lastTiltLabelDeg = pitchDeg;
-            tiltBtn.Label = tilted ? "Tilt " + AvNum.Fixed(pitchDeg, 0) + "°" : "Tilt";
+            tiltBtn.Label = tilted ? "3D " + AvNum.Fixed(pitchDeg, 0) + "°" : "3D";
         }
         if (tilted != lastTiltedLayout)
         {
@@ -407,6 +427,9 @@ internal static class ReliefMapHud
         int qx = Mathf.RoundToInt(pos.x * 0.01f);
         int qz = Mathf.RoundToInt(pos.z * 0.01f);
         int qe = hasElev ? Mathf.RoundToInt(elev) : int.MinValue;
+        float slopeDeg = 0f;
+        bool hasSlope = hasElev && MfdTerrainRelief.TrySlopeDegrees(pos, out slopeDeg);
+        int qs = hasSlope ? Mathf.RoundToInt(slopeDeg) : int.MinValue;
 
         int legKind = 0; // 0 none, 1 mark, 2 own, 3 sel
         GlobalPosition refPos = default;
@@ -432,7 +455,7 @@ internal static class ReliefMapHud
             km10 = Mathf.RoundToInt(MapFix.Range(refPos.x, refPos.z, pos.x, pos.z) * 0.01f);
         }
 
-        if (qx == lastTelQx && qz == lastTelQz && qe == lastTelQe &&
+        if (qx == lastTelQx && qz == lastTelQz && qe == lastTelQe && qs == lastTelQs &&
             legKind == lastTelLegKind && brg == lastTelBrg && km10 == lastTelKm10 &&
             grid == lastTelGrid)
         {
@@ -443,6 +466,7 @@ internal static class ReliefMapHud
         lastTelQx = qx;
         lastTelQz = qz;
         lastTelQe = qe;
+        lastTelQs = qs;
         lastTelLegKind = legKind;
         lastTelBrg = brg;
         lastTelKm10 = km10;
@@ -465,6 +489,12 @@ internal static class ReliefMapHud
             at = AvNumFormat.Append(telBuf, at, "  ·  ");
             at = AvNumFormat.Write(telBuf, at, elev, 0);
             at = AvNumFormat.Append(telBuf, at, " m");
+            if (hasSlope)
+            {
+                at = AvNumFormat.Append(telBuf, at, "  ·  SLP ");
+                at = AvNumFormat.Write(telBuf, at, qs, 0);
+                at = AvNumFormat.Append(telBuf, at, "°");
+            }
         }
 
         if (legKind != 0)
@@ -504,11 +534,21 @@ internal static class ReliefMapHud
         AvQuadBuffer b = scaleVector.Buffer;
         b.Clear();
         Rgba ink = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim).WithAlpha(0.92f).ToRgba();
-        float x0 = 0f, x1 = barPx, y0 = 1f, y1 = 7f;
-        AvStrokes.Line(b, x0, y0, x1, y0, 1.5f, ink);
-        AvStrokes.Line(b, x0 + 0.75f, y0, x0 + 0.75f, y1, 1.5f, ink);
-        AvStrokes.Line(b, (x0 + x1) * 0.5f, y0, (x0 + x1) * 0.5f, y0 + 4.5f, 1.2f, ink);
-        AvStrokes.Line(b, x1 - 0.75f, y0, x1 - 0.75f, y1, 1.5f, ink);
+        float x0 = 0f, x1 = barPx, y0 = 1.5f, y1 = 5.5f, y2 = 8.5f;
+        float seg = (x1 - x0) * 0.25f;
+
+        // 4-division alternating filled/hollow military graphic scale bar
+        DrawSolidRect(b, x0, y0, seg, y1 - y0, ink);
+        DrawSolidRect(b, x0 + seg * 2f, y0, seg, y1 - y0, ink);
+        AvStrokes.Line(b, x0, y0, x1, y0, 1f, ink);
+        AvStrokes.Line(b, x0, y1, x1, y1, 1f, ink);
+
+        // End risers and division ticks
+        AvStrokes.Line(b, x0 + 0.6f, y0, x0 + 0.6f, y2, 1.4f, ink);
+        AvStrokes.Line(b, x0 + seg, y0, x0 + seg, y1 + 1f, 1f, ink);
+        AvStrokes.Line(b, x0 + seg * 2f, y0, x0 + seg * 2f, y1 + 2f, 1.2f, ink);
+        AvStrokes.Line(b, x0 + seg * 3f, y0, x0 + seg * 3f, y1 + 1f, 1f, ink);
+        AvStrokes.Line(b, x1 - 0.6f, y0, x1 - 0.6f, y2, 1.4f, ink);
         scaleVector.Commit();
     }
 
@@ -524,17 +564,33 @@ internal static class ReliefMapHud
         Rgba unknown = AvStyleHost.FuiColor("caution", AvTheme.Warning).ToRgba();
 
         float cy = LegendH * 0.5f;
-        // Ours: 13x9 blue hollow rectangle
+        // Ours: 13x9 blue rect with translucent fill + center pip
+        DrawSolidRect(b, 12f, cy - 4.5f, 13f, 9f, ours.WithAlpha(0.20f));
         DrawRectOutline(b, 12f, cy - 4.5f, 13f, 9f, 1.5f, ours);
-        // Enemy: hollow red diamond
+        DrawSolidRect(b, 17.5f, cy - 1f, 2f, 2f, ours);
+
+        // Enemy: red diamond with translucent fill + center pip
+        b.Add(75f, cy, 70f, cy + 5f, 65f, cy, 70f, cy - 5f,
+            enemy.WithAlpha(0.20f), enemy.WithAlpha(0.20f), enemy.WithAlpha(0.20f), enemy.WithAlpha(0.20f));
         AvStrokes.Diamond(b, 70f, cy, 5f, 1.5f, enemy);
-        // Neutral: 10x10 green hollow square
+        DrawSolidRect(b, 69f, cy - 1f, 2f, 2f, enemy);
+
+        // Neutral: 10x10 green square with translucent fill + center pip
+        DrawSolidRect(b, 124f, cy - 5f, 10f, 10f, neutral.WithAlpha(0.20f));
         DrawRectOutline(b, 124f, cy - 5f, 10f, 10f, 1.5f, neutral);
-        // Unknown: dashed amber circle
+        DrawSolidRect(b, 128f, cy - 1f, 2f, 2f, neutral);
+
+        // Unknown: dashed amber circle with translucent fill + center crosshair
+        AvStrokes.Ring(b, 192f, cy, 2.2f, 8, 4.4f, unknown.WithAlpha(0.20f));
         AvStrokes.DashedRing(b, 192f, cy, 5f, 6, 0.55f, 1.5f, unknown);
+        AvStrokes.Line(b, 190f, cy, 194f, cy, 1f, unknown);
+        AvStrokes.Line(b, 192f, cy - 2f, 192f, cy + 2f, 1f, unknown);
 
         legendVector.Commit();
     }
+
+    private static void DrawSolidRect(AvQuadBuffer b, float x, float y, float w, float h, Rgba c) =>
+        b.Add(x, y, x + w, y, x + w, y + h, x, y + h, c, c, c, c);
 
     private static void DrawRectOutline(AvQuadBuffer b, float x, float y, float w, float h, float stroke, Rgba c)
     {
@@ -684,7 +740,7 @@ internal static class ReliefMapHud
         x += 9f;
 
         tiltStartX = x;
-        tiltBtn = ToolbarBtn(viewRoot, "Tilt", AvIcon.None, ToggleTilt,
+        tiltBtn = ToolbarBtn(viewRoot, "3D", AvIcon.Eye, ToggleTilt,
             "Toggle tilted 3D terrain relief.", ref x, cy, TiltW);
         followBtn = ToolbarBtn(viewRoot, "Follow", AvIcon.CurrentLocation, ToggleFollow,
             "Follow your aircraft on the map.", ref x, cy, FollowW);
@@ -699,6 +755,7 @@ internal static class ReliefMapHud
         string help, ref float x, float y, float width)
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
+        c.SetRadius(0f);
         MfdChromeLay.Place(c.Rect, new Rect(x, y, width, BtnH));
         c.SingleLine();
         c.Bracket = 0f;
@@ -746,7 +803,7 @@ internal static class ReliefMapHud
         for (int i = 0; i < 8; i++)
         {
             AvFrame kb = AvFrame.Add(helpPopover, "Key " + i, default);
-            kb.Radius = 3f;
+            kb.Radius = 0f;
             kb.Stroke = 1f;
             kb.raycastTarget = false;
             MfdChromeLay.Place(kb.rectTransform, new Rect(xs[i], -ys[i], keyWs[i], 18f));
@@ -790,7 +847,7 @@ internal static class ReliefMapHud
         legendSep.raycastTarget = false;
         MfdChromeLay.Place(legendSep.rectTransform, new Rect(260f, -(LegendH - 22f) * 0.5f, 1f, 22f));
 
-        scaleVector = AvVector.Create(legendRoot, "ScaleBar", 16);
+        scaleVector = AvVector.Create(legendRoot, "ScaleBar", 24);
         RectTransform sv = scaleVector.rectTransform;
         sv.anchorMin = sv.anchorMax = sv.pivot = Vector2.zero;
         sv.anchoredPosition = new Vector2(272f, 21f);
@@ -947,14 +1004,24 @@ internal static class ReliefMapHud
         const float cx = 13f;
         const float cy = 13f;
         const float r = 10.5f;
-        Rgba tick = Color.white.WithAlpha(0.18f).ToRgba();
+        Rgba cardinalInk = Color.white.WithAlpha(0.28f).ToRgba();
+        Rgba interInk = Color.white.WithAlpha(0.15f).ToRgba();
         Rgba northPip = AvStyleHost.FuiColor("select", AvInk.Select).ToRgba();
 
-        AvStrokes.Ring(b, cx, cy, r, 24, 1f, tick);
-        AvStrokes.Line(b, cx + 8.5f, cy, cx + 11.5f, cy, 1f, tick);
-        AvStrokes.Line(b, cx, cy - 8.5f, cx, cy - 11.5f, 1f, tick);
-        AvStrokes.Line(b, cx - 8.5f, cy, cx - 11.5f, cy, 1f, tick);
-        AvStrokes.Line(b, cx, cy + 8.25f, cx, cy + 12f, 1.8f, northPip);
+        AvStrokes.Ring(b, cx, cy, r, 24, 1f, interInk);
+        for (int i = 0; i < 8; i++)
+        {
+            if (i == 2) continue; // 90 deg is North
+            float rad = i * 45f * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad), sin = Mathf.Sin(rad);
+            bool cardinal = (i & 1) == 0;
+            float rIn = cardinal ? 8.2f : 9.0f;
+            float rOut = cardinal ? 11.6f : 11.2f;
+            AvStrokes.Line(b, cx + cos * rIn, cy + sin * rIn, cx + cos * rOut, cy + sin * rOut,
+                cardinal ? 1.1f : 0.9f, cardinal ? cardinalInk : interInk);
+        }
+        AvStrokes.Line(b, cx, cy + 8.0f, cx, cy + 12.2f, 3.6f, northPip.WithAlpha(0.26f));
+        AvStrokes.Line(b, cx, cy + 8.2f, cx, cy + 12.0f, 1.8f, northPip);
 
         compassVector.Commit();
     }
@@ -965,10 +1032,12 @@ internal static class ReliefMapHud
         SetActiveRegistered(viewRoot, false);
         SetActiveRegistered(legendRoot, false);
         AvBind.Active(telemetryRoot, false);
+        ReliefChartCollar.Hide();
     }
 
     internal static void Reset()
     {
+        ReliefChartCollar.Reset();
         CloseHelp();
         if (viewRoot != null)
         {
@@ -1011,7 +1080,7 @@ internal static class ReliefMapHud
         lastFollow2DOffset = default;
         hasCachedGrid = false;
         cachedGridCode = "--";
-        lastTelQx = lastTelQz = lastTelQe = int.MinValue;
+        lastTelQx = lastTelQz = lastTelQe = lastTelQs = int.MinValue;
         lastTelLegKind = lastTelBrg = lastTelKm10 = -1;
         lastTelGrid = "";
         lastMapArea = default;

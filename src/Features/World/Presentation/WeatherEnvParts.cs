@@ -82,13 +82,20 @@ internal abstract class EnvPart : AvPart
         frame.Paint(AvStyleHost.FuiColor(role, AvTheme.Surface), border);
     }
 
+    protected void AttachFrameBacking(string layerName, Texture2D tex, Color tint, float topHeight = 0f, Vector2? uvTiles = null)
+    {
+        if (frame == null) return;
+        AvTextures.AttachBacking(Rect, layerName, tex, tint, topHeight, uvTiles);
+        frame.rectTransform.SetAsFirstSibling();
+    }
+
     protected EnvPart(RectTransform parent, string name, string surfaceRole = "surface")
     {
         Rect = AvLay.Child(parent, name);
         if (surfaceRole == null) return;
         role = surfaceRole;
         frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
-        frame.Radius = 4f;
+        frame.Radius = 0f;
         AvLay.Fill(frame.rectTransform);
     }
 
@@ -176,7 +183,7 @@ internal sealed class EnvFlightCatCard : EnvPart
         for (int i = 0; i < 4; i++)
         {
             catPills[i] = AvLay.Framed(Rect, "Pill" + i, default, Color.clear, Color.clear, 1f);
-            catPills[i].Radius = 3f;
+            catPills[i].Radius = 0f;
             catTexts[i] = AvText.Make(catPills[i].rectTransform, "Label", AvTextRole.Micro, CatNames[i], TextAlignmentOptions.Center);
             AvText.Fit(catTexts[i], false);
         }
@@ -187,7 +194,7 @@ internal sealed class EnvFlightCatCard : EnvPart
         for (int i = 0; i < 5; i++)
         {
             lampDots[i] = AvLay.Framed(Rect, "LampDot" + i, default, Color.clear, Color.clear, 0f);
-            lampDots[i].Radius = 4f;
+            lampDots[i].Radius = 0f;
             lampTexts[i] = AvText.Make(Rect, "Lamp" + i, AvTextRole.Micro, HazardNames[i], TextAlignmentOptions.MidlineLeft);
             AvText.Fit(lampTexts[i], false);
         }
@@ -453,9 +460,9 @@ internal sealed class EnvStormRiskBar : AvPart
         for (int i = 0; i < 3; i++)
         {
             tracks[i] = AvLay.Framed(Rect, "Track" + i, default, Color.clear, Color.clear, 0f);
-            tracks[i].Radius = 3f;
+            tracks[i].Radius = 0f;
             fills[i] = AvLay.Framed(Rect, "Fill" + i, default, Color.clear, Color.clear, 0f);
-            fills[i].Radius = 3f;
+            fills[i].Radius = 0f;
             labels[i] = AvText.Make(Rect, "Label" + i, AvTextRole.Micro, Words[i], TextAlignmentOptions.MidlineLeft);
             AvText.Fit(labels[i], false);
         }
@@ -632,7 +639,12 @@ internal sealed class EnvProfile : EnvPart
         camLabel.color = EnvDraw.StateColor(d.State);
     }
 
-    protected override void OnRestyle() => Tint();
+    protected override void OnRestyle()
+    {
+        Tint();
+        Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.15f);
+        AttachFrameBacking("PhosphorScope", AvTextures.PhosphorScope, scopeTint);
+    }
 }
 
 internal static class EnvSunCard
@@ -795,7 +807,7 @@ internal sealed class EnvOutlookStrip : EnvPart
         for (int i = 0; i < cells; i++)
         {
             cards[i] = AvLay.Framed(Rect, "Cell" + i, default, Color.clear, Color.clear, 0f);
-            cards[i].Radius = 4f;
+            cards[i].Radius = 0f;
             time[i] = Txt("Time" + i, AvTextRole.Micro, TextAlignmentOptions.Center, "ink-muted");
             glyph[i] = WeatherGlyph.Create(Rect, new Rect(0f, 0f, 20f, 20f));
             word[i] = Txt("Word" + i, AvTextRole.ProseSmall, TextAlignmentOptions.Center, "ink-dim", false, true);

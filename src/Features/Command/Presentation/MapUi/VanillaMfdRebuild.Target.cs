@@ -207,10 +207,7 @@ internal static partial class VanillaMfdRebuild
         protected override string AmbientStatus()
         {
             if (!string.IsNullOrEmpty(echo) && Time.unscaledTime < echoUntil) return echo;
-            if (Console.CurrentPage == 0) return "Click a contact to add · a held target to drop";
-            return filterSubTab == 0
-                ? "Lit = listed · right click keeps only that one"
-                : "Choose a HUD mode, open gates, then tap types";
+            return "";
         }
 
         private void Echo(string text)
@@ -229,7 +226,7 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildTargetsPage(AvFlow page)
         {
-            selectedSection = page.Section(AvIcon.Target, "Held targets", "none held");
+            selectedSection = page.Section(AvIcon.Target, "Held targets", "");
             heldTable = page.Add(new HeldTargetTable(page.Content, DropHeld, page.RequestRelayout));
 
             AvControl[] grp = MakeButtons(page,
@@ -251,14 +248,14 @@ internal static partial class VanillaMfdRebuild
             storeGroup = storeBar.Controls;
             storeBar.SetShown(false);
 
-            contactsSection = page.Section(AvIcon.Eye, "Known contacts", "nearest first");
+            contactsSection = page.Section(AvIcon.Eye, "Known contacts", "");
             reachStrip = page.Add(new ReachStripPart(page.Content, SetRange, ToggleWeaponReach));
             rangeChoice = reachStrip.RangeButtons;
             weaponReach = reachStrip.ReachButton;
 
             contactsTable = page.Add(new KnownContactsTable(page.Content, ToggleCandidate, page.RequestRelayout));
 
-            cameraSection = page.Section(AvIcon.Camera, "Camera mark", "only you");
+            cameraSection = page.Section(AvIcon.Camera, "Camera mark", "");
             var camCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: true));
             AvFlow cf = camCard.Flow;
             cameraReadout = cf.Add(new CameraReadoutPart(cf.Content));
@@ -324,7 +321,7 @@ internal static partial class VanillaMfdRebuild
                     heldTable.Bind(selectedUnits, map);
                 }
             }
-            selectedSection.SetCaption(selectedUnits.Count > 0 ? selectedUnits.Count + " held · click to drop" : "none held");
+            selectedSection.SetCaption(selectedUnits.Count > 0 ? selectedUnits.Count + " held" : "");
 
             bool any = selectedUnits.Count > 0;
             dropAll.Interactable = any;
@@ -364,7 +361,7 @@ internal static partial class VanillaMfdRebuild
                 renderedCandSig = candSig;
                 hasRenderedCand = true;
                 contactsTable.Bind(candidates, selectedUnits);
-                contactsSection.SetCaption(flying ? candidates.Count + " · nearest first · click to add" : "no aircraft");
+                contactsSection.SetCaption(flying ? candidates.Count.ToString() : "");
             }
         }
 
@@ -1155,7 +1152,7 @@ internal static partial class VanillaMfdRebuild
 
             tiles[3].Set(marked ? AvNum.Fixed(left, 0) + " s" : "None", "",
                 marked ? Mathf.Clamp01(1f - SupportFrontState.CameraTarget.AgeSeconds / 120f) : 0f, marked ? AvState.Ready : AvState.Inert);
-            cameraSection.SetCaption(view ? "camera live" : "no camera view");
+            cameraSection.SetCaption(view ? "camera live" : "");
             cameraReadout.Sync(true, view, marked, pt, left, armed ? armedName : "None");
 
             cameraCapture.Interactable = view;
@@ -1256,7 +1253,7 @@ internal static partial class VanillaMfdRebuild
                 Rect = AvLay.Child(parent, "ReachStrip");
                 reachButton = AvControl.Make(Rect, new AvControl.Spec("Reach", toggleReach, AvButtonStyle.Toggle, AvIcon.Target), "pill");
                 reachButton.SingleLine();
-                reachButton.SetRadius(14f);
+                reachButton.SetRadius(0f);
                 reachButton.Help = "Reach: list only contacts the selected weapon can engage right now.";
                 divider = AvLay.Solid(Rect, "Divider", GlassKit.Hairline());
                 string[] labels = { "All", "10 km", "25 km", "50 km", "100 km" };
@@ -1265,7 +1262,7 @@ internal static partial class VanillaMfdRebuild
                     int idx = i;
                     rangeButtons[i] = AvControl.Make(Rect, new AvControl.Spec(labels[i], () => setRange(idx), AvButtonStyle.Tab), "pill");
                     rangeButtons[i].SingleLine();
-                    rangeButtons[i].SetRadius(14f);
+                    rangeButtons[i].SetRadius(0f);
                     rangeButtons[i].Help = i == 0 ? "Any range: list every known contact, however far." : RangeHelp(RangeSteps[i]);
                 }
             }
@@ -1300,10 +1297,10 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class HeldTargetTable : AvPart
         {
-            private const float RowH = 32f, PagerH = 28f, EmptyH = 54f;
+            private const float RowH = 32f, PagerH = 28f, EmptyH = 42f;
             private readonly AvFrame frame;
             private readonly HeldRow[] rows = new HeldRow[HeldVisible];
-            private readonly TMP_Text emptyIcon, emptyTitle, emptySub, pageLabel;
+            private readonly TMP_Text emptyIcon, emptyTitle, pageLabel;
             private readonly AvControl prevBtn, nextBtn;
             private readonly Action<int> onDrop;
             private readonly Action relayout;
@@ -1328,13 +1325,11 @@ internal static partial class VanillaMfdRebuild
                 this.relayout = relayout;
                 Rect = AvLay.Child(parent, "HeldTable");
                 frame = AvFrame.Add(Rect, "Frame", default);
-                frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+                frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
                 AvLay.Fill(frame.rectTransform);
                 emptyIcon = AvIcons.Make(Rect, AvIcon.Target, 16f, Color.white);
                 emptyTitle = AvText.Make(Rect, "EmptyTitle", AvTextRole.Head, "No targets held", TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(emptyTitle, false);
-                emptySub = AvText.Make(Rect, "EmptySub", AvTextRole.ProseSmall, "Pick a contact below or lock on the map", TextAlignmentOptions.MidlineLeft);
-                AvText.Fit(emptySub, false);
 
                 for (int i = 0; i < HeldVisible; i++)
                 {
@@ -1389,7 +1384,6 @@ internal static partial class VanillaMfdRebuild
                 bool empty = totalCount == 0;
                 AvLay.Show(emptyIcon, empty);
                 AvLay.Show(emptyTitle, empty);
-                AvLay.Show(emptySub, empty);
                 CombatHUD hud = SceneSingleton<CombatHUD>.i;
                 bool canRange = map != null && map.HQ != null && hud != null && hud.aircraft != null;
                 GlobalPosition own = canRange ? hud.aircraft.GlobalPosition() : default;
@@ -1441,8 +1435,7 @@ internal static partial class VanillaMfdRebuild
                 AvLay.Place(frame.rectTransform, 0f, 0f, s.W, bodyH);
                 AvLay.Place(emptyIcon, 12f, (EmptyH - 16f) * 0.5f, 16f, 16f);
                 float emptyTextW = Mathf.Max(80f, s.W - 48f);
-                AvLay.Place(emptyTitle, 36f, 9f, emptyTextW, 18f);
-                AvLay.Place(emptySub, 36f, 28f, emptyTextW, 16f);
+                AvLay.Place(emptyTitle, 36f, (EmptyH - 18f) * 0.5f, emptyTextW, 18f);
                 for (int i = 0; i < units.Count; i++)
                 {
                     float y = i * RowH;
@@ -1472,7 +1465,6 @@ internal static partial class VanillaMfdRebuild
                 Color sub = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
                 emptyIcon.color = AvInk.Muted;
                 emptyTitle.color = ink;
-                emptySub.color = sub;
                 Color picked = GlassKit.Picked();
                 Color hair = GlassKit.Hairline();
                 for (int i = 0; i < HeldVisible; i++)
@@ -1495,7 +1487,7 @@ internal static partial class VanillaMfdRebuild
             private readonly AvFrame frame;
             private readonly AvVector emptyScope;
             private readonly ContactRow[] rows = new ContactRow[ContactsVisible];
-            private readonly TMP_Text emptyIcon, emptyReadout, emptyTitle, emptySub, pageLabel;
+            private readonly TMP_Text emptyIcon, emptyTitle, pageLabel;
             private readonly AvControl prevBtn, nextBtn;
             private readonly Action<int> onPick;
             private readonly Action relayout;
@@ -1522,16 +1514,12 @@ internal static partial class VanillaMfdRebuild
                 this.relayout = relayout;
                 Rect = AvLay.Child(parent, "ContactsTable");
                 frame = AvFrame.Add(Rect, "Frame", default);
-                frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+                frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
                 AvLay.Fill(frame.rectTransform);
                 emptyScope = AvVector.Create(Rect, "EmptyScope", 192);
                 emptyIcon = AvIcons.Make(Rect, AvIcon.Radar2, 14f, Color.white);
-                emptyReadout = AvText.Make(Rect, "EmptyReadout", AvTextRole.Micro, "[RDR // DATALINK SCANNING]", TextAlignmentOptions.MidlineLeft);
-                AvText.Fit(emptyReadout, false);
-                emptyTitle = AvText.Make(Rect, "EmptyTitle", AvTextRole.Head, "No contacts within filter", TextAlignmentOptions.MidlineLeft);
+                emptyTitle = AvText.Make(Rect, "EmptyTitle", AvTextRole.Micro, "NO DATALINK CONTACTS", TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(emptyTitle, false);
-                emptySub = AvText.Make(Rect, "EmptySub", AvTextRole.ProseSmall, "Datalink scanning · widen range or check Filter", TextAlignmentOptions.TopLeft, true);
-                AvText.Fit(emptySub, true);
 
                 for (int i = 0; i < ContactsVisible; i++)
                 {
@@ -1570,14 +1558,9 @@ internal static partial class VanillaMfdRebuild
                 if (emptyInit && emptyFlying == flying) return;
                 emptyInit = true;
                 emptyFlying = flying;
-                AvText.Set(emptyReadout, flying ? "[RDR // DATALINK SCANNING]" : "[RDR // STANDBY]");
-                AvText.Set(emptyTitle, flying ? "No contacts within filter" : "No active aircraft");
-                AvText.Set(emptySub, flying
-                    ? "Datalink scanning · widen range or adjust Filter"
-                    : "Take off or enter a cockpit to scan datalink contacts");
+                AvText.Set(emptyTitle, "NO DATALINK CONTACTS");
                 Color stateCol = flying ? AvInk.State(AvState.Info) : AvInk.Muted;
                 emptyIcon.color = stateCol;
-                emptyReadout.color = stateCol;
                 if (totalCount == 0)
                 {
                     frame.SetBracket(4f, stateCol.WithAlpha(0.45f));
@@ -1605,9 +1588,7 @@ internal static partial class VanillaMfdRebuild
                 bool empty = totalCount == 0;
                 AvBind.Active(emptyScope, empty);
                 AvLay.Show(emptyIcon, empty);
-                AvLay.Show(emptyReadout, empty);
                 AvLay.Show(emptyTitle, empty);
-                AvLay.Show(emptySub, empty);
                 frame.SetBracket(empty ? 4f : 0f, (emptyFlying ? AvInk.State(AvState.Info) : AvInk.Muted).WithAlpha(0.45f));
                 if (empty) DrawEmptyScope(force: false);
 
@@ -1669,9 +1650,7 @@ internal static partial class VanillaMfdRebuild
                 AvLay.Place(emptyIcon, scopeCx - 7f, (EmptyH - 14f) * 0.5f, 14f, 14f);
                 float emptyTextX = 92f;
                 float emptyTextW = Mathf.Max(80f, s.W - emptyTextX - 12f);
-                AvLay.Place(emptyReadout, emptyTextX, 14f, emptyTextW, 15f);
-                AvLay.Place(emptyTitle, emptyTextX, 31f, emptyTextW, 18f);
-                AvLay.Place(emptySub, emptyTextX, 51f, emptyTextW, 30f);
+                AvLay.Place(emptyTitle, emptyTextX, (EmptyH - 18f) * 0.5f, emptyTextW, 18f);
                 if (totalCount == 0)
                 {
                     bool resized = !Mathf.Approximately(scopeW, s.W) || !Mathf.Approximately(scopeH, bodyH);
@@ -1710,9 +1689,7 @@ internal static partial class VanillaMfdRebuild
                 Color sub = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
                 Color stateCol = emptyFlying ? AvInk.State(AvState.Info) : AvInk.Muted;
                 emptyIcon.color = stateCol;
-                emptyReadout.color = stateCol;
-                emptyTitle.color = ink;
-                emptySub.color = sub;
+                emptyTitle.color = emptyFlying ? ink : sub;
                 frame.SetBracket(totalCount == 0 ? 4f : 0f, stateCol.WithAlpha(0.45f));
                 DrawEmptyScope(force: true);
                 Color picked = GlassKit.Picked();
@@ -1789,12 +1766,13 @@ internal static partial class VanillaMfdRebuild
         {
             private const float TopH = 26f, RowH = 20f, ReticleSize = 54f;
             private readonly InlineChip chip;
+            private readonly RectTransform tgpScope;
             private readonly AvVector tgpVector;
-            private readonly TMP_Text tgpTag, podIcon, age;
+            private readonly TMP_Text podIcon, age;
             private readonly TMP_Text[] keys = new TMP_Text[3];
             private readonly TMP_Text[] vals = new TMP_Text[3];
             private readonly Image[] rules = new Image[2];
-            private bool lastAvailable, lastView, lastMarked, tgpInit, placed;
+            private bool lastAvailable, lastView, lastMarked, tgpInit, placed, showArmed;
             private int tgpGen = -1;
             private AvSlot lastSlot;
 
@@ -1802,9 +1780,8 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "CameraReadout");
                 chip = new InlineChip(Rect);
-                tgpTag = AvText.Make(Rect, "TgpTag", AvTextRole.Micro, "TGP // FLIR", TextAlignmentOptions.Center);
-                AvText.Fit(tgpTag, false);
                 age = AvText.Make(Rect, "Age", AvTextRole.DataSmall, "—", TextAlignmentOptions.MidlineRight);
+                tgpScope = AvLay.Child(Rect, "TgpScope");
                 tgpVector = AvVector.Create(Rect, "TgpReticle", 96);
                 podIcon = AvIcons.Make(Rect, AvIcon.Crosshair, 12f, Color.white);
                 string[] labels = { "Mark", "Range", "Armed operation" };
@@ -1842,11 +1819,20 @@ internal static partial class VanillaMfdRebuild
                     vals[0].text = "NO MARK";
                     vals[1].text = "--.- KM";
                 }
-                vals[2].text = string.IsNullOrEmpty(armedName) ? "None" : armedName;
+                bool hasArmed = !string.IsNullOrEmpty(armedName) && !string.Equals(armedName, "None", StringComparison.OrdinalIgnoreCase);
+                AvLay.Show(keys[2], hasArmed);
+                AvLay.Show(vals[2], hasArmed);
+                AvLay.Show(rules[1], hasArmed);
+                if (hasArmed) vals[2].text = armedName;
+                if (showArmed != hasArmed)
+                {
+                    showArmed = hasArmed;
+                    Changed();
+                }
                 if (placed) ArrangeHeader(lastSlot);
             }
 
-            public override float Measure(float width) => TopH + RowH * 3f + 4f;
+            public override float Measure(float width) => TopH + RowH * (showArmed ? 3f : 2f) + 4f;
 
             public override void Place(AvSlot s)
             {
@@ -1857,17 +1843,19 @@ internal static partial class VanillaMfdRebuild
 
                 const float pad = 12f;
                 float bodyTop = TopH + 2f;
-                float bodyH = RowH * 3f;
+                float bodyH = RowH * (showArmed ? 3f : 2f);
+                AvLay.Place(tgpScope, pad, bodyTop + (bodyH - ReticleSize) * 0.5f, ReticleSize, ReticleSize);
                 AvLay.Place(podIcon.rectTransform, pad + (ReticleSize - 12f) * 0.5f, bodyTop + (bodyH - 12f) * 0.5f, 12f, 12f);
 
                 float textX = pad + ReticleSize + 10f;
                 float textW = Mathf.Max(80f, s.W - textX - pad);
-                for (int i = 0; i < 3; i++)
+                int visibleRows = showArmed ? 3 : 2;
+                for (int i = 0; i < visibleRows; i++)
                 {
                     float y = TopH + i * RowH;
                     AvLay.Place(keys[i], textX, y, textW * 0.46f, RowH);
                     AvLay.Place(vals[i], textX + textW * 0.40f, y, textW * 0.60f, RowH);
-                    if (i < 2) AvLay.Place(rules[i].rectTransform, textX, y + RowH - 1f, textW, 1f);
+                    if (i < visibleRows - 1) AvLay.Place(rules[i].rectTransform, textX, y + RowH - 1f, textW, 1f);
                 }
                 DrawTgpReticle(force: true);
             }
@@ -1878,15 +1866,15 @@ internal static partial class VanillaMfdRebuild
                 float inner = s.W - pad * 2f;
                 float cw = Mathf.Clamp(chip.PreferredWidth() + 8f, 88f, inner * 0.40f);
                 chip.Place(new AvSlot(pad, 2f, cw, 22f));
-                float tagX = pad + cw + 10f;
-                AvLay.Place(tgpTag, tagX, 2f, 82f, 22f);
-                float ageX = tagX + 86f;
+                float ageX = pad + cw + 8f;
                 AvLay.Place(age, ageX, 2f, Mathf.Max(40f, s.W - pad - ageX), 22f);
             }
 
             public override void Restyle()
             {
                 chip.Restyle();
+                Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.18f);
+                AvTextures.AttachBacking(tgpScope, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
                 Color sub = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
                 Color ink = AvStyleHost.FuiInk("ink", AvInk.Ink);
                 Color hair = GlassKit.Hairline();
@@ -1910,7 +1898,6 @@ internal static partial class VanillaMfdRebuild
                 Color accent = lastMarked ? AvInk.State(AvState.Ready)
                     : lastView ? AvInk.State(AvState.Info)
                     : AvInk.Muted;
-                tgpTag.color = lastAvailable && lastView ? accent : AvInk.Muted;
                 podIcon.color = accent;
 
                 AvQuadBuffer b = tgpVector.Buffer;

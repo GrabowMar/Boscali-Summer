@@ -39,9 +39,10 @@ internal sealed class RoadMapOverlay : MapInkOverlay<RoadMapOverlay.RoadGraphic>
     {
         private const int VertexBudget = 30000;
         private const float MinimumStepPixels = 2f;
-        private static readonly Color32 Ink = new Color32(194, 186, 155, 210);
+        private static readonly Color32 Casing = new Color32(10, 16, 22, 185);
+        private static readonly Color32 Core = new Color32(214, 198, 158, 225);
 
-        private Vector2[] points = new Vector2[256];
+        private Vector2[] points = new Vector2[1024];
         private int count, revision = -1;
         private float lastScale;
 
@@ -97,8 +98,10 @@ internal sealed class RoadMapOverlay : MapInkOverlay<RoadMapOverlay.RoadGraphic>
             int length = count;
             count = 0;
             if (length < 2) return true;
-            if (vh.currentVertCount + length * MapStroke.RibbonVertices > VertexBudget) return false;
-            MapStroke.Ribbon(vh, points, 0, length, 1f / scale, .7f, .8f, Ink);
+            if (vh.currentVertCount + length * MapStroke.RibbonVertices * 2 > VertexBudget) return false;
+            float toLocal = 1f / scale;
+            MapStroke.Ribbon(vh, points, 0, length, toLocal, 1.3f, .8f, Casing);
+            MapStroke.Ribbon(vh, points, 0, length, toLocal, .72f, .8f, Core);
             return true;
         }
     }

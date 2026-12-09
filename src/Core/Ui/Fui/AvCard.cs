@@ -1,5 +1,7 @@
+using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
@@ -12,13 +14,15 @@ public sealed class AvCard : AvPart
     private readonly RectTransform body;
     private readonly string classes;
     private Color? highlightBorder, highlightLeftBar;
+    private RawImage carbonTex;
 
     public AvCard(RectTransform parent, AvTicker ticker, float width, string titleText = null, bool brackets = true, string variant = null)
     {
         Rect = AvLay.Child(parent, "Card " + titleText);
         classes = "card" + (variant != null ? " " + variant : "");
         frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+        frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
+        frame.Recessed = classes == "card inert";
         AvLay.Fill(frame.rectTransform);
         if (!string.IsNullOrEmpty(titleText)) title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText);
         if (title != null) AvText.Fit(title, false);
@@ -70,10 +74,21 @@ public sealed class AvCard : AvPart
             frame.SetBracket(5f, (highlightLeftBar ?? highlightBorder.Value).WithAlpha(0.32f));
         else
             frame.SetBracket(0f, Color.clear);
-        frame.SetTopSpecular(classes == "card inert" ? Color.clear : Color.white.WithAlpha(0.055f));
+        bool isInert = classes == "card inert";
+        frame.Recessed = isInert;
+        frame.SetTopSpecular(isInert ? Color.clear : Color.white.WithAlpha(0.055f));
         frame.Paint(fill, edge);
         if (highlightLeftBar.HasValue) frame.SetLeftBar(3f, highlightLeftBar.Value);
         else frame.SetLeftBar(0f, Color.clear);
+        bool isHighlight = highlightLeftBar.HasValue || string.Equals(classes, "card highlight", StringComparison.OrdinalIgnoreCase);
+        if (isHighlight || carbonTex != null)
+        {
+            Color accent = highlightLeftBar ?? highlightBorder ?? AvStyleHost.FuiColor("select", AvTheme.Accent);
+            Color carbonTint = isHighlight ? Color.Lerp(Color.white, accent, 0.25f).WithAlpha(0.07f) : Color.clear;
+            carbonTex = AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 40f, new Vector2(1.2f, 1f));
+            if (carbonTex != null) carbonTex.rectTransform.SetAsFirstSibling();
+            frame.rectTransform.SetAsFirstSibling();
+        }
         if (title != null) title.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
     }
 }

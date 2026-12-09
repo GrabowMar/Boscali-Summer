@@ -36,7 +36,7 @@ internal sealed class RadioMfdPanel : MfdPage
     private AvChip[] chips;
     private RadioOnAirPart onAirPart;
     private RadioStripPart dialStrip, deckStrip, militaryStrip;
-    private RadioStatRow receiverStats, deckStats, channelStats;
+    private RadioStatRow deckStats, channelStats;
     private RadioVolumeSlider volumeSlider;
     private AvKeyHeader presetHeader, folderHeader;
     private readonly RadioStationRow[] stationRows = new RadioStationRow[PresetRows];
@@ -74,7 +74,7 @@ internal sealed class RadioMfdPanel : MfdPage
         chips = null;
         onAirPart = null;
         dialStrip = deckStrip = militaryStrip = null;
-        receiverStats = deckStats = channelStats = null;
+        deckStats = channelStats = null;
         volumeSlider = null;
         presetHeader = folderHeader = null;
         nowRow = null;
@@ -101,7 +101,7 @@ internal sealed class RadioMfdPanel : MfdPage
     {
         console.SetEyebrow("SYSTEM");
         chips = console.Chips(1);
-        chips[0].Set("Receiving", AvState.Ready);
+        console.SetChipsShown(false);
         BuildReceiver(Console.Page(TabReceiver));
         BuildChannels(Console.Page(TabChannels));
         BuildDeck(Console.Page(TabDeck));
@@ -132,11 +132,6 @@ internal sealed class RadioMfdPanel : MfdPage
         dialStrip[2].Help = "Listen to the next station.";
         dialStrip[3].Help = "Stop station and music deck, handing audio back to the game.";
 
-        receiverStats = RadioStatRow.AddTo(p, ("DIAL", AvIcon.WaveSine), ("BROADCAST", AvIcon.Radio), ("MILITARY", AvIcon.Headset));
-        receiverStats.SetHelp(0, "Tuned station frequency.");
-        receiverStats.SetHelp(1, "Station playback state.");
-        receiverStats.SetHelp(2, "Independent military comms receiver state.");
-
         volumeSlider = p.Add(new RadioVolumeSlider(p.Content, "Broadcast volume", target =>
         {
             if (manager == null) return;
@@ -166,15 +161,9 @@ internal sealed class RadioMfdPanel : MfdPage
     private void RefreshReceiver()
     {
         if (manager == null || Console == null || onAirPart == null) return;
+        UpdateHeaderChip();
         bool live = manager.IsEngaged && !manager.IsPaused;
         int selected = manager.SelectedChannel;
-        if (chips != null && chips.Length > 0)
-        {
-            if (manager.NuclearBlackout) chips[0].Set("Signal lost", AvState.Danger);
-            else if (live) chips[0].Set("Receiving", AvState.Ready);
-            else if (manager.ReceiveMilitary) chips[0].Set("Receiving", AvState.Ready);
-            else chips[0].Set("Stand-by", AvState.Info);
-        }
 
         RadioDial dial = manager.TunedDial;
         string stateWord = manager.NuclearBlackout ? "TUNED · STATIC"
@@ -197,18 +186,6 @@ internal sealed class RadioMfdPanel : MfdPage
         onAirPart.Set(manager.CurrentChannelColor, mono, stateWord, manager.CurrentChannelName, subLine,
             dial.FrequencyText, bandWord, dialNorm, sigBars, manager.NuclearBlackout, live, dial.Band == RadioBand.Mw);
 
-        receiverStats.Set(0, dial.FrequencyText + " " + bandWord,
-            manager.HasChannels ? "station " + (selected + 1) + " of " + manager.ChannelCount : "none", AvState.Info);
-        receiverStats.Set(1, live ? "On air" : manager.IsPaused ? "Paused" : "Off",
-            live ? AvNum.Percent(manager.VolumeLevel) : "press Play",
-            live ? AvState.Ready : AvState.Inert);
-
-        ChatterService chatter = ChatterService.Instance;
-        int milCount = chatter != null && chatter.Active ? chatter.ChannelCount : 0;
-        receiverStats.Set(2, manager.ReceiveMilitary ? (milCount > 0 ? "On · " + milCount + " ch" : "On") : "Off",
-            manager.NuclearBlackout ? "blackout" : manager.ReceiveMilitary ? "standard traffic" : "muted",
-            manager.NuclearBlackout ? AvState.Danger : manager.ReceiveMilitary ? AvState.Ready : AvState.Inert);
-
         volumeSlider.Set(manager.VolumeLevel);
 
         dialStrip[1].Label = live ? "Pause" : manager.IsPaused ? "Resume" : "Play";
@@ -220,7 +197,7 @@ internal sealed class RadioMfdPanel : MfdPage
         stationPage = Mathf.Clamp(stationPage, 0, pages - 1);
         presetHeader.SetCaption(manager.ChannelCount == 0 ? "no stations"
             : pages > 1 ? AvNum.Fixed(stationPage * presetShown + 1, 0) + " - " + AvNum.Fixed(Math.Min(manager.ChannelCount, (stationPage + 1) * presetShown), 0) + " of " + AvNum.Fixed(manager.ChannelCount, 0)
-            : "pick one, then Play");
+            : string.Empty);
         presetHeader[1].Interactable = stationPage > 0;
         presetHeader[2].Interactable = stationPage + 1 < pages;
 
@@ -305,6 +282,7 @@ internal sealed class RadioMfdPanel : MfdPage
     private void RefreshDeck()
     {
         if (manager == null || Console == null || nowRow == null) return;
+        UpdateHeaderChip();
 
         int folders = manager.DeckFolderCount;
         bool hasFolders = folders > 0;
@@ -477,6 +455,7 @@ internal sealed class RadioMfdPanel : MfdPage
     private void RefreshChannels()
     {
         if (Console == null || commsOffAlert == null) return;
+        UpdateHeaderChip();
         if (manager != null && militaryStrip != null)
         {
             militaryStrip[0].Label = manager.ReceiveMilitary ? "Military Rx · " + AvNum.Percent(manager.MilitaryVolume) : "Military Rx · Off";
@@ -518,6 +497,20 @@ internal sealed class RadioMfdPanel : MfdPage
         density.SetShown(live);
         if (live) density.Refresh();
         Console.Footer.Set(live ? AvNum.Fixed(receiving, 0) + " / " + AvNum.Fixed(count, 0) + " channels on" : string.Empty, AvState.Inert);
+    }
+
+    private void UpdateHeaderChip()
+    {
+        if (Console == null || manager == null) return;
+        bool live = manager.IsEngaged && !manager.IsPaused;
+        bool deckPlaying = manager.DeckPlaying && !manager.DeckPaused;
+        bool showChip = manager.NuclearBlackout || live || deckPlaying;
+        Console.SetChipsShown(showChip);
+        if (showChip && chips != null && chips.Length > 0)
+        {
+            if (manager.NuclearBlackout) chips[0].Set("Signal lost", AvState.Danger);
+            else chips[0].Set("Receiving", AvState.Ready);
+        }
     }
 
     private void ToggleChannel(int channel)

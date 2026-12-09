@@ -189,6 +189,14 @@ internal sealed class QuickMapOverlay
         AvStrokes.Ring(rb, 0f, ownY, 10f, 20, HudStroke.Standard, mid);
         float fwdRad = (northUp ? headingDeg : 0f) * Mathf.Deg2Rad;
         float fx = Mathf.Sin(fwdRad), fy = Mathf.Cos(fwdRad);
+        float rx = fy, ry = -fx;
+
+        // Ownship tactical delta cross at (0, ownY)
+        AvStrokes.Line(rb, fx * 6.5f, ownY + fy * 6.5f, -fx * 4.5f + rx * 4.5f, ownY - fy * 4.5f + ry * 4.5f, HudStroke.Standard, hi);
+        AvStrokes.Line(rb, fx * 6.5f, ownY + fy * 6.5f, -fx * 4.5f - rx * 4.5f, ownY - fy * 4.5f - ry * 4.5f, HudStroke.Standard, hi);
+        AvStrokes.Line(rb, -rx * 4f, ownY - ry * 4f, rx * 4f, ownY + ry * 4f, HudStroke.Hairline, mid);
+        AvStrokes.Line(rb, -fx * 5f, ownY - fy * 5f, fx * 8f, ownY + fy * 8f, HudStroke.Hairline, mid);
+
         AvStrokes.Line(rb, fx * 12f, ownY + fy * 12f, fx * sidePx, ownY + fy * sidePx, HudStroke.Hairline, low);
 
         for (int i = 1; i <= ringCount; i++)
@@ -196,6 +204,31 @@ internal sealed class QuickMapOverlay
             float r = pxPerRing * i;
             int segs = Mathf.Clamp((int)(r * 0.25f), 28, 72);
             AvStrokes.DashedRing(rb, 0f, ownY, r, segs, 0.52f, HudStroke.Hairline, low);
+        }
+
+        // Mid-range tick pips along the heading lubber line
+        if (ringCount > 0 && pxPerRing > 0f)
+        {
+            for (int i = 0; i < ringCount; i++)
+            {
+                float midR = pxPerRing * (i + 0.5f);
+                if (midR < 14f) continue;
+                float cx = fx * midR;
+                float cy = ownY + fy * midR;
+                AvStrokes.Line(rb, cx - rx * 3.5f, cy - ry * 3.5f, cx + rx * 3.5f, cy + ry * 3.5f, HudStroke.Hairline, mid);
+            }
+
+            // 30-degree azimuth ticks around the outer range ring
+            float outerR = pxPerRing * ringCount;
+            for (int deg = 0; deg < 360; deg += 30)
+            {
+                float azRad = (deg - turnDeg) * Mathf.Deg2Rad;
+                float ax = Mathf.Sin(azRad), ay = Mathf.Cos(azRad);
+                bool cardinal = deg % 90 == 0;
+                float tickLen = cardinal ? 6f : 3.5f;
+                AvStrokes.Line(rb, ax * (outerR - tickLen), ownY + ay * (outerR - tickLen),
+                    ax * outerR, ownY + ay * outerR, cardinal ? HudStroke.Standard : HudStroke.Hairline, cardinal ? hi : mid);
+            }
         }
 
         chromeVector.Commit();

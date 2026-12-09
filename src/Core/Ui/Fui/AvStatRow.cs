@@ -34,7 +34,7 @@ public sealed class AvStatRow : AvPart
         {
             var c = new StatCell { Rect = AvLay.Child(Rect, "Stat " + (keys[i] ?? "")) };
             c.Frame = AvFrame.Add(c.Rect, "Frame", default);
-            c.Frame.Radius = 4f; c.Frame.Stroke = 0f; c.Frame.Bracket = 0f;
+            c.Frame.Radius = 0f; c.Frame.Stroke = 0f; c.Frame.Bracket = 0f;
             AvLay.Fill(c.Frame.rectTransform);
             c.Rail = AvLay.Solid(c.Rect, "Rail", Color.clear);
             c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, keys[i] ?? "");

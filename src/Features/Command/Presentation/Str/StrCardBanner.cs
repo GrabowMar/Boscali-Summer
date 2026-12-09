@@ -32,7 +32,7 @@ internal sealed class StrCardBanner : AvPart
     {
         Rect = AvLay.Child(parent, "StrCardBanner");
         frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 4f;
+        frame.Radius = 0f;
         frame.Stroke = 1f;
         frame.Bracket = 0f;
         AvLay.Fill(frame.rectTransform);
@@ -46,7 +46,7 @@ internal sealed class StrCardBanner : AvPart
 
         glyph = AvIcons.Make(Rect, AvIcon.Flag, 28f, AvTheme.Dim);
         clockFrame = AvFrame.Add(Rect, "ClockFrame", default);
-        clockFrame.Radius = 3f;
+        clockFrame.Radius = 0f;
         clockFrame.Stroke = 0f;
         clockFrame.Bracket = 0f;
         clockText = AvText.Make(Rect, "Clock", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.Center);
@@ -232,12 +232,12 @@ internal sealed class StrPill
     {
         Rect = AvLay.Child(parent, name);
         back = AvFrame.Add(Rect, "Back", default);
-        back.Radius = 11f;
+        back.Radius = 0f;
         back.Stroke = 0f;
         AvLay.Fill(back.rectTransform);
 
         dot = AvFrame.Add(Rect, "Dot", default);
-        dot.Radius = 3f;
+        dot.Radius = 0f;
         dot.Stroke = 0f;
 
         label = AvText.Make(Rect, "Label", AvTextRole.Label, string.Empty, TextAlignmentOptions.MidlineLeft);
@@ -300,7 +300,7 @@ internal sealed class StrAvatar
         this.tacticalBadge = tacticalBadge;
         Rect = AvLay.Child(parent, name);
         circle = AvFrame.Add(Rect, "Circle", default);
-        circle.Radius = tacticalBadge ? 2f : 18f;
+        circle.Radius = 0f;
         circle.Stroke = tacticalBadge ? 1f : 0f;
         AvLay.Fill(circle.rectTransform);
         if (tacticalBadge)
@@ -331,7 +331,7 @@ internal sealed class StrAvatar
 
     public void Place(float x, float y, float size = 36f)
     {
-        circle.Radius = tacticalBadge ? 2f : size * 0.5f;
+        circle.Radius = 0f;
         AvLay.Place(Rect, x, y, size, size);
         if (tacticalBadge)
         {

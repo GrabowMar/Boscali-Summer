@@ -484,7 +484,7 @@ internal static partial class VanillaMfdRebuild
         {
             string prompt = MapPicker.Prompt;
             if (!string.IsNullOrEmpty(prompt)) { Console.Footer.Set(prompt, AvState.Caution); return; }
-            Console.Footer.Set(ambient ?? "READY", AvState.Inert);
+            Console.Footer.Set(ambient ?? "", AvState.Inert);
         }
     }
 

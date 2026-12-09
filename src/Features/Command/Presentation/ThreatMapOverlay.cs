@@ -200,25 +200,75 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
             bool active = projection.IsActive;
             Color radar = AvTheme.RailDanger.WithAlpha(Mathf.Clamp01(opacity * 1.8f));
             Color optical = AvTheme.RailCaution.WithAlpha(Mathf.Clamp01(opacity * 1.6f));
+            Color casing = new Color(0.02f, 0.04f, 0.06f, Mathf.Clamp01(opacity * 1.65f));
             for (int i = 0; i < count; i++)
             {
                 Sample site = sites[i];
                 if (site.ZoneRadius > 0f)
                 {
+                    Ring(vh, site.Position, site.ZoneRadius, false, casing, projection, active, scale, 3.4f);
+                    Ring(vh, site.Position, site.ZoneRadius * .92f, true, casing, projection, active, scale, 2.0f);
                     Ring(vh, site.Position, site.ZoneRadius, false, radar, projection, active, scale, 2.2f);
                     Ring(vh, site.Position, site.ZoneRadius * .92f, true, radar, projection, active, scale);
+                    DrawRingTicks(vh, site.Position, site.ZoneRadius, 15, 4.5f, true, radar, casing, projection, active, scale);
                     continue;
                 }
+                Ring(vh, site.Position, site.RadarRadius, false, casing, projection, active, scale, 2.2f);
+                Ring(vh, site.Position, site.OpticalRadius, true, casing, projection, active, scale, 2.0f);
                 Ring(vh, site.Position, site.RadarRadius, false, radar, projection, active, scale);
                 Ring(vh, site.Position, site.OpticalRadius, true, optical, projection, active, scale);
+                DrawRingTicks(vh, site.Position, site.RadarRadius, 30, 4.5f, false, radar, casing, projection, active, scale);
                 if (Project(site.Position.x, site.Position.z, projection, active, out Vector2 at))
                 {
                     float r = 4f / scale;
                     Color ink = site.RadarRadius > 0f ? radar : optical;
+                    MapStroke.Segment(vh, at + Vector2.left*r, at + Vector2.up*r, 1.25f/scale, 1f/scale, casing);
+                    MapStroke.Segment(vh, at + Vector2.up*r, at + Vector2.right*r, 1.25f/scale, 1f/scale, casing);
+                    MapStroke.Segment(vh, at + Vector2.right*r, at + Vector2.down*r, 1.25f/scale, 1f/scale, casing);
+                    MapStroke.Segment(vh, at + Vector2.down*r, at + Vector2.left*r, 1.25f/scale, 1f/scale, casing);
                     MapStroke.Segment(vh, at + Vector2.left*r, at + Vector2.up*r, .65f/scale, 1f/scale, ink);
                     MapStroke.Segment(vh, at + Vector2.up*r, at + Vector2.right*r, .65f/scale, 1f/scale, ink);
                     MapStroke.Segment(vh, at + Vector2.right*r, at + Vector2.down*r, .65f/scale, 1f/scale, ink);
                     MapStroke.Segment(vh, at + Vector2.down*r, at + Vector2.left*r, .65f/scale, 1f/scale, ink);
+                }
+            }
+        }
+
+        private void DrawRingTicks(VertexHelper vh, Vector3 centre, float radius, int stepDeg, float toothPx,
+            bool sawtooth, Color ink, Color casing, MfdMapProjection projection, bool active, float scale)
+        {
+            if (!float.IsFinite(radius) || radius < MinimumDrawableRadius) return;
+            float probeR = Mathf.Max(0f, radius * 0.94f);
+            float toothLocal = toothPx / scale;
+            float halfBaseLocal = 1.65f / scale;
+            float casingHalf = 1.15f / scale;
+            float coreHalf = 0.58f / scale;
+            float feather = 0.85f / scale;
+            for (int deg = 0; deg < 360; deg += stepDeg)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                float cos = Mathf.Cos(rad), sin = Mathf.Sin(rad);
+                if (!Project(centre.x + cos * radius, centre.z + sin * radius, projection, active, out Vector2 outer) ||
+                    !Project(centre.x + cos * probeR, centre.z + sin * probeR, projection, active, out Vector2 probe))
+                    continue;
+                Vector2 inward = probe - outer;
+                float len = inward.magnitude;
+                if (len * scale < 0.45f) continue;
+                Vector2 dir = inward / len;
+                Vector2 tip = outer + dir * toothLocal;
+                if (sawtooth && len * scale >= 1.1f)
+                {
+                    Vector2 tang = new Vector2(-dir.y, dir.x) * halfBaseLocal;
+                    Vector2 a = outer - tang, b = outer + tang;
+                    MapStroke.Segment(vh, a, tip, casingHalf, feather, casing);
+                    MapStroke.Segment(vh, b, tip, casingHalf, feather, casing);
+                    MapStroke.Segment(vh, a, tip, coreHalf, feather, ink);
+                    MapStroke.Segment(vh, b, tip, coreHalf, feather, ink);
+                }
+                else
+                {
+                    MapStroke.Segment(vh, outer, tip, casingHalf, feather, casing);
+                    MapStroke.Segment(vh, outer, tip, coreHalf, feather, ink);
                 }
             }
         }

@@ -47,7 +47,6 @@ internal sealed class EnvData
 internal sealed class WeatherEnvView
 {
     private readonly List<AvPart> parts = new List<AvPart>(16);
-    private AvChip[] chips;
     private AvRow emptyRow;
     private EnvFlightCatCard card;
     private EnvKvTile visTile, rainTile, nextTile;
@@ -55,7 +54,6 @@ internal sealed class WeatherEnvView
     private EnvStormRiskBar stormBar;
     private EnvProfile profile;
     private EnvOutlookStrip outlook;
-    private AvNote coverEq;
     private AvNote outlookHeldNote;
     private EnvKvTile sunTile, moonTile, windTile;
     private EnvBaroGauge densityGauge;
@@ -86,8 +84,6 @@ internal sealed class WeatherEnvView
     {
         Console = AvConsole.Build(root, id, "Weather", 1, width, height);
         Console.SetEyebrow("SYSTEM");
-        chips = Console.Chips(1);
-        chips[0].Set("Live", AvState.Ready);
         BuildPage(Console.Page(0));
         Console.Orders(0, "Conditions over the theater and the next six hours.");
     }
@@ -112,18 +108,15 @@ internal sealed class WeatherEnvView
         stormHead = Track(p.Section(AvIcon.Bolt, "Storm risk", "Low · 0%"));
         stormBar = Track(p.Add(new EnvStormRiskBar(p.Content)));
 
-        profileHead = Track(p.Section(AvIcon.Cloud, "Cloud profile", "layers over the theater"));
+        profileHead = Track(p.Section(AvIcon.Cloud, "Cloud profile", string.Empty));
         profile = Track(p.Add(new EnvProfile(p.Content)));
         profile.SetHelp("Cloud layer between base and top on a kilometre scale with freezing level and your altitude.");
 
-        outlookHead = Track(p.Section(AvIcon.Clock, "Outlook", "wind from · knots"));
+        outlookHead = Track(p.Section(AvIcon.Clock, "Outlook", string.Empty));
         outlook = Track(p.Add(new EnvOutlookStrip(p.Content, 5)));
         outlook.SetHelp(OutlookMovingHelp);
         outlookAtPos = false;
         outlookHelpSet = true;
-
-        coverEq = Track(p.Add(new AvNote(p.Content, AvTextRole.ProseSmall) { CollapseEmpty = true }));
-        coverEq.SetShown(false);
 
         outlookHeldNote = p.Add(new AvNote(p.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         outlookHeldNote.SetShown(false);
@@ -154,11 +147,9 @@ internal sealed class WeatherEnvView
         Console.Footer.Set(d.Footer, d.FooterState);
         if (!d.HasMission)
         {
-            chips[0].Set("No mission", AvState.Inert);
             outlookHeldNote.SetShown(false);
             return;
         }
-        chips[0].Set(d.ForecastHeld ? "Held" : "Live", d.ForecastHeld ? AvState.Caution : AvState.Ready);
         ApplyWeather(d);
         ApplySky(d);
     }
@@ -236,7 +227,7 @@ internal sealed class WeatherEnvView
 
         string status; AvState statusState;
         if (!d.HasCamera) { status = "Camera unavailable"; statusState = AvState.Inert; }
-        else if (d.CameraAlt < d.Deck - 50f) { status = "Below cloud base"; statusState = AvState.Info; }
+        else if (d.CameraAlt < d.Deck - 50f) { status = string.Empty; statusState = AvState.Info; }
         else if (d.CameraAlt < d.Top - 50f) { status = "In cloud layer"; statusState = AvState.Caution; }
         else { status = "Above cloud top"; statusState = AvState.Ready; }
         if (Moved(ref profileKey, ref profileSeen, HashCode.Combine(Mathf.RoundToInt(d.Deck / 5f), Mathf.RoundToInt(d.Top / 5f),
@@ -283,7 +274,6 @@ internal sealed class WeatherEnvView
 
         bool hasForecast = rows != null && rows.Length > 0;
         outlook.SetShown(hasForecast);
-        coverEq.SetShown(hasForecast);
         outlookHeldNote.SetShown(!hasForecast && d.ForecastHeld);
         if (!hasForecast)
         {
@@ -299,7 +289,7 @@ internal sealed class WeatherEnvView
             return;
         }
 
-        outlookHead.SetCaption("wind from · knots");
+        outlookHead.SetCaption(string.Empty);
         if (!outlookHelpSet || outlookAtPos != d.AtPosition)
         {
             outlookAtPos = d.AtPosition;
@@ -325,7 +315,6 @@ internal sealed class WeatherEnvView
                     : r.Rain > 0.2f ? AvState.Caution : RegimeState(r.Regime);
                 outlook.Set(i, OffsetLabel(i, r.OffsetMinutes), i == 0, r.Regime, RegimeWord(r.Regime, d.Snow), windCol, r.Rain, st, true, d.Snow);
             }
-            coverEq.Set(d.Story.Length > 0 ? d.Story + (d.NextMarker.Length > 0 ? " · " + d.NextMarker : "") : "", AvState.Info);
         }
     }
 

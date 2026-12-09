@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
@@ -22,7 +23,7 @@ public sealed class AvMetric : AvPart
     {
         Rect = AvLay.Child(parent, "Metric " + keyText);
         frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+        frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
         AvLay.Fill(frame.rectTransform);
         key = AvText.Make(Rect, "Key", AvTextRole.Label, keyText);
         value = AvText.Make(Rect, "Value", AvTextRole.Display);
@@ -124,7 +125,12 @@ public sealed class AvMetric : AvPart
         frame.Stroke = edge.a > 0f ? 1f : 0f;
         frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
         frame.SetBracket(3.5f, hairline.WithAlpha(0.55f));
+        Color tickColor = state == AvState.Inert
+            ? AvStyleHost.FuiColor("inert", AvTheme.RailInert)
+            : AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
+        frame.SetLeftBar(2f, tickColor);
         frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
+        frame.rectTransform.SetAsFirstSibling();
         key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
         value.color = state == AvState.Caution || state == AvState.Danger
             ? AvInk.State(state)

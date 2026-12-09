@@ -25,7 +25,7 @@ internal static partial class VanillaMfdRebuild
         {
             Rect = AvLay.Child(parent, "EscalationLadder");
             frame = AvLay.Framed(Rect, "Frame", default, AvTheme.SurfaceInert, Color.clear);
-            frame.Radius = 4f;
+            frame.Radius = 0f;
             frame.Stroke = 0f;
             AvLay.Fill(frame.rectTransform);
             var gaugeGo = new GameObject("Gauge", typeof(RectTransform), typeof(CanvasRenderer));
@@ -38,7 +38,7 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < 3; i++)
             {
                 nodes[i] = AvFrame.Add(Rect, "Node" + i, default);
-                nodes[i].Radius = 3f;
+                nodes[i].Radius = 0f;
                 nodes[i].Stroke = 1f;
                 names[i] = AvText.Make(Rect, "Name" + i, AvTextRole.Micro, MfdMissionOverview.StageName(i), TextAlignmentOptions.Top, true);
                 thresholds[i] = AvText.Make(Rect, "Threshold" + i, AvTextRole.DataStrong, "—", TextAlignmentOptions.Top);
@@ -95,6 +95,9 @@ internal static partial class VanillaMfdRebuild
             frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
             frame.SetBracket(4f, GlassKit.Hairline().WithAlpha(0.55f));
             frame.Paint(GlassKit.Card(), Color.clear);
+            Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.075f);
+            AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
+            frame.rectTransform.SetAsFirstSibling();
             Color hairline = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
             AvState leading = AvState.Ready;
             for (int i = 0; i < 3; i++)
@@ -129,7 +132,7 @@ internal static partial class VanillaMfdRebuild
         {
             Rect = AvLay.Child(parent, "ChecklistRow");
             chrome = new AvRowChrome(Rect, default, withRail: true);
-            chrome.Frame.Radius = 4f;
+            chrome.Frame.Radius = 0f;
             chrome.Frame.Stroke = 0f;
             icon = AvIcons.Make(Rect, AvIcon.Circle, AvGridTokens.IconTool, Color.white);
             title = AvText.Make(Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.TopLeft, true);

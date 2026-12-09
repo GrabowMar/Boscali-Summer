@@ -20,9 +20,9 @@ public sealed class AvChip : AvPart
     {
         Rect = AvLay.Child(parent, "Chip");
         pill = AvFrame.Add(Rect, "Pill", default);
-        pill.Radius = 11f; pill.Stroke = 0f; pill.Bracket = 0f;
+        pill.Radius = 0f; pill.Stroke = 0f; pill.Bracket = 0f;
         dot = AvFrame.Add(Rect, "Dot", default);
-        dot.Radius = 3f; dot.Stroke = 0f; dot.Bracket = 0f;
+        dot.Radius = 0f; dot.Stroke = 0f; dot.Bracket = 0f;
         text = AvText.Make(Rect, "Text", AvTextRole.Label);
         AvText.Fit(text, false);
         Restyle();
@@ -47,8 +47,8 @@ public sealed class AvChip : AvPart
         float pillH = Mathf.Min(22f, s.H);
         float pillY = (s.H - pillH) * 0.5f;
         AvLay.Place(pill.rectTransform, pillX, pillY, pillW, pillH);
-        AvLay.Place(dot.rectTransform, pillX + 8f, pillY + (pillH - 6f) * 0.5f, 6f, 6f);
-        AvLay.Place(text.rectTransform, pillX + 20f, pillY, Mathf.Max(0f, pillW - 28f), pillH);
+        AvLay.Place(dot.rectTransform, pillX + 8f, pillY + (pillH - 4f) * 0.5f, 4f, 4f);
+        AvLay.Place(text.rectTransform, pillX + 18f, pillY, Mathf.Max(0f, pillW - 26f), pillH);
     }
 
     public void Set(string value, AvState s)
@@ -76,6 +76,7 @@ public sealed class AvChip : AvPart
     {
         if (hasCustom)
         {
+            pill.SetLeftBar(2f, customInk);
             pill.Paint(customFill, Color.clear);
             dot.Paint(customInk, Color.clear);
             text.color = customInk;
@@ -86,6 +87,7 @@ public sealed class AvChip : AvPart
         {
             Color fill = AvStyleHost.Resolve(st.Background, AvTheme.SurfaceRaised);
             Color ink = AvStyleHost.Resolve(st.Color, AvTheme.Dim);
+            pill.SetLeftBar(2f, st.Rail.HasValue ? AvStyleHost.Resolve(st.Rail, AvTheme.RailInert) : AvTheme.RailInert);
             pill.Paint(fill, Color.clear);
             dot.Paint(ink, Color.clear);
             text.color = ink;
@@ -93,6 +95,7 @@ public sealed class AvChip : AvPart
         }
         Color stateInk = AvStyleHost.Resolve(st.Color, AvInk.State(state));
         Color stateFill = st.Background.HasValue ? AvStyleHost.Resolve(st.Background, stateInk.WithAlpha(0.12f)) : stateInk.WithAlpha(0.12f);
+        pill.SetLeftBar(2f, st.Rail.HasValue ? AvStyleHost.Resolve(st.Rail, stateInk) : stateInk);
         pill.Paint(stateFill, Color.clear);
         dot.Paint(stateInk, Color.clear);
         text.color = stateInk;

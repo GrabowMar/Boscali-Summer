@@ -25,7 +25,7 @@ internal static class MfdRail
     private const float GroupHeadFirst = 20f;
     private const float GroupHeadHeight = 28f;
     private const float FoldedDividerHeight = 9f;
-    private const float FooterExpandedHeight = 98f;
+    private const float FooterExpandedHeight = 86f;
     private const float FooterFoldedHeight = 42f;
     private const int MaxHeaders = 5;
 
@@ -34,7 +34,7 @@ internal static class MfdRail
     private static RectTransform footerRoot;
     private static AvFrame plate;
     private static Image footerRule;
-    private static TMP_Text busLabel, clockText, localText, netHostText;
+    private static TMP_Text clockText, localText, netHostText;
     private static AvFrame netPill, netDot;
     private static TMP_Text netPillText;
     private static AvControl foldBtn;
@@ -48,6 +48,7 @@ internal static class MfdRail
     private static Vector2 laidSize = new Vector2(-1f, -1f);
     private static bool laidFolded;
     private static int lastStyleGen = -1;
+    private static int lastFxGen = -1;
     private static int lastLogRevision = -1;
     private static int unreadComms;
     private static string lastClockRaw, lastLocalRaw, lastNetLabel;
@@ -120,7 +121,7 @@ internal static class MfdRail
             AvLay.Nest(rail, true);
 
             plate = AvFrame.Add(rail, "Plate", default);
-            plate.Radius = MfdLayout.CardRadius;
+            plate.Radius = 0f;
             plate.Stroke = 1f;
             plate.Bracket = 0f;
             plate.Shadow = 0f;
@@ -151,6 +152,7 @@ internal static class MfdRail
             ticker.Add(-1, AvTickRate.Slow, RefreshFooterAndBadges);
             MapUiPointer.Register(rail);
             lastStyleGen = -1;
+        lastFxGen = -1;
         }
 
         if (!rail.gameObject.activeSelf) rail.gameObject.SetActive(true);
@@ -169,7 +171,7 @@ internal static class MfdRail
             laidFolded = folded;
             Lay();
         }
-        if (lastStyleGen != AvStyleHost.FuiGeneration)
+        if (lastStyleGen != AvStyleHost.FuiGeneration || lastFxGen != AvFxDriver.Revision)
         {
             Restyle();
         }
@@ -181,10 +183,6 @@ internal static class MfdRail
         footerRoot = AvLay.Child(rail, "Footer");
         footerRule = AvLay.Solid(footerRoot, "Rule", Color.clear);
         footerRule.raycastTarget = false;
-
-        busLabel = AvText.Make(footerRoot, "BusLabel", AvTextRole.Micro, "BUS-A // MFD", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(busLabel, false);
-        busLabel.raycastTarget = false;
 
         clockText = AvText.Make(footerRoot, "Clock", AvTextRole.DataStrong, "T+0:00", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(clockText, false);
@@ -199,11 +197,11 @@ internal static class MfdRail
         netHostText.raycastTarget = false;
 
         netPill = AvFrame.Add(footerRoot, "NetPill", default);
-        netPill.Radius = 9f;
+        netPill.Radius = 0f;
         netPill.Stroke = 0f;
         netPill.raycastTarget = false;
         netDot = AvFrame.Add(netPill.rectTransform, "Dot", default);
-        netDot.Radius = 3f;
+        netDot.Radius = 0f;
         netDot.Stroke = 0f;
         netDot.raycastTarget = false;
         netPillText = AvText.Make(netPill.rectTransform, "Text", AvTextRole.Micro, "Net", TextAlignmentOptions.MidlineLeft);
@@ -294,7 +292,7 @@ internal static class MfdRail
     public static void Refresh()
     {
         if (rail == null) return;
-        if (lastStyleGen != AvStyleHost.FuiGeneration) Restyle();
+        if (lastStyleGen != AvStyleHost.FuiGeneration || lastFxGen != AvFxDriver.Revision) Restyle();
 
         bool commsActive = false;
         for (int i = 0; i < keys.Count; i++)
@@ -520,7 +518,6 @@ internal static class MfdRail
         MfdChromeLay.Place(footerRoot, new Rect(PadX, -fy, itemW, footerH));
         MfdChromeLay.Place(footerRule.rectTransform, new Rect(0f, 0f, itemW, 1f));
 
-        busLabel.gameObject.SetActive(!folded);
         clockText.gameObject.SetActive(!folded);
         localText.gameObject.SetActive(!folded);
         netHostText.gameObject.SetActive(!folded);
@@ -537,20 +534,19 @@ internal static class MfdRail
         {
             float padInner = 6f;
             float rowW = itemW - padInner * 2f;
-            MfdChromeLay.Place(busLabel.rectTransform, new Rect(padInner, -6f, rowW, 14f));
-            MfdChromeLay.Place(clockText.rectTransform, new Rect(padInner, -22f, 64f, 18f));
-            MfdChromeLay.Place(localText.rectTransform, new Rect(padInner + 64f, -22f, rowW - 64f, 18f));
-            MfdChromeLay.Place(netHostText.rectTransform, new Rect(padInner, -44f, rowW - 48f, 18f));
+            MfdChromeLay.Place(clockText.rectTransform, new Rect(padInner, -10f, 64f, 18f));
+            MfdChromeLay.Place(localText.rectTransform, new Rect(padInner + 64f, -10f, rowW - 64f, 18f));
+            MfdChromeLay.Place(netHostText.rectTransform, new Rect(padInner, -32f, rowW - 48f, 18f));
 
             float pillW = 44f, pillH = 18f;
-            MfdChromeLay.Place(netPill.rectTransform, new Rect(itemW - padInner - pillW, -44f, pillW, pillH));
+            MfdChromeLay.Place(netPill.rectTransform, new Rect(itemW - padInner - pillW, -32f, pillW, pillH));
             MfdChromeLay.Place(netDot.rectTransform, new Rect(7f, -6f, 6f, 6f));
             MfdChromeLay.Place(netPillText.rectTransform, new Rect(16f, 0f, pillW - 18f, pillH));
 
             foldBtn.SetIcon(AvIcon.ChevronLeft);
             foldBtn.Label = "Fold console";
             foldBtn.Help = "Fold the docked console and feed to expand the map.";
-            MfdChromeLay.Place(foldBtn.Rect, new Rect(padInner, -68f, rowW, 26f));
+            MfdChromeLay.Place(foldBtn.Rect, new Rect(padInner, -56f, rowW, 26f));
             foldBtn.SetLabelInsets(24f, 0f, 6f, 0f);
         }
     }
@@ -559,8 +555,10 @@ internal static class MfdRail
     {
         if (rail == null) return;
         lastStyleGen = AvStyleHost.FuiGeneration;
+        lastFxGen = AvFxDriver.Revision;
 
         MfdChromeLay.PaintSurface(plate);
+        if (plate != null) plate.rectTransform.SetAsFirstSibling();
         Color hairline = Role("hairline", AvTheme.Hairline);
         Color muted = Role("ink-muted", AvTheme.Disabled);
         Color ink = Role("ink", AvTheme.TextPrimary);
@@ -574,7 +572,6 @@ internal static class MfdRail
         }
 
         if (footerRule != null) footerRule.color = hairline;
-        if (busLabel != null) busLabel.color = Role("select", AvTheme.Accent).WithAlpha(0.65f);
         if (clockText != null) clockText.color = ink;
         if (localText != null) localText.color = muted;
         if (netHostText != null) netHostText.color = muted;
@@ -615,13 +612,14 @@ internal static class MfdRail
         footerRoot = null;
         plate = null;
         footerRule = null;
-        busLabel = clockText = localText = netHostText = netPillText = null;
+        clockText = localText = netHostText = netPillText = null;
         netPill = netDot = null;
         foldBtn = null;
         ticker = null;
         for (int i = 0; i < MaxHeaders; i++) { headers[i] = null; foldedDividers[i] = null; }
         laidSize = new Vector2(-1f, -1f);
         lastStyleGen = -1;
+        lastFxGen = -1;
         lastLogRevision = -1;
         unreadComms = 0;
         lastClockRaw = lastLocalRaw = lastNetLabel = null;
@@ -677,7 +675,7 @@ internal sealed class MfdRailKey
         frame = AvFrame.Add(Rect, "Frame", default);
         AvLay.Fill(frame.rectTransform);
         frame.Radius = 0f;
-        frame.TacticalCut = 4f;
+        frame.TacticalCut = 0f;
         frame.Stroke = 0f;
         frame.Bracket = 0f;
         frame.Shadow = 0f;
@@ -694,7 +692,7 @@ internal sealed class MfdRailKey
         name.raycastTarget = false;
 
         badgePill = AvFrame.Add(Rect, "Badge", default);
-        badgePill.Radius = 9f;
+        badgePill.Radius = 0f;
         badgePill.Stroke = 0f;
         badgePill.raycastTarget = false;
         badgeText = AvText.Make(badgePill.rectTransform, "Text", AvTextRole.Micro, "", TextAlignmentOptions.Center);
@@ -705,14 +703,14 @@ internal sealed class MfdRailKey
         badgePill.gameObject.SetActive(false);
 
         badgeDot = AvFrame.Add(Rect, "BadgeDot", default);
-        badgeDot.Radius = 4f;
+        badgeDot.Radius = 0f;
         badgeDot.Stroke = 0f;
         badgeDot.raycastTarget = false;
         badgeDot.gameObject.SetActive(false);
 
         activePip = AvFrame.Add(Rect, "ActivePip", default);
         activePip.Radius = 0f;
-        activePip.TacticalCut = 1.5f;
+        activePip.TacticalCut = 0f;
         activePip.Stroke = 0f;
         activePip.raycastTarget = false;
         activePip.gameObject.SetActive(false);

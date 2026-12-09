@@ -16,7 +16,7 @@ public sealed class AvField : AvPart
     {
         Rect = AvLay.Child(parent, "Field");
         frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 3f; frame.Stroke = 1f; frame.Bracket = 0f;
+        frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f; frame.Recessed = true;
         AvLay.Fill(frame.rectTransform);
         frame.raycastTarget = true;
         RectTransform area = AvLay.Child(Rect, "TextArea"); AvLay.Fill(area, 0f);

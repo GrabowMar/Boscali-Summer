@@ -251,7 +251,7 @@ internal sealed partial class StrMfdPanel
         {
             Rect = AvLay.Child(parent, "TheaterSeatCard");
             frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 4f;
+            frame.Radius = 0f;
             frame.Stroke = 1f;
             AvLay.Fill(frame.rectTransform);
             avatar = new StrAvatar(Rect, "SeatAvatar", tacticalBadge: true);
@@ -339,13 +339,13 @@ internal sealed partial class StrMfdPanel
         {
             Rect = AvLay.Child(parent, "Doctrine " + titleText);
             frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 4f;
+            frame.Radius = 0f;
             frame.Stroke = 1f;
             AvLay.Fill(frame.rectTransform);
             leftBar = AvLay.Solid(Rect, "LeftBar", Color.clear);
 
             badgePlate = AvFrame.Add(Rect, "BadgePlate", default);
-            badgePlate.Radius = 3f;
+            badgePlate.Radius = 0f;
             badgePlate.Stroke = 1f;
             badgePlate.Bracket = 3f;
             badgePlate.raycastTarget = false;

@@ -153,7 +153,7 @@ internal sealed class WmcLabeledButtons : AvPart
             controls[i] = AvControl.Make(Rect, specs[i]);
             controls[i].SingleLine();
             controls[i].Bracket = 0f;
-            controls[i].SetRadius(3f);
+            controls[i].SetRadius(0f);
         }
         Restyle();
     }
@@ -323,7 +323,7 @@ internal sealed class WmcStripBlock : AvPart
         for (int i = 0; i < rowCount; i++)
         {
             var s = new Strip { Root = AvLay.Child(Rect, "Strip" + i) };
-            s.Frame = AvFrame.Add(s.Root, "Frame", default); s.Frame.Radius = 4f; s.Frame.Stroke = 0f; AvLay.Fill(s.Frame.rectTransform);
+            s.Frame = AvFrame.Add(s.Root, "Frame", default); s.Frame.Radius = 0f; s.Frame.Stroke = 0f; AvLay.Fill(s.Frame.rectTransform);
             s.Rail = AvLay.Solid(s.Root, "Rail", Color.clear);
             s.Gauge = SqdTone.MakeSegments(s.Root, "Bar", 10, 1.5f);
             s.Icon = AvIcons.Make(s.Root, AvIcon.None, 12f, Color.white);
@@ -478,7 +478,7 @@ internal sealed class WmcStationBoard : AvPart
         for (int i = 0; i < boxes.Length; i++)
         {
             var b = new Box { Root = AvLay.Child(mapRoot, "Box" + i) };
-            b.Frame = AvFrame.Add(b.Root, "Frame", default); b.Frame.Radius = 3f; AvLay.Fill(b.Frame.rectTransform);
+            b.Frame = AvFrame.Add(b.Root, "Frame", default); b.Frame.Radius = 0f; AvLay.Fill(b.Frame.rectTransform);
             b.Label = WmcState.Text(b.Root, "N", AvTextRole.DataSmall, TextAlignmentOptions.Center);
             AvLay.Fill(b.Label.rectTransform);
             Box self = b; AvHit.On(b.Frame).Click = e => { if (self.Station >= 0) onSelect(self.Station); };
@@ -488,7 +488,7 @@ internal sealed class WmcStationBoard : AvPart
         {
             int slot = i;
             var r = new Row { Root = AvLay.Child(Rect, "Row" + i) };
-            r.Frame = AvFrame.Add(r.Root, "Frame", default); r.Frame.Radius = 4f; r.Frame.Stroke = 0f; AvLay.Fill(r.Frame.rectTransform);
+            r.Frame = AvFrame.Add(r.Root, "Frame", default); r.Frame.Radius = 0f; r.Frame.Stroke = 0f; AvLay.Fill(r.Frame.rectTransform);
             r.Rail = AvLay.Solid(r.Root, "Rail", Color.clear);
             r.Num = WmcState.Text(r.Root, "Num", AvTextRole.DataSmall, TextAlignmentOptions.Center);
             r.Store = AvText.Make(r.Root, "Store", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
@@ -674,7 +674,7 @@ internal sealed class WmcStorePicker : AvPart
         {
             int slot = i;
             var c = new Cell { Root = AvLay.Child(Rect, "Cell" + i) };
-            c.Frame = AvFrame.Add(c.Root, "Frame", default); c.Frame.Radius = 4f; AvLay.Fill(c.Frame.rectTransform);
+            c.Frame = AvFrame.Add(c.Root, "Frame", default); c.Frame.Radius = 0f; AvLay.Fill(c.Frame.rectTransform);
             c.Rail = AvLay.Solid(c.Root, "Rail", Color.clear);
             c.Name = WmcState.Text(c.Root, "Name", AvTextRole.ProseSmall); c.Verdict = WmcState.Text(c.Root, "Verdict", AvTextRole.Micro);
             AvHit hit = AvHit.On(c.Frame); hit.Hover = h => { c.Hover = h; Paint(c); }; hit.Click = e => pick(page * PerPage + slot);

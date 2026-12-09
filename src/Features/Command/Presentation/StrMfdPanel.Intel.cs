@@ -728,7 +728,7 @@ internal sealed partial class StrMfdPanel
             for (int i = 0; i < 3; i++)
             {
                 frames[i] = AvFrame.Add(Rect, "Tile" + i, default);
-                frames[i].Radius = 4f;
+                frames[i].Radius = 0f;
                 frames[i].Stroke = 0f;
                 keys[i] = AvText.Make(Rect, "K" + i, AvTextRole.Label, titles[i]);
                 keys[i].fontStyle = FontStyles.UpperCase;

@@ -12,7 +12,7 @@ internal sealed class WarPlanStrip
     private const float DefaultTopOffset = -20f;
     private const float FrameClearance = -18f;
     private const float TickerGap = 8f;
-    private const float PillRadius = 8f;
+    private const float PillRadius = 0f;
     private const float PadLeft = 14f;
     private const float PadRight = 10f;
     private const float PillGap = 6f;

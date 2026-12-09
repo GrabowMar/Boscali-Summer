@@ -479,7 +479,7 @@ internal sealed class WmcStanceSlots : AvPart
             int k = i;
             RectTransform root = AvLay.Child(Rect, "Slot" + i);
             var chrome = new AvRowChrome(root, default(AvChamfer), false, "Slot", "SlotRail");
-            chrome.Frame.Radius = 4f; chrome.Frame.Bracket = 0f;
+            chrome.Frame.Radius = 0f; chrome.Frame.Bracket = 0f;
             var s = new Slot
             {
                 Root = root, Chrome = chrome,
@@ -570,7 +570,7 @@ internal sealed class WmcTuneRow : AvPart
             int k = i;
             options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => set(k)));
             options[i].SingleLine(); options[i].Bracket = 0f;
-            options[i].SetRadius(3f);
+            options[i].SetRadius(0f);
         }
         Restyle();
     }
@@ -1306,7 +1306,7 @@ internal sealed class WmcBuildCard : AvPart
     public WmcBuildCard(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "BuildCard");
-        chrome = new AvRowChrome(Rect, default(AvChamfer)); chrome.Frame.Radius = 4f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
+        chrome = new AvRowChrome(Rect, default(AvChamfer)); chrome.Frame.Radius = 0f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
         icon = WmcCtrl.MakeIcon(Rect);
         chip = new AvChip(Rect);
         TextMeshProUGUI tt = AvText.Make(Rect, "Title", AvTextRole.Label, ""); AvText.Fit(tt, false); tt.overflowMode = TextOverflowModes.Ellipsis; title = tt;
@@ -1343,6 +1343,9 @@ internal sealed class WmcBuildCard : AvPart
         Color railColor = WmcState.Color(railState);
         chrome.Frame.SetBracket(4.5f, railColor.WithAlpha(0.55f));
         chrome.Frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.075f);
+        AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
+        chrome.Frame.rectTransform.SetAsFirstSibling();
         AvBind.Color(chrome.Rail, railColor); AvBind.Color(title, AvInk.Ink);
         AvBind.Color(chain, AvInk.Dim);
         SqdTone.SetBar(tapeBar, tape, WmcState.Color(tapeState), AvStyleHost.FuiFill("metric-track", AvTheme.Hairline));
@@ -1384,8 +1387,8 @@ internal sealed class WmcAirGrid : AvPart
     {
         RectTransform root = AvLay.Child(Rect, "Tile" + slot);
         var t = new Tile { Root = root, Chrome = new AvRowChrome(root, default(AvChamfer)), Icon = WmcCtrl.MakeIcon(root) };
-        t.Chrome.Frame.Radius = 4f; t.Chrome.Frame.Bracket = 0f;
-        t.RoleFrame = AvFrame.Add(root, "RoleFrame", default(AvChamfer)); t.RoleFrame.Radius = 3f; t.RoleFrame.Stroke = 1f; t.RoleFrame.raycastTarget = false;
+        t.Chrome.Frame.Radius = 0f; t.Chrome.Frame.Bracket = 0f;
+        t.RoleFrame = AvFrame.Add(root, "RoleFrame", default(AvChamfer)); t.RoleFrame.Radius = 0f; t.RoleFrame.Stroke = 1f; t.RoleFrame.raycastTarget = false;
         t.Code = Label(root, "Code", AvTextRole.Label); t.Name = Label(root, "Name", AvTextRole.ProseSmall);
         t.Role = AvText.Make(root, "Role", AvTextRole.Micro, "", TextAlignmentOptions.Center);
         t.Role.characterSpacing = 1.5f;
@@ -1486,8 +1489,8 @@ internal sealed class WmcPilotCard : AvPart
     public WmcPilotCard(RectTransform parent, Action<int> step)
     {
         Rect = AvLay.Child(parent, "PilotCard"); chrome = new AvRowChrome(Rect);
-        chrome.Frame.Radius = 4f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
-        Portrait = new AvPortrait(Rect, "Pilot", "", 34f);
+        chrome.Frame.Radius = 0f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
+        Portrait = new AvPortrait(Rect, "Pilot", "", 34f, 0f);
         TextMeshProUGUI nt = AvText.Make(Rect, "Name", AvTextRole.Label, ""); AvText.Fit(nt, false); nt.overflowMode = TextOverflowModes.Ellipsis; nameText = nt;
         TextMeshProUGUI it = AvText.Make(Rect, "Info", AvTextRole.ProseSmall, ""); AvText.Fit(it, false); it.overflowMode = TextOverflowModes.Ellipsis; infoText = it;
         Prev = AvControl.Make(Rect, new AvControl.Spec("", () => step(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
@@ -1544,7 +1547,7 @@ internal sealed class WmcDispatchCard : AvPart
     public WmcDispatchCard(RectTransform parent, string requisitionLabel, Action requisition)
     {
         Rect = AvLay.Child(parent, "DispatchCard"); chrome = new AvRowChrome(Rect, default(AvChamfer));
-        chrome.Frame.Radius = 4f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
+        chrome.Frame.Radius = 0f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
         chip = new AvChip(Rect);
         TextMeshProUGUI tt = AvText.Make(Rect, "Title", AvTextRole.Label, ""); AvText.Fit(tt, false); tt.overflowMode = TextOverflowModes.Ellipsis; title = tt;
         icon = WmcCtrl.MakeIcon(Rect);
@@ -1588,6 +1591,9 @@ internal sealed class WmcDispatchCard : AvPart
         Color railColor = state == AvState.Inert ? Color.clear : WmcState.Color(AvStates.Class(state));
         chrome.Frame.SetBracket(5f, (state == AvState.Inert ? AvInk.Frame : railColor).WithAlpha(0.55f));
         chrome.Frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.08f);
+        AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
+        chrome.Frame.rectTransform.SetAsFirstSibling();
         AvBind.Color(chrome.Rail, railColor); AvBind.Color(title, AvInk.Ink); AvBind.Color(line, AvInk.Dim); AvBind.Color(meta, AvInk.Dim);
         AvBind.Color(blocker, blockerLevel == "info" ? AvStyleHost.FuiColor("info", AvTheme.RailInfo) : blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color);
         chip.Restyle(); if (Button != null) Button.Restyle();

@@ -121,10 +121,8 @@ internal static partial class VanillaMfdRebuild
         }
 
         protected override string AmbientStatus() =>
-            selectedPage == PageMode ? (model.HasModeReport ? model.ModeReport.Ready ? model.ModeReport.Phase : "WAITING FOR HOST" : "NO SPECIAL GAMEMODE") :
-            selectedPage == PageJobs ? (model.Sources ? openShown + " OPEN · " + hudShown + " ON HUD" : "NO JOB SOURCE RUNNING") :
-            model.ObjectivesActive == 0 ? "NO OPEN TASKS" :
-            model.ObjectivesActive + " OPEN TASKS";
+            selectedPage == PageMode ? (model.HasModeReport ? model.ModeReport.Ready ? model.ModeReport.Phase : "WAITING FOR HOST" : "") :
+            "";
 
         protected override void OnPageChanged(int index)
         {
@@ -234,7 +232,7 @@ internal static partial class VanillaMfdRebuild
                 openEmpty.Set(split < 0 ? message : message.Substring(0, split), split < 0 ? "" : message.Substring(split + 1), "",
                     model.Installed && !secondaryFresh ? AvState.Caution : AvState.Inert);
             }
-            openSection.SetCaption(openShown > 0 ? openShown + " open" + (hasSelf ? " · nearest first" : "") : "0 open");
+            openSection.SetCaption(openShown > 0 ? openShown + " open" : "0 open");
         }
 
         private string Range(in JobRow job) =>

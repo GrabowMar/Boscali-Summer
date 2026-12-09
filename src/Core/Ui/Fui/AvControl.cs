@@ -44,8 +44,8 @@ public sealed class AvControl : MonoBehaviour
         bool isTab = cssClass == "tab" || spec.Style == AvButtonStyle.Tab;
         bool isTacticalActuator = !isTab && (spec.Style == AvButtonStyle.Primary || spec.Style == AvButtonStyle.Danger);
         c.frame = AvFrame.Add(root, "Frame", default);
-        c.frame.Radius = isTab || isTacticalActuator ? 0f : 3f;
-        c.frame.TacticalCut = isTacticalActuator ? 5f : 0f;
+        c.frame.Radius = 0f;
+        c.frame.TacticalCut = isTacticalActuator ? 4f : 0f;
         c.frame.Bracket = 0f;
         c.frame.Stroke = 1f;
         AvLay.Fill(c.frame.rectTransform);
@@ -104,8 +104,9 @@ public sealed class AvControl : MonoBehaviour
 
     public void SetRadius(float radius)
     {
-        if (Mathf.Approximately(frame.Radius, radius)) return;
-        frame.Radius = radius;
+        _ = radius;
+        if (Mathf.Approximately(frame.Radius, 0f)) return;
+        frame.Radius = 0f;
         frame.SetVerticesDirty();
     }
 
@@ -239,17 +240,17 @@ public sealed class AvControl : MonoBehaviour
         bool isTacticalActuator = !isTab && (classes.Contains("primary") || classes.Contains("danger"));
         if (isTacticalActuator)
         {
-            if (!Mathf.Approximately(frame.TacticalCut, 5f) || !Mathf.Approximately(frame.Radius, 0f))
+            if (!Mathf.Approximately(frame.TacticalCut, 4f) || !Mathf.Approximately(frame.Radius, 0f))
             {
-                frame.TacticalCut = 5f;
+                frame.TacticalCut = 4f;
                 frame.Radius = 0f;
                 frame.SetVerticesDirty();
             }
         }
-        else if (frame.TacticalCut > 0f)
+        else if (frame.TacticalCut > 0f || !Mathf.Approximately(frame.Radius, 0f))
         {
             frame.TacticalCut = 0f;
-            frame.Radius = isTab ? 0f : 3f;
+            frame.Radius = 0f;
             frame.SetVerticesDirty();
         }
         frame.Stroke = edge.a > 0f ? 1f : 0f;

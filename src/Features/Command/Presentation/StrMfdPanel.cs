@@ -87,6 +87,8 @@ internal sealed partial class StrMfdPanel : MfdPage
         ClearIntelParts();
 
         ClearDraft();
+        selectedFrontId = 0;
+        CommandOverlayState.SetSelectedFrontId(0);
         liveShown = true;
         wasVisible = false;
         lastWarRev = lastPreviewRev = lastPage = -1;
@@ -222,6 +224,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         StrGeneralSeatModel.CollectSideRegiments(in snap, side, scratch.Regiments);
         if (FindFront(selectedFrontId).Id == 0)
             selectedFrontId = StrGeneralSeatModel.PickDefaultFrontId(in snap, side, selectedFrontId);
+        CommandOverlayState.SetSelectedFrontId(selectedFrontId);
 
         if (currentPage != TabCommand) DisarmTargetPicker();
         if (currentPage == TabChain) RenderChainPage(in snap, seat, side);
@@ -233,6 +236,8 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         DisarmTargetPicker();
         ClearDraft();
+        selectedFrontId = 0;
+        CommandOverlayState.SetSelectedFrontId(0);
         seatBand.Set(warUp ? "No faction" : "Theater offline", AvState.Inert);
         seatButton.Label = "TAKE SEAT";
         seatButton.Interactable = false;
@@ -328,6 +333,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (frontId != selectedFrontId)
         {
             selectedFrontId = frontId;
+            CommandOverlayState.SetSelectedFrontId(selectedFrontId);
             ClearStaged();
             selectedRegimentId = 0;
         }

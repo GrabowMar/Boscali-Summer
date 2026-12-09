@@ -11,7 +11,7 @@ internal static class MfdLayout
     public const float RailWidth = 168f;
     public const float RailFoldedWidth = 56f;
     public const float FooterHeight = 64f;
-    public const float CardRadius = 6f;
+    public const float CardRadius = 0f;
 
     public static bool Same(Vector2 a, Vector2 b) =>
         Mathf.Approximately(a.x, b.x) && Mathf.Approximately(a.y, b.y);

@@ -19,7 +19,7 @@ public sealed class AvSegmented : AvPart
         Rect = AvLay.Child(parent, "Segmented " + labelText);
         get = getter;
         well = AvFrame.Add(Rect, "Well", default);
-        well.Radius = 4f; well.Stroke = 0f; well.Bracket = 0f;
+        well.Radius = 0f; well.Stroke = 0f; well.Bracket = 0f; well.Recessed = true;
         label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
         options = new AvControl[choices.Length];
         for (int i = 0; i < choices.Length; i++)
@@ -27,7 +27,7 @@ public sealed class AvSegmented : AvPart
             int index = i;
             options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => { set?.Invoke(index); Refresh(); }, AvButtonStyle.Default), "seg-option");
             options[i].SingleLine();
-            options[i].SetRadius(3f);
+            options[i].SetRadius(0f);
         }
         Refresh();
         Restyle();

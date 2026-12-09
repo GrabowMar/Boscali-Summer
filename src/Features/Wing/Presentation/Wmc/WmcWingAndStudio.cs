@@ -914,7 +914,7 @@ internal sealed class WingFileTop : AvPart
     public WingFileTop(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "FileTop"); tab = WingInk.Label(Rect, "Tab", AvTextRole.Micro);
-        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portraitBox.Radius = 4f; portraitBox.Stroke = 0f; portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
+        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portraitBox.Radius = 0f; portraitBox.Stroke = 0f; portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
         art = AvVector.Create(Rect, "Art", 160); callsign = WingInk.Label(Rect, "Callsign", AvTextRole.Head); name = WingInk.Label(Rect, "Name", AvTextRole.ProseSmall);
         rankLine = WingInk.Label(Rect, "RankLine", AvTextRole.ProseSmall); xpBar = SqdTone.MakeSegments(Rect, "XpBar", 10, 1.5f);
         for (int i = 0; i < ticks.Length; i++) ticks[i] = AvLay.Solid(Rect, "Tick" + i, Color.clear);
@@ -1013,12 +1013,12 @@ internal sealed class WingIdCard : AvPart
 
     public WingIdCard(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "IdCard"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
+        Rect = AvLay.Child(parent, "IdCard"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
         art = AvVector.Create(Rect, "Art", 200); mark = new WingInsigniaImage(Rect);
         title = WingInk.Label(Rect, "Title", AvTextRole.Label, text: SquadronWords.SquadronTitle);
         subtitle = WingInk.Label(Rect, "Subtitle", AvTextRole.Micro, text: "AIRCREW IDENTIFICATION · NOT TRANSFERABLE");
         number = WingInk.Label(Rect, "Number", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
-        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portraitBox.Radius = 4f; portraitBox.Stroke = 0f; portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
+        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portraitBox.Radius = 0f; portraitBox.Stroke = 0f; portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
         for (int i = 0; i < 4; i++) { key[i] = WingInk.Label(Rect, "Key" + Keys[i], AvTextRole.Micro, text: Keys[i]); value[i] = WingInk.Label(Rect, "Value" + Keys[i], AvTextRole.Label); }
         bio = AvText.Make(Rect, "Bio", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true); Restyle();
     }
@@ -1064,6 +1064,9 @@ internal sealed class WingIdCard : AvPart
         frame.SetBracket(4f, picked.WithAlpha(0.55f));
         frame.SetLeftBar(2.5f, picked);
         frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.08f);
+        AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
+        frame.rectTransform.SetAsFirstSibling();
         portraitBox.SetBracket(3.5f, picked.WithAlpha(0.45f));
         portraitBox.Paint(AvStyleHost.FuiColor("inert", AvTheme.SurfaceInert), Color.clear);
         AvBind.Color(title, AvInk.Ink);
@@ -1240,7 +1243,7 @@ internal sealed class WingPerkCard : AvPart
 
     public WingPerkCard(RectTransform parent, int index)
     {
-        Rect = AvLay.Child(parent, "Perk" + index); chrome = new AvRowChrome(Rect); chrome.Frame.Radius = 4f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
+        Rect = AvLay.Child(parent, "Perk" + index); chrome = new AvRowChrome(Rect); chrome.Frame.Radius = 0f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
         chrome.Frame.raycastTarget = true; AvHelpTip.Attach(chrome.Frame.gameObject, "");
         badge = AvIcons.Make(Rect, AvIcon.Lock, 14f, AvInk.Dim);
         title = WingInk.Label(Rect, "Title", AvTextRole.Label); line = AvText.Make(Rect, "Line", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft, true);
@@ -1285,7 +1288,7 @@ internal sealed class WingAssignLine : AvPart
 
     public WingAssignLine(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "AssignLine"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
+        Rect = AvLay.Child(parent, "AssignLine"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
         icon = AvLay.Solid(Rect, "Icon", Color.white); icon.preserveAspect = true; icon.enabled = false;
         key = WingInk.Label(Rect, "Key", AvTextRole.Micro, text: "ASSIGNED"); name = WingInk.Label(Rect, "Name", AvTextRole.Label);

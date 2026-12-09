@@ -51,8 +51,8 @@ internal static partial class MfdTerrainRelief
 
     private const float SurfaceClearance = .035f;
     private const float SeaSurfaceAlpha = .30f;
-    private const float LandFieldGain = 2f;
-    private const float LandFieldAlpha = .40f;
+    private const float LandFieldGain = 1.85f;
+    private const float LandFieldAlpha = .28f;
 
     private static DynamicMap owner;
     private static MapSettings source;
@@ -184,10 +184,10 @@ internal static partial class MfdTerrainRelief
     private static Material controlMaterial;
     private static Material seaControlMaterial;
     private static Material gridMaterial;
-    private static readonly Color32 MinorGrid = new Color32(88, 125, 132, 36);
-    private static readonly Color32 MajorGrid = new Color32(112, 150, 158, 72);
+    private static readonly Color32 MinorGrid = new Color32(88, 125, 132, 28);
+    private static readonly Color32 MajorGrid = new Color32(112, 150, 158, 78);
     // The relief runs on past the edge under a veil; a crisp, light line marks where the data ends (2026-12-07).
-    private static readonly Color32 BorderGrid = new Color32(132, 176, 184, 120);
+    private static readonly Color32 BorderGrid = new Color32(132, 176, 184, 145);
     private static Material waterMaterial;
     private static Material veilMaterial;
     private static Texture2D styleTexture;
@@ -233,6 +233,74 @@ internal static partial class MfdTerrainRelief
     }
     private static int drawingFrame = -1;
     private static bool drawing;
+    internal static float PeakElevationMeters => peakMeters;
+
+    private static string cachedMapLabelName;
+    private static string cachedMapLabel = "THEATER";
+
+    internal static string ActiveMapLabel
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(mapAssetName)) return "THEATER";
+            if (ReferenceEquals(cachedMapLabelName, mapAssetName)) return cachedMapLabel;
+            cachedMapLabelName = mapAssetName;
+            if (string.Equals(mapAssetName, SupportedMap, StringComparison.OrdinalIgnoreCase))
+                cachedMapLabel = "HEARTLAND";
+            else if (string.Equals(mapAssetName, NavalMap, StringComparison.OrdinalIgnoreCase))
+                cachedMapLabel = "ARCHIPELAGO";
+            else
+            {
+                string cleaned = mapAssetName;
+                if (cleaned.StartsWith("bs_", StringComparison.OrdinalIgnoreCase))
+                    cleaned = cleaned.Substring(3);
+                if (cleaned.EndsWith("_map", StringComparison.OrdinalIgnoreCase))
+                    cleaned = cleaned.Substring(0, cleaned.Length - 4);
+                cleaned = cleaned.Replace('_', ' ').Replace('-', ' ').Trim().ToUpperInvariant();
+                cachedMapLabel = cleaned.Length > 0 ? cleaned : "THEATER";
+            }
+            return cachedMapLabel;
+        }
+    }
+
+    internal static bool TryMapSpanMeters(out float sizeX, out float sizeZ)
+    {
+        if (!ready || source == null || source.MapSize.x <= 0f || source.MapSize.y <= 0f)
+        {
+            sizeX = sizeZ = 0f;
+            return false;
+        }
+        sizeX = source.MapSize.x;
+        sizeZ = source.MapSize.y;
+        return true;
+    }
+
+    internal static bool TrySlopeDegrees(GlobalPosition position, out float degrees)
+    {
+        if (!ready || source == null || heights == null ||
+            source.MapSize.x <= 0f || source.MapSize.y <= 0f ||
+            !float.IsFinite(position.x) || !float.IsFinite(position.z) ||
+            Mathf.Abs(position.x) > source.MapSize.x * 0.5f ||
+            Mathf.Abs(position.z) > source.MapSize.y * 0.5f)
+        {
+            degrees = 0f;
+            return false;
+        }
+        float halfX = source.MapSize.x * 0.5f;
+        float halfZ = source.MapSize.y * 0.5f;
+        float stepX = source.MapSize.x / (Samples - 1);
+        float stepZ = source.MapSize.y / (Samples - 1);
+        float x0 = Mathf.Max(-halfX, position.x - stepX);
+        float x1 = Mathf.Min(halfX, position.x + stepX);
+        float z0 = Mathf.Max(-halfZ, position.z - stepZ);
+        float z1 = Mathf.Min(halfZ, position.z + stepZ);
+        float metersPerUnit = 81920f / (VerticalScale * ModelWidth);
+        float dhdx = (GroundHeight(x1, position.z) - GroundHeight(x0, position.z)) * metersPerUnit / Mathf.Max(1f, x1 - x0);
+        float dhdz = (GroundHeight(position.x, z1) - GroundHeight(position.x, z0)) * metersPerUnit / Mathf.Max(1f, z1 - z0);
+        degrees = Mathf.Atan(Mathf.Sqrt(dhdx * dhdx + dhdz * dhdz)) * Mathf.Rad2Deg;
+        return true;
+    }
+
     internal static ReliefRig Rig => rig;
     internal static float Yaw => rig.Yaw;
     internal static float Pitch => rig.Pitch;
@@ -621,6 +689,8 @@ internal static partial class MfdTerrainRelief
     private static readonly string[] FogKeywords = { "FOG_LINEAR", "FOG_EXP", "FOG_EXP2" };
     private static readonly bool[] fogWasOn = new bool[3];
     private static readonly List<Renderer> sceneRenderers = new List<Renderer>(64), drawOrder = new List<Renderer>(64);
+    private static bool sceneRenderersDirty = true;
+    private static Renderer cachedMinisRenderer;
     private static readonly List<float> drawDepth = new List<float>(64);
     private static readonly List<int> drawQueue = new List<int>(64);
     private static readonly Plane[] drawPlanes = new Plane[6];
@@ -675,7 +745,12 @@ internal static partial class MfdTerrainRelief
 
     private static void AppendTerrain(CommandBuffer commands, Renderer minis)
     {
-        sceneRoot.GetComponentsInChildren(false, sceneRenderers);
+        if (sceneRenderersDirty || !ReferenceEquals(minis, cachedMinisRenderer))
+        {
+            sceneRoot.GetComponentsInChildren(false, sceneRenderers);
+            cachedMinisRenderer = minis;
+            sceneRenderersDirty = false;
+        }
         drawOrder.Clear();
         drawDepth.Clear();
         drawQueue.Clear();
@@ -684,7 +759,7 @@ internal static partial class MfdTerrainRelief
         for (int i = 0; i < sceneRenderers.Count; i++)
         {
             Renderer renderer = sceneRenderers[i];
-            if (!renderer.enabled || renderer.gameObject.layer != TerrainLayer || ReferenceEquals(renderer, minis)) continue;
+            if (renderer == null || !renderer.enabled || renderer.gameObject.layer != TerrainLayer || ReferenceEquals(renderer, minis)) continue;
             Bounds bounds = renderer.bounds;
             if (!GeometryUtility.TestPlanesAABB(drawPlanes, bounds)) continue;
             Material material = renderer.sharedMaterial;
@@ -923,6 +998,8 @@ internal static partial class MfdTerrainRelief
         drawDepth.Clear();
         drawPasses.Clear();
         sceneRenderers.Clear();
+        sceneRenderersDirty = true;
+        cachedMinisRenderer = null;
         drawCommands?.Clear();
     }
 

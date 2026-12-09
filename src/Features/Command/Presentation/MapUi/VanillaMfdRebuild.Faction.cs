@@ -187,10 +187,7 @@ internal static partial class VanillaMfdRebuild
             RefreshSegments();
         }
 
-        protected override string AmbientStatus() => observedHq == null ? "STANDING BY FOR FACTION HQ"
-            : selectedPage == PageEconomy ? "TREASURY · PRODUCTION · SUPPLY"
-            : selectedPage == PagePolitics ? "MANDATE · CABINET · DOCTRINE"
-            : "ORDER OF BATTLE · AIRBASES · PLAYERS";
+        protected override string AmbientStatus() => "";
 
         private void RefreshFactionSelector()
         {
@@ -247,13 +244,13 @@ internal static partial class VanillaMfdRebuild
             supplyHub = StrViewHub.Active;
             offNote = page.Add(new AvNote(page.Content, ""));
 
-            donateSection = page.Section(AvIcon.Coins, "Help the country", "from your allocation · one donation a minute");
+            donateSection = page.Section(AvIcon.Coins, "TREASURY TRANSFER", "");
             donateCard = page.Add(new AllocationDonateCard(page.Content, DonateWords, i => DonateShare(DonateShares[i])));
 
-            convoySection = page.Section(AvIcon.Truck, "Convoys", "bought from your allocation · a depot delivers");
+            convoySection = page.Section(AvIcon.Truck, "Convoys", "");
             convoyDeck = page.Add(new ConvoyDeckPart(page.Content, BuyConvoy));
 
-            page.Section(AvIcon.BuildingFactory, "Reserve stock", "ready to field");
+            page.Section(AvIcon.BuildingFactory, "Reserve stock", "");
             stockTable = page.Add(new ReserveStockTable(page.Content, page.Ticker,
                 DefinitionLabel,
                 d => d is AircraftDefinition ? "Aircraft" : d is ShipDefinition ? "Ship" : "Vehicle",
@@ -776,7 +773,7 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "Mandate");
                 frame = AvLay.Framed(Rect, "Frame", default, AvTheme.Surface, Color.clear);
-                frame.Radius = 4f;
+                frame.Radius = 0f;
                 frame.Stroke = 0f;
                 AvLay.Fill(frame.rectTransform);
                 flag = AvLay.Solid(Rect, "Flag", Color.white);
@@ -856,7 +853,7 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "FactionHeader");
                 frame = AvLay.Framed(Rect, "Frame", default, AvTheme.Surface, Color.clear);
-                frame.Radius = 4f; frame.Stroke = 0f;
+                frame.Radius = 0f; frame.Stroke = 0f;
                 AvLay.Fill(frame.rectTransform);
                 Logo = AvLay.Solid(Rect, "Logo", Color.white);
                 Logo.preserveAspect = true;
@@ -938,7 +935,7 @@ internal static partial class VanillaMfdRebuild
                 for (int i = 0; i < 3; i++)
                 {
                     frames[i] = AvFrame.Add(Rect, "Tile" + i, default);
-                    frames[i].Radius = 4f;
+                    frames[i].Radius = 0f;
                     frames[i].Stroke = 0f;
                     keys[i] = AvText.Make(Rect, "K" + i, AvTextRole.Label, titles[i]);
                     icons[i] = AvIcons.Make(Rect, glyphs[i], 18f, Color.white);
@@ -1050,13 +1047,13 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "FactionSelector");
                 well = AvFrame.Add(Rect, "Well", default);
-                well.Radius = 4f; well.Stroke = 0f;
+                well.Radius = 0f; well.Stroke = 0f;
                 AvLay.Fill(well.rectTransform);
                 for (int i = 0; i < 2; i++)
                 {
                     int idx = i;
                     btns[i] = AvFrame.Add(Rect, "Option" + i, default);
-                    btns[i].Radius = 3f; btns[i].Stroke = 0f;
+                    btns[i].Radius = 0f; btns[i].Stroke = 0f;
                     shapes[i] = App6Graphic.Make(btns[i].rectTransform, "Shape", i == 0 ? App6Kind.Friendly : App6Kind.Hostile);
                     labels[i] = AvText.Make(btns[i].rectTransform, "Label", AvTextRole.Label, i == 0 ? "BDF" : "PALA", TextAlignmentOptions.MidlineLeft);
                     AvText.Fit(labels[i], false);
@@ -1124,7 +1121,7 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "AllocationCard");
                 frame = AvFrame.Add(Rect, "Frame", default);
-                frame.Radius = 4f; frame.Stroke = 0f;
+                frame.Radius = 0f; frame.Stroke = 0f;
                 AvLay.Fill(frame.rectTransform);
                 eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Micro, "Allocation", TextAlignmentOptions.MidlineLeft);
                 amount = AvText.Make(Rect, "Amount", AvTextRole.Display, "0", TextAlignmentOptions.MidlineLeft);
@@ -1196,14 +1193,14 @@ internal static partial class VanillaMfdRebuild
             {
                 Rect = AvLay.Child(parent, "ConvoyDeck");
                 frame = AvFrame.Add(Rect, "Frame", default);
-                frame.Radius = 4f; frame.Stroke = 0f;
+                frame.Radius = 0f; frame.Stroke = 0f;
                 AvLay.Fill(frame.rectTransform);
                 for (int i = 0; i < rows.Length; i++)
                 {
                     int idx = i;
                     var r = new RowSlot { Rect = AvLay.Child(Rect, "Convoy " + i) };
                     r.IconPlate = AvFrame.Add(r.Rect, "IconPlate", default);
-                    r.IconPlate.Radius = 3f; r.IconPlate.Stroke = 1f; r.IconPlate.Bracket = 0f;
+                    r.IconPlate.Radius = 0f; r.IconPlate.Stroke = 1f; r.IconPlate.Bracket = 0f;
                     r.IconPlate.raycastTarget = false;
                     r.Icon = AvIcons.Make(r.Rect, AvIcon.Truck, 14f, Color.white);
                     r.Title = AvText.Make(r.Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);

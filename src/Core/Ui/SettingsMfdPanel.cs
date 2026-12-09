@@ -323,10 +323,11 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             AvLay.Nest(Rect, true);
 
             well = AvLay.Framed(Rect, "SegWell", default, Color.clear, Color.clear, 0f);
-            well.Radius = 4f;
+            well.Radius = 0f;
+            well.Recessed = true;
 
             pilotBtn = AvLay.Framed(Rect, "ThisPilot", default, Color.clear, Color.clear, 0f);
-            pilotBtn.Radius = 3f;
+            pilotBtn.Radius = 0f;
             pilotBar = AvLay.Solid(pilotBtn.rectTransform, "Bar", Color.clear);
             pilotGlyph = AvIcons.Make(pilotBtn.rectTransform, AvIcon.Pilot, 13f, Color.white);
             pilotText = AvText.Make(pilotBtn.rectTransform, "Label", AvTextRole.Label, "THIS PILOT", TextAlignmentOptions.Center);
@@ -336,7 +337,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             pilotHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(false); };
 
             serverBtn = AvLay.Framed(Rect, "Server", default, Color.clear, Color.clear, 0f);
-            serverBtn.Radius = 3f;
+            serverBtn.Radius = 0f;
             serverBar = AvLay.Solid(serverBtn.rectTransform, "Bar", Color.clear);
             serverGlyph = AvIcons.Make(serverBtn.rectTransform, AvIcon.Database, 13f, Color.white);
             serverText = AvText.Make(serverBtn.rectTransform, "Label", AvTextRole.Label, "SERVER", TextAlignmentOptions.Center);

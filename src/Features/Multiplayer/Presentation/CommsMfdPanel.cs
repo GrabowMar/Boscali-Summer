@@ -89,7 +89,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
             }
         }));
 
-        p.Section(AvIcon.Message2, "Brevity calls", "always to your team · also pings you");
+        p.Section(AvIcon.Message2, "Brevity calls", string.Empty);
         p.Add(new CommsBrevityGrid(p.Content, call => { if (comms != null) comms.Call(call); }));
 
         BuildNetPage(p);

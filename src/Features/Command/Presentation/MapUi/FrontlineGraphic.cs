@@ -177,6 +177,47 @@ internal sealed class FrontlineGraphic : MaskableGraphic
             }
             MapStroke.Ribbon(vh, stations, start, end, toLocal, CasingHalf, 1.2f, Casing, loop);
             MapStroke.Ribbon(vh, stations, start, end, toLocal, CoreHalf, .9f, hot ? HotCore : Ink, loop);
+            if (side != 0) PaintTacticalMarks(vh, start, end, toLocal, -side, hot);
+        }
+    }
+
+    private void PaintTacticalMarks(VertexHelper vh, int start, int end, float toLocal, float enemySide, bool hot)
+    {
+        float accum = 14f;
+        for (int i = start + 1; i < end - 1; i++)
+        {
+            if (vh.currentVertCount + 36 > MaximumVertices) return;
+            Vector2 seg = stations[i] - stations[i - 1];
+            float segLen = seg.magnitude;
+            if (segLen < 0.01f) continue;
+            accum += segLen;
+            if (accum < 28f) continue;
+            accum = 0f;
+
+            Vector2 away = stations[i + 1] - stations[i - 1];
+            float awayLen = away.magnitude;
+            if (awayLen < 0.01f) continue;
+            Vector2 tang = away / awayLen;
+            Vector2 outDir = new Vector2(-tang.y, tang.x) * enemySide;
+            Vector2 pos = stations[i] * toLocal;
+
+            if (hot)
+            {
+                Vector2 tip = pos + outDir * (4.8f * toLocal);
+                Vector2 wingA = pos + outDir * (1.2f * toLocal) + tang * (2.6f * toLocal);
+                Vector2 wingB = pos + outDir * (1.2f * toLocal) - tang * (2.6f * toLocal);
+                MapStroke.Segment(vh, wingA, tip, 1.15f * toLocal, 0.8f * toLocal, Casing);
+                MapStroke.Segment(vh, wingB, tip, 1.15f * toLocal, 0.8f * toLocal, Casing);
+                MapStroke.Segment(vh, wingA, tip, 0.62f * toLocal, 0.8f * toLocal, HotCore);
+                MapStroke.Segment(vh, wingB, tip, 0.62f * toLocal, 0.8f * toLocal, HotCore);
+            }
+            else
+            {
+                Vector2 a = pos + outDir * (0.9f * toLocal);
+                Vector2 b = pos + outDir * (3.6f * toLocal);
+                MapStroke.Segment(vh, a, b, 1.1f * toLocal, 0.8f * toLocal, Casing);
+                MapStroke.Segment(vh, a, b, 0.58f * toLocal, 0.8f * toLocal, Ink);
+            }
         }
     }
 

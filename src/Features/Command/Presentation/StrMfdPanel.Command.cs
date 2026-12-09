@@ -200,9 +200,11 @@ internal sealed partial class StrMfdPanel
                 hq,
                 hqState);
 
-            seatHint.Set(canOrder ? string.Empty
-                : !seat.HasPlayerSeat ? "AI general in command — click Take seat above to give orders."
-                : "Seat held by " + StrUiKit.MixedTitle(seat.HolderName) + " — orders locked.",
+            bool showSeatHint = !canOrder && seat.HasPlayerSeat;
+            seatHint.SetShown(showSeatHint);
+            seatHint.Set(showSeatHint
+                ? "Seat held by " + StrUiKit.MixedTitle(seat.HolderName) + " — orders locked."
+                : string.Empty,
                 AvState.Caution);
         }
 
@@ -299,7 +301,7 @@ internal sealed partial class StrMfdPanel
 
         WarDoctrine doc = WarState.GetDoctrine(side);
         string docVal = doc == WarDoctrine.None ? "None" : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(doc));
-        string docSub = doc == WarDoctrine.None ? "Set in Chain of command" : StrGeneralSeatModel.DoctrineEffect(doc);
+        string docSub = doc == WarDoctrine.None ? string.Empty : StrGeneralSeatModel.DoctrineEffect(doc);
         commandKpiDeck.Bind(pct, delta, momState, poolVal, poolSub, pool01, poolSubState, docVal, docSub, doc != WarDoctrine.None);
     }
 
@@ -517,7 +519,7 @@ internal sealed partial class StrMfdPanel
             for (int i = 0; i < 3; i++)
             {
                 frames[i] = AvFrame.Add(Rect, "Tile" + i, default);
-                frames[i].Radius = 4f;
+                frames[i].Radius = 0f;
                 frames[i].Stroke = 0f;
                 eyebrows[i] = AvText.Make(Rect, "Key" + i, AvTextRole.Label, keys[i]);
                 eyebrows[i].fontStyle = FontStyles.UpperCase;
@@ -538,7 +540,7 @@ internal sealed partial class StrMfdPanel
             poolVal = AvText.Make(Rect, "PoolVal", AvTextRole.Display, "--");
             poolSub = AvText.Make(Rect, "PoolSub", AvTextRole.DataSmall, "");
             docVal = AvText.Make(Rect, "DocVal", AvTextRole.Title, "None");
-            docSub = AvText.Make(Rect, "DocSub", AvTextRole.ProseSmall, "Set in Chain of command");
+            docSub = AvText.Make(Rect, "DocSub", AvTextRole.ProseSmall, string.Empty);
 
             AvText.Fit(momVal, false); AvText.Fit(momDelta, false);
             AvText.Fit(poolVal, false); AvText.Fit(poolSub, false);
@@ -847,7 +849,7 @@ internal sealed partial class StrMfdPanel
             Rect = AvLay.Child(parent, "Segmented " + labelText);
             get = getter;
             well = AvFrame.Add(Rect, "Well", default);
-            well.Radius = 4f; well.Stroke = 0f; well.Bracket = 0f;
+            well.Radius = 0f; well.Stroke = 0f; well.Bracket = 0f;
             label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
             options = new AvControl[choices.Length];
             for (int i = 0; i < choices.Length; i++)
@@ -856,7 +858,7 @@ internal sealed partial class StrMfdPanel
                 AvIcon icon = icons != null && i < icons.Length ? icons[i] : AvIcon.None;
                 options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => { set?.Invoke(index); Refresh(); }, AvButtonStyle.Default, icon), "seg-option");
                 options[i].SingleLine();
-                options[i].SetRadius(3f);
+                options[i].SetRadius(0f);
                 if (options[i].Glyph != null)
                 {
                     options[i].Glyph.rectTransform.anchoredPosition = new Vector2(6f, 0f);

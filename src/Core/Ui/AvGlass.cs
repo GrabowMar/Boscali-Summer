@@ -8,7 +8,8 @@ public static class AvGlass
 {
     public static AvFrame Glaze(AvFrame frame, float radius)
     {
-        frame.Radius = radius;
+        _ = radius;
+        frame.Radius = 0f;
         frame.Stroke = 1f;
         frame.Bracket = 0f;
         frame.Shadow = 14f;

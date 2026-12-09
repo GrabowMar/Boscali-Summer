@@ -160,9 +160,9 @@ internal static class UiPureTests
             AvPalette tactical = AvPalette.FromSheet(tacticalSheet, Accent, Friendly, Warning, Alert, Hostile, Neutral, Selected);
             foreach (string role in roles)
                 TestRunner.Assert(tactical.TryRole(role, out _), $"TACTICAL resolves role '{role}'");
-            TestRunner.AssertNear(0x0A / 255f, tactical.Ground.R, 1e-4f, "TACTICAL ground R");
-            TestRunner.AssertNear(0xD1 / 255f, tactical.Ground.A, 1e-4f, "TACTICAL ground alpha");
-            TestRunner.AssertNear(0xCB / 255f, tactical.Select.G, 1e-4f, "TACTICAL select G");
+            TestRunner.AssertNear(0x04 / 255f, tactical.Ground.R, 1e-4f, "TACTICAL ground R");
+            TestRunner.AssertNear(0xEB / 255f, tactical.Ground.A, 1e-4f, "TACTICAL ground alpha");
+            TestRunner.AssertNear(0xE5 / 255f, tactical.Select.G, 1e-4f, "TACTICAL select G");
 
             // GlassTint clamping & contrast lift check
             AvPalette clampLow = AvPalette.FromCustom(40f, 200f, -2f, Accent, Friendly, Warning, Alert, Hostile, Neutral, Selected);

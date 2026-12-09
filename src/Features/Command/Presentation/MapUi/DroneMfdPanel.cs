@@ -19,7 +19,6 @@ internal sealed class DroneMfdPanel : MfdPage
     private DroneRosterPart roster;
     private AirframeStatusCard airframeCard;
     private GcsStandbyScopeCard standbyScope;
-    private CarrierPlatformsCard carrierCard;
     private AvNote remoteStatus;
     private ActionBarPart actionBar;
     private OpticsBarPart opticsBar;
@@ -64,7 +63,6 @@ internal sealed class DroneMfdPanel : MfdPage
         tiles = null;
         airframeCard = null;
         standbyScope = null;
-        carrierCard = null;
         lastSelection = -1;
         rosterTracks.Clear();
     }
@@ -89,7 +87,6 @@ internal sealed class DroneMfdPanel : MfdPage
         roster = page.Add(new DroneRosterPart(page.Content, Link, page.RequestRelayout));
         airframeCard = page.Add(new AirframeStatusCard(page.Content));
         standbyScope = page.Add(new GcsStandbyScopeCard(page.Content));
-        carrierCard = page.Add(new CarrierPlatformsCard(page.Content));
 
         feedSection = page.Section(AvIcon.Camera, "Sensor");
         feed = page.Add(new FeedPicture(page.Content));
@@ -190,19 +187,17 @@ internal sealed class DroneMfdPanel : MfdPage
         }
 
         roster.SetShown(linkable > 0);
-        if (airframeCard != null)
-        {
-            airframeCard.SetShown(!linked);
-            if (!linked) airframeCard.Set(linkable, airframeHasDrones);
-        }
+        bool showStandby = !linked;
         if (standbyScope != null)
         {
-            standbyScope.SetShown(!linked);
-            if (!linked) standbyScope.Set(linkable, airframeHasDrones);
+            standbyScope.SetShown(showStandby);
+            if (showStandby) standbyScope.Set(linkable, airframeHasDrones);
         }
-        if (carrierCard != null)
+        if (airframeCard != null)
         {
-            carrierCard.SetShown(!linked && !airframeHasDrones);
+            bool showAirframe = !linked && !showStandby;
+            airframeCard.SetShown(showAirframe);
+            if (showAirframe) airframeCard.Set(linkable, airframeHasDrones);
         }
 
         feedSection.SetShown(linked);
@@ -295,7 +290,7 @@ internal sealed class DroneMfdPanel : MfdPage
             this.relayout = relayout;
             Rect = AvLay.Child(parent, "DroneRoster");
             frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+            frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
 
             for (int i = 0; i < MaxRosterRows; i++)
@@ -550,7 +545,7 @@ internal sealed class DroneMfdPanel : MfdPage
         {
             Rect = AvLay.Child(parent, "ShareCard");
             frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+            frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
             title = AvText.Make(Rect, "Title", AvTextRole.Prose, "Share with team", TextAlignmentOptions.MidlineLeft);
             subtitle = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "Teammates see this drone in their list", TextAlignmentOptions.MidlineLeft);
@@ -600,7 +595,7 @@ internal sealed class DroneMfdPanel : MfdPage
         {
             Rect = AvLay.Child(parent, "DroneFeed");
             frame = AvFrame.Add(Rect, "Back", default);
-            frame.Radius = 4f; frame.Stroke = 1f; frame.Bracket = 0f;
+            frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
             picture = new GameObject("Picture", typeof(RectTransform), typeof(CanvasRenderer)).AddComponent<RawImage>();
             picture.rectTransform.SetParent(Rect, false);
@@ -676,6 +671,9 @@ internal sealed class DroneMfdPanel : MfdPage
         public override void Restyle()
         {
             frame.Paint(VanillaMfdRebuild.GlassKit.Sunken(), VanillaMfdRebuild.GlassKit.Hairline());
+            Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.15f);
+            AvTextures.AttachBacking(Rect, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
+            frame.rectTransform.SetAsFirstSibling();
             idle.color = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
             Color hudInk = AvStyleHost.FuiInk("ink", AvInk.Ink).WithAlpha(0.85f);
             topLeft.color = topRight.color = bottomLeft.color = hudInk;
@@ -696,7 +694,7 @@ internal sealed class DroneMfdPanel : MfdPage
         {
             Rect = AvLay.Child(parent, "AirframeStatusCard");
             frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 4f; frame.Stroke = 0f; frame.Bracket = 0f;
+            frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
 
             icon = AvIcons.Make(Rect, AvIcon.Plane, IconSize, Color.white);
@@ -777,63 +775,42 @@ internal sealed class DroneMfdPanel : MfdPage
 
     private sealed class GcsStandbyScopeCard : AvPart
     {
-        private const float Height = 196f, Pad = 12f, BusH = 22f, BusGap = 6f;
+        private const float Height = 176f, Pad = 12f;
         private readonly AvFrame frame;
         private readonly AvVector scopeVector;
-        private readonly TMP_Text headerLeft, headerRight;
-        private readonly AvFrame[] busFrames = new AvFrame[4];
-        private readonly AvFrame[] busDots = new AvFrame[4];
-        private readonly TMP_Text[] busLabels = new TMP_Text[4];
-        private int mode = -1, linkCount = -1, styledGen = -1;
+        private readonly TMP_Text headerLeft, headerRight, statusLabel;
+        private int mode = -1, lastLinkable = -1, styledGen = -1, styledFxRev = -1;
         private float placedW, placedH;
 
         public GcsStandbyScopeCard(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "GcsStandbyScopeCard");
             frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 4f; frame.Stroke = 1f; frame.Bracket = 4f;
+            frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 4f;
             AvLay.Fill(frame.rectTransform);
 
             scopeVector = AvVector.Create(Rect, "Scope", 192);
 
-            headerLeft = AvText.Make(Rect, "HeaderLeft", AvTextRole.Micro, "GCS // DATALINK SCOPE", TextAlignmentOptions.MidlineLeft);
+            headerLeft = AvText.Make(Rect, "HeaderLeft", AvTextRole.Micro, "DATALINK SCOPE", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(headerLeft, false);
-            headerRight = AvText.Make(Rect, "HeaderRight", AvTextRole.Micro, "DL-01..04 // STANDBY", TextAlignmentOptions.MidlineRight);
+            headerRight = AvText.Make(Rect, "HeaderRight", AvTextRole.Micro, "STANDBY", TextAlignmentOptions.MidlineRight);
             AvText.Fit(headerRight, false);
+            statusLabel = AvText.Make(Rect, "Status", AvTextRole.Micro, "NO ACTIVE UPLINK", TextAlignmentOptions.Center);
+            AvText.Fit(statusLabel, false);
 
-            for (int i = 0; i < 4; i++)
-            {
-                AvFrame cell = AvFrame.Add(Rect, "Bus " + i, default);
-                cell.Radius = 3f; cell.Stroke = 1f; cell.Bracket = 0f;
-                busFrames[i] = cell;
-
-                AvFrame dot = AvFrame.Add(cell.rectTransform, "Dot", default);
-                dot.Radius = 2.5f; dot.Stroke = 0f; dot.Bracket = 0f;
-                busDots[i] = dot;
-
-                TMP_Text lbl = AvText.Make(cell.rectTransform, "Label", AvTextRole.Micro, "DL-0" + (i + 1) + " // STANDBY", TextAlignmentOptions.MidlineLeft);
-                AvText.Fit(lbl, false);
-                busLabels[i] = lbl;
-            }
-
-            AvHelpTip.Attach(frame.gameObject, "UAV Ground Control Station datalink scope and 4-channel bus status.", headerLeft);
+            AvHelpTip.Attach(frame.gameObject, "UAV datalink standby scope.", headerLeft);
             Restyle();
         }
 
         public void Set(int linkable, bool airframeHasDrones)
         {
             int nextMode = linkable > 0 ? 2 : airframeHasDrones ? 1 : 0;
-            int clampedLinks = Mathf.Clamp(linkable, 0, 4);
-            if (mode == nextMode && linkCount == clampedLinks) return;
+            if (mode == nextMode && lastLinkable == linkable) return;
             mode = nextMode;
-            linkCount = clampedLinks;
+            lastLinkable = linkable;
 
-            AvText.Set(headerRight, mode == 2 ? "DL-01..04 // READY" : mode == 1 ? "DL-01..04 // ARMED" : "DL-01..04 // STANDBY");
-            for (int i = 0; i < 4; i++)
-            {
-                string tag = i < linkCount ? "READY" : "STANDBY";
-                AvText.Set(busLabels[i], "DL-0" + (i + 1) + " // " + tag);
-            }
+            AvText.Set(headerRight, mode == 2 ? "READY" : mode == 1 ? "ARMED" : "STANDBY");
+            AvText.Set(statusLabel, linkable > 0 ? AvNum.Fixed(linkable, 0) + " AIRBORNE" : "NO ACTIVE UPLINK");
             styledGen = -1;
             Restyle();
         }
@@ -846,17 +823,7 @@ internal sealed class DroneMfdPanel : MfdPage
             float innerW = Mathf.Max(80f, s.W - 2f * Pad);
             AvLay.Place(headerLeft, Pad, 9f, innerW * 0.52f, 15f);
             AvLay.Place(headerRight, Pad + innerW * 0.48f, 9f, innerW * 0.52f, 15f);
-
-            float colW = (innerW - 3f * BusGap) / 4f;
-            float busY = s.H - Pad - BusH;
-            for (int i = 0; i < 4; i++)
-            {
-                float x = Pad + i * (colW + BusGap);
-                float cellW = i == 3 ? Mathf.Max(20f, Pad + innerW - x) : colW;
-                AvLay.Place(busFrames[i].rectTransform, x, busY, cellW, BusH);
-                AvLay.Place(busDots[i].rectTransform, 6f, (BusH - 5f) * 0.5f, 5f, 5f);
-                AvLay.Place(busLabels[i], 14f, 0f, Mathf.Max(20f, cellW - 18f), BusH);
-            }
+            AvLay.Place(statusLabel, Pad, s.H - Pad - 16f, innerW, 16f);
 
             bool resized = !Mathf.Approximately(placedW, s.W) || !Mathf.Approximately(placedH, s.H);
             placedW = s.W;
@@ -867,28 +834,24 @@ internal sealed class DroneMfdPanel : MfdPage
         public override void Restyle()
         {
             int gen = AvStyleHost.FuiGeneration;
-            if (gen == styledGen) return;
+            int fxRev = AvFxDriver.Revision;
+            if (gen == styledGen && fxRev == styledFxRev) return;
             styledGen = gen;
+            styledFxRev = fxRev;
 
             Color accent = mode == 2 ? AvInk.State(AvState.Ready)
                 : mode == 1 ? AvInk.State(AvState.Info)
                 : AvInk.Muted;
-            Color sunken = VanillaMfdRebuild.GlassKit.Sunken();
             Color hair = VanillaMfdRebuild.GlassKit.Hairline();
 
             frame.Paint(VanillaMfdRebuild.GlassKit.Card(), hair.WithAlpha(0.55f));
             frame.SetBracket(4f, accent.WithAlpha(0.5f));
+            Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.16f);
+            AvTextures.AttachBacking(Rect, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
+            frame.rectTransform.SetAsFirstSibling();
             headerLeft.color = AvInk.Dim;
             headerRight.color = accent;
-
-            for (int i = 0; i < 4; i++)
-            {
-                bool active = i < linkCount;
-                Color chCol = active ? AvInk.State(AvState.Ready) : mode == 1 ? AvInk.State(AvState.Info).WithAlpha(0.7f) : AvInk.Muted;
-                busFrames[i].Paint(sunken, active ? chCol.WithAlpha(0.5f) : hair.WithAlpha(0.45f));
-                busDots[i].Paint(chCol, Color.clear);
-                busLabels[i].color = active ? AvInk.Ink : AvInk.Dim;
-            }
+            statusLabel.color = mode == 2 ? AvInk.State(AvState.Ready) : AvInk.Muted;
 
             RedrawScope(force: true);
         }
@@ -902,7 +865,7 @@ internal sealed class DroneMfdPanel : MfdPage
             b.Clear();
 
             float cx = placedW * 0.5f;
-            float cy = placedH * 0.5f + 7f;
+            float cy = placedH * 0.5f + 2f;
             Color accent = mode == 2 ? AvInk.State(AvState.Ready)
                 : mode == 1 ? AvInk.State(AvState.Info)
                 : AvInk.Muted;
@@ -954,104 +917,6 @@ internal sealed class DroneMfdPanel : MfdPage
             AvStrokes.Cross(b, cx, cy, 4f, 1.2f, retCol);
 
             scopeVector.Commit();
-        }
-    }
-
-    private sealed class CarrierPlatformsCard : AvPart
-    {
-        private const float PadX = 12f, PadY = 10f, HeaderH = 16f, CellH = 28f, Gap = 6f;
-
-        private static readonly (string Name, string Role, AvIcon Glyph)[] Platforms =
-        {
-            ("EW-25 MEDUSA", "EW · UAV", AvIcon.Plane),
-            ("SFB-81 DARKREACH", "BMB · BAY", AvIcon.Plane),
-            ("KR-67 IFRIT", "FTR · BAY", AvIcon.Plane),
-            ("VL-49 TARANTULA", "HEL · BAY", AvIcon.Helicopter),
-        };
-
-        private readonly AvFrame frame;
-        private readonly TMP_Text headerLeft, headerRight;
-        private readonly AvFrame[] cells = new AvFrame[Platforms.Length];
-        private readonly TMP_Text[] icons = new TMP_Text[Platforms.Length];
-        private readonly TMP_Text[] names = new TMP_Text[Platforms.Length];
-        private readonly TMP_Text[] roles = new TMP_Text[Platforms.Length];
-        private int styledGen = -1;
-
-        public CarrierPlatformsCard(RectTransform parent)
-        {
-            Rect = AvLay.Child(parent, "CarrierPlatformsCard");
-            frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 4f; frame.Stroke = 1f; frame.Bracket = 3.5f;
-            AvLay.Fill(frame.rectTransform);
-
-            headerLeft = AvText.Make(Rect, "HeaderLeft", AvTextRole.Micro, "CARRIER PLATFORMS", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(headerLeft, false);
-            headerRight = AvText.Make(Rect, "HeaderRight", AvTextRole.Micro, "DRONE BAY CAPABLE", TextAlignmentOptions.MidlineRight);
-            AvText.Fit(headerRight, false);
-
-            for (int i = 0; i < Platforms.Length; i++)
-            {
-                AvFrame cell = AvFrame.Add(Rect, "Platform " + i, default);
-                cell.Radius = 3f; cell.Stroke = 1f; cell.Bracket = 0f;
-                cells[i] = cell;
-                icons[i] = AvIcons.Make(cell.rectTransform, Platforms[i].Glyph, 14f, Color.white);
-                names[i] = AvText.Make(cell.rectTransform, "Name", AvTextRole.Micro, Platforms[i].Name, TextAlignmentOptions.MidlineLeft);
-                AvText.Fit(names[i], false);
-                roles[i] = AvText.Make(cell.rectTransform, "Role", AvTextRole.Micro, Platforms[i].Role, TextAlignmentOptions.MidlineRight);
-                AvText.Fit(roles[i], false);
-            }
-
-            AvHelpTip.Attach(frame.gameObject, "Airframes equipped with internal drone or wingman launch bays.", headerLeft);
-            Restyle();
-        }
-
-        public override float Measure(float width) => 2f * PadY + HeaderH + 6f + 2f * CellH + Gap;
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            float innerW = Mathf.Max(80f, s.W - 2f * PadX);
-            AvLay.Place(headerLeft, PadX, PadY, innerW * 0.55f, HeaderH);
-            AvLay.Place(headerRight, PadX + innerW * 0.45f, PadY, innerW * 0.55f, HeaderH);
-
-            float topY = PadY + HeaderH + 6f;
-            float colW = (innerW - Gap) * 0.5f;
-            for (int i = 0; i < Platforms.Length; i++)
-            {
-                int col = i % 2, row = i / 2;
-                float x = PadX + col * (colW + Gap);
-                float w = col == 1 ? Mathf.Max(40f, PadX + innerW - x) : colW;
-                float y = topY + row * (CellH + Gap);
-                AvLay.Place(cells[i].rectTransform, x, y, w, CellH);
-                AvLay.Place(icons[i].rectTransform, 7f, (CellH - 14f) * 0.5f, 14f, 14f);
-                float roleW = Mathf.Min(74f, w * 0.38f);
-                float nameW = Mathf.Max(30f, w - 26f - roleW - 6f);
-                AvLay.Place(names[i], 25f, 0f, nameW, CellH);
-                AvLay.Place(roles[i], w - roleW - 6f, 0f, roleW, CellH);
-            }
-        }
-
-        public override void Restyle()
-        {
-            int gen = AvStyleHost.FuiGeneration;
-            if (gen == styledGen) return;
-            styledGen = gen;
-
-            Color hair = VanillaMfdRebuild.GlassKit.Hairline();
-            Color sunken = VanillaMfdRebuild.GlassKit.Sunken();
-            Color select = VanillaMfdRebuild.GlassKit.Select();
-            frame.Paint(VanillaMfdRebuild.GlassKit.Card(), hair.WithAlpha(0.55f));
-            frame.SetBracket(3.5f, hair.WithAlpha(0.65f));
-            headerLeft.color = AvInk.Dim;
-            headerRight.color = AvInk.Muted;
-
-            for (int i = 0; i < Platforms.Length; i++)
-            {
-                cells[i].Paint(sunken, hair.WithAlpha(0.45f));
-                icons[i].color = select.WithAlpha(0.85f);
-                names[i].color = AvInk.Ink;
-                roles[i].color = AvInk.Muted;
-            }
         }
     }
 }

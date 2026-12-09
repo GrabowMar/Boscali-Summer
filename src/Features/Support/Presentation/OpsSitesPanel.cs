@@ -427,7 +427,7 @@ internal sealed class OpsSitesPanel : MfdPage
             baseRow.Armed = pick == Pick.Found;
             btnChanged |= SetButton(focusButton, "AUTO " + Cost(found), canFound ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canFound);
             btnChanged |= SetButton(siteButton, pick == Pick.Found ? "CANCEL" : "MAP", AvButtonStyle.Default, canFound || pick == Pick.Found);
-            baseRow.Set("No FOB deployed", pick == Pick.Found ? "Click open, level ground in your territory" : "AUTO finds open ground behind the front · MAP picks the spot",
+            baseRow.Set("No FOB deployed", pick == Pick.Found ? "Click open, level ground in your territory" : "DEPLOY BEHIND FRONT",
                 Cost(found), canFound ? AvState.Caution : AvState.Danger);
             Color heroBar = canFound ? AvInk.State(AvState.Caution) : AvInk.State(AvState.Danger);
             baseCard.SetHighlight(heroBar.WithAlpha(0.28f), heroBar);
@@ -469,11 +469,11 @@ internal sealed class OpsSitesPanel : MfdPage
         OpsDoctrineState d = hasOwnBase ? ownBase.Doctrine : default;
         string deep = string.Empty;
         for (int f = 0; f < 4; f++) if (d.Level((WarOpsFamily)f) >= OpsDoctrine.MaxLevel) deep += (deep.Length > 0 ? " + " : string.Empty) + MixedTitle(FamilyName((WarOpsFamily)f));
-        specialistRow.Set("Specialist (Deep)", deep.Length > 0 ? deep + " missions cost 25% less Pool" : "Build a branch to level 3: its missions cost 25% less Pool",
+        specialistRow.Set("Specialist (Deep)", deep.Length > 0 ? deep + " missions cost 25% less Pool" : "LV3 BRANCH: -25% COST",
             deep.Length > 0 ? "-25%" : "--", deep.Length > 0 ? AvState.Ready : AvState.Inert);
         int branches = d.Branches;
         float cd = OpsDoctrine.CooldownFactor(d);
-        combinedRow.Set("Combined arms (Wide)", branches >= 3 ? "All missions cycle " + Mathf.RoundToInt((1f - cd) * 100f).ToString(CultureInfo.InvariantCulture) + "% faster" : "Stand up 3 branches: -10% cooldowns, all 4: -20%",
+        combinedRow.Set("Combined arms (Wide)", branches >= 3 ? "All missions cycle " + Mathf.RoundToInt((1f - cd) * 100f).ToString(CultureInfo.InvariantCulture) + "% faster" : "3–4 BRANCHES: -10% / -20% CD",
             branches.ToString(CultureInfo.InvariantCulture) + "/4", branches >= 3 ? AvState.Ready : branches > 0 ? AvState.Info : AvState.Inert);
         doctrineSection.SetCaption(deep.Length > 0 && branches >= 3 ? "DEEP + WIDE" : deep.Length > 0 ? "DEEP" : branches >= 3 ? "WIDE" : hasOwnBase ? "GROWING" : "--");
         if (btnChanged)
@@ -494,7 +494,10 @@ internal sealed class OpsSitesPanel : MfdPage
         if (c.Side == 0 || !hasOwnBase)
         {
             btnChanged |= SetButton(build, "BUILD", AvButtonStyle.Quiet, false);
-            row.Set(title, c.Side == 0 ? d.Role : "Found your FOB first", Cost(EffectiveCost(c.Side, d.Cost)), AvState.Inert);
+            string sub = c.Side == 0 ? d.Role
+                : d.IsCore ? OpsDoctrine.Slots(d.Level).ToString(CultureInfo.InvariantCulture) + " MODULE SLOTS"
+                : d.Role;
+            row.Set(title, sub, Cost(EffectiveCost(c.Side, d.Cost)), AvState.Inert);
             return false;
         }
         OpsBaseWire b = ownBase;
@@ -674,7 +677,7 @@ internal sealed class OpsSitesPanel : MfdPage
         if (c.Side == 0) { Console.Footer.Set("OPS standby · no active theater.", AvState.Inert); return; }
         if (tab == TabFob)
         {
-            Console.Footer.Set(hasOwnBase ? "FOB · " + MixedTitle(ZoneShort(ownBase.ZoneId)) : "No FOB · found one to run OPS.", hasOwnBase ? AvState.Ready : AvState.Caution);
+            Console.Footer.Set(hasOwnBase ? "FOB · " + MixedTitle(ZoneShort(ownBase.ZoneId)) : string.Empty, hasOwnBase ? AvState.Ready : AvState.Inert);
             return;
         }
         Console.Footer.Set(c.HasTarget ? "Target · " + MixedTitle(ZoneTitle(in c.Target)) : "No target zone selected.", c.HasTarget ? AvState.Ready : AvState.Caution);
@@ -1376,7 +1379,7 @@ internal sealed class OpsSitesPanel : MfdPage
             {
                 var a = new AssetSlot { Rect = AvLay.Child(Rect, "Asset" + i) };
                 a.Frame = AvFrame.Add(a.Rect, "Frame", default);
-                a.Frame.Radius = 4f;
+                a.Frame.Radius = 0f;
                 a.Frame.Stroke = 0f;
                 AvLay.Fill(a.Frame.rectTransform);
 
@@ -1385,10 +1388,10 @@ internal sealed class OpsSitesPanel : MfdPage
                 AvText.Fit(a.Title, false);
 
                 a.ChipBack = AvFrame.Add(a.Rect, "ChipBack", default);
-                a.ChipBack.Radius = 9f;
+                a.ChipBack.Radius = 0f;
                 a.ChipBack.Stroke = 0f;
                 a.ChipDot = AvFrame.Add(a.Rect, "ChipDot", default);
-                a.ChipDot.Radius = 2.5f;
+                a.ChipDot.Radius = 0f;
                 a.ChipDot.Stroke = 0f;
                 a.ChipText = AvText.Make(a.Rect, "ChipText", AvTextRole.Label, string.Empty);
                 a.ChipText.fontStyle = FontStyles.UpperCase;
@@ -1463,6 +1466,9 @@ internal sealed class OpsSitesPanel : MfdPage
             a.Frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
             a.Frame.SetBracket(4f, (a.State == AvState.Inert ? AvInk.Hairline : stColor).WithAlpha(0.5f));
             a.Frame.Paint(AvInk.Surface, Color.clear);
+            Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.075f);
+            AvTextures.AttachBacking(a.Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
+            a.Frame.rectTransform.SetAsFirstSibling();
             a.Icon.color = stColor;
             a.Title.color = AvInk.Ink;
             a.Site.color = AvInk.Dim;
@@ -1506,7 +1512,7 @@ internal sealed class OpsSitesPanel : MfdPage
             name = AvText.Make(Rect, "Name", AvTextRole.Prose, "", TextAlignmentOptions.TopLeft, true);
             sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
             pill = AvFrame.Add(Rect, "CostPill", default);
-            pill.Radius = 9f; pill.Stroke = 1f; pill.Bracket = 0f;
+            pill.Radius = 0f; pill.Stroke = 1f; pill.Bracket = 0f;
             pill.raycastTarget = false;
             pillText = AvText.Make(Rect, "CostText", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
             AvText.Fit(pillText, false);

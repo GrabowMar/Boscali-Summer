@@ -14,7 +14,6 @@ internal static partial class VanillaMfdRebuild
     private sealed class HudPresenter : Presenter
     {
         private readonly HUDOptions hud;
-        private HeaderStatusChip chip;
         private AvMetric[] tiles;
         private HudPriority priority;
 
@@ -27,9 +26,6 @@ internal static partial class VanillaMfdRebuild
 
         protected override void BuildContent()
         {
-            chip = new HeaderStatusChip(Console.Root);
-            chip.Set("SYMBOLOGY", AvState.Ready);
-            Console.HeaderRight(chip, 176f);
             tiles = MakeMetrics(Console,
                 ("Mode", "Active weapon HUD priority mode."),
                 ("Gates", "Open HUD category gates (full-size markers)."),
@@ -61,11 +57,9 @@ internal static partial class VanillaMfdRebuild
         protected override void RefreshContent()
         {
             priority.Refresh();
-            chip.EnsureMeasured();
             HUDOptions o = hud != null ? hud : SceneSingleton<HUDOptions>.i;
             if (!HudPriority.IsReady(o))
             {
-                chip.Set("STANDBY", AvState.Inert);
                 tiles[0].Set("—", "", 0f, AvState.Inert);
                 tiles[1].Set("—", "", 0f, AvState.Inert);
                 tiles[2].Set("—", "", 0f, AvState.Inert);
@@ -82,7 +76,6 @@ internal static partial class VanillaMfdRebuild
             int typesOpen = vehOpen + bldOpen;
             int typesTotal = o.listVehicleTypes.Count + o.listBuildingTypes.Count;
 
-            chip.Set("SYMBOLOGY", AvState.Ready);
             tiles[0].Set(o.currentMode.ToString(), "", 1f, AvState.Ready);
             tiles[1].Set(gatesOpen + " / " + gatesTotal, "", gatesTotal > 0 ? (float)gatesOpen / gatesTotal : 0f,
                 gatesOpen > 0 ? AvState.Info : AvState.Inert);
@@ -90,91 +83,7 @@ internal static partial class VanillaMfdRebuild
                 typesOpen > 0 ? AvState.Ready : AvState.Inert);
         }
 
-        protected override string AmbientStatus() => "Choose a HUD mode, open gates, then tap types";
-    }
-
-    private sealed class HeaderStatusChip : AvPart
-    {
-        private readonly AvFrame pill, dot;
-        private readonly TMP_Text text;
-        private AvState state;
-        private string body = "";
-        private bool placed, measuredActive;
-        private TMP_FontAsset measuredFont;
-        private AvSlot lastSlot;
-
-        public HeaderStatusChip(RectTransform parent)
-        {
-            Rect = AvLay.Child(parent, "HeaderStatusChip");
-            pill = AvFrame.Add(Rect, "Pill", default);
-            pill.Radius = 11f; pill.Stroke = 0f; pill.Bracket = 0f;
-            dot = AvFrame.Add(Rect, "Dot", default);
-            dot.Radius = 3f; dot.Stroke = 0f; dot.Bracket = 0f;
-            text = AvText.Make(Rect, "Text", AvTextRole.Label);
-            text.overflowMode = TextOverflowModes.Ellipsis;
-            Restyle();
-        }
-
-        public override float Measure(float width) => 22f;
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            lastSlot = s;
-            placed = true;
-            Arrange();
-        }
-
-        public void EnsureMeasured()
-        {
-            if (!placed) return;
-            if (!ReferenceEquals(measuredFont, text.font) || (!measuredActive && text.isActiveAndEnabled))
-                Arrange();
-        }
-
-        public void Set(string value, AvState nextState)
-        {
-            string next = value ?? "";
-            if (next == body && nextState == state) return;
-            body = next;
-            state = nextState;
-            AvText.Set(text, AvStates.Glyph(nextState) + next);
-            if (placed) Arrange();
-            Restyle();
-        }
-
-        private void Arrange()
-        {
-            float textW = Mathf.Ceil(text.GetPreferredValues(text.text, 100000f, 22f).x);
-            float pillW = Mathf.Min(lastSlot.W, Mathf.Max(52f, 20f + textW + 10f));
-            float pillX = lastSlot.W - pillW;
-            const float pillH = 22f;
-            float pillY = (lastSlot.H - pillH) * 0.5f;
-            AvLay.Place(pill.rectTransform, pillX, pillY, pillW, pillH);
-            AvLay.Place(dot.rectTransform, pillX + 8f, pillY + (pillH - 6f) * 0.5f, 6f, 6f);
-            AvLay.Place(text.rectTransform, pillX + 20f, pillY, Mathf.Max(0f, pillW - 28f), pillH);
-            measuredFont = text.font;
-            measuredActive = text.isActiveAndEnabled;
-        }
-
-        public override void Restyle()
-        {
-            AvStyle st = AvStyleHost.FuiStyle("chip", state);
-            if (state == AvState.Inert)
-            {
-                Color fill = AvStyleHost.Resolve(st.Background, AvTheme.SurfaceRaised);
-                Color ink = AvStyleHost.Resolve(st.Color, AvTheme.Dim);
-                pill.Paint(fill, Color.clear);
-                dot.Paint(ink, Color.clear);
-                text.color = ink;
-                return;
-            }
-            Color stateInk = AvStyleHost.Resolve(st.Color, AvInk.State(state));
-            Color stateFill = st.Background.HasValue ? AvStyleHost.Resolve(st.Background, stateInk.WithAlpha(0.12f)) : stateInk.WithAlpha(0.12f);
-            pill.Paint(stateFill, Color.clear);
-            dot.Paint(stateInk, Color.clear);
-            text.color = stateInk;
-        }
+        protected override string AmbientStatus() => "";
     }
 
     private sealed class HudPriority
@@ -216,15 +125,15 @@ internal static partial class VanillaMfdRebuild
             this.changed = changed;
             sourceOptions = source;
 
-            modeSection = Track(page.Section(AvIcon.Focus2, "HUD mode", "the set you edit"));
+            modeSection = Track(page.Section(AvIcon.Focus2, "HUD mode", ""));
             modeStrip = Track(page.Add(AvSegmented.Strip(page.Content, ModeLabels, CurrentModeIndex, SelectMode)));
             for (int i = 0; i < modeStrip.Options.Length && i < ModeNotes.Length; i++)
                 modeStrip.Options[i].Help = ModeNotes[i];
 
-            Track(page.Section(AvIcon.Filter, "Gates", "lit = full marker"));
+            Track(page.Section(AvIcon.Filter, "Gates", ""));
             gateGrid = Track(page.Add(new GateTileGrid(page.Content, ToggleGate)));
 
-            vehicleSection = Track(page.Section(AvIcon.ChartArrows, "Ground types", "listed = full marker"));
+            vehicleSection = Track(page.Section(AvIcon.ChartArrows, "Ground types", ""));
             AvButtons vbar = Track(MakeButtonBar(page,
                 new ButtonSpec("All", () => SetTypes(false, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
                     "All: draw every vehicle type on the HUD priority list."),
@@ -238,7 +147,7 @@ internal static partial class VanillaMfdRebuild
             vehClear = vbar.Controls[3];
             vehPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(false, i), page.RequestRelayout)));
 
-            buildingSection = Track(page.Section(AvIcon.BuildingBank, "Structure types", "listed = full marker"));
+            buildingSection = Track(page.Section(AvIcon.BuildingBank, "Structure types", ""));
             AvButtons bbar = Track(MakeButtonBar(page,
                 new ButtonSpec("All", () => SetTypes(true, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
                     "All: draw every building type on the HUD priority list, civilians included."),
@@ -294,7 +203,7 @@ internal static partial class VanillaMfdRebuild
             bldPills.SetInteractable(ready);
             if (!ready)
             {
-                modeSection.SetCaption("waiting for the HUD");
+                modeSection.SetCaption("");
                 gateGrid.Bind(null);
                 vehPills.Clear();
                 bldPills.Clear();
@@ -304,25 +213,25 @@ internal static partial class VanillaMfdRebuild
                 return;
             }
 
-            modeSection.SetCaption(o.currentMode + " · picked by your weapon · tap to edit another");
+            modeSection.SetCaption("");
             modeStrip.Refresh();
             gateGrid.Bind(o.listCategories);
             vehPills.Bind(o.listVehicleTypes, LabelFor, VehicleNotes);
             bldPills.Bind(o.listBuildingTypes, LabelFor, BuildingNotes);
 
-            BindTypeSummary(o.listVehicleTypes, vehicleSection, o.currentMode, vehAll, vehClear);
-            BindTypeSummary(o.listBuildingTypes, buildingSection, o.currentMode, bldAll, bldClear);
+            BindTypeSummary(o.listVehicleTypes, vehicleSection, vehAll, vehClear);
+            BindTypeSummary(o.listBuildingTypes, buildingSection, bldAll, bldClear);
         }
 
         private static string VehicleNotes(int i) => i < VehicleSpecs.Length ? VehicleSpecs[i].HudNote : null;
         private static string BuildingNotes(int i) => i < BuildingSpecs.Length ? BuildingSpecs[i].HudNote : null;
 
         private static void BindTypeSummary(
-            List<HUDOptions_ToggleButton> list, AvSection section, HUDOptions.HUDMode mode,
+            List<HUDOptions_ToggleButton> list, AvSection section,
             AvControl allBtn, AvControl clearBtn)
         {
             int count = CountEnabled(list, static b => b != null && b.status);
-            section.SetCaption(count + "/" + list.Count + " listed in " + mode);
+            section.SetCaption(count + "/" + list.Count);
             allBtn.Interactable = count < list.Count;
             clearBtn.Interactable = count > 0;
         }
@@ -402,12 +311,12 @@ internal static partial class VanillaMfdRebuild
                     int idx = i;
                     RectTransform cell = AvLay.Child(Rect, "Gate " + i);
                     AvFrame f = AvFrame.Add(cell, "Frame", default);
-                    f.Radius = 4f; f.Stroke = 0f; f.Bracket = 0f;
+                    f.Radius = 0f; f.Stroke = 0f; f.Bracket = 0f;
                     AvLay.Fill(f.rectTransform);
                     frames[i] = f;
                     icons[i] = AvIcons.Make(cell, GateSpecs[i].Glyph, 18f, Color.white);
                     titles[i] = AvText.Make(cell, "Title", AvTextRole.Prose, GateSpecs[i].Name, TextAlignmentOptions.Center);
-                    subs[i] = AvText.Make(cell, "Sub", AvTextRole.Micro, "Mark only", TextAlignmentOptions.Center);
+                    subs[i] = AvText.Make(cell, "Sub", AvTextRole.Micro, "ICON", TextAlignmentOptions.Center);
                     AvText.Fit(titles[i], false);
                     AvText.Fit(subs[i], false);
                     AvHit hit = AvHit.On(f);
@@ -429,12 +338,14 @@ internal static partial class VanillaMfdRebuild
 
             public void Bind(List<HUDOptions_Category> categories)
             {
+                bool off = !interactable || categories == null;
                 for (int i = 0; i < Count; i++)
                 {
-                    bool on = categories != null && i < categories.Count && categories[i] != null && categories[i].maximized;
+                    bool on = !off && i < categories.Count && categories[i] != null && categories[i].maximized;
+                    string label = off ? "OFF" : on ? "FULL" : "ICON";
+                    AvText.Set(subs[i], label);
                     if (lit[i] == on) continue;
                     lit[i] = on;
-                    subs[i].text = on ? "Full marker" : "Mark only";
                     PaintTile(i);
                 }
             }
@@ -519,7 +430,7 @@ internal static partial class VanillaMfdRebuild
                     int idx = i;
                     RectTransform r = AvLay.Child(Rect, "Pill " + i);
                     AvFrame f = AvFrame.Add(r, "Frame", default);
-                    f.Radius = 14f; f.Stroke = 1f; f.Bracket = 0f;
+                    f.Radius = 0f; f.Stroke = 1f; f.Bracket = 0f;
                     AvLay.Fill(f.rectTransform);
                     TMP_Text icon = AvIcons.Make(r, AvIcon.Circle, 13f, AvInk.Muted);
                     TMP_Text label = AvText.Make(r, "Label", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);

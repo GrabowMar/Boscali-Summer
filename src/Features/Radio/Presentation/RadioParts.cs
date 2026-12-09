@@ -233,21 +233,21 @@ internal sealed class RadioOnAirPart : AvPart
     private readonly TMP_Text badgeCode, eyebrow, station, subtitle, freq, band, sigLabel, scaleMin, scaleMax;
     private Color tint = AvTheme.Friendly;
     private float dialNorm = 0.05f, placedW, placedH, drawnNorm = -1f;
-    private int signalBars = 4, styledGen = -1, drawnGen = -1, drawnBars = -1;
+    private int signalBars = 4, styledGen = -1, styledFxRev = -1, drawnGen = -1, drawnBars = -1;
     private bool blackout, isLive, isMw, drawnBlackout, drawnLive, drawnMw;
 
     public RadioOnAirPart(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "OnAir");
         back = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
-        back.Radius = 4f;
+        back.Radius = 0f;
         AvLay.Fill(back.rectTransform);
         scaleVector = AvVector.Create(Rect, "ScaleVector", 160);
         hit = AvLay.Solid(Rect, "Hit", Color.clear);
         hit.raycastTarget = true;
 
         badgeFrame = AvLay.Framed(Rect, "Badge", default, Color.clear, Color.clear, 0f);
-        badgeFrame.Radius = 4f;
+        badgeFrame.Radius = 0f;
         badgeCode = AvText.Make(badgeFrame.rectTransform, "Code", AvTextRole.Title, "", TextAlignmentOptions.Center);
         AvText.Fit(badgeCode, false);
 
@@ -340,12 +340,17 @@ internal sealed class RadioOnAirPart : AvPart
     public override void Restyle()
     {
         int gen = AvStyleHost.FuiGeneration;
-        if (gen == styledGen) return;
+        int fxRev = AvFxDriver.Revision;
+        if (gen == styledGen && fxRev == styledFxRev) return;
         styledGen = gen;
+        styledFxRev = fxRev;
 
         Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
         back.Paint(s2, Color.clear);
         back.SetBracket(4f, AvInk.Frame.WithAlpha(0.38f));
+        Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.14f);
+        AvTextures.AttachBacking(Rect, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
+        back.rectTransform.SetAsFirstSibling();
         Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
         badgeFrame.Paint(Color.Lerp(ground, tint, 0.24f).WithAlpha(1f), Color.clear);
         Color badgeInk = AvTheme.Unity(AvThemes.Lift(tint.ToRgba(), Color.Lerp(ground, tint, 0.24f).ToRgba()));
@@ -421,7 +426,7 @@ internal sealed class RadioOnAirPart : AvPart
 
 internal sealed class RadioVolumeSlider : AvPart
 {
-    private const float H = 38f, IconSize = 13f, LabelW = 134f, ValueW = 42f, TrackH = 4f, ThumbSize = 16f, HaloPad = 3f;
+    private const float H = 38f, IconSize = 13f, LabelW = 134f, ValueW = 42f, TrackH = 4f, ThumbW = 6f, ThumbH = 16f, HaloPad = 3f;
     private readonly AvFrame trackBack, trackFill, thumbHalo, thumb, hitFrame;
     private readonly AvVector tickMarks;
     private readonly TMP_Text icon, title, valueText;
@@ -447,16 +452,16 @@ internal sealed class RadioVolumeSlider : AvPart
         tickMarks = AvVector.Create(Rect, "DbTicks", 24);
 
         trackBack = AvLay.Framed(Rect, "TrackBack", default, Color.clear, Color.clear, 0f);
-        trackBack.Radius = 2f;
+        trackBack.Radius = 0f;
 
         trackFill = AvLay.Framed(Rect, "TrackFill", default, Color.clear, Color.clear, 0f);
-        trackFill.Radius = 2f;
+        trackFill.Radius = 0f;
 
         thumbHalo = AvLay.Framed(Rect, "ThumbHalo", default, Color.clear, Color.clear, 0f);
-        thumbHalo.Radius = (ThumbSize + 2f * HaloPad) * 0.5f;
+        thumbHalo.Radius = 0f;
 
         thumb = AvLay.Framed(Rect, "Thumb", default, Color.clear, Color.clear, 0f);
-        thumb.Radius = ThumbSize * 0.5f;
+        thumb.Radius = 0f;
 
         valueText = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
         AvText.Fit(valueText, false);
@@ -514,9 +519,10 @@ internal sealed class RadioVolumeSlider : AvPart
         float ty = cy - TrackH * 0.5f;
         AvLay.Place(trackFill.rectTransform, trackX, ty, Mathf.Max(0f, fillW), TrackH);
         float cx = trackX + fillW;
-        float halo = ThumbSize + 2f * HaloPad;
-        AvLay.Place(thumbHalo.rectTransform, cx - halo * 0.5f, cy - halo * 0.5f, halo, halo);
-        AvLay.Place(thumb.rectTransform, cx - ThumbSize * 0.5f, cy - ThumbSize * 0.5f, ThumbSize, ThumbSize);
+        float haloW = ThumbW + 2f * HaloPad;
+        float haloH = ThumbH + 2f * HaloPad;
+        AvLay.Place(thumbHalo.rectTransform, cx - haloW * 0.5f, cy - haloH * 0.5f, haloW, haloH);
+        AvLay.Place(thumb.rectTransform, cx - ThumbW * 0.5f, cy - ThumbH * 0.5f, ThumbW, ThumbH);
     }
 
     private void DrawTicks()
@@ -614,7 +620,7 @@ internal sealed class RadioStationRow : AvPart
         bar = AvLay.Solid(Rect, "PickedBar", Color.clear);
 
         badgeFrame = AvLay.Framed(Rect, "Badge", default, Color.clear, Color.clear, 0f);
-        badgeFrame.Radius = 3f;
+        badgeFrame.Radius = 0f;
         badgeText = AvText.Make(badgeFrame.rectTransform, "Code", AvTextRole.Micro, "", TextAlignmentOptions.Center);
         AvText.Fit(badgeText, false);
 
@@ -743,7 +749,7 @@ internal sealed class RadioStatRow : AvPart
         {
             var c = new StatCell { Rect = AvLay.Child(Rect, "Stat " + (specs[i].Key ?? "")) };
             c.Frame = AvFrame.Add(c.Rect, "Frame", default);
-            c.Frame.Radius = 4f; c.Frame.Stroke = 0f; c.Frame.Bracket = 3.5f;
+            c.Frame.Radius = 0f; c.Frame.Stroke = 0f; c.Frame.Bracket = 3.5f;
             AvLay.Fill(c.Frame.rectTransform);
             c.Icon = AvIcons.Make(c.Rect, specs[i].Icon, IconSize, Color.white);
             c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, specs[i].Key ?? "");

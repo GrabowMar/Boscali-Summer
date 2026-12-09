@@ -60,6 +60,7 @@ internal static class MfdFieldLog
     private static int filter;
     private static int revision = int.MinValue;
     private static int lastStyleGen = -1;
+    private static int lastFxGen = -1;
     private static float width = -1f;
 
     internal static bool Hidden { get; set; }
@@ -89,7 +90,7 @@ internal static class MfdFieldLog
             Apply();
             revision = int.MinValue;
         }
-        if (lastStyleGen != AvStyleHost.FuiGeneration)
+        if (lastStyleGen != AvStyleHost.FuiGeneration || lastFxGen != AvFxDriver.Revision)
         {
             Restyle();
         }
@@ -109,7 +110,7 @@ internal static class MfdFieldLog
         }
         if (!Shown) return;
 
-        if (lastStyleGen != AvStyleHost.FuiGeneration) Restyle();
+        if (lastStyleGen != AvStyleHost.FuiGeneration || lastFxGen != AvFxDriver.Revision) Restyle();
 
         int now = TacticalLog.Revision;
         if (now == revision) return;
@@ -160,7 +161,9 @@ internal static class MfdFieldLog
                 AvText.Set(collapsedMessage, "No feed events yet");
                 collapsedMessage.color = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
             }
-            AvText.Set(collapsedBadgeText, AvNum.Fixed(matched, 0));
+            bool showBadge = matched > 0;
+            if (collapsedBadge != null) collapsedBadge.gameObject.SetActive(showBadge);
+            if (showBadge) AvText.Set(collapsedBadgeText, "[" + AvNum.Fixed(matched, 0) + "]");
             if (timelineRule != null) timelineRule.gameObject.SetActive(false);
             return;
         }
@@ -221,7 +224,9 @@ internal static class MfdFieldLog
             }
         }
 
-        AvText.Set(badgeText, AvNum.Fixed(matched, 0) + " new");
+        bool showOpenBadge = matched > 0;
+        if (badgePill != null) badgePill.gameObject.SetActive(showOpenBadge);
+        if (showOpenBadge) AvText.Set(badgeText, "[" + AvNum.Fixed(matched, 0) + "]");
     }
 
     private static AvIcon IconFor(string category)
@@ -259,7 +264,7 @@ internal static class MfdFieldLog
         root.pivot = new Vector2(0f, 1f);
 
         back = AvFrame.Add(root, "Back", default);
-        back.Radius = MfdLayout.CardRadius;
+        back.Radius = 0f;
         back.Stroke = 1f;
         back.Bracket = 0f;
         back.Shadow = 0f;
@@ -273,6 +278,7 @@ internal static class MfdFieldLog
         MapUiPointer.Register(root);
         revision = int.MinValue;
         lastStyleGen = -1;
+        lastFxGen = -1;
         width = -1f;
         Latch();
         Restyle();
@@ -285,21 +291,22 @@ internal static class MfdFieldLog
         titleIcon = AvIcons.Make(headerRoot, AvIcon.Broadcast, 14f, Color.white);
         titleIcon.raycastTarget = false;
 
-        titleLabel = AvText.Make(headerRoot, "Title", AvTextRole.Micro, "FEED // LINK-16", TextAlignmentOptions.MidlineLeft);
+        titleLabel = AvText.Make(headerRoot, "Title", AvTextRole.Micro, "EVENT LOG", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(titleLabel, false);
         titleLabel.raycastTarget = false;
 
         badgePill = AvFrame.Add(headerRoot, "Badge", default);
-        badgePill.Radius = 9f;
+        badgePill.Radius = 0f;
         badgePill.Stroke = 0f;
         badgePill.raycastTarget = false;
-        badgeText = AvText.Make(badgePill.rectTransform, "Text", AvTextRole.DataSmall, "0 new", TextAlignmentOptions.Center);
+        badgeText = AvText.Make(badgePill.rectTransform, "Text", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
         badgeText.fontSize = 11f;
         badgeText.raycastTarget = false;
         AvText.Fit(badgeText, false);
+        badgePill.gameObject.SetActive(false);
 
         segWell = AvFrame.Add(headerRoot, "Segments", default);
-        segWell.Radius = 4f;
+        segWell.Radius = 0f;
         segWell.Stroke = 0f;
         segWell.raycastTarget = false;
 
@@ -308,7 +315,7 @@ internal static class MfdFieldLog
             int idx = i;
             RectTransform btnRt = AvLay.Child(segWell.rectTransform, "Seg " + FilterNames[i]);
             AvFrame btnFrame = AvFrame.Add(btnRt, "Frame", default);
-            btnFrame.Radius = 3f;
+            btnFrame.Radius = 0f;
             btnFrame.Stroke = 0f;
             btnFrame.Bracket = 0f;
             AvLay.Fill(btnFrame.rectTransform);
@@ -352,7 +359,7 @@ internal static class MfdFieldLog
         collapsedMessage.raycastTarget = false;
 
         collapsedBadge = AvFrame.Add(collapsedRoot, "Badge", default);
-        collapsedBadge.Radius = 9f;
+        collapsedBadge.Radius = 0f;
         collapsedBadge.Stroke = 0f;
         collapsedBadge.raycastTarget = false;
         collapsedBadgeText = AvText.Make(collapsedBadge.rectTransform, "Text", AvTextRole.DataSmall, "0", TextAlignmentOptions.Center);
@@ -382,7 +389,7 @@ internal static class MfdFieldLog
             icon.raycastTarget = false;
 
             AvFrame tagPill = AvFrame.Add(rowRt, "TagPill", default);
-            tagPill.Radius = 3f;
+            tagPill.Radius = 0f;
             tagPill.Stroke = 0f;
             tagPill.Bracket = 0f;
             tagPill.raycastTarget = false;
@@ -471,8 +478,10 @@ internal static class MfdFieldLog
     {
         if (root == null) return;
         lastStyleGen = AvStyleHost.FuiGeneration;
+        lastFxGen = AvFxDriver.Revision;
 
         MfdChromeLay.PaintSurface(back);
+        PaintTextures();
         Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(1f);
@@ -560,9 +569,20 @@ internal static class MfdFieldLog
     {
         folded = !folded;
         Apply();
+        PaintTextures();
         revision = int.MinValue;
         Fill();
         MfdRailPatch.ReLayoutNow();
+    }
+
+    private static void PaintTextures()
+    {
+        if (root == null) return;
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        float headH = folded ? CollapsedH : HeadH;
+        RawImage carbon = AvTextures.AttachBacking(root, "TexHeaderCarbon", AvTextures.HeaderCarbon, Color.Lerp(Color.white, select, 0.2f).WithAlpha(0.055f), headH, new Vector2(1.2f, 1f));
+        if (carbon != null) carbon.rectTransform.SetAsFirstSibling();
+        if (back != null) back.rectTransform.SetAsFirstSibling();
     }
 
     internal static void Hide()
@@ -590,6 +610,7 @@ internal static class MfdFieldLog
         Hidden = false;
         revision = int.MinValue;
         lastStyleGen = -1;
+        lastFxGen = -1;
         width = -1f;
     }
 }

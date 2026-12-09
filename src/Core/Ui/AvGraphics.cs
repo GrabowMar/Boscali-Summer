@@ -14,6 +14,8 @@ public sealed class AvFrame : MaskableGraphic
     public float Radius;
     public float TacticalCut;
     public float Shadow;
+    public float Shade = 0.20f;
+    public bool Recessed;
     public float LeftBarWidth;
     public float BottomBarHeight;
     public Color FillColor = new Color(0f, 0f, 0f, 0.5f);
@@ -79,32 +81,93 @@ public sealed class AvFrame : MaskableGraphic
         Paint(AvStyleHost.Resolve(c.Background, fill), AvStyleHost.Resolve(c.Border, stroke));
     }
 
+    private void ComputeFillShading(out Color bottom, out Color top)
+    {
+        if (Recessed && FillColor.a > 0.05f)
+        {
+            top = new Color(FillColor.r * 0.62f, FillColor.g * 0.62f, FillColor.b * 0.62f, FillColor.a);
+            bottom = new Color(Mathf.Min(1f, FillColor.r * 1.05f), Mathf.Min(1f, FillColor.g * 1.05f), Mathf.Min(1f, FillColor.b * 1.05f), FillColor.a);
+            return;
+        }
+        if (!Recessed && Shade > 0f && FillColor.a > 0.05f)
+        {
+            top = Color.Lerp(FillColor, new Color(
+                Mathf.Min(1f, FillColor.r * 1.32f + 0.03f),
+                Mathf.Min(1f, FillColor.g * 1.34f + 0.04f),
+                Mathf.Min(1f, FillColor.b * 1.38f + 0.055f),
+                FillColor.a), Shade);
+            bottom = new Color(
+                FillColor.r * Mathf.Max(0f, 1f - Shade * 1.1f),
+                FillColor.g * Mathf.Max(0f, 1f - Shade * 1.1f),
+                FillColor.b * Mathf.Max(0f, 1f - Shade * 0.95f),
+                FillColor.a);
+            return;
+        }
+        top = FillColor;
+        bottom = FillColor;
+    }
+
+    private static void VerticalQuad(VertexHelper vh, float x0, float y0, float x1, float y1, Color bottom, Color top)
+    {
+        int i = vh.currentVertCount;
+        vh.AddVert(new Vector3(x0, y0), bottom, Vector4.zero);
+        vh.AddVert(new Vector3(x0, y1), top, Vector4.zero);
+        vh.AddVert(new Vector3(x1, y1), top, Vector4.zero);
+        vh.AddVert(new Vector3(x1, y0), bottom, Vector4.zero);
+        vh.AddTriangle(i, i + 1, i + 2);
+        vh.AddTriangle(i, i + 2, i + 3);
+    }
+
+    private static void HorizontalQuad(VertexHelper vh, float x0, float y0, float x1, float y1, Color left, Color right)
+    {
+        int i = vh.currentVertCount;
+        vh.AddVert(new Vector3(x0, y0), left, Vector4.zero);
+        vh.AddVert(new Vector3(x0, y1), left, Vector4.zero);
+        vh.AddVert(new Vector3(x1, y1), right, Vector4.zero);
+        vh.AddVert(new Vector3(x1, y0), right, Vector4.zero);
+        vh.AddTriangle(i, i + 1, i + 2);
+        vh.AddTriangle(i, i + 2, i + 3);
+    }
+
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
         Rect r = GetPixelAdjustedRect();
         if (r.width <= 0f || r.height <= 0f) return;
         if (TacticalCut > 0f) { TacticalPolygon(vh, r); return; }
-        if (Radius > 0f) { Rounded(vh, r); return; }
         float s = Stroke > 0f && StrokeColor.a > 0f ? Mathf.Clamp(Stroke, 0f, .5f * Mathf.Min(r.width, r.height)) : 0f;
-        if (Fill && FillColor.a > 0f)
-            AvMesh.Quad(vh, r.xMin + s, r.yMin + s, r.xMax - s, r.yMax - s, FillColor);
+        float fx0 = r.xMin + s, fy0 = r.yMin + s, fx1 = r.xMax - s, fy1 = r.yMax - s;
+        if (Fill && FillColor.a > 0f && fx1 > fx0 && fy1 > fy0)
+        {
+            ComputeFillShading(out Color bottomCol, out Color topCol);
+            VerticalQuad(vh, fx0, fy0, fx1, fy1, bottomCol, topCol);
+            if (!Recessed && Shade > 0f && FillColor.a > 0.05f)
+                AvMesh.Quad(vh, fx0, fy0, fx1, Mathf.Min(fy1, fy0 + 1f), new Color(0f, 0f, 0f, 0.38f));
+            else if (Recessed && FillColor.a > 0.05f)
+                AvMesh.Quad(vh, fx0, Mathf.Max(fy0, fy1 - 2f), fx1, fy1, new Color(0f, 0f, 0f, 0.42f));
+        }
         if (TopSpecularColor.a > 0f)
         {
-            float x0 = Mathf.Max(r.xMin + s, r.xMin + 2f), x1 = Mathf.Min(r.xMax - s, r.xMax - 2f);
-            float yTop = r.yMax - s, yBot = yTop - 1f;
-            if (x1 > x0 && yBot >= r.yMin + s)
+            float x0 = Mathf.Max(fx0, r.xMin + 2f), x1 = Mathf.Min(fx1, r.xMax - 2f);
+            float yTop = fy1, yBot = yTop - 1f;
+            if (x1 > x0 && yBot >= fy0)
                 AvMesh.Quad(vh, x0, yBot, x1, yTop, TopSpecularColor);
         }
-        if (LeftBarWidth > 0f && LeftBarColor.a > 0f)
+        if (LeftBarWidth > 0f && LeftBarColor.a > 0f && fy1 > fy0)
         {
-            float x1 = Mathf.Min(r.xMax - s, r.xMin + s + LeftBarWidth);
-            if (x1 > r.xMin + s) AvMesh.Quad(vh, r.xMin + s, r.yMin + s, x1, r.yMax - s, LeftBarColor);
+            float x1 = Mathf.Min(fx1, fx0 + LeftBarWidth);
+            if (x1 > fx0)
+            {
+                AvMesh.Quad(vh, fx0, fy0, x1, fy1, LeftBarColor);
+                float xWash1 = Mathf.Min(fx1, fx0 + Mathf.Min(r.width * 0.36f, 110f));
+                if (xWash1 > x1)
+                    HorizontalQuad(vh, x1, fy0, xWash1, fy1, LeftBarColor.WithAlpha(0.11f), LeftBarColor.WithAlpha(0f));
+            }
         }
         if (BottomBarHeight > 0f && BottomBarColor.a > 0f)
         {
-            float y1 = Mathf.Min(r.yMax - s, r.yMin + s + BottomBarHeight);
-            if (y1 > r.yMin + s) AvMesh.Quad(vh, r.xMin + s, r.yMin + s, r.xMax - s, y1, BottomBarColor);
+            float y1 = Mathf.Min(fy1, fy0 + BottomBarHeight);
+            if (y1 > fy0) AvMesh.Quad(vh, fx0, fy0, fx1, y1, BottomBarColor);
         }
         if (s > 0f)
         {
@@ -127,7 +190,7 @@ public sealed class AvFrame : MaskableGraphic
     {
         float minDim = Mathf.Min(r.width, r.height);
         float cut = Mathf.Min(TacticalCut, 0.38f * minDim);
-        float mc = Mathf.Min(1.5f, 0.12f * minDim);
+        const float mc = 0f;
         float s = Stroke > 0f && StrokeColor.a > 0f ? Mathf.Clamp(Stroke, 0f, 0.4f * minDim) : 0f;
 
         const float MiterFactor = 0.41421356f; // sqrt(2) - 1 for 45-deg bevel inset
@@ -143,7 +206,12 @@ public sealed class AvFrame : MaskableGraphic
         {
             Span<Vector3> inner = stackalloc Vector3[8];
             FillOctagon(inner, ix0, iy0, ix1, iy1, tlIn, trIn, brIn, blIn);
-            EmitConvexFan(vh, inner, 8, new Vector3(r.center.x, r.center.y), FillColor);
+            ComputeFillShading(out Color bottomCol, out Color topCol);
+            EmitShadedConvexFan(vh, inner, 8, new Vector3(r.center.x, r.center.y), iy0, iy1, bottomCol, topCol);
+            if (!Recessed && Shade > 0f && FillColor.a > 0.05f && ix1 - brIn > ix0 + blIn)
+                AvMesh.Quad(vh, ix0 + blIn, iy0, ix1 - brIn, Mathf.Min(iy1, iy0 + 1f), new Color(0f, 0f, 0f, 0.38f));
+            else if (Recessed && FillColor.a > 0.05f && ix1 - trIn > ix0 + tlIn)
+                AvMesh.Quad(vh, ix0 + tlIn, Mathf.Max(iy0, iy1 - 2f), ix1 - trIn, iy1, new Color(0f, 0f, 0f, 0.42f));
         }
 
         if (TopSpecularColor.a > 0f && ix1 > ix0 && iy1 > iy0)
@@ -177,6 +245,10 @@ public sealed class AvFrame : MaskableGraphic
                     bar[n++] = new Vector3(ix0, iy0 + blIn);
                 }
                 EmitConvexFan(vh, bar, n, new Vector3(0.5f * (ix0 + xRight), r.center.y), LeftBarColor);
+                float xWashStart = Mathf.Max(xRight, ix0 + blIn);
+                float xWashEnd = Mathf.Min(ix1 - trIn, ix0 + Mathf.Min(r.width * 0.36f, 110f));
+                if (xWashEnd > xWashStart)
+                    HorizontalQuad(vh, xWashStart, iy0, xWashEnd, iy1, LeftBarColor.WithAlpha(0.11f), LeftBarColor.WithAlpha(0f));
             }
         }
 
@@ -192,9 +264,9 @@ public sealed class AvFrame : MaskableGraphic
                 bar[n++] = new Vector3(ix1 - brIn, iy0);
                 bar[n++] = new Vector3(ix1, iy0 + Mathf.Min(dy, brIn));
                 if (dy < brIn - 0.001f) bar[n++] = new Vector3(ix1 - (brIn - dy), yTop);
-                else if (brIn > 0.001f) bar[n++] = new Vector3(ix1, yTop);
+                else bar[n++] = new Vector3(ix1, yTop);
                 if (dy < blIn - 0.001f) bar[n++] = new Vector3(ix0 + (blIn - dy), yTop);
-                else if (blIn > 0.001f) bar[n++] = new Vector3(ix0, yTop);
+                else bar[n++] = new Vector3(ix0, yTop);
                 bar[n++] = new Vector3(ix0, iy0 + Mathf.Min(dy, blIn));
                 EmitConvexFan(vh, bar, n, new Vector3(r.center.x, 0.5f * (iy0 + yTop)), BottomBarColor);
             }
@@ -279,154 +351,16 @@ public sealed class AvFrame : MaskableGraphic
         }
     }
 
-    private void Rounded(VertexHelper vh, Rect r)
+    private static void EmitShadedConvexFan(VertexHelper vh, Span<Vector3> pts, int count, Vector3 center,
+        float yMin, float yMax, Color bottom, Color top)
     {
-        float radius = Mathf.Min(Radius, .5f * Mathf.Min(r.width, r.height));
-        float s = Stroke > 0f && StrokeColor.a > 0f ? Mathf.Clamp(Stroke, 0f, radius) : 0f;
-        int arc = radius <= 4f ? 3 : radius <= 8f ? 4 : Mathf.Clamp(Mathf.CeilToInt(radius * .5f), 4, 8);
-        if (Shadow > 0f && ShadowColor.a > 0f) Ring(vh, r, radius, arc, -Shadow, 0f, ShadowColor.WithAlpha(0f), ShadowColor);
-        if (Fill && FillColor.a > 0f)
-        {
-            int start = vh.currentVertCount, n = 4 * (arc + 1);
-            vh.AddVert(new Vector3(r.center.x, r.center.y), FillColor, Vector4.zero);
-            for (int k = 0; k < n; k++) vh.AddVert(Edge(r, radius, arc, k, s), FillColor, Vector4.zero);
-            for (int k = 0; k < n; k++) vh.AddTriangle(start, start + 1 + k, start + 1 + (k + 1) % n);
-        }
-        if (TopSpecularColor.a > 0f)
-        {
-            float reach = Mathf.Max(0f, radius - s);
-            float x0 = r.xMin + reach + 2f, x1 = r.xMax - reach - 2f;
-            float yTop = r.yMax - s, yBot = yTop - 1f;
-            if (x1 > x0 && yBot >= r.yMin + s)
-                AvMesh.Quad(vh, x0, yBot, x1, yTop, TopSpecularColor);
-        }
-        if (LeftBarWidth > 0f && LeftBarColor.a > 0f) EmitLeftBar(vh, r, radius, arc, s, LeftBarWidth, LeftBarColor);
-        if (BottomBarHeight > 0f && BottomBarColor.a > 0f) EmitBottomBar(vh, r, radius, arc, s, BottomBarHeight, BottomBarColor);
-        if (s > 0f) Ring(vh, r, radius, arc, 0f, s, StrokeColor, StrokeColor);
-        if (Bracket > 0f && BracketColor.a > 0f) EmitRoundedBrackets(vh, r, radius, arc, Bracket, BracketColor);
-    }
-
-    private static void EmitRoundedBrackets(VertexHelper vh, Rect r, float radius, int arc, float bracket, Color color)
-    {
-        float L = Mathf.Min(bracket, Mathf.Min(r.width, r.height) * 0.4f);
-        if (L <= 0f) return;
-        float t = Mathf.Min(1f, radius);
-        float arm = Mathf.Max(0f, L - radius);
-        float halfDeg = radius > 0.01f ? 45f * Mathf.Clamp01(L / radius) : 0f;
-
-        // Top-left corner micro-tick (arc around 135 deg + optional straight arms).
-        if (arm > 0f)
-        {
-            AvMesh.Quad(vh, r.xMin, r.yMax - L, r.xMin + t, r.yMax - radius, color);
-            AvMesh.Quad(vh, r.xMin + radius, r.yMax - t, r.xMin + L, r.yMax, color);
-        }
-        EmitCornerArcStrip(vh, r.xMin + radius, r.yMax - radius, radius, radius - t, 135f + halfDeg, 135f - halfDeg, arc, color);
-
-        // Bottom-right corner micro-tick (arc around 315 deg + optional straight arms).
-        if (arm > 0f)
-        {
-            AvMesh.Quad(vh, r.xMax - L, r.yMin, r.xMax - radius, r.yMin + t, color);
-            AvMesh.Quad(vh, r.xMax - t, r.yMin + radius, r.xMax, r.yMin + L, color);
-        }
-        EmitCornerArcStrip(vh, r.xMax - radius, r.yMin + radius, radius, radius - t, 315f - halfDeg, 315f + halfDeg, arc, color);
-    }
-
-    private static void EmitCornerArcStrip(VertexHelper vh, float cx, float cy, float outerR, float innerR,
-        float startDeg, float endDeg, int arc, Color color)
-    {
-        if (Mathf.Abs(endDeg - startDeg) < 0.5f || outerR <= innerR) return;
+        if (count < 3) return;
+        float h = Mathf.Max(0.001f, yMax - yMin);
         int start = vh.currentVertCount;
-        for (int i = 0; i <= arc; i++)
-        {
-            float rad = Mathf.Lerp(startDeg, endDeg, i / (float)arc) * Mathf.Deg2Rad;
-            float cos = Mathf.Cos(rad), sin = Mathf.Sin(rad);
-            vh.AddVert(new Vector3(cx + cos * outerR, cy + sin * outerR), color, Vector4.zero);
-            vh.AddVert(new Vector3(cx + cos * innerR, cy + sin * innerR), color, Vector4.zero);
-        }
-        for (int i = 0; i < arc; i++)
-        {
-            int a = start + 2 * i, b = a + 2;
-            vh.AddTriangle(a, a + 1, b + 1);
-            vh.AddTriangle(a, b + 1, b);
-        }
-    }
-
-    private static void EmitLeftBar(VertexHelper vh, Rect r, float radius, int arc, float s, float width, Color color)
-    {
-        float xLeft = r.xMin + s, xRight = Mathf.Min(r.xMax - s, xLeft + width);
-        if (xRight <= xLeft) return;
-        float reach = Mathf.Max(0f, radius - s);
-        float dx = xRight - xLeft;
-        if (reach <= 0.01f)
-        {
-            AvMesh.Quad(vh, xLeft, r.yMin + s, xRight, r.yMax - s, color);
-            return;
-        }
-        Span<Vector3> pts = stackalloc Vector3[2 * (arc + 1) + 4];
-        int count = 0;
-        if (dx >= reach)
-        {
-            for (int step = 0; step <= arc; step++) pts[count++] = Edge(r, radius, arc, step, s);
-            pts[count++] = new Vector3(xRight, r.yMin + s);
-            pts[count++] = new Vector3(xRight, r.yMax - s);
-            for (int step = 0; step <= arc; step++) pts[count++] = Edge(r, radius, arc, 3 * (arc + 1) + step, s);
-        }
-        else
-        {
-            float yOff = reach - Mathf.Sqrt(Mathf.Max(0f, reach * reach - (reach - dx) * (reach - dx)));
-            for (int step = 0; step <= arc; step++)
-            {
-                Vector3 p = Edge(r, radius, arc, step, s);
-                if (p.x <= xRight + 0.001f) pts[count++] = p;
-            }
-            pts[count++] = new Vector3(xRight, r.yMin + s + yOff);
-            pts[count++] = new Vector3(xRight, r.yMax - s - yOff);
-            for (int step = 0; step <= arc; step++)
-            {
-                Vector3 p = Edge(r, radius, arc, 3 * (arc + 1) + step, s);
-                if (p.x <= xRight + 0.001f) pts[count++] = p;
-            }
-        }
-        EmitConvexFan(vh, pts, count, new Vector3(0.5f * (xLeft + xRight), r.center.y), color);
-    }
-
-    private static void EmitBottomBar(VertexHelper vh, Rect r, float radius, int arc, float s, float height, Color color)
-    {
-        float yBottom = r.yMin + s, yTop = Mathf.Min(r.yMax - s, yBottom + height);
-        if (yTop <= yBottom) return;
-        float reach = Mathf.Max(0f, radius - s);
-        float dy = yTop - yBottom;
-        if (reach <= 0.01f)
-        {
-            AvMesh.Quad(vh, r.xMin + s, yBottom, r.xMax - s, yTop, color);
-            return;
-        }
-        Span<Vector3> pts = stackalloc Vector3[2 * (arc + 1) + 4];
-        int count = 0;
-        if (dy >= reach)
-        {
-            pts[count++] = new Vector3(r.xMin + s, yTop);
-            for (int step = 0; step <= arc; step++) pts[count++] = Edge(r, radius, arc, step, s);
-            for (int step = 0; step <= arc; step++) pts[count++] = Edge(r, radius, arc, (arc + 1) + step, s);
-            pts[count++] = new Vector3(r.xMax - s, yTop);
-        }
-        else
-        {
-            float xOff = reach - Mathf.Sqrt(Mathf.Max(0f, reach * reach - (reach - dy) * (reach - dy)));
-            pts[count++] = new Vector3(r.xMin + s + xOff, yTop);
-            for (int step = 0; step <= arc; step++)
-            {
-                Vector3 p = Edge(r, radius, arc, step, s);
-                if (p.y <= yTop + 0.001f) pts[count++] = p;
-            }
-            for (int step = 0; step <= arc; step++)
-            {
-                Vector3 p = Edge(r, radius, arc, (arc + 1) + step, s);
-                if (p.y <= yTop + 0.001f) pts[count++] = p;
-            }
-            pts[count++] = new Vector3(r.xMax - s - xOff, yTop);
-        }
-        EmitConvexFan(vh, pts, count, new Vector3(r.center.x, 0.5f * (yBottom + yTop)), color);
+        vh.AddVert(center, Color.Lerp(bottom, top, Mathf.Clamp01((center.y - yMin) / h)), Vector4.zero);
+        for (int i = 0; i < count; i++)
+            vh.AddVert(pts[i], Color.Lerp(bottom, top, Mathf.Clamp01((pts[i].y - yMin) / h)), Vector4.zero);
+        for (int i = 0; i < count; i++) vh.AddTriangle(start, start + 1 + i, start + 1 + (i + 1) % count);
     }
 
     private static void EmitConvexFan(VertexHelper vh, Span<Vector3> pts, int count, Vector3 center, Color color)
@@ -436,32 +370,6 @@ public sealed class AvFrame : MaskableGraphic
         vh.AddVert(center, color, Vector4.zero);
         for (int i = 0; i < count; i++) vh.AddVert(pts[i], color, Vector4.zero);
         for (int i = 0; i < count; i++) vh.AddTriangle(start, start + 1 + i, start + 1 + (i + 1) % count);
-    }
-
-    private static void Ring(VertexHelper vh, Rect r, float radius, int arc, float outer, float inner, Color outerColor, Color innerColor)
-    {
-        int start = vh.currentVertCount, n = 4 * (arc + 1);
-        for (int k = 0; k < n; k++)
-        {
-            vh.AddVert(Edge(r, radius, arc, k, outer), outerColor, Vector4.zero);
-            vh.AddVert(Edge(r, radius, arc, k, inner), innerColor, Vector4.zero);
-        }
-        for (int k = 0; k < n; k++)
-        {
-            int a = start + 2 * k, b = start + 2 * ((k + 1) % n);
-            vh.AddTriangle(a, a + 1, b + 1);
-            vh.AddTriangle(a, b + 1, b);
-        }
-    }
-
-    // Point k of the rounded outline, inset by `inset` (negative grows it); corners run BL, BR, TR, TL.
-    private static Vector3 Edge(Rect r, float radius, int arc, int k, float inset)
-    {
-        int corner = k / (arc + 1), step = k % (arc + 1);
-        float cx = corner == 0 || corner == 3 ? r.xMin + radius : r.xMax - radius;
-        float cy = corner < 2 ? r.yMin + radius : r.yMax - radius;
-        float angle = (180f + 90f * corner + 90f * step / arc) * Mathf.Deg2Rad, reach = Mathf.Max(0f, radius - inset);
-        return new Vector3(cx + Mathf.Cos(angle) * reach, cy + Mathf.Sin(angle) * reach);
     }
 }
 

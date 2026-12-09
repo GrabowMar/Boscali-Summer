@@ -207,6 +207,7 @@ internal static partial class MfdTerrainRelief
             Collider = tile.GetComponent<MeshCollider>(), Mesh = mesh });
 
         controlRenderers.Add(AddFieldTile(mesh, "Control", controlMaterial, 0f));
+        sceneRenderersDirty = true;
     }
 
     private static void BuildShell(Shader shader)
@@ -217,6 +218,7 @@ internal static partial class MfdTerrainRelief
         sceneRoot.SetActive(false);
         sceneRoot.transform.position = new Vector3(0f, -100000f, 0f);
         sceneRoot.layer = TerrainLayer;
+        sceneRenderersDirty = true;
 
         Shader opaque = Shader.Find("Universal Render Pipeline/Particles/Unlit");
 
@@ -225,18 +227,18 @@ internal static partial class MfdTerrainRelief
             mainTexture = styleTexture != null ? styleTexture : sprite.texture,
             color = SeaStyle
                 ? new Color(1.93f, 2.00f, 2.00f, 1f)
-                : new Color(1.52f, 1.50f, 1.43f, 1f) };
+                : new Color(1.44f, 1.46f, 1.42f, 1f) };
         if (ground != null)
         {
             groundMaterial.SetFloat("_MetersPerUnit", 81920f / (VerticalScale * ModelWidth));
             groundMaterial.SetFloat("_SeaLevel", seaLevel);
             groundMaterial.SetFloat("_PeakMeters", Mathf.Max(200f, peakMeters));
-            groundMaterial.SetFloat("_ContourInk", .12f);
-            groundMaterial.SetFloat("_IndexInk", .24f);
+            groundMaterial.SetFloat("_ContourInk", .13f);
+            groundMaterial.SetFloat("_IndexInk", .27f);
 
-            groundMaterial.SetColor("_Deep", new Color(.055f, .145f, .195f, 1f));
-            groundMaterial.SetColor("_Shallow", new Color(.14f, .34f, .36f, 1f));
-            groundMaterial.SetColor("_Coast", new Color(.50f, .76f, .72f, 1f));
+            groundMaterial.SetColor("_Deep", new Color(.035f, .095f, .145f, 1f));
+            groundMaterial.SetColor("_Shallow", new Color(.11f, .30f, .35f, 1f));
+            groundMaterial.SetColor("_Coast", new Color(.46f, .78f, .80f, 1f));
 
             float sampleMeters = Mathf.Max(source.MapSize.x, source.MapSize.y) / (Samples - 1);
             groundMaterial.SetFloat("_CoastCells", Mathf.Clamp(4f * 160f / sampleMeters, 1f, 4f));
@@ -455,6 +457,7 @@ internal static partial class MfdTerrainRelief
         MeshRenderer renderer = field.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
         renderer.enabled = false;
+        sceneRenderersDirty = true;
         return renderer;
     }
 
@@ -559,6 +562,7 @@ internal static partial class MfdTerrainRelief
         meshes.Add(veil);
         AddFieldTile(ground, "Surround", groundMaterial, 0f).enabled = true;
         AddFieldTile(veil, "SurroundVeil", veilMaterial, VeilLift).enabled = true;
+        sceneRenderersDirty = true;
         if (side != SurroundSides - 1) return;
         pyramid = null;
         borderDry = null;
@@ -853,14 +857,14 @@ internal static partial class MfdTerrainRelief
 
     private static Mesh MakeGroundGrid()
     {
-        var vertices = new List<Vector3>(18 * 2 * (Samples - 1));
+        var vertices = new List<Vector3>(45 * 2 * (Samples - 1));
         var indices = new List<int>(vertices.Capacity);
         var colors = new List<Color32>(vertices.Capacity);
         Color32 tone;
-        for (int grid = -4; grid <= 4; grid++)
+        for (int div = 1; div < 20; div++)
         {
-            int fixedSample = Mathf.Clamp(Samples / 2 + grid * 56, 0, Samples - 1);
-            tone = grid % 4 == 0 ? MajorGrid : MinorGrid;
+            int fixedSample = Mathf.RoundToInt(div * (Samples - 1) / 20f);
+            tone = (div & 1) == 0 ? MajorGrid : MinorGrid;
             for (int i = 0; i < Samples - 1; i++)
             {
                 Add(fixedSample, i, fixedSample, i + 1);
@@ -876,6 +880,33 @@ internal static partial class MfdTerrainRelief
             Add(i, 0, i + 1, 0);
             Add(i, Samples - 1, i + 1, Samples - 1);
         }
+
+        // Crisp '+' range-cross fiducials at interior 10x10 major intersections.
+        const int fiducialHalf = 3;
+        for (int row = 1; row < 10; row++)
+        {
+            int mz = Mathf.RoundToInt(row * (Samples - 1) / 10f);
+            for (int col = 1; col < 10; col++)
+            {
+                int mx = Mathf.RoundToInt(col * (Samples - 1) / 10f);
+                Add(mx - fiducialHalf, mz, mx, mz, .02f);
+                Add(mx, mz, mx + fiducialHalf, mz, .02f);
+                Add(mx, mz - fiducialHalf, mx, mz, .02f);
+                Add(mx, mz, mx, mz + fiducialHalf, .02f);
+            }
+        }
+
+        // Outward survey graduation ticks along the theater border.
+        for (int div = 1; div < 20; div++)
+        {
+            int s = Mathf.RoundToInt(div * (Samples - 1) / 20f);
+            int tick = (div & 1) == 0 ? 7 : 4;
+            Add(0, s, -tick, s);
+            Add(Samples - 1, s, Samples - 1 + tick, s);
+            Add(s, 0, s, -tick);
+            Add(s, Samples - 1, s, Samples - 1 + tick);
+        }
+
         var mesh = new Mesh { name = "NOAvionics.TerrainGrid" };
         mesh.SetVertices(vertices);
         var paint = new Color32[vertices.Count];
@@ -885,22 +916,26 @@ internal static partial class MfdTerrainRelief
         mesh.RecalculateBounds();
         return mesh;
 
-        void Add(int x0, int z0, int x1, int z1)
+        void Add(int x0, int z0, int x1, int z1, float lift = 0f)
         {
             indices.Add(vertices.Count);
-            vertices.Add(GridPoint(x0, z0));
+            vertices.Add(GridPoint(x0, z0, lift));
             colors.Add(tone);
             indices.Add(vertices.Count);
-            vertices.Add(GridPoint(x1, z1));
+            vertices.Add(GridPoint(x1, z1, lift));
             colors.Add(tone);
         }
     }
 
-    private static Vector3 GridPoint(int x, int z) => new Vector3(
-        (x / (float)(Samples - 1) - .5f) * ModelSpanX,
-        Mathf.Max(land[z * Samples + x] ? ModelHeight(x, z) + .08f : 0f,
-            SeaSurfaceHeight + .035f),
-        (z / (float)(Samples - 1) - .5f) * ModelSpanZ);
+    private static Vector3 GridPoint(int x, int z, float extraLift = 0f)
+    {
+        int rx = Reflect(x, Samples), rz = Reflect(z, Samples);
+        return new Vector3(
+            (x / (float)(Samples - 1) - .5f) * ModelSpanX,
+            Mathf.Max(land[rz * Samples + rx] ? ModelHeight(rx, rz) + .08f : 0f,
+                SeaSurfaceHeight + .035f) + extraLift,
+            (z / (float)(Samples - 1) - .5f) * ModelSpanZ);
+    }
 
     // Mirrored past the edge, as the surround continues it, so border samples shade the same from either side.
     private static float ModelHeight(int x, int z) =>

@@ -212,6 +212,7 @@ internal static class MfdMapFooter
     private static float nextUnitProbe;
     private static float nextSync = -1f;
     private static int lastStyleGen = -1;
+    private static int lastFxGen = -1;
 
     private const float UnitProbeInitialSeconds = 1f;
     private const float UnitProbeMaxSeconds = 30f;
@@ -239,10 +240,13 @@ internal static class MfdMapFooter
     {
         if (footer == null) return;
         int gen = AvStyleHost.FuiGeneration;
+        int fxGen = AvFxDriver.Revision;
         bool restyle = gen != lastStyleGen;
-        if (restyle)
+        bool fxRestyle = fxGen != lastFxGen;
+        if (restyle || fxRestyle)
         {
             lastStyleGen = gen;
+            lastFxGen = fxGen;
             if (background != null)
             {
                 Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
@@ -250,7 +254,7 @@ internal static class MfdMapFooter
                 background.SetTopSpecular(Color.white.WithAlpha(0.08f));
                 background.SetBracket(5f, select.WithAlpha(0.32f));
             }
-            if (chrome != null && chromeSize.x > 0f && chromeSize.y > 0f)
+            if (restyle && chrome != null && chromeSize.x > 0f && chromeSize.y > 0f)
             {
                 Vector2 size = chromeSize;
                 chromeSize = Vector2.zero;
@@ -347,6 +351,7 @@ internal static class MfdMapFooter
         unitProbeInterval = UnitProbeInitialSeconds;
         nextSync = -1f;
         lastStyleGen = -1;
+        lastFxGen = -1;
         background = null;
     }
 
@@ -404,7 +409,7 @@ internal static class MfdMapFooter
         }
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         background.Fill = true;
-        background.Radius = MfdLayout.CardRadius;
+        background.Radius = 0f;
         background.Stroke = 1f;
         background.SetBracket(5f, select.WithAlpha(0.32f));
         background.Shadow = 0f;
@@ -441,7 +446,6 @@ internal static class MfdMapFooter
 
         chromeSize = size;
         Color frame = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
 
         float tickStart = 16f;
         float tickEnd = size.x - 16f;
@@ -464,17 +468,7 @@ internal static class MfdMapFooter
         if (size.y < 90f)
         {
             Color capColor = AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.7f);
-            float labelW = 84f;
-            TMP_Text tag = AvText.Make(chrome, "Tag", AvTextRole.Micro, "MAP FOOTER", TextAlignmentOptions.MidlineLeft);
-            tag.color = muted;
-            tag.raycastTarget = false;
-            AvText.Fit(tag, false);
-            MfdChromeLay.Place(tag.rectTransform, new Rect(20f, 0f, labelW, size.y));
-
-            float div1X = 20f + labelW + 12f;
-            BuildBayDivider(chrome, "Divider1", div1X, 16f, size.y - 32f, frame, capColor);
-
-            float instX = div1X + 16f;
+            float instX = 20f;
             float remaining = Mathf.Max(1f, size.x - instX - 20f - 32f);
             float instW = remaining * 0.48f;
             float div2X = instX + instW + 16f;
@@ -504,7 +498,7 @@ internal static class MfdMapFooter
         float innerHeight = Mathf.Max(0f, size.y - FooterInset * 2f);
         if (size.y < 90f)
         {
-            float instX = 132f;
+            float instX = 20f;
             float remaining = Mathf.Max(1f, size.x - instX - 20f - 32f);
             float instrumentsWidth = remaining * 0.48f;
             float contextX = instX + instrumentsWidth + 32f;

@@ -34,10 +34,10 @@ public sealed class AvCell : AvPart
         var c = new AvCell { get = get, set = set, onWord = onWord, offWord = offWord, tileMode = tile };
         c.Rect = AvLay.Child(parent, "Cell " + titleText);
         c.frame = AvFrame.Add(c.Rect, "Frame", default);
-        c.frame.Radius = 4f; c.frame.Stroke = 0f; c.frame.Bracket = 0f;
+        c.frame.Radius = 0f; c.frame.Stroke = 0f; c.frame.Bracket = 0f;
         AvLay.Fill(c.frame.rectTransform);
         c.led = AvFrame.Add(c.Rect, "Led", default);
-        c.led.Radius = 3f; c.led.Stroke = 0f; c.led.Bracket = 0f;
+        c.led.Radius = 0f; c.led.Stroke = 0f; c.led.Bracket = 0f;
 
         if (spriteIcon != null)
         {

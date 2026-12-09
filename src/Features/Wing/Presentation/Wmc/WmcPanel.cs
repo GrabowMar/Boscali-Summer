@@ -148,7 +148,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         headerTelemetry = AvText.Make(console.Root, "Telemetry", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(headerTelemetry, false);
         headerTelemetry.overflowMode = TextOverflowModes.Ellipsis;
-        AvLay.Place(headerTelemetry.rectTransform, 72f, 29f, AvTokens.PanelWidth - 16f - 156f - 8f - 72f, 20f);
+        AvLay.Place(headerTelemetry.rectTransform, 108f, 11f, AvTokens.PanelWidth - 16f - 156f - 12f - 108f, 18f);
         headerTelemetry.color = AvInk.Dim;
         console.Ticker.Register(new AvRestyleHook(() =>
         {
@@ -249,7 +249,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
             string telemetry = context.Client
                 ? (context.Stale ? "Link lost · " : "Client · host's ") + WmcText.N(context.Count)
                 : context.Count <= 0 && pending <= 0 ? "No wing"
-                : WmcText.N(context.Count) + " / " + WmcText.N(max) + " · " + WmcText.N(airborne) + " airborne · " + WmcText.N(pending) + " inbound";
+                : WmcText.N(context.Count) + " / " + WmcText.N(max) + " · " + WmcText.N(airborne) + " airborne" + (pending > 0 ? " · " + WmcText.N(pending) + " inbound" : "");
             if (headerTelemetry != null)
             {
                 AvText.Set(headerTelemetry, telemetry);

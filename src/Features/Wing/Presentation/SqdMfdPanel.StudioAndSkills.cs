@@ -76,7 +76,7 @@ internal sealed partial class SqdMfdPanel
 
         float half = AvFlowMath.ColumnWidth(p.Inner, 2, AvGridTokens.Gap);
         p.Section(AvIcon.Shield, "Squadron insignia", null);
-        studioEmblem = new AvPortrait(p.Content, "Emblem", "NO ART", StudioEmblemHeight)
+        studioEmblem = new AvPortrait(p.Content, "Emblem", "NO ART", StudioEmblemHeight, 0f)
         {
             Reticle = true,
             Help = "Your squadron insignia, shown on the pilot card. Local cosmetic only; nothing is uploaded.",
@@ -130,7 +130,7 @@ internal sealed partial class SqdMfdPanel
         if (CockpitState.Kneeboard.Available)
         {
             p.Section(AvIcon.Pencil, "Kneeboard", null);
-            studioKneeboardArt = new AvPortrait(p.Content, "Kneeboard", "WRITTEN", StudioKneeboardHeight)
+            studioKneeboardArt = new AvPortrait(p.Content, "Kneeboard", "WRITTEN", StudioKneeboardHeight, 0f)
             {
                 Reticle = true,
                 Help = "The card on your cockpit kneeboard (look down at your free-hand thigh). Local cosmetic.",
@@ -468,7 +468,7 @@ internal sealed partial class SqdMfdPanel
         {
             id = perkId; onSelect = select;
             Rect = AvLay.Child(parent, "Node " + perkId);
-            frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 4f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
+            frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
             rail = AvLay.Solid(Rect, "Rail", Color.clear);
             icon = AvIcons.Make(Rect, IconOf(perkId), AvGridTokens.IconHead, Color.white);
             glyph = AvIcons.Make(Rect, AvIcon.Lock, AvGridTokens.IconInline, Color.white);
