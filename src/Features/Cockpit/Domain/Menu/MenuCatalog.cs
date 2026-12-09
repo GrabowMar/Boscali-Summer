@@ -10,6 +10,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public static readonly string[] Ghosts = { "OFF", "FAINT", "CLEAR" };
         public static readonly float[] GhostSteps = { 0f, 0.35f, 0.8f };
         public static readonly string[] SkylarkDrives = { "AUTO", "EV", "HYBRID" }, SkylarkVectors = { "DRONE", "PLANE" };
+        public static readonly string[] X76Modes = { "AUTO", "HOVER", "TILT", "JET" };
 
         public static int ScopeIndex(BoardScopeMode mode) => mode == BoardScopeMode.Off ? 1 : 0;
 
@@ -819,6 +820,27 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                     F("STOW C2 MAST", "C2: ONLINE" + D + "REACH X1.5", "STOW MAST FOR LOWER RCS", "C2 MAST STOWED", MenuTone.Active), checkbox: false),
                     w.SkylarkMast ? "OUT" : "IN")));
             }
+            if (w.X76Active)
+            {
+                int xMode = Clamp(w.X76Mode, X76Modes);
+                string phaseLead = string.IsNullOrEmpty(w.X76Phase) ? "MODE: " : w.X76Phase + D + "MODE: ";
+                MenuRow x76Mode = MenuRow.Cycle("flight/x76/mode", "skylark-mode", "X-76 MODE", phaseLead, X76Modes, xMode, "X-76 MODE: ");
+                x76Mode.Group = "AIRCRAFT";
+                x76Mode.Pill = X76Modes[xMode];
+                c.Rows.Add(b.Reg(x76Mode));
+
+                MenuRow hoist = MenuRow.Toggle("flight/x76/hoist", "exfil", w.X76HoistDeployed,
+                    F("RESCUE HOIST", "HOIST: STOWED", "OPEN RESCUE DOOR AND LOWER HOIST BOOM", "RESCUE HOIST DEPLOYED"),
+                    F("STOW HOIST", "HOIST: DEPLOYED", "RETRACT RESCUE HOIST AND CLOSE DOOR", "RESCUE HOIST STOWED", MenuTone.Active), checkbox: false);
+                hoist.Blocked = w.X76HoistBlock;
+                c.Rows.Add(b.Reg(In("AIRCRAFT", hoist, w.X76HoistDeployed ? "OUT" : "IN")));
+
+                MenuRow ramp = MenuRow.Toggle("flight/x76/ramp", "bay-doors", w.X76RampOpen,
+                    F("CARGO RAMP", "RAMP: CLOSED", "OPEN AFT HYDRAULIC CARGO RAMP", "CARGO RAMP OPEN"),
+                    F("CLOSE RAMP", "RAMP: OPEN", "CLOSE AFT HYDRAULIC CARGO RAMP", "CARGO RAMP CLOSED", MenuTone.Active), checkbox: false);
+                ramp.Blocked = w.X76RampBlock;
+                c.Rows.Add(b.Reg(In("AIRCRAFT", ramp, w.X76RampOpen ? "OPEN" : "SHUT")));
+            }
             if (w.HasHover && !w.SkylarkActive)
                 c.Rows.Add(b.Reg(In("AIRCRAFT", MenuRow.Toggle("flight/hover", "auto-hover", w.Hover,
                     F("AUTO-HOVER ON", "AUTO-HOVER: OFF", "HOLD POSITION AND ALTITUDE", "AUTO-HOVER ON"),
@@ -866,6 +888,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (!w.Airborne) Badge(c, "GROUND", show: true);
             else if (w.AutolandEngaged) Badge(c, "AUTOLAND", show: true);
             else if (w.SkylarkActive) Badge(c, SkylarkVectors[Clamp(w.SkylarkVector, SkylarkVectors)]);
+            else if (w.X76Active) Badge(c, string.IsNullOrEmpty(w.X76Phase) ? X76Modes[Clamp(w.X76Mode, X76Modes)] : w.X76Phase);
             else if (w.HasHover && w.Hover) Badge(c, "HOVER ON", show: true);
             else if (w.HasAssist) Badge(c, w.Assist ? "ASSIST" : "FA OFF", show: !w.Assist, alert: !w.Assist);
             else Badge(c, w.HasHover ? "HOVER OFF" : "");

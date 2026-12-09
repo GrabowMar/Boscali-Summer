@@ -26,6 +26,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
+            new ModuleMetadata("x76", "X-76 Sprint"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
         }
         : new[]
@@ -34,6 +35,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
+            new ModuleMetadata("x76", "X-76 Sprint"),
         };
 
     public override Type[] PatchTypes
@@ -98,6 +100,15 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(SkylarkNozzleGaugePatch),
                 typeof(SkylarkNozzleCaptionPatch),
                 typeof(SkylarkCoilsDryPatch),
+
+                // X-76 Sprint
+                typeof(X76AeroInitializePatch),
+                typeof(X76FlightCommandPatch),
+                typeof(X76ModeButtonPatch),
+                typeof(X76LiveryPatch),
+                typeof(X76NozzleGaugePatch),
+                typeof(X76NozzleCaptionPatch),
+                typeof(X76CargoRampPatch),
             };
 
             if (HasVanguard)
@@ -226,6 +237,24 @@ internal sealed class AircraftModule : FeatureModule
             a.TryGetComponent(out SkylarkMast mast) && mast.Deployed;
         CommandPlatform.Provider = platform;
 
+        // X-76 Sprint
+        X76Control x76Control = ctx.AddSceneService<X76Control>(82);
+        ctx.AddSceneService<X76Net>(83);
+        ctx.AddNetMessage<X76Intent>(X76Net.WriteIntent, X76Net.ReadIntent, onServer: X76Net.ReceiveIntent);
+        ctx.AddNetMessage<X76State>(X76Net.WriteState, X76Net.ReadState, onClient: X76Net.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += X76Net.OnClientAuthenticated;
+        AircraftCapabilityState.X76.Bind(
+            () => MissionProfile.AllowsModule(X76Template.Subsystem) && x76Control.Active,
+            () => x76Control.RequestMode,
+            () => x76Control.PhaseText,
+            () => x76Control.HoistDeployed,
+            () => x76Control.HoistBlock,
+            () => x76Control.RampOpen,
+            () => x76Control.RampBlock,
+            v => x76Control.SetMode((byte)v),
+            x76Control.ToggleHoist,
+            x76Control.ToggleRamp);
+
         ctx.OnTeardown(() =>
         {
             if (ctx.Net != null)
@@ -233,6 +262,7 @@ internal sealed class AircraftModule : FeatureModule
                 ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= GigaflyTemplate.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= X76Net.OnClientAuthenticated;
             }
             AircraftCapabilityState.CarrierBay.Unbind();
             AircraftCapabilityState.Groza.Unbind();
@@ -245,6 +275,7 @@ internal sealed class AircraftModule : FeatureModule
             if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
             if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;
             AircraftCapabilityState.Skylark.Unbind();
+            AircraftCapabilityState.X76.Unbind();
             ScopeBus.UnregisterGauge("drive", SkylarkDrive.ReadGauge);
             if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
             NightjarTemplate.Reset();
@@ -254,6 +285,7 @@ internal sealed class AircraftModule : FeatureModule
             SkylarkFlightMode.ResetStatic();
             SkylarkAirframeMeshes.ClearOriginalMeshes();
             SkylarkControl.FansHeld = false;
+            X76Template.Reset();
         });
 
         if (!HasVanguard) return;

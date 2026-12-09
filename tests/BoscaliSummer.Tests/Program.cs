@@ -18,6 +18,7 @@ internal static class Program
         WarSpineTests.Run();
         OpsDomainTests.Run();
         UiPureTests.Run();
+        X76DomainTests.Run();
         return TestRunner.Summary();
     }
 }
