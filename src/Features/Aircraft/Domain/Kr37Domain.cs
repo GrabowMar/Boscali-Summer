@@ -107,6 +107,35 @@ internal static class Kr37Domain
         }
     }
 
+    internal readonly struct GearSpec
+    {
+        public readonly float WheelRadius;
+        public readonly float LoadShare;
+        public readonly float Travel;
+        public readonly float SpringRate;
+        public readonly float DampingRate;
+        public readonly float MaxCompression;
+        public readonly float ContactArea;
+        public readonly float FoldDegrees;
+        public readonly float FoldLift;
+        public readonly float FoldShift;
+
+        public GearSpec(float wheelRadius, float loadShare, float travel, float springRate, float dampingRate,
+            float maxCompression, float contactArea, float foldDegrees, float foldLift, float foldShift)
+        {
+            WheelRadius = wheelRadius;
+            LoadShare = loadShare;
+            Travel = travel;
+            SpringRate = springRate;
+            DampingRate = dampingRate;
+            MaxCompression = maxCompression;
+            ContactArea = contactArea;
+            FoldDegrees = foldDegrees;
+            FoldLift = foldLift;
+            FoldShift = foldShift;
+        }
+    }
+
     internal readonly struct BearingAngles
     {
         public readonly float ThetaDeg;
@@ -291,6 +320,24 @@ internal static class Kr37Domain
         float t = Math.Max(0f, Math.Min(1f, (elapsedSinceLaunchSeconds - Krd9WingUnfoldDelayS) / Krd9WingUnfoldDurationS));
         return 90f * (1f - t);
     }
+
+    // Landing gear. Legs hang fully extended on the modelled pose and the weight strokes them about 0.10-0.12 m at
+    // GearTuneMassKg (CG 1.01 m ahead of the bogies on an 8.60 m wheelbase). Travel is the suspension ray length from
+    // 0.45 m above the axle. FoldDegrees turns the mount about X (+ swings the leg aft, - forward); FoldLift/FoldShift
+    // move the mount up/forward while folding so the level main bogie stows inside its well.
+    public const float GearTuneMassKg = 30000f;
+    public const float GearWheelbaseM = 8.60f;
+    public const float NoseGearLoadShare = 1.01f / GearWheelbaseM;
+    internal static readonly GearSpec NoseGear =
+        new GearSpec(0.33f, NoseGearLoadShare, 0.78f, 346000f, 28000f, 0.60f, 0.08f, 90f, 0f, 0f);
+    internal static readonly GearSpec MainGear =
+        new GearSpec(0.475f, 0.5f * (1f - NoseGearLoadShare), 0.925f, 1080000f, 96000f, 0.70f, 0.25f, -90f, 0.56f, -0.20f);
+
+    // Nose-wheel steering lock that keeps a full-deflection taxi turn under 0.5 g: the KR-37 stands ~2.2 m tall on a
+    // 3.6 m main track and rolls onto a wing tip past ~0.8 g, while the game's tyres grip up to 1 g.
+    public static float NoseSteerLockDeg(float groundSpeed, float maxLockDeg) =>
+        Math.Min(maxLockDeg,
+            (float)(Math.Atan(0.5 * 9.81 * GearWheelbaseM / Math.Max(groundSpeed * groundSpeed, 1e-3)) * (180.0 / Math.PI)));
 
     public static bool FitsVtoMtow(float totalMassKg) => totalMassKg <= VtoMtowKg;
     public static bool FitsStoMtow(float totalMassKg) => totalMassKg <= StoMtowKg;

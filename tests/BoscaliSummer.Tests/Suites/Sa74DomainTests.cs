@@ -7,6 +7,8 @@ namespace BoscaliSummer.Tests.Suites;
 
 internal static class Sa74DomainTests
 {
+    private static float TopOf(Sa74CloudSample c) => c.CapAltitude + c.CapHeight * 0.5f;
+
     public static void Run()
     {
         TestRunner.BeginSuite("15. SA-74N ICBM & H-Bomb Domain Math");
@@ -65,11 +67,40 @@ internal static class Sa74DomainTests
             TestRunner.AssertEqual(0f, Sa74Flash.DoubleFlash(-1f, 74000f), "Negative age gives 0");
             TestRunner.Assert(Sa74Flash.DoubleFlash(0.01f, 74000f) > 0.78f, "Prompt peak 1");
             TestRunner.Assert(Sa74Flash.DoubleFlash(0.18f, 74000f) < 0.15f, "Shock-opaque dip");
-            TestRunner.Assert(Sa74Flash.DoubleFlash(5.8f, 74000f) > 0.8f, "74 Mt Peak 2 around 5.8s");
+            TestRunner.Assert(Sa74Flash.DoubleFlash(8.7f, 74000f) > 0.8f, "74 Mt Peak 2 around 8.7s");
             TestRunner.Assert(Sa74Flash.DoubleFlash(2.9f, 15000f) > Sa74Flash.DoubleFlash(2.9f, 74000f),
-                "15 Mt reaches Peak 2 earlier via W^0.44 scaling");
+                "15 Mt reaches Peak 2 earlier than 74 Mt");
+            float peak74 = Sa74Flash.ThermalPeakSeconds(74000f);
+            TestRunner.Assert(peak74 > 8.4f && peak74 < 9.0f, $"Tsar-class second maximum near 7-9 s (got {peak74})");
+            float peak10 = Sa74Flash.ThermalPeakSeconds(10000f);
+            TestRunner.Assert(peak10 > 2.9f && peak10 < 3.5f, $"Ivy Mike's second maximum came at 3-3.5 s (got {peak10})");
+            float peak20 = Sa74Flash.ThermalPeakSeconds(20f);
+            TestRunner.Assert(peak20 > 0.13f && peak20 < 0.17f, $"A 20 kt burst keeps Glasstone and Dolan's 0.15 s (got {peak20})");
+            TestRunner.Assert(Sa74Flash.FireballRadiance(8.7f, 74000f) > 11f && Sa74Flash.FireballRadiance(8.7f, 74000f) < 20f,
+                "The fireball is many times brighter than a sunlit cloud at its second maximum");
+            TestRunner.Assert(Sa74Flash.FireballRadiance(90f, 74000f) < 2f, "The fireball is a dull glow by 90 s");
             TestRunner.Assert(Sa74Flash.DoubleFlash(120f, 74000f) < 0.005f, "Radiative cooling decay");
             TestRunner.Assert(Sa74Flash.IonHalo(0.05f) > 0.5f && Sa74Flash.IonHalo(0.45f) == 0f, "N2 IonHalo 0..0.45s");
+            TestRunner.Assert(Sa74Flash.ThermalPulse(0.01f, 74000f) < 0.1f, "ThermalPulse leaves the prompt spike to Dazzle");
+        });
+
+        TestRunner.Run("Sa74Flash screen exposure: white-out, recovery, thermal glare, range", () =>
+        {
+            TestRunner.AssertEqual(0f, Sa74Flash.ExposureStops(-1f, 74000f, 40000f, 1f), "Negative age gives 0");
+            TestRunner.AssertEqual(0f, Sa74Flash.ExposureStops(0.1f, 74000f, float.NaN, 1f), "Non-finite distance gives 0");
+            TestRunner.AssertEqual(1f, Sa74Flash.Dazzle(0.1f), "Display stays pegged through the first 0.15 s");
+            TestRunner.Assert(Math.Abs(Sa74Flash.Dazzle(0.70f) - (float)Math.Exp(-1.0)) < 1e-4f, "Dazzle recovers with a 0.55 s time constant");
+
+            float whiteout = Sa74Flash.ExposureStops(0.05f, 74000f, 40000f, 1f);
+            TestRunner.Assert(whiteout >= 6f, $"First pulse pegs the display at 40 km (got {whiteout} stops)");
+            float away = Sa74Flash.ExposureStops(0.05f, 74000f, 40000f, -1f);
+            TestRunner.Assert(away > 1f && away < whiteout * 0.4f, $"Looking away dims the flash but never hides it (got {away})");
+            TestRunner.Assert(Sa74Flash.ExposureStops(2.0f, 74000f, 40000f, 1f) < whiteout * 0.2f, "Eye has recovered two seconds on");
+
+            float glare = Sa74Flash.ExposureStops(8.7f, 74000f, 40000f, 1f);
+            TestRunner.Assert(glare >= 0.6f && glare <= 1.2f, $"74 Mt thermal maximum glares about a stop at 40 km, not enough to hide the ball (got {glare})");
+            TestRunner.Assert(Sa74Flash.ExposureStops(0.05f, 74000f, 150000f, 1f) > 0.8f, "First pulse still dazzles at 150 km");
+            TestRunner.Assert(Sa74Flash.ExposureStops(120f, 74000f, 5000f, 1f) < 0.01f, "Flash is gone after two minutes");
         });
 
         TestRunner.Run("Sa74CloudKinematics 74 Mt stratospheric cap/anvil, Wilson dome, and Mach stem", () =>
@@ -79,13 +110,32 @@ internal static class Sa74DomainTests
             TestRunner.Assert(airEarly.MachAlpha > 0.1f && airEarly.MachHeight > 0f, "Airburst produces Mach stem");
             TestRunner.Assert(airEarly.StemBaseGap > 100f, "Early airburst has stem base gap");
 
-            Sa74CloudSample mature = Sa74CloudKinematics.Evaluate(240f, 74000f, 0f);
-            float capTop = mature.CapAltitude + mature.CapHeight * 0.5f;
-            TestRunner.Assert(capTop >= 24000f && capTop <= 34000f, $"74 Mt cap top should be 24-34 km (got {capTop})");
-            TestRunner.Assert(mature.AnvilRadius >= 11000f && mature.AnvilRadius <= 18000f, $"74 Mt soaring anvil radius 11-18 km (got {mature.AnvilRadius})");
-            TestRunner.Assert(mature.StemRadius >= 1700f && mature.StemRadius <= 2200f, $"74 Mt slender stem radius 1.7-2.2 km (got {mature.StemRadius})");
+            // Glasstone and Dolan's rise table scaled to 74 Mt: ~26 km at 1 min, ~40 km at 2 min, ~57 km at ~4 min.
+            float oneMinTop = TopOf(Sa74CloudKinematics.Evaluate(60f, 74000f, 0f));
+            float twoMinTop = TopOf(Sa74CloudKinematics.Evaluate(120f, 74000f, 0f));
+            float fourMinTop = TopOf(Sa74CloudKinematics.Evaluate(240f, 74000f, 0f));
+            TestRunner.Assert(oneMinTop >= 22000f && oneMinTop <= 30000f, $"74 Mt cloud top at 1 min, 22-30 km (got {oneMinTop})");
+            TestRunner.Assert(twoMinTop >= 36000f && twoMinTop <= 46000f, $"74 Mt cloud top at 2 min, 36-46 km (got {twoMinTop})");
+            TestRunner.Assert(fourMinTop >= 50000f && fourMinTop <= 62000f, $"74 Mt cloud top at 4 min, 50-62 km (got {fourMinTop})");
+
+            // Open record: Tsar Bomba (50 Mt) topped out near 64 km under a ~95 km cap; Ivy Mike and Bravo (10-15 Mt) near 40 km.
+            Sa74CloudSample mature = Sa74CloudKinematics.Evaluate(900f, 74000f, 0f);
+            float capTop = TopOf(mature);
+            TestRunner.Assert(capTop >= 62000f && capTop <= 72000f, $"74 Mt settled cap top should be 62-72 km (got {capTop})");
+            TestRunner.Assert(mature.AnvilRadius >= 44000f && mature.AnvilRadius <= 56000f, $"74 Mt anvil spans about 100 km, radius 44-56 km (got {mature.AnvilRadius})");
+            TestRunner.Assert(mature.CapHeight >= 24000f && mature.CapHeight <= 34000f, $"74 Mt head is ~26 km thick (got {mature.CapHeight})");
+            TestRunner.Assert(mature.StemRadius >= 4500f && mature.StemRadius <= 6000f, $"74 Mt stem radius 4.5-6 km (got {mature.StemRadius})");
             float anvilRatio = mature.AnvilRadius / mature.StemRadius;
-            TestRunner.Assert(anvilRatio >= 4f && anvilRatio <= 8f, $"74 Mt anvil-to-stem ratio 4-8x (got {anvilRatio})");
+            TestRunner.Assert(anvilRatio >= 7.5f && anvilRatio <= 12f, $"74 Mt anvil-to-stem ratio 7.5-12x (got {anvilRatio})");
+            Sa74CloudSample twoMin = Sa74CloudKinematics.Evaluate(120f, 74000f, 0f);
+            TestRunner.Assert(twoMin.CapHeight / (2f * twoMin.CapRadius) > 0.45f, "The head is still a tall bulb at 2 min, not a pancake");
+            Sa74CloudSample breakaway = Sa74CloudKinematics.Evaluate(0.4f, 74000f, 0f);
+            TestRunner.Assert(breakaway.FireballRadius > 2400f && breakaway.FireballRadius < 3000f,
+                $"74 Mt fireball breaks away at 2.7 km after 0.4 s (got {breakaway.FireballRadius})");
+            TestRunner.Assert(Sa74CloudKinematics.Evaluate(20f, 74000f, 0f).FireballRadius > 3800f, "The fireball is ~4 km by 20 s");
+            Sa74CloudSample bravo = Sa74CloudKinematics.Evaluate(900f, 15000f, 0f);
+            float bravoTop = bravo.CapAltitude + bravo.CapHeight * 0.5f;
+            TestRunner.Assert(bravoTop >= 36000f && bravoTop <= 46000f, $"15 Mt top follows Bravo's ~40 km (got {bravoTop})");
             TestRunner.Assert(mature.PedestalHeight >= 2200f && mature.PedestalHeight <= 3400f, $"74 Mt base-surge pedestal height 2.2-3.4 km (got {mature.PedestalHeight})");
             TestRunner.Assert(mature.PedestalRadius >= 6500f && mature.PedestalRadius <= 10000f, $"74 Mt base-surge pedestal radius 6.5-10 km (got {mature.PedestalRadius})");
             TestRunner.Assert(mature.OvershootHeight > 3500f && mature.OvershootRadius > 3000f && mature.OvershootRadius < mature.CapRadius,

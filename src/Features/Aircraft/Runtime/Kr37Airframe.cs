@@ -743,22 +743,30 @@ internal static class Kr37Template
             else if (lg.name.IndexOf("_R", StringComparison.OrdinalIgnoreCase) >= 0) rightGear = lg;
         }
 
-        RebindGear(aircraft, noseGear, nodes, "LG_Front_Mount", "Gear_F", "Gear_F_Lower", new[] { "Wheel_F" }, 0.33f, true);
-        RebindGear(aircraft, leftGear, nodes, "LG_Main_Mount_L", "Gear_L", "Bogie_L", new[] { "Wheel_L", "Wheel_L_Aft" }, 0.475f, false);
-        RebindGear(aircraft, rightGear, nodes, "LG_Main_Mount_R", "Gear_R", "Bogie_R", new[] { "Wheel_R", "Wheel_R_Aft" }, 0.475f, false);
+        RebindGear(aircraft, noseGear, nodes, "LG_Front_Mount", "Gear_F", "Gear_F_Lower", new[] { "Wheel_F" }, "GearArm_F",
+            "GearDoor_F_L", "GearDoor_F_R", Kr37Domain.NoseGear, true);
+        RebindGear(aircraft, leftGear, nodes, "LG_Main_Mount_L", "Gear_L", "Bogie_L", new[] { "Wheel_L", "Wheel_L_Aft" }, "GearArm_L",
+            "GearDoor_L", "GearDoor_Inboard_L", Kr37Domain.MainGear, false);
+        RebindGear(aircraft, rightGear, nodes, "LG_Main_Mount_R", "Gear_R", "Bogie_R", new[] { "Wheel_R", "Wheel_R_Aft" }, "GearArm_R",
+            "GearDoor_R", "GearDoor_Inboard_R", Kr37Domain.MainGear, false);
     }
 
     private static void RebindGear(
         Aircraft aircraft,
         LandingGear lg,
         Dictionary<string, Transform> nodes,
-        string mountKey, string strutKey, string unsprungKey, string[] wheelKeys, float wheelRadius, bool isNose)
+        string mountKey, string strutKey, string unsprungKey, string[] wheelKeys, string braceKey,
+        string doorKey, string partnerDoorKey, Kr37Domain.GearSpec spec, bool isNose)
     {
         if (lg == null) return;
         Transform mount = nodes.TryGetValue(mountKey, out Transform m) ? m : null;
         Transform strut = nodes.TryGetValue(strutKey, out Transform s) ? s : null;
         Transform unsprung = nodes.TryGetValue(unsprungKey, out Transform u) ? u : null;
-        if (mount == null || strut == null) return;
+        var wheels = new List<Transform>(wheelKeys.Length);
+        for (int i = 0; i < wheelKeys.Length; i++)
+            if (nodes.TryGetValue(wheelKeys[i], out Transform wt) && wt != null) wheels.Add(wt);
+        if (mount == null || strut == null || unsprung == null || wheels.Count == 0) return;
+        Transform root = aircraft.transform;
 
         AeroPart part = mount.GetComponentInParent<AeroPart>(true);
         if (part != null) lg.attachedPart = part;
@@ -766,49 +774,112 @@ internal static class Kr37Template
         lg.transform.SetParent(mount, false);
         lg.transform.localPosition = Vector3.zero;
         lg.transform.localScale = Vector3.one;
-        lg.transform.rotation = aircraft.transform.rotation;
+        lg.transform.rotation = root.rotation;
         strut.SetParent(mount, true);
         foreach (Renderer r in lg.GetComponentsInChildren<Renderer>(true))
             if (r != null && r.transform.IsChildOf(lg.transform)) r.enabled = false;
         foreach (BoxCollider bc in lg.GetComponentsInChildren<BoxCollider>(true))
             if (bc != null) bc.enabled = false;
 
-        lg.hingeBaseAngles = Vector3.zero;
-        lg.hingeBasePos = Vector3.zero;
-        lg.hingeFoldMotion = Vector3.zero;
+        // The game slides the unsprung pivot along the strut and steers it, so it has to sit on the axle (bogie centre).
+        Vector3 axle = Vector3.zero;
+        for (int i = 0; i < wheels.Count; i++) axle += wheels[i].position;
+        axle /= wheels.Count;
+        Transform pivot = new GameObject(unsprungKey + "_Axle").transform;
+        pivot.SetParent(mount, false);
+        pivot.position = axle;
+        unsprung.SetParent(pivot, true);
+        lg.unsprung = pivot.gameObject;
+        lg.axle = pivot;
+        lg.strutRotationTransform = pivot;
+        lg.strutRotation = 0f;
+        lg.wheels = wheels.ToArray();
         lg.joints = Array.Empty<LandingGear.IKJoint>();
-        lg.gearHinge = mount;
-        lg.wheelRadius = wheelRadius;
-        lg.suspensionTravel = wheelRadius + 0.25f;
-        lg.maxCompression = lg.suspensionTravel * 1.15f;
-        lg.springRate = isNose ? 260000f : 420000f;
-        lg.dampingRate = isNose ? 22000f : 34000f;
         lg.steering = isNose;
 
-        if (unsprung != null)
-        {
-            unsprung.SetParent(mount, true);
-            lg.unsprung = unsprung.gameObject;
-        }
+        lg.wheelRadius = spec.WheelRadius;
+        lg.suspensionTravel = spec.Travel;
+        lg.maxCompression = spec.MaxCompression;
+        lg.springRate = spec.SpringRate;
+        lg.dampingRate = spec.DampingRate;
+        lg.contactArea = spec.ContactArea;
 
-        var wheels = new List<Transform>(wheelKeys.Length);
-        for (int i = 0; i < wheelKeys.Length; i++)
-            if (nodes.TryGetValue(wheelKeys[i], out Transform wt) && wt != null) wheels.Add(wt);
-        if (wheels.Count > 0) lg.wheels = wheels.ToArray();
-
-        Vector3 wheelWorld = wheels.Count > 0 ? wheels[0].position : strut.position - aircraft.transform.up * 0.65f;
-        Vector3 btPos = wheelWorld + aircraft.transform.up * (lg.suspensionTravel - wheelRadius);
+        // Zero compression is the modelled pose: weight strokes the oleo into its cylinder instead of hanging a gap below it.
+        Vector3 stop = axle + root.up * (spec.Travel - spec.WheelRadius);
         if (lg.bumpStop != null)
         {
             lg.bumpStop.transform.SetParent(mount, true);
-            lg.bumpStop.transform.position = btPos;
-            lg.bumpStop.transform.rotation = aircraft.transform.rotation;
+            lg.bumpStop.transform.SetPositionAndRotation(stop, root.rotation);
         }
         if (lg.castPoint != null)
         {
             lg.castPoint.SetParent(mount, true);
-            lg.castPoint.position = btPos;
+            lg.castPoint.SetPositionAndRotation(stop, root.rotation);
         }
+        if (lg.dust != null)
+        {
+            lg.dust.transform.SetParent(pivot, true);
+            lg.dust.transform.position = axle - root.up * spec.WheelRadius;
+            if (lg.dust.TryGetComponent(out ParticleSystemRenderer dustRenderer)) dustRenderer.enabled = true;
+        }
+
+        lg.gearHinge = mount;
+        lg.foldDegrees = spec.FoldDegrees;
+        lg.hingeFoldMotion = mount.parent.InverseTransformVector(root.TransformVector(new Vector3(0f, spec.FoldLift, spec.FoldShift)));
+        var moving = new List<GearPart>(2);
+        // The main bogie counter-rotates against the fold so it stows level instead of standing its wheels on end.
+        if (!isNose) moving.Add(new GearPart { transform = unsprung, foldAngles = new Vector3(-spec.FoldDegrees, 0f, 0f) });
+        Transform brace = nodes.TryGetValue(braceKey, out Transform b) ? b : null;
+        if (brace != null && brace.TryGetComponent(out MeshFilter braceMesh) && braceMesh.sharedMesh != null)
+        {
+            // The drag brace keeps its fuselage pivot and swings after the leg instead of folding out through the skin.
+            Vector3 legEnd = brace.TransformPoint(2f * braceMesh.sharedMesh.bounds.center);
+            Transform aim = new GameObject(braceKey + "_Aim").transform;
+            aim.SetParent(mount.parent, false);
+            aim.SetPositionAndRotation(brace.position, Quaternion.LookRotation(legEnd - brace.position, root.up));
+            brace.SetParent(aim, true);
+            Transform target = new GameObject(braceKey + "_Target").transform;
+            target.SetParent(mount, false);
+            target.position = legEnd;
+            moving.Add(new GearPart { transform = aim, target = target });
+        }
+        lg.movingParts = moving.ToArray();
+
+        Transform door = nodes.TryGetValue(doorKey, out Transform d) ? d : null;
+        Transform partner = nodes.TryGetValue(partnerDoorKey, out Transform pd) ? pd : null;
+        lg.gearDoors = new List<LandingGear.GearDoor>(2);
+        if (door != null && partner != null)
+        {
+            Vector3 doorHinge = door.position;
+            lg.gearDoors.Add(BindDoor(door, partner.position, root));
+            lg.gearDoors.Add(BindDoor(partner, doorHinge, root));
+        }
+
+        var art = new List<Renderer>();
+        foreach (Renderer r in mount.GetComponentsInChildren<Renderer>(true))
+            if (r != null && r.enabled) art.Add(r);
+        if (brace != null) art.AddRange(brace.GetComponentsInChildren<Renderer>(true));
+        mount.gameObject.AddComponent<Kr37GearLeg>().Bind(lg, art.ToArray(), isNose ? lg.steeringLock : 0f);
+    }
+
+    // Doors are modelled open, hanging straight down from their hinge line, and the game snaps a closing door to
+    // localEulerAngles zero, so each door hangs from a hinge posed shut (panel swung onto the line to its partner door's
+    // hinge) and opens from zero. The mesh bounds are no guide: the actuator horn pulls them inboard.
+    private static LandingGear.GearDoor BindDoor(Transform door, Vector3 partnerHinge, Transform root)
+    {
+        Vector3 axis = root.forward;
+        float swing = Vector3.SignedAngle(-root.up, Vector3.ProjectOnPlane(partnerHinge - door.position, axis), axis);
+        Transform hinge = new GameObject(door.name + "_Hinge").transform;
+        hinge.SetParent(door.parent, false);
+        hinge.SetPositionAndRotation(door.position, Quaternion.AngleAxis(swing, axis) * door.rotation);
+        door.SetParent(hinge, true);
+        Vector3 open = door.localEulerAngles;
+        return new LandingGear.GearDoor
+        {
+            transform = door,
+            closedAngle = Vector3.zero,
+            openAngle = new Vector3(Mathf.DeltaAngle(0f, open.x), Mathf.DeltaAngle(0f, open.y), Mathf.DeltaAngle(0f, open.z)),
+        };
     }
 
     private static void RefitSensorsAndLights(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -928,6 +999,37 @@ internal sealed class Kr37SlatsAnimator : MonoBehaviour
             for (int i = 0; i < slats.Length; i++)
                 if (slats[i] != null) slats[i].localEulerAngles = euler;
         }
+    }
+}
+
+// Per-leg runtime for the KR-37 gear. Hides the leg's art while it is folded away: nothing of a stowed leg shows behind
+// shut doors anyway. On the nose leg it also narrows the steering lock with speed so a full-lock taxi turn cannot tip it.
+// shortcut: stowed legs are hidden, not fitted (the twin nose wheels stand taller than their well is deep and would poke
+// through the cockpit floor); deepen the nose well in the art if stowed gear ever has to be seen.
+internal sealed class Kr37GearLeg : MonoBehaviour
+{
+    [SerializeField] private LandingGear gear;
+    [SerializeField] private Renderer[] art;
+    [SerializeField] private float maxSteerLock;
+    private bool hidden;
+
+    internal void Bind(LandingGear leg, Renderer[] renderers, float steerLock)
+    {
+        gear = leg;
+        art = renderers;
+        maxSteerLock = steerLock;
+    }
+
+    private void LateUpdate()
+    {
+        if (gear != null && maxSteerLock != 0f)
+            gear.steeringLock = Mathf.Sign(maxSteerLock) *
+                Kr37Domain.NoseSteerLockDeg(Mathf.Abs(gear.groundSpeed), Mathf.Abs(maxSteerLock));
+        bool stowed = gear != null && gear.foldAmount >= 0.98f;
+        if (stowed == hidden) return;
+        hidden = stowed;
+        for (int i = 0; i < art.Length; i++)
+            if (art[i] != null) art[i].enabled = !stowed;
     }
 }
 

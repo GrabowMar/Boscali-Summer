@@ -198,13 +198,16 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         float thermalCap = Mathf.Lerp(4.0f, 2.55f, Scalar.SmoothStep(0.15f, 1.4f, age));
         float fireballEmission = thermalCap * (0.35f + 0.65f * flash) * (1f - 0.65f * Scalar.SmoothStep(15f, 90f, age));
         if (reducedFlashes) fireballEmission = Mathf.Min(fireballEmission, 1.45f);
+        // The volumetric fireball's radiance follows the thermal pulse (the mesh above keeps its own scale).
+        float fireballRadiance = Sa74Flash.FireballRadiance(age, yieldKt);
+        if (reducedFlashes) fireballRadiance = Mathf.Min(fireballRadiance, 2.5f);
 
         currentPlume = new VolumetricMushroomPlume(
             site.Position.x, groundGlobalY, site.Position.z, age,
             kin.CapAltitude, kin.CapRadius, kin.CapHeight, kin.AnvilRadius,
             kin.OvershootHeight, kin.OvershootRadius, kin.StemRadius, kin.StemBaseGap,
             kin.PedestalHeight, kin.PedestalRadius, kin.RollTurns, kin.EmberStrength,
-            fireballAltAboveGround, kin.FireballRadius, fireballEmission, globalFade,
+            fireballAltAboveGround, kin.FireballRadius, fireballRadiance, globalFade,
             site.WindDirX, site.WindDirZ, site.IsWaterBurst ? 1f : 0f, site.BurstHeightM,
             flash, ion, yScale);
         hasActivePlume = globalFade > 0.004f;
@@ -679,9 +682,12 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, col);
             return;
         }
+        // Yellow-white while the ball is hot (it radiates near 6000 K at its second maximum), cooling to orange and red by ~30 s;
+        // a red limb from the start bloomed pink.
+        float cooled = Scalar.SmoothStep(6f, 30f, age);
         mat.SetColor(PropColorCore, new Color(8.0f, 7.6f, 6.8f, 1f));
-        mat.SetColor(PropColorMid, new Color(4.6f, 1.85f, 0.36f, 1f));
-        mat.SetColor(PropColorLimb, new Color(1.1f, 0.16f, 0.04f, 1f));
+        mat.SetColor(PropColorMid, Color.Lerp(new Color(6.2f, 3.3f, 0.95f, 1f), new Color(4.6f, 1.85f, 0.36f, 1f), cooled));
+        mat.SetColor(PropColorLimb, Color.Lerp(new Color(2.6f, 0.62f, 0.14f, 1f), new Color(1.1f, 0.16f, 0.04f, 1f), cooled));
         mat.SetColor(PropColorIon, new Color(1.8f, 1.1f, 6.5f, 1f));
         mat.SetFloat(PropEmission, emission);
         mat.SetFloat(PropAge, age);

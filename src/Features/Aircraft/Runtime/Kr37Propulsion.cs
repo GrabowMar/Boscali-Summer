@@ -673,10 +673,73 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         {
             existing.afterburners[0].thrust = (Kr37Domain.RearJetReheatThrustKn - Kr37Domain.RearJetDryThrustKn) * 1000f;
             existing.afterburners[0].thrustDirection = thrustTf;
-            if (afterburnerVis != null && afterburnerVis.TryGetComponent(out Renderer abRen))
-                existing.afterburners[0].flameRenderer = abRen;
+            FitFlame(existing.afterburners[0], afterburnerVis);
         }
         return existing;
+    }
+
+    // Outer exit diameters (m) of the KR-37 petals and of the stock afterburner nozzles (Revoker and Vortex alike), and how
+    // far the stock glowing liner shrinks to sit inside the petals (just under the gas / outer exit diameter ratio).
+    private const float NozzleExitM = 0.86f;
+    private const float StockNozzleExitM = 1.04f;
+    private const float LinerInset = 0.85f;
+    private const string RoundFlameDonor = "Fighter1"; // FS-12 Revoker
+    // Twice the Revoker's: at its brightness the twin plumes read as brown tubes against bright sky. The donor's heat haze
+    // stays hidden (InstallModel), because it draws over the flame and smears the airframe into the sky.
+    private const float FlameBrightness = 160f;
+
+    // The game's afterburner flame and glowing nozzle liner (both driven by JetNozzle) hang on the visual nozzle exit: the
+    // marker is the art plume cone on Seg3, which swivels with the nozzle. The cone itself read as solid orange blobs, so it
+    // is only a marker now. The Vortex donor's flame is short and flattened; the FS-12 Revoker's flame and liner are round
+    // like the KR-37's petals, so they are borrowed (meshes, materials, brightness and layout), scaled to the KR-37 exit.
+    // JetNozzle rewrites the flame's own scale every frame, so the fit lives on a parent, starting at the Bearing 3 plane
+    // just inside the petals.
+    private static void FitFlame(JetNozzle.Afterburner stage, Transform marker)
+    {
+        Renderer flame = stage.flameRenderer;
+        if (flame == null || marker == null || !flame.TryGetComponent(out MeshFilter flameMesh) ||
+            !marker.TryGetComponent(out MeshFilter coneMesh) || coneMesh.sharedMesh == null) return;
+        float downstream = Mathf.Sign(coneMesh.sharedMesh.bounds.center.z); // the art cone runs from the exit along local z
+        // forceRenderingOff does not survive the spawn copy; an empty filter does (as MegaplaneArt.HideDonor).
+        if (marker.TryGetComponent(out Renderer cone)) cone.enabled = false;
+        coneMesh.sharedMesh = null;
+
+        JetNozzle round = Encyclopedia.Lookup.TryGetValue(RoundFlameDonor, out UnitDefinition revoker) && revoker.unitPrefab != null
+            ? revoker.unitPrefab.GetComponentInChildren<JetNozzle>(true) : null;
+        JetNozzle.Afterburner source = round != null && round.afterburners != null && round.afterburners.Length > 0 ? round.afterburners[0] : null;
+        Renderer stockFlame = source != null ? source.flameRenderer : null;
+        if (stockFlame != null && stockFlame.TryGetComponent(out MeshFilter roundMesh) && roundMesh.sharedMesh != null)
+        {
+            flameMesh.sharedMesh = roundMesh.sharedMesh;
+            flame.sharedMaterial = stockFlame.sharedMaterial;
+            stage.flameBrightness = FlameBrightness;
+        }
+        if (flameMesh.sharedMesh == null) return;
+
+        Bounds b = flameMesh.sharedMesh.bounds; // the flame burns toward its local -z
+        float s = NozzleExitM / StockNozzleExitM;
+        Transform fit = new GameObject("KR37 afterburner flame").transform;
+        fit.SetParent(marker, false);
+        fit.localRotation = downstream < 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f);
+        fit.localScale = new Vector3(s, s, s);
+        flame.transform.SetParent(fit, false);
+        flame.transform.localRotation = Quaternion.identity;
+        flame.transform.localPosition = new Vector3(-b.center.x, -b.center.y, -b.max.z);
+
+        // The liner keeps the Revoker's place relative to its flame; InstallModel hid it with the rest of the donor.
+        Renderer liner = stage.nozzleGlowRenderer, stockLiner = source != null ? source.nozzleGlowRenderer : null;
+        if (liner == null || stockFlame == null || stockLiner == null || !liner.TryGetComponent(out MeshFilter linerMesh) ||
+            !stockLiner.TryGetComponent(out MeshFilter roundLiner) || roundLiner.sharedMesh == null) return;
+        Transform from = stockFlame.transform, to = stockLiner.transform;
+        linerMesh.sharedMesh = roundLiner.sharedMesh;
+        liner.sharedMaterial = stockLiner.sharedMaterial;
+        stage.nozzleGlowBrightness = source.nozzleGlowBrightness;
+        liner.transform.SetParent(fit, false);
+        liner.transform.localPosition = flame.transform.localPosition + from.InverseTransformPoint(to.position);
+        liner.transform.localRotation = Quaternion.Inverse(from.rotation) * to.rotation;
+        Vector3 own = to.lossyScale, frame = from.lossyScale;
+        liner.transform.localScale = new Vector3(own.x / frame.x * LinerInset, own.y / frame.y * LinerInset, own.z / frame.z);
+        liner.enabled = true;
     }
 
     private static void ConfigureTurbojet(Turbojet jet, Aircraft aircraft, AeroPart part, JetNozzle nozzle, Transform thrustTf)

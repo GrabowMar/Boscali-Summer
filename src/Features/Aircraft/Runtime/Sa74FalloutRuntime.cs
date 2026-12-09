@@ -56,7 +56,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private Vignette radiationVignette;
     private float radiationGrainBase;
     private Light flashLight;
-    private float flashExposure, thermalPulse, winterBlend, falloutBlend, darkBlend, fireBlend, nightBlend;
+    private float flashExposure, winterBlend, falloutBlend, darkBlend, fireBlend, nightBlend;
     private Color beforeFogColor, writtenFogColor;
     private float radiationStrength, beforeFog, writtenFog, beforeAmbient, writtenAmbient, beforeSun, writtenSun;
     private Light hazeSun;
@@ -253,8 +253,13 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             if (component != null && component.GetType().Name == "LightAnimation") component.enabled = false;
         foreach (Light light in blast.GetComponentsInChildren<Light>(true))
             if (light != null) { light.enabled = false; light.intensity = 0f; }
+        // The donor's lens flare stays on: the game drives it from its mushroom curve, which is off, so the flash drives it here.
         foreach (LensFlareComponentSRP flare in blast.GetComponentsInChildren<LensFlareComponentSRP>(true))
-            if (flare != null) flare.enabled = false;
+        {
+            if (flare == null) continue;
+            flare.intensity = 0f;
+            blast.AddComponent<Sa74NativeFlare>().Initialize(flare, site.Id, site.YieldKilotons);
+        }
         foreach (ParticleSystem particles in blast.GetComponentsInChildren<ParticleSystem>(true))
         {
             if (particles == null) continue;
@@ -555,8 +560,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         float nearest = float.MaxValue, illumination = 0f, ember = 0f, actinicMix = 0f, maxPlume = 0f;
         Vector3 source = Vector3.zero, emberSource = Vector3.zero;
         Site bestFlashSite = null;
-        float bestFlashPulse = 0f, bestFlashAge = 100f;
-        flashExposure = thermalPulse = fireBlend = 0f;
+        float bestFlashPulse = 0f;
+        flashExposure = fireBlend = 0f;
 
         for (int i = 0; i < Sites.Count; i++)
         {
@@ -568,9 +573,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             {
                 bestFlashPulse = pulse;
                 bestFlashSite = site;
-                bestFlashAge = age;
             }
-            thermalPulse = Mathf.Max(thermalPulse, pulse);
             float fire = Sa74Flash.Firestorm(age);
             fireBlend = Mathf.Max(fireBlend, fire);
             if (camera == null) continue;
@@ -591,10 +594,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             // The burning ground lights the underside of the ash from the site's direction.
             float glow = fire * Sa74Flash.Range(distance * .4f) * .35f;
             if (glow > ember) { ember = glow; emberSource = from; }
-            float glare = light * Sa74Flash.Facing(Vector3.Dot(camera.transform.forward, toward.normalized));
-            float gainCap = age < 0.35f ? 3.8f : 0.85f;
-            float exposureSample = Mathf.Min(glare * Sa74Flash.GlareGain(age) * (age < 0.35f ? 0.32f : 0.16f), gainCap);
-            flashExposure = Mathf.Max(flashExposure, exposureSample);
+            flashExposure = Mathf.Max(flashExposure, Sa74Flash.ExposureStops(age, site.YieldKilotons, distance,
+                Vector3.Dot(camera.transform.forward, toward / Mathf.Max(distance, 1f))));
 
             float plume = Sa74Plume.Exposure01(observerGlobal.x - site.Position.x, observerGlobal.z - site.Position.z,
                 site.WindDirX, site.WindDirZ, site.YieldKilotons, age);
@@ -606,10 +607,11 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
         if (reducedFlashes)
         {
-            flashExposure *= 0.16f;
+            flashExposure = Mathf.Min(flashExposure * 0.16f, 0.5f);
             illumination *= 0.28f;
             actinicMix = 0f;
         }
+        float veil = Mathf.Clamp01(flashExposure / 6f); // 1 = display pegged white
 
         winterBlend = WinterStrength();
         float oldest = 0f;
@@ -644,11 +646,11 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             radiationGrainBase = .05f * combinedRadiation;
             radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
             radiationVignette.intensity.Override((.14f * darkBlend + .06f * fireBlend) * (1f - .5f * nightBlend) + .08f * combinedRadiation);
-            bloom.active = illumination > .008f;
-            float bloomCap = bestFlashAge < 0.35f ? 2.6f : 1.05f;
-            float bloomAmount = Mathf.Min(illumination * (thermalPulse > .5f ? 1.55f : 1.10f), bloomCap);
+            bloom.active = illumination > .008f || veil > .01f;
+            float bloomAmount = Mathf.Min(illumination * 1.5f + veil * 4f, 6.5f);
             if (reducedFlashes) bloomAmount = Mathf.Min(bloomAmount, 0.70f);
             bloom.intensity.Override(bloomAmount);
+            bloom.scatter.Override(Mathf.Lerp(.72f, .94f, veil)); // the veil spreads wide while the display is pegged
         }
 
         if (flashLight != null)
@@ -656,8 +658,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             bool flash = illumination > .008f, glowing = !flash && ember > .008f;
             Vector3 lightSource = flash ? source : emberSource;
             flashLight.enabled = flash || glowing;
-            float lightCap = bestFlashAge < 0.35f ? 6.5f : 2.6f;
-            flashLight.intensity = flash ? Mathf.Min(illumination * 3.8f, lightCap) : Mathf.Min(ember * 2.2f, 2.5f);
+            flashLight.intensity = flash ? Mathf.Min(illumination * 4.5f + veil * 4f, 14f) : Mathf.Min(ember * 2.2f, 2.5f);
             // Peak 1: actinic blue-white -> Peak 2: warm white-gold -> firestorm crimson-orange underglow.
             Color actinic = new Color(0.74f, 0.90f, 1.0f);
             Color warmGold = new Color(1.0f, 0.91f, 0.72f);
@@ -721,7 +722,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         FxVoiceBus.EndLoop("sa74-geiger"); FxVoiceBus.EndLoop("sa74-aftermath");
         dressing = ashRoot = null; profile = null; volume = null; grade = null; balance = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null;
         ash = null; geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
-        flashExposure = thermalPulse = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
+        flashExposure = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
         Sites.Clear(); Events = 0;
         nextId = 0;
         lastReceivedId = 0;
@@ -731,6 +732,33 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 }
 
 internal sealed class Sa74BlastTag : MonoBehaviour { internal uint SiteId; }
+
+internal sealed class Sa74NativeFlare : MonoBehaviour
+{
+    private const float Gain = 0.9f;
+    private LensFlareComponentSRP flare;
+    private uint siteId;
+    private float yieldKt;
+    private float created;
+
+    internal void Initialize(LensFlareComponentSRP target, uint id, float kilotons)
+    {
+        flare = target;
+        siteId = id;
+        yieldKt = kilotons;
+        created = Time.time;
+    }
+
+    private void LateUpdate()
+    {
+        if (flare == null) return;
+        float age = Time.time - created;
+        for (int i = 0; i < Sa74Fallout.Sites.Count; i++)
+            if (Sa74Fallout.Sites[i].Id == siteId) { age = Mathf.Max(0f, Time.time - Sa74Fallout.Sites[i].Started); break; }
+        bool reduced = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+        flare.intensity = reduced ? 0f : Gain * Sa74Flash.DoubleFlash(age, yieldKt);
+    }
+}
 
 [DefaultExecutionOrder(10000)]
 internal sealed class Sa74MoonCookieLift : MonoBehaviour
