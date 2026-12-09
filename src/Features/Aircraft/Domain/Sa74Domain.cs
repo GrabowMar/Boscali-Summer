@@ -265,13 +265,20 @@ internal static class Sa74Flash
         return Clamp01(System.Math.Max(prompt, ThermalPulse(age, yieldKt)));
     }
 
-    // The second (thermal) maximum on its own, ~0.042 W^0.44 s after the burst. The screen grade drives the first pulse
-    // through Dazzle instead, so it does not count twice.
+    // Time of the second (thermal) maximum. Glasstone and Dolan's 0.0417 W^0.44 s runs short at megaton yields: Ivy Mike
+    // peaked near 3-3.5 s and Tsar Bomba near 7 s, which 0.032 W^0.5 tracks (8.7 s at 74 Mt), so the later of the two applies.
+    public static float ThermalPeakSeconds(float yieldKt)
+    {
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        return System.Math.Max(0.0417f * (float)System.Math.Pow(w, 0.44), 0.032f * (float)System.Math.Sqrt(w));
+    }
+
+    // The second (thermal) maximum on its own. The screen grade drives the first pulse through Dazzle instead, so it does
+    // not count twice.
     public static float ThermalPulse(float age, float yieldKt)
     {
         if (!IsFinite(age) || age < 0f) return 0f;
-        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
-        float tPeak2 = 0.042f * (float)System.Math.Pow(w, 0.44);
+        float tPeak2 = ThermalPeakSeconds(yieldKt);
         float tDipStart = System.Math.Max(0.11f, tPeak2 * 0.08f);
         float decayTau = System.Math.Max(3f, tPeak2 * 2.05f);
         return 0.88f * (0.03f + 0.97f * SmoothStep(tDipStart, tPeak2, age))
@@ -279,8 +286,9 @@ internal static class Sa74Flash
     }
 
     // Post-exposure stops at the screen peak. The first pulse is over in milliseconds but the retina is not: the display
-    // stays pegged white for ~0.15 s and recovers on a log scale over a second or two. The thermal maximum then glares.
-    public const float WhiteoutStops = 9f, ThermalStops = 3.4f;
+    // stays pegged white for ~0.15 s and recovers on a log scale over a second or two. The thermal maximum then glares, but
+    // only about a stop: at 3.4 the whole sky bloomed white and the fireball itself vanished into it.
+    public const float WhiteoutStops = 9f, ThermalStops = 1.3f;
 
     public static float Dazzle(float age) =>
         !IsFinite(age) || age < 0f ? 0f : age < 0.15f ? 1f : (float)System.Math.Exp(-(age - 0.15f) / 0.55f);
@@ -293,6 +301,15 @@ internal static class Sa74Flash
         float r = System.Math.Max(0f, distance) / 60000f;
         float seen = Facing(facingDot) / (1f + r * r);
         return seen * System.Math.Max(Dazzle(age) * WhiteoutStops, ThermalPulse(age, yieldKt) * ThermalStops);
+    }
+
+    // Surface radiance of the fireball as a multiple of a sunlit cloud top: the ball is a ~8000 K source at its second
+    // maximum, far brighter than anything it lights, and fades with the pulse (dull red by ~90 s). The real ratio is
+    // hundreds, but the display tops out: at 30 the whole disc clipped to peach-white and lost its orange rim.
+    public static float FireballRadiance(float age, float yieldKt)
+    {
+        float p = Clamp01(ThermalPulse(age, yieldKt) / 0.88f);
+        return 1.3f + 14f * (float)System.Math.Pow(p, 1.2);
     }
 
     public static float IonHalo(float age)
@@ -377,39 +394,46 @@ internal static class Sa74CloudKinematics
         float hScale = (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.22);
         float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
 
-        float riseTau = 82f * hScale;
-        float riseFrac = 1f - (float)System.Math.Exp(-age / riseTau);
-        // At 74 Mt: fireball peaks ~4.87 km; the cap climbs the troposphere fast (~31 km by 4 min), then slowly through the
-        // stratosphere to a ~66 km top and ~64 km width by 15 min (Tsar's cap spanned ~95 km, but the cloud shader's noise
-        // is sized for a cap of this order and goes grainy on a wider one).
+        // Fireball (Glasstone and Dolan 2.121-2.127): a shock-heated sphere to breakaway (2.7 km at 0.4 s for 74 Mt), then slow
+        // logarithmic growth to its maximum near ten thermal-pulse times (~87 s). The maximum is 13% under their fit, to
+        // match Tsar Bomba's ~4 km radius.
         float fireballPeak = 4870f * s;
-        float fireballGrow = SmoothStep(0f, 5.8f * (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.35), age);
+        float breakawayR = 30.5f * (float)System.Math.Pow(w, 0.4);
+        float breakawayT = 0.015f * (float)System.Math.Pow(w / 20f, 0.4);
+        float growT = 10f * Sa74Flash.ThermalPeakSeconds(w);
+        float fireballGrown = age < breakawayT
+            ? breakawayR * (float)System.Math.Pow(System.Math.Max(age, 1e-3f) / breakawayT, 0.4)
+            : breakawayR + (fireballPeak - breakawayR) * Clamp01((float)System.Math.Log(age / breakawayT) / (float)System.Math.Log(growT / breakawayT));
         float fireballCool = 1f - 0.42f * SmoothStep(10f, 95f, age);
-        float fireballRadius = (160f * s + (fireballPeak - 160f * s) * fireballGrow) * fireballCool;
+        float fireballRadius = System.Math.Min(fireballGrown, fireballPeak) * fireballCool;
 
-        // Open record: Ivy Mike (10 Mt) and Castle Bravo (15 Mt) topped out near 40 km, Tsar Bomba (50 Mt) at ~64 km with a
-        // ~95 km cap, so the settled top is ~66 km x (W/74 Mt)^0.30 and the stratospheric stage supplies what the first lacks.
+        // Cloud top: Glasstone and Dolan's 1 Mt rise table scaled by W^0.25 gives ~26 km at 1 min, 40 km at 2 min and 57 km
+        // at ~4 min for 74 Mt, which one exponential with a 135 s time constant reproduces. It settles near 68 km (Tsar Bomba,
+        // 50 Mt: ~64 km; Ivy Mike and Castle Bravo, 10-15 Mt: ~40 km, hence the W^0.30).
         float topScale = (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.30);
-        float stratosphere = SmoothStep(60f * hScale, 420f * hScale, age);
-        float capTopTarget = 31000f * hScale + 35000f * topScale * stratosphere + h * 0.12f;
-        float capHeight = (1800f * s + 5600f * s * SmoothStep(4f, 65f, age) + 7000f * s * SmoothStep(100f, 600f, age))
-            * (1f - 0.14f * SmoothStep(180f, 600f, age));
-        float capBaseAlt = h + (capTopTarget - capHeight * 0.5f - h) * riseFrac;
-        float capAltitude = System.Math.Max(h, capBaseAlt);
+        float riseTau = 135f * (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.08);
+        float settledTop = 68000f * topScale + h * 0.12f;
+        float capTop = h + (settledTop - h) * (1f - (float)System.Math.Exp(-age / riseTau));
+        // The head is a tall, rolling bulb while it climbs (about half as thick as it is wide at 2 min) and flattens to a
+        // ~26 km pancake under the anvil by ~15 min, as Tsar's three tiers did.
+        float capHeight = s * (2400f + 9500f * SmoothStep(3f, 50f, age) + 9000f * SmoothStep(50f, 220f, age)
+                + 6500f * SmoothStep(150f, 520f, age) + 4500f * SmoothStep(400f, 900f, age))
+            * (1f - 0.10f * SmoothStep(500f, 1100f, age));
+        float capAltitude = System.Math.Max(h, capTop - capHeight * 0.5f);
 
+        // Head radius: ~8 km at 1 min, 13 at 2, 20 at 4, then the gravity-current spread to Tsar's ~95 km width by ~15 min.
         float capForm = SmoothStep(4f, 22f, age);
-        float capSpread = SmoothStep(10f, 140f, age);
-        float capRadius = fireballRadius * (0.75f + 0.50f * capForm) + 6250f * s * capSpread
-            + 8000f * s * SmoothStep(100f, 700f, age);
-        float anvilGrow = SmoothStep(20f, 175f, age);
-        float anvilRadius = capRadius * 0.90f + 5600f * s * anvilGrow + 8400f * s * SmoothStep(150f, 900f, age);
+        float capRadius = fireballRadius * (0.75f + 0.50f * capForm)
+            + s * (8000f * SmoothStep(5f, 120f, age) + 6000f * SmoothStep(50f, 320f, age)
+                + 18000f * SmoothStep(160f, 760f, age) + 10000f * SmoothStep(420f, 1100f, age));
+        float anvilRadius = capRadius * 0.90f + s * (3000f * SmoothStep(20f, 200f, age) + 8000f * SmoothStep(150f, 900f, age));
 
         float overshootProfile = SmoothStep(18f, 75f, age) * (1f - 0.22f * SmoothStep(240f, 700f, age));
         float overshootHeight = 5100f * hScale * overshootProfile;
         float overshootRadius = capRadius * 0.46f * SmoothStep(18f, 80f, age);
 
-        // Bravo's stem was ~7 km across; a megaton-class stem thickens as the cloud swells around it.
-        float stemRadius = 1520f * s + 560f * s * SmoothStep(14f, 150f, age) + 3000f * s * SmoothStep(100f, 600f, age);
+        // A megaton-class stem is a fifth to a tenth of the cap width (Bravo's was ~7 km), thickening as the cloud swells around it.
+        float stemRadius = 1750f * s + 650f * s * SmoothStep(14f, 150f, age) + 2900f * s * SmoothStep(100f, 600f, age);
         float connect = SmoothStep(4f, 18f * hScale, age);
         float lateLift = 0.28f * SmoothStep(120f * hScale, 360f * hScale, age);
         float stemBaseGap = h > 50f ? System.Math.Max(0f, h * System.Math.Max(1f - connect, lateLift)) : 0f;

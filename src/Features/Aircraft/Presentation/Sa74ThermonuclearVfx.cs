@@ -198,13 +198,16 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         float thermalCap = Mathf.Lerp(4.0f, 2.55f, Scalar.SmoothStep(0.15f, 1.4f, age));
         float fireballEmission = thermalCap * (0.35f + 0.65f * flash) * (1f - 0.65f * Scalar.SmoothStep(15f, 90f, age));
         if (reducedFlashes) fireballEmission = Mathf.Min(fireballEmission, 1.45f);
+        // The volumetric fireball's radiance follows the thermal pulse (the mesh above keeps its own scale).
+        float fireballRadiance = Sa74Flash.FireballRadiance(age, yieldKt);
+        if (reducedFlashes) fireballRadiance = Mathf.Min(fireballRadiance, 2.5f);
 
         currentPlume = new VolumetricMushroomPlume(
             site.Position.x, groundGlobalY, site.Position.z, age,
             kin.CapAltitude, kin.CapRadius, kin.CapHeight, kin.AnvilRadius,
             kin.OvershootHeight, kin.OvershootRadius, kin.StemRadius, kin.StemBaseGap,
             kin.PedestalHeight, kin.PedestalRadius, kin.RollTurns, kin.EmberStrength,
-            fireballAltAboveGround, kin.FireballRadius, fireballEmission, globalFade,
+            fireballAltAboveGround, kin.FireballRadius, fireballRadiance, globalFade,
             site.WindDirX, site.WindDirZ, site.IsWaterBurst ? 1f : 0f, site.BurstHeightM,
             flash, ion, yScale);
         hasActivePlume = globalFade > 0.004f;

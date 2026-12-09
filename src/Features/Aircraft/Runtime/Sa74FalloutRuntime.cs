@@ -647,7 +647,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
             radiationVignette.intensity.Override((.14f * darkBlend + .06f * fireBlend) * (1f - .5f * nightBlend) + .08f * combinedRadiation);
             bloom.active = illumination > .008f || veil > .01f;
-            float bloomAmount = Mathf.Min(illumination * 2.2f + veil * 4f, 6.5f);
+            float bloomAmount = Mathf.Min(illumination * 1.5f + veil * 4f, 6.5f);
             if (reducedFlashes) bloomAmount = Mathf.Min(bloomAmount, 0.70f);
             bloom.intensity.Override(bloomAmount);
             bloom.scatter.Override(Mathf.Lerp(.72f, .94f, veil)); // the veil spreads wide while the display is pegged
@@ -658,7 +658,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             bool flash = illumination > .008f, glowing = !flash && ember > .008f;
             Vector3 lightSource = flash ? source : emberSource;
             flashLight.enabled = flash || glowing;
-            flashLight.intensity = flash ? Mathf.Min(illumination * 6f + veil * 4f, 14f) : Mathf.Min(ember * 2.2f, 2.5f);
+            flashLight.intensity = flash ? Mathf.Min(illumination * 4.5f + veil * 4f, 14f) : Mathf.Min(ember * 2.2f, 2.5f);
             // Peak 1: actinic blue-white -> Peak 2: warm white-gold -> firestorm crimson-orange underglow.
             Color actinic = new Color(0.74f, 0.90f, 1.0f);
             Color warmGold = new Color(1.0f, 0.91f, 0.72f);
