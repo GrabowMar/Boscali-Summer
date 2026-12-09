@@ -21,7 +21,7 @@ public sealed class AvControl : MonoBehaviour
     private AvFx fx;
     private AvHit hit;
     private string classes, baseClass;
-    private bool hover, pressed, latched, armed, interactable = true, iconRight, iconOnly;
+    private bool hover, pressed, latched, armed, interactable = true, iconRight, iconOnly, groupGlyph, flat, seatDirty;
     private Color? accent;
     private AvUiCue cue = AvUiCue.Press;
     private AvHelpTip tip;
@@ -72,6 +72,8 @@ public sealed class AvControl : MonoBehaviour
         bool hasInlineIcon = c.glyph != null && !c.iconOnly;
         float iconInset = isTab ? 22f : 26f;
         c.SetLabelInsets(hasInlineIcon && !c.iconRight ? iconInset : 10f, 0f, hasInlineIcon && c.iconRight ? iconInset : 10f, 0f);
+        c.groupGlyph = hasInlineIcon && !c.iconRight;
+        c.SeatGlyph();
         if (spec.OnClick != null) c.Clicked += spec.OnClick;
         AvHit hit = c.hit = AvHit.On(c.frame);
         hit.Hover = h => { c.hover = h; if (h && c.interactable && c.fx != null) c.fx.Play(AvFxKind.Shine, 0.15f); c.Restyle(); };
@@ -132,8 +134,33 @@ public sealed class AvControl : MonoBehaviour
                     g.anchoredPosition = iconOnly ? Vector2.zero : iconRight ? new Vector2(-8f, 0f) : new Vector2(8f, 0f);
                 }
             }
+            SeatGlyph();
         }
     }
+
+    // A left icon belongs beside its centred label; pinned to the far edge it drifts away from the text on wide controls.
+    // Measured in LateUpdate, never at layout time: on a hidden page the TMP label is still cold and reports width 0.
+    private void SeatGlyph() => seatDirty = groupGlyph && !iconOnly;
+
+    private void OnEnable() => SeatGlyph();
+
+    private void OnRectTransformDimensionsChange() => SeatGlyph();
+
+    private void LateUpdate()
+    {
+        if (!seatDirty) return;
+        seatDirty = false;
+        float w = Rect.rect.width;
+        if (glyph == null || text == null || w <= 1f) return;
+        RectTransform t = text.rectTransform;
+        float centre = (t.offsetMin.x + w + t.offsetMax.x) * 0.5f;
+        float x = Mathf.Max(8f, centre - AvText.Width(text) * 0.5f - 4f - glyph.rectTransform.sizeDelta.x);
+        glyph.rectTransform.anchoredPosition = new Vector2(x, 0f);
+    }
+
+    // Flat: no outline box; the lit state is a faint face with a rail underneath (map toolbar toggles).
+    public bool Flat { get => flat; set { if (flat == value) return; flat = value; Restyle(); } }
+
     public Color? Accent { get => accent; set { if (accent == value) return; accent = value; Restyle(); } }
     public float Bracket { get => frame.Bracket; set { if (frame.Bracket == value) return; frame.Bracket = value; frame.SetVerticesDirty(); } }
     public AvUiCue Cue { get => cue; set { cue = value; hit.Cue = value; } }
@@ -161,6 +188,8 @@ public sealed class AvControl : MonoBehaviour
         AvType.Apply(text, role);
         AvText.Fit(text, wrap);
         hasCachedW = false;
+        Restyle();
+        SeatGlyph();
     }
 
     public void SetLabelInsets(float left, float top, float right, float bottom)
@@ -168,6 +197,7 @@ public sealed class AvControl : MonoBehaviour
         text.rectTransform.offsetMin = new Vector2(left, bottom);
         text.rectTransform.offsetMax = new Vector2(-right, -top);
         hasCachedW = false;
+        SeatGlyph();
     }
 
     public string Help { get => tip != null ? tip.Text : null; set => tip = AvHelpTip.Attach(frame.gameObject, value, text); }
@@ -237,6 +267,17 @@ public sealed class AvControl : MonoBehaviour
             else edge = a.WithAlpha(0.35f);
         }
         bool isTab = baseClass == "tab" || classes == "tab";
+        // Shut tabs sit flat on the bar so the strip reads as one rule with one open face, not three boxes.
+        if (isTab && !latched && !armed && !pressed && !hover) back = back.WithAlpha(0f);
+        if (flat)
+        {
+            Color lit = AvStyleHost.FuiColor("select", AvTheme.Accent);
+            edge = Color.clear;
+            // The game blends UI in linear space, so a cyan wash reads about 2x brighter than its alpha suggests.
+            back = interactable && pressed ? Color.white.WithAlpha(0.07f) : latched ? lit.WithAlpha(0.07f) : interactable && hover ? Color.white.WithAlpha(0.03f) : Color.clear;
+            if (latched && interactable) ink = Color.Lerp(Color.white, lit, 0.2f);
+            railInk = latched ? lit : Color.clear;
+        }
         bool isTacticalActuator = !isTab && (classes.Contains("primary") || classes.Contains("danger"));
         if (isTacticalActuator)
         {
@@ -256,7 +297,10 @@ public sealed class AvControl : MonoBehaviour
         frame.Stroke = edge.a > 0f ? 1f : 0f;
         frame.Paint(back, edge);
         text.color = ink;
-        if (!isTab && (latched || (hover && interactable)))
+        // Dark ink on the bright primary fill renders hair-thin in SDF at 12px; bold dilation keeps it legible.
+        FontStyles weight = !isTab && classes.Contains("primary") ? text.fontStyle | FontStyles.Bold : text.fontStyle & ~FontStyles.Bold;
+        if (text.fontStyle != weight) { text.fontStyle = weight; hasCachedW = false; }
+        if (!isTab && !flat && (latched || (hover && interactable)))
         {
             Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
             frame.SetBracket(4f, select.WithAlpha(0.35f));

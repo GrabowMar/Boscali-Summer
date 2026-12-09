@@ -208,10 +208,30 @@ internal static class StrUiKit
         return sb.ToString();
     }
 
+    // Wire headlines arrive in capitals; lower everything but acronyms and digit words so a feed row reads as a sentence.
+    public static string Sentence(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return string.Empty;
+        for (int k = 0; k < raw.Length; k++) if (char.IsLower(raw[k])) return raw;
+        var sb = new System.Text.StringBuilder(raw.Length);
+        bool first = true;
+        for (int i = 0; i < raw.Length;)
+        {
+            if (!char.IsLetterOrDigit(raw[i])) { sb.Append(raw[i++]); continue; }
+            int start = i;
+            bool digit = false;
+            while (i < raw.Length && char.IsLetterOrDigit(raw[i])) digit |= char.IsDigit(raw[i++]);
+            string word = raw.Substring(start, i - start);
+            sb.Append(digit || IsAcronym(word) ? word : first ? char.ToUpperInvariant(word[0]) + word.Substring(1).ToLowerInvariant() : word.ToLowerInvariant());
+            first = false;
+        }
+        return sb.ToString();
+    }
+
     private static bool IsAcronym(string w)
     {
         string u = w.ToUpperInvariant();
-        return u == "HQ" || u == "SAM" || u == "AAA" || u == "EW" || u == "SOF" ||
+        return u == "DEFCON" || u == "MANPADS" || u == "HQ" || u == "SAM" || u == "AAA" || u == "EW" || u == "SOF" ||
                u == "FOB" || u == "OPS" || u == "AI" || u == "ATK" || u == "DEF" ||
                u == "RDY" || u == "II" || u == "III" || u == "IV" || u == "NE" ||
                u == "NW" || u == "SE" || u == "SW" || u == "BDF" || u == "PALA";
@@ -277,8 +297,12 @@ internal sealed class StrPill
     public void Restyle()
     {
         Color c = useCustomColor ? tintColor : (state == AvState.Inert ? AvInk.Dim : AvInk.State(state));
-        Color bg = !useCustomColor && state == AvState.Inert ? AvInk.Raised : c.WithAlpha(0.14f);
-        back.Paint(bg, Color.clear);
+        bool inert = !useCustomColor && state == AvState.Inert;
+        // A thin tinted outline over a faint fill reads as a status label; the old solid fill read as a second button.
+        Color bg = inert ? AvInk.Raised : c.WithAlpha(0.08f);
+        back.Stroke = inert ? 0f : 1f;
+        back.SetVerticesDirty();
+        back.Paint(bg, inert ? Color.clear : c.WithAlpha(0.55f));
         dot.Paint(c, Color.clear);
         label.color = c;
     }

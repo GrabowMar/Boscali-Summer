@@ -1643,7 +1643,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             frame.Stroke = 1f;
             AvLay.Fill(frame.rectTransform);
 
-            TMP_Text label = AvText.Make(rt, "Label", AvTextRole.Micro, string.Empty, TextAlignmentOptions.MidlineLeft, false);
+            // Mixed case: tracked micro caps made every callout wide enough to hit the ellipsis.
+            TMP_Text label = AvText.Make(rt, "Label", AvTextRole.ProseSmall, string.Empty, TextAlignmentOptions.MidlineLeft, false);
             label.raycastTarget = false;
             label.overflowMode = TextOverflowModes.Ellipsis;
             RectTransform lr = label.rectTransform;
@@ -1701,10 +1702,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 if (f.HqZoneId != 0 && zoneIndexById.TryGetValue(f.HqZoneId, out int zi))
                 {
                     WarZoneView z = zones[zi];
-                    string zName = string.IsNullOrEmpty(z.Name) ? "FRONT " + f.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                    string text = "[#" + f.Id.ToString(CultureInfo.InvariantCulture) + "] " + zName + " · " +
+                    string zName = string.IsNullOrEmpty(z.Name) ? "Front " + f.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
+                    string text = "#" + f.Id.ToString(CultureInfo.InvariantCulture) + "  " + zName + " · " +
                                   PostureShort(f.Posture) + " · " + TempoShort(f.Aggressiveness) + " · " +
-                                  f.RegimentCount.ToString(CultureInfo.InvariantCulture) + " REG";
+                                  f.RegimentCount.ToString(CultureInfo.InvariantCulture) + " reg";
                     Color accent = AvTheme.Picked;
                     if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, accent, accent.ToRgba(), true, projected, factor, px))
                         calledOutZoneIds.Add(z.Id);
@@ -1728,9 +1729,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                     int targetId = off.PathZoneIds[0];
                     if (calledOutZoneIds.Contains(targetId) || !zoneIndexById.TryGetValue(targetId, out int zi)) continue;
                     WarZoneView z = zones[zi];
-                    string zName = string.IsNullOrEmpty(z.Name) ? "SECTOR " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                    string phase = off.Phase == WarOffensivePhase.BuildUp ? "STAGING" : off.Phase == WarOffensivePhase.Attack ? "ATTACK" : "EXHAUSTED";
-                    string text = "[#" + off.FrontId.ToString(CultureInfo.InvariantCulture) + "] " + zName + " · " + phase;
+                    string zName = string.IsNullOrEmpty(z.Name) ? "Sector " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
+                    string phase = off.Phase == WarOffensivePhase.BuildUp ? "Staging" : off.Phase == WarOffensivePhase.Attack ? "Attack" : "Exhausted";
+                    string text = "#" + off.FrontId.ToString(CultureInfo.InvariantCulture) + "  " + zName + " · " + phase;
                     Rgba sideRgba = SideColor(off.Side, localSide);
                     if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
                         calledOutZoneIds.Add(z.Id);
@@ -1751,8 +1752,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                     if (isLocal != wantLocal) continue;
                     if (calledOutZoneIds.Contains(f.HqZoneId) || !zoneIndexById.TryGetValue(f.HqZoneId, out int zi)) continue;
                     WarZoneView z = zones[zi];
-                    string zName = string.IsNullOrEmpty(z.Name) ? "FRONT " + f.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                    string text = "[#" + f.Id.ToString(CultureInfo.InvariantCulture) + "] " + zName + " · " + PostureShort(f.Posture);
+                    string zName = string.IsNullOrEmpty(z.Name) ? "Front " + f.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
+                    string text = "#" + f.Id.ToString(CultureInfo.InvariantCulture) + "  " + zName + " · " + PostureShort(f.Posture);
                     Rgba sideRgba = SideColor(f.Side, localSide);
                     if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
                         calledOutZoneIds.Add(z.Id);
@@ -1769,8 +1770,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 if (calledOutZoneIds.Contains(z.Id)) continue;
                 bool contested = z.CandidateOwner != z.Owner && z.CaptureHoldSeconds > 0f;
                 if (!contested) continue;
-                string zName = string.IsNullOrEmpty(z.Name) ? "SECTOR " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                string text = zName + " · CONTESTED";
+                string zName = string.IsNullOrEmpty(z.Name) ? "Sector " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
+                string text = zName + " · Contested";
                 Rgba sideRgba = z.CandidateOwner != 0 ? SideColor(z.CandidateOwner, localSide) : SideColor(z.Owner, localSide);
                 if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
                     calledOutZoneIds.Add(z.Id);
@@ -1779,8 +1780,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             {
                 WarZoneView z = zones[i];
                 if (z.Kind != WarZoneKind.Airbase || calledOutZoneIds.Contains(z.Id)) continue;
-                string zName = string.IsNullOrEmpty(z.Name) ? "AIRBASE " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                string text = zName + " · AIRBASE";
+                string zName = string.IsNullOrEmpty(z.Name) ? "Airbase " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
+                // "Sandrift Airbase · Airbase" said the same word twice.
+                string text = zName.IndexOf("airbase", StringComparison.OrdinalIgnoreCase) >= 0 ? zName : zName + " · Airbase";
                 Rgba sideRgba = SideColor(z.Owner, localSide);
                 if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
                     calledOutZoneIds.Add(z.Id);
@@ -1814,7 +1816,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
         AvText.Set(badge.Label, text);
         float badgeH = isPrimary ? CalloutHeightPrimary : CalloutHeightSecondary;
-        float maxW = isPrimary ? 276f : 220f;
+        float maxW = isPrimary ? 300f : 280f;
         float minW = isPrimary ? 96f : 76f;
         float badgeW = Mathf.Clamp(AvText.Width(badge.Label) + 16f, minW, maxW);
 
@@ -1919,15 +1921,15 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
     private static string PostureShort(WarPosture posture) => posture switch
     {
-        WarPosture.Attack => "ATTACK",
-        WarPosture.FallBack => "FALL BACK",
-        _ => "HOLD",
+        WarPosture.Attack => "Attack",
+        WarPosture.FallBack => "Fall back",
+        _ => "Hold",
     };
 
     private static string TempoShort(WarAggressiveness tempo) => tempo switch
     {
-        WarAggressiveness.Careful => "CAREFUL",
-        WarAggressiveness.Rush => "RUSH",
-        _ => "BALANCED",
+        WarAggressiveness.Careful => "Careful",
+        WarAggressiveness.Rush => "Rush",
+        _ => "Balanced",
     };
 }

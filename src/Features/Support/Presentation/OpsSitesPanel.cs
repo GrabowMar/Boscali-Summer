@@ -1225,7 +1225,7 @@ internal sealed class OpsSitesPanel : MfdPage
             while (i < s.Length && char.IsLetterOrDigit(s[i])) i++;
             string word = s.Substring(start, i - start);
             string u = word.ToUpperInvariant();
-            if (u == "EW" || u == "SOF" || u == "FOB" || u == "OPS" || u == "ASAT" || u == "SAM" || u == "EMP" || u == "HQ" || u == "C2")
+            if (u == "EW" || u == "SOF" || u == "FOB" || u == "OPS" || u == "ASAT" || u == "SAM" || u == "EMP" || u == "HQ" || u == "C2" || u == "GMTI" || u == "AD")
                 sb.Append(u);
             else
             {

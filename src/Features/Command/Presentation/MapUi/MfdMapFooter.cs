@@ -60,9 +60,13 @@ internal static class MfdMapFooter
                     if (face != null) { label.font = face; label.fontSharedMaterial = face.material; }
                 }
             }
+            // The vanilla readouts ship at 22-26 px, twice the size of every other line on the console; cap them so the bar reads as a status strip.
+            float cap = instrument ? 19f : 16f;
             foreach (TextState entry in texts)
             {
                 if (entry.Text == null) continue;
+                if (entry.Text.enableAutoSizing) { if (entry.Text.fontSizeMax > cap) entry.Text.fontSizeMax = cap; }
+                else if (entry.Text.fontSize > cap) entry.Text.fontSize = cap;
                 if (entry.Text.color != entry.AppliedColor) entry.NativeColor = entry.Text.color;
                 Color native = entry.NativeColor;
 

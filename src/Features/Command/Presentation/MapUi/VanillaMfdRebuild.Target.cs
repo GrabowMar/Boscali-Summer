@@ -623,8 +623,8 @@ internal static partial class VanillaMfdRebuild
             slotKeys = keyBar.Controls;
             filterParts.Add(keyBar);
 
+            // Not in filterParts: the tab sync would reopen the closed editor and draw its unplaced buttons as a ghost box over "Side". SetFilterSubTab already closes it.
             editorPart = page.Add(new PresetEditor(page, CommitEdit, CancelEdit));
-            filterParts.Add(editorPart);
 
             sideSection = page.Section(AvIcon.Shield, "Side", "lit = listed");
             factionGrid = AddGrid(page, 2, 1, pager: false, rowHeight: 56f, tile: true, words: false,

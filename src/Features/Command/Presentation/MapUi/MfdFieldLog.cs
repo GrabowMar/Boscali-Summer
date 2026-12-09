@@ -6,6 +6,7 @@ using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Patches;
+using BoscaliSummer.Features.Command.Presentation.Str;
 using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
@@ -148,7 +149,7 @@ internal static class MfdFieldLog
                 AvIcons.Set(collapsedIcon, IconFor(chosen.Category), 13f);
                 collapsedIcon.color = ToneColor(tone);
                 AvText.Set(collapsedStamp, chosen.Stamp);
-                AvText.Set(collapsedMessage, chosen.Text);
+                AvText.Set(collapsedMessage, StrUiKit.Sentence(chosen.Text));
                 collapsedMessage.color = tone != AvState.Inert
                     ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary)
                     : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
@@ -185,7 +186,7 @@ internal static class MfdFieldLog
             AvText.Set(slot.Stamp, e.Stamp);
             AvIcons.Set(slot.Icon, IconFor(e.Category), 13f);
             AvText.Set(slot.Tag, TagFor(e.Category));
-            AvText.Set(slot.Message, e.Text);
+            AvText.Set(slot.Message, StrUiKit.Sentence(e.Text));
             PaintRow(slot);
             shown++;
         }
@@ -339,6 +340,7 @@ internal static class MfdFieldLog
 
         foldBtn = AvControl.Make(headerRoot, new AvControl.Spec("", Fold, AvButtonStyle.Quiet, AvIcon.ChevronDown));
         foldBtn.Bracket = 0f;
+        foldBtn.Flat = true;
         foldBtn.Help = "Collapse the feed to a single newest line.";
     }
 
@@ -369,6 +371,7 @@ internal static class MfdFieldLog
 
         collapsedFoldBtn = AvControl.Make(collapsedRoot, new AvControl.Spec("", Fold, AvButtonStyle.Quiet, AvIcon.ChevronUp));
         collapsedFoldBtn.Bracket = 0f;
+        collapsedFoldBtn.Flat = true;
         collapsedFoldBtn.Help = "Open the feed.";
     }
 
@@ -513,14 +516,18 @@ internal static class MfdFieldLog
         Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color toneColor = ToneColor(slot.Tone);
-        Color pillFill = slot.Tone != AvState.Inert
-            ? toneColor.WithAlpha(0.14f)
+        bool toned = slot.Tone != AvState.Inert;
+        // Same quiet chip as the Theater pills: faint fill, thin tinted outline, so a run of red rows is not a column of red blocks.
+        Color pillFill = toned
+            ? toneColor.WithAlpha(0.08f)
             : AvStyleHost.FuiColor("inert", AvTheme.SurfaceRaised).WithAlpha(0.35f);
 
         slot.Stamp.color = muted;
         slot.Icon.color = toneColor;
-        slot.Tag.color = slot.Tone != AvState.Inert ? toneColor : dim;
-        slot.TagPill.Paint(pillFill, Color.clear);
+        slot.Tag.color = toned ? toneColor : dim;
+        slot.TagPill.Stroke = toned ? 1f : 0f;
+        slot.TagPill.SetVerticesDirty();
+        slot.TagPill.Paint(pillFill, toned ? toneColor.WithAlpha(0.5f) : Color.clear);
         slot.Message.color = slot.EmptyHint ? muted : slot.Important ? ink : dim;
     }
 

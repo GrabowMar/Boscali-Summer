@@ -211,10 +211,12 @@ internal static class MfdMapControls
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, AvIcon.ChevronDown, iconRight: true));
         c.SetRadius(0f);
         c.Bracket = 0f;
+        c.Flat = true;
         c.SetLabelRole(AvTextRole.Label);
-        TMP_Text txt = c.GetComponentInChildren<TMP_Text>(true);
-        if (txt != null)
+        // The chevron is the control's first TMP child; styling that one left the label in tracked micro caps ("INTEL").
+        foreach (TMP_Text txt in c.GetComponentsInChildren<TMP_Text>(true))
         {
+            if (txt == c.Glyph) continue;
             txt.fontSize = 12f;
             txt.fontStyle = FontStyles.Normal;
             txt.characterSpacing = 0f;
@@ -280,6 +282,7 @@ internal static class MfdMapControls
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
         c.SetRadius(0f);
         c.Bracket = 0f;
+        c.Flat = true;
         c.SetLabelRole(AvTextRole.Label);
         TMP_Text txt = c.GetComponentInChildren<TMP_Text>(true);
         if (txt != null)
@@ -340,6 +343,7 @@ internal static class MfdMapControls
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, AvIcon.ChevronDown, iconRight: true));
         c.SetRadius(0f);
         c.Bracket = 0f;
+        c.Flat = true;
         c.SingleLine();
         c.SetLabelRole(AvTextRole.ProseSmall);
         c.SetLabelInsets(8f, 0f, 22f, 0f);
@@ -352,6 +356,7 @@ internal static class MfdMapControls
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
         c.SetRadius(0f);
         c.Bracket = 0f;
+        c.Flat = true;
         c.SingleLine();
         c.SetLabelRole(AvTextRole.ProseSmall);
         c.SetLabelInsets(7f, 0f, 7f, 0f);

@@ -756,6 +756,7 @@ internal static class ReliefMapHud
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
         c.SetRadius(0f);
+        c.Flat = true;
         MfdChromeLay.Place(c.Rect, new Rect(x, y, width, BtnH));
         c.SingleLine();
         c.Bracket = 0f;
