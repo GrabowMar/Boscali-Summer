@@ -195,8 +195,8 @@ internal sealed partial class StrMfdPanel
         float sum = ours + theirs;
         float share = !known ? 0.5f : sum > 0f ? ours / sum : 0.5f;
         bool trailing = known && ours + 0.0001f < theirs;
-        string leftText = trailing ? "▼" + oursText : oursText;
-        balanceRows[row].Bind(leftText, known ? theirsText : "--", share, trailing);
+        // shortcut: no "▼" prefix, it is missing from the NOA font atlases and drew an empty box; the amber tint and the bar carry the state, restore it once the glyph is baked in.
+        balanceRows[row].Bind(oursText, known ? theirsText : "--", share, trailing);
     }
 
     private void FocusEnemyFront(int frontId)

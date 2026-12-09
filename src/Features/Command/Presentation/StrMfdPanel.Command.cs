@@ -175,7 +175,7 @@ internal sealed partial class StrMfdPanel
         frontCard.SetShown(hasFront);
         if (hasFront)
         {
-            frontCard.SetHighlight(StrUiKit.PickedColor().WithAlpha(0.32f), StrUiKit.PickedColor());
+            frontCard.SetHighlight(StrUiKit.PickedColor().WithAlpha(0.18f), StrUiKit.PickedColor());
             string zoneTitle = StrUiKit.MixedTitle(StrGeneralSeatModel.ZoneName(in snap, front.HqZoneId));
             if (string.IsNullOrEmpty(zoneTitle)) zoneTitle = "Front " + front.Id.ToString(CultureInfo.InvariantCulture);
             string statusPill = StrUiKit.MixedTitle(StrGeneralSeatModel.PostureLabel(front.Posture)) + " · " +
@@ -281,7 +281,7 @@ internal sealed partial class StrMfdPanel
         int pct = Mathf.RoundToInt(share * 100f);
         string delta = prevMomentumPct < 0f ? "steady"
             : pct > prevMomentumPct ? "▲ rising"
-            : pct < prevMomentumPct ? "▼ falling"
+            : pct < prevMomentumPct ? "falling" // shortcut: "▼" is missing from the NOA font atlases (drew an empty box), restore it once baked in.
             : pct >= 55 ? "▲ holding" : "steady";
         prevMomentumPct = pct;
         AvState momState = pct >= 55 ? AvState.Ready : pct <= 45 ? AvState.Caution : AvState.Info;
@@ -301,7 +301,7 @@ internal sealed partial class StrMfdPanel
 
         WarDoctrine doc = WarState.GetDoctrine(side);
         string docVal = doc == WarDoctrine.None ? "None" : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(doc));
-        string docSub = doc == WarDoctrine.None ? string.Empty : StrGeneralSeatModel.DoctrineEffect(doc);
+        string docSub = doc == WarDoctrine.None ? "Set in Chain of command" : StrGeneralSeatModel.DoctrineEffect(doc);
         commandKpiDeck.Bind(pct, delta, momState, poolVal, poolSub, pool01, poolSubState, docVal, docSub, doc != WarDoctrine.None);
     }
 

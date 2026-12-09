@@ -506,13 +506,14 @@ internal sealed class EnvStormRiskBar : AvPart
     public override void Restyle()
     {
         Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
-        Color activeColor = AvInk.State(state);
         int active = state == AvState.Danger ? 3 : state == AvState.Caution ? 2 : 1;
         for (int i = 0; i < 3; i++)
         {
+            // Each segment keeps its own tier colour so a high reading ramps green-amber-red instead of three red blocks.
+            Color tier = AvInk.State(i == 0 ? AvState.Ready : i == 1 ? AvState.Caution : AvState.Danger);
             tracks[i].Paint(s4.WithAlpha(1f), Color.clear);
-            fills[i].Paint(activeColor, Color.clear);
-            labels[i].color = i < active ? activeColor : AvInk.Muted;
+            fills[i].Paint(tier, Color.clear);
+            labels[i].color = i < active ? tier : AvInk.Muted;
         }
     }
 }

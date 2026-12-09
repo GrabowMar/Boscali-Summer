@@ -246,6 +246,7 @@ internal static class MfdMapControls
         AvControl c = AvControl.Make(parent, new AvControl.Spec("", onClick, AvButtonStyle.Quiet, icon));
         c.SetRadius(0f);
         c.Bracket = 0f;
+        c.Flat = true;
         c.SetGlyphSize(15f);
         c.SetIcon(icon);
         BindToolbarTip(c, () => tipTitleText, () => tipDetailText);
@@ -269,6 +270,7 @@ internal static class MfdMapControls
         clickToggle = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleClickMode, AvButtonStyle.Quiet, AvIcon.Plus));
         clickToggle.SetRadius(0f);
         clickToggle.Bracket = 0f;
+        clickToggle.Flat = true;
         clickToggle.SetGlyphSize(15f);
         clickToggle.SetIcon(AvIcon.Plus);
         BindToolbarTip(clickToggle,
@@ -278,6 +280,7 @@ internal static class MfdMapControls
         dragToggle = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleDragMode, AvButtonStyle.Quiet, AvIcon.ChartArrows));
         dragToggle.SetRadius(0f);
         dragToggle.Bracket = 0f;
+        dragToggle.Flat = true;
         dragToggle.SetGlyphSize(15f);
         dragToggle.SetIcon(AvIcon.ChartArrows);
         BindToolbarTip(dragToggle,
@@ -287,6 +290,7 @@ internal static class MfdMapControls
         boxDrop = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleSelectMenu, AvButtonStyle.Quiet, AvIcon.ChevronDown));
         boxDrop.SetRadius(0f);
         boxDrop.Bracket = 0f;
+        boxDrop.Flat = true;
         if (boxDrop.Glyph != null)
         {
             AvIcons.Set(boxDrop.Glyph, AvIcon.ChevronDown, 10f);

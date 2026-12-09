@@ -657,8 +657,12 @@ internal sealed partial class SettingsMfdPanel
         return AvIcon.Settings;
     }
 
-    private static string ClientSectionTitle(string section) =>
-        string.Equals(section, "SCREENS", StringComparison.OrdinalIgnoreCase) ? "Screens" : section;
+    // Registry sections are declared in capitals; every other section title in the console is sentence case.
+    private static string ClientSectionTitle(string section)
+    {
+        if (string.IsNullOrEmpty(section) || section != section.ToUpperInvariant()) return section;
+        return (char.ToUpperInvariant(section[0]) + section.Substring(1).ToLowerInvariant()).Replace(" fx", " FX");
+    }
 
     private static string ClientSettingLabel(string label)
     {

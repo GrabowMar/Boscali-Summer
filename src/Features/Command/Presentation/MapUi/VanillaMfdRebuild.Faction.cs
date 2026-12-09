@@ -244,7 +244,7 @@ internal static partial class VanillaMfdRebuild
             supplyHub = StrViewHub.Active;
             offNote = page.Add(new AvNote(page.Content, ""));
 
-            donateSection = page.Section(AvIcon.Coins, "TREASURY TRANSFER", "");
+            donateSection = page.Section(AvIcon.Coins, "Treasury transfer", "");
             donateCard = page.Add(new AllocationDonateCard(page.Content, DonateWords, i => DonateShare(DonateShares[i])));
 
             convoySection = page.Section(AvIcon.Truck, "Convoys", "");
@@ -1173,7 +1173,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class ConvoyDeckPart : AvPart
         {
-            private const float RowH = 52f, PadX = 12f, RightPad = 10f, PlateSize = 24f, PlateGap = 10f, CostW = 42f, StatusW = 74f, BtnW = 64f, BtnH = 26f;
+            private const float RowH = 52f, LineH = 14f, PadX = 12f, RightPad = 10f, PlateSize = 24f, PlateGap = 10f, CostW = 42f, StatusW = 74f, BtnW = 64f, BtnH = 26f;
 
             private sealed class RowSlot
             {
@@ -1188,6 +1188,7 @@ internal static partial class VanillaMfdRebuild
             private readonly AvFrame frame;
             private readonly RowSlot[] rows = new RowSlot[StrViewModel.MaxConvoys];
             private int shownCount;
+            private float lastHeight;
 
             public ConvoyDeckPart(RectTransform parent, Action<int> onBuy)
             {
@@ -1204,11 +1205,11 @@ internal static partial class VanillaMfdRebuild
                     r.IconPlate.raycastTarget = false;
                     r.Icon = AvIcons.Make(r.Rect, AvIcon.Truck, 14f, Color.white);
                     r.Title = AvText.Make(r.Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
-                    r.Detail = AvText.Make(r.Rect, "Detail", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
+                    r.Detail = AvText.Make(r.Rect, "Detail", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
                     r.Cost = AvText.Make(r.Rect, "Cost", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
                     r.Status = AvText.Make(r.Rect, "Status", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
                     AvText.Fit(r.Title, false);
-                    AvText.Fit(r.Detail, false);
+                    AvText.Fit(r.Detail, true);
                     AvText.Fit(r.Cost, false);
                     AvText.Fit(r.Status, false);
                     r.Title.overflowMode = r.Detail.overflowMode = r.Status.overflowMode = TextOverflowModes.Ellipsis;
@@ -1251,31 +1252,46 @@ internal static partial class VanillaMfdRebuild
                     row.Buy.Help = "Buy this group from your allocation. A depot of your side delivers it and the AI takes it to the front." + why;
                 }
                 Restyle();
-                if (countChanged) Changed();
+                float total = Measure(Rect.rect.width);
+                if (countChanged || !Mathf.Approximately(total, lastHeight)) Changed();
+                lastHeight = total;
             }
 
-            public override float Measure(float width) => shownCount * RowH;
+            private static float TextW(float width) => Mathf.Max(60f, width - (PadX + PlateSize + PlateGap) - CostW - StatusW - BtnW - RightPad - 24f);
+
+            // A long composition wraps onto a second line, so it reads whole instead of ending in an ellipsis.
+            private float HeightOf(int i, float textW) => AvText.Height(rows[i].Detail, textW) > 1.5f * LineH ? RowH + LineH : RowH;
+
+            public override float Measure(float width)
+            {
+                float textW = TextW(width), h = 0f;
+                for (int i = 0; i < shownCount; i++) h += HeightOf(i, textW);
+                return h;
+            }
 
             public override void Place(AvSlot s)
             {
                 base.Place(s);
                 float textX = PadX + PlateSize + PlateGap;
-                float textW = Mathf.Max(60f, s.W - textX - CostW - StatusW - BtnW - RightPad - 24f);
+                float textW = TextW(s.W);
                 float costX = textX + textW + 8f;
                 float statusX = costX + CostW + 8f;
                 float btnX = s.W - RightPad - BtnW;
+                float y = 0f;
                 for (int i = 0; i < shownCount; i++)
                 {
                     RowSlot r = rows[i];
-                    AvLay.Place(r.Rect, 0f, i * RowH, s.W, RowH);
-                    AvLay.Place(r.IconPlate.rectTransform, PadX, (RowH - PlateSize) * 0.5f, PlateSize, PlateSize);
-                    AvLay.Place(r.Icon.rectTransform, PadX, (RowH - PlateSize) * 0.5f, PlateSize, PlateSize);
+                    float h = HeightOf(i, textW);
+                    AvLay.Place(r.Rect, 0f, y, s.W, h);
+                    AvLay.Place(r.IconPlate.rectTransform, PadX, (h - PlateSize) * 0.5f, PlateSize, PlateSize);
+                    AvLay.Place(r.Icon.rectTransform, PadX, (h - PlateSize) * 0.5f, PlateSize, PlateSize);
                     AvLay.Place(r.Title.rectTransform, textX, 8f, textW, 18f);
-                    AvLay.Place(r.Detail.rectTransform, textX, 27f, textW, 16f);
-                    AvLay.Place(r.Cost.rectTransform, costX, 0f, CostW, RowH);
-                    AvLay.Place(r.Status.rectTransform, statusX, 0f, StatusW, RowH);
-                    AvLay.Place(r.Buy.Rect, btnX, (RowH - BtnH) * 0.5f, BtnW, BtnH);
-                    AvLay.Place(r.Rule.rectTransform, 0f, RowH - 1f, s.W, 1f);
+                    AvLay.Place(r.Detail.rectTransform, textX, 27f, textW, h - 36f);
+                    AvLay.Place(r.Cost.rectTransform, costX, 0f, CostW, h);
+                    AvLay.Place(r.Status.rectTransform, statusX, 0f, StatusW, h);
+                    AvLay.Place(r.Buy.Rect, btnX, (h - BtnH) * 0.5f, BtnW, BtnH);
+                    AvLay.Place(r.Rule.rectTransform, 0f, h - 1f, s.W, 1f);
+                    y += h;
                 }
             }
 

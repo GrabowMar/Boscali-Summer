@@ -794,6 +794,8 @@ internal static class ReliefMapHud
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec("", onClick, AvButtonStyle.Quiet, icon));
         c.SetRadius(0f);
+        c.Flat = true;
+        c.SingleLine();
         c.Bracket = 0f;
         c.SetGlyphSize(glyphSize);
         if (icon != AvIcon.None) c.SetIcon(icon);

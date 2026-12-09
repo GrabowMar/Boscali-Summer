@@ -30,7 +30,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class BoardModel
         {
-            public string MissionName = "NO MISSION LOADED", Brief = "STANDING BY FOR MISSION CONTROLLER", Mode = "", Clock = "—";
+            public string MissionName = "No mission loaded", Brief = "Standing by for mission controller", Mode = "", Clock = "—";
             public bool HasBrief, HasHq;
             public float Score;
             public bool HasEscalation;
@@ -467,17 +467,17 @@ internal static partial class VanillaMfdRebuild
             model.Clock = MissionClock(manager);
             if (mission == null)
             {
-                model.MissionName = "NO MISSION LOADED";
-                model.Brief = "STANDING BY FOR MISSION CONTROLLER";
+                model.MissionName = "No mission loaded";
+                model.Brief = "Standing by for mission controller";
                 model.HasBrief = false;
                 model.Mode = "";
             }
             else
             {
-                model.MissionName = string.IsNullOrEmpty(mission.Name) ? "UNTITLED MISSION" : mission.Name;
+                model.MissionName = string.IsNullOrEmpty(mission.Name) ? "Untitled mission" : mission.Name;
                 model.HasBrief = mission.missionSettings != null &&
                                  !string.IsNullOrWhiteSpace(mission.missionSettings.description);
-                model.Brief = model.HasBrief ? mission.missionSettings.description : "NO BRIEFING FILED";
+                model.Brief = model.HasBrief ? mission.missionSettings.description : "No briefing filed";
                 model.Mode = ModeLabel(mission);
             }
 

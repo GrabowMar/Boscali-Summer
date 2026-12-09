@@ -22,7 +22,7 @@ public static class AvThemes
         "  ground:          #04070B eb;\n  surface:         #0B141E fa;\n  surface-raised:  #122233 fc;\n" +
         "  surface-inert:   #070D14 f6;\n  surface-sunken:  #04080D f8;\n  hairline:        #1B3348 e8;\n" +
         "  frame:           #2D5678 f0;\n  ink:             #F2F8FC;\n  ink-dim:         #9BB6CA;\n" +
-        "  ink-muted:       #5B788E;\n  key:             #00E5FF;\n  select:          #00E5FF;\n" +
+        "  ink-muted:       #708EA4;\n  key:             #00E5FF;\n  select:          #00E5FF;\n" +
         "  picked:          #FFB800;\n  ready:           #00E676;\n  caution:         #FFB300;\n" +
         "  effort:          #FFB300;\n  danger:          #FF2A3C;\n  info:            #29B6F6;\n" +
         "  inert:           #182D40 c4;\n  friendly:        friendly;\n  hostile:         hostile;\n}\n";

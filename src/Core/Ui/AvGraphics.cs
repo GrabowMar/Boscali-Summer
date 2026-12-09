@@ -129,6 +129,21 @@ public sealed class AvFrame : MaskableGraphic
         vh.AddTriangle(i, i + 2, i + 3);
     }
 
+    // Left-bar wash falling as (1-t)^2 in six slices: a straight 2-colour ramp ends in a visible Mach-band edge, this one lands tangent to zero.
+    private static void LeftWash(VertexHelper vh, float x0, float y0, float x1, float y1, Color c)
+    {
+        const int Steps = 6;
+        const float Peak = 0.13f;
+        float prev = Peak;
+        for (int i = 1; i <= Steps; i++)
+        {
+            float t = i / (float)Steps;
+            float a = Peak * (1f - t) * (1f - t);
+            HorizontalQuad(vh, Mathf.Lerp(x0, x1, (i - 1) / (float)Steps), y0, Mathf.Lerp(x0, x1, t), y1, c.WithAlpha(prev), c.WithAlpha(a));
+            prev = a;
+        }
+    }
+
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
@@ -161,7 +176,7 @@ public sealed class AvFrame : MaskableGraphic
                 AvMesh.Quad(vh, fx0, fy0, x1, fy1, LeftBarColor);
                 float xWash1 = Mathf.Min(fx1, fx0 + Mathf.Min(r.width * 0.36f, 110f));
                 if (xWash1 > x1)
-                    HorizontalQuad(vh, x1, fy0, xWash1, fy1, LeftBarColor.WithAlpha(0.11f), LeftBarColor.WithAlpha(0f));
+                    LeftWash(vh, x1, fy0, xWash1, fy1, LeftBarColor);
             }
         }
         if (BottomBarHeight > 0f && BottomBarColor.a > 0f)
@@ -248,7 +263,7 @@ public sealed class AvFrame : MaskableGraphic
                 float xWashStart = Mathf.Max(xRight, ix0 + blIn);
                 float xWashEnd = Mathf.Min(ix1 - trIn, ix0 + Mathf.Min(r.width * 0.36f, 110f));
                 if (xWashEnd > xWashStart)
-                    HorizontalQuad(vh, xWashStart, iy0, xWashEnd, iy1, LeftBarColor.WithAlpha(0.11f), LeftBarColor.WithAlpha(0f));
+                    LeftWash(vh, xWashStart, iy0, xWashEnd, iy1, LeftBarColor);
             }
         }
 
