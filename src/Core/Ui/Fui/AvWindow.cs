@@ -83,7 +83,6 @@ public sealed class AvWindow
         AvText.Fit(titleText, false);
         AvLay.Place(titleText.rectTransform, AvGridTokens.Pad, 0f, w - 2f * AvGridTokens.Pad - 36f, TitleH);
         AvControl close = AvControl.Make(Root, new AvControl.Spec("", Hide, AvButtonStyle.Quiet, AvIcon.X));
-        close.Help = "Close this window.";
         CloseControl = close;
         AvLay.Place(close.Rect, w - 34f, 3f, 30f, 24f);
         var drag = titleBack.gameObject.AddComponent<DragHandle>(); drag.Target = Root; titleBack.raycastTarget = true;
@@ -95,7 +94,6 @@ public sealed class AvWindow
         Body = new AvFlow(scrollView.Content, Ticker, w);
         Footer = new AvFooter(Root);
         AvLay.Nest(Footer.Rect, false);
-        Root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
         Ticker.Register(Footer);
         float footerH = AvGridTokens.Footer;
         AvLay.Place(body, 0f, TitleH, w, h - TitleH - footerH);

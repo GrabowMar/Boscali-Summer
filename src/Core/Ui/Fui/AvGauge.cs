@@ -10,13 +10,12 @@ public sealed class AvGauge : AvPart
     private readonly TMP_Text key, value;
     private readonly AvGaugeGraphic dial;
     private AvState state = AvState.Ready;
-    private AvHelpTip tip;
 
     public AvGauge(RectTransform parent, string keyText)
     {
         Rect = AvLay.Child(parent, "Gauge " + keyText);
-        frame = AvFrame.Add(Rect, "Instrument", AvChamfer.Diagonal(2f));
-        AvLay.Fill(frame.rectTransform); frame.Bracket = 3f;
+        frame = AvFrame.Add(Rect, "Instrument", default);
+        AvLay.Fill(frame.rectTransform); frame.Bracket = 0f;
         key = AvText.Make(Rect, "Key", AvTextRole.Micro, keyText);
         AvText.Fit(key, false);
         var go = new GameObject("Dial", typeof(RectTransform), typeof(CanvasRenderer));
@@ -29,11 +28,6 @@ public sealed class AvGauge : AvPart
         Restyle();
     }
 
-    public string Help
-    {
-        get => tip != null ? tip.Text : null;
-        set { frame.raycastTarget = !string.IsNullOrEmpty(value); tip = AvHelpTip.Attach(frame.gameObject, value, key); }
-    }
 
     public void Set(float v01, string text, AvState st = AvState.Ready)
     {
@@ -56,12 +50,11 @@ public sealed class AvGauge : AvPart
     {
         key.color = AvStyleHost.FuiInk("metric-key", AvTheme.RailInfo);
         frame.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
-        frame.BracketColor = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim).WithAlpha(0.5f);
         frame.SetVerticesDirty();
         value.color = AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
         dial.Track = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
         Color fill = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
-        dial.FillColor = fill; dial.FillEnd = Color.Lerp(fill, Color.white, 0.25f);
+        dial.FillColor = fill; dial.FillEnd = fill;
         dial.SetVerticesDirty();
     }
 }

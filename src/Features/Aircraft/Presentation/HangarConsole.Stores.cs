@@ -39,7 +39,6 @@ internal sealed partial class HangarConsole
     private void BuildStores()
     {
         AvTabBar tabs = sms.Tabs((AvIcon.Bomb, "STORES"), (AvIcon.AdjustmentsHorizontal, "TUNING"));
-        TabHelp.Apply(tabs, "Weapon stations, livery and fuel.", "Aircraft parts within a point budget, Ace Combat style.");
         BuildStoresPage(sms.Page(0));
         BuildTuningPage(sms.Page(1));
         sms.PageChanged += _ => AvPopup.CloseAny();
@@ -49,19 +48,18 @@ internal sealed partial class HangarConsole
     {
         // The hardpoint row sits low on the screen, so its lists open over the whole overlay rather than inside the page.
         popup = new AvPopup(overlay, page.Width);
-        grozaRole = page.Add(new AvSegmented(page.Content, "GROZA ROLE", new[] { "CARGO", "CARRIER", "DESTROYER" },
+        grozaRole = page.Add(new AvSegmented(page.Content, MfdStrings.Hangar.GrozaRole, new[] { MfdStrings.Hangar.Cargo, MfdStrings.Hangar.Carrier, MfdStrings.Hangar.Destroyer },
             () => groza != null ? (int)groza.Role : -1,
             i => Act(() => { if (groza != null) groza.SelectRole((MegaplaneRole)i, true); })));
-        grozaBay = page.Buttons(new AvControl.Spec("BAY", () => Act(() => { if (groza != null) groza.CycleRoleBayOption(); }),
+        grozaBay = page.Buttons(new AvControl.Spec(MfdStrings.Hangar.Bay, () => Act(() => { if (groza != null) groza.CycleRoleBayOption(); }),
             AvButtonStyle.Default, AvIcon.Refresh));
-        grozaKit = page.Buttons(new AvControl.Spec("FIGHTER FIT", () => Act(() => { if (groza != null) groza.CycleFighterKit(); }),
+        grozaKit = page.Buttons(new AvControl.Spec(MfdStrings.Hangar.FighterFit, () => Act(() => { if (groza != null) groza.CycleFighterKit(); }),
             AvButtonStyle.Default, AvIcon.Refresh));
 
         strip = page.Add(new CellStrip(page.Content, "HardpointStrip", OpenCell, true, 150f));
-        storeHead = page.Section(AvIcon.Bomb, "STORE");
-        storeData = AvStatRow.AddTo(page, "SEEKER", "RANGE", "AP", "HE", "RCS", "COST");
+        storeHead = page.Section(AvIcon.Bomb, MfdStrings.Hangar.Store);
+        storeData = AvStatRow.AddTo(page, MfdStrings.Hangar.Seeker, MfdStrings.Hangar.Range, MfdStrings.Hangar.Ap, MfdStrings.Hangar.He, MfdStrings.Hangar.Rcs, MfdStrings.Hangar.Cost);
         storeNote = page.Add(new AvNote(page.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
-        sms.Orders(0, "Click a station to pick its store; paired stations load both sides until you split them.");
     }
 
     private void BuildTuningPage(AvFlow page)
@@ -70,10 +68,8 @@ internal sealed partial class HangarConsole
         parts.AddRange(TuningCatalog.Parts);
         partStrip = page.Add(new CellStrip(page.Content, "PartStrip", i => TogglePart(parts[i]), false, 220f));
         // Budget and effects share one row so the page fits the short bottom panel without scrolling.
-        effect = AvStatRow.AddTo(page, "BUDGET", "POWER", "THRUST", "REHEAT", "FUEL BURN", "G-LIMIT", "ROLL RATE", "FUEL");
-        effect.SetHelp(0, "Every airframe gets " + TuningCatalog.Budget + " points; each part costs 1-3.");
-        page.Buttons(new AvControl.Spec("STRIP ALL PARTS", () => Act(StripParts), AvButtonStyle.Quiet, AvIcon.Eraser));
-        sms.Orders(1, "Fit parts within the budget; every part lists its trade-off. Parts are saved per airframe and fitted when you spawn.");
+        effect = AvStatRow.AddTo(page, MfdStrings.Hangar.Budget, MfdStrings.Hangar.Power, MfdStrings.Hangar.Thrust, MfdStrings.Hangar.Reheat, MfdStrings.Hangar.FuelBurn, MfdStrings.Hangar.GLimit, MfdStrings.Hangar.RollRate, MfdStrings.Hangar.Fuel);
+        page.Buttons(new AvControl.Spec(MfdStrings.Hangar.StripAllParts, () => Act(StripParts), AvButtonStyle.Quiet, AvIcon.Eraser));
     }
 
     private void RefreshStores()
@@ -94,7 +90,7 @@ internal sealed partial class HangarConsole
         if (bay) grozaBay.Controls[0].Label = groza.FormatBayCaption();
         bool kit = isGroza && role == MegaplaneRole.Carrier;
         grozaKit.SetShown(kit);
-        if (kit) grozaKit.Controls[0].Label = "FIGHTER FIT: " + MegaplanePresets.FighterKitLabel(MegaplanePresets.CurrentFighterKit);
+        if (kit) grozaKit.Controls[0].Label = MfdStrings.Hangar.FighterFitFormat(MegaplanePresets.FighterKitLabel(MegaplanePresets.CurrentFighterKit));
 
         // Only selectors the game shows: a paired station hides its partner, the Groza strip parks fixed ones.
         List<WeaponSelector> all = loadout != null ? loadout.weaponSelectors : null;
@@ -138,7 +134,7 @@ internal sealed partial class HangarConsole
             }
             if (strip.Focus < 0) ShowStore(null); // nothing loaded: the native card falls back to the airframe's description
         }
-        storeHead.SetCaption(fitted + " / " + stations.Count + " STATIONS LOADED");
+        storeHead.SetCaption(MfdStrings.Hangar.StationsLoaded(fitted, stations.Count));
 
         bool info = menu.weaponInfoArea != null && menu.weaponInfoArea.activeSelf;
         storeData.SetShown(info);
@@ -150,7 +146,7 @@ internal sealed partial class HangarConsole
             storeData.Set(2, After(menu.weaponAP));
             storeData.Set(3, After(menu.weaponHE));
             string rcs = Text(menu.weaponRCS);
-            storeData.SetKey(4, rcs.StartsWith("M:", StringComparison.Ordinal) ? "MASS" : "RCS"); // unguided stores show mass there
+            storeData.SetKey(4, rcs.StartsWith("M:", StringComparison.Ordinal) ? MfdStrings.Hangar.Mass : MfdStrings.Hangar.Rcs); // unguided stores show mass there
             storeData.Set(4, After(menu.weaponRCS));
             storeData.Set(5, After(menu.weaponCost));
         }
@@ -174,7 +170,7 @@ internal sealed partial class HangarConsole
             entries.Add(new AvPopupEntry(dropdown.options[i].text, MassDetail(mount, heldMass, i == dropdown.value), i == dropdown.value));
         }
         if (ws.symmetryWeaponSelector != null && ws.forceSymmetry)
-            entries.Add(new AvPopupEntry("SPLIT LEFT / RIGHT", "LOAD EACH SIDE"));
+            entries.Add(new AvPopupEntry(MfdStrings.Hangar.SplitLeftRight, MfdStrings.Hangar.LoadEachSide));
         ShowStore(held);
         popup.Show(PopupAbove(strip.CellRect(cell), entries.Count), entries, pick => Act(() =>
         {
@@ -242,12 +238,12 @@ internal sealed partial class HangarConsole
         {
             tuningOffShown = !allowed;
             if (allowed) tuningOff.Hide();
-            else tuningOff.Show(AvIcon.Lock, "TUNING OFF", "This session's mission profile has aircraft tuning off, or the host " +
+            else tuningOff.Show(AvIcon.Lock, MfdStrings.Hangar.TuningOff, "This session's mission profile has aircraft tuning off, or the host " +
                 "runs without Boscali. Your parts stay saved and fit again where tuning is on.", AvState.Caution);
         }
         IReadOnlyList<string> fitted = AircraftTuning.Equipped(preview != null ? preview.definition : null);
         int used = TuningRules.Cost(fitted);
-        effect.Set(0, used + " / " + TuningCatalog.Budget + " PTS", null,
+        effect.Set(0, MfdStrings.Hangar.Pts(used, TuningCatalog.Budget), null,
             used >= TuningCatalog.Budget ? AvState.Caution : AvState.Ready, used / (float)TuningCatalog.Budget);
         partStrip.SetCount(parts.Count);
         for (int i = 0; i < parts.Count; i++)
@@ -256,7 +252,7 @@ internal sealed partial class HangarConsole
             bool on = TuningRules.Contains(fitted, part.Id), applies = readout.Affects(part);
             bool fits = TuningRules.CanEquip(fitted, part.Id);
             string word = on ? "FITTED" : !applies ? "N/A" : fits ? part.Cost + " PTS" : "FULL";
-            string effectText = applies ? part.Summary() : "NO EFFECT ON THIS AIRFRAME";
+            string effectText = applies ? part.Summary() : MfdStrings.Hangar.NoEffectOnThisAirframe;
             partStrip.Bind(i, part.Name + " · " + word, effectText,
                 on ? AvState.Ready : applies && fits ? AvState.Info : AvState.Inert,
                 preview != null && allowed && (on || (applies && fits)),

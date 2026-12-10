@@ -34,13 +34,13 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private bool tickerPending;
 
     public SettingsMfdPanel(SettingsRegistry settings, HostSettingsBoard hostBoard, ClientSettingsBoard clientBoard)
-        : base(MfdSlots.Set, "Settings", "BoscaliSummer.SET", false, MfdMount.Wrap)
+        : base(MfdSlots.Set, MfdStrings.Settings.Title, "BoscaliSummer.SET", false, MfdMount.Wrap)
     {
         this.ui = settings?.Ui;
         this.hostBoard = hostBoard;
         this.clientBoard = clientBoard;
         ShortName = "SET";
-        Rail = new MfdRailInfo("Settings", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+        Rail = new MfdRailInfo(MfdStrings.Settings.Title, AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
         configFile = settings?.File;
         if (configFile != null) configFile.SettingChanged += OnSettingChanged;
     }
@@ -93,9 +93,9 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     {
         if (server)
             return HostAuthority()
-                ? "Server: host controls are saved automatically."
-                : "Locked. These are the host's values for this server.";
-        return "This pilot: saved on this machine. Host controls are saved automatically.";
+                ? MfdStrings.Settings.ServerHostControlsAreSavedAutomatically
+                : MfdStrings.Settings.LockedTheseAreTheHostSValues;
+        return MfdStrings.Settings.ThisPilotSavedOnThisMachineHost;
     }
 
     protected override RectTransform Build(RectTransform host, float height)
@@ -121,8 +121,8 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private AvConsole BuildConsole(RectTransform body, float height, bool server)
     {
-        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", "Settings", server ? 1 : 6, AvTokens.PanelWidth, height);
-        c.SetEyebrow("SYSTEM");
+        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 1 : 6, AvTokens.PanelWidth, height);
+        c.SetEyebrow(MfdStrings.Settings.System);
 
         var mode = new ModeSwitch(c.Root, SwitchMode);
         c.HeaderRight(mode, 208f);
@@ -137,13 +137,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
                 (AvIcon.Eye, "Visuals"),
                 (AvIcon.Gauge, "Perf"),
                 (AvIcon.DeviceFloppy, "Saves"));
-            TabHelp.Apply(tabs,
-                "How every MFD panel looks: colour scheme, screen finish, panel motion and sound, and which screens the bezel offers.",
-                "Map display, mouse controls and the in-flight quick map.",
-                "TAC BOARD, visor overlays, flight aids, comms and cockpit controls.",
-                "What you feel and see: head motion, shakes, glare, pilot body, cockpit sound, sky, rain, sea, world effects and colour grade.",
-                "One-click quality presets, client work budgets and maintenance. Factory reset requires a game restart.",
-                "Save the battle as it stands and load it later. Single player only.");
             BuildPanelsPage(c.Page(CPanels), CPanels);
             BuildMapPage(c.Page(CMap), CMap);
             BuildHudPage(c.Page(CHud), CHud);
@@ -152,7 +145,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             BuildSavesPage(c.Page(CSaves), CSaves);
         }
 
-        ApplyOrders(c, server);
         c.Ticker.Add(-1, AvTickRate.Slow, () => RefreshChrome(c, mode, server));
         c.Finish();
         return c;
@@ -226,7 +218,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         {
             bool avail = enabled == null || enabled();
             bar.Interactable = avail;
-            bar.Help = avail ? help : (reason != null ? reason() : help);
             bar.Refresh();
         }
         RefreshBar();
@@ -330,7 +321,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             pilotBtn.Radius = 0f;
             pilotBar = AvLay.Solid(pilotBtn.rectTransform, "Bar", Color.clear);
             pilotGlyph = AvIcons.Make(pilotBtn.rectTransform, AvIcon.Pilot, 13f, Color.white);
-            pilotText = AvText.Make(pilotBtn.rectTransform, "Label", AvTextRole.Label, "THIS PILOT", TextAlignmentOptions.Center);
+            pilotText = AvText.Make(pilotBtn.rectTransform, "Label", AvTextRole.Label, MfdStrings.Settings.ThisPilot, TextAlignmentOptions.Center);
             AvText.Fit(pilotText, false);
             pilotHit = AvHit.On(pilotBtn);
             pilotHit.Hover = h => { hoverPilot = h; Restyle(); };
@@ -340,16 +331,12 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             serverBtn.Radius = 0f;
             serverBar = AvLay.Solid(serverBtn.rectTransform, "Bar", Color.clear);
             serverGlyph = AvIcons.Make(serverBtn.rectTransform, AvIcon.Database, 13f, Color.white);
-            serverText = AvText.Make(serverBtn.rectTransform, "Label", AvTextRole.Label, "SERVER", TextAlignmentOptions.Center);
+            serverText = AvText.Make(serverBtn.rectTransform, "Label", AvTextRole.Label, MfdStrings.Settings.Server, TextAlignmentOptions.Center);
             AvText.Fit(serverText, false);
             serverHit = AvHit.On(serverBtn);
             serverHit.Hover = h => { hoverServer = h; Restyle(); };
             serverHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(true); };
 
-            AvHelpTip.Attach(pilotBtn.gameObject,
-                "Settings for your own machine: panels, map, HUD, visuals and performance. Saved automatically and never shared.", pilotText);
-            AvHelpTip.Attach(serverBtn.gameObject,
-                "Rules of this game. Host-authoritative: the host can change them, everyone else sees them locked.", serverText);
             Restyle();
         }
 

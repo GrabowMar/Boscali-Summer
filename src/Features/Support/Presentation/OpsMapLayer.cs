@@ -53,7 +53,8 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         if (Application.isBatchMode) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         int tab = OpsSitesPanel.ActiveTab;
-        if (tab < 0 || map == null || map.mapImage == null || !DynamicMap.mapMaximized || !WarState.Available || !MissionProfile.AllowsModule("support"))
+        if (tab < 0 || map == null || map.mapImage == null || !DynamicMap.mapMaximized || CommandOverlayState.MapProjection.IsActive ||
+            !WarState.Available || !MissionProfile.AllowsModule("support"))
         {
             AvBind.Active(mapRoot, false);
             lastOpsRev = -1;
@@ -167,6 +168,16 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AvStrokes.Ring(buf, gx, gy, 8f * px, 16, 2.6f * px, Casing);
         AvStrokes.Ring(buf, gx, gy, 8f * px, 16, 1.4f * px, Aim);
         AvStrokes.Cross(buf, gx, gy, 4f * px, 1.2f * px, Aim);
+    }
+
+    internal static bool ReadOrbit(byte side, float time, out WarPoint start, out WarPoint end, out WarPoint overhead, out float footprint)
+    {
+        Vector2 span = TheaterFrame.Resolve();
+        OpsOrbit.TrackFor(side, OpsOrbit.PassIndex(side, time), span.x, span.y, out float ax, out float az, out float bx, out float bz);
+        bool above = OpsOrbit.GroundPoint(side, time, span.x, span.y, out float x, out float z);
+        start = new WarPoint(ax, az); end = new WarPoint(bx, bz); overhead = new WarPoint(x, z);
+        footprint = OpsOrbit.FootprintM;
+        return above;
     }
 
     private static bool Rolls(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;

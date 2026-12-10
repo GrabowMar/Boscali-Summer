@@ -7,7 +7,6 @@ using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
 using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
@@ -23,6 +22,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private const string PickOwner = "boscali.str.target";
 
     private readonly CommandSettings settings;
+    private readonly IStrHub hub;
     private readonly StrGeneralSeatScratch scratch = new StrGeneralSeatScratch();
     private readonly List<AvPart>[] liveParts = { new List<AvPart>(), new List<AvPart>(), new List<AvPart>() };
     private readonly AvNote[] offlineNotes = new AvNote[TabCount];
@@ -49,14 +49,14 @@ internal sealed partial class StrMfdPanel : MfdPage
     private Vector2 leftPickPos;
 
     internal StrMfdPanel(CommandSettings config, IStrHub strHub)
-        : base(MfdSlots.Str, "Theater", "BoscaliStrategic.Screen", true, MfdMount.Claim,
+        : base(MfdSlots.Str, MfdStrings.Theater.Title, "BoscaliStrategic.Screen", true, MfdMount.Claim,
             (AvIcon.Crosshair, "COMMAND"),
             (AvIcon.Crown, "CHAIN OF COMMAND"),
             (AvIcon.Radar2, "INTEL"))
     {
-        Rail = new MfdRailInfo("THEATER", AvIcon.Territory, MfdRailGroup.War, 0);
+        Rail = new MfdRailInfo(MfdStrings.Theater.TitleUpper, AvIcon.Territory, MfdRailGroup.War, 0);
         settings = config;
-        _ = strHub;
+        hub = strHub;
     }
 
     public override bool Enabled =>
@@ -70,7 +70,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         if (registeredRoot != null)
         {
-            MapUiPointer.Unregister(registeredRoot);
+            MapControlRects.Unregister(registeredRoot);
             registeredRoot = null;
         }
         if (Console != null)
@@ -109,9 +109,9 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         if (Console != null && Console.Root != null && registeredRoot != Console.Root)
         {
-            if (registeredRoot != null) MapUiPointer.Unregister(registeredRoot);
+            if (registeredRoot != null) MapControlRects.Unregister(registeredRoot);
             registeredRoot = Console.Root;
-            MapUiPointer.Register(registeredRoot);
+            MapControlRects.Register(registeredRoot);
         }
         Refresh();
     }
@@ -120,14 +120,13 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         Clear();
         registeredRoot = console.Root;
-        MapUiPointer.Register(registeredRoot);
+        MapControlRects.Register(registeredRoot);
         console.PageChanged += OnPageChanged;
-        console.SetEyebrow("WAR");
+        console.SetEyebrow(MfdStrings.Theater.War);
 
-        seatButton = AvControl.Make(console.Root, new AvControl.Spec("TAKE SEAT", OnSeatToggleClicked, AvButtonStyle.Quiet));
+        seatButton = AvControl.Make(console.Root, new AvControl.Spec(MfdStrings.Theater.TakeSeat, OnSeatToggleClicked, AvButtonStyle.Quiet));
         seatButton.SingleLine();
         seatButton.Cue = AvUiCue.Engage;
-        seatButton.Help = "Theater command seat. The AI general commands until a player takes the seat.";
         seatBand = new StrSeatHeaderBand(console.Root, seatButton);
         console.HeaderRight(seatBand, 244f);
 
@@ -238,42 +237,39 @@ internal sealed partial class StrMfdPanel : MfdPage
         ClearDraft();
         selectedFrontId = 0;
         CommandOverlayState.SetSelectedFrontId(0);
-        seatBand.Set(warUp ? "No faction" : "Theater offline", AvState.Inert);
-        seatButton.Label = "TAKE SEAT";
+        seatBand.Set(warUp ? MfdStrings.Theater.NoFaction : MfdStrings.Theater.TheaterOffline, AvState.Inert);
+        seatButton.Label = MfdStrings.Theater.TakeSeat;
         seatButton.Interactable = false;
         seatButton.SetStyle(AvButtonStyle.Quiet);
-        ShowLive(false, warUp ? "JOIN A FACTION TO COMMAND ITS WAR" : "THEATER WAR NOT ACTIVE");
-        Console.Footer.Set(warUp ? "JOIN A FACTION TO COMMAND" : "THEATER INACTIVE", AvState.Inert);
+        ShowLive(false, warUp ? MfdStrings.Theater.JoinAFactionToCommandItsWar : MfdStrings.Theater.TheaterWarNotActive);
+        Console.Footer.Set(warUp ? MfdStrings.Theater.JoinAFactionToCommand : MfdStrings.Theater.TheaterInactive, AvState.Inert);
     }
 
     private void BindSeatBand(WarSeatView seat, bool seated)
     {
         if (!seat.HasPlayerSeat)
         {
-            seatBand.Set("AI general", AvState.Inert);
-            seatButton.Label = "TAKE SEAT";
+            seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert);
+            seatButton.Label = MfdStrings.Theater.TakeSeat;
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Cue = AvUiCue.Engage;
             seatButton.Interactable = true;
-            seatButton.Help = "Take command from the AI general.";
         }
         else if (seated)
         {
-            seatBand.Set("You have command", AvState.Ready);
-            seatButton.Label = "RELEASE";
+            seatBand.Set(MfdStrings.Theater.YouHaveCommand, AvState.Ready);
+            seatButton.Label = MfdStrings.Theater.Release;
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Cue = AvUiCue.Release;
             seatButton.Interactable = true;
-            seatButton.Help = "Release the seat; the AI general takes over again.";
         }
         else
         {
-            string holder = string.IsNullOrWhiteSpace(seat.HolderName) ? "Commander" : StrUiKit.MixedTitle(seat.HolderName);
-            seatBand.Set(holder + " commands", AvState.Caution);
-            seatButton.Label = "HELD";
+            string holder = string.IsNullOrWhiteSpace(seat.HolderName) ? MfdStrings.Theater.Commander : StrUiKit.MixedTitle(seat.HolderName);
+            seatBand.Set(MfdStrings.Theater.CommandsFormat(holder), AvState.Caution);
+            seatButton.Label = MfdStrings.Theater.Held;
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Interactable = false;
-            seatButton.Help = "Another player holds the command seat.";
         }
     }
 
@@ -362,10 +358,10 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (!front.HqAlive || frozen > 0.5f)
         {
             state = AvState.Danger;
-            return frozen > 0.5f ? "HQ LOST " + AvNum.Clock(Mathf.Ceil(frozen)) : "HQ LOST";
+            return frozen > 0.5f ? "HQ LOST " + AvNum.Clock(Mathf.Ceil(frozen)) : MfdStrings.Theater.HqLost;
         }
         state = AvState.Ready;
-        return "HQ OK";
+        return MfdStrings.Theater.HqOk;
     }
 
     private void TickMapInteractions()
@@ -383,22 +379,19 @@ internal sealed partial class StrMfdPanel : MfdPage
             return;
         }
 
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null) return;
-
         if (picking && MapPicker.IsOwner(PickOwner))
         {
             if (Input.GetMouseButtonDown(MapTool.Button))
             {
                 rightPickPos = Input.mousePosition;
-                rightPickDown = !MapTool.Typing() && !MapUiPointer.OverControls() && MapUiPointer.Contains(map.mapBackground.rectTransform, rightPickPos);
+                rightPickDown = !MapTool.Typing() && hub.CanStartMapPick();
             }
             if (rightPickDown && Input.GetMouseButtonUp(MapTool.Button))
             {
                 rightPickDown = false;
-                if (MapTool.IsClick(rightPickPos, Input.mousePosition) && !MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out GlobalPosition rightWorld))
+                if (MapTool.IsClick(rightPickPos, Input.mousePosition) && hub.TryFinishMapPick(false, out float x, out float z))
                 {
-                    HandleMapTargetClick(side, rightWorld.x, rightWorld.z);
+                    HandleMapTargetClick(side, x, z);
                     return;
                 }
             }
@@ -408,15 +401,15 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (Input.GetMouseButtonDown(0))
         {
             leftPickPos = Input.mousePosition;
-            leftPickDown = !MapTool.Typing() && !MapUiPointer.OverControls() && MapUiPointer.Contains(map.mapBackground.rectTransform, leftPickPos);
+            leftPickDown = !MapTool.Typing() && hub.CanStartMapPick();
         }
         if (leftPickDown && Input.GetMouseButtonUp(0))
         {
             leftPickDown = false;
-            if (!MfdMapInteractions.BlockIconClick() && !MapUiPointer.OverControls() && MapTool.IsClick(leftPickPos, Input.mousePosition) && map.TryGetCursorCoordinates(out GlobalPosition leftWorld))
+            if (MapTool.IsClick(leftPickPos, Input.mousePosition) && hub.TryFinishMapPick(true, out float x, out float z))
             {
-                if (picking) HandleMapTargetClick(side, leftWorld.x, leftWorld.z);
-                else HandleMapFrontSelect(side, leftWorld.x, leftWorld.z);
+                if (picking) HandleMapTargetClick(side, x, z);
+                else HandleMapFrontSelect(side, x, z);
             }
         }
     }

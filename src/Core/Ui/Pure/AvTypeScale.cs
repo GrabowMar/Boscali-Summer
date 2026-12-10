@@ -25,12 +25,12 @@ public static class AvTypeScale
         {
             case AvTextRole.Display: return new AvTypeSpec(AvFace.MonoStrong, 22f, false, 0f);
             case AvTextRole.Title: return new AvTypeSpec(AvFace.CondStrong, 17f, false, 0f);
-            case AvTextRole.Headline: return new AvTypeSpec(AvFace.CondStrong, 24f, false, 0f);
-            case AvTextRole.Head: return new AvTypeSpec(AvFace.CondStrong, 14f, false, 0f);
-            case AvTextRole.Label: return new AvTypeSpec(AvFace.CondStrong, 11f, true, 6f);
-            case AvTextRole.Micro: return new AvTypeSpec(AvFace.Cond, 11f, true, 5f);
-            case AvTextRole.Prose: return new AvTypeSpec(AvFace.Cond, 13f, false, 0f);
-            case AvTextRole.ProseSmall: return new AvTypeSpec(AvFace.Cond, 12f, false, 0f);
+            case AvTextRole.Headline: return new AvTypeSpec(AvFace.CondStrong, 21f, false, 0f);
+            case AvTextRole.Head: return new AvTypeSpec(AvFace.CondStrong, 15f, false, 0f);
+            case AvTextRole.Label: return new AvTypeSpec(AvFace.CondStrong, 12f, false, 0.4f);
+            case AvTextRole.Micro: return new AvTypeSpec(AvFace.Cond, 11f, true, 1.5f);
+            case AvTextRole.Prose: return new AvTypeSpec(AvFace.Cond, 14f, false, 0f);
+            case AvTextRole.ProseSmall: return new AvTypeSpec(AvFace.Cond, 13f, false, 0f);
             case AvTextRole.DataSmall: return new AvTypeSpec(AvFace.Mono, 12f, false, 0f);
             case AvTextRole.DataStrong: return new AvTypeSpec(AvFace.MonoStrong, 13f, false, 0f);
             default: return new AvTypeSpec(AvFace.Mono, 12f, false, 0f);

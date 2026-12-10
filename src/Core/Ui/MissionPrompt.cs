@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using System;
 using System.Collections.Generic;
 using TMPro;
@@ -15,51 +16,51 @@ namespace BoscaliSummer.Core.Ui
 
         private static readonly (string id, string title, string sub, string info, AvIcon icon)[] Labels =
         {
-            ("command", "AVIONICS", "MFD panels and tactical map", "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.", AvIcon.Map2),
-            ("autopilot", "AUTOPILOT", "Autopilot holds, autoland", "Hold autopilot (LVL, HDG, ALT, VS, SPD, NAV) and AUTOLAND for your own aircraft. The interaction menu stays on either way.", AvIcon.FlightPath),
-            ("immersion", "IMMERSION", "G cues, visor, pilot body", "The pilot's body and senses: G-LOC and grey-out, visor, heartbeat, cockpit voices and night lighting.", AvIcon.Pilot),
-            ("qol", "QUALITY OF LIFE", "Small cockpit conveniences", "Small cockpit conveniences that save a few clicks.", AvIcon.Coffee),
-            ("radio", "RADIO", "Cockpit radio stations", "Music and talk stations you tune from the cockpit.", AvIcon.Radio),
-            ("chatter", "CHATTER", "Voices on the radio nets", "Voice packs on the radio nets: tower, flight, AWACS and ground calls that react to the fight.", AvIcon.Headset),
-            ("comms", "COMMS", "Map pings, polls, team comms", "Map pings, polls and quick team messages; brevity calls follow the caller.", AvIcon.Message2),
-            ("wing", "WING", "Wingmen on your orders", "Your own AI wingmen: they taxi, take off, hold formation and fly the orders you give from the map or the interaction menu.", AvIcon.Formation),
-            ("strategic-command", "STR", "Theater command, war map", "Theater command: a strategic map with striped front lines, offensive arrows and plans you draw yourself.", AvIcon.Territory),
-            ("support", "OPS", "Support calls and fronts", "Support calls and the SPACE, CYBER and SOF fronts: strikes, satellites and special operations paid for with power.", AvIcon.CallDown),
-            ("high-command", "HIGH COMMAND", "Chain of command, VIP staff", "A chain of command above you: staff officers and VIPs who hand down orders and can be lost.", AvIcon.Crest),
-            ("theater-ops", "LIVING FRONT", "AI staff steer ground forces", "AI staff steer the ground war: they push fronts and pick objectives on their own.", AvIcon.ChartArrows),
-            ("progression", "PROGRESSION", "Perk board", "A perk board you climb by flying and winning.", AvIcon.ChartLine),
-            ("squad", "SQUAD", "Squadron and ace hunts", "Your squadron roster and hunts for named enemy aces.", AvIcon.UsersGroup),
-            ("dynamic-operations", "CONTRACTS", "Extra objectives in flight", "Extra objectives offered during the mission, paid when you complete them.", AvIcon.Clipboard),
-            ("urban-combat", "URBAN COMBAT", "Garrisons, airborne troops", "Garrisons hold towns as strongpoints; airborne troops drop in to take them.", AvIcon.Building),
-            ("trenches", "TRENCHES", "Front-line trench lines", "Trench lines dug along the front for ground forces to fight from.", AvIcon.Shield),
-            ("fire-and-destruction", "FIRE + DESTRUCTION", "Fire spread, lasting wrecks", "Fires spread through forests and towns, and wrecks stay where they fall.", AvIcon.Flame),
-            ("combat", "COMBAT", "Fog, missile failures, smoke", "Less arcade, same rules for both sides: fewer contacts on the shared picture, old contacts drift and fade, some missiles fail, armour pops smoke, ships fire decoys, SAM radars go dark.", AvIcon.Crosshair),
-            ("sea", "SEA STRUCTURES", "Oil platforms, sea forts", "Armed oil platforms and sea fortresses stand off the coast; their decks, guns and legs tear apart point by point under fire and leave burning wrecks.", AvIcon.Anchor),
-            ("air-survival", "AIR STATIONS", "AI air survival, stations", "AI aircraft survive smarter and hold combat air stations over the front.", AvIcon.Runway),
-            ("player-spawn-priority", "SPAWN PRIORITY", "Players get hangars first", "Human players get hangar slots ahead of the AI.", AvIcon.Plane),
-            ("vanguard", "VANGUARD", "Extra weapons and gliders", "Extra weapons, drones and gliders: decoys, lasers, recon pods and drone wingmen.", AvIcon.Rocket),
-            ("weather", "WEATHER", "Dynamic weather and clouds", "Living weather: fronts drift across the map with rain, storms, cloud layers and fog.", AvIcon.CloudRain),
-            ("events", "EVENTS", "World events, modifiers", "World events that shake up the mission with temporary modifiers, such as a supply crisis.", AvIcon.Bolt),
-            ("spooktober", "SPOOKTOBER", "Seasonal hauntings", "The seasonal event: a menu of haunted bosses on MISC, the mountain-sized kaiju among them.", AvIcon.Skull),
-            ("ares", "ARES", "Game master tools", "Host-only cheats on MISC: spawn units, call strikes, set weather and time. These actions alter the mission.", AvIcon.Crown),
-            ("strategic", "STRATEGIC", "Territory, morale, census, nation", "The theater's shared state: territory control and front lines, faction morale, the theater census and the nation layer that the map, STR, contracts and trenches read.", AvIcon.World),
-            ("hud", "HUD", "TAC BOARD, helmet display", "The TAC BOARD and helmet display every other screen draws on.", AvIcon.Crosshair),
-            ("session", "SESSION", "Multiplayer handshake", "The multiplayer handshake that keeps host and clients on the same settings.", AvIcon.Link),
-            ("scenario", "SCENARIO", "Mission scripts, campaigns", "Mission scripts, dialogue and the Boscali Summer campaign.", AvIcon.Flag),
-            ("pmc", "PMC", "Extra sides for scripts", "Extra sides (PMC, Pirates) and peace for scripted missions.", AvIcon.Coins),
-            ("performance", "PERFORMANCE", "Adaptive cosmetic budget", "Watches frame time and trims cosmetic effects when the game struggles.", AvIcon.Activity)
+            ("command", MfdStrings.Mission.Avionics, MfdStrings.Mission.MfdPanelsAndTacticalMap, MfdStrings.Mission.TheMfdPagesAndTheTacticalMap, AvIcon.Map2),
+            ("autopilot", MfdStrings.Mission.Autopilot, MfdStrings.Mission.AutopilotHoldsAutoland, MfdStrings.Mission.HoldAutopilotLvlHdgAltVsSpd, AvIcon.FlightPath),
+            ("immersion", MfdStrings.Mission.Immersion, MfdStrings.Mission.GCuesVisorPilotBody, MfdStrings.Mission.ThePilotSBodyAndSensesG, AvIcon.Pilot),
+            ("qol", MfdStrings.Mission.QualityOfLife, MfdStrings.Mission.SmallCockpitConveniences, MfdStrings.Mission.SmallCockpitConveniencesThatSaveAFew, AvIcon.Coffee),
+            ("radio", MfdStrings.Mission.Radio, MfdStrings.Mission.CockpitRadioStations, MfdStrings.Mission.MusicAndTalkStationsYouTuneFrom, AvIcon.Radio),
+            ("chatter", MfdStrings.Mission.Chatter, MfdStrings.Mission.VoicesOnTheRadioNets, MfdStrings.Mission.VoicePacksOnTheRadioNetsTower, AvIcon.Headset),
+            ("comms", MfdStrings.Mission.Comms, MfdStrings.Mission.MapPingsPollsTeamComms, MfdStrings.Mission.MapPingsPollsAndQuickTeamMessages, AvIcon.Message2),
+            ("wing", MfdStrings.Mission.Wing, MfdStrings.Mission.WingmenOnYourOrders, MfdStrings.Mission.YourOwnAiWingmenTheyTaxiTake, AvIcon.Formation),
+            ("strategic-command", MfdStrings.Mission.Str, MfdStrings.Mission.TheaterCommandWarMap, MfdStrings.Mission.TheaterCommandAStrategicMapWithStriped, AvIcon.Territory),
+            ("support", MfdStrings.Mission.Ops, MfdStrings.Mission.SupportCallsAndFronts, MfdStrings.Mission.SupportCallsAndTheSpaceCyberAnd, AvIcon.CallDown),
+            ("high-command", MfdStrings.Mission.HighCommand, MfdStrings.Mission.ChainOfCommandVipStaff, MfdStrings.Mission.AChainOfCommandAboveYouStaff, AvIcon.Crest),
+            ("theater-ops", MfdStrings.Mission.LivingFront, MfdStrings.Mission.AiStaffSteerGroundForces, MfdStrings.Mission.AiStaffSteerTheGroundWarThey, AvIcon.ChartArrows),
+            ("progression", MfdStrings.Mission.Progression, MfdStrings.Mission.PerkBoard, MfdStrings.Mission.APerkBoardYouClimbByFlying, AvIcon.ChartLine),
+            ("squad", MfdStrings.Mission.Squad, MfdStrings.Mission.SquadronAndAceHunts, MfdStrings.Mission.YourSquadronRosterAndHuntsForNamed, AvIcon.UsersGroup),
+            ("dynamic-operations", MfdStrings.Mission.Contracts, MfdStrings.Mission.ExtraObjectivesInFlight, MfdStrings.Mission.ExtraObjectivesOfferedDuringTheMissionPaid, AvIcon.Clipboard),
+            ("urban-combat", MfdStrings.Mission.UrbanCombat, MfdStrings.Mission.GarrisonsAirborneTroops, MfdStrings.Mission.GarrisonsHoldTownsAsStrongpointsAirborneTroops, AvIcon.Building),
+            ("trenches", MfdStrings.Mission.Trenches, MfdStrings.Mission.FrontLineTrenchLines, MfdStrings.Mission.TrenchLinesDugAlongTheFrontFor, AvIcon.Shield),
+            ("fire-and-destruction", MfdStrings.Mission.FireDestruction, MfdStrings.Mission.FireSpreadLastingWrecks, MfdStrings.Mission.FiresSpreadThroughForestsAndTownsAnd, AvIcon.Flame),
+            ("combat", MfdStrings.Mission.Combat, MfdStrings.Mission.FogMissileFailuresSmoke, MfdStrings.Mission.LessArcadeSameRulesForBothSides, AvIcon.Crosshair),
+            ("sea", MfdStrings.Mission.SeaStructures, MfdStrings.Mission.OilPlatformsSeaForts, MfdStrings.Mission.ArmedOilPlatformsAndSeaFortressesStand, AvIcon.Anchor),
+            ("air-survival", MfdStrings.Mission.AirStations, MfdStrings.Mission.AiAirSurvivalStations, MfdStrings.Mission.AiAircraftSurviveSmarterAndHoldCombat, AvIcon.Runway),
+            ("player-spawn-priority", MfdStrings.Mission.SpawnPriority, MfdStrings.Mission.PlayersGetHangarsFirst, MfdStrings.Mission.HumanPlayersGetHangarSlotsAheadOf, AvIcon.Plane),
+            ("vanguard", MfdStrings.Mission.Vanguard, MfdStrings.Mission.ExtraWeaponsAndGliders, MfdStrings.Mission.ExtraWeaponsDronesAndGlidersDecoysLasers, AvIcon.Rocket),
+            ("weather", MfdStrings.Mission.Weather, MfdStrings.Mission.DynamicWeatherAndClouds, MfdStrings.Mission.LivingWeatherFrontsDriftAcrossTheMap, AvIcon.CloudRain),
+            ("events", MfdStrings.Mission.Events, MfdStrings.Mission.WorldEventsModifiers, MfdStrings.Mission.WorldEventsThatShakeUpTheMission, AvIcon.Bolt),
+            ("spooktober", MfdStrings.Mission.Spooktober, MfdStrings.Mission.SeasonalHauntings, MfdStrings.Mission.TheSeasonalEventAMenuOfHaunted, AvIcon.Skull),
+            ("ares", MfdStrings.Mission.Ares, MfdStrings.Mission.GameMasterTools, MfdStrings.Mission.HostOnlyCheatsOnMiscSpawnUnits, AvIcon.Crown),
+            ("strategic", MfdStrings.Mission.Strategic, MfdStrings.Mission.TerritoryMoraleCensusNation, MfdStrings.Mission.TheTheaterSSharedStateTerritoryControl, AvIcon.World),
+            ("hud", MfdStrings.Mission.Hud, MfdStrings.Mission.TacBoardHelmetDisplay, MfdStrings.Mission.TheTacBoardAndHelmetDisplayEvery, AvIcon.Crosshair),
+            ("session", MfdStrings.Mission.Session, MfdStrings.Mission.MultiplayerHandshake, MfdStrings.Mission.TheMultiplayerHandshakeThatKeepsHostAnd, AvIcon.Link),
+            ("scenario", MfdStrings.Mission.Scenario, MfdStrings.Mission.MissionScriptsCampaigns, MfdStrings.Mission.MissionScriptsDialogueAndTheBoscaliSummer, AvIcon.Flag),
+            ("pmc", MfdStrings.Mission.Pmc, MfdStrings.Mission.ExtraSidesForScripts, MfdStrings.Mission.ExtraSidesPmcPiratesAndPeaceFor, AvIcon.Coins),
+            ("performance", MfdStrings.Mission.Performance, MfdStrings.Mission.AdaptiveCosmeticBudget, MfdStrings.Mission.WatchesFrameTimeAndTrimsCosmeticEffects, AvIcon.Activity)
         };
 
         private static readonly (string title, AvIcon icon, string[] ids)[] Categories =
         {
-            ("FLIGHT DECK", AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "qol" }),
-            ("RADIO AND WING", AvIcon.Broadcast, new[] { "radio", "chatter", "comms", "wing" }),
-            ("WAR ROOM", AvIcon.Radar2, new[] { "strategic-command", "support", "high-command", "theater-ops" }),
-            ("PILOT CAREER", AvIcon.Star, new[] { "progression", "squad", "dynamic-operations", "player-spawn-priority" }),
-            ("BATTLESPACE", AvIcon.Swords, new[] { "urban-combat", "trenches", "fire-and-destruction", "combat", "sea", "air-survival", "vanguard" }),
-            ("SKY AND WORLD", AvIcon.Cloud, new[] { "weather", "events" }),
-            ("SPECIALS", AvIcon.Burst, new[] { "spooktober", "ares" }),
-            ("CORE", AvIcon.ShieldLock, new[] { "strategic", "hud", "session", "scenario", "pmc", "performance" })
+            (MfdStrings.Mission.FlightDeck, AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "qol" }),
+            (MfdStrings.Mission.RadioAndWing, AvIcon.Broadcast, new[] { "radio", "chatter", "comms", "wing" }),
+            (MfdStrings.Mission.WarRoom, AvIcon.Radar2, new[] { "strategic-command", "support", "high-command", "theater-ops" }),
+            (MfdStrings.Mission.PilotCareer, AvIcon.Star, new[] { "progression", "squad", "dynamic-operations", "player-spawn-priority" }),
+            (MfdStrings.Mission.Battlespace, AvIcon.Swords, new[] { "urban-combat", "trenches", "fire-and-destruction", "combat", "sea", "air-survival", "vanguard" }),
+            (MfdStrings.Mission.SkyAndWorld, AvIcon.Cloud, new[] { "weather", "events" }),
+            (MfdStrings.Mission.Specials, AvIcon.Burst, new[] { "spooktober", "ares" }),
+            (MfdStrings.Mission.Core, AvIcon.ShieldLock, new[] { "strategic", "hud", "session", "scenario", "pmc", "performance" })
         };
 
         private static readonly (string title, string body)[] Notes =
@@ -160,7 +161,7 @@ namespace BoscaliSummer.Core.Ui
             initialOff.UnionWith(off);
 
             string title = string.IsNullOrEmpty(name) ? "UNTITLED" : name.ToUpperInvariant();
-            window = AvWindow.Build(transform, "mission-dashboard", "BOSCALI SUMMER   /   MISSION CONTROL", Width, Height, 30010);
+            window = AvWindow.Build(transform, "mission-dashboard", MfdStrings.Mission.BoscaliSummerMissionControl, Width, Height, 30010);
 
             window.SetSurface(new Color(.055f, .085f, .115f, .90f), new Color(.56f, .69f, .78f, .38f));
             window.CloseControl.Rect.gameObject.SetActive(false);
@@ -170,7 +171,7 @@ namespace BoscaliSummer.Core.Ui
             BuildSystems(systems.Left);
             BuildSide(systems.Right, title);
             systems.SetShown(false);
-            window.Footer.Set("MISSION CONTROL  /  Select a faction to deploy. Configure your systems before joining the fight.");
+            window.Footer.Set(MfdStrings.Mission.MissionControlSelectAFactionToDeployLabel);
             RefreshCells();
             window.Show();
             MissionProfile.Changed -= OnProfileChanged;
@@ -181,11 +182,11 @@ namespace BoscaliSummer.Core.Ui
         private void BuildSystems(AvFlow body)
         {
             body.Add(new AvNote(body.Content,
-                "Choose what Boscali Summer runs in this mission. Cockpit systems leave it as its author made it; battlefield systems change it."));
-            body.Buttons(new AvControl.Spec("APPLY SYSTEMS / RETURN TO DEPLOYMENT", () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck)).MinHeight = 40;
+                MfdStrings.Mission.ChooseWhatBoscaliSummerRunsInThis));
+            body.Buttons(new AvControl.Spec(MfdStrings.Mission.ApplySystemsReturnToDeployment, () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck)).MinHeight = 40;
             body.Buttons(
-                new AvControl.Spec("ENABLE AVAILABLE SYSTEMS", () => Preset(false), icon: AvIcon.CircleCheck),
-                new AvControl.Spec("BATTLEFIELD OFF / IMMERSION ONLY", () => Preset(true), icon: AvIcon.Pilot));
+                new AvControl.Spec(MfdStrings.Mission.EnableAvailableSystems, () => Preset(false), icon: AvIcon.CircleCheck),
+                new AvControl.Spec(MfdStrings.Mission.BattlefieldOffImmersionOnly, () => Preset(true), icon: AvIcon.Pilot));
             for (int c = 0; c < Categories.Length; c++)
             {
                 sections[c] = body.Section(Categories[c].icon, Categories[c].title);
@@ -203,40 +204,38 @@ namespace BoscaliSummer.Core.Ui
             }
             body.Space(6f);
             body.Buttons(
-                new AvControl.Spec("APPLY SYSTEMS", () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck),
-                new AvControl.Spec("APPLY / REMEMBER MISSION", () => Done(true, false), icon: AvIcon.Bookmark),
-                new AvControl.Spec("APPLY / USE AS DEFAULT", () => Done(false, true), icon: AvIcon.Lock));
+                new AvControl.Spec(MfdStrings.Mission.ApplySystems, () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck),
+                new AvControl.Spec(MfdStrings.Mission.ApplyRememberMission, () => Done(true, false), icon: AvIcon.Bookmark),
+                new AvControl.Spec(MfdStrings.Mission.ApplyUseAsDefault, () => Done(false, true), icon: AvIcon.Lock));
         }
 
         private void BuildSide(AvFlow side, string title)
         {
             modeChip = new AvChip(side.Content);
             var version = new AvChip(side.Content);
-            version.Set("BOSCALI SUMMER " + Plugin.PluginVersion, AvState.Info);
+            version.Set(MfdStrings.Mission.BoscaliSummer(Plugin.PluginVersion), AvState.Info);
             side.Row(modeChip, version);
             tally = side.Add(new AvReadout(side.Content));
-            cockpitLoad = side.Add(new AvHazardBar(side.Content, "COCKPIT SIDE"));
-            cockpitLoad.Help = "Cockpit systems running. They leave the mission as its author made it.";
-            battlefieldLoad = side.Add(new AvHazardBar(side.Content, "BATTLEFIELD SIDE"));
-            battlefieldLoad.Help = "Battlefield systems running. Each one changes the mission.";
+            cockpitLoad = side.Add(new AvHazardBar(side.Content, MfdStrings.Mission.CockpitSide));
+            battlefieldLoad = side.Add(new AvHazardBar(side.Content, MfdStrings.Mission.BattlefieldSide));
 
-            var info = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, "SYSTEM CARD"));
+            var info = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, MfdStrings.Mission.SystemCard));
             infoHead = info.Flow.Add(new InfoHead(info.Flow.Content));
             infoBody = info.Flow.Add(new AvNote(info.Flow.Content));
             infoEffect = info.Flow.Add(new AvNote(info.Flow.Content, AvTextRole.DataSmall));
-            infoHead.Set(AvIcon.InfoCircle, title, "HOVER A SYSTEM", false);
-            infoBody.Set("Hover any system on the left to read what it does and whether it changes the mission.");
+            infoHead.Set(AvIcon.InfoCircle, title, MfdStrings.Mission.HoverASystem, false);
+            infoBody.Set(MfdStrings.Mission.HoverAnySystemOnTheLeftTo);
             infoEffect.Set("");
 
             bool promptKeys = false;
             if (Board != null) foreach (ClientKeySetting key in Board.Keys) promptKeys |= key.OnPrompt;
             if (promptKeys)
             {
-                var controls = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, "CONTROLS"));
+                var controls = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, MfdStrings.Mission.Controls));
                 foreach (ClientKeySetting key in Board.Keys) if (key.OnPrompt) KeyBindControl.Add(controls.Flow, key);
             }
 
-            var notes = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, "WHAT'S NEW"));
+            var notes = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, MfdStrings.Mission.WhatSNew));
             foreach (var note in Notes)
             {
                 notes.Flow.Add(new AvNote(notes.Flow.Content, AvTextRole.Label, true)).Set(note.title);
@@ -249,28 +248,24 @@ namespace BoscaliSummer.Core.Ui
             AvCell cell;
             if (MissionProfile.IsCore(id))
             {
-                cell = grid.Toggle(title, sub, () => true, _ => ShowInfo(id, title, info, icon), icon, "CORE");
-                cell.Help = "Always on: other systems lean on it.";
+                cell = grid.Toggle(title, sub, () => true, _ => ShowInfo(id, title, info, icon), icon, MfdStrings.Mission.Core);
             }
             else if (MissionProfile.RequiredOff(id))
             {
-                cell = grid.Toggle(title, "Disabled by mission rules", () => false, null, icon, offWord: "LOCK");
+                cell = grid.Toggle(title, "Disabled by mission rules", () => false, null, icon, offWord: MfdStrings.Mission.Lock);
                 cell.Interactable = false;
-                cell.Help = "This mission's rules disable this system.";
                 return;
             }
             else if (Array.FindIndex(Offered, module => module.Id == id) < 0)
             {
-                cell = grid.Toggle(title, sub, () => false, null, icon, offWord: "F1 OFF");
+                cell = grid.Toggle(title, sub, () => false, null, icon, offWord: MfdStrings.Mission.F1Off);
                 cell.Interactable = false;
-                cell.Help = "Switched off in config (enable F1 Expert mode to change); switch it on there to offer it here.";
                 return;
             }
             else if (MissionProfile.HasRemoteBattlefieldOverrides && MissionProfile.IsBattlefield(id))
             {
-                cell = grid.Toggle(title, "Controlled by host", () => !off.Contains(id), null, icon, offWord: "HOST OFF");
+                cell = grid.Toggle(title, "Controlled by host", () => !off.Contains(id), null, icon, offWord: MfdStrings.Mission.HostOff);
                 cell.Interactable = false;
-                cell.Help = "Controlled by the multiplayer host for this session; your local preference is preserved.";
             }
             else cells.Add(cell = grid.Toggle(title, sub, () => !off.Contains(id), on => { Set(id, on); RefreshCells(); ShowInfo(id, title, info, icon); }, icon));
             cell.Hovered = h => { if (h) ShowInfo(id, title, info, icon); };
@@ -279,11 +274,11 @@ namespace BoscaliSummer.Core.Ui
         private void ShowInfo(string id, string title, string info, AvIcon icon)
         {
             bool core = MissionProfile.IsCore(id), on = core || !off.Contains(id);
-            infoHead.Set(icon, title, core ? "CORE / ALWAYS ON" : on ? "ON IN THIS MISSION" : "OFF IN THIS MISSION", on);
+            infoHead.Set(icon, title, core ? MfdStrings.Mission.CoreAlwaysOn : on ? MfdStrings.Mission.OnInThisMission : MfdStrings.Mission.OffInThisMission, on);
             bool battlefield = MissionProfile.IsBattlefield(id);
             infoBody.Set(info + (core ? " Other systems lean on it, so it cannot be switched off."
                 : battlefield ? " Switched on mid-mission, it joins the fight under way." : "") + Links(id));
-            infoEffect.Set(core ? "ALWAYS ON" : battlefield ? "CHANGES THE MISSION" : "LEAVES THE MISSION ALONE",
+            infoEffect.Set(core ? MfdStrings.Mission.AlwaysOn : battlefield ? MfdStrings.Mission.ChangesTheMission : MfdStrings.Mission.LeavesTheMissionAlone,
                 core ? AvState.Info : battlefield ? AvState.Caution : AvState.Ready);
         }
 
@@ -349,7 +344,7 @@ namespace BoscaliSummer.Core.Ui
                 string[] ids = Categories[c].ids;
                 if (MissionProfile.IsCore(ids[0]))
                 {
-                    sections[c]?.SetCaption(ids.Length + " ALWAYS ON / EVERYTHING ELSE LEANS ON THEM");
+                    sections[c]?.SetCaption(MfdStrings.Mission.AlwaysOnEverythingElseLeansOnThem(ids.Length));
                     continue;
                 }
                 int total = 0, running = 0;
@@ -371,10 +366,10 @@ namespace BoscaliSummer.Core.Ui
                 if (off.Contains(module.Id)) battlefieldOff++;
             }
             bool full = off.Count == 0, immersion = !full && battlefieldOff == battlefieldTotal && off.Count == battlefieldOff;
-            modeChip?.Set(full ? "FULL EXPERIENCE" : immersion ? "IMMERSION ONLY" : "CUSTOM MIX",
+            modeChip?.Set(full ? MfdStrings.Mission.FullExperience : immersion ? MfdStrings.Mission.ImmersionOnly : MfdStrings.Mission.CustomMix,
                 full ? AvState.Ready : immersion ? AvState.Info : AvState.Caution);
-            tally?.Set(allOn + " / " + allTotal, "SYSTEMS ON",
-                off.Count == 0 ? "NOTHING SWITCHED OFF" : off.Count + " SWITCHED OFF FOR THIS MISSION");
+            tally?.Set(allOn + " / " + allTotal, MfdStrings.Mission.SystemsOn,
+                off.Count == 0 ? MfdStrings.Mission.NothingSwitchedOff : MfdStrings.Mission.SwitchedOffForThisMission(off.Count));
             int cockpitOn = allOn - (battlefieldTotal - battlefieldOff), cockpitTotal = allTotal - battlefieldTotal;
             cockpitLoad?.Set(cockpitOn / (float)Mathf.Max(1, cockpitTotal), cockpitOn + " / " + cockpitTotal,
                 cockpitOn == cockpitTotal ? AvState.Ready : AvState.Caution);

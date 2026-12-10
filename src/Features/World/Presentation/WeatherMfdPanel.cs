@@ -27,9 +27,9 @@ internal sealed class WeatherMfdPanel : MfdPage
     private bool footerHeld, footerManual;
 
     public WeatherMfdPanel(WeatherSettings config, WeatherManager manager)
-        : base(MfdSlots.Weather, "Weather", "BoscaliWeather.Screen", false, MfdMount.Host)
+        : base(MfdSlots.Weather, MfdStrings.Weather.Title, "BoscaliWeather.Screen", false, MfdMount.Host)
     {
-        Rail = new MfdRailInfo("Weather", AvIcon.Cloud, MfdRailGroup.System, 1);
+        Rail = new MfdRailInfo(MfdStrings.Weather.Title, AvIcon.Cloud, MfdRailGroup.System, 1);
         settings = config;
         weather = manager;
     }
@@ -89,7 +89,7 @@ internal sealed class WeatherMfdPanel : MfdPage
         LunarData lunar = weather.GetLunarData();
 
         bool held = !hasBrief || brief.Held;
-        string nextText = held ? "HELD" : brief.NextKm >= 0f ? AvNum.Fixed(brief.NextKm, 0) + " km" : "CLEAR";
+        string nextText = held ? MfdStrings.Weather.Held : brief.NextKm >= 0f ? MfdStrings.Weather.KmFormat2(AvNum.Fixed(brief.NextKm, 0)) : MfdStrings.Weather.ClearUpper;
         float nextFrac = held || brief.NextKm < 0f ? 0f : Mathf.Clamp01(1f - brief.NextKm / 150f);
         string story = hasBrief ? brief.Story : null;
         bool manual = weather.IsManualOverride;
@@ -97,7 +97,7 @@ internal sealed class WeatherMfdPanel : MfdPage
         if (footerText == null || footerHeld != held || footerManual != manual || footerStory != footerKey)
         {
             footerHeld = held; footerManual = manual; footerStory = footerKey;
-            footerText = manual ? "Held (Ctrl+O) · " + regime.Name : held ? "Held · Tape paused" : "Tape · " + story;
+            footerText = manual ? MfdStrings.Weather.HeldCtrlO(regime.Name) : held ? MfdStrings.Weather.HeldTapePaused : MfdStrings.Weather.Tape(story);
         }
 
         data.Next = nextText;

@@ -104,9 +104,9 @@ internal static class MfdPanelDock
             bg.raycastTarget = false;
             bg.enabled = false;
         }
-        RoundCorners(dock);
+        ClipPage(dock);
 
-        dock.SetAsLastSibling();
+        AvBind.SiblingLast(dock);
         EnsureGlass(canvas);
         MfdFieldLog.Ensure(canvas, columns);
 
@@ -277,7 +277,7 @@ internal static class MfdPanelDock
         }
 
         if (height <= 1f) height = AvTokens.PanelHeight;
-        return dock == null ? height : Mathf.Min(height, dock.rect.height);
+        return dock == null ? height : Mathf.Min(height, dock.rect.height / PageScale(screen));
     }
 
     public static float VisibleWidth(MFDScreen screen)
@@ -306,6 +306,11 @@ internal static class MfdPanelDock
         return Mathf.Clamp(width, 360f, MaxColumnWidth);
     }
 
+    // Pages author custom plots at a fixed width. Fit the complete surface in a narrow dock,
+    // keeping the scroll viewport in the same logical coordinates as its controls.
+    private static float PageScale(MFDScreen screen) =>
+        Mathf.Clamp(dockWidth / VisibleWidth(screen), .01f, 1f);
+
     private static void FitConsoles(MFDScreen screen)
     {
         if (screen == null || dock == null) return;
@@ -317,7 +322,7 @@ internal static class MfdPanelDock
             for (int i = 0; i < consoleSizes.Count; i++)
                 if (consoleSizes[i].Console == console) { known = true; break; }
             if (!known) consoleSizes.Add(new ConsoleSize { Screen = screen, Console = console, Height = console.Root.rect.height });
-            console.SetHeight(dock.rect.height);
+            console.SetHeight(dock.rect.height / PageScale(screen));
         }
     }
 
@@ -337,7 +342,7 @@ internal static class MfdPanelDock
         for (int i = 0; i < consoleSizes.Count; i++)
         {
             ConsoleSize size = consoleSizes[i];
-            if (size.Console.Root != null && size.Screen != null && size.Screen.isActive) size.Console.SetHeight(height);
+            if (size.Console.Root != null && size.Screen != null && size.Screen.isActive) size.Console.SetHeight(height / PageScale(size.Screen));
         }
         for (int i = 0; i < docked.Count; i++)
             if (docked[i].Screen != null && docked[i].Screen.isActive)
@@ -348,19 +353,13 @@ internal static class MfdPanelDock
     public static bool ContainsScreenPoint(Vector2 screenPoint) =>
         PageOpen() && MapUiPointer.Contains(dock, screenPoint);
 
-    // A rounded stencil clips the docked page to the card shape.
-    private static void RoundCorners(RectTransform target)
+    // The dock is rectangular, so clipping can use the canvas scissor without a stencil draw.
+    private static void ClipPage(RectTransform target)
     {
-        if (target.GetComponent<Mask>() != null || target.GetComponent<Graphic>() != null) return;
-        AvFrame shape = target.gameObject.AddComponent<AvFrame>();
-        shape.Radius = 0f;
-        shape.Stroke = 0f;
-        shape.raycastTarget = false;
-        shape.Paint(Color.white, Color.clear);
-        target.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+        if (target.GetComponent<RectMask2D>() == null) target.gameObject.AddComponent<RectMask2D>();
     }
 
-    // Shadow and hairline ring drawn over the dock; the page keeps its own ground.
+    // The hairline sits above the page so it stays visible over native screens.
     private static void EnsureGlass(Canvas canvas)
     {
         if (glass == null || glass.transform.parent != canvas.transform)
@@ -414,15 +413,15 @@ internal static class MfdPanelDock
         rt.anchorMin = rt.anchorMax = Vector2.zero;
         rt.pivot = new Vector2(0f, 1f);
         rt.anchoredPosition = Vector2.zero;
-        slot.anchoredPosition = new Vector2(0f, VisibleHeight(screen));
+        float scale = PageScale(screen);
+        slot.localScale = new Vector3(scale, scale, 1f);
+        slot.anchoredPosition = new Vector2(0f, VisibleHeight(screen) * scale);
     }
 
     public static void OnScreenShown(MFDScreen screen)
     {
         if (screen == null || dock == null) return;
         if (!IsDocked(screen)) return;
-
-        if (MfdColumnFold.Folded) MfdColumnFold.Unfold(false);
 
         var rt = screen.transform as RectTransform;
         if (rt == null) return;

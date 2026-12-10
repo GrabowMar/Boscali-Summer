@@ -47,6 +47,10 @@ internal sealed class TacticalSectorGrid
 
     public static readonly Color32 FriendlyTint = new Color32(35, 130, 235, 255);
     public static readonly Color32 HostileTint = new Color32(230, 45, 45, 255);
+    internal static readonly Color32 SatelliteFriendlyTint = new Color32(113, 148, 172, 255);
+    internal static readonly Color32 SatelliteHostileTint = new Color32(183, 131, 127, 255);
+    internal static readonly Color32 SatelliteContestedTint = new Color32(172, 139, 86, 255);
+    private static readonly Color32 SatelliteHatch = new Color32(212, 175, 112, 255);
 
     public float CellSize { get; private set; }
     public uint GridVersion { get; private set; }
@@ -119,6 +123,8 @@ internal sealed class TacticalSectorGrid
     private readonly bool[] cellClaimed;
 
     private readonly byte[] sea;
+    private ushort[] landRegions;
+    private readonly ushort[] nodeRegions = new ushort[MaximumNodes];
     private bool hasSea;
     private ulong seaHash;
 
@@ -193,13 +199,16 @@ internal sealed class TacticalSectorGrid
     private void UpdateLayout(float requestedCellSize)
     {
         float cell = float.IsFinite(requestedCellSize) ? System.Math.Max(requestedCellSize, MinimumCellSize) : DefaultCellSize;
-        while (CellCount(cell) > MaximumCells && cell < 1000000f) cell *= 2f;
+        do
+        {
+            OriginX = (float)System.Math.Floor((WorldSizeX * -.5f + AlignmentX) / cell) * cell - AlignmentX;
+            OriginZ = (float)System.Math.Floor((WorldSizeY * -.5f + AlignmentY) / cell) * cell - AlignmentY;
+            ResolutionX = System.Math.Max(1, (int)System.Math.Ceiling((WorldSizeX * .5f - OriginX) / cell));
+            ResolutionY = System.Math.Max(1, (int)System.Math.Ceiling((WorldSizeY * .5f - OriginZ) / cell));
+            if ((long)ResolutionX * ResolutionY <= MaximumCells) break;
+            cell *= 2f;
+        } while (true);
         CellSize = cell;
-
-        OriginX = (float)System.Math.Floor((WorldSizeX * -0.5f + AlignmentX) / cell) * cell - AlignmentX;
-        OriginZ = (float)System.Math.Floor((WorldSizeY * -0.5f + AlignmentY) / cell) * cell - AlignmentY;
-        ResolutionX = System.Math.Max(1, (int)System.Math.Ceiling((WorldSizeX * 0.5f - OriginX) / cell));
-        ResolutionY = System.Math.Max(1, (int)System.Math.Ceiling((WorldSizeY * 0.5f - OriginZ) / cell));
         displayClusters = new SectorClusterTree.Cluster[TotalSectors];
         Array.Clear(sea, 0, sea.Length);
         hasSea = false;
@@ -222,14 +231,41 @@ internal sealed class TacticalSectorGrid
             sea[index] = land ? (byte)0 : (byte)1;
             if (!land) { seaCells++; hash = HashStep(hash, (uint)index); }
         }
-        hasSea = seaCells > 0 && seaCells < cells;
-        if (!hasSea) Array.Clear(sea, 0, cells);
+        hasSea = seaCells > 0;
+        if (hasSea) LabelLandRegions(cells);
+        strategicDirty = true;
         seaHash = hasSea ? hash : 0UL;
         displayDirty = true;
     }
 
-    private long CellCount(float cell)
-        => (long)System.Math.Ceiling(WorldSizeX / cell) * (long)System.Math.Ceiling(WorldSizeY / cell);
+    // Computed only when the terrain mask changes. Ground sources cannot seed a separate island.
+    private void LabelLandRegions(int cells)
+    {
+        landRegions ??= new ushort[cells];
+        Array.Clear(landRegions, 0, cells);
+        ushort region = 0;
+        for (int seed = 0; seed < cells; seed++)
+        {
+            if (sea[seed] != 0 || landRegions[seed] != 0) continue;
+            int top = 0;
+            MarkLand(seed, ++region, ref top);
+            while (top > 0)
+            {
+                int i = pocketStack[--top], col = i % ResolutionX;
+                if (col > 0) MarkLand(i - 1, region, ref top);
+                if (col + 1 < ResolutionX) MarkLand(i + 1, region, ref top);
+                if (i >= ResolutionX) MarkLand(i - ResolutionX, region, ref top);
+                if (i + ResolutionX < cells) MarkLand(i + ResolutionX, region, ref top);
+            }
+        }
+    }
+
+    private void MarkLand(int i, ushort region, ref int top)
+    {
+        if (sea[i] != 0 || landRegions[i] != 0) return;
+        landRegions[i] = region;
+        pocketStack[top++] = i;
+    }
 
     private static bool ValidWorldSize(float value) => float.IsFinite(value) && value > 1000f && value <= 10000000f;
 
@@ -253,6 +289,8 @@ internal sealed class TacticalSectorGrid
             hash = (hash ^ (uint)node.X.GetHashCode()) * 1099511628211UL;
             hash = (hash ^ (uint)node.Z.GetHashCode()) * 1099511628211UL;
             hash = (hash ^ (byte)node.Faction) * 1099511628211UL;
+            hash = (hash ^ (uint)node.MaxRadius.GetHashCode()) * 1099511628211UL;
+            hash = (hash ^ (node.IsAirbase ? 1u : 0u)) * 1099511628211UL;
         }
         return hash ^ (uint)nodes.Count;
     }
@@ -274,6 +312,7 @@ internal sealed class TacticalSectorGrid
         Array.Copy(other.hostileForce, hostileForce, cells);
         Array.Copy(other.sectorStates, sectorStates, cells);
         Array.Copy(other.frontBand, frontBand, cells);
+        Array.Copy(other.cellKeys, cellKeys, cells);
         Array.Copy(other.nodeAnchors, nodeAnchors, cells);
         Array.Copy(other.frontSegments, frontSegments, other.FrontlineSegmentCount);
         Array.Copy(other.displayClusters, displayClusters, other.displayQuadCount);
@@ -283,6 +322,8 @@ internal sealed class TacticalSectorGrid
         CopySeaFrom(other);
         nodes.Clear();
         nodes.AddRange(other.nodes);
+        nodeSignature = other.nodeSignature;
+        strategicDirty = true;
         hasEvaluated = other.hasEvaluated;
         GridVersion = other.GridVersion;
         displayHash = other.displayHash;
@@ -316,6 +357,7 @@ internal sealed class TacticalSectorGrid
         Array.Copy(other.sectorStates, sectorStates, cells);
         Array.Copy(other.holdStrength, holdStrength, cells);
         Array.Copy(other.frontBand, frontBand, cells);
+        Array.Copy(other.cellKeys, cellKeys, cells);
         CopySeaFrom(other);
         displayHash = other.displayHash;
         displayDirty = false;
@@ -325,6 +367,12 @@ internal sealed class TacticalSectorGrid
     {
         if (seaHash == other.seaHash && hasSea == other.hasSea) return;
         Array.Copy(other.sea, sea, TotalSectors);
+        if (other.hasSea)
+        {
+            landRegions ??= new ushort[TotalSectors];
+            Array.Copy(other.landRegions, landRegions, TotalSectors);
+        }
+        strategicDirty = true;
         hasSea = other.hasSea;
         seaHash = other.seaHash;
     }
@@ -412,23 +460,24 @@ internal sealed class TacticalSectorGrid
             node.MaxRadius = radius;
             node.IsAirbase = isAirbase;
             nodes[i] = node;
-            HashNode(worldX, worldZ, faction, radius, id);
+            HashNode(worldX, worldZ, faction, radius, id, isAirbase);
             return;
         }
         if (nodes.Count < MaximumNodes)
         {
             nodes.Add(new TacticalNode(id, name, worldX, worldZ, faction, radius, isAirbase));
-            HashNode(worldX, worldZ, faction, radius, id);
+            HashNode(worldX, worldZ, faction, radius, id, isAirbase);
         }
     }
 
-    private void HashNode(float worldX, float worldZ, SectorControl faction, float radius, int id)
+    private void HashNode(float worldX, float worldZ, SectorControl faction, float radius, int id, bool isAirbase)
     {
         nodeSignature = nodeSignature * 1099511628211UL ^ (uint)id;
         nodeSignature = nodeSignature * 1099511628211UL ^ (uint)worldX.GetHashCode();
         nodeSignature = nodeSignature * 1099511628211UL ^ (uint)worldZ.GetHashCode();
         nodeSignature = nodeSignature * 1099511628211UL ^ (uint)(byte)faction;
         nodeSignature = nodeSignature * 1099511628211UL ^ (uint)radius.GetHashCode();
+        nodeSignature = nodeSignature * 1099511628211UL ^ (isAirbase ? 1u : 0u);
     }
 
     public static float GroundObservationWeight(bool defensiveBuilding)
@@ -486,7 +535,9 @@ internal sealed class TacticalSectorGrid
         if (!float.IsFinite(weight) || weight <= 0f || !float.IsFinite(influenceRadius) || influenceRadius < 0f ||
             !WorldToCell(worldX, worldZ, out int col, out int row)) return;
         weight = System.Math.Min(weight, 100f);
-        float radius = System.Math.Min(influenceRadius, 16000f);
+        if (hasSea && sea[row * ResolutionX + col] != 0) return;
+        ushort region = hasSea ? landRegions[row * ResolutionX + col] : (ushort)0;
+        float radius = System.Math.Min(influenceRadius, System.Math.Min(16000f, MaximumInfluenceCells * CellSize));
 
         int reach = System.Math.Min(MaximumInfluenceCells, (int)System.Math.Ceiling(radius / CellSize));
         CellToCenter(col, row, out float centerX, out float centerZ);
@@ -502,6 +553,7 @@ internal sealed class TacticalSectorGrid
                 float falloff = kernel[(r - row + MaximumInfluenceCells) * stride + c - col + MaximumInfluenceCells];
                 if (!(falloff > 0f)) continue;
                 int index = r * ResolutionX + c;
+                if (hasSea && landRegions[index] != region) continue;
                 force[index] = System.Math.Min(1000f, force[index] + weight * falloff);
             }
         }
@@ -519,6 +571,7 @@ internal sealed class TacticalSectorGrid
             TacticalNode node = nodes[i];
             WorldToCell(node.X, node.Z, out int c, out int r);
             int index = r * ResolutionX + c;
+            if (hasSea && sea[index] != 0) continue;
             float opposing = node.Faction == SectorControl.Friendly ? hostileForce[index] : friendlyForce[index];
             node.IsContested = node.Faction != SectorControl.Neutral && opposing > PresenceThreshold;
             node.CaptureProgress = node.IsContested ? opposing / System.Math.Max(PresenceThreshold, friendlyForce[index] + hostileForce[index]) : 0f;
@@ -533,6 +586,13 @@ internal sealed class TacticalSectorGrid
         for (int index = 0; index < cellCount; index++)
         {
             float friendly = friendlyForce[index], hostile = hostileForce[index];
+            if (hasSea && sea[index] != 0)
+            {
+                // A late-arriving coastline must also retire any previously computed offshore occupation.
+                friendlyForce[index] = hostileForce[index] = holdStrength[index] = cellTarget[index] = 0f;
+                cellFree[index] = cellClaimed[index] = false;
+                continue;
+            }
             float total = friendly + hostile;
             float pressure = (friendly - hostile) / System.Math.Max(3f, total);
             float target = System.Math.Clamp(strategicField[index] + 2f * pressure, -1f, 1f);
@@ -587,7 +647,6 @@ internal sealed class TacticalSectorGrid
             {
                 int index = r * ResolutionX + c;
                 float friendly = friendlyForce[index], hostile = hostileForce[index];
-                float target = cellTarget[index];
                 float before = passStartHold[index];
 
                 if (nodeAnchors[index] != 0) holdStrength[index] = AnchorHold(index);
@@ -595,8 +654,6 @@ internal sealed class TacticalSectorGrid
                 SectorControl previousState = sectorStates[index];
                 SectorControl state = (SectorControl)ControlFieldCore.Classify(hold, friendly, hostile, nodeAnchors[index] == 3);
 
-                if (state == SectorControl.Neutral && target != 0f)
-                    state = (hold != 0f ? hold : target) > 0f ? SectorControl.Friendly : SectorControl.Hostile;
                 sectorStates[index] = state;
 
                 if (sectorStates[index] != previousState || System.Math.Abs(hold - before) > 0.01f)
@@ -647,7 +704,6 @@ internal sealed class TacticalSectorGrid
     private float Coupled(int index, out bool surrounded)
     {
         surrounded = false;
-        if (cellTarget[index] == 0f) return 0f;
         int r = index / ResolutionX, c = index - r * ResolutionX;
         float own = previousHold[index], sum = 0f;
         int count = 0, opposing = 0;
@@ -659,7 +715,9 @@ internal sealed class TacticalSectorGrid
             {
                 int cc = c + dc;
                 if ((dr == 0 && dc == 0) || cc < 0 || cc >= ResolutionX) continue;
-                float h = previousHold[rr * ResolutionX + cc];
+                int neighbor = rr * ResolutionX + cc;
+                if (hasSea && landRegions[neighbor] != landRegions[index]) continue;
+                float h = previousHold[neighbor];
                 sum += h;
                 count++;
                 if (own > ControlFieldCore.HoldEpsilon ? h < -ControlFieldCore.HoldEpsilon
@@ -708,24 +766,34 @@ internal sealed class TacticalSectorGrid
         strategicSignature = nodeSignature;
         strategicDirty = false;
 
+        if (hasSea)
+            for (int n = 0; n < nodes.Count; n++)
+            {
+                WorldToCell(nodes[n].X, nodes[n].Z, out int c, out int r);
+                nodeRegions[n] = landRegions[r * ResolutionX + c];
+            }
+
         for (int r = 0; r < ResolutionY; r++)
         {
             for (int c = 0; c < ResolutionX; c++)
             {
+                int index = r * ResolutionX + c;
+                if (hasSea && sea[index] != 0) { strategicField[index] = 0f; continue; }
                 CellToCenter(c, r, out float x, out float z);
                 float friendlyInfluence = 0f, hostileInfluence = 0f;
                 for (int n = 0; n < nodes.Count; n++)
                 {
                     TacticalNode node = nodes[n];
-                    if (node.Faction == SectorControl.Neutral) continue;
-                    float influence = node.MaxRadius / (node.MaxRadius + Scalar.Distance2D(x, z, node.X, node.Z));
+                    if (node.Faction == SectorControl.Neutral || (hasSea && nodeRegions[n] != landRegions[index])) continue;
+                    float distance = Scalar.Distance2D(x, z, node.X, node.Z);
+                    float influence = node.IsAirbase ? node.MaxRadius / (node.MaxRadius + distance) :
+                        System.Math.Max(0f, 1f - distance / node.MaxRadius);
                     if (node.Faction == SectorControl.Friendly) friendlyInfluence = System.Math.Max(friendlyInfluence, influence);
                     else hostileInfluence = System.Math.Max(hostileInfluence, influence);
                 }
                 float strongest = System.Math.Max(friendlyInfluence, hostileInfluence);
-                strategicField[r * ResolutionX + c] = strongest > 0f
-                    ? System.Math.Clamp(3f * (friendlyInfluence - hostileInfluence) / strongest, -1f, 1f)
-                    : 0f;
+                strategicField[index] = System.Math.Clamp(3f * (friendlyInfluence - hostileInfluence) /
+                    System.Math.Max(.25f, strongest), -1f, 1f);
             }
         }
     }
@@ -775,7 +843,7 @@ internal sealed class TacticalSectorGrid
             {
                 int cell = pocketStack[--top];
                 pocketRegion[count++] = cell;
-                if (!opposed) opposed = OpposedAt(cell, owner);
+                if (!opposed) opposed = (hasSea && sea[cell] != 0) || OpposedAt(cell, owner);
                 int c = cell % ResolutionX, r = cell / ResolutionX;
                 ExplorePocketCell(c - 1, r, owner, ref top);
                 ExplorePocketCell(c + 1, r, owner, ref top);
@@ -872,7 +940,9 @@ internal sealed class TacticalSectorGrid
     {
         for (int i = 0; i < cellCount; i++)
         {
-            byte key = (byte)(((int)sectorStates[i] << 2) | frontBand[i]);
+            float presence = System.Math.Max(friendlyForce[i], hostileForce[i]);
+            int occupation = presence >= DefensiveBuildingWeight ? 3 : presence >= VehicleWeight ? 2 : presence > PresenceThreshold ? 1 : 0;
+            byte key = (byte)((occupation << 4) | ((int)sectorStates[i] << 2) | frontBand[i]);
             if (sectorStates[i] == SectorControl.Contested) key |= SectorClusterTree.NonMergeable;
             cellKeys[i] = key;
         }
@@ -1071,7 +1141,8 @@ internal sealed class TacticalSectorGrid
         int texWidth,
         int texHeight,
         bool showSectors,
-        float globalOpacity)
+        float globalOpacity,
+        bool satellite = false)
     {
         if (texWidth < 1 || texHeight < 1 || texWidth > MaximumTextureSize || texHeight > MaximumTextureSize)
             throw new ArgumentOutOfRangeException(nameof(texWidth), "Tactical overlay dimensions must be 1.." + MaximumTextureSize + ".");
@@ -1095,15 +1166,19 @@ internal sealed class TacticalSectorGrid
         EnsureDisplay();
         pixelBufferBlank = false;
 
-        float fillAlpha = System.Math.Clamp(globalOpacity * 255f * 0.32f, 12f, 40f);
+        float fillAlpha = satellite ? globalOpacity * 255f : System.Math.Clamp(globalOpacity * 255f * 0.32f, 12f, 40f);
+        Color32 friendlyTint = satellite ? SatelliteFriendlyTint : FriendlyTint;
+        Color32 hostileTint = satellite ? SatelliteHostileTint : HostileTint;
+        float rimStrength = satellite ? 0f : RimStrength;
         float pxPerCellX = CellSize / WorldSizeX * texWidth;
         float pxPerCellY = CellSize / WorldSizeY * texHeight;
         float originPxX = (OriginX + WorldSizeX * 0.5f) / WorldSizeX * texWidth;
         float originPxY = (OriginZ + WorldSizeY * 0.5f) / WorldSizeY * texHeight;
 
         float edgeScale = System.Math.Min(pxPerCellX, pxPerCellY) / 1.5f;
-        int period = System.Math.Clamp((int)(System.Math.Min(pxPerCellX, pxPerCellY) / 2f), 4, 12);
-        int hairline = System.Math.Max(1, period / 5);
+        int cellPeriod = (int)(System.Math.Min(pxPerCellX, pxPerCellY) / 2f);
+        int period = satellite ? System.Math.Clamp(cellPeriod, 14, 24) : System.Math.Clamp(cellPeriod, 4, 12);
+        int hairline = System.Math.Max(1, period / (satellite ? 3 : 5));
 
         BakeScratch scratch = bakeScratch ?? (bakeScratch = new BakeScratch());
         scratch.Reserve(texWidth, texHeight, ResolutionX, ResolutionY);
@@ -1140,8 +1215,8 @@ internal sealed class TacticalSectorGrid
             }
         }
 
-        float hostileR = HostileTint.r, hostileG = HostileTint.g, hostileB = HostileTint.b;
-        float spanR = FriendlyTint.r - HostileTint.r, spanG = FriendlyTint.g - HostileTint.g, spanB = FriendlyTint.b - HostileTint.b;
+        float hostileR = hostileTint.r, hostileG = hostileTint.g, hostileB = hostileTint.b;
+        float spanR = friendlyTint.r - hostileR, spanG = friendlyTint.g - hostileG, spanB = friendlyTint.b - hostileB;
 
         float insideHeld = (1f - 0.5f) * edgeScale;
         float coverHeld = System.Math.Min(1f, insideHeld + 0.5f);
@@ -1170,7 +1245,7 @@ internal sealed class TacticalSectorGrid
                 int i01 = r1 * ResolutionX + c0, i11 = r1 * ResolutionX + c1;
                 SectorControl s00 = sectorStates[i00], s10 = sectorStates[i10];
                 SectorControl s01 = sectorStates[i01], s11 = sectorStates[i11];
-                float w00 = BandWeight(i00), w10 = BandWeight(i10), w01 = BandWeight(i01), w11 = BandWeight(i11);
+                float w00 = BandWeight(i00, satellite), w10 = BandWeight(i10, satellite), w01 = BandWeight(i01, satellite), w11 = BandWeight(i11, satellite);
                 if ((s00 == SectorControl.Neutral && s10 == SectorControl.Neutral &&
                      s01 == SectorControl.Neutral && s11 == SectorControl.Neutral) ||
                     (w00 == 0f && w10 == 0f && w01 == 0f && w11 == 0f))
@@ -1182,7 +1257,7 @@ internal sealed class TacticalSectorGrid
                 if (s00 != SectorControl.Contested && s00 == s10 && s00 == s01 && s00 == s11 &&
                     w00 == w10 && w00 == w01 && w00 == w11)
                 {
-                    Color32 flat = s00 == SectorControl.Friendly ? FriendlyTint : HostileTint;
+                    Color32 flat = s00 == SectorControl.Friendly ? friendlyTint : hostileTint;
                     flat.a = (byte)System.Math.Max(1f, fillAlpha * w00);
                     AddRun(pixelBuffer, texWidth, ref runFrom, ref runTo, ref runColor, yMin, yMax, xMin, xMax + 1, flat);
                     continue;
@@ -1257,7 +1332,7 @@ internal sealed class TacticalSectorGrid
                             weight = shape / owned;
                             rim = System.Math.Max(0f, 1f - System.Math.Abs(inside - RimInset) / RimInset);
                         }
-                        float alpha = fillAlpha * (weight + rim * RimStrength);
+                        float alpha = fillAlpha * (weight + rim * rimStrength);
 
                         float hold = column.HLow + column.HDelta * ty;
                         float slopeSquared = gx2 + column.Gy2;
@@ -1275,6 +1350,18 @@ internal sealed class TacticalSectorGrid
                             float hatch = ClampF((contested - 0.5f) * edgeScale + 0.5f, 0f, 1f);
                             if (hatch > 0f)
                             {
+                                if (satellite)
+                                {
+                                    // Break the diagonal ink occasionally, in fixed map coordinates.
+                                    bool stripe = phase < hairline && (((x - y) >> 3) & 7) != 0;
+                                    Color32 warm = stripe ? SatelliteHatch : SatelliteContestedTint;
+                                    float r = hostileR + spanR * friendly, g = hostileG + spanG * friendly, b = hostileB + spanB * friendly;
+                                    float strength = alpha + fillAlpha * (stripe ? 0.80f : 0.18f) * hatch;
+                                    pixelBuffer[rowOffset + x] = new Color32((byte)(r + (warm.r - r) * hatch),
+                                        (byte)(g + (warm.g - g) * hatch), (byte)(b + (warm.b - b) * hatch),
+                                        (byte)ClampF(strength * cover, 0f, 255f));
+                                    continue;
+                                }
                                 if (phase < hairline)
                                 {
                                     friendly += ((friendly >= 0.5f ? 0f : 1f) - friendly) * hatch;
@@ -1374,10 +1461,19 @@ internal sealed class TacticalSectorGrid
         return (int)System.Math.Ceiling(originPx + cell * pxPerCell - 0.5f);
     }
 
-    private float BandWeight(int index)
+    private float BandWeight(int index, bool satellite)
     {
         if (hasSea && sea[index] != 0) return 0f;
         byte band = frontBand[index];
+        if (satellite)
+        {
+            if (sectorStates[index] == SectorControl.Neutral) return 0f;
+            if (sectorStates[index] == SectorControl.Contested) return .93f;
+            // Keep the aerial image dominant in quiet areas; garrisons and front cells take stronger ink.
+            float front = band == 2 ? 1f : band == 1 ? .67f : .25f;
+            int occupation = (cellKeys[index] >> 4) & 3;
+            return System.Math.Max(front, .25f + .19f * occupation);
+        }
         if (sectorStates[index] == SectorControl.Neutral)
             return band == 3 ? 1f : band == 2 ? 0.55f : band == 1 ? 0.22f : 0f;
         return band == 2 ? 1f : band == 1 ? 0.55f : 0.22f;

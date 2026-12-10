@@ -34,8 +34,8 @@ public class AvPagedStack<T> : AvPart where T : AvPart
             if (startHidden) AvBind.Active(rows[i].Rect, false);
             if (ticker != null) ticker.Register(rows[i]);
         }
-        prev = AvControl.Make(Rect, new AvControl.Spec("PREV", () => Go(Page - 1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
-        next = AvControl.Make(Rect, new AvControl.Spec("NEXT", () => Go(Page + 1), AvButtonStyle.Quiet, AvIcon.ChevronRight, true));
+        prev = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Console.Prev, () => Go(Page - 1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
+        next = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Console.Next, () => Go(Page + 1), AvButtonStyle.Quiet, AvIcon.ChevronRight, true));
         range = AvText.Make(Rect, "Range", AvTextRole.DataSmall, "", TextAlignmentOptions.Center, true);
     }
 
@@ -63,7 +63,7 @@ public class AvPagedStack<T> : AvPart where T : AvPart
         if (changedPage)
         {
             rangeFirst = first; rangeCount = count;
-            AvBind.Text(range, count == 0 ? "0 OF 0" : (first + 1) + "–" + Mathf.Min(count, first + rows.Length) + " OF " + count);
+            AvBind.Text(range, count == 0 ? MfdStrings.Console.Value0Of0 : (first + 1) + "–" + Mathf.Min(count, first + rows.Length) + " OF " + count);
         }
         prev.Interactable = Page > 0;
         next.Interactable = Page < Pages - 1;

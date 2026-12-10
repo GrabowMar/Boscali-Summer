@@ -121,13 +121,11 @@ internal static class WindowPointer
         if (hovered != null)
         {
             ((IPointerExitHandler)hovered).OnPointerExit(Data());
-            if (hovered.TryGetComponent<AvHelpTip>(out var tip)) tip.OnPointerExit(Data());
         }
         hovered = next;
         if (hovered != null)
         {
             ((IPointerEnterHandler)hovered).OnPointerEnter(Data());
-            if (hovered.TryGetComponent<AvHelpTip>(out var tip)) tip.OnPointerEnter(Data());
         }
     }
 }

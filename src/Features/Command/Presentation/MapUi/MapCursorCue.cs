@@ -71,12 +71,16 @@ internal static class MapCursorCue
                 Color bracketInk = selected ? warn : accent;
                 DrawBrackets(b, bounds, iconPos, 15f, 5.5f, 1.8f, bracketInk);
             }
-            else if (airbase != null && airbase.iconImage != null &&
-                ToHost(viewport, uiCam, airbase.iconImage.transform.position, out Vector2 basePos))
+            else if (airbase != null && airbase.iconImage != null)
             {
-                FactionMode side = airbase.airbase != null ? DynamicMap.GetFactionMode(airbase.airbase.CurrentHQ, false) : default;
-                Color baseInk = side == FactionMode.Friendly ? friendly : side == FactionMode.Enemy ? hostile : accent;
-                DrawBrackets(b, bounds, basePos, 18f, 6.5f, 1.8f, baseInk);
+                Vector3 world = airbase.iconImage.transform.position;
+                if ((!MfdTerrainRelief.IsDrawing || SatelliteOverlay.TryAirfieldPosition(airbase, out world)) &&
+                    ToHost(viewport, uiCam, world, out Vector2 basePos))
+                {
+                    FactionMode side = airbase.airbase != null ? DynamicMap.GetFactionMode(airbase.airbase.CurrentHQ, false) : default;
+                    Color baseInk = side == FactionMode.Friendly ? friendly : side == FactionMode.Enemy ? hostile : accent;
+                    DrawBrackets(b, bounds, basePos, 18f, 6.5f, 1.8f, baseInk);
+                }
             }
         }
 

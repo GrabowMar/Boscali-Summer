@@ -19,6 +19,8 @@ public static class AvTextures
     public static Texture2D HeaderCarbon =>
         Load(ref headerCarbon, ref headerAttempted, "NOAvionics.tex.header-carbon.png", TextureWrapMode.Clamp);
 
+    public static Color ScopeTint => Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), AvInk.Ink, 0.45f);
+
     public static Texture2D PhosphorScope =>
         Load(ref phosphorScope, ref phosphorAttempted, "NOAvionics.tex.phosphor-scope.png", TextureWrapMode.Clamp);
 

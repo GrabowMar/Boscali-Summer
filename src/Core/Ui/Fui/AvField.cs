@@ -54,7 +54,7 @@ public sealed class AvField : AvPart
     {
         AvStyle f = AvStyleHost.FuiStyle("field", focused ? "focus" : null);
         AvStyle b = AvStyleHost.FuiStyle("field");
-        frame.Stroke = 1f;
+        frame.Stroke = focused ? 2f : 1f;
         frame.Paint(AvStyleHost.Resolve(f.Background.HasValue ? f.Background : b.Background, AvTheme.SurfaceSunken),
                     AvStyleHost.Resolve(f.Border, AvTheme.Frame));
         text.color = AvStyleHost.Resolve(b.Color, AvTheme.TextPrimary);

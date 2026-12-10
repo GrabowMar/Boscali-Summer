@@ -25,7 +25,6 @@ internal sealed partial class HangarConsole
             public AvFrame Frame;
             public Image Icon;
             public TMP_Text Code, Owned, Stock;
-            public AvHelpTip Tip;
             public AvState State = AvState.Inert;
             public bool Hover;
         }
@@ -67,8 +66,6 @@ internal sealed partial class HangarConsole
             AvText.Set(t.Code, code);
             AvText.Set(t.Owned, owned);
             AvText.Set(t.Stock, stock);
-            if (t.Tip == null) t.Tip = AvHelpTip.Attach(t.Frame.gameObject, help, t.Code);
-            else if (t.Tip.Text != help) t.Tip.Text = help;
             if (t.State == state) return;
             t.State = state;
             Paint(t, i == selected);
@@ -154,7 +151,6 @@ internal sealed partial class HangarConsole
             public Image Rail;
             public TMP_Text Key, Value, Chevron;
             public AvHit Hit;
-            public AvHelpTip Tip;
             public AvState State = AvState.Inert;
             public bool Hover, Enabled = true, On;
         }
@@ -201,8 +197,6 @@ internal sealed partial class HangarConsole
             Cell c = cells[i];
             AvText.Set(c.Key, key);
             AvText.Set(c.Value, value);
-            if (c.Tip == null) c.Tip = AvHelpTip.Attach(c.Frame.gameObject, help, c.Key);
-            else if (c.Tip.Text != help) c.Tip.Text = help;
             if (c.State == state && c.Enabled == enabled && c.On == on) return;
             c.State = state;
             c.Enabled = enabled;

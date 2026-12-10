@@ -52,12 +52,21 @@ public sealed class AvSegmented : AvPart
 
     private float GroupWidth(float width) => label.text.Length == 0 || Stacked(width) ? width : Mathf.Min(width * 0.68f, options.Length * 90f + 2f * WellPad);
 
+    private int Columns(float groupWidth)
+    {
+        float preferred = 30f;
+        foreach (AvControl option in options)
+            preferred = Mathf.Max(preferred, Mathf.Min(112f, option.PreferredWidth));
+        return Mathf.Clamp(Mathf.FloorToInt((groupWidth - 2f * WellPad + 2f) / (preferred + 2f)), 1, Mathf.Max(1, options.Length));
+    }
+
     private float ControlsHeight(float width)
     {
-        float innerW = Mathf.Max(1f, width - 2f * WellPad);
-        float column = AvFlowMath.ColumnWidth(innerW, options.Length, 2f), height = 32f;
-        foreach (AvControl option in options) height = Mathf.Max(height, option.PreferredHeight(column) + 2f * WellPad);
-        return height;
+        int columns = Columns(width), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
+        float inner = Mathf.Max(1f, width - 2f * WellPad);
+        float column = AvFlowMath.ColumnWidth(inner, columns, 2f), rowHeight = 28f;
+        foreach (AvControl option in options) rowHeight = Mathf.Max(rowHeight, option.PreferredHeight(column));
+        return rows * rowHeight + (rows - 1) * 2f + 2f * WellPad;
     }
 
     public override float Measure(float width)
@@ -72,15 +81,16 @@ public sealed class AvSegmented : AvPart
         base.Place(s);
         bool stacked = Stacked(s.W);
         float gw = GroupWidth(s.W), innerW = Mathf.Max(0f, gw - 2f * WellPad);
-        float ow = AvFlowMath.ColumnWidth(innerW, options.Length, 2f), height = ControlsHeight(gw);
+        int columns = Columns(gw), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
+        float ow = AvFlowMath.ColumnWidth(innerW, columns, 2f), height = ControlsHeight(gw);
         float labelH = stacked ? AvText.Height(label, s.W) : s.H, y = stacked ? labelH + 4f : (s.H - height) * 0.5f;
         label.gameObject.SetActive(label.text.Length > 0);
         AvLay.Place(label.rectTransform, 0f, 0f, stacked ? s.W : Mathf.Max(0f, s.W - gw - 8f), labelH);
         float gx = s.W - gw;
         AvLay.Place(well.rectTransform, gx, y, gw, height);
-        float optH = Mathf.Max(20f, height - 2f * WellPad);
+        float optH = (height - 2f * WellPad - (rows - 1) * 2f) / rows;
         for (int i = 0; i < options.Length; i++)
-            AvLay.Place(options[i].Rect, gx + WellPad + i * (ow + 2f), y + WellPad, ow, optH);
+            AvLay.Place(options[i].Rect, gx + WellPad + (i % columns) * (ow + 2f), y + WellPad + (i / columns) * (optH + 2f), ow, optH);
     }
 
     public override void Restyle()

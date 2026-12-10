@@ -9,7 +9,7 @@ public sealed class AvSection : AvPart
 {
     private const float TopPad = 6f, Line = 22f;
     private readonly TMP_Text icon, title, caption;
-    private readonly Image leftTick, rule, ruleCap;
+    private readonly Image rule;
     private bool twoLines;
     private bool placed;
     private AvSlot lastSlot;
@@ -18,15 +18,12 @@ public sealed class AvSection : AvPart
     public AvSection(RectTransform parent, AvIcon glyph, string titleText, string captionText = null)
     {
         Rect = AvLay.Child(parent, "Section " + titleText);
-        leftTick = AvLay.Solid(Rect, "Tick", Color.clear);
         icon = AvIcons.Make(Rect, glyph, 14f, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText);
         AvText.Fit(title, false);
         caption = AvText.Make(Rect, "Caption", AvTextRole.ProseSmall, captionText ?? "", TextAlignmentOptions.MidlineRight);
         rule = AvLay.Solid(Rect, "Rule", Color.clear);
-        ruleCap = AvLay.Solid(Rect, "RuleCap", Color.clear);
         rule.enabled = false;
-        ruleCap.enabled = false;
         Restyle();
     }
 
@@ -53,8 +50,7 @@ public sealed class AvSection : AvPart
     {
         base.Place(slot);
         lastSlot = slot; placed = true;
-        AvLay.Place(leftTick.rectTransform, 0f, TopPad + 5f, 2f, 12f);
-        AvLay.Place(icon.rectTransform, 5f, TopPad + 4f, 14f, 14f);
+        AvLay.Place(icon.rectTransform, 1f, TopPad + 3f, 16f, 16f);
         float titleW = slot.W - 24f - (!twoLines && caption.text.Length > 0 ? captionW + 14f : 0f);
         AvLay.Place(title.rectTransform, 24f, TopPad, Mathf.Max(0f, titleW), titleH);
         title.alignment = titleH > Line ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineLeft;
@@ -68,22 +64,17 @@ public sealed class AvSection : AvPart
         float gap = ruleEnd - ruleStart;
         bool showRule = !twoLines && titleH <= Line && gap >= 28f;
         rule.enabled = showRule;
-        ruleCap.enabled = showRule;
         if (showRule)
         {
             AvLay.Place(rule.rectTransform, ruleStart, TopPad + Line * 0.5f, gap, 1f);
-            AvLay.Place(ruleCap.rectTransform, ruleEnd - 1f, TopPad + Line * 0.5f - 1.5f, 1f, 4f);
         }
     }
 
     public override void Restyle()
     {
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         title.color = AvStyleHost.FuiInk("section-title", AvTheme.TextPrimary);
-        leftTick.color = select;
-        icon.color = select.WithAlpha(0.85f);
+        icon.color = AvStyleHost.FuiInk("section-icon", AvTheme.Dim);
         caption.color = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
         rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.5f);
-        ruleCap.color = AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.75f);
     }
 }

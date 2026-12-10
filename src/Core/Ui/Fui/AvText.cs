@@ -35,6 +35,12 @@ public static class AvText
         if (t != null) t.fontSize = Mathf.Max(AvTypeScale.Floor, size);
     }
 
+    public static void RestoreNativeSize(TMP_Text text, float size, float maxSize)
+    {
+        text.fontSize = size;
+        text.fontSizeMax = maxSize;
+    }
+
     public static bool Set(TMP_Text t, string value)
     {
         string v = value ?? "";

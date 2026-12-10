@@ -12,6 +12,87 @@ internal static partial class VanillaMfdRebuild
     private static Color StateFill(AvState state) =>
         AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
 
+    private sealed class BriefHeading : AvPart
+    {
+        private readonly TMP_Text title, meta;
+        private readonly MfdPlateArt illustration;
+        private MfdPlate? boundPlate;
+        private bool hasIllustration;
+        private float artAspect = 1f;
+        private float lastWidth = -1f, lastTitleHeight, lastMetaHeight, lastSide;
+
+        public BriefHeading(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "Brief heading");
+            illustration = AvLay.Child(Rect, "Mission illustration").gameObject.AddComponent<MfdPlateArt>();
+            illustration.raycastTarget = false;
+            title = AvText.Make(Rect, "Mission", AvTextRole.Headline, "", TextAlignmentOptions.MidlineLeft, true);
+            meta = AvText.Make(Rect, "Mode and time", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft, true);
+            Restyle();
+        }
+
+        public void Set(string name, string detail, MfdPlate plate)
+        {
+            bool changed = AvText.Set(title, name) | AvText.Set(meta, detail);
+            if (boundPlate != plate)
+            {
+                boundPlate = plate;
+                bool available = MfdPlates.Apply(illustration, plate, artAspect);
+                changed |= available != hasIllustration;
+                hasIllustration = available;
+            }
+            if (changed)
+            {
+                if (PlacedWidth > 0f) Arrange(PlacedWidth, true);
+                Changed();
+            }
+        }
+
+        public override float Measure(float width) => Arrange(width, false);
+
+        public override void Place(AvSlot slot)
+        {
+            base.Place(slot);
+            Arrange(slot.W, true);
+        }
+
+        private float Arrange(float width, bool place)
+        {
+            const float inset = 12f;
+            float side = hasIllustration && width >= 216f ? Mathf.Min(150f, width * .32f) : 0f;
+            float textWidth = Mathf.Max(1f, width - inset - Mathf.Max(side * .88f, inset));
+            float titleHeight = AvText.Height(title, textWidth);
+            float metaHeight = meta.text.Length == 0 ? 0f : AvText.Height(meta, textWidth);
+            float textHeight = titleHeight + (metaHeight > 0f ? 5f + metaHeight : 0f);
+            float height = Mathf.Max(side > 0f ? 76f : 0f, textHeight + inset * 2f);
+            if (place && (lastWidth != width || lastTitleHeight != titleHeight || lastMetaHeight != metaHeight || lastSide != side))
+            {
+                lastWidth = width;
+                lastTitleHeight = titleHeight;
+                lastMetaHeight = metaHeight;
+                lastSide = side;
+                float y = (height - textHeight) * .5f;
+                AvLay.Place(title, inset, y, textWidth, titleHeight);
+                AvLay.Place(meta, inset, y + titleHeight + 5f, textWidth, metaHeight);
+                AvLay.Show(illustration, side > 0f);
+                if (side > 0f)
+                {
+                    AvLay.Place(illustration.rectTransform, width - side, 1f, side - 1f, height - 2f);
+                    artAspect = (side - 1f) / (height - 2f);
+                    illustration.uvRect = MfdPlates.Uv(boundPlate.Value, artAspect);
+                }
+            }
+            return height;
+        }
+
+        public override void Restyle()
+        {
+            AvBind.Color(title, AvInk.Ink);
+            AvBind.Color(meta, AvInk.Dim);
+            AvBind.Color(illustration, MfdPlates.Tint());
+        }
+    }
+
     private sealed class EscalationLadderPart : AvPart
     {
         private const float Pad = 12f, Node = 12f;
@@ -31,9 +112,9 @@ internal static partial class VanillaMfdRebuild
             var gaugeGo = new GameObject("Gauge", typeof(RectTransform), typeof(CanvasRenderer));
             gaugeGo.transform.SetParent(Rect, false);
             gauge = gaugeGo.AddComponent<AvGaugeGraphic>();
-            gauge.Shape = AvGaugeShape.Segments;
-            gauge.Segments = 12;
-            gauge.SegmentGap = 1.5f;
+            gauge.Shape = AvGaugeShape.Bar;
+
+
             gauge.raycastTarget = false;
             for (int i = 0; i < 3; i++)
             {
@@ -92,12 +173,7 @@ internal static partial class VanillaMfdRebuild
 
         public override void Restyle()
         {
-            frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
-            frame.SetBracket(4f, GlassKit.Hairline().WithAlpha(0.55f));
             frame.Paint(GlassKit.Card(), Color.clear);
-            Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.075f);
-            AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
-            frame.rectTransform.SetAsFirstSibling();
             Color hairline = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
             AvState leading = AvState.Ready;
             for (int i = 0; i < 3; i++)
@@ -142,14 +218,13 @@ internal static partial class VanillaMfdRebuild
             var barGo = new GameObject("Bar", typeof(RectTransform), typeof(CanvasRenderer));
             barGo.transform.SetParent(Rect, false);
             bar = barGo.AddComponent<AvGaugeGraphic>();
-            bar.Shape = AvGaugeShape.Segments;
-            bar.Segments = 12;
-            bar.SegmentGap = 1.5f;
+            bar.Shape = AvGaugeShape.Bar;
+
+
             bar.raycastTarget = false;
             Restyle();
         }
 
-        public string Help { set { chrome.Frame.raycastTarget = true; AvHelpTip.Attach(chrome.Frame.gameObject, value); } }
 
         public void Set(string titleText, string subText, string valueText, float fraction, bool showBar, AvIcon glyph, AvState st)
         {
@@ -198,7 +273,6 @@ internal static partial class VanillaMfdRebuild
         public override void Restyle()
         {
             chrome.Paint(state);
-            chrome.Frame.SetBracket(state != AvState.Inert ? 3.5f : 0f, GlassKit.Hairline().WithAlpha(0.45f));
             icon.color = state == AvState.Inert ? AvStyleHost.FuiInk("row-sub", AvTheme.Dim) : StateFill(state);
             title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
             sub.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);

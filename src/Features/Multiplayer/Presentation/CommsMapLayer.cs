@@ -282,7 +282,7 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
             else if (item.Kind == CommsItemKind.Ping && CommsCatalog.ValidPing(item.Style))
             {
                 float fade = Mathf.Clamp01((item.Expires - now) / 5f);
-                string who = item.Author == self ? "YOU" : item.AuthorName;
+                string who = item.Author == self ? MfdStrings.Comms.You : item.AuthorName;
                 string code = item.IsCall && !string.IsNullOrEmpty(item.Text) ? item.Text : CommsCatalog.Pings[item.Style].Code;
                 string text = code + " · " + who + (enemy ? " (OTHER SIDE)" : "");
                 Color32 colour = enemy ? CommsMesh.Tone(CommsTone.Caution) : CommsMesh.Tone(CommsCatalog.Pings[item.Style].Tone);

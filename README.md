@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.3"><img src="https://img.shields.io/badge/release-0.2.17.3_Consolidation_3%2F4-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.17.3, Consolidation and Reorganization Update 3/4"></a>
+  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.3b"><img src="https://img.shields.io/badge/release-0.2.17.3b_Consolidation_3%2F4-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.17.3b, Consolidation and Reorganization Update 3/4"></a>
   <img src="https://img.shields.io/badge/status-alpha-8fb4b8?style=flat-square&labelColor=0b1b23" alt="Status: alpha">
   <img src="https://img.shields.io/badge/Nuclear_Option-0.34.6-7fd6cf?style=flat-square&labelColor=0b1b23" alt="Nuclear Option 0.34.6">
   <a href="https://github.com/BepInEx/BepInEx/releases"><img src="https://img.shields.io/badge/BepInEx-5.4.23%2B-7fd6cf?style=flat-square&labelColor=0b1b23" alt="BepInEx 5.4.23 or newer"></a>
@@ -39,6 +39,8 @@ Start with **The Tassara Job** in the mission picker's **Boscali Summer** group:
 - **WarBox** — a long combined-arms sandbox with bigger escalation thresholds, reserves and logistics, and a dynamic contract board. Victory is decided by the war's own strategic objectives, not a scoreboard.
 - **Fuzzball** — airborne team combat with equal plane access and no ground war. First to 75 kills, or the higher score at 20 minutes.
 - **Heavyweight** — cargo delivery against interception. Deliver crates for points, then teams swap roles on the same routes. Highest total wins.
+
+**0.2.17.3b** sharpens the relief chart, restores airport markers and fixes territorial control and folded console navigation.
 
 New in **0.2.17.3** (*Consolidation and Reorganization Update 3/4*): rebuilt continuous-front strategic war and General Seat STR command, 12 site-grounded OPS actions across CYBER/FIRES/SPACE/SOF, overhauled Nightjar/Skylark/Groza/Vanguard models and Gigafly anomaly, plus a full UI performance overhaul.
 

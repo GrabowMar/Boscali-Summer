@@ -250,7 +250,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 c.Rows.Add(b.Reg(In("FIGHTER BAY", launchBoth, "X2")));
 
                 MenuRow task = MenuRow.Action("weapons/fighters/task", "engage", "TASK TO TARGETS", w.FighterBaySlots,
-                    "SEND SELECTED HOSTILE TARGETS TO AIRBORNE FIGHTERS", "FIGHTERS TASKED");
+                    "SEND HOSTILE TARGETS TO AIRBORNE FIGHTERS", "FIGHTERS TASKED");
                 task.Blocked = w.TaskFightersBlocked;
                 c.Rows.Add(b.Reg(In("FIGHTER BAY", task)));
 

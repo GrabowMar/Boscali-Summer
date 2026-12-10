@@ -15,6 +15,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private const int BaseTextureWidth = TacticalSectorGrid.MaximumTextureSize;
 
     private CommandSettings settings;
+    private bool lastSatelliteField, lastSatelliteView;
 
     private DynamicMap dynamicMap;
     private GameObject overlayObj;
@@ -33,7 +34,8 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private const float WarActiveBakeInterval = 12f;
     private float lastBakeTime = -999f;
     private ulong lastBakeDisplayHash;
-    private bool lastBakeShowSectors;
+    private bool lastBakeShowSectors, lastBakeSatellite;
+    private FactionHQ lastBakeHq;
     private float lastBakeOverlayAlpha = -1f;
     private int lastBakeTexW;
     private int lastBakeTexH;
@@ -46,13 +48,16 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         internal int Width;
         internal int Height;
         internal Exception Error;
-        internal bool Discard;
+        internal bool Discard, Satellite;
+        internal FactionHQ Observer;
+        internal float Opacity;
     }
 
     private TacticalSectorGrid bakeGrid;
     private BakeJob pendingBake;
     private bool bakeFaultLogged;
-    private bool textureClear;
+    private bool textureClear, textureSatellite;
+    private FactionHQ textureHq;
 
     internal static ComMapOverlay Active { get; private set; }
     internal static int ControlBakeRevision { get; private set; }
@@ -61,7 +66,9 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
 
     public bool LayersAvailable => initialized && dynamicMap != null;
 
-    public bool HasControlData => gridHq != null;
+    public bool HasControlData => gridHq != null && dynamicMap != null && dynamicMap.HQ == gridHq;
+    internal bool HasSatelliteField => textureSatellite && !textureClear && HasControlData && gridHq == textureHq &&
+        settings != null && settings.OverlayOpacity.Value > 0f;
 
     public float CellMetres => sectorGrid != null ? sectorGrid.CellSize : 0f;
 
@@ -122,6 +129,8 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         bakeGrid = null;
         bakeFaultLogged = false;
         textureClear = false;
+        textureSatellite = lastSatelliteView = lastSatelliteField = false;
+        lastBakeHq = textureHq = null;
 
         dynamicMap = null;
         initialized = false;
@@ -199,7 +208,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         }
         else if (frontlineGraphic != null)
         {
-            bool showFront = showOverlay && !WarState.Available;
+            bool showFront = showOverlay && !WarState.Available && !MfdTerrainRelief.IsDrawing;
             if (frontlineGraphic.gameObject.activeSelf != showFront)
                 frontlineGraphic.gameObject.SetActive(showFront);
             if (!showFront) frontlineGraphic.SetSource(null);
@@ -225,13 +234,21 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
 
         float now = Time.unscaledTime;
 
+        bool satellite = MfdTerrainRelief.IsDrawing;
+        bool satelliteField = satellite && SatelliteOverlay.Mode == SatelliteMode.Tactical;
+        if (lastSatelliteField != satelliteField || lastSatelliteView != satellite)
+        {
+            lastSatelliteField = satelliteField;
+            lastSatelliteView = satellite;
+            nextGridUpdate = 0f;
+        }
         if (now >= nextGridUpdate)
         {
             float baseInterval = Math.Max(0.2f, settings.GridRefreshInterval.Value);
             bool warActive = WarState.Available;
             nextGridUpdate = now + (warActive ? Math.Max(baseInterval, WarActiveGridRefreshFloor) : baseInterval);
             if (!warActive || (showOverlay && initialized))
-                UpdateSectorGrid(showOverlay && initialized);
+                UpdateSectorGrid(showOverlay && initialized && (!satellite || satelliteField));
         }
     }
 
@@ -288,26 +305,32 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
             return;
         }
         if (job.Discard || job.Pixels == null) return;
-        if (overlayTexture == null || overlayTexture.width != job.Width || overlayTexture.height != job.Height)
+        // The worker may finish after a lens change or a faction/opacity switch.
+        if (dynamicMap == null || dynamicMap.HQ != job.Observer || settings == null ||
+            !Mathf.Approximately(settings.OverlayOpacity.Value, job.Opacity) ||
+            job.Satellite != MfdTerrainRelief.IsDrawing || (job.Satellite && SatelliteOverlay.Mode != SatelliteMode.Tactical) ||
+            overlayTexture == null || overlayTexture.width != job.Width || overlayTexture.height != job.Height)
         {
             hasBakedTexture = false;
             return;
         }
+        textureSatellite = job.Satellite;
+        textureHq = job.Observer;
         overlayTexture.SetPixels32(job.Pixels);
         overlayTexture.Apply(false);
         textureClear = false;
         ControlBakeRevision++;
     }
 
-    private void StartBake(int texW, int texH, float overlayAlpha)
+    private void StartBake(int texW, int texH, float overlayAlpha, bool satellite)
     {
         if (bakeGrid == null || !bakeGrid.SharesBakeLayout(sectorGrid)) bakeGrid = sectorGrid.NewBakeTwin();
         bakeGrid.CopyBakeStateFrom(sectorGrid);
         TacticalSectorGrid grid = bakeGrid;
-        var job = new BakeJob { Width = texW, Height = texH };
+        var job = new BakeJob { Width = texW, Height = texH, Observer = gridHq, Opacity = overlayAlpha, Satellite = satellite };
         job.Task = Task.Run(() =>
         {
-            try { job.Pixels = grid.BakeTexture(texW, texH, true, overlayAlpha); }
+            try { job.Pixels = grid.BakeTexture(texW, texH, true, overlayAlpha, satellite); }
             catch (Exception ex) { job.Error = ex; }
         });
         pendingBake = job;
@@ -384,13 +407,12 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         try
         {
             FactionHQ localHq = dynamicMap.HQ;
-            if (localHq != gridHq)
-            {
-                gridHq = localHq;
-            }
-            if (overlayImage != null) overlayImage.enabled = localHq != null;
+            bool satellite = MfdTerrainRelief.IsDrawing;
+            if (overlayImage != null)
+                overlayImage.enabled = localHq != null && textureHq == localHq && !satellite && !textureSatellite && ControlFieldVisible;
             if (localHq == null)
             {
+                gridHq = null;
                 if (frontlineGraphic != null) frontlineGraphic.SetSource(null);
                 return;
             }
@@ -398,26 +420,24 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
             TacticalSectorGrid current = TheaterState.TerritoryRead(localHq);
             if (current == null)
             {
+                gridHq = null;
+                if (overlayImage != null) overlayImage.enabled = false;
                 if (frontlineGraphic != null) frontlineGraphic.SetSource(null);
                 return;
             }
+            gridHq = localHq;
             sectorGrid = current;
             if (!paintMap) return;
             GetTextureSize(out int texW, out int texH);
             EnsureTexture(texW, texH);
-            bool showSectors = ControlFieldVisible;
+            bool showSectors = satellite ? SatelliteOverlay.Mode == SatelliteMode.Tactical : ControlFieldVisible;
             bool showFrontlines = FrontLineVisible;
             float overlayAlpha = settings != null ? settings.OverlayOpacity.Value : 0.35f;
-
-            if (overlayImage != null)
-            {
-                overlayImage.enabled = localHq != null && showSectors;
-            }
 
             float minBakeInterval = WarState.Available ? WarActiveBakeInterval : BakeMinInterval;
             bool bakeDirty = !hasBakedTexture
                 || (lastBakeDisplayHash != sectorGrid.DisplayHash && Time.unscaledTime - lastBakeTime >= minBakeInterval)
-                || lastBakeShowSectors != showSectors
+                || lastBakeHq != localHq || lastBakeSatellite != satellite || lastBakeShowSectors != showSectors
                 || !Mathf.Approximately(lastBakeOverlayAlpha, overlayAlpha)
                 || lastBakeTexW != texW
                 || lastBakeTexH != texH;
@@ -433,13 +453,15 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
 
             else if (bakeDirty && pendingBake == null)
             {
-                StartBake(texW, texH, overlayAlpha);
+                StartBake(texW, texH, overlayAlpha, satellite);
                 requested = true;
             }
 
             if (requested)
             {
                 lastBakeDisplayHash = sectorGrid.DisplayHash;
+                lastBakeHq = localHq;
+                lastBakeSatellite = satellite;
                 lastBakeShowSectors = showSectors;
                 lastBakeOverlayAlpha = overlayAlpha;
                 lastBakeTexW = texW;
@@ -448,7 +470,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
                 lastBakeTime = Time.unscaledTime;
             }
 
-            bool allowFrontGraphic = showFrontlines && !WarState.Available;
+            bool allowFrontGraphic = showFrontlines && !WarState.Available && !MfdTerrainRelief.IsDrawing;
             if (allowFrontGraphic && frontlineGraphic == null && dynamicMap != null && dynamicMap.mapImage != null)
                 EnsureFrontlineGraphic(dynamicMap.mapImage.transform as RectTransform);
             if (frontlineGraphic != null)

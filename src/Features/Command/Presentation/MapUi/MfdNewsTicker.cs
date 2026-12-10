@@ -48,6 +48,7 @@ internal static class MfdNewsTicker
     private static float pageClock;
     private static bool alertVisualsClear;
     private static string lastFiled;
+    private static float nextTheaterRead;
 
     public static void Ensure(Canvas canvas, MfdLayout.Columns columns, CommandSettings config = null)
     {
@@ -105,7 +106,11 @@ internal static class MfdNewsTicker
         }
 
         float now = Time.unscaledTime;
-        PollTheaterState();
+        if (now >= nextTheaterRead)
+        {
+            nextTheaterRead = now + 1f;
+            PollTheaterState();
+        }
         HandleFreshUrgent(now);
 
         if (MfdRailPatch.IsApplied)
@@ -197,6 +202,7 @@ internal static class MfdNewsTicker
         Restore();
         feed.Clear();
         lastFiled = null;
+        nextTheaterRead = 0f;
     }
 
     private static Rect ResolveArea(MfdLayout.Columns columns) => columns.Status;
@@ -264,7 +270,7 @@ internal static class MfdNewsTicker
         badgeIcon = AvIcons.Make(badgeRt, AvIcon.Antenna, 12f, AvStyleHost.FuiColor("select", AvTheme.Accent));
         MfdChromeLay.Place(badgeIcon.rectTransform, new Rect(0f, -(size.y - 12f) * 0.5f, 12f, 12f));
 
-        badgeLabel = AvText.Make(badgeRt, "Badge", AvTextRole.Label, "THEATER WIRE", TextAlignmentOptions.MidlineLeft);
+        badgeLabel = AvText.Make(badgeRt, "Badge", AvTextRole.Label, MfdStrings.Map.TheaterWire, TextAlignmentOptions.MidlineLeft);
         MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(18f, 0f, badgeWidth - 34f, size.y));
         badgeLabel.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
 
@@ -358,7 +364,7 @@ internal static class MfdNewsTicker
             alertVisualsClear = true;
             if (badgeIcon != null) badgeIcon.color = ready;
             if (alertRail != null) alertRail.color = ready.WithAlpha(0.30f);
-            AvBind.Text(badgeLabel, "THEATER WIRE");
+            AvBind.Text(badgeLabel, MfdStrings.Map.TheaterWire);
             return;
         }
 
@@ -375,7 +381,7 @@ internal static class MfdNewsTicker
                 .WithAlpha(0.55f + 0.45f * pulse);
         }
 
-        AvBind.Text(badgeLabel, AvStates.Glyph(AvState.Danger) + "THEATER WIRE");
+        AvBind.Text(badgeLabel, MfdStrings.Map.TheaterWireFormat(AvStates.Glyph(AvState.Danger)));
     }
 
     private static void PollTheaterState()

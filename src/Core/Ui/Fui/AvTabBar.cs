@@ -8,7 +8,7 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvTabBar : AvPart
 {
     public const int MaxPerRow = 6;
-    public const float TabHeight = 37f;
+    public const float TabHeight = 31f;
     private readonly AvControl[] tabs;
     private readonly bool[] hidden;
     private readonly Image bottomRule;
@@ -31,7 +31,8 @@ public sealed class AvTabBar : AvPart
         for (int i = 0; i < items.Length; i++)
         {
             int index = i;
-            tabs[i] = AvControl.Make(Rect, new AvControl.Spec(items[i].label, () => Select(index), AvButtonStyle.Tab, items[i].icon), "tab");
+            string caption = MfdStrings.TabCaption(items[i].label);
+            tabs[i] = AvControl.Make(Rect, new AvControl.Spec(caption, () => Select(index), AvButtonStyle.Tab, items[i].icon), "tab");
             tabs[i].SingleLine();
             tabs[i].Cue = AvUiCue.Navigate;
         }

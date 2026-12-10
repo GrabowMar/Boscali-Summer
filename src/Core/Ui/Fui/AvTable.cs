@@ -41,7 +41,6 @@ public sealed class AvTable<TRow> : AvPart
     private readonly AvColumn<TRow>[] columns;
     private readonly Func<TRow, AvState> rowState;
     private readonly Func<TRow, string> rowBadge;
-    private readonly Func<TRow, string> rowHelp;
     private readonly List<TRow> items = new List<TRow>(32);
 
     private readonly RectTransform headerRect;
@@ -53,7 +52,7 @@ public sealed class AvTable<TRow> : AvPart
     private readonly AvNote emptyNote;
 
     private int selectedIndex = -1;
-    private string emptyText = "NONE";
+    private string emptyText = MfdStrings.Console.None;
     private bool dense;
 
     public AvTable(
@@ -62,13 +61,11 @@ public sealed class AvTable<TRow> : AvPart
         int pageSize,
         AvColumn<TRow>[] columns,
         Func<TRow, AvState> rowState = null,
-        Func<TRow, string> rowBadge = null,
-        Func<TRow, string> rowHelp = null)
+        Func<TRow, string> rowBadge = null)
     {
         this.columns = columns ?? Array.Empty<AvColumn<TRow>>();
         this.rowState = rowState;
         this.rowBadge = rowBadge;
-        this.rowHelp = rowHelp;
         showBadge = rowBadge != null;
 
         Rect = AvLay.Child(parent, "Table");
@@ -261,7 +258,6 @@ public sealed class AvTable<TRow> : AvPart
         private readonly AvFrame badgeFrame;
         private readonly TMP_Text badgeText;
         private readonly AvHit hit;
-        private AvHelpTip tip;
 
         private int itemIndex = -1;
         private TRow rowData;
@@ -324,12 +320,6 @@ public sealed class AvTable<TRow> : AvPart
                 AvText.Set(badgeText, badge);
             }
 
-            if (owner.rowHelp != null)
-            {
-                string help = owner.rowHelp(item);
-                if (tip == null) tip = AvHelpTip.Attach(frame.gameObject, help, cells.Length > 0 ? cells[0] : null);
-                else tip.Text = help;
-            }
 
             Restyle();
         }

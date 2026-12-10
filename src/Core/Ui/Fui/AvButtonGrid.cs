@@ -17,12 +17,17 @@ public sealed class AvButtonGrid : AvPart
     private readonly int columns;
     private readonly float minHeight;
     private readonly float gap;
+    private readonly float minColumnWidth;
 
     public AvButtonGrid(RectTransform parent, int columns, float minHeight = AvGridTokens.Row, float gap = AvGridTokens.Gap)
+        : this(parent, columns, minHeight, gap, 0f) { }
+
+    public AvButtonGrid(RectTransform parent, int columns, float minHeight, float gap, float minColumnWidth)
     {
         this.columns = Mathf.Max(1, columns);
         this.minHeight = Mathf.Max(1f, minHeight);
         this.gap = Mathf.Max(0f, gap);
+        this.minColumnWidth = Mathf.Max(0f, minColumnWidth);
         Rect = AvLay.Child(parent, "ButtonGrid");
     }
 
@@ -41,9 +46,13 @@ public sealed class AvButtonGrid : AvPart
         return control;
     }
 
+    private int ColumnsAt(float width) => minColumnWidth <= 0f ? columns
+        : Mathf.Clamp(Mathf.FloorToInt((width + gap) / (minColumnWidth + gap)), 1, columns);
+
     public override float Measure(float width)
     {
         if (items.Count == 0) return 0f;
+        int columnCount = ColumnsAt(width);
         int col = 0;
         float total = 0f;
         float rowH = 0f;
@@ -53,17 +62,18 @@ public sealed class AvButtonGrid : AvPart
         {
             CellEntry item = items[i];
             if (!item.Control.gameObject.activeSelf) continue;
-            if (col > 0 && col + item.Span > columns)
+            int span = Mathf.Min(item.Span, columnCount);
+            if (col > 0 && col + span > columnCount)
             {
                 total += (anyRow ? gap : 0f) + rowH;
                 anyRow = true;
                 col = 0;
                 rowH = 0f;
             }
-            float w = AvGridMath.CellWidth(width, columns, gap, item.Span);
+            float w = AvGridMath.CellWidth(width, columnCount, gap, span);
             float h = Mathf.Max(minHeight, item.Control.PreferredHeight(w));
             rowH = Mathf.Max(rowH, h);
-            col += item.Span;
+            col += span;
         }
 
         if (col > 0)
@@ -75,6 +85,7 @@ public sealed class AvButtonGrid : AvPart
     {
         base.Place(slot);
         if (items.Count == 0) return;
+        int columnCount = ColumnsAt(slot.W);
 
         int rowStart = 0;
         int col = 0;
@@ -85,32 +96,34 @@ public sealed class AvButtonGrid : AvPart
         {
             CellEntry item = items[i];
             if (!item.Control.gameObject.activeSelf) continue;
-            if (col > 0 && col + item.Span > columns)
+            int span = Mathf.Min(item.Span, columnCount);
+            if (col > 0 && col + span > columnCount)
             {
-                PlaceRow(slot.W, rowStart, i, y, rowH);
+                PlaceRow(slot.W, columnCount, rowStart, i, y, rowH);
                 y += rowH + gap;
                 rowStart = i;
                 col = 0;
                 rowH = 0f;
             }
-            float w = AvGridMath.CellWidth(slot.W, columns, gap, item.Span);
+            float w = AvGridMath.CellWidth(slot.W, columnCount, gap, span);
             rowH = Mathf.Max(rowH, Mathf.Ceil(Mathf.Max(minHeight, item.Control.PreferredHeight(w))));
-            col += item.Span;
+            col += span;
         }
 
-        if (col > 0) PlaceRow(slot.W, rowStart, items.Count, y, rowH);
+        if (col > 0) PlaceRow(slot.W, columnCount, rowStart, items.Count, y, rowH);
     }
 
-    private void PlaceRow(float width, int from, int to, float y, float rowH)
+    private void PlaceRow(float width, int columnCount, int from, int to, float y, float rowH)
     {
         int col = 0;
         for (int i = from; i < to; i++)
         {
             CellEntry item = items[i];
             if (!item.Control.gameObject.activeSelf) continue;
-            AvSlot cell = AvGridMath.SlotAt(width, columns, col, item.Span, y, rowH, gap);
+            int span = Mathf.Min(item.Span, columnCount);
+            AvSlot cell = AvGridMath.SlotAt(width, columnCount, col, span, y, rowH, gap);
             AvBind.Place(item.Control.Rect, cell);
-            col += item.Span;
+            col += span;
         }
     }
 

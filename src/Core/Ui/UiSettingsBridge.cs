@@ -32,9 +32,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         settings.DisplayVignette.SettingChanged += OnChanged;
         settings.DisplayLife.SettingChanged += OnChanged;
         settings.PanelGrid.SettingChanged += OnChanged;
-        settings.PanelOrders.SettingChanged += OnChanged;
         settings.PanelClock.SettingChanged += OnChanged;
-        settings.PanelHoverHelp.SettingChanged += OnChanged;
         settings.DeckOpacity.SettingChanged += OnChanged;
         settings.UiSoundVolume.SettingChanged += OnChanged;
 
@@ -76,9 +74,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
             settings.DisplayVignette.Value);
         AvDisplayGlass.ConfigureLife(settings.DisplayLife.Value);
         AvConsoleLook.Grid = settings.PanelGrid.Value;
-        AvConsoleLook.Orders = settings.PanelOrders.Value;
         AvConsoleLook.Clock = settings.PanelClock.Value;
-        AvConsoleLook.HoverHelp = settings.PanelHoverHelp.Value;
         AvConsoleLook.Opacity = settings.DeckOpacity.Value;
         AvUiSound.Volume = settings.UiSoundVolume.Value;
         AvConsoleLook.Changed();
@@ -147,9 +143,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         settings.DisplayVignette.SettingChanged -= OnChanged;
         settings.DisplayLife.SettingChanged -= OnChanged;
         settings.PanelGrid.SettingChanged -= OnChanged;
-        settings.PanelOrders.SettingChanged -= OnChanged;
         settings.PanelClock.SettingChanged -= OnChanged;
-        settings.PanelHoverHelp.SettingChanged -= OnChanged;
         settings.DeckOpacity.SettingChanged -= OnChanged;
         settings.UiSoundVolume.SettingChanged -= OnChanged;
     }

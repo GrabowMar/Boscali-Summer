@@ -24,6 +24,7 @@ internal static partial class VanillaMfdRebuild
         private readonly List<TargetCandidate> candidates = new List<TargetCandidate>(128);
         private readonly List<Unit>[] targetGroups = { new List<Unit>(16), new List<Unit>(16), new List<Unit>(16) };
         private static readonly int[] RangeSteps = { 0, 10, 25, 50, 100 };
+        // Native taxonomy IDs used only to resolve glyphs when the host list is unavailable.
         private static readonly string[] UnitFallback = { "AIRCRAFT", "MISSILES", "GROUND", "BUILDINGS", "SHIPS" };
         private static readonly (AvIcon Icon, string Label)[] Pages = { (AvIcon.Target, "Targets"), (AvIcon.Filter, "Filter") };
 
@@ -39,12 +40,11 @@ internal static partial class VanillaMfdRebuild
         private AvPart[] targetFilterParts;
         private AvControl dropAll, storeToggle, weaponReach, saveAs, updatePreset, renamePreset, deletePreset, laser, resetFilters;
         private AvControl cameraCapture, cameraCall, cameraClear;
-        private AvButtons storeBar;
+        private AvButtons groupBar, storeBar;
         private AvControl[] storeGroup, recallGroup, rangeChoice, slotKeys;
         private PresetEditor editorPart;
         private AvNote filterNote;
         private HudPriority hudPriority;
-        private AvMetric[] tiles;
 
         private float nextCandidateScan, echoUntil, confirmDeleteUntil;
         private int cameraStamp = -1, catalogVersion = -1, catalogStamp = -1, activeStamp = -1, sentenceStamp = int.MinValue;
@@ -56,7 +56,7 @@ internal static partial class VanillaMfdRebuild
         private string cameraArmed, activePreset = MfdTargetPresets.Names[0], selectedPreset = "";
         private string echo, confirmDelete, activeCached = TargetPresetLibrary.CustomProfile, sentence = "";
         private EditMode editorMode = EditMode.None;
-        private readonly Func<int, string> presetLabelFn, presetSubFn, presetDetailFn, factionLabelFn, factionDetailFn, unitLabelFn, unitDetailFn, vehicleLabelFn, vehicleDetailFn;
+        private readonly Func<int, string> presetLabelFn, presetSubFn, factionLabelFn, unitLabelFn, vehicleLabelFn;
         private readonly Func<int, bool> presetSelectedFn, factionSelectedFn, unitSelectedFn, vehicleSelectedFn;
         private readonly Func<int, Sprite> vehicleIconFn;
         private readonly Action<int> presetClickFn, factionClickFn, unitClickFn, vehicleClickFn;
@@ -67,31 +67,20 @@ internal static partial class VanillaMfdRebuild
         public TargetPresenter(MFDScreen screen, TargetListSelector selector) : base(screen, VanillaMfdPanelId.Tgt)
         {
             this.selector = selector;
-            presetLabelFn = i => i == 0 ? "Follow HUD" : LibraryLabel(i - 1);
+            presetLabelFn = i => i == 0 ? MfdStrings.Targets.FollowHud : LibraryLabel(i - 1);
             presetSelectedFn = i => i == 0 ? cachedPresetHud : !cachedPresetHud && catalog[i - 1] != null && catalog[i - 1].Name == activePreset;
             presetClickFn = i => { if (i == 0) ToggleFollowHud(); else ApplyCatalog(i - 1); };
             presetSubFn = i => i == 0 ? "" : LibrarySub(i - 1);
-            presetDetailFn = i =>
-            {
-                if (i == 0) return "Follow HUD: the target list lists whatever the HUD mode shows. Click again to set the filter yourself.";
-                TargetPresetSnapshot preset = catalog[i - 1];
-                if (preset == null) return null;
-                return preset.Name + " — " + (TargetPresetRuntime.IsBuiltIn(i - 1)
-                    ? MfdTargetPresets.Descriptions[i - 1] : TargetPresetRules.Summary(preset)) + " · Click to apply.";
-            };
             factionLabelFn = i => NativeTargetLabel(this.selector.toggleFactionItems[i]);
             factionSelectedFn = i => EntryStatus(this.selector.toggleFactionItems, i);
             factionClickFn = i => Switch(this.selector.toggleFactionItems, i, false);
-            factionDetailFn = i => EntryDetail(this.selector.toggleFactionItems, i);
             unitLabelFn = i => NativeTargetLabel(this.selector.toggleUnitTypesItems[i]);
             unitSelectedFn = i => EntryStatus(this.selector.toggleUnitTypesItems, i);
             unitClickFn = i => Switch(this.selector.toggleUnitTypesItems, i, false);
-            unitDetailFn = i => EntryDetail(this.selector.toggleUnitTypesItems, i);
             vehicleLabelFn = i => NativeTargetLabel(this.selector.toggleVehicleTypesItems[i]);
             vehicleSelectedFn = i => EntryStatus(this.selector.toggleVehicleTypesItems, i);
             vehicleClickFn = i => Switch(this.selector.toggleVehicleTypesItems, i, false);
             vehicleIconFn = i => EntryIcon(this.selector.toggleVehicleTypesItems, i);
-            vehicleDetailFn = i => EntryDetail(this.selector.toggleVehicleTypesItems, i);
         }
 
         private static bool EntryStatus(List<TargetListSelector_ToggleButton> entries, int i) =>
@@ -100,32 +89,16 @@ internal static partial class VanillaMfdRebuild
         private static Sprite EntryIcon(List<TargetListSelector_ToggleButton> entries, int i) =>
             entries != null && i >= 0 && i < entries.Count && entries[i] != null && entries[i].image != null ? entries[i].image.sprite : null;
 
-        private static string EntryDetail(List<TargetListSelector_ToggleButton> entries, int i)
-        {
-            string label = entries != null && i >= 0 && i < entries.Count ? NativeTargetLabel(entries[i]) : "FILTER";
-            return (FilterNote(label) ?? label) + ". Click to list or unlist it; right click lists only this one.";
-        }
-
         protected override (AvIcon Icon, string Label)[] TabItems => Pages;
-
-        protected override string[] TabTips { get; } =
-        {
-            "Targets: the targets you hold, the contacts your side knows, and the camera mark you can call an operation onto.",
-            "Filter: what is allowed onto the target list, and which contact types the HUD marks in full in each HUD mode.",
-        };
 
         protected override void BuildContent()
         {
             headerKeyBar = new ProfileKeyHeaderPart(Console.Root, CurrentQuickSlot, ApplyQuickSlot);
             Console.HeaderRight(headerKeyBar, 224f);
 
-            tiles = Console.Metrics("Held", "Contacts", "Profile", "Mark");
-            foreach (AvMetric t in tiles) t.Set("—", "", 0f, AvState.Inert);
             BuildTargetsPage(CreatePage());
             BuildFilterPage(CreatePage());
             SyncFilterVisibility();
-            Console.Orders(0, "Click a known contact to add it to your targets; click a held target to drop it.");
-            Console.Orders(1, "A contact is listed only when its side and its type are both lit.");
         }
 
         private int CurrentQuickSlot()
@@ -142,14 +115,14 @@ internal static partial class VanillaMfdRebuild
             string name = TargetPresetRuntime.QuickSlotName(slot);
             if (string.IsNullOrEmpty(name))
             {
-                Echo("Key " + (slot + 1) + " is unassigned — assign on Filter tab");
+                Echo(MfdStrings.Targets.KeyIsUnassignedAssignOnFilterTab((slot + 1)));
                 RequestRefresh();
                 return;
             }
             EnsureCatalog();
             int index = TargetPresetRuntime.IndexOfCatalogName(name);
             if (index >= 0 && index < catalog.Count) ApplyCatalog(index);
-            else Echo("Saved profile " + name + " missing");
+            else Echo(MfdStrings.Targets.SavedProfileMissing(name));
         }
 
         protected override void OnPageChanged(int index)
@@ -162,30 +135,32 @@ internal static partial class VanillaMfdRebuild
 
         protected override void RefreshContent()
         {
-            headerKeyBar?.Refresh();
             RefreshMark();
             if (Console.CurrentPage == 1 && filterSubTab == 1) hudPriority.Refresh();
 
             if (!Ready)
             {
+                headerKeyBar.SetProfile("—");
+                groupBar.SetShown(false);
+                storeBar.SetShown(false);
                 SetFilterInput(false);
                 sentenceStamp = int.MinValue;
                 hasRenderedHeld = hasRenderedCand = hasRenderedFilter = false;
-                filterNote.Set("Waiting for the target filters.");
+                filterNote.Set(MfdStrings.Targets.WaitingForTheTargetFilters);
                 return;
             }
 
             if (confirmDelete != null && Time.unscaledTime > confirmDeleteUntil)
             {
                 confirmDelete = null;
-                Echo("Delete cancelled");
+                Echo(MfdStrings.Targets.DeleteCancelled);
             }
 
             activePreset = CachedActive();
             EnsureCatalog();
             TrackSelectedPreset();
             SetFilterInput(true);
-            headerKeyBar?.Refresh();
+            headerKeyBar.SetProfile(activePreset);
 
             RefreshHeld();
             RefreshContacts();
@@ -199,9 +174,6 @@ internal static partial class VanillaMfdRebuild
                 }
             }
 
-            tiles[0].Set(selectedUnits.Count.ToString(), "", 0f, selectedUnits.Count > 0 ? AvState.Ready : AvState.Inert);
-            tiles[1].Set(candidates.Count.ToString(), "", 0f, AvState.Info);
-            tiles[2].Set(activePreset, "", 0f, AvState.Ready);
         }
 
         protected override string AmbientStatus()
@@ -226,43 +198,42 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildTargetsPage(AvFlow page)
         {
-            selectedSection = page.Section(AvIcon.Target, "Held targets", "");
+            contactsSection = page.Section(AvIcon.Eye, MfdStrings.Targets.KnownContacts, "");
+            reachStrip = page.Add(new ReachStripPart(page.Content, SetRange, ToggleWeaponReach));
+            rangeChoice = reachStrip.RangeButtons;
+            weaponReach = reachStrip.ReachButton;
+            contactsTable = page.Add(new KnownContactsTable(page.Content, ToggleCandidate, page.RequestRelayout));
+
+            selectedSection = page.Section(AvIcon.Target, MfdStrings.Targets.HeldTargets, "");
             heldTable = page.Add(new HeldTargetTable(page.Content, DropHeld, page.RequestRelayout));
 
-            AvControl[] grp = MakeButtons(page,
-                new ButtonSpec("Drop all", () => { if (Ready) { selector.DeselectAll(); RequestRefresh(); } }, AvButtonStyle.Default, AvIcon.Eraser,
-                    "Drop every held target."),
-                new ButtonSpec("Group 1", () => RecallGroup(0), AvButtonStyle.Default, AvIcon.UsersGroup, GroupRecallHelp(1)),
-                new ButtonSpec("Group 2", () => RecallGroup(1), AvButtonStyle.Default, AvIcon.UsersGroup, GroupRecallHelp(2)),
-                new ButtonSpec("Group 3", () => RecallGroup(2), AvButtonStyle.Default, AvIcon.UsersGroup, GroupRecallHelp(3)),
-                new ButtonSpec("Store", ToggleStoreRow, AvButtonStyle.Toggle, AvIcon.Plus,
-                    "Store the currently held targets into Group 1, 2 or 3."));
+            groupBar = page.Buttons(
+                new AvControl.Spec(MfdStrings.Targets.DropAll, () => { if (Ready) { selector.DeselectAll(); RequestRefresh(); } }, AvButtonStyle.Quiet, AvIcon.Eraser),
+                new AvControl.Spec(MfdStrings.Targets.Group1, () => RecallGroup(0), AvButtonStyle.Quiet, AvIcon.UsersGroup),
+                new AvControl.Spec(MfdStrings.Targets.Group2, () => RecallGroup(1), AvButtonStyle.Quiet, AvIcon.UsersGroup),
+                new AvControl.Spec(MfdStrings.Targets.Group3, () => RecallGroup(2), AvButtonStyle.Quiet, AvIcon.UsersGroup),
+                new AvControl.Spec(MfdStrings.Targets.Store, ToggleStoreRow, AvButtonStyle.Toggle, AvIcon.Plus));
+            AvControl[] grp = groupBar.Controls;
+            groupBar.SetShown(false);
             dropAll = grp[0];
             recallGroup = new[] { grp[1], grp[2], grp[3] };
             storeToggle = grp[4];
 
-            storeBar = MakeButtonBar(page,
-                new ButtonSpec("Store 1", () => StoreGroup(0), AvButtonStyle.Default, AvIcon.Plus, GroupStoreHelp(1)),
-                new ButtonSpec("Store 2", () => StoreGroup(1), AvButtonStyle.Default, AvIcon.Plus, GroupStoreHelp(2)),
-                new ButtonSpec("Store 3", () => StoreGroup(2), AvButtonStyle.Default, AvIcon.Plus, GroupStoreHelp(3)));
+            storeBar = page.Buttons(
+                new AvControl.Spec(MfdStrings.Targets.Store1, () => StoreGroup(0), AvButtonStyle.Default, AvIcon.Plus),
+                new AvControl.Spec(MfdStrings.Targets.Store2, () => StoreGroup(1), AvButtonStyle.Default, AvIcon.Plus),
+                new AvControl.Spec(MfdStrings.Targets.Store3, () => StoreGroup(2), AvButtonStyle.Default, AvIcon.Plus));
             storeGroup = storeBar.Controls;
             storeBar.SetShown(false);
 
-            contactsSection = page.Section(AvIcon.Eye, "Known contacts", "");
-            reachStrip = page.Add(new ReachStripPart(page.Content, SetRange, ToggleWeaponReach));
-            rangeChoice = reachStrip.RangeButtons;
-            weaponReach = reachStrip.ReachButton;
-
-            contactsTable = page.Add(new KnownContactsTable(page.Content, ToggleCandidate, page.RequestRelayout));
-
-            cameraSection = page.Section(AvIcon.Camera, "Camera mark", "");
+            cameraSection = page.Section(AvIcon.Camera, MfdStrings.Targets.CameraMark, "");
             var camCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: true));
             AvFlow cf = camCard.Flow;
             cameraReadout = cf.Add(new CameraReadoutPart(cf.Content));
             AvControl[] actions = MakeButtons(cf,
-                new ButtonSpec("Mark", () => { SupportFrontState.CameraTarget.Capture(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Camera),
-                new ButtonSpec("Clear", () => { SupportFrontState.CameraTarget.Clear(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Eraser),
-                new ButtonSpec("Call at mark", () => { SupportFrontState.CameraTarget.CallAtMark(); RequestRefresh(); }, AvButtonStyle.Primary, AvIcon.CurrentLocation));
+                new AvControl.Spec(MfdStrings.Targets.Mark, () => { SupportFrontState.CameraTarget.Capture(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Camera),
+                new AvControl.Spec(MfdStrings.Targets.Clear, () => { SupportFrontState.CameraTarget.Clear(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Eraser),
+                new AvControl.Spec(MfdStrings.Targets.CallAtMark, () => { SupportFrontState.CameraTarget.CallAtMark(); RequestRefresh(); }, AvButtonStyle.Primary, AvIcon.CurrentLocation));
             cameraCapture = actions[0];
             cameraClear = actions[1];
             cameraCall = actions[2];
@@ -276,9 +247,6 @@ internal static partial class VanillaMfdRebuild
             Console.Page(0)?.RequestRelayout();
         }
 
-        private static string GroupStoreHelp(int n) => "Store: keep the held targets (up to 32) as group " + n + ", replacing what it held.";
-        private static string GroupRecallHelp(int n) => "Group " + n + ": replace the held targets with the ones stored in this group.";
-        private static string RangeHelp(int km) => "List only contacts within " + km + " km of your aircraft.";
 
         private void SetRange(int step)
         {
@@ -321,11 +289,11 @@ internal static partial class VanillaMfdRebuild
                     heldTable.Bind(selectedUnits, map);
                 }
             }
-            selectedSection.SetCaption(selectedUnits.Count > 0 ? selectedUnits.Count + " held" : "");
+            selectedSection.SetCaption(selectedUnits.Count > 0 ? MfdStrings.Targets.HeldFormat(selectedUnits.Count) : "");
 
             bool any = selectedUnits.Count > 0;
+            bool hasGroups = false;
             dropAll.Interactable = any;
-            dropAll.Help = any ? "Drop every held target." : "No held targets to drop.";
             storeToggle.Interactable = any;
             for (int i = 0; i < targetGroups.Length; i++)
             {
@@ -334,8 +302,11 @@ internal static partial class VanillaMfdRebuild
                     if (group[j] == null || group[j].disabled) group.RemoveAt(j);
                 storeGroup[i].Interactable = any;
                 recallGroup[i].Interactable = group.Count > 0;
+                hasGroups |= group.Count > 0;
                 recallGroup[i].Label = "Group " + (i + 1) + (group.Count > 0 ? " · " + group.Count : "");
             }
+            groupBar.SetShown(any || hasGroups);
+            storeBar.SetShown(any && storeExpanded);
         }
 
         private void RefreshContacts()
@@ -415,9 +386,9 @@ internal static partial class VanillaMfdRebuild
 
         private static string SideWord(Unit unit) => DynamicMap.GetFactionMode(unit.NetworkHQ, true) switch
         {
-            FactionMode.Friendly => "FRIENDLY",
-            FactionMode.Enemy => "HOSTILE",
-            _ => "UNKNOWN",
+            FactionMode.Friendly => MfdStrings.Targets.Friendly,
+            FactionMode.Enemy => MfdStrings.Targets.Hostile,
+            _ => MfdStrings.Targets.Unknown,
         };
 
         private static App6Kind UnitApp6Kind(Unit unit)
@@ -433,14 +404,14 @@ internal static partial class VanillaMfdRebuild
 
         private static string ClassTag(Unit unit)
         {
-            if (unit == null || unit.definition == null) return "UNIT";
+            if (unit == null || unit.definition == null) return MfdStrings.Targets.Unit;
             return DefinitionClassWord(unit.definition, plural: false, fallback: "UNIT") switch
             {
-                "AIRCRAFT" => "AIR",
-                "GROUND" => "GND",
-                "BUILDING" => "BLD",
-                "SHIP" => "SHP",
-                "MISSILE" => "MSL",
+                "AIRCRAFT" => MfdStrings.Targets.AirClass,
+                "GROUND" => MfdStrings.Targets.GroundClass,
+                "BUILDING" => MfdStrings.Targets.BuildingClass,
+                "SHIP" => MfdStrings.Targets.ShipClass,
+                "MISSILE" => MfdStrings.Targets.MissileClass,
                 var s => s,
             };
         }
@@ -530,7 +501,7 @@ internal static partial class VanillaMfdRebuild
             if (selectedUnits.Contains(unit))
             {
                 selector.ForceDeselect(unit);
-                Echo("DROPPED " + TargetUnitLabel(unit));
+                Echo(MfdStrings.Targets.Dropped(TargetUnitLabel(unit)));
                 RequestRefresh();
                 return;
             }
@@ -541,8 +512,8 @@ internal static partial class VanillaMfdRebuild
             hud.SelectUnit(unit);
             map.HighlightIcon(unit);
             Echo(hud.GetTargetList().Contains(unit)
-                ? "ADDED " + TargetUnitLabel(unit)
-                : "CONTACT NOT AVAILABLE TO THE TARGET LIST");
+                ? MfdStrings.Targets.Added(TargetUnitLabel(unit))
+                : MfdStrings.Targets.ContactNotAvailableToTheTargetList);
             RequestRefresh();
         }
 
@@ -552,7 +523,7 @@ internal static partial class VanillaMfdRebuild
             Unit unit = selectedUnits[index];
             if (unit == null) return;
             selector.ForceDeselect(unit);
-            Echo("DROPPED " + TargetUnitLabel(unit));
+            Echo(MfdStrings.Targets.Dropped(TargetUnitLabel(unit)));
             RequestRefresh();
         }
 
@@ -563,7 +534,7 @@ internal static partial class VanillaMfdRebuild
             group.Clear();
             for (int i = 0; i < selectedUnits.Count && group.Count < 32; i++)
                 if (selectedUnits[i] != null && !group.Contains(selectedUnits[i])) group.Add(selectedUnits[i]);
-            Echo("STORED " + group.Count + " TARGETS IN GROUP " + (slot + 1));
+            Echo(MfdStrings.Targets.StoredTargetsInGroup(group.Count, (slot + 1)));
             RequestRefresh();
         }
 
@@ -581,94 +552,92 @@ internal static partial class VanillaMfdRebuild
                 if (unit != null && !unit.disabled && !selector.CheckExclusions(unit) &&
                     map.HQ.TryGetKnownPosition(unit, out _)) eligible.Add(unit);
             }
-            if (eligible.Count == 0) { Echo("GROUP " + (slot + 1) + ": THE FILTER ALLOWS NONE OF ITS TARGETS"); return; }
+            if (eligible.Count == 0) { Echo(MfdStrings.Targets.GroupTheFilterAllowsNoneOfIts((slot + 1))); return; }
             selector.DeselectAll();
             for (int i = 0; i < eligible.Count; i++) hud.SelectUnit(eligible[i]);
             int recalled = 0;
             for (int i = 0; i < eligible.Count; i++)
                 if (hud.GetTargetList().Contains(eligible[i])) recalled++;
-            Echo("RECALLED " + recalled + " TARGETS FROM GROUP " + (slot + 1));
+            Echo(MfdStrings.Targets.RecalledTargetsFromGroup(recalled, (slot + 1)));
             RequestRefresh();
         }
 
         private void BuildFilterPage(AvFlow page)
         {
             var filterParts = new List<AvPart>(16);
-            filterModeBar = page.Add(AvSegmented.Strip(page.Content, new[] { "Target filter", "HUD markers" },
+            filterModeBar = page.Add(AvSegmented.Strip(page.Content, new[] { MfdStrings.Targets.TargetFilter, MfdStrings.Targets.HudMarkers },
                 () => filterSubTab, SetFilterSubTab));
-            filterModeBar.Options[0].Help = "Target Filter: saved profiles, side/type/vehicle scope and quick keys.";
-            filterModeBar.Options[1].Help = "HUD Markers: HUD priority modes, category gates and full-marker types.";
 
-            presetSection = page.Section(AvIcon.Bookmark, "Profiles", SavedNote());
+            presetSection = page.Section(AvIcon.Bookmark, MfdStrings.Targets.Profiles, SavedNote());
             presetGrid = AddGrid(page, 3, 3, rowHeight: 40f, words: false);
+            presetGrid.SetGlyphs(i => i == 0 ? AvIcon.Focus2 : AvIcon.Bookmark);
             filterParts.Add(presetSection);
             filterParts.Add(presetGrid);
 
-            AvButtons actionBar = MakeButtonBar(page,
-                new ButtonSpec("Save as", BeginSaveAs, AvButtonStyle.Default, AvIcon.Plus,
-                    "Save as: store the switches below as a new named profile. Names are A-Z, 0-9, up to 14 characters."),
-                new ButtonSpec("Overwrite", UpdateSelected, AvButtonStyle.Default, AvIcon.Refresh),
-                new ButtonSpec("Rename", BeginRename, AvButtonStyle.Default, AvIcon.Pencil),
-                new ButtonSpec("Delete", PressDelete, AvButtonStyle.Danger, AvIcon.X));
+            AvButtons actionBar = page.Buttons(
+                new AvControl.Spec(MfdStrings.Targets.SaveAs, BeginSaveAs, AvButtonStyle.Default, AvIcon.Plus),
+                new AvControl.Spec(MfdStrings.Targets.Overwrite, UpdateSelected, AvButtonStyle.Default, AvIcon.Refresh),
+                new AvControl.Spec(MfdStrings.Targets.Rename, BeginRename, AvButtonStyle.Default, AvIcon.Pencil),
+                new AvControl.Spec(MfdStrings.Targets.Delete, PressDelete, AvButtonStyle.Danger, AvIcon.X));
             saveAs = actionBar.Controls[0];
             updatePreset = actionBar.Controls[1];
             renamePreset = actionBar.Controls[2];
             deletePreset = actionBar.Controls[3];
             filterParts.Add(actionBar);
 
-            AvButtons keyBar = MakeButtonBar(page,
-                new ButtonSpec("Key 1", () => PressSlot(0), AvButtonStyle.Toggle, AvIcon.Bookmark),
-                new ButtonSpec("Key 2", () => PressSlot(1), AvButtonStyle.Toggle, AvIcon.Bookmark),
-                new ButtonSpec("Key 3", () => PressSlot(2), AvButtonStyle.Toggle, AvIcon.Bookmark));
+            AvButtons keyBar = page.Buttons(
+                new AvControl.Spec(MfdStrings.Targets.Key1, () => PressSlot(0), AvButtonStyle.Toggle, AvIcon.Bookmark),
+                new AvControl.Spec(MfdStrings.Targets.Key2, () => PressSlot(1), AvButtonStyle.Toggle, AvIcon.Bookmark),
+                new AvControl.Spec(MfdStrings.Targets.Key3, () => PressSlot(2), AvButtonStyle.Toggle, AvIcon.Bookmark));
             slotKeys = keyBar.Controls;
             filterParts.Add(keyBar);
 
             // Not in filterParts: the tab sync would reopen the closed editor and draw its unplaced buttons as a ghost box over "Side". SetFilterSubTab already closes it.
             editorPart = page.Add(new PresetEditor(page, CommitEdit, CancelEdit));
 
-            sideSection = page.Section(AvIcon.Shield, "Side", "lit = listed");
+            sideSection = page.Section(AvIcon.Shield, MfdStrings.Targets.Side, MfdStrings.Targets.LitListed);
             factionGrid = AddGrid(page, 2, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => FilterGlyph(selector == null ? null : selector.toggleFactionItems, i, i == 0 ? "FRIENDLY" : i == 1 ? "ENEMY" : ""),
                 onRightClick: i => Switch(selector.toggleFactionItems, i, only: true));
             filterParts.Add(sideSection);
             filterParts.Add(factionGrid);
 
-            typeSection = page.Section(AvIcon.LayersSubtract, "Type", "lit = listed");
+            typeSection = page.Section(AvIcon.LayersSubtract, MfdStrings.Targets.Type, MfdStrings.Targets.LitListed);
             unitGrid = AddGrid(page, 5, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => FilterGlyph(selector == null ? null : selector.toggleUnitTypesItems, i, i >= 0 && i < UnitFallback.Length ? UnitFallback[i] : ""),
                 onRightClick: i => Switch(selector.toggleUnitTypesItems, i, only: true));
             filterParts.Add(typeSection);
             filterParts.Add(unitGrid);
 
-            vehicleSection = page.Section(AvIcon.Stack2, "Ground vehicles", "narrows ground");
+            vehicleSection = page.Section(AvIcon.Stack2, MfdStrings.Targets.GroundVehicles, MfdStrings.Targets.NarrowsGround);
             vehicleGrid = AddGrid(page, 5, 2, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => VehicleGlyph(selector != null && selector.toggleVehicleTypesItems != null && i >= 0 && i < selector.toggleVehicleTypesItems.Count
                     ? NativeTargetLabel(selector.toggleVehicleTypesItems[i]) : "", i),
                 onRightClick: i => Switch(selector.toggleVehicleTypesItems, i, only: true));
 
-            AvButtons extraBar = MakeButtonBar(page,
-                new ButtonSpec("Lased only", () =>
+            AvButtons extraBar = page.Buttons(
+                new AvControl.Spec(MfdStrings.Targets.LasedOnly, () =>
                 {
                     if (!Ready) return;
                     CancelDeleteConfirm();
                     selector.toggleLaser.Toggle();
                     selector.NeedUpdateIcons();
                     RequestRefresh();
-                }, AvButtonStyle.Toggle, AvIcon.Bolt, "Lased only: list only targets that are being lased right now."),
-                new ButtonSpec("List everything", () =>
+                }, AvButtonStyle.Toggle, AvIcon.Bolt),
+                new AvControl.Spec(MfdStrings.Targets.ListEverything, () =>
                 {
                     if (!Ready) return;
                     CancelDeleteConfirm();
                     selector.ResetFilters();
                     selector.NeedUpdateIcons();
-                    Echo("Filter reset");
+                    Echo(MfdStrings.Targets.FilterReset);
                     RequestRefresh();
-                }, AvButtonStyle.Default, AvIcon.Refresh, "List everything: light every side, type and vehicle and turn Lased only off."));
+                }, AvButtonStyle.Default, AvIcon.Refresh));
             laser = extraBar.Controls[0];
             resetFilters = extraBar.Controls[1];
             filterParts.Add(extraBar);
 
-            filterNote = page.Add(new AvNote(page.Content, "Waiting for the target filters."));
+            filterNote = page.Add(new AvNote(page.Content, MfdStrings.Targets.WaitingForTheTargetFilters));
             filterParts.Add(filterNote);
             targetFilterParts = filterParts.ToArray();
 
@@ -683,9 +652,6 @@ internal static partial class VanillaMfdRebuild
             CancelDeleteConfirm();
             CloseEditor();
             SyncFilterVisibility();
-            Console.Orders(1, filterSubTab == 0
-                ? "A contact is listed only when its side and its type are both lit."
-                : "Choose a HUD mode, open gates, then tap vehicle or structure pills.");
             RequestRefresh();
         }
 
@@ -718,8 +684,8 @@ internal static partial class VanillaMfdRebuild
 
             presetGrid.SetData(catalog.Count + 1,
                 presetLabelFn, presetSelectedFn, presetClickFn,
-                subs: presetSubFn, details: presetDetailFn);
-            DecorateGridCells(presetGrid, catalog.Count + 1, presetSelectedFn, setGlyph: true);
+                subs: presetSubFn);
+
 
             bool inCatalog = TargetPresetRuntime.IndexOfCatalogName(selectedPreset) >= 0;
             for (int slot = 0; slot < slotKeys.Length; slot++)
@@ -727,49 +693,28 @@ internal static partial class VanillaMfdRebuild
                 string name = TargetPresetRuntime.QuickSlotName(slot);
                 string key = KeyLabel(TargetPresetRuntime.Key(slot));
                 bool mine = name.Length > 0 && name == selectedPreset;
-                slotKeys[slot].Label = key + " · " + (name.Length == 0 ? "EMPTY" : name);
+                slotKeys[slot].Label = key + " · " + (name.Length == 0 ? MfdStrings.Targets.EmptyKeySlot : name);
                 slotKeys[slot].Latched = mine;
-                slotKeys[slot].Help = mine ? "Quick key " + key + " applies " + name + " while flying. Click to free the key."
-                    : inCatalog ? "Put " + selectedPreset + " on quick key " + key + (name.Length == 0 ? "." : ", replacing " + name + ".")
-                    : "Apply a profile first, then pick its quick key.";
             }
 
             int facCount = selector.toggleFactionItems == null ? 0 : selector.toggleFactionItems.Count;
             factionGrid.SetData(facCount,
-                factionLabelFn, factionSelectedFn, factionClickFn, details: factionDetailFn);
-            DecorateGridCells(factionGrid, facCount, factionSelectedFn, setGlyph: false);
+                factionLabelFn, factionSelectedFn, factionClickFn);
+
 
             int unitCount = selector.toggleUnitTypesItems == null ? 0 : selector.toggleUnitTypesItems.Count;
             unitGrid.SetData(unitCount,
-                unitLabelFn, unitSelectedFn, unitClickFn, details: unitDetailFn);
-            DecorateGridCells(unitGrid, unitCount, unitSelectedFn, setGlyph: false);
+                unitLabelFn, unitSelectedFn, unitClickFn);
+
 
             int vehCount = selector.toggleVehicleTypesItems == null ? 0 : selector.toggleVehicleTypesItems.Count;
             vehicleGrid.SetData(vehCount,
-                vehicleLabelFn, vehicleSelectedFn, vehicleClickFn, icons: vehicleIconFn, details: vehicleDetailFn);
-            DecorateGridCells(vehicleGrid, vehCount, vehicleSelectedFn, setGlyph: false);
+                vehicleLabelFn, vehicleSelectedFn, vehicleClickFn, icons: vehicleIconFn);
+
             bool ground = filterSubTab == 0 && GroundOpen();
             vehicleSection.SetShown(ground);
             vehicleGrid.SetShown(ground);
             laser.Latched = selector.toggleLaser.status;
-        }
-
-        private static void DecorateGridCells(MfdPagingGrid grid, int total, Func<int, bool> isSelected, bool setGlyph)
-        {
-            if (grid == null) return;
-            Color select = GlassKit.Select();
-            for (int slot = 0; ; slot++)
-            {
-                AvCell cell = grid.CellAt(slot);
-                if (cell == null) break;
-                int idx = grid.CurrentIndex(slot);
-                if (idx < 0 || idx >= total) continue;
-                bool lit = isSelected != null && isSelected(idx);
-                if (setGlyph) cell.SetGlyph(idx == 0 ? AvIcon.Focus2 : AvIcon.Bookmark);
-                Transform frameTf = cell.Rect != null ? cell.Rect.Find("Frame") : null;
-                if (frameTf != null && frameTf.TryGetComponent<AvFrame>(out var frame))
-                    frame.SetBracket(lit ? 3.5f : 0f, lit ? select.WithAlpha(0.70f) : Color.clear);
-            }
         }
 
         private void ToggleFollowHud()
@@ -796,7 +741,7 @@ internal static partial class VanillaMfdRebuild
             string sides = OpenWords(selector.toggleFactionItems, out int sideOpen, "BOTH SIDES");
             string types = OpenWords(selector.toggleUnitTypesItems, out int typeOpen, "EVERY TYPE");
             if (sideOpen == 0 || typeOpen == 0)
-                return sentence = "NOTHING IS LISTED. Light at least one side and one type.";
+                return sentence = MfdStrings.Targets.NoFiltersSelected;
             var text = new System.Text.StringBuilder(selector.toggleFollowHUD.status ? "FOLLOWING THE HUD: " : "LISTING: ");
             text.Append(sides).Append(" · ").Append(types);
             if (GroundOpen())
@@ -813,7 +758,7 @@ internal static partial class VanillaMfdRebuild
             int total = entries.Count;
             open = CountEnabled(entries, static e => e.status);
             if (open == total) return allOpen;
-            if (open == 0) return "NONE";
+            if (open == 0) return MfdStrings.Targets.None;
             bool listOpen = open * 2 <= total;
             var text = new System.Text.StringBuilder(listOpen ? "" : "ALL BUT ");
             bool first = true;
@@ -830,8 +775,8 @@ internal static partial class VanillaMfdRebuild
         private static AvIcon FilterGlyph(List<TargetListSelector_ToggleButton> entries, int index, string fallback = "") =>
             CategoryGlyph(entries != null && index >= 0 && index < entries.Count ? NativeTargetLabel(entries[index]) : fallback, AvIcon.Circle);
 
-        private string SavedNote() => TargetPresetRuntime.Library.Count + " / " + TargetPresetLibrary.MaxCustomPresets + " SAVED";
-        private static string KeyLabel(KeyCode key) => key == KeyCode.None ? "NO KEY" : key.ToString().ToUpperInvariant();
+        private string SavedNote() => MfdStrings.Targets.Saved(TargetPresetRuntime.Library.Count, TargetPresetLibrary.MaxCustomPresets);
+        private static string KeyLabel(KeyCode key) => key == KeyCode.None ? MfdStrings.Targets.NoKey : key.ToString().ToUpperInvariant();
 
         private sealed class PresetEditor : AvPart
         {
@@ -846,9 +791,9 @@ internal static partial class VanillaMfdRebuild
                 page = flow;
                 Rect = AvLay.Child(flow.Content, "Editor");
                 label = AvText.Make(Rect, "Label", AvTextRole.Micro, "");
-                field = new AvField(Rect, "A-Z 0-9, 14 characters", TargetPresetLibrary.MaxNameLength, _ => commit());
-                confirm = AvControl.Make(Rect, new AvControl.Spec("CONFIRM", commit, AvButtonStyle.Primary));
-                cancel = AvControl.Make(Rect, new AvControl.Spec("CANCEL", cancelAction, AvButtonStyle.Toggle));
+                field = new AvField(Rect, MfdStrings.Targets.AZ0914Characters, TargetPresetLibrary.MaxNameLength, _ => commit());
+                confirm = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Targets.Confirm, commit, AvButtonStyle.Primary));
+                cancel = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Targets.Cancel, cancelAction, AvButtonStyle.Toggle));
                 AvLay.Show(Rect, false);
             }
 
@@ -900,10 +845,10 @@ internal static partial class VanillaMfdRebuild
             if (selectedPreset.Length > 0 && TargetPresetRuntime.QuickSlotName(slot) == selectedPreset)
             {
                 TargetPresetRuntime.ClearQuickSlot(slot);
-                Echo("KEY " + key + " FREED");
+                Echo(MfdStrings.Targets.KeyFreed(key));
             }
-            else if (TargetPresetRuntime.AssignQuickSlot(selectedPreset, slot)) Echo(selectedPreset + " ON KEY " + key);
-            else Echo("APPLY A PROFILE FIRST, THEN PICK ITS KEY");
+            else if (TargetPresetRuntime.AssignQuickSlot(selectedPreset, slot)) Echo(MfdStrings.Targets.OnKey(selectedPreset, key));
+            else Echo(MfdStrings.Targets.ApplyAProfileFirstThenPickIts);
             RequestRefresh();
         }
 
@@ -921,8 +866,8 @@ internal static partial class VanillaMfdRebuild
         {
             TargetPresetSnapshot preset = catalog[index];
             if (preset == null) return "";
-            if (preset.Name == selectedPreset && preset.Name != activePreset) return "CHANGED";
-            return TargetPresetRuntime.IsBuiltIn(index) ? "" : "SAVED";
+            if (preset.Name == selectedPreset && preset.Name != activePreset) return MfdStrings.Targets.Changed;
+            return TargetPresetRuntime.IsBuiltIn(index) ? "" : MfdStrings.Targets.SavedUpper;
         }
 
         private void ApplyCatalog(int index)
@@ -933,7 +878,7 @@ internal static partial class VanillaMfdRebuild
             if (preset == null) return;
             TargetPresetRuntime.Apply(selector, preset);
             selectedPreset = preset.Name;
-            Echo("APPLIED " + preset.Name);
+            Echo(MfdStrings.Targets.Applied(preset.Name));
             RequestRefresh();
         }
 
@@ -993,7 +938,7 @@ internal static partial class VanillaMfdRebuild
             if (!Ready) return;
             CancelDeleteConfirm();
             editorPart.Text = TargetPresetRuntime.SuggestName();
-            OpenEditor(EditMode.SaveAs, "SAVE THE FILTER AS");
+            OpenEditor(EditMode.SaveAs, MfdStrings.Targets.SaveTheFilterAs);
         }
 
         private void BeginRename()
@@ -1003,7 +948,7 @@ internal static partial class VanillaMfdRebuild
             if (preset == null) return;
             CancelDeleteConfirm();
             editorPart.Text = preset.Name;
-            OpenEditor(EditMode.Rename, "RENAME " + preset.Name);
+            OpenEditor(EditMode.Rename, MfdStrings.Targets.RenameFormat(preset.Name));
         }
 
         private void OpenEditor(EditMode mode, string label)
@@ -1022,7 +967,7 @@ internal static partial class VanillaMfdRebuild
         private void CancelEdit()
         {
             CloseEditor();
-            Echo("EDIT CANCELLED");
+            Echo(MfdStrings.Targets.EditCancelled);
             RequestRefresh();
         }
 
@@ -1032,7 +977,7 @@ internal static partial class VanillaMfdRebuild
             string name = TargetPresetRules.SanitiseName(editorPart.Text);
             if (name.Length == 0)
             {
-                Echo("NAME REQUIRED — A-Z, 0-9, 14 CHARACTERS");
+                Echo(MfdStrings.Targets.NameRequiredAZ0914);
                 RequestRefresh();
                 return;
             }
@@ -1043,7 +988,7 @@ internal static partial class VanillaMfdRebuild
                 if (result == TargetPresetSaveResult.Ok)
                 {
                     selectedPreset = name;
-                    Echo("SAVED " + name);
+                    Echo(MfdStrings.Targets.SavedFormat(name));
                 }
                 else
                 {
@@ -1057,17 +1002,17 @@ internal static partial class VanillaMfdRebuild
                 if (name == selectedPreset)
                 {
                     CloseEditor();
-                    Echo("NO CHANGE");
+                    Echo(MfdStrings.Targets.NoChange);
                     RequestRefresh();
                     return;
                 }
                 if (!TargetPresetRuntime.Rename(selectedPreset, name))
                 {
-                    Echo("RENAME REJECTED — NAME IN USE OR RESERVED");
+                    Echo(MfdStrings.Targets.RenameRejectedNameInUseOrReserved);
                     RequestRefresh();
                     return;
                 }
-                Echo("RENAMED TO " + name);
+                Echo(MfdStrings.Targets.RenamedTo(name));
                 selectedPreset = name;
             }
 
@@ -1077,11 +1022,11 @@ internal static partial class VanillaMfdRebuild
 
         private static string SaveMessage(TargetPresetSaveResult result, string name) => result switch
         {
-            TargetPresetSaveResult.NameInUse => name + " EXISTS — USE OVERWRITE TO REPLACE IT",
-            TargetPresetSaveResult.LibraryFull => "LIBRARY FULL (" + TargetPresetLibrary.MaxCustomPresets + " MAX) — DELETE ONE FIRST",
-            TargetPresetSaveResult.ReservedName => name + " IS A BUILT-IN PROFILE NAME",
-            TargetPresetSaveResult.NotReady => "WAITING FOR TARGET FILTERS",
-            _ => "NAME REQUIRED — A-Z, 0-9, 14 CHARACTERS",
+            TargetPresetSaveResult.NameInUse => MfdStrings.Targets.ExistsUseOverwriteToReplaceIt(name),
+            TargetPresetSaveResult.LibraryFull => MfdStrings.Targets.LibraryFullMaxDeleteOneFirst(TargetPresetLibrary.MaxCustomPresets),
+            TargetPresetSaveResult.ReservedName => MfdStrings.Targets.IsABuiltInProfileName(name),
+            TargetPresetSaveResult.NotReady => MfdStrings.Targets.WaitingForTargetFilters,
+            _ => MfdStrings.Targets.NameRequiredAZ0914,
         };
 
         private void UpdateSelected()
@@ -1091,7 +1036,7 @@ internal static partial class VanillaMfdRebuild
             TargetPresetSnapshot preset = SelectedCustom();
             if (preset == null) return;
             TargetPresetSaveResult result = TargetPresetRuntime.SaveCurrent(selector, preset.Name, true);
-            Echo(result == TargetPresetSaveResult.Ok ? "OVERWROTE " + preset.Name : SaveMessage(result, preset.Name));
+            Echo(result == TargetPresetSaveResult.Ok ? MfdStrings.Targets.Overwrote(preset.Name) : SaveMessage(result, preset.Name));
             RequestRefresh();
         }
 
@@ -1105,7 +1050,7 @@ internal static partial class VanillaMfdRebuild
             {
                 confirmDelete = preset.Name;
                 confirmDeleteUntil = Time.unscaledTime + 4f;
-                Echo("DELETE " + preset.Name + "? PRESS DELETE AGAIN");
+                Echo(MfdStrings.Targets.DeletePressDeleteAgain(preset.Name));
                 RequestRefresh();
                 return;
             }
@@ -1113,7 +1058,7 @@ internal static partial class VanillaMfdRebuild
             TargetPresetRuntime.Delete(preset.Name);
             confirmDelete = null;
             selectedPreset = "";
-            Echo("DELETED " + preset.Name);
+            Echo(MfdStrings.Targets.Deleted(preset.Name));
             RequestRefresh();
         }
 
@@ -1121,7 +1066,7 @@ internal static partial class VanillaMfdRebuild
         {
             if (confirmDelete == null) return;
             confirmDelete = null;
-            Echo("DELETE CANCELLED");
+            Echo(MfdStrings.Targets.DeleteCancelledUpper);
         }
 
         private void RefreshMark()
@@ -1131,12 +1076,9 @@ internal static partial class VanillaMfdRebuild
             {
                 if (cameraStamp == -2) return;
                 cameraStamp = -2;
-                const string offline = "Camera marking is unavailable: the support module or its observation source is not installed.";
                 cameraCapture.Interactable = cameraCall.Interactable = cameraClear.Interactable = false;
-                cameraCapture.Help = cameraCall.Help = cameraClear.Help = offline;
-                cameraSection.SetCaption("offline");
+                cameraSection.SetCaption(MfdStrings.Targets.Offline);
                 cameraReadout.Sync(false, false, false, default, 0, "None");
-                tiles[3].Set("—", "OFF", 0f, AvState.Inert);
                 return;
             }
 
@@ -1150,20 +1092,12 @@ internal static partial class VanillaMfdRebuild
             cameraStamp = stamp;
             cameraArmed = armedName;
 
-            tiles[3].Set(marked ? AvNum.Fixed(left, 0) + " s" : "None", "",
-                marked ? Mathf.Clamp01(1f - SupportFrontState.CameraTarget.AgeSeconds / 120f) : 0f, marked ? AvState.Ready : AvState.Inert);
-            cameraSection.SetCaption(view ? "camera live" : "");
+            cameraSection.SetCaption(view ? MfdStrings.Targets.CameraLive : "");
             cameraReadout.Sync(true, view, marked, pt, left, armed ? armedName : "None");
 
             cameraCapture.Interactable = view;
             cameraCall.Interactable = SupportFrontState.CameraTarget.CanCallAtMark;
             cameraClear.Interactable = marked;
-            cameraCapture.Help = view ? "Record the surface point under the targeting camera. A mark lapses after 120 seconds."
-                : "Needs a live targeting camera view on your aircraft.";
-            cameraCall.Help = !marked ? "Take a mark first."
-                : !armed ? "Arm an operation on Ops first."
-                : "Deliver the armed operation onto this mark.";
-            cameraClear.Help = marked ? "Clear the mark." : "No mark to clear.";
         }
 
         private void Switch(List<TargetListSelector_ToggleButton> entries, int index, bool only)
@@ -1199,27 +1133,31 @@ internal static partial class VanillaMfdRebuild
             bool custom = enabled && SelectedCustom() != null;
             updatePreset.Interactable = renamePreset.Interactable = deletePreset.Interactable = custom;
             string wait = enabled ? "Apply one of your saved profiles first. Built-in profiles are fixed." : "Waiting for the target filters.";
-            updatePreset.Help = custom ? "Overwrite " + selectedPreset + " with the switches as they stand." : wait;
-            renamePreset.Help = custom ? "Rename " + selectedPreset + "." : wait;
-            deletePreset.Help = custom ? "Delete " + selectedPreset + ". Asks for a second press." : wait;
         }
 
         private sealed class ProfileKeyHeaderPart : AvPart
         {
             private const float SegW = 114f, Gap = 8f, SegH = 32f;
-            private readonly TMP_Text label;
+            private readonly TMP_Text label, profile;
             private readonly AvSegmented seg;
 
             public ProfileKeyHeaderPart(RectTransform parent, Func<int> getter, Action<int> set)
             {
                 Rect = AvLay.Child(parent, "ProfileKeyHeader");
-                label = AvText.Make(Rect, "Label", AvTextRole.Micro, "PROFILE KEY", TextAlignmentOptions.MidlineRight);
+                label = AvText.Make(Rect, "Label", AvTextRole.Micro, MfdStrings.Targets.Profile, TextAlignmentOptions.MidlineRight);
                 AvText.Fit(label, false);
+                profile = AvText.Make(Rect, "Current profile", AvTextRole.DataStrong, "—", TextAlignmentOptions.MidlineRight);
+                AvText.Fit(profile, false);
+                profile.overflowMode = TextOverflowModes.Ellipsis;
                 seg = AvSegmented.Strip(Rect, new[] { "1", "2", "3" }, getter, set);
                 Restyle();
             }
 
-            public void Refresh() => seg.Refresh();
+            public void SetProfile(string name)
+            {
+                AvText.Set(profile, name);
+                seg.Refresh();
+            }
 
             public override float Measure(float width) => SegH;
 
@@ -1227,13 +1165,15 @@ internal static partial class VanillaMfdRebuild
             {
                 base.Place(s);
                 float lw = Mathf.Max(40f, s.W - SegW - Gap);
-                AvLay.Place(label.rectTransform, 0f, 0f, lw, s.H);
+                AvLay.Place(label.rectTransform, 0f, 1f, lw, 13f);
+                AvLay.Place(profile.rectTransform, 0f, 14f, lw, s.H - 14f);
                 seg.Place(new AvSlot(s.W - SegW, (s.H - SegH) * 0.5f, SegW, SegH));
             }
 
             public override void Restyle()
             {
                 label.color = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
+                profile.color = AvInk.Ink;
                 seg.Restyle();
             }
         }
@@ -1251,20 +1191,18 @@ internal static partial class VanillaMfdRebuild
             public ReachStripPart(RectTransform parent, Action<int> setRange, Action toggleReach)
             {
                 Rect = AvLay.Child(parent, "ReachStrip");
-                reachButton = AvControl.Make(Rect, new AvControl.Spec("", toggleReach, AvButtonStyle.Toggle, AvIcon.Target), "pill");
+                reachButton = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Targets.InReach, toggleReach, AvButtonStyle.Toggle, AvIcon.Target), "pill");
                 reachButton.SingleLine();
                 reachButton.SetRadius(0f);
                 reachButton.SetGlyphSize(14.5f);
-                reachButton.Help = "Reach: list only contacts the selected weapon can engage right now.";
                 divider = AvLay.Solid(Rect, "Divider", GlassKit.Hairline());
-                string[] labels = { "All", "10 km", "25 km", "50 km", "100 km" };
+                string[] labels = { MfdStrings.Targets.All, MfdStrings.Targets.Value10Km, MfdStrings.Targets.Value25Km, MfdStrings.Targets.Value50Km, MfdStrings.Targets.Value100Km };
                 for (int i = 0; i < labels.Length; i++)
                 {
                     int idx = i;
                     rangeButtons[i] = AvControl.Make(Rect, new AvControl.Spec(labels[i], () => setRange(idx), AvButtonStyle.Tab), "pill");
                     rangeButtons[i].SingleLine();
                     rangeButtons[i].SetRadius(0f);
-                    rangeButtons[i].Help = i == 0 ? "Any range: list every known contact, however far." : RangeHelp(RangeSteps[i]);
                 }
             }
 
@@ -1273,12 +1211,12 @@ internal static partial class VanillaMfdRebuild
             public override void Place(AvSlot s)
             {
                 base.Place(s);
-                float reachW = 30f;
+                float reachW = Mathf.Min(reachButton.PreferredWidth, s.W * 0.26f);
                 AvLay.Place(reachButton.Rect, 0f, 0f, reachW, RowH);
                 float sepX = reachW + 6f;
                 AvLay.Place(divider.rectTransform, sepX, 6f, 1f, RowH - 12f);
                 float x = sepX + 7f;
-                float avail = Mathf.Max(100f, s.W - x - Gap * (rangeButtons.Length - 1));
+                float avail = Mathf.Max(1f, s.W - x - Gap * (rangeButtons.Length - 1));
                 for (int i = 0; i < rangeButtons.Length; i++)
                 {
                     float w = Mathf.Min(Mathf.Max(42f, rangeButtons[i].PreferredWidth), avail / (rangeButtons.Length - i));
@@ -1329,7 +1267,7 @@ internal static partial class VanillaMfdRebuild
                 frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
                 AvLay.Fill(frame.rectTransform);
                 emptyIcon = AvIcons.Make(Rect, AvIcon.Target, 16f, Color.white);
-                emptyTitle = AvText.Make(Rect, "EmptyTitle", AvTextRole.Head, "No targets held", TextAlignmentOptions.MidlineLeft);
+                emptyTitle = AvText.Make(Rect, "EmptyTitle", AvTextRole.Head, MfdStrings.Targets.NoTargetsHeld, TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(emptyTitle, false);
 
                 for (int i = 0; i < HeldVisible; i++)
@@ -1354,9 +1292,9 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Show(rowRect, false);
                 }
 
-                prevBtn = AvControl.Make(Rect, new AvControl.Spec("‹ Prev", () => Step(-1), AvButtonStyle.Default), "sm");
+                prevBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Targets.Prev, () => Step(-1), AvButtonStyle.Default), "sm");
                 pageLabel = AvText.Make(Rect, "Page", AvTextRole.Micro, "", TextAlignmentOptions.Center);
-                nextBtn = AvControl.Make(Rect, new AvControl.Spec("Next ›", () => Step(1), AvButtonStyle.Default), "sm");
+                nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Targets.Next, () => Step(1), AvButtonStyle.Default), "sm");
                 AvLay.Show(prevBtn.Rect, false);
                 AvLay.Show(pageLabel.rectTransform, false);
                 AvLay.Show(nextBtn.Rect, false);
@@ -1406,7 +1344,7 @@ internal static partial class VanillaMfdRebuild
                     if (canRange && map.HQ.TryGetKnownPosition(u, out GlobalPosition at))
                     {
                         float km = FastMath.Distance(own, at) / 1000f;
-                        row.Range.text = float.IsFinite(km) ? AvNum.Fixed(km, 1) + " km" : "—";
+                        row.Range.text = float.IsFinite(km) ? MfdStrings.Targets.Km(AvNum.Fixed(km, 1)) : "—";
                     }
                     else row.Range.text = "—";
                 }
@@ -1484,17 +1422,15 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class KnownContactsTable : AvPart
         {
-            private const float RowH = 32f, PagerH = 28f, EmptyH = 92f;
+            private const float RowH = 32f, PagerH = 28f, EmptyH = 42f;
             private readonly AvFrame frame;
-            private readonly AvVector emptyScope;
             private readonly ContactRow[] rows = new ContactRow[ContactsVisible];
             private readonly TMP_Text emptyIcon, emptyTitle, pageLabel;
             private readonly AvControl prevBtn, nextBtn;
             private readonly Action<int> onPick;
             private readonly Action relayout;
-            private int pageIndex, totalCount, visibleCount, scopeGen = -1;
-            private float scopeW, scopeH;
-            private bool emptyFlying = true, emptyInit, scopeFlying;
+            private int pageIndex, totalCount, visibleCount;
+            private bool emptyFlying = true, emptyInit;
 
             private sealed class ContactRow : MonoBehaviour, IPointerClickHandler
             {
@@ -1517,9 +1453,8 @@ internal static partial class VanillaMfdRebuild
                 frame = AvFrame.Add(Rect, "Frame", default);
                 frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
                 AvLay.Fill(frame.rectTransform);
-                emptyScope = AvVector.Create(Rect, "EmptyScope", 192);
                 emptyIcon = AvIcons.Make(Rect, AvIcon.Radar2, 14f, Color.white);
-                emptyTitle = AvText.Make(Rect, "EmptyTitle", AvTextRole.Micro, "NO DATALINK CONTACTS", TextAlignmentOptions.MidlineLeft);
+                emptyTitle = AvText.Make(Rect, "EmptyTitle", AvTextRole.Prose, MfdStrings.Targets.NoDatalinkContacts, TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(emptyTitle, false);
 
                 for (int i = 0; i < ContactsVisible; i++)
@@ -1545,9 +1480,9 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Show(rowRect, false);
                 }
 
-                prevBtn = AvControl.Make(Rect, new AvControl.Spec("‹ Prev", () => Step(-1), AvButtonStyle.Default), "sm");
+                prevBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Targets.Prev, () => Step(-1), AvButtonStyle.Default), "sm");
                 pageLabel = AvText.Make(Rect, "Page", AvTextRole.Micro, "", TextAlignmentOptions.Center);
-                nextBtn = AvControl.Make(Rect, new AvControl.Spec("Next ›", () => Step(1), AvButtonStyle.Default), "sm");
+                nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Targets.Next, () => Step(1), AvButtonStyle.Default), "sm");
                 AvLay.Show(prevBtn.Rect, false);
                 AvLay.Show(pageLabel.rectTransform, false);
                 AvLay.Show(nextBtn.Rect, false);
@@ -1559,14 +1494,9 @@ internal static partial class VanillaMfdRebuild
                 if (emptyInit && emptyFlying == flying) return;
                 emptyInit = true;
                 emptyFlying = flying;
-                AvText.Set(emptyTitle, "NO DATALINK CONTACTS");
+                AvText.Set(emptyTitle, MfdStrings.Targets.NoDatalinkContacts);
                 Color stateCol = flying ? AvInk.State(AvState.Info) : AvInk.Muted;
                 emptyIcon.color = stateCol;
-                if (totalCount == 0)
-                {
-                    frame.SetBracket(4f, stateCol.WithAlpha(0.45f));
-                    DrawEmptyScope(force: true);
-                }
             }
 
             private void Step(int delta)
@@ -1587,11 +1517,8 @@ internal static partial class VanillaMfdRebuild
                 int start = pageIndex * ContactsVisible;
                 visibleCount = Mathf.Clamp(totalCount - start, 0, ContactsVisible);
                 bool empty = totalCount == 0;
-                AvBind.Active(emptyScope, empty);
                 AvLay.Show(emptyIcon, empty);
                 AvLay.Show(emptyTitle, empty);
-                frame.SetBracket(empty ? 4f : 0f, (emptyFlying ? AvInk.State(AvState.Info) : AvInk.Muted).WithAlpha(0.45f));
-                if (empty) DrawEmptyScope(force: false);
 
                 Color picked = GlassKit.Picked();
                 Color raised = GlassKit.Raised();
@@ -1620,7 +1547,7 @@ internal static partial class VanillaMfdRebuild
                     row.Name.text = TargetUnitLabel(c.Unit);
                     row.Name.color = isPicked ? picked : ink;
                     row.Tag.text = ClassTag(c.Unit);
-                    row.Range.text = AvNum.Fixed(c.DistanceKm, 1) + " km";
+                    row.Range.text = MfdStrings.Targets.Km(AvNum.Fixed(c.DistanceKm, 1));
                     row.Bearing.text = c.BearingDeg.ToString("000") + "°";
                     row.Action.text = isPicked ? "✓" : "+";
                     row.Action.color = isPicked ? picked : select;
@@ -1647,18 +1574,10 @@ internal static partial class VanillaMfdRebuild
                 base.Place(s);
                 float bodyH = totalCount == 0 ? EmptyH : visibleCount * RowH;
                 AvLay.Place(frame.rectTransform, 0f, 0f, s.W, bodyH);
-                const float scopeCx = 48f;
-                AvLay.Place(emptyIcon, scopeCx - 7f, (EmptyH - 14f) * 0.5f, 14f, 14f);
-                float emptyTextX = 92f;
+                AvLay.Place(emptyIcon, 12f, (EmptyH - 14f) * 0.5f, 14f, 14f);
+                const float emptyTextX = 36f;
                 float emptyTextW = Mathf.Max(80f, s.W - emptyTextX - 12f);
                 AvLay.Place(emptyTitle, emptyTextX, (EmptyH - 18f) * 0.5f, emptyTextW, 18f);
-                if (totalCount == 0)
-                {
-                    bool resized = !Mathf.Approximately(scopeW, s.W) || !Mathf.Approximately(scopeH, bodyH);
-                    scopeW = s.W;
-                    scopeH = bodyH;
-                    if (resized) DrawEmptyScope(force: true);
-                }
                 for (int i = 0; i < visibleCount; i++)
                 {
                     float y = i * RowH;
@@ -1691,8 +1610,6 @@ internal static partial class VanillaMfdRebuild
                 Color stateCol = emptyFlying ? AvInk.State(AvState.Info) : AvInk.Muted;
                 emptyIcon.color = stateCol;
                 emptyTitle.color = emptyFlying ? ink : sub;
-                frame.SetBracket(totalCount == 0 ? 4f : 0f, stateCol.WithAlpha(0.45f));
-                DrawEmptyScope(force: true);
                 Color picked = GlassKit.Picked();
                 Color raised = GlassKit.Raised();
                 Color select = GlassKit.Select();
@@ -1713,61 +1630,13 @@ internal static partial class VanillaMfdRebuild
                 nextBtn.Restyle();
             }
 
-            private void DrawEmptyScope(bool force)
-            {
-                if (emptyScope == null || scopeW <= 0f || scopeH <= 0f) return;
-                int gen = AvStyleHost.FuiGeneration;
-                if (!force && scopeGen == gen && scopeFlying == emptyFlying) return;
-                scopeGen = gen;
-                scopeFlying = emptyFlying;
 
-                AvQuadBuffer b = emptyScope.Buffer;
-                b.Clear();
-                const float cx = 48f;
-                float cy = scopeH * 0.5f;
-                Color baseCol = emptyFlying ? AvInk.State(AvState.Info) : AvInk.Muted;
-                Rgba ringCol = baseCol.WithAlpha(emptyFlying ? 0.36f : 0.22f).ToRgba();
-                Rgba tickCol = baseCol.WithAlpha(emptyFlying ? 0.58f : 0.30f).ToRgba();
-                Rgba hairCol = GlassKit.Hairline().WithAlpha(0.45f).ToRgba();
-                Rgba sweepCol = baseCol.WithAlpha(emptyFlying ? 0.65f : 0.25f).ToRgba();
-
-                AvStrokes.DashedRing(b, cx, cy, 32f, 24, 0.55f, 1.1f, ringCol);
-                AvStrokes.DashedRing(b, cx, cy, 22f, 16, 0.50f, 1.0f, ringCol);
-                AvStrokes.DashedRing(b, cx, cy, 12f, 12, 0.50f, 0.9f, hairCol);
-
-                // Crosshairs with center clearance for Radar2 icon.
-                AvStrokes.Line(b, cx - 35f, cy, cx - 10f, cy, 1f, hairCol);
-                AvStrokes.Line(b, cx + 10f, cy, cx + 35f, cy, 1f, hairCol);
-                AvStrokes.Line(b, cx, cy - 35f, cx, cy - 10f, 1f, hairCol);
-                AvStrokes.Line(b, cx, cy + 10f, cx, cy + 35f, 1f, hairCol);
-
-                // 45° bearing ticks around outer range ring.
-                for (int i = 0; i < 8; i++)
-                {
-                    float rad = i * 45f * Mathf.Deg2Rad;
-                    float cos = Mathf.Cos(rad), sin = Mathf.Sin(rad);
-                    bool cardinal = (i & 1) == 0;
-                    float rIn = cardinal ? 27.5f : 29f;
-                    float rOut = cardinal ? 34f : 33f;
-                    AvStrokes.Line(b, cx + cos * rIn, cy + sin * rIn, cx + cos * rOut, cy + sin * rOut,
-                        cardinal ? 1.3f : 1f, cardinal ? tickCol : ringCol);
-                }
-
-                // B-scope framing brackets & active scan vector.
-                AvStrokes.Bracket(b, cx - 36f, cy - 36f, 72f, 72f, 6f, 1f, hairCol);
-                const float sweepRad = 40f * Mathf.Deg2Rad;
-                AvStrokes.Line(b, cx + Mathf.Cos(sweepRad) * 10f, cy + Mathf.Sin(sweepRad) * 10f,
-                    cx + Mathf.Cos(sweepRad) * 31.5f, cy + Mathf.Sin(sweepRad) * 31.5f, 1.4f, sweepCol);
-
-                emptyScope.Commit();
-            }
         }
 
         private sealed class CameraReadoutPart : AvPart
         {
             private const float TopH = 26f, RowH = 20f, ReticleSize = 54f;
             private readonly InlineChip chip;
-            private readonly RectTransform tgpScope;
             private readonly AvVector tgpVector;
             private readonly TMP_Text podIcon, age;
             private readonly TMP_Text[] keys = new TMP_Text[3];
@@ -1782,10 +1651,9 @@ internal static partial class VanillaMfdRebuild
                 Rect = AvLay.Child(parent, "CameraReadout");
                 chip = new InlineChip(Rect);
                 age = AvText.Make(Rect, "Age", AvTextRole.DataSmall, "—", TextAlignmentOptions.MidlineRight);
-                tgpScope = AvLay.Child(Rect, "TgpScope");
                 tgpVector = AvVector.Create(Rect, "TgpReticle", 96);
                 podIcon = AvIcons.Make(Rect, AvIcon.Crosshair, 12f, Color.white);
-                string[] labels = { "Mark", "Range", "Armed operation" };
+                string[] labels = { MfdStrings.Targets.Mark, MfdStrings.Targets.Range, MfdStrings.Targets.ArmedOperation };
                 for (int i = 0; i < 3; i++)
                 {
                     keys[i] = AvText.Make(Rect, "Key " + i, AvTextRole.ProseSmall, labels[i], TextAlignmentOptions.Left);
@@ -1798,9 +1666,9 @@ internal static partial class VanillaMfdRebuild
 
             public void Sync(bool available, bool view, bool marked, ObservationPoint pt, int leftSec, string armedName)
             {
-                chip.Set(!available ? "Offline" : view ? "Camera live" : "No view",
+                chip.Set(!available ? MfdStrings.Targets.OfflineLabel : view ? MfdStrings.Targets.CameraLiveLabel : MfdStrings.Targets.NoView,
                     !available || !view ? AvState.Inert : AvState.Ready);
-                age.text = marked ? AvNum.Fixed(leftSec, 0) + " s left" : "No mark";
+                age.text = marked ? MfdStrings.Targets.SLeft(AvNum.Fixed(leftSec, 0)) : MfdStrings.Targets.NoMark;
                 if (!tgpInit || lastAvailable != available || lastView != view || lastMarked != marked)
                 {
                     tgpInit = true;
@@ -1813,12 +1681,12 @@ internal static partial class VanillaMfdRebuild
                 if (marked)
                 {
                     vals[0].text = GlassKit.FormatGridFix(map, new GlobalPosition(pt.X, pt.Y, pt.Z));
-                    vals[1].text = pt.Range > 0f ? AvNum.Fixed(pt.Range / 1000f, 1) + " km" : "—";
+                    vals[1].text = pt.Range > 0f ? MfdStrings.Targets.Km(AvNum.Fixed(pt.Range / 1000f, 1)) : "—";
                 }
                 else
                 {
-                    vals[0].text = "NO MARK";
-                    vals[1].text = "--.- KM";
+                    vals[0].text = MfdStrings.Targets.NoMarkUpper;
+                    vals[1].text = MfdStrings.Targets.KmUpper;
                 }
                 bool hasArmed = !string.IsNullOrEmpty(armedName) && !string.Equals(armedName, "None", StringComparison.OrdinalIgnoreCase);
                 AvLay.Show(keys[2], hasArmed);
@@ -1845,7 +1713,6 @@ internal static partial class VanillaMfdRebuild
                 const float pad = 12f;
                 float bodyTop = TopH + 2f;
                 float bodyH = RowH * (showArmed ? 3f : 2f);
-                AvLay.Place(tgpScope, pad, bodyTop + (bodyH - ReticleSize) * 0.5f, ReticleSize, ReticleSize);
                 AvLay.Place(podIcon.rectTransform, pad + (ReticleSize - 12f) * 0.5f, bodyTop + (bodyH - 12f) * 0.5f, 12f, 12f);
 
                 float textX = pad + ReticleSize + 10f;
@@ -1874,8 +1741,6 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 chip.Restyle();
-                Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.18f);
-                AvTextures.AttachBacking(tgpScope, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
                 Color sub = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
                 Color ink = AvStyleHost.FuiInk("ink", AvInk.Ink);
                 Color hair = GlassKit.Hairline();
@@ -1945,10 +1810,10 @@ internal static partial class VanillaMfdRebuild
 
         private static string TargetUnitLabel(Unit unit)
         {
-            if (unit == null) return "UNKNOWN TARGET";
+            if (unit == null) return MfdStrings.Targets.UnknownTarget;
             string code = unit.definition == null ? "UNIT" : unit.definition.code;
             string name = string.IsNullOrEmpty(unit.unitName) ? code : unit.unitName;
-            return (string.IsNullOrEmpty(name) ? "UNIT" : name).ToUpperInvariant();
+            return (string.IsNullOrEmpty(name) ? MfdStrings.Targets.Unit : name).ToUpperInvariant();
         }
     }
 }

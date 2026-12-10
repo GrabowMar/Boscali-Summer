@@ -226,10 +226,9 @@ internal sealed class RadioStripPart : AvPart
 
 internal sealed class RadioOnAirPart : AvPart
 {
-    private const float H = 98f, Badge = 52f, Pad = 12f, FreqW = 72f, SignalW = 24f;
+    private const float H = 108f, Badge = 28f, Pad = 12f, SignalW = 24f;
     private readonly AvFrame back, badgeFrame;
     private readonly AvVector scaleVector;
-    private readonly Image hit;
     private readonly TMP_Text badgeCode, eyebrow, station, subtitle, freq, band, sigLabel, scaleMin, scaleMax;
     private Color tint = AvTheme.Friendly;
     private float dialNorm = 0.05f, placedW, placedH, drawnNorm = -1f;
@@ -243,12 +242,10 @@ internal sealed class RadioOnAirPart : AvPart
         back.Radius = 0f;
         AvLay.Fill(back.rectTransform);
         scaleVector = AvVector.Create(Rect, "ScaleVector", 160);
-        hit = AvLay.Solid(Rect, "Hit", Color.clear);
-        hit.raycastTarget = true;
 
         badgeFrame = AvLay.Framed(Rect, "Badge", default, Color.clear, Color.clear, 0f);
         badgeFrame.Radius = 0f;
-        badgeCode = AvText.Make(badgeFrame.rectTransform, "Code", AvTextRole.Title, "", TextAlignmentOptions.Center);
+        badgeCode = AvText.Make(badgeFrame.rectTransform, "Code", AvTextRole.Micro, "", TextAlignmentOptions.Center);
         AvText.Fit(badgeCode, false);
 
         eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
@@ -258,21 +255,21 @@ internal sealed class RadioOnAirPart : AvPart
         subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(subtitle, false);
 
-        freq = AvText.Make(Rect, "Freq", AvTextRole.Display, "", TextAlignmentOptions.MidlineRight);
+        freq = AvText.Make(Rect, "Freq", AvTextRole.Display, "", TextAlignmentOptions.MidlineLeft);
+        AvText.Size(freq, 32f);
         AvText.Fit(freq, false);
-        band = AvText.Make(Rect, "Band", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+        band = AvText.Make(Rect, "Band", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(band, false);
-        sigLabel = AvText.Make(Rect, "SigLabel", AvTextRole.Micro, "SIG", TextAlignmentOptions.Center);
+        sigLabel = AvText.Make(Rect, "SigLabel", AvTextRole.Micro, MfdStrings.Radio.Sig, TextAlignmentOptions.Center);
         AvText.Fit(sigLabel, false);
 
         scaleMin = AvText.Make(Rect, "ScaleMin", AvTextRole.Micro, "87.5", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(scaleMin, false);
-        scaleMax = AvText.Make(Rect, "ScaleMax", AvTextRole.Micro, "108.0 MHz", TextAlignmentOptions.MidlineRight);
+        scaleMax = AvText.Make(Rect, "ScaleMax", AvTextRole.Micro, MfdStrings.Radio.Value1080Mhz, TextAlignmentOptions.MidlineRight);
         AvText.Fit(scaleMax, false);
         Restyle();
     }
 
-    public string Help { set => AvHelpTip.Attach(hit.gameObject, value); }
 
     public override float Measure(float width) => H;
 
@@ -298,7 +295,7 @@ internal sealed class RadioOnAirPart : AvPart
             isLive = onAir;
             isMw = mwBand;
             AvText.Set(scaleMin, mwBand ? "530" : "87.5");
-            AvText.Set(scaleMax, mwBand ? "1700 kHz" : "108.0 MHz");
+            AvText.Set(scaleMax, mwBand ? MfdStrings.Radio.Value1700Khz : MfdStrings.Radio.Value1080Mhz);
             RedrawScale();
         }
         if (tint != stationColor)
@@ -312,21 +309,18 @@ internal sealed class RadioOnAirPart : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        AvBind.Place(hit.rectTransform, 0f, 0f, s.W, H);
-        AvBind.Place(badgeFrame.rectTransform, Pad, 10f, Badge, Badge);
-        AvLay.Fill(badgeCode.rectTransform);
-
+        float readoutWidth = Mathf.Min(105f, s.W * .23f);
+        float mx = Pad + readoutWidth + 8f;
         float sx = s.W - Pad - SignalW;
-        float fx = sx - 8f - FreqW;
-        float mx = Pad + Badge + 12f;
-        float mw = Mathf.Max(40f, fx - mx - 8f);
-        AvBind.Place(eyebrow.rectTransform, mx, 10f, mw, 14f);
-        AvBind.Place(station.rectTransform, mx, 25f, mw, 22f);
-        AvBind.Place(subtitle.rectTransform, mx, 48f, mw, 16f);
-
-        AvBind.Place(freq.rectTransform, fx, 12f, FreqW, 26f);
-        AvBind.Place(band.rectTransform, fx, 40f, FreqW, 16f);
-        AvBind.Place(sigLabel.rectTransform, sx, 40f, SignalW, 16f);
+        float mw = Mathf.Max(25f, sx - mx - 8f);
+        AvBind.Place(freq.rectTransform, Pad, 8f, readoutWidth, 43f);
+        AvBind.Place(band.rectTransform, Pad + 2f, 50f, readoutWidth, 18f);
+        AvBind.Place(badgeFrame.rectTransform, mx, 9f, Badge, 16f);
+        AvLay.Fill(badgeCode.rectTransform);
+        AvBind.Place(eyebrow.rectTransform, mx + Badge + 6f, 9f, Mathf.Max(20f, mw - Badge - 6f), 16f);
+        AvBind.Place(station.rectTransform, mx, 26f, mw, 24f);
+        AvBind.Place(subtitle.rectTransform, mx, 50f, mw, 22f);
+        AvBind.Place(sigLabel.rectTransform, sx, 44f, SignalW, 16f);
 
         AvBind.Place(scaleMin.rectTransform, Pad, H - 17f, 64f, 14f);
         AvBind.Place(scaleMax.rectTransform, s.W - Pad - 84f, H - 17f, 84f, 14f);
@@ -347,10 +341,7 @@ internal sealed class RadioOnAirPart : AvPart
 
         Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
         back.Paint(s2, Color.clear);
-        back.SetBracket(4f, AvInk.Frame.WithAlpha(0.38f));
-        Color scopeTint = Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), new Color(0.72f, 0.88f, 0.96f, 1f), 0.45f).WithAlpha(0.14f);
-        AvTextures.AttachBacking(Rect, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
-        back.rectTransform.SetAsFirstSibling();
+
         Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
         badgeFrame.Paint(Color.Lerp(ground, tint, 0.24f).WithAlpha(1f), Color.clear);
         Color badgeInk = AvTheme.Unity(AvThemes.Lift(tint.ToRgba(), Color.Lerp(ground, tint, 0.24f).ToRgba()));
@@ -358,7 +349,7 @@ internal sealed class RadioOnAirPart : AvPart
         AvBind.Color(eyebrow, AvInk.Muted);
         AvBind.Color(station, AvInk.Ink);
         AvBind.Color(subtitle, AvInk.Dim);
-        AvBind.Color(freq, AvInk.Ink);
+        AvBind.Color(freq, AvInk.Select);
         AvBind.Color(band, AvInk.Dim);
         AvBind.Color(sigLabel, AvInk.Muted);
         AvBind.Color(scaleMin, AvInk.Muted);
@@ -433,8 +424,7 @@ internal sealed class RadioVolumeSlider : AvPart
     private float level;
     private bool hover;
     private float trackX, trackW, placedH = H;
-    private AvHelpTip helpTip;
-    private string lastHelp;
+
     private int styledGen = -1, drawnGen = -1;
     private bool styledHover;
     private float drawnTrackX = -1f, drawnTrackW = -1f;
@@ -471,16 +461,6 @@ internal sealed class RadioVolumeSlider : AvPart
         Restyle();
     }
 
-    public string Help
-    {
-        set
-        {
-            if (lastHelp == value) return;
-            lastHelp = value;
-            if (helpTip == null) helpTip = AvHelpTip.Attach(hitFrame.gameObject, value, title);
-            else helpTip.Text = value;
-        }
-    }
 
     public void Set(float value01)
     {
@@ -608,7 +588,6 @@ internal sealed class RadioStationRow : AvPart
     private readonly TMP_Text badgeText, stationName, tagline, kindIcon, freqText;
     private bool tuned, hover, hasDivider = true;
     private Color tint = AvTheme.Friendly;
-    private AvHelpTip helpTip;
     private int styledGen = -1;
     private bool styledTuned, styledHover;
 
@@ -640,14 +619,6 @@ internal sealed class RadioStationRow : AvPart
         Restyle();
     }
 
-    public string Help
-    {
-        set
-        {
-            if (helpTip == null) helpTip = AvHelpTip.Attach(back.gameObject, value, stationName);
-            else helpTip.Text = value;
-        }
-    }
 
     public void Set(Color stationColor, string code, string name, string sub, string freq, bool isTuned, bool showDivider)
     {
@@ -731,7 +702,6 @@ internal sealed class RadioStatRow : AvPart
         public AvFrame Frame;
         public TMP_Text Icon, Key, Value, Unit;
         public AvGaugeGraphic Gauge;
-        public AvHelpTip Tip;
         public AvState State = AvState.Ready;
     }
 
@@ -762,9 +732,7 @@ internal sealed class RadioStatRow : AvPart
             var go = new GameObject("Gauge", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(c.Rect, false);
             c.Gauge = go.AddComponent<AvGaugeGraphic>();
-            c.Gauge.Shape = AvGaugeShape.Segments;
-            c.Gauge.Segments = 12;
-            c.Gauge.SegmentGap = 1.5f;
+            c.Gauge.Shape = AvGaugeShape.Bar;
             c.Gauge.raycastTarget = false;
             c.Gauge.gameObject.SetActive(false);
 
@@ -795,14 +763,6 @@ internal sealed class RadioStatRow : AvPart
         }
     }
 
-    public void SetHelp(int index, string help)
-    {
-        if (index < 0 || index >= cells.Length) return;
-        StatCell c = cells[index];
-        c.Frame.raycastTarget = !string.IsNullOrEmpty(help);
-        if (c.Tip == null) c.Tip = AvHelpTip.Attach(c.Frame.gameObject, help, c.Key);
-        else c.Tip.Text = help;
-    }
 
     public override float Measure(float width) => cells.Length == 0 ? 0f : CellHeight;
 
@@ -854,8 +814,8 @@ internal sealed class RadioStatRow : AvPart
         Color hair = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         c.Frame.Stroke = edge.a > 0f ? 1f : 0f;
-        c.Frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
-        c.Frame.SetBracket(3.5f, hair.WithAlpha(0.55f));
+
+
         c.Frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
 
         c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);

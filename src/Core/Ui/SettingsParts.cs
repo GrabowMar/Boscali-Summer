@@ -17,8 +17,7 @@ internal sealed class SetToggleBar : AvPart
     private readonly Func<bool> get;
     private bool on, hover, interactable = true, showDivider = true;
     private float width;
-    private AvHelpTip helpTip;
-    private string lastHelp;
+
     private int styledKey = -1, styledGen = -1;
 
     public SetToggleBar(RectTransform parent, string titleText, Func<bool> get, Action<bool> set, bool dividerAtBottom = true, AvIcon glyph = AvIcon.None)
@@ -56,16 +55,6 @@ internal sealed class SetToggleBar : AvPart
         Refresh();
     }
 
-    public string Help
-    {
-        set
-        {
-            if (lastHelp == value) return;
-            lastHelp = value;
-            if (helpTip == null) helpTip = AvHelpTip.Attach(hitFrame.gameObject, value, title);
-            else helpTip.Text = value;
-        }
-    }
 
     public bool Interactable
     {
@@ -192,8 +181,7 @@ internal sealed class SetSliderRow : AvPart
     private float level;
     private bool available = true, hover;
     private float trackX, trackW, placedH = H;
-    private AvHelpTip helpTip;
-    private string lastHelp;
+
     private int styledGen = -1, drawnGen = -1;
     private bool styledAvail = true, styledHover, drawnAvail = true;
     private float drawnTrackX = -1f, drawnTrackW = -1f;
@@ -258,12 +246,6 @@ internal sealed class SetSliderRow : AvPart
         {
             available = isAvailable;
             Restyle();
-        }
-        if (lastHelp != help)
-        {
-            lastHelp = help;
-            if (helpTip == null) helpTip = AvHelpTip.Attach(hitFrame.gameObject, help, title);
-            else helpTip.Text = help;
         }
     }
 

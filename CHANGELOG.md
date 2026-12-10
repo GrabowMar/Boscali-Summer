@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.17.3b — Relief map and console bugfix
+
+- The relief chart uses more of the aerial imagery’s color detail on all six maps. At 720p and 1080p the terrain can fill the folded viewport at native resolution.
+- Known airports have runway symbols at their actual map locations. The Airbases switch controls them in flight.
+- Tactical, Logistics and OPS views have their own layers. Unit silhouettes stay legible at overview zoom, and marks along the front identify the side that holds each bank.
+- Ground units can claim neighboring land and lose it as forces move. Ownership respects disconnected islands, and occupied and contested ground is easier to see.
+- Selecting a page on the folded sidebar keeps the map expanded. Unfold the console to open the selected page.
+
+Replace `BoscaliSummer.dll` with the release download. Players joining the same multiplayer lobby should all use **0.2.17.3b**. Some wing radio and Tassara prologue lines still play as text only.
+
 ## 0.2.17.3 — Consolidation and Reorganization Update 3/4
 
 > **Part three of four.** The strategic war, support operations, aircraft models and the entire UI have been rebuilt underneath — and everything still ships in a single `BoscaliSummer.dll` with no Blueprinter required. Saves and settings carry over.

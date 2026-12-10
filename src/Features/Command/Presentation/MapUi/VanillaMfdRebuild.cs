@@ -415,11 +415,8 @@ internal static partial class VanillaMfdRebuild
         protected readonly MFDScreen Screen;
         public readonly VanillaMfdPanelId Id;
         protected AvConsole Console { get; private set; }
-        protected AvTabBar TabBar { get; private set; }
 
         protected abstract (AvIcon Icon, string Label)[] TabItems { get; }
-
-        protected virtual string[] TabTips => null;
 
         public void Build(RectTransform root)
         {
@@ -428,16 +425,7 @@ internal static partial class VanillaMfdRebuild
             string key = VanillaMfdPanelCatalog.Label(Id);
             Console = AvConsole.Build(root, key, MfdRailCatalog.For(key).Name ?? key, pageCount,
                 root.rect.width, root.rect.height);
-            if (tabs.Length > 1)
-            {
-                TabBar = Console.Tabs(tabs);
-                var hints = new string[tabs.Length];
-                string[] custom = TabTips;
-                for (int i = 0; i < hints.Length; i++)
-                    hints[i] = custom != null && i < custom.Length && !string.IsNullOrEmpty(custom[i])
-                        ? custom[i] : "Open the " + tabs[i].Label.ToLowerInvariant() + " page.";
-                TabHelp.Apply(TabBar, hints);
-            }
+            if (tabs.Length > 1) Console.Tabs(tabs);
             Console.PageChanged += OnPageChanged;
             BuildContent();
             Console.Finish();
@@ -460,7 +448,7 @@ internal static partial class VanillaMfdRebuild
             }
             catch (Exception e)
             {
-                Console.Footer.Set("NATIVE ADAPTER ERROR — " + e.GetType().Name, AvState.Danger);
+                Console.Footer.Set(MfdStrings.Navigation.NativeAdapterError(e.GetType().Name), AvState.Danger);
                 Plugin.Logger.LogWarning("MFD " + VanillaMfdPanelCatalog.Label(Id) +
                                          " refresh failed: " + e.Message);
             }

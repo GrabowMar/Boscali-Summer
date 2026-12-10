@@ -12,7 +12,6 @@ public sealed class AvAlert : AvPart
     private readonly AvFrame frame;
     private readonly Image rail;
     private readonly TMP_Text icon, title, body;
-    private readonly AvFx fx, railFx;
     private AvControl action;
     private AvState state = AvState.Caution;
 
@@ -26,7 +25,6 @@ public sealed class AvAlert : AvPart
         icon = AvIcons.Make(Rect, AvIcon.AlertTriangle, IconSize, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.TopLeft, true);
         body = AvText.Make(Rect, "Body", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
-        fx = AvFx.On(frame); railFx = AvFx.On(rail);
         Rect.gameObject.SetActive(false);
     }
 
@@ -61,11 +59,8 @@ public sealed class AvAlert : AvPart
 
         AvBind.Text(title, t);
         AvBind.Text(body, b);
-        bool was = Rect.gameObject.activeSelf;
         AvBind.Active(Rect, true);
         Changed();
-        if (!was) fx.Play(AvFxKind.Dissolve, 0.8f, 6f);
-        railFx.Set(state == AvState.Danger ? AvFxKind.Pulse : AvFxKind.None, 0.35f);
         Restyle();
     }
 
@@ -110,7 +105,7 @@ public sealed class AvAlert : AvPart
         Color c = AvStyleHost.Resolve(a.Rail, state == AvState.Danger ? AvTheme.Alert : AvTheme.Warning);
         frame.Stroke = 1f;
         frame.Paint(AvStyleHost.Resolve(a.Background, c.WithAlpha(0.08f)), AvStyleHost.Resolve(a.Border, c.WithAlpha(0.45f)));
-        rail.color = Color.clear;
+        rail.color = c;
         icon.color = c;
         title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
         body.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);

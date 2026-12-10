@@ -215,12 +215,6 @@ internal static class MfdSinglePanelPatch
         hasSelection = false;
     }
 
-    public static void Adopt(MFDScreen screen)
-    {
-        lastOpened = screen;
-        hasSelection = true;
-    }
-
     public static void Reconcile(VirtualMFD mfd)
     {
         if (mfd == null || !MfdPresentation.Expanded) return;
@@ -266,10 +260,30 @@ internal static class MfdSinglePanelPatch
     public static void PressRightPostfix(VirtualMFD __instance, Button button) =>
         AfterPress(__instance, button, left: false);
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(VirtualMFD), nameof(VirtualMFD.PressLeftButton))]
+    private static bool PressLeftPrefix(VirtualMFD __instance, Button button) =>
+        BeforePress(__instance, button, left: true);
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(VirtualMFD), nameof(VirtualMFD.PressRightButton))]
+    private static bool PressRightPrefix(VirtualMFD __instance, Button button) =>
+        BeforePress(__instance, button, left: false);
+
+    private static bool BeforePress(VirtualMFD mfd, Button button, bool left)
+    {
+        if (!MfdColumnFold.Folded || !MfdPresentation.Expanded || button == null) return true;
+        MFDScreen page = ScreenFor(mfd, button, left);
+        if (page == null) return true;
+        if (MfdRailKey.CanSelect(button, page))
+            MfdColumnFold.Select(page);
+        return false;
+    }
+
     private static void AfterPress(VirtualMFD mfd, Button button, bool left)
     {
         if (mfd == null || button == null) return;
-        if (!MfdPresentation.Expanded) return;
+        if (!MfdPresentation.Expanded || MfdColumnFold.Folded) return;
 
         MFDScreen pressed = ScreenFor(mfd, button, left);
 
@@ -279,11 +293,10 @@ internal static class MfdSinglePanelPatch
             MfdColumnFold.Fold(pressed);
             return;
         }
-        lastOpened = pressed.isActive ? pressed : null;
+        lastOpened = pressed;
         hasSelection = true;
         MfdPanelDock.CloseOthers(mfd, lastOpened);
 
-        if (lastOpened != null && MfdColumnFold.Folded) MfdColumnFold.Unfold(false);
         MfdRailPatch.ReLayoutForActiveScreen(lastOpened);
     }
 

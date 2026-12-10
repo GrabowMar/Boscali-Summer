@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -38,8 +39,8 @@ internal sealed class MfdNewsFeed
         }
 
         public string FormattedText => IsUrgent
-            ? $"<b><mark=#243B48AA><color={ColorHex}> [{Tag}] </color></mark> {Text}</b>"
-            : $"<mark=#243B48AA><color={ColorHex}> [{Tag}] </color></mark> {Text}";
+            ? $"<b><mark=#243B48AA><color={ColorHex}> [{MfdStrings.News.DeskCaption(Tag)}] </color></mark> {Text}</b>"
+            : $"<mark=#243B48AA><color={ColorHex}> [{MfdStrings.News.DeskCaption(Tag)}] </color></mark> {Text}";
     }
 
     public const string Separator = "  <color=#00F0FF>+++</color>  ";
@@ -54,12 +55,12 @@ internal sealed class MfdNewsFeed
 
     private static readonly Dictionary<string, string> Reactions = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        { "FLASH", "PROVISIONAL AUTHORITY ASSUMES CONTROL OF THE CAPTURED FACILITY — CIVIL AFFAIRS TEAMS EN ROUTE" },
-        { "CRITICAL ALERT", "FALLOUT MONITORING STATIONS ACTIVATED THEATER-WIDE — PROTECTIVE POSTURE ORDERED" },
-        { "AIR SUPREMACY", "ENEMY PROPAGANDA DISMISSES THE LOSS AS A 'SCHEDULED PILOT ROTATION'" },
-        { "CRITICAL KILL", "ESCORT SCREENS TIGHTENED AND SALVAGE TUGS TASKED ACROSS THE APPROACH CORRIDORS" },
-        { "BASE DEFENSE", "CIVIL DEFENSE CREDITS AIR DEFENSE CREWS FOR A TEXTBOOK SHIELD" },
-        { "POW", "RED CROSS RELAY REQUESTED FOR AIRCREW HELD IN THE SECTOR" },
+        { "FLASH", MfdStrings.News.CapturedFacilityReaction },
+        { "CRITICAL ALERT", MfdStrings.News.LaunchReaction },
+        { "AIR SUPREMACY", MfdStrings.News.AceLossReaction },
+        { "CRITICAL KILL", MfdStrings.News.ShipLossReaction },
+        { "BASE DEFENSE", MfdStrings.News.BaseDefenseReaction },
+        { "POW", MfdStrings.News.CapturedPilotReaction },
     };
 
     private static readonly string[] HeadlineTriggers =
@@ -81,82 +82,9 @@ internal sealed class MfdNewsFeed
     private float lastLogisticsTime = -60f;
     private float lastReactionTime = -60f;
 
-    public static readonly string[] LarpHeadlines = new[]
-    {
-        "MINISTRY OF SUPPLY DENIES RADAR TUBE SHORTAGE; HOARDING OF SILICON ARSENIDE DECLARED CAPITAL OFFENSE",
-        "CIVIL DEFENSE SIREN TEST SCHEDULED 1400 HOURS; RESIDENTS INSTRUCTED TO IGNORE PERSISTENT SONIC BOOMS",
-        "PRIME BROADCAST CLAIMS OF RADAR NETWORK COLLAPSE CATEGORICALLY DENIED BY REGIONAL COMMAND",
-        "QUARTERMASTER ISSUES STRICT WARNING: JET FUEL IS NOT AUTHORIZED FOR HEATING BARRACKS STOVES",
-        "AIR INTELLIGENCE: UNCONFIRMED SIGHTING OF EXPERIMENTAL STEALTH AIRFRAME OVER EASTERN RIDGE",
-        "HIGH COMMAND REMINDS ALL AIRCREWS: STRATEGIC RELEASE CODES ROTATE AT 0000Z SHARP",
-        "COUNCIL OF COMMERCE CONDEMNS INDISCRIMINATE ARTILLERY STRIKES WHILE APPROVING FURTHER MUNITIONS SHIPMENTS",
-        "WEATHER SERVICE WARNS OF HEAVY THERMAL UP-DRAFTS AND ASH CORRIDORS AROUND SMOLDERING INDUSTRIAL PARKS",
-        "INTERCEPTED MILITIA TRAFFIC REPORTS ENEMY REINFORCEMENTS STALLED BY WASHED-OUT BRIDGES IN SOUTHERN RIVER",
-        "PROVOST MARSHAL ANNOUNCES IMMEDIATE CRACKDOWN ON BLACK MARKET TRANSISTORS AND GYROSCOPE ASSEMBLIES",
-        "TACTICAL DOCTRINE ADVISORY: EXTENDED AFTERBURNER USAGE DRAMATICALLY INCREASES INFRARED LOCK ENVELOPE",
-        "METEOROLOGICAL OFFICE REPORTS ANOMALOUS IONIZATION BLOOMS NEAR PREVIOUS TEST DETONATION BASINS",
-        "CIVILIAN NOTICE INTERCEPT: 'CURFEW IN CAPITAL DISTRICT EXTENDED TO 0500 HOURS; BLACKOUT DRAPES MANDATORY'",
-        "DEFENSE MINISTRY REAFFIRMS NUCLEAR NO-FIRST-USE PLEDGE SUBJECT TO REGIONAL THEATER DISCRETION",
-        "FORWARD AIR CONTROLLERS WARN STRIKE FLIGHTS OF CONCEALED MANPADS POSITIONS IN ABANDONED QUARRY CRATERS",
-        "REGIONAL LOGISTICS REPORT: CRUDE OIL SHIPMENTS BY RAIL DIVERTED TO HARDENED MOUNTAIN REFINERIES",
-        "SQUADRON SCUTTLEBUTT: FIGHTER PILOT KNOWN AS 'SMOKEJUMPER' CREDITED WITH EMERGENCY DEADSTICK CARRIER TRAP",
-        "ELECTRONIC WARFARE ALERT: UNIDENTIFIED BURST TRANSMISSIONS DETECTED SWEEPING LOW-FREQUENCY SENSOR ARRAYS",
-        "NAVAL DISTRICT 3 ADVISES ALL MERCHANT SHIPPING TO AVOID WESTERN GULF WATERS DUE TO DRIFTING SEA MINES",
-        "CIVILIAN HOSPITAL CORPS APPEALS FOR EMERGENCY BLOOD DONATIONS FOLLOWING PROLONGED ARTILLERY CLASHES",
-        "ARMAMENT DEPOT 9 CONFIRMS SUCCESSFUL STATIC BENCH TESTING OF HIGH-YIELD THERMOBARIC WARHEAD VARIANT",
-        "BORDER RADAR STATION REPORTED BRIEFLY ILLUMINATED BY PHASED-ARRAY SEARCH EMISSION; NO SIGHTINGS CONFIRMED",
-        "DEPARTMENT OF RECONNAISSANCE IDENTIFIES EXPANDED TRENCH PERIMETERS AND HEAVY BUNKER REINFORCEMENTS",
-        "SUPPLY BULLETIN: RATION COUPONS FOR CANNED COFFEE AND TOBACCO DISPATCHED TO FORWARD OPERATING BASES",
-        "THEATER DISPATCH: ALL ASSETS REMINDED THAT VISUAL CONFIRMATION IS MANDATORY BEFORE FIRING INTO SMOKE FIELDS",
-        "PILOT CHATTER: SIGHTING OF UNMARKED RADAR DRONE RETURNING TOWARD OFFSHORE CARRIER FLOTILLA",
-        "RADIO INTERCEPT: 'PRIME LOGISTICS BATTALION EXPERIENCING SEVERE SHORTAGE OF SPARE HEAVY ROAD WHEELS'",
-        "WAR CORRESPONDENT REPORT: INFANTRY SQUADS AT FORWARD OUTPOSTS CONSTRUCTING REINFORCED LOG BUNKERS",
-        "DEFENSE COMMITTEE APPROVES EXPEDITED MANUFACTURE OF ANTI-RADIATION HARDENED FLIGHT AVIONICS",
-        "WARNING: COASTAL RADAR BLIND SPOTS OBSERVED DURING SEVERE NIGHTTIME SEA FOG CONDENSATION",
-        "SECURITY BUREAU COMMENCES INQUIRY INTO MISSING CRATES OF CHROME-TINTED PILOT CANOPY POLISH",
-        "TACTICAL REMINDER: AUTOMATIC RADAR CHAFF CARTRIDGES DO NOT DECOY INFRARED-GUIDED POINT DEFENSE",
-        "INTERCEPT: ENEMY AIR COMMAND EXPRESSES ANGER OVER LOSS OF HIGH-VALUE FUEL CONVOY IN NARROW PASS",
-        "PUBLIC SAFETY ADVISORY: UNEXPLODED SUBMUNITIONS IN VACANT FARMLAND MUST BE REPORTED TO GENDARMERIE",
-        "STRATEGIC COMMAND: AIRBORNE EARLY WARNING AND CONTROL PATROLS MAINTAINING 24-HOUR RADAR UMBRELLA",
-        "FRONT LINE FIELD DISPATCH: 'TROOPS CELEBRATE TIMELY ARRIVAL OF WARM STEW AND DRY FIELD BOOTS'",
-        "MINISTRY OF INFORMATION COMMENDS CIVILIAN WORKERS FOR RECORD OUTPUT AT HEAVY FORGE FACILITY 4",
-        "ELECTRONIC SURVEILLANCE NOTES HIGH-DENSITY RADAR COMMUNICATONS ORIGINATING FROM UNCHARTED HILLSIDE",
-        "NOTICE TO FLIGHT CREWS: HIGH-ALTITUDE CONTRAILS PERSISTING LONGER THAN USUAL DUE TO COLD AIR MASS",
-        "PROVOST OFFICE REMINDS ALL PERSONNEL: SCAVENGING HEAVY COPPER FROM DOWNED ENEMY WRECKS IS STRICTLY FORBIDDEN",
-        "HOME FRONT: RAIL WORKERS DECLARE CAST-IRON OUTPUT RECORD DESPITE NIGHT-SHIFT BLACKOUTS",
-        "HOME FRONT: CIVILIAN EVACUATION TRAINS REROUTED AROUND THE SOUTHERN BRIDGE CORRIDORS",
-        "ECONOMY: FISHING FLEETS DIVERTED WHILE MINE SWEEPERS CLEAR THE WESTERN APPROACH CHANNELS",
-        "ECONOMY: SYNTHETIC RUBBER RATION WIDENED TO INCLUDE AIRCRAFT FACTORY MOLDING SHOPS",
-        "RUMOR: LOUD NIGHT SORTIES FROM THE FORWARD STRIP DISMISSED AS 'TRAINING ACCIDENTS' BY LOCAL PRESS",
-        "RUMOR: DESERTERS REPORT ENEMY UNITS TRADING FUEL FOR CIGARETTES IN THE CEASEFIRE VILLAGES",
-        "RADIO INTERCEPT: 'PRIME COMMAND WANTS THE HILL BY DAWN — DOUBLE THE ARTILLERY, NO EXCUSES'",
-        "RADIO INTERCEPT: 'WE ARE OUT OF CANNON AMMUNITION AND DOWN TO ONE SERVICEABLE RADAR VAN'",
-        "WEATHER: ELECTRIC STORMS FORECAST OVER THE CENTRAL RIDGE — INSTRUMENT APPROACHES SUSPENDED",
-        "DOCTRINE: INTERCEPTORS REMINDED TO PRESERVE ENERGY WHEN BUGGING OUT BEHIND FRIENDLY SAM COVER",
-        "SUPPLY BULLETIN: FORWARD DEPOTS URGED TO BURY MUNITIONS UNDER SANDBAGS BEFORE THE NEXT BARRAGE",
-        "HOME FRONT: MOTHERS' LEAGUE PETITIONS FOR LETTER CENSORS TO ALLOW PHOTOS OF NEWBORN CHILDREN",
-        "TACTICAL DOCTRINE ADVISORY: WINGMEN REMINDED TO CALL 'BLIND' RATHER THAN GUESS A MERGE",
-        "METEOROLOGICAL OFFICE: LOW CEILING EXPECTED OVER THE COAST THROUGH THE MORNING WATCH",
-        "GROUND CONTROL BULLETIN: TAXIWAY LIGHTING REPAIRS COMPLETE AT THE FORWARD STRIP",
-        "MINISTRY OF SUPPLY: RATIONED COPPER WIRE RELEASED FOR FIELD RADIO REPAIR KITS",
-        "SQUADRON SCUTTLEBUTT: GROUND CREW WAGERS RUNNING ON WHICH FLIGHT LANDS LAST TONIGHT",
-        "INTERCEPT: ENEMY GROUND CONTROLLER HEARD COUNTING AIRCRAFT ON AN OPEN CHANNEL",
-        "ECONOMY: SHIPYARD REPORTS AHEAD OF SCHEDULE ON THE PATROL BOAT REFIT PROGRAM",
-        "RUMOR: A DOWNED PILOT WAS RETURNED THROUGH NEUTRAL LINES UNDER A WHITE FLAG",
-        "HOME FRONT: SCHOOLCHILDREN'S LETTERS TO THE FRONT DELAYED BY THE MAIL BACKLOG",
-        "TACTICAL REMINDER: DECLARE BINGO FUEL EARLY — THE RECOVERY PATTERN GETS CROWDED",
-        "STRATEGIC COMMAND NOTES QUIET NIGHT ALONG THE NORTHERN SECTOR FOR THE THIRD DAY RUNNING",
-        "WEATHER: MORNING FOG EXPECTED TO BURN OFF BEFORE THE FIRST LAUNCH WINDOW",
-        "DEFENSE MINISTRY CONFIRMS ROUTINE ROTATION OF FORWARD AIR CONTROLLERS THIS WEEK",
-        "RADIO INTERCEPT: 'TELL MAINTENANCE THE LEFT GEAR DOOR IS STILL RATTLING'",
-        "PROVOST OFFICE REPORTS A QUIET WEEK IN THE REAR AREAS, FOR ONCE",
-        "SUPPLY BULLETIN: FIELD KITCHENS ISSUED EXTRA COAL RATIONS FOR THE COLD SNAP",
-        "WAR CORRESPONDENT REPORT: GROUND CREWS PATCH A FLAK-DAMAGED WING BEFORE DAWN LAUNCH",
-    };
-
     public MfdNewsFeed(int seed = 42)
     {
-        larpPoolIndex = Math.Abs(seed) % LarpHeadlines.Length;
+        larpPoolIndex = Math.Abs(seed) % MfdStrings.News.Bulletins.Length;
         SeedInitialQueue();
     }
 
@@ -165,7 +93,7 @@ internal sealed class MfdNewsFeed
     private void SeedInitialQueue()
     {
         Enqueue(new HeadlineItem("WARNET", "#44EEFF",
-            "THEATER WIRE UPLINK ESTABLISHED — FIELD DESK NOW TRACKING ALL FRONTS", Priority.Notable));
+            MfdStrings.News.UplinkEstablished, Priority.Notable));
         for (int i = 0; i < 5; i++)
         {
             PushLarpHeadline();
@@ -174,48 +102,17 @@ internal sealed class MfdNewsFeed
 
     public void PushLarpHeadline()
     {
-        string headline = LarpHeadlines[larpPoolIndex % LarpHeadlines.Length];
+        (string tag, string headline) = MfdStrings.News.Bulletins[larpPoolIndex % MfdStrings.News.Bulletins.Length];
         larpPoolIndex++;
-
-        string tag = "WIRE";
-        string color = "#44EE88";
-
-        if (headline.StartsWith("MINISTRY") || headline.StartsWith("CIVIL") || headline.StartsWith("DEFENSE"))
+        string color = tag switch
         {
-            tag = "DISPATCH";
-            color = "#88FFAA";
-        }
-        else if (headline.StartsWith("WEATHER") || headline.StartsWith("METEOR"))
-        {
-            tag = "MET";
-            color = "#66CCFF";
-        }
-        else if (headline.StartsWith("TACTICAL") || headline.StartsWith("HIGH COMMAND") || headline.StartsWith("STRATEGIC"))
-        {
-            tag = "DOCTRINE";
-            color = "#EEDD55";
-        }
-        else if (headline.StartsWith("HOME FRONT"))
-        {
-            tag = "HOME FRONT";
-            color = "#88FFAA";
-        }
-        else if (headline.StartsWith("ECONOMY"))
-        {
-            tag = "ECONOMY";
-            color = "#EEDD55";
-        }
-        else if (headline.StartsWith("RUMOR"))
-        {
-            tag = "RUMOR";
-            color = "#CC99FF";
-        }
-        else if (headline.Contains("INTERCEPT") || headline.Contains("ELECTRONIC"))
-        {
-            tag = "INTEL";
-            color = "#FFAA33";
-        }
-
+            "DISPATCH" or "HOME FRONT" => "#88FFAA",
+            "MET" => "#66CCFF",
+            "DOCTRINE" or "ECONOMY" => "#EEDD55",
+            "RUMOR" => "#CC99FF",
+            "INTEL" => "#FFAA33",
+            _ => "#44EE88",
+        };
         Append(new HeadlineItem(tag, color, headline, Priority.Notable, isLarp: true));
     }
 
@@ -279,7 +176,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "FLASH",
                 "#FF4444",
-                $"{baseName.ToUpperInvariant()} CAPTURED BY {faction.ToUpperInvariant()} FORCES — PERIMETER DEFENSE REPORTED SECURED",
+                MfdStrings.News.BaseCaptured(baseName, faction),
                 Priority.Critical);
         }
 
@@ -289,7 +186,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "CRITICAL ALERT",
                 "#FF2222",
-                "STRATEGIC WEAPON LAUNCH DETECTED — THEATER EXCLUSION ZONE ACTIVE — EVACUATION CORRIDORS ENFORCED",
+                MfdStrings.News.LaunchDetected,
                 Priority.Critical);
         }
 
@@ -299,7 +196,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "AIR SUPREMACY",
                 "#FF9900",
-                "HOSTILE ACE PILOT CONFIRMED SPLASHED OVER FRONT — COMBAT RECORD UPDATED",
+                MfdStrings.News.AceDefeated,
                 Priority.Critical);
         }
 
@@ -308,7 +205,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "CSAR",
                 "#44EEFF",
-                $"{rescued.ToUpperInvariant()} RECOVERED BY {rescuer.ToUpperInvariant()} — COMBAT SEARCH AND RESCUE SUCCESS",
+                MfdStrings.News.PilotRecovered(rescued, rescuer),
                 Priority.Major);
         }
         if (TrySplit(line, " was captured by ", out string captor, out string captive))
@@ -316,18 +213,18 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "POW",
                 "#FFAA33",
-                $"{captive.ToUpperInvariant()} TAKEN PRISONER BY {captor.ToUpperInvariant()} — AIRCREW LISTED MIA",
+                MfdStrings.News.PilotCaptured(captive, captor),
                 Priority.Major);
         }
 
         if (Contains(line, "warhead") && Contains(line, "destroyed at "))
         {
             int at = line.IndexOf(" at ", StringComparison.OrdinalIgnoreCase);
-            string where = at > 0 ? line.Substring(at + " at ".Length).Trim() : "THE AIRBASE";
+            string where = at > 0 ? line.Substring(at + " at ".Length).Trim() : MfdStrings.News.UnknownBase;
             return new HeadlineItem(
                 "BASE DEFENSE",
                 "#44FF88",
-                $"INCOMING WARHEAD DESTROYED BY POINT DEFENSE AT {where.ToUpperInvariant()}",
+                MfdStrings.News.WarheadIntercepted(where),
                 Priority.Major);
         }
 
@@ -336,7 +233,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "CRITICAL KILL",
                 "#FF4444",
-                $"{sunk.ToUpperInvariant()} SENT TO THE BOTTOM BY {raider.ToUpperInvariant()}",
+                MfdStrings.News.ShipSunk(sunk, raider),
                 Priority.Critical);
         }
 
@@ -346,7 +243,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "DEMOLITION",
                 "#FFAA33",
-                $"{structure.ToUpperInvariant()} LEVELLED BY {demolitionist.ToUpperInvariant()}",
+                MfdStrings.News.StructureDestroyed(structure, demolitionist),
                 Priority.Major);
         }
 
@@ -356,7 +253,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "CRITICAL ALERT",
                 "#FF2222",
-                $"{defender.ToUpperInvariant()} INTERCEPTED INCOMING {ordnance.ToUpperInvariant()}",
+                MfdStrings.News.WeaponIntercepted(defender, ordnance),
                 Priority.Critical);
         }
 
@@ -366,7 +263,7 @@ internal sealed class MfdNewsFeed
             return new HeadlineItem(
                 "CRITICAL KILL",
                 "#FF4444",
-                $"{victim.ToUpperInvariant()} REPORTED DESTROYED IN COMBAT BY {attacker.ToUpperInvariant()}",
+                MfdStrings.News.StrategicUnitDestroyed(victim, attacker),
                 Priority.Critical);
         }
 
@@ -377,8 +274,8 @@ internal sealed class MfdNewsFeed
             int split = donatedIdx > 0 ? donatedIdx : provisionedIdx;
             string who = line.Substring(0, split).Trim();
             string dedicated = who.Length > 0
-                ? $"{who.ToUpperInvariant()} DELIVERS A SUPPLY SHIPMENT TO THE WAR EFFORT"
-                : "VOLUNTEER PROVISIONS AND REINFORCEMENTS REACH FORWARD BASES";
+                ? MfdStrings.News.SupplyDelivered(who)
+                : MfdStrings.News.VolunteerShipment;
             return new HeadlineItem("LOGISTICS", "#FFAA22", dedicated, Priority.Notable);
         }
 
@@ -400,9 +297,9 @@ internal sealed class MfdNewsFeed
         {
             HeadlineItem breaking = contestedAirbases > 0
                 ? new HeadlineItem("SITREP", "#FF5533",
-                    "FORWARD CONTEST: RESISTANCE REPORTED AT CONTESTED BASE PERIMETERS — CIVIL AFFAIRS TEAMS STANDING BY", Priority.Major)
+                    MfdStrings.News.BaseContested, Priority.Major)
                 : new HeadlineItem("DEFCON ALERT", "#FF2222",
-                    "THEATER DEFCON RAISED — STRATEGIC ALERT IN EFFECT ACROSS ALL SECTORS", Priority.Major);
+                    MfdStrings.News.AlertRaised, Priority.Major);
             PushUrgent(breaking, now);
             return breaking;
         }
@@ -410,21 +307,21 @@ internal sealed class MfdNewsFeed
         if (activeClashes > 3)
         {
             Enqueue(new HeadlineItem("HOT ZONE", "#FFAA22",
-                "FRONT ENGAGEMENTS REPORTED ACROSS THE THEATER — FIELD DESKS FILING AROUND THE CLOCK"));
+                MfdStrings.News.FrontsEngaged));
             return null;
         }
 
         if (!float.IsNaN(territoryRatio) && territoryRatio > 0.65f)
         {
             Enqueue(new HeadlineItem("FRONT ADVANCE", "#44EE88",
-                "STRATEGIC ASSESSMENT: ALLIED GROUND FORCES PRESSING THE ADVANTAGE ALONG THE FRONT"));
+                MfdStrings.News.AlliedAdvance));
             return null;
         }
 
         if (!float.IsNaN(territoryRatio) && territoryRatio < 0.35f)
         {
             Enqueue(new HeadlineItem("DEFENSE ALERT", "#FF6644",
-                "FRONT ASSESSMENT: ALLIED FORCES YIELDING GROUND — DEFENSE CORRIDORS UNDER STRAIN"));
+                MfdStrings.News.AlliedRetreat));
             return null;
         }
 
@@ -434,21 +331,21 @@ internal sealed class MfdNewsFeed
                 if (float.IsNaN(airSuperiorityRatio))
                 {
                     Enqueue(new HeadlineItem("PATROL", "#88FFAA",
-                        "NO DECISIVE MOVEMENT ON THE FRONT — RECON PATROLS REPORT EMPTY SKIES OVER THE SECTOR"));
+                        MfdStrings.News.PatrolUpdate));
                 }
                 else
                 {
                     Enqueue(new HeadlineItem("SITREP", "#66CCFF",
-                        "AIR CORRIDORS CONTESTED BUT HELD — INTERCEPTOR SCREENS REPORTING ON STATION"));
+                        MfdStrings.News.ContestedSkies));
                 }
                 break;
             case 1:
                 Enqueue(new HeadlineItem("LOGISTICS", "#FFAA22",
-                    "THEATER LOGISTICS: SUPPLY CONVOYS MOVING UNDER ESCORT — FORWARD DEPOTS AT NOMINAL STOCK"));
+                    MfdStrings.News.ConvoyUpdate));
                 break;
             default:
                 Enqueue(new HeadlineItem("PATROL", "#88FFAA",
-                    "NO DECISIVE MOVEMENT ON THE FRONT — RECON PATROLS REPORT EMPTY SKIES OVER THE SECTOR"));
+                    MfdStrings.News.PatrolUpdate));
                 break;
         }
         return null;
@@ -486,7 +383,7 @@ internal sealed class MfdNewsFeed
         activeQueue.Clear();
         seenEvents.Clear();
         seenOrder.Clear();
-        larpPoolIndex = 42 % LarpHeadlines.Length;
+        larpPoolIndex = 42 % MfdStrings.News.Bulletins.Length;
         theaterIndex = 0;
         lastTheaterHeadlineTime = -60f;
         lastUrgentTime = -60f;

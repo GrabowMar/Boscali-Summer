@@ -55,7 +55,7 @@ internal sealed partial class CommsMfdPanel
 
     private void BuildNetPage(AvFlow page)
     {
-        playersSection = page.Section(AvIcon.UsersGroup, "Stations heard", string.Empty);
+        playersSection = page.Section(AvIcon.UsersGroup, MfdStrings.Comms.StationsHeard, string.Empty);
         rosterEmpty = page.Add(new StationsEmptyCard(page.Content));
         rosterEmpty.Set(comms != null && comms.Online, comms != null && comms.IsHost, comms != null && comms.HostSilent);
         roster = page.Add(new AvPagedStack<StationRow>(page.Content, page.Ticker, PlayerRows,
@@ -65,19 +65,17 @@ internal sealed partial class CommsMfdPanel
 
     private void BuildLogPage(AvFlow page)
     {
-        feedSection = page.Section(AvIcon.ListDetails, "Traffic feed", "team & all");
+        feedSection = page.Section(AvIcon.ListDetails, MfdStrings.Comms.TrafficFeed, MfdStrings.Comms.TeamAll);
         feedEmpty = page.Add(new FeedEmptyCard(page.Content));
         feedStack = page.Add(new AvPagedStack<AvRow>(page.Content, page.Ticker, FeedRows,
             AvGridTokens.Gap, MakeFeedRow, BindFeedRow, "Traffic"));
         feedStack.SetShown(false);
 
-        page.Section(AvIcon.MapPin, "Map label", "type & right-click the map");
+        page.Section(AvIcon.MapPin, MfdStrings.Comms.MapLabel, MfdStrings.Comms.TypeRightClickTheMap);
         var composeCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
         AvFlow cf = composeCard.Flow;
-        composeField = new AvField(cf.Content, "Map label · type & place…", CommsText.MaxLabel, SubmitComposeLabel);
-        Tip(composeField, "Type a short map label (up to " + CommsText.MaxLabel + " chars), then press Pin label and right-click the map.");
-        AvControl pinBtn = AvControl.Make(cf.Content, new AvControl.Spec("Pin label", SubmitComposeLabel, AvButtonStyle.Primary, AvIcon.MapPin));
-        pinBtn.Help = "Arm this map label, then right-click the map to place it on your selected audience net.";
+        composeField = new AvField(cf.Content, MfdStrings.Comms.MapLabelTypePlace, CommsText.MaxLabel, SubmitComposeLabel);
+        AvControl pinBtn = AvControl.Make(cf.Content, new AvControl.Spec(MfdStrings.Comms.PinLabel, SubmitComposeLabel, AvButtonStyle.Primary, AvIcon.MapPin));
         cf.Add(new ComposeRowPart(cf.Content, composeField, pinBtn));
     }
 
@@ -101,9 +99,6 @@ internal sealed partial class CommsMfdPanel
         string header = ch + (line.AuthorName ?? "PILOT");
         string tag = line.Kind == CommsFeedKind.System ? "SYS" : line.HasPosition ? "PING" : "CALL";
         row.Set(header, line.Text ?? "", tag, FeedState(line.Tone));
-        row.Help = line.HasPosition
-            ? header + ": " + line.Text + ". Map mark at " + CommsText.Grid(line.X, line.Z) + "."
-            : header + ": " + line.Text + ".";
     }
 
     private static AvState FeedState(CommsTone tone)
@@ -137,8 +132,8 @@ internal sealed partial class CommsMfdPanel
         playerIds[slot] = station.Key;
         bool lastRow = index == seenStations.Count - 1 || (index % PlayerRows) == PlayerRows - 1;
         string subText = muted
-            ? "Muted"
-            : lastCallByAuthor.TryGetValue(station.Key, out string lastCall) ? lastCall : "No calls yet";
+            ? MfdStrings.Comms.Muted
+            : lastCallByAuthor.TryGetValue(station.Key, out string lastCall) ? lastCall : MfdStrings.Comms.NoCallsYet;
         row.Set(station.Value, subText, muted, !lastRow);
     }
 
@@ -161,7 +156,7 @@ internal sealed partial class CommsMfdPanel
             feedStack.SetCount(visibleFeed.Count);
             feedStack.SetShown(visibleFeed.Count > 0);
             feedEmpty.SetShown(visibleFeed.Count == 0);
-            feedSection.SetCaption(visibleFeed.Count == 0 ? "no traffic" : AvNum.Fixed(visibleFeed.Count, 0) + " entries");
+            feedSection.SetCaption(visibleFeed.Count == 0 ? MfdStrings.Comms.NoTraffic : MfdStrings.Comms.Entries(AvNum.Fixed(visibleFeed.Count, 0)));
         }
 
         int others = state.Seen.Count - (state.Seen.ContainsKey(comms.LocalId) ? 1 : 0);
@@ -201,10 +196,9 @@ internal sealed partial class CommsMfdPanel
         roster.SetCount(others);
         roster.SetShown(others > 0);
         rosterEmpty.SetShown(others == 0);
-        playersSection.SetCaption(others == 0
-            ? string.Empty
-            : AvNum.Fixed(others, 0) + (others == 1 ? " station" : " stations") +
-              (muted > 0 ? " · " + AvNum.Fixed(muted, 0) + " muted" : ""));
+        string stations = others == 0 ? string.Empty : MfdStrings.Comms.StationCount(AvNum.Fixed(others, 0), others == 1);
+        playersSection.SetCaption(others > 0 && muted > 0
+            ? MfdStrings.Comms.StationsWithMuted(stations, AvNum.Fixed(muted, 0)) : stations);
     }
 
     private void RebuildLastCalls(IReadOnlyList<CommsFeedLine> feed, float now)
@@ -252,7 +246,7 @@ internal sealed partial class CommsMfdPanel
             sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(sub, false);
 
-            MuteButton = AvControl.Make(Rect, new AvControl.Spec("MUTE", onMute, AvButtonStyle.Default));
+            MuteButton = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Comms.Mute, onMute, AvButtonStyle.Default));
             MuteButton.SingleLine();
 
             divider = AvLay.Solid(Rect, "Divider", Color.clear);
@@ -266,11 +260,8 @@ internal sealed partial class CommsMfdPanel
             isMuted = muted;
             hasDivider = showDivider;
             divider.enabled = showDivider;
-            MuteButton.Label = muted ? "UNMUTE" : "MUTE";
+            MuteButton.Label = muted ? MfdStrings.Comms.Unmute : MfdStrings.Comms.Mute;
             MuteButton.SetStyle(muted ? AvButtonStyle.Quiet : AvButtonStyle.Default);
-            MuteButton.Help = muted
-                ? "Show this station’s marks and calls again."
-                : "Hide this station’s marks and calls on your screen.";
             Restyle();
         }
 
@@ -324,9 +315,9 @@ internal sealed partial class CommsMfdPanel
             frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
             icon = AvIcons.Make(Rect, AvIcon.Broadcast, IconSz, Color.white);
-            readout = AvText.Make(Rect, "Readout", AvTextRole.Micro, "[NET // LISTENING ON CHANNEL]", TextAlignmentOptions.MidlineLeft);
+            readout = AvText.Make(Rect, "Readout", AvTextRole.Micro, MfdStrings.Comms.NetListeningOnChannel, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(readout, false);
-            detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall, "No tactical traffic heard on this net yet.", TextAlignmentOptions.TopLeft, true);
+            detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall, MfdStrings.Comms.NoTacticalTrafficHeardOnThisNet, TextAlignmentOptions.TopLeft, true);
             Restyle();
         }
 
@@ -356,7 +347,7 @@ internal sealed partial class CommsMfdPanel
             styledGen = gen;
             Color info = AvInk.State(AvState.Info);
             frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), AvInk.Hairline.WithAlpha(0.45f));
-            frame.SetBracket(3.5f, info.WithAlpha(0.42f));
+
             icon.color = info;
             readout.color = info;
             detail.color = AvInk.Dim;

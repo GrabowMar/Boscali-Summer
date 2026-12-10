@@ -146,7 +146,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         if (now >= nextFeedbackAt) { nextFeedbackAt = now + FeedbackIntervalSeconds; TickWarFeedbackAndChip(now); }
 
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (map == null || map.mapImage == null || !DynamicMap.mapMaximized) { HideLayer(); return; }
+        if (map == null || map.mapImage == null || !DynamicMap.mapMaximized || CommandOverlayState.MapProjection.IsActive) { HideLayer(); return; }
         if (mapRoot == null && !EnsureLayer(map)) return;
         AvBind.Active(mapRoot, true);
         if (mapRoot.parent != map.mapImage.transform) AttachToMapImage(map.mapImage.transform);
@@ -315,7 +315,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 DrawFrontHqStars(buf, snapshot.Fronts, zones, snapshot.GameTime, projected, factor, px, localSide);
             }
             if (showOperation) DrawRegiments(buf, snapshot.Regiments, zones, projected, factor, px, localSide);
-            UpdateCallouts(buf, snapshot, viewport, true, showFronts, showOperation, projected, factor, px, localSide, lastSelectedFrontId);
+            if (projected) HideCallouts();
+            else UpdateCallouts(buf, snapshot, viewport, true, showFronts, showOperation, false, factor, px, localSide, lastSelectedFrontId);
         }
         else
         {
@@ -513,32 +514,48 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                     float casingHalfW = entrench >= 0.35f ? 1.65f * px : 1.45f * px;
                     Rgba casingCol = entrench >= 0.35f ? MixRgb(CasingColor, TrenchColor, 0.25f * Mathf.Clamp01(entrench)) : CasingColor;
 
-                    EmitRibbon(buf, count, -enemySign * flankOffset, flankHalfW, friendlyCol);
-                    EmitRibbon(buf, count, enemySign * flankOffset, flankHalfW, hostileCol);
-                    EmitRibbon(buf, count, 0f, casingHalfW, casingCol);
-
-                    if (posture == WarPosture.FallBack)
-                    {
-                        Rgba dashCol = NeutralFrontCoreColor;
-                        for (int i = 0; i + 1 < count; i++)
-                            DrawCappedDash(buf, polyX[i], polyY[i], polyX[i + 1], polyY[i + 1], 6f * px, 5f * px, 1.3f * px, dashCol);
-                        DrawPostureMarks(buf, count, WarPosture.FallBack, -enemySign, px, dashCol);
-                    }
-                    else if (posture == WarPosture.Attack)
-                    {
-                        EmitRibbon(buf, count, 0f, 0.90f * px, AttackCoreColor);
-                        DrawPostureMarks(buf, count, WarPosture.Attack, enemySign, px, AttackCoreColor);
-                    }
+                    if (projected)
+                        DrawReliefBoundary(buf, count, -enemySign, friendlyCol, hostileCol, posture, enemySign, px);
                     else
                     {
-                        Rgba coreCol = entrench >= 0.35f ? MixRgb(FrontCoreColor, TrenchColor, 0.45f * Mathf.Clamp01(entrench)) : FrontCoreColor;
-                        EmitRibbon(buf, count, 0f, (entrench >= 0.35f ? 0.80f : 0.65f) * px, coreCol);
-                        DrawPostureMarks(buf, count, WarPosture.Hold, enemySign, px, coreCol.WithAlpha(0.90f));
+                        EmitRibbon(buf, count, -enemySign * flankOffset, flankHalfW, friendlyCol);
+                        EmitRibbon(buf, count, enemySign * flankOffset, flankHalfW, hostileCol);
+                        EmitRibbon(buf, count, 0f, casingHalfW, casingCol);
+
+                        if (posture == WarPosture.FallBack)
+                        {
+                            Rgba dashCol = NeutralFrontCoreColor;
+                            for (int i = 0; i + 1 < count; i++)
+                                DrawCappedDash(buf, polyX[i], polyY[i], polyX[i + 1], polyY[i + 1], 6f * px, 5f * px, 1.3f * px, dashCol);
+                            DrawPostureMarks(buf, count, WarPosture.FallBack, -enemySign, px, dashCol);
+                        }
+                        else if (posture == WarPosture.Attack)
+                        {
+                            EmitRibbon(buf, count, 0f, 0.90f * px, AttackCoreColor);
+                            DrawPostureMarks(buf, count, WarPosture.Attack, enemySign, px, AttackCoreColor);
+                        }
+                        else
+                        {
+                            Rgba coreCol = entrench >= 0.35f ? MixRgb(FrontCoreColor, TrenchColor, 0.45f * Mathf.Clamp01(entrench)) : FrontCoreColor;
+                            EmitRibbon(buf, count, 0f, (entrench >= 0.35f ? 0.80f : 0.65f) * px, coreCol);
+                            DrawPostureMarks(buf, count, WarPosture.Hold, enemySign, px, coreCol.WithAlpha(0.90f));
+                        }
                     }
                 }
             }
             rawAt += rawLen;
         }
+    }
+
+    private void DrawReliefBoundary(AvQuadBuffer buf, int count, float firstSide, Rgba first, Rgba second,
+        WarPosture posture, float enemySign, float px)
+    {
+        // A two-sided boundary leaves the terrain readable. Spaced marks carry the posture.
+        EmitRibbon(buf, count, firstSide * .95f * px, .95f * px, first);
+        EmitRibbon(buf, count, -firstSide * .95f * px, .95f * px, second);
+        float direction = posture == WarPosture.FallBack ? -enemySign : enemySign;
+        Rgba marks = posture == WarPosture.Attack ? AttackCoreColor : NeutralFrontCoreColor;
+        DrawPostureMarks(buf, count, posture, direction, px, marks);
     }
 
     private static int CornerCut(Vector2[] src, int from, int n, Vector2[] dst, int to, bool loop, int maxDst)
@@ -850,11 +867,17 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             Rgba sideBColor = baseFl.SideB != 0 ? SideColor(baseFl.SideB, localSide).WithAlpha(0.88f) : NeutralColor.WithAlpha(0.55f);
             if (posture == WarPosture.FallBack) { if (baseFl.SideA == viewerSide) sideAColor = sideAColor.WithAlpha(0.52f); else if (baseFl.SideB == viewerSide) sideBColor = sideBColor.WithAlpha(0.52f); }
 
+            float enemySign = baseFl.SideB == viewerSide ? -1f : 1f;
+            if (projected)
+            {
+                DrawReliefBoundary(buf, count, -1f, sideAColor, sideBColor, posture, enemySign, px);
+                continue;
+            }
+
             EmitRibbon(buf, count, -flankOffset, flankHalfW, sideAColor);
             EmitRibbon(buf, count, flankOffset, flankHalfW, sideBColor);
             EmitRibbon(buf, count, 0f, casingHalfW, CasingColor);
 
-            float enemySign = baseFl.SideB == viewerSide ? -1f : 1f;
             if (baseFl.SideB == 0 || posture == WarPosture.FallBack)
             {
                 Rgba dashCol = posture == WarPosture.FallBack ? NeutralFrontCoreColor : FrontCoreColor.WithAlpha(0.82f);

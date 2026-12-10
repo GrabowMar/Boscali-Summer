@@ -37,25 +37,25 @@ internal static class MfdRailCatalog
         switch (code)
         {
             case "WMC":
-            case "WING": return new MfdRailEntry(code, "Wing", AvIcon.Formation, MfdRailGroup.Sortie, 0);
+            case "WING": return new MfdRailEntry(code, MfdStrings.Rail.Wing, AvIcon.Formation, MfdRailGroup.Sortie, 0);
             case "PILOT":
-            case "SQD": return new MfdRailEntry(code, "Pilot", AvIcon.Pilot, MfdRailGroup.Sortie, 1);
-            case "STR": return new MfdRailEntry(code, "Theater", AvIcon.Flag, MfdRailGroup.War, 0);
-            case "MIS": return new MfdRailEntry(code, "Missions", AvIcon.Clipboard, MfdRailGroup.War, 1);
-            case "OPS": return new MfdRailEntry(code, "Ops", AvIcon.CallDown, MfdRailGroup.War, 2);
-            case "FAC": return new MfdRailEntry(code, "Faction", AvIcon.Shield, MfdRailGroup.War, 3);
-            case "BDF": return new MfdRailEntry(code, "Boscali HQ", AvIcon.Shield, MfdRailGroup.War, 4);
-            case "PALA": return new MfdRailEntry(code, "PALA HQ", AvIcon.Shield, MfdRailGroup.War, 5);
-            case "COM": return new MfdRailEntry(code, "Comms", AvIcon.Headset, MfdRailGroup.Map, 0);
-            case "MAP": return new MfdRailEntry(code, "Map", AvIcon.Map2, MfdRailGroup.Map, 1);
-            case "TGT": return new MfdRailEntry(code, "Targets", AvIcon.Target, MfdRailGroup.Map, 2);
-            case "DRN": return new MfdRailEntry(code, "Drones", AvIcon.Drone, MfdRailGroup.Map, 3);
-            case "SET": return new MfdRailEntry(code, "Settings", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
-            case "ENV": return new MfdRailEntry(code, "Weather", AvIcon.Cloud, MfdRailGroup.System, 1);
-            case "RAD": return new MfdRailEntry(code, "Radio", AvIcon.Radio, MfdRailGroup.System, 2);
+            case "SQD": return new MfdRailEntry(code, MfdStrings.Rail.Pilot, AvIcon.Pilot, MfdRailGroup.Sortie, 1);
+            case "STR": return new MfdRailEntry(code, MfdStrings.Rail.Theater, AvIcon.Flag, MfdRailGroup.War, 0);
+            case "MIS": return new MfdRailEntry(code, MfdStrings.Rail.Missions, AvIcon.Clipboard, MfdRailGroup.War, 1);
+            case "OPS": return new MfdRailEntry(code, MfdStrings.Rail.Ops, AvIcon.CallDown, MfdRailGroup.War, 2);
+            case "FAC": return new MfdRailEntry(code, MfdStrings.Rail.Faction, AvIcon.Shield, MfdRailGroup.War, 3);
+            case "BDF": return new MfdRailEntry(code, MfdStrings.Rail.BoscaliHq, AvIcon.Shield, MfdRailGroup.War, 4);
+            case "PALA": return new MfdRailEntry(code, MfdStrings.Rail.PalaHq, AvIcon.Shield, MfdRailGroup.War, 5);
+            case "COM": return new MfdRailEntry(code, MfdStrings.Rail.Comms, AvIcon.Headset, MfdRailGroup.Map, 0);
+            case "MAP": return new MfdRailEntry(code, MfdStrings.Rail.Map, AvIcon.Map2, MfdRailGroup.Map, 1);
+            case "TGT": return new MfdRailEntry(code, MfdStrings.Rail.Targets, AvIcon.Target, MfdRailGroup.Map, 2);
+            case "DRN": return new MfdRailEntry(code, MfdStrings.Rail.Drones, AvIcon.Drone, MfdRailGroup.Map, 3);
+            case "SET": return new MfdRailEntry(code, MfdStrings.Rail.Settings, AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+            case "ENV": return new MfdRailEntry(code, MfdStrings.Rail.Weather, AvIcon.Cloud, MfdRailGroup.System, 1);
+            case "RAD": return new MfdRailEntry(code, MfdStrings.Rail.Radio, AvIcon.Radio, MfdRailGroup.System, 2);
             case "HUD":
-            case "MFD": return new MfdRailEntry(code, "Display", AvIcon.Focus2, MfdRailGroup.System, 3);
-            case "MISC": return new MfdRailEntry(code, "Misc", AvIcon.Skull, MfdRailGroup.Aux, 1);
+            case "MFD": return new MfdRailEntry(code, MfdStrings.Rail.Display, AvIcon.Focus2, MfdRailGroup.System, 3);
+            case "MISC": return new MfdRailEntry(code, MfdStrings.Rail.Misc, AvIcon.Skull, MfdRailGroup.Aux, 1);
         }
 
         MfdPage page = MfdPages.Find(code);
@@ -71,11 +71,11 @@ internal static class MfdRailCatalog
     {
         switch (group)
         {
-            case MfdRailGroup.Sortie: return "SORTIE";
-            case MfdRailGroup.War: return "WAR";
-            case MfdRailGroup.Map: return "MAP";
-            case MfdRailGroup.System: return "SYSTEM";
-            default: return "MISC";
+            case MfdRailGroup.Sortie: return MfdStrings.Rail.Sortie;
+            case MfdRailGroup.War: return MfdStrings.Rail.War;
+            case MfdRailGroup.Map: return MfdStrings.Rail.MapUpper;
+            case MfdRailGroup.System: return MfdStrings.Rail.System;
+            default: return MfdStrings.Rail.MiscUpper;
         }
     }
 

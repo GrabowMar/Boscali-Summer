@@ -27,7 +27,6 @@ internal sealed class CommandModule : FeatureModule
         typeof(MfdReliefUnitIconPatch),
         typeof(MfdReliefAirbaseIconPatch),
         typeof(MfdReliefObjectivePatch),
-        typeof(MfdReliefSelectedInfoPatch),
         typeof(ExclusionZoneCirclePatch),
         typeof(MfdScreenChromePatch),
         typeof(MfdSinglePanelPatch),
@@ -114,6 +113,7 @@ internal sealed class CommandModule : FeatureModule
         Action<string> onPolitics = headline => TacticalLog.Add(TacticalLogEntry.News, headline);
 
         CommandOverlayState.AppearanceChanged += onAppearance;
+        SupportMapMode.TabChanged += SatelliteOverlay.PanelOpsFocus;
         CommandOverlayState.LayoutChanged += onLayout;
         CommandOverlayState.TickerChanged += onTicker;
         CommandOverlayState.GridOverlayChanged += onGrid;
@@ -122,6 +122,7 @@ internal sealed class CommandModule : FeatureModule
         ctx.OnTeardown(() =>
         {
             CommandOverlayState.AppearanceChanged -= onAppearance;
+            SupportMapMode.TabChanged -= SatelliteOverlay.PanelOpsFocus;
             CommandOverlayState.LayoutChanged -= onLayout;
             CommandOverlayState.TickerChanged -= onTicker;
             CommandOverlayState.GridOverlayChanged -= onGrid;

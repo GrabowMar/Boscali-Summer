@@ -58,7 +58,6 @@ internal static class WmcState
     public static AvControl Chevron(RectTransform parent, Action click, bool left, string help)
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec("", click, AvButtonStyle.Quiet, left ? AvIcon.ChevronLeft : AvIcon.ChevronRight));
-        if (help != null) c.Help = help;
         return c;
     }
 
@@ -228,7 +227,6 @@ internal sealed class WmcNameField : AvPart
         input.onEndEdit.AddListener(OnEndEdit);
         input.onSelect.AddListener(_ => OnFocus());
         input.onDeselect.AddListener(_ => OnBlur());
-        AvHelpTip.Attach(inner.Rect.gameObject, tip);
         inner.Rect.gameObject.AddComponent<BlurOnDisable>().Owner = this;
         if (button.HasValue) Button = AvControl.Make(Rect, button.Value);
         Restyle();
@@ -493,7 +491,6 @@ internal sealed class WmcStationBoard : AvPart
             r.Num = WmcState.Text(r.Root, "Num", AvTextRole.DataSmall, TextAlignmentOptions.Center);
             r.Store = AvText.Make(r.Root, "Store", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
             r.Clear = AvControl.Make(r.Root, new AvControl.Spec("", () => onClear(page * RowsPerPage + slot), AvButtonStyle.Quiet, AvIcon.X));
-            r.Clear.Help = "Empty this station.";
             r.Link = AvControl.Make(r.Root, new AvControl.Spec("", () => onLink(page * RowsPerPage + slot), AvButtonStyle.Quiet, AvIcon.Link));
             AvHit hit = AvHit.On(r.Frame); hit.Hover = h => { r.Hover = h; Paint(r); }; hit.Click = e => onSelect(page * RowsPerPage + slot);
             r.Root.gameObject.SetActive(false); rows[i] = r;
@@ -528,7 +525,6 @@ internal sealed class WmcStationBoard : AvPart
         stationStore[station] = store ?? ""; states[station] = stateClass; canClear[station] = clearable;
         enabled[station] = canPick; linkState[station] = link;
         int slot = station - page * RowsPerPage;
-        if (slot >= 0 && slot < RowsPerPage) AvHelpTip.Attach(rows[slot].Frame.gameObject, tip);
     }
 
     public void Rebuild()
@@ -546,8 +542,6 @@ internal sealed class WmcStationBoard : AvPart
             if (linkState[st] != 0)
             {
                 r.Link.SetIcon(linkState[st] == 1 ? AvIcon.Link : AvIcon.Unlink);
-                r.Link.Help = linkState[st] == 1 ? "Linked with the other side: a pick fits both. Click to split the pair."
-                    : "Split: each side takes its own store. Click to link, the other side taking this one's store.";
             }
             if (r.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = r.Enabled;
             Paint(r);
@@ -704,7 +698,7 @@ internal sealed class WmcStorePicker : AvPart
     public void Bind(int slot, string name, string verdict, string level, bool selected, string tip)
     {
         Cell c = cells[slot]; c.NameFull = name; c.VerdictFull = verdict; c.Level = level ?? ""; c.Selected = selected;
-        AvHelpTip.Attach(c.Frame.gameObject, tip); FitCell(c); Paint(c);
+        FitCell(c); Paint(c);
     }
 
     private bool BodyOnly => noteBody.gameObject.activeSelf;

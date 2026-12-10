@@ -10,10 +10,10 @@ internal sealed class MiscMfdPanel : MfdPage
     private int builtRevision = -1;
 
     public MiscMfdPanel()
-        : base(MfdSlots.Misc, "Extras", "BoscaliMisc.Screen", false, MfdMount.Wrap | MfdMount.Plate)
+        : base(MfdSlots.Misc, MfdStrings.Extras.Title, "BoscaliMisc.Screen", false, MfdMount.Wrap | MfdMount.Plate)
     {
         ShortName = "MISC";
-        Rail = new MfdRailInfo("Misc", AvIcon.Skull, MfdRailGroup.Aux, 1);
+        Rail = new MfdRailInfo(MfdStrings.Extras.Misc, AvIcon.Skull, MfdRailGroup.Aux, 1);
     }
 
     public override bool Enabled => MiscTabRegistry.Tabs.Count > 0;
@@ -81,9 +81,9 @@ internal static class MiscConsoleBuilder
         var tabItems = new (AvIcon icon, string label)[entries.Count];
         for (int i = 0; i < entries.Count; i++) tabItems[i] = (entries[i].Icon, entries[i].Label);
 
-        AvConsole c = AvConsole.Build(host, id, "Extras", System.Math.Max(1, entries.Count), AvTokens.PanelWidth, height);
-        c.SetEyebrow("MISC");
-        c.Chips(1)[0].Set("Cheating", AvState.Danger);
+        AvConsole c = AvConsole.Build(host, id, MfdStrings.Extras.Title, System.Math.Max(1, entries.Count), AvTokens.PanelWidth, height);
+        c.SetEyebrow(MfdStrings.Extras.MiscUpper);
+        c.Chips(1)[0].Set(MfdStrings.Extras.Cheating, AvState.Danger);
 
         AvTabBar bar = entries.Count > 1 ? c.Tabs(tabItems) : null;
 
@@ -96,19 +96,18 @@ internal static class MiscConsoleBuilder
             for (int i = 0; i < tabControls.Length && i < entries.Count; i++)
             {
                 tabControls[i].Bracket = 0f;
-                tabControls[i].Help = entries[i].Help;
             }
         }
 
         if (entries.Count == 0)
         {
             AvFlow flow = c.Page(0);
-            flow.Section(AvIcon.Stack2, "Extras", "no pages available");
-            flow.Add(new AvNote(flow.Content, "No extra tools or incident files are enabled for this session."));
+            flow.Section(AvIcon.Stack2, MfdStrings.Extras.Title, MfdStrings.Extras.NoPagesAvailable);
+            flow.Add(new AvNote(flow.Content, MfdStrings.Extras.NoExtraToolsOrIncidentFilesAre));
         }
         else
         {
-            c.SetTitle("Extras");
+            c.SetTitle(MfdStrings.Extras.Title);
         }
 
         if (finish) c.Finish();

@@ -9,7 +9,7 @@ namespace BoscaliSummer.Core.Ui;
 
 public static class AvConsoleLook
 {
-    public static bool Grid = true, Orders = true, Clock = true, HoverHelp = true, Art = true;
+    public static bool Grid = true, Clock = true, Art = true;
     public static bool DockedInRail;
     public static float Opacity = 1f;
     public static int Revision { get; private set; }
@@ -29,8 +29,8 @@ public sealed class AvConsole
     private readonly float width;
     private float height;
     private readonly AvFrame frame;
-    private readonly Image headerBack, headerRule, headerRuleAccent, idPlate, idRail;
-    private readonly TMP_Text idText, eyebrowText, titleText;
+    private readonly Image headerBack, headerRule, idPlate;
+    private readonly TMP_Text idText, titleText;
     private readonly RectTransform live, bodyRect, viewport;
     private readonly CanvasGroup opacity;
     private readonly AvScrollView scrollView;
@@ -52,14 +52,11 @@ public sealed class AvConsole
     private AvPart pageBand;
     private int bandPage = -1;
     private readonly AvGroundGraphic graticule;
-    private readonly RawImage consoleArt;
     private readonly RawImage glassCoat;
-    private readonly RawImage headerCarbon;
     private float bodyHeight, bodyTop, footerHeight;
 
     // A console whose page sizes its rows to the viewport: a host gives it the full height, never its content height.
     public bool FillHeight;
-    private readonly string[][] orders;
     private readonly string id;
 
     private static readonly List<AvConsole> all = new List<AvConsole>(16);
@@ -82,7 +79,6 @@ public sealed class AvConsole
         this.id = id ?? "";
         name = title ?? "";
         if (this.id.Length > 0) byId[this.id] = this;
-        orders = new string[PageCount][];
         Root = AvLay.Child(host, "AvConsole " + id);
         AvLay.Place(Root, 0f, 0f, w, h);
         AvLay.Nest(Root, true);
@@ -101,17 +97,10 @@ public sealed class AvConsole
         glassCoat = AvTextures.AttachBacking(surface, "GlassCoat", AvTextures.GlassCoat, Color.clear);
         if (glassCoat != null) glassCoat.rectTransform.SetAsLastSibling();
         headerBack = AvLay.Solid(Root, "Header", Color.clear);
-        headerCarbon = AvTextures.AttachBacking(headerBack.rectTransform, "TexHeaderCarbon", AvTextures.HeaderCarbon, Color.clear, 0f, new Vector2(1.1f, 1f));
         headerRule = AvLay.Solid(Root, "HeaderRule", Color.clear);
-        headerRuleAccent = AvLay.Solid(Root, "HeaderRuleAccent", Color.clear);
         idPlate = AvLay.Solid(Root, "IdPlate", Color.clear);
-        idRail = AvLay.Solid(Root, "IdRail", Color.clear);
         idText = AvText.Make(Root, "Id", AvTextRole.DataStrong, id, TextAlignmentOptions.Center);
         AvText.Fit(idText, false);
-        idPlate.enabled = idRail.enabled = idText.enabled = false;
-        eyebrowText = AvText.Make(Root, "Eyebrow", AvTextRole.Label, "");
-        AvText.Fit(eyebrowText, false);
-        eyebrowText.enabled = false;
         titleText = AvText.Make(Root, "Title", AvTextRole.Headline, (title ?? "").ToUpperInvariant());
         AvText.Fit(titleText, false);
 
@@ -125,17 +114,6 @@ public sealed class AvConsole
         gridGo.transform.SetParent(viewport, false);
         graticule = gridGo.AddComponent<AvGroundGraphic>();
         graticule.raycastTarget = false;
-
-        Texture2D picture = AvBundle.ConsoleArt(this.id);
-        if (picture != null)
-        {
-            var artGo = new GameObject("Art", typeof(RectTransform), typeof(CanvasRenderer));
-            artGo.transform.SetParent(graticule.transform, false);
-            consoleArt = artGo.AddComponent<RawImage>();
-            consoleArt.texture = picture;
-            consoleArt.raycastTarget = false;
-            consoleArt.enabled = false;
-        }
 
         pageRects = new RectTransform[PageCount];
         pageCanvases = new Canvas[PageCount];
@@ -155,8 +133,8 @@ public sealed class AvConsole
 
         Footer = new AvFooter(Root);
         AvLay.Nest(Footer.Rect, false);
-        Root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
         Ticker.Register(Footer);
+        Footer.SizeChanged += Layout;
         Ticker.Frame = Animate;
         Ticker.Add(-1, AvTickRate.Slow, Footer.Tick);
         Ticker.Add(-1, AvTickRate.Slow, RefreshLook);
@@ -189,24 +167,27 @@ public sealed class AvConsole
 
     private float ReservedHeaderRightWidth()
     {
-        if (headerRight != null && headerRight.Shown) return headerRightMaxW + 8f;
+        if (headerRight != null && headerRight.Shown) return Mathf.Min(headerRightMaxW, Mathf.Max(40f, width * .48f)) + 8f;
         if (chipsShown && chips.Length == 1) return Mathf.Min(172f, width * 0.36f) + 8f;
         return 0f;
     }
 
     private void ShowTitle()
     {
-        eyebrowText.enabled = false;
-        AvText.Set(eyebrowText, "");
-        string raw = !string.IsNullOrEmpty(pageTitle) ? pageTitle : KeyName?.Invoke(id) ?? name;
-        AvText.Set(titleText, (raw ?? "").ToUpperInvariant());
-        idPlate.enabled = idText.enabled = false;
-        idRail.enabled = true;
-        const float railW = 3f, railH = 18f, railGap = 8f;
-        float rightReserve = ReservedHeaderRightWidth();
-        float titleW = Mathf.Max(60f, width - 2f * HeaderPadX - railW - railGap - rightReserve);
-        AvLay.Place(idRail.rectTransform, HeaderPadX, (40f - railH) * 0.5f, railW, railH);
-        AvLay.Place(titleText.rectTransform, HeaderPadX + railW + railGap, 6f, titleW, 28f);
+        string title = !string.IsNullOrEmpty(pageTitle) ? pageTitle : KeyName?.Invoke(id) ?? name;
+        AvText.Set(titleText, title);
+        float available = Mathf.Max(1f, width - 2f * HeaderPadX - ReservedHeaderRightWidth());
+        bool showId = available >= 170f && id.Length > 0 && id.Length <= 5 && !string.Equals(id, title, StringComparison.OrdinalIgnoreCase);
+        idPlate.enabled = idText.enabled = showId;
+        float offset = 0f;
+        if (showId)
+        {
+            float plateWidth = Mathf.Clamp(AvText.Width(idText) + 12f, 34f, 64f);
+            AvLay.Place(idPlate.rectTransform, HeaderPadX, 9f, plateWidth, 22f);
+            AvLay.Place(idText.rectTransform, HeaderPadX + 3f, 9f, plateWidth - 6f, 22f);
+            offset = plateWidth + 9f;
+        }
+        AvLay.Place(titleText.rectTransform, HeaderPadX + offset, 4f, Mathf.Max(1f, available - offset), 32f);
     }
 
     public static Func<string, string> KeyName;
@@ -217,6 +198,7 @@ public sealed class AvConsole
 
     internal static void ClearRegistry()
     {
+        AvControl.ClearPendingSeats();
         byId.Clear();
         all.Clear();
         pendingPage.Clear();
@@ -335,12 +317,6 @@ public sealed class AvConsole
         SeatGround();
     }
 
-    public void Orders(int page, params string[] lines)
-    {
-        if (page < 0 || page >= PageCount) return;
-        orders[page] = lines;
-        if (page == CurrentPage) Footer.SetOrders(lines);
-    }
 
     public void SetPage(int index)
     {
@@ -360,7 +336,6 @@ public sealed class AvConsole
         ShowTitle();
         if (changed)
         {
-            Footer.SetOrders(orders[index]);
             if (pageBand != null) Layout();
             PageChanged?.Invoke(index);
         }
@@ -380,7 +355,7 @@ public sealed class AvConsole
         fxRevision = AvFxDriver.Revision;
         Restyle();
         if (fxChanged) Ticker.RestyleAll();
-        Footer.Relook();
+        Footer.Restyle();
     }
 
     private float ScrollViewportHeight(AvFlow flow)
@@ -398,36 +373,11 @@ public sealed class AvConsole
         bool cleanGround = AvStyleHost.Theme == AvThemeId.Tactical || AvConsoleLook.DockedInRail;
         float room = viewH - flows[CurrentPage].ContentHeight - 20f;
         bool showGrid = !cleanGround && room >= 44f && AvConsoleLook.Grid;
-        bool showArt = consoleArt != null && AvConsoleLook.Art && AvFxDriver.Tier != AvFxTier.Off &&
-            (cleanGround ? viewH >= 80f : room >= 44f);
-        bool visible = showGrid || showArt;
         RectTransform band = graticule.rectTransform;
-        band.gameObject.SetActive(visible);
-        if (!visible)
-        {
-            graticule.enabled = false;
-            if (consoleArt != null) consoleArt.enabled = false;
-            return;
-        }
-        float h = cleanGround ? Mathf.Min(Mathf.Max(room, 140f), Mathf.Min(200f, viewH - 16f)) : Mathf.Min(room, 104f);
-        float w = Mathf.Max(0f, width - 2f * AvGridTokens.Pad);
-        AvLay.Place(band, AvGridTokens.Pad, viewH - h - 8f, w, h);
-        graticule.enabled = showGrid;
-        if (consoleArt == null) return;
-        consoleArt.enabled = showArt;
-        if (!showArt || consoleArt.texture == null) return;
-        ApplyConsoleArtTint(cleanGround);
-        float aspect = (float)consoleArt.texture.width / consoleArt.texture.height;
-        float aw = Mathf.Min(w * (cleanGround ? .64f : .60f), h * aspect);
-        AvLay.Place(consoleArt.rectTransform, w - aw, h - aw / aspect, aw, aw / aspect);
-    }
-
-    private void ApplyConsoleArtTint(bool cleanGround)
-    {
-        if (consoleArt == null) return;
-        Color ink = AvStyleHost.FuiInk("console-ground", AvTheme.RailInfo.WithAlpha(.32f));
-        float a = cleanGround ? 0.095f : ink.a;
-        consoleArt.color = ink.WithAlpha(AvBundle.OverlayAlpha(a));
+        if (band.gameObject.activeSelf != showGrid) band.gameObject.SetActive(showGrid);
+        if (!showGrid) return;
+        float h = Mathf.Min(room, 104f);
+        AvLay.Place(band, AvGridTokens.Pad, viewH - h - 8f, width - 2f * AvGridTokens.Pad, h);
     }
 
     public void Finish()
@@ -446,9 +396,7 @@ public sealed class AvConsole
         AvLay.Place(headerBack.rectTransform, 0f, 0f, width, headerH);
         ShowTitle();
         headerRule.enabled = true;
-        headerRuleAccent.enabled = true;
         AvLay.Place(headerRule.rectTransform, 0f, headerH - 1f, width, 1f);
-        AvLay.Place(headerRuleAccent.rectTransform, 0f, headerH - 2f, 48f, 2f);
         float y = headerH + 4f;
 
         AvLay.Place(live, 0f, 0f, width, height);
@@ -593,14 +541,12 @@ public sealed class AvConsole
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         AvStyle c = AvStyleHost.FuiStyle("console");
         frame.Stroke = AvConsoleLook.DockedInRail ? 0f : 1f;
-        frame.SetBracket(AvConsoleLook.DockedInRail ? 0f : 6f, select.WithAlpha(0.28f));
+        frame.SetBracket(0f, Color.clear);
         frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-        headerBack.color = Color.white;
-        AvSurfaceGradient.Apply(headerBack, new Color(0.10f, 0.19f, 0.28f, 0.95f), new Color(0.04f, 0.08f, 0.12f, 0.95f));
+        headerBack.color = AvStyleHost.FuiFill("header", AvTheme.Surface);
         headerRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        headerRuleAccent.color = select;
-        idRail.color = select;
-        eyebrowText.color = AvStyleHost.FuiInk("page-index", AvTheme.Disabled);
+        idPlate.color = AvStyleHost.FuiFill("id-plate", AvTheme.SurfaceRaised);
+        idText.color = AvStyleHost.FuiInk("id-plate", select);
         titleText.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
         Color grid = AvStyleHost.FuiFill("console-ground", AvTheme.Hairline.WithAlpha(0.3f));
         graticule.color = grid.WithAlpha(AvBundle.OverlayAlpha(grid.a));
@@ -613,15 +559,6 @@ public sealed class AvConsole
             glassCoat.color = fxOn ? coatTint : Color.clear;
             glassCoat.enabled = fxOn && coatTex != null;
         }
-        if (headerCarbon != null)
-        {
-            Texture2D carbonTex = AvTextures.HeaderCarbon;
-            Color carbonTint = Color.Lerp(Color.white, select, 0.2f).WithAlpha(0.055f);
-            headerCarbon.texture = carbonTex;
-            headerCarbon.color = fxOn ? carbonTint : Color.clear;
-            headerCarbon.enabled = fxOn && carbonTex != null;
-        }
-        ApplyConsoleArtTint(AvStyleHost.Theme == AvThemeId.Tactical || AvConsoleLook.DockedInRail);
         SeatGround();
         scrollView.Restyle();
         if (footerHeight > 0f && Mathf.Abs(Footer.Measure(width) - footerHeight) > 0.5f) Layout();

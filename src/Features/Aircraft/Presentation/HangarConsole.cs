@@ -144,14 +144,14 @@ internal sealed partial class HangarConsole : MonoBehaviour
         float head = Mathf.Clamp(w * 0.34f, 560f, 680f), side = Mathf.Clamp(w * 0.2f, 300f, 380f);
         float top = Mathf.Clamp(h * 0.35f, 330f, 380f), bottom = Mathf.Clamp(h * 0.27f, 250f, 300f);
         float headX = Mathf.Max(Margin, Mathf.Min((w - head) * 0.5f, w - 2f * Margin - side - head));
-        hangar = AvConsole.Build(overlay, "HGR", "HANGAR", 1, head, top);
+        hangar = AvConsole.Build(overlay, "HGR", MfdStrings.Hangar.Title, 1, head, top);
         AvLay.Place(hangar.Root, headX, Margin, head, top);
-        factionPanel = AvConsole.Build(overlay, "FCT", "FACTION", 1, side, FactionHeight);
+        factionPanel = AvConsole.Build(overlay, "FCT", MfdStrings.Hangar.Faction, 1, side, FactionHeight);
         AvLay.Place(factionPanel.Root, w - Margin - side, Margin, side, FactionHeight);
         float stores = w - side - 3f * Margin;
-        sms = AvConsole.Build(overlay, "SMS", "STORES MANAGEMENT", 2, stores, bottom);
+        sms = AvConsole.Build(overlay, "SMS", MfdStrings.Hangar.StoresManagement, 2, stores, bottom);
         AvLay.Place(sms.Root, Margin, h - Margin - bottom, stores, bottom);
-        sortie = AvConsole.Build(overlay, "SRT", "SORTIE", 1, side, bottom);
+        sortie = AvConsole.Build(overlay, "SRT", MfdStrings.Hangar.Sortie, 1, side, bottom);
         AvLay.Place(sortie.Root, w - Margin - side, h - Margin - bottom, side, bottom);
 
         BuildHangar(hangar.Page(0));
@@ -189,7 +189,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         catch (Exception e)
         {
             ModLog.WarnOnce("Hangar.Refresh", e);
-            hangar.Footer.Set("NATIVE ADAPTER ERROR — " + e.GetType().Name, AvState.Danger);
+            hangar.Footer.Set(MfdStrings.Hangar.NativeAdapterError(e.GetType().Name), AvState.Danger);
         }
     }
 
@@ -205,44 +205,34 @@ internal sealed partial class HangarConsole : MonoBehaviour
     private void BuildHangar(AvFlow page)
     {
         AircraftInventoryMenu inv = menu.aircraftInventoryMenu;
-        pilot = AvStatRow.AddTo(page, "PILOT", "RANK", "FUNDS");
-        airbase = page.Add(new AvStepper(page.Content, "AIRBASE", () => Text(menu.airbaseName),
+        pilot = AvStatRow.AddTo(page, MfdStrings.Hangar.Pilot, MfdStrings.Hangar.Rank, MfdStrings.Hangar.Funds);
+        airbase = page.Add(new AvStepper(page.Content, MfdStrings.Hangar.Airbase, () => Text(menu.airbaseName),
             () => Act(menu.GoToPreviousAirbase), () => Act(menu.GoToNextAirbase)) { ValueMax = 300f });
-        airbase.Minus.Help = "Previous friendly airbase.";
-        airbase.Plus.Help = "Next friendly airbase.";
 
-        airframesHead = page.Section(AvIcon.Plane, "AIRFRAMES");
+        airframesHead = page.Section(AvIcon.Plane, MfdStrings.Hangar.Airframes);
         airframes = page.Add(new AirframeTiles(page.Content, PickAirframe));
         acquire = page.Buttons(
-            new AvControl.Spec("REQUISITION", () => Act(inv.RequestAirframe), AvButtonStyle.Default, AvIcon.Clipboard),
-            new AvControl.Spec("PURCHASE", () => Act(inv.BuyAirframe), AvButtonStyle.Default, AvIcon.Coins),
-            new AvControl.Spec("SELL", () => Act(inv.SellAirframe), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
+            new AvControl.Spec(MfdStrings.Hangar.Requisition, () => Act(inv.RequestAirframe), AvButtonStyle.Default, AvIcon.Clipboard),
+            new AvControl.Spec(MfdStrings.Hangar.Purchase, () => Act(inv.BuyAirframe), AvButtonStyle.Default, AvIcon.Coins),
+            new AvControl.Spec(MfdStrings.Hangar.Sell, () => Act(inv.SellAirframe), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
         reserve = page.Add(new AvNote(page.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
-        hangar.Orders(0, "Pick an airframe; requisition or buy one if your hangar has none. Fit its stores below, then FLY.");
     }
 
     private void BuildFaction(AvFlow page)
     {
         escalation = page.Add(new AvRow(page.Content));
-        faction = AvStatRow.AddTo(page, "FUNDS", "SCORE", "WARHEADS", "AT BASE");
-        faction.SetHelp(3, "Warheads stored at this airbase; nuclear stores need them once escalation is tactical.");
-        donate = page.Buttons(new AvControl.Spec("DONATE TO FACTION", () => Act(ToggleDonate), AvButtonStyle.Default, AvIcon.Coins));
-        donate.Controls[0].Help = "Give part of your funds to the faction (opens the game's donation dialog).";
-        factionPanel.Orders(0, "Your faction's war chest and escalation; donate to share your funds.");
+        faction = AvStatRow.AddTo(page, MfdStrings.Hangar.Funds, MfdStrings.Hangar.Score, MfdStrings.Hangar.Warheads, MfdStrings.Hangar.AtBase);
+        donate = page.Buttons(new AvControl.Spec(MfdStrings.Hangar.DonateToFaction, () => Act(ToggleDonate), AvButtonStyle.Default, AvIcon.Coins));
     }
 
     private void BuildSortie(AvFlow page)
     {
-        costs = AvStatRow.AddTo(page, "VALUE", "PAYLOAD", "RCS");
-        costs.SetHelp(0, "What the loadout costs from your funds.");
-        costs.SetHelp(2, "Radar cross-section with the current stores.");
-        weights = AvStatRow.AddTo(page, "GROSS", "T/W");
-        weights.SetHelp(0, "Take-off weight against the airframe's maximum; the bar turns amber past it.");
-        weights.SetHelp(1, "Thrust (or power) to weight at this fuel and loadout, with fitted parts.");
-        fuel = page.Add(new AvStepper(page.Content, "FUEL LOAD", FuelText, () => StepFuel(-0.1f), () => StepFuel(0.1f)));
+        costs = AvStatRow.AddTo(page, MfdStrings.Hangar.Value, MfdStrings.Hangar.Payload, MfdStrings.Hangar.Rcs);
+        weights = AvStatRow.AddTo(page, MfdStrings.Hangar.Gross, MfdStrings.Hangar.TW);
+        fuel = page.Add(new AvStepper(page.Content, MfdStrings.Hangar.FuelLoad, FuelText, () => StepFuel(-0.1f), () => StepFuel(0.1f)));
         launch = page.Buttons(
-            new AvControl.Spec("BACK TO MAP", () => Act(menu.ReturnToMap, false), AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
-            new AvControl.Spec("FLY", () => Act(menu.FlyAircraft, false), AvButtonStyle.Primary, AvIcon.Plane));
+            new AvControl.Spec(MfdStrings.Hangar.BackToMap, () => Act(menu.ReturnToMap, false), AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
+            new AvControl.Spec(MfdStrings.Hangar.Fly, () => Act(menu.FlyAircraft, false), AvButtonStyle.Primary, AvIcon.Plane));
     }
 
     private void PickAirframe(int index)
@@ -301,7 +291,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         if (name != factionTitle)
         {
             factionTitle = name;
-            factionPanel.SetTitle(name.Length > 0 ? name : "FACTION");
+            factionPanel.SetTitle(name.Length > 0 ? name : MfdStrings.Hangar.Faction);
         }
         faction.Set(0, Text(menu.factionFunds));
         faction.Set(1, Text(menu.factionScore));
@@ -309,7 +299,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         bool atBase = menu.warheadsAtAirbasePanel != null && menu.warheadsAtAirbasePanel.activeSelf;
         faction.Set(3, atBase ? Text(menu.warheadsAtAirbase).Replace("x", "").Trim() : "—");
         string level = Text(menu.escalationText).ToUpperInvariant();
-        escalation.Set("ESCALATION", level, "", level.Contains("STRATEGIC") ? AvState.Danger
+        escalation.Set(MfdStrings.Hangar.Escalation, level, "", level.Contains("STRATEGIC") ? AvState.Danger
             : level.Contains("TACTICAL") ? AvState.Caution : AvState.Ready);
         donate.Controls[0].Interactable = menu.contributeButton != null && menu.contributeButton.interactable;
         donate.Controls[0].Latched = menu.contributePanel != null && menu.contributePanel.activeSelf;
@@ -325,7 +315,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         int cut = gross.IndexOf(" / ", StringComparison.Ordinal);
         AircraftDefinition type = menu.selectedType;
         float max = type != null && type.aircraftInfo != null ? type.aircraftInfo.maxWeight : 0f;
-        weights.Set(0, cut > 0 ? gross.Substring(0, cut) : gross, cut > 0 ? "OF " + gross.Substring(cut + 3) : null,
+        weights.Set(0, cut > 0 ? gross.Substring(0, cut) : gross, cut > 0 ? MfdStrings.Hangar.Of(gross.Substring(cut + 3)) : null,
             menu.overWeight.enabled ? AvState.Caution : AvState.Ready, max > 0f ? Mathf.Clamp01(menu.cachedGrossWeight / max) : -1f);
         weights.SetKey(1, Text(menu.TWRLabel).ToUpperInvariant());
         weights.Set(1, Text(menu.TWR));
@@ -376,7 +366,6 @@ internal sealed partial class HangarConsole : MonoBehaviour
         if (text.Length > 0) control.Label = text;
         control.Interactable = button != null && button.interactable;
         string tip = hover != null ? hover.showText : null;
-        if (!string.IsNullOrEmpty(tip) && control.Help != tip) control.Help = tip;
     }
 
     private static string Text(TMP_Text t) => t != null ? t.text ?? "" : "";

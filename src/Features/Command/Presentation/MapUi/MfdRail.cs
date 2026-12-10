@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -17,26 +16,22 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 internal static class MfdRail
 {
     public const string RailName = "NOAvionics.Rail";
-    private const float PadX = 8f;
-    private const float PadTop = 6f;
-    private const float PadBot = 8f;
+    private const float PadX = 7f;
     private const float KeyGap = 2f;
     private const float KeyHeight = 38f;
-    private const float GroupHeadFirst = 20f;
-    private const float GroupHeadHeight = 28f;
-    private const float FoldedDividerHeight = 9f;
-    private const float FooterExpandedHeight = 86f;
-    private const float FooterFoldedHeight = 42f;
+    private const float HeaderHeight = 24f;
+    private const float FooterHeight = 82f;
+    private const float CompactFooterHeight = 42f;
     private const int MaxHeaders = 5;
 
     private static RectTransform rail;
     private static RectTransform stowage;
     private static RectTransform footerRoot;
     private static AvFrame plate;
+    private static RectTransform pages;
+    private static AvScrollView navigation;
     private static Image footerRule;
-    private static TMP_Text clockText, localText, netHostText;
-    private static AvFrame netPill, netDot;
-    private static TMP_Text netPillText;
+    private static TMP_Text clockText, localText, netHostText, foldCaption;
     private static AvControl foldBtn;
     private static AvTicker ticker;
 
@@ -46,12 +41,13 @@ internal static class MfdRail
     private static readonly List<Slot> slots = new List<Slot>(16);
 
     private static Vector2 laidSize = new Vector2(-1f, -1f);
-    private static bool laidFolded;
+    private static bool laidCompact, laidNamesOnly, laidFolded;
     private static int lastStyleGen = -1;
     private static int lastFxGen = -1;
     private static int lastLogRevision = -1;
     private static int unreadComms;
-    private static string lastClockRaw, lastLocalRaw, lastNetLabel;
+    private static string lastClockRaw, lastLocalRaw, lastNetLabel, lastFactionTag;
+    private static bool lastServer;
 
     public static IReadOnlyList<MfdRailKey> Keys => keys;
 
@@ -72,8 +68,7 @@ internal static class MfdRail
         for (int i = 0; i < keys.Count; i++)
         {
             if (keys[i].Entry.Code != code) continue;
-            if (!keys[i].Latched) keys[i].Press();
-            return true;
+            return keys[i].Open();
         }
         return false;
     }
@@ -81,11 +76,15 @@ internal static class MfdRail
     public static bool OpenFirst()
     {
         for (int i = 0; i < keys.Count; i++)
-        {
-            if (keys[i].Source == null || !keys[i].Source.enabled || !keys[i].Source.interactable) continue;
-            if (!keys[i].Latched) keys[i].Press();
-            return true;
-        }
+            if (keys[i].Open()) return true;
+        return false;
+    }
+
+    internal static bool Open(MFDScreen page)
+    {
+        if (page == null) return false;
+        for (int i = 0; i < keys.Count; i++)
+            if (keys[i].Screen == page) return keys[i].Open();
         return false;
     }
 
@@ -128,15 +127,18 @@ internal static class MfdRail
             plate.raycastTarget = true;
             AvLay.Fill(plate.rectTransform);
 
+            pages = AvLay.Child(rail, "Pages");
+            navigation = new AvScrollView(pages, true);
+
             for (int i = 0; i < MaxHeaders; i++)
             {
-                TMP_Text h = AvText.Make(rail, "Group " + i, AvTextRole.Micro, "", TextAlignmentOptions.BottomLeft);
+                TMP_Text h = AvText.Make(navigation.Content, "Group " + i, AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(h, false);
                 h.raycastTarget = false;
                 h.gameObject.SetActive(false);
                 headers[i] = h;
 
-                Image div = AvLay.Solid(rail, "GroupDivider " + i, Color.clear);
+                Image div = AvLay.Solid(navigation.Content, "GroupDivider " + i, Color.clear);
                 div.raycastTarget = false;
                 div.gameObject.SetActive(false);
                 foldedDividers[i] = div;
@@ -152,7 +154,7 @@ internal static class MfdRail
             ticker.Add(-1, AvTickRate.Slow, RefreshFooterAndBadges);
             MapUiPointer.Register(rail);
             lastStyleGen = -1;
-        lastFxGen = -1;
+            lastFxGen = -1;
         }
 
         if (!rail.gameObject.activeSelf) rail.gameObject.SetActive(true);
@@ -160,15 +162,19 @@ internal static class MfdRail
         rail.anchorMin = rail.anchorMax = new Vector2(0.5f, 0.5f);
         rail.pivot = new Vector2(0f, 1f);
         rail.anchoredPosition = MfdLayout.TopLeftOf(columns.Rail);
-        rail.sizeDelta = columns.Rail.size;
-        rail.localScale = Vector3.one;
-        rail.SetAsLastSibling();
+        float scale = Mathf.Max(1f, columns.RailScale);
+        rail.sizeDelta = columns.Rail.size / scale;
+        rail.localScale = new Vector3(scale, scale, 1f);
+        AvBind.SiblingLast(rail);
 
         bool folded = MfdColumnFold.Folded;
-        if (!MfdLayout.Near(laidSize, columns.Rail.size) || laidFolded != folded)
+        if (!MfdLayout.Near(laidSize, rail.sizeDelta) || laidFolded != folded ||
+            laidCompact != columns.RailCodesOnly || laidNamesOnly != columns.RailNamesOnly)
         {
-            laidSize = columns.Rail.size;
+            laidSize = rail.sizeDelta;
             laidFolded = folded;
+            laidCompact = columns.RailCodesOnly;
+            laidNamesOnly = columns.RailNamesOnly;
             Lay();
         }
         if (lastStyleGen != AvStyleHost.FuiGeneration || lastFxGen != AvFxDriver.Revision)
@@ -184,7 +190,7 @@ internal static class MfdRail
         footerRule = AvLay.Solid(footerRoot, "Rule", Color.clear);
         footerRule.raycastTarget = false;
 
-        clockText = AvText.Make(footerRoot, "Clock", AvTextRole.DataStrong, "T+0:00", TextAlignmentOptions.MidlineLeft);
+        clockText = AvText.Make(footerRoot, "Clock", AvTextRole.DataStrong, MfdStrings.Rail.T000, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(clockText, false);
         clockText.raycastTarget = false;
 
@@ -196,26 +202,13 @@ internal static class MfdRail
         AvText.Fit(netHostText, false);
         netHostText.raycastTarget = false;
 
-        netPill = AvFrame.Add(footerRoot, "NetPill", default);
-        netPill.Radius = 0f;
-        netPill.Stroke = 0f;
-        netPill.raycastTarget = false;
-        netDot = AvFrame.Add(netPill.rectTransform, "Dot", default);
-        netDot.Radius = 0f;
-        netDot.Stroke = 0f;
-        netDot.raycastTarget = false;
-        netPillText = AvText.Make(netPill.rectTransform, "Text", AvTextRole.Micro, "Net", TextAlignmentOptions.MidlineLeft);
-        netPillText.fontStyle = FontStyles.Normal;
-        netPillText.characterSpacing = 0f;
-        netPillText.raycastTarget = false;
-        AvText.Fit(netPillText, false);
-
-        foldBtn = AvControl.Make(footerRoot, new AvControl.Spec("Fold console", MfdColumnFold.Toggle, AvButtonStyle.Quiet, AvIcon.ChevronLeft));
+        foldBtn = AvControl.Make(footerRoot, new AvControl.Spec(MfdStrings.Rail.FoldConsole, MfdColumnFold.Toggle, AvButtonStyle.Quiet, AvIcon.ChevronLeft));
         foldBtn.Rect.name = "FoldButton";
         foldBtn.Bracket = 0f;
         foldBtn.SingleLine();
         foldBtn.SetLabelRole(AvTextRole.ProseSmall);
-        foldBtn.Help = "Fold the docked console and feed to expand the map; click again to reopen.";
+        foldCaption = AvText.Make(foldBtn.Rect, "Compact action", AvTextRole.Micro, "", TextAlignmentOptions.Center);
+        foldCaption.raycastTarget = false;
     }
 
     public static int Build(
@@ -253,7 +246,7 @@ internal static class MfdRail
         for (int i = 0; i < keys.Count; i++) Kill(keys[i].Rect.gameObject);
         keys.Clear();
         for (int i = 0; i < slots.Count; i++)
-            keys.Add(new MfdRailKey(rail, slots[i].Entry, slots[i].Button, slots[i].Screen));
+            keys.Add(new MfdRailKey(navigation.Content, slots[i].Entry, slots[i].Button, slots[i].Screen));
 
         Lay();
         Refresh();
@@ -299,7 +292,7 @@ internal static class MfdRail
         {
             keys[i].RefreshAvailability();
             bool active = keys[i].Screen != null && keys[i].Screen.isActive;
-            keys[i].SetLatched(active);
+            keys[i].SetLatched(MfdColumnFold.Folded ? keys[i].Screen != null && keys[i].Screen == MfdColumnFold.Selected : active);
             if (active && keys[i].Entry.Code == "COM") commsActive = true;
         }
         if (commsActive && unreadComms != 0)
@@ -320,7 +313,7 @@ internal static class MfdRail
             bool commsOpen = false;
             for (int i = 0; i < keys.Count; i++)
             {
-                if (keys[i].Entry.Code == "COM" && keys[i].Latched) { commsOpen = true; break; }
+                if (keys[i].Entry.Code == "COM" && keys[i].Screen != null && keys[i].Screen.isActive) { commsOpen = true; break; }
             }
             if (lastLogRevision >= 0 && !commsOpen)
             {
@@ -334,10 +327,10 @@ internal static class MfdRail
 
         ApplyBadgeCounts();
 
-        if (!laidFolded)
+        if (!laidCompact)
         {
             string clock = AvAmbient.Line(0);
-            if (string.IsNullOrEmpty(clock)) clock = "T+0:00";
+            if (string.IsNullOrEmpty(clock)) clock = MfdStrings.Rail.T000;
             if (clock != lastClockRaw)
             {
                 lastClockRaw = clock;
@@ -348,15 +341,10 @@ internal static class MfdRail
             if (local != lastLocalRaw)
             {
                 lastLocalRaw = local;
-                AvText.Set(localText, FormatLocalTime(local));
+                AvText.Set(localText, local);
             }
 
-            string netLabel = ResolveFactionRoleLabel();
-            if (netLabel != lastNetLabel)
-            {
-                lastNetLabel = netLabel;
-                AvText.Set(netHostText, netLabel);
-            }
+            RefreshFactionRole();
         }
     }
 
@@ -389,166 +377,117 @@ internal static class MfdRail
         return count;
     }
 
-    private static string ResolveFactionRoleLabel()
+    private static void RefreshFactionRole()
     {
-        string tag = "";
+        string tag = null;
         if (GameAccess.TryGetLocalFaction(out FactionHQ hq) && hq != null && hq.faction != null)
-        {
-            tag = !string.IsNullOrWhiteSpace(hq.faction.factionTag)
-                ? hq.faction.factionTag.Trim().ToUpperInvariant()
-                : (!string.IsNullOrWhiteSpace(hq.faction.factionName) ? hq.faction.factionName.Trim().ToUpperInvariant() : "");
-        }
-        string role = GameAccess.IsServer() ? "HOST" : "CLIENT";
-        return string.IsNullOrEmpty(tag) ? role : tag + " · " + role;
-    }
-
-    private static string FormatLocalTime(string raw)
-    {
-        if (string.IsNullOrEmpty(raw)) return "";
-        return raw.EndsWith(" LOCAL", StringComparison.OrdinalIgnoreCase)
-            ? raw.Substring(0, raw.Length - 6) + " local"
-            : raw.ToLowerInvariant();
+            tag = string.IsNullOrWhiteSpace(hq.faction.factionTag) ? hq.faction.factionName : hq.faction.factionTag;
+        bool server = GameAccess.IsServer();
+        if (lastNetLabel != null && lastFactionTag == tag && lastServer == server) return;
+        lastFactionTag = tag;
+        lastServer = server;
+        string role = server ? MfdStrings.Rail.Host : MfdStrings.Rail.Client;
+        lastNetLabel = string.IsNullOrWhiteSpace(tag) ? role : tag.Trim() + " · " + role;
+        AvText.Set(netHostText, lastNetLabel);
     }
 
     private static void Lay()
     {
         if (rail == null) return;
-        bool folded = MfdColumnFold.Folded;
-        float width = rail.sizeDelta.x > 1f ? rail.sizeDelta.x : (folded ? MfdLayout.RailFoldedWidth : MfdLayout.RailWidth);
-        float height = rail.sizeDelta.y > 1f ? rail.sizeDelta.y : 1064f;
-        float itemW = Mathf.Max(24f, width - PadX * 2f);
-        float footerH = folded ? FooterFoldedHeight : FooterExpandedHeight;
-
-        int mainCount = 0, auxCount = 0, mainGroups = 0;
-        MfdRailGroup prevGroup = (MfdRailGroup)(-1);
+        float width = rail.sizeDelta.x;
+        float height = rail.sizeDelta.y;
+        float footerH = laidCompact ? CompactFooterHeight : laidNamesOnly ? 96f : FooterHeight;
+        float viewportH = Mathf.Max(1f, height - footerH - 12f);
+        int groupCount = 0;
         for (int i = 0; i < keys.Count; i++)
-        {
-            if (keys[i].Entry.Group == MfdRailGroup.Aux) auxCount++;
-            else
-            {
-                mainCount++;
-                if (keys[i].Entry.Group != prevGroup)
-                {
-                    mainGroups++;
-                    prevGroup = keys[i].Entry.Group;
-                }
-            }
-        }
+            if (i == 0 || keys[i].Entry.Group != keys[i - 1].Entry.Group) groupCount++;
 
-        float availForKeys = Mathf.Max(200f, height - PadTop - PadBot - footerH - 8f);
-        float desired = mainCount * (KeyHeight + KeyGap) + auxCount * (KeyHeight + KeyGap) +
-                        (folded ? Mathf.Max(0, mainGroups - 1) * FoldedDividerHeight : GroupHeadFirst + Mathf.Max(0, mainGroups - 1) * GroupHeadHeight);
-        float scale = desired > availForKeys ? availForKeys / desired : 1f;
-        float keyH = Mathf.Floor(Mathf.Clamp(KeyHeight * scale, 26f, KeyHeight));
-        float headFirst = Mathf.Floor(GroupHeadFirst * scale);
-        float headStep = Mathf.Floor(GroupHeadHeight * scale);
+        float headH = laidCompact ? 8f : HeaderHeight;
+        float headersH = groupCount * headH;
+        float keyH = Mathf.Clamp(Mathf.Floor((viewportH - headersH - 4f) / Mathf.Max(1, keys.Count)) - KeyGap, 30f, KeyHeight);
+        float contentH = 4f + headersH + keys.Count * (keyH + KeyGap);
+        bool overflow = contentH > viewportH;
+        float keyW = Mathf.Max(1f, width - PadX * 2f - (overflow ? 6f : 0f));
+        MfdChromeLay.Place(pages, new Rect(0f, -4f, width, viewportH));
+        navigation.Place(width, viewportH);
+        RectTransform content = navigation.Content;
+        float offset = Mathf.Clamp(content.anchoredPosition.y, 0f, Mathf.Max(0f, contentH - viewportH));
+        MfdChromeLay.Place(content, new Rect(0f, offset, width, Mathf.Max(viewportH, contentH)));
+        navigation.Scroll.vertical = overflow;
 
-        int headIdx = 0, divIdx = 0;
-        float y = PadTop;
-        prevGroup = (MfdRailGroup)(-1);
-
+        float y = 2f;
+        int group = 0;
         for (int i = 0; i < keys.Count; i++)
         {
             MfdRailKey key = keys[i];
-            if (key.Entry.Group == MfdRailGroup.Aux) continue;
-
-            if (key.Entry.Group != prevGroup)
+            if (i == 0 || key.Entry.Group != keys[i - 1].Entry.Group)
             {
-                bool first = prevGroup == (MfdRailGroup)(-1);
-                prevGroup = key.Entry.Group;
-                if (!folded && headIdx < MaxHeaders)
+                if (group < MaxHeaders)
                 {
-                    if (!first && divIdx < MaxHeaders)
+                    TMP_Text caption = headers[group];
+                    Image rule = foldedDividers[group++];
+                    AvBind.Active(caption.gameObject, !laidCompact);
+                    float ruleX = PadX + 4f;
+                    if (!laidCompact)
                     {
-                        Image d = foldedDividers[divIdx++];
-                        d.gameObject.SetActive(true);
-                        MfdChromeLay.Place(d.rectTransform, new Rect(PadX + 6f, -(y + 3f), itemW - 12f, 1f));
+                        AvText.Set(caption, MfdRailCatalog.GroupName(key.Entry.Group));
+                        float captionW = Mathf.Min(keyW - 8f, AvText.Width(caption) + 2f);
+                        MfdChromeLay.Place(caption.rectTransform, new Rect(ruleX, -y, captionW, headH));
+                        ruleX += captionW + 7f;
                     }
-                    float hh = first ? headFirst : headStep;
-                    TMP_Text h = headers[headIdx++];
-                    h.gameObject.SetActive(true);
-                    AvText.Set(h, MfdRailCatalog.GroupName(key.Entry.Group));
-                    MfdChromeLay.Place(h.rectTransform, new Rect(PadX + 10f, -y, itemW - 10f, hh - 4f));
-                    y += hh;
+                    AvBind.Active(rule.gameObject, !laidCompact || i > 0);
+                    MfdChromeLay.Place(rule.rectTransform, new Rect(ruleX, -y - Mathf.Floor(headH * .5f), Mathf.Max(0f, PadX + keyW - ruleX), 1f));
                 }
-                else if (folded && !first && divIdx < MaxHeaders)
-                {
-                    Image d = foldedDividers[divIdx++];
-                    d.gameObject.SetActive(true);
-                    MfdChromeLay.Place(d.rectTransform, new Rect(PadX + 4f, -(y + 4f), itemW - 8f, 1f));
-                    y += FoldedDividerHeight;
-                }
+                y += headH;
             }
-
-            key.Lay(new Rect(PadX, -y, itemW, keyH), folded);
+            key.Lay(new Rect(PadX, -y, keyW, keyH), laidCompact, laidNamesOnly);
             y += keyH + KeyGap;
         }
 
-        // Pin bottom Misc / Aux items cleanly above the rail footer.
-        float auxBottomY = height - PadBot - footerH - 6f;
-        float auxStartY = Mathf.Max(y + 8f, auxBottomY - auxCount * (keyH + KeyGap));
-        if (auxCount > 0 && mainCount > 0 && divIdx < MaxHeaders)
+        for (int i = group; i < MaxHeaders; i++)
         {
-            Image d = foldedDividers[divIdx++];
-            d.gameObject.SetActive(true);
-            float dx = folded ? PadX + 4f : PadX + 6f;
-            float dw = folded ? itemW - 8f : itemW - 12f;
-            MfdChromeLay.Place(d.rectTransform, new Rect(dx, -(auxStartY - 5f), dw, 1f));
+            AvBind.Active(headers[i].gameObject, false);
+            AvBind.Active(foldedDividers[i].gameObject, false);
         }
 
-        float ay = auxStartY;
-        for (int i = 0; i < keys.Count; i++)
-        {
-            if (keys[i].Entry.Group != MfdRailGroup.Aux) continue;
-            keys[i].Lay(new Rect(PadX, -ay, itemW, keyH), folded);
-            ay += keyH + KeyGap;
-        }
-
-        for (int i = headIdx; i < MaxHeaders; i++) headers[i].gameObject.SetActive(false);
-        for (int i = divIdx; i < MaxHeaders; i++) foldedDividers[i].gameObject.SetActive(false);
-
-        LayFooter(width, height, footerH, itemW, folded);
-        if (!folded) RefreshFooterAndBadges();
+        LayFooter(width, height, footerH);
+        RefreshFooterAndBadges();
         Restyle();
     }
 
-    private static void LayFooter(float width, float height, float footerH, float itemW, bool folded)
+    private static void LayFooter(float width, float height, float footerH)
     {
-        float fy = height - PadBot - footerH;
-        MfdChromeLay.Place(footerRoot, new Rect(PadX, -fy, itemW, footerH));
-        MfdChromeLay.Place(footerRule.rectTransform, new Rect(0f, 0f, itemW, 1f));
-
-        clockText.gameObject.SetActive(!folded);
-        localText.gameObject.SetActive(!folded);
-        netHostText.gameObject.SetActive(!folded);
-        netPill.gameObject.SetActive(!folded);
-
-        if (folded)
+        float w = width - PadX * 2f;
+        MfdChromeLay.Place(footerRoot, new Rect(PadX, -(height - footerH - 4f), w, footerH));
+        MfdChromeLay.Place(footerRule.rectTransform, new Rect(0f, 0f, w, 1f));
+        AvBind.Active(clockText.gameObject, !laidCompact);
+        AvBind.Active(localText.gameObject, !laidCompact);
+        AvBind.Active(netHostText.gameObject, !laidCompact);
+        foldBtn.SetIcon(laidFolded ? AvIcon.ChevronRight : AvIcon.ChevronLeft);
+        foldBtn.Label = laidCompact ? "" : MfdStrings.Rail.FoldConsole;
+        AvBind.Active(foldCaption.gameObject, laidCompact);
+        float buttonH = laidCompact ? 35f : 30f;
+        MfdChromeLay.Place(foldBtn.Rect, new Rect(0f, -(footerH - buttonH - 2f), w, buttonH));
+        if (laidCompact)
         {
-            foldBtn.SetIcon(AvIcon.ChevronRight);
-            foldBtn.Label = "";
-            foldBtn.Help = "Unfold the docked console and feed.";
-            MfdChromeLay.Place(foldBtn.Rect, new Rect(0f, -6f, itemW, 32f));
+            AvText.Set(foldCaption, laidFolded ? MfdStrings.Rail.Unfold : MfdStrings.Rail.Fold);
+            foldBtn.Glyph.rectTransform.anchoredPosition = new Vector2(0f, 7f);
+            MfdChromeLay.Place(foldCaption.rectTransform, new Rect(1f, -16f, w - 2f, 16f));
+            return;
         }
-        else
+
+        localText.alignment = laidNamesOnly ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
+        if (laidNamesOnly)
         {
-            float padInner = 6f;
-            float rowW = itemW - padInner * 2f;
-            MfdChromeLay.Place(clockText.rectTransform, new Rect(padInner, -10f, 64f, 18f));
-            MfdChromeLay.Place(localText.rectTransform, new Rect(padInner + 64f, -10f, rowW - 64f, 18f));
-            MfdChromeLay.Place(netHostText.rectTransform, new Rect(padInner, -32f, rowW - 48f, 18f));
-
-            float pillW = 44f, pillH = 18f;
-            MfdChromeLay.Place(netPill.rectTransform, new Rect(itemW - padInner - pillW, -32f, pillW, pillH));
-            MfdChromeLay.Place(netDot.rectTransform, new Rect(7f, -6f, 6f, 6f));
-            MfdChromeLay.Place(netPillText.rectTransform, new Rect(16f, 0f, pillW - 18f, pillH));
-
-            foldBtn.SetIcon(AvIcon.ChevronLeft);
-            foldBtn.Label = "Fold console";
-            foldBtn.Help = "Fold the docked console and feed to expand the map.";
-            MfdChromeLay.Place(foldBtn.Rect, new Rect(padInner, -56f, rowW, 26f));
-            foldBtn.SetLabelInsets(24f, 0f, 6f, 0f);
+            MfdChromeLay.Place(clockText.rectTransform, new Rect(4f, -3f, w - 8f, 20f));
+            MfdChromeLay.Place(localText.rectTransform, new Rect(4f, -24f, w - 8f, 16f));
+            MfdChromeLay.Place(netHostText.rectTransform, new Rect(4f, -42f, w - 8f, 16f));
+            return;
         }
+        float clockW = Mathf.Floor(w * .46f);
+        MfdChromeLay.Place(clockText.rectTransform, new Rect(4f, -4f, clockW - 4f, 25f));
+        MfdChromeLay.Place(localText.rectTransform, new Rect(clockW, -4f, w - clockW - 4f, 25f));
+        MfdChromeLay.Place(netHostText.rectTransform, new Rect(4f, -27f, w - 8f, 18f));
     }
 
     private static void Restyle()
@@ -558,29 +497,21 @@ internal static class MfdRail
         lastFxGen = AvFxDriver.Revision;
 
         MfdChromeLay.PaintSurface(plate);
-        if (plate != null) plate.rectTransform.SetAsFirstSibling();
-        Color hairline = Role("hairline", AvTheme.Hairline);
-        Color muted = Role("ink-muted", AvTheme.Disabled);
-        Color ink = Role("ink", AvTheme.TextPrimary);
-        Color ready = Role("ready", AvTheme.Friendly);
-
-        Color divColor = laidFolded ? hairline : Color.white.WithAlpha(0.05f);
+        navigation.Restyle();
+        Color rule = Role("hairline", AvTheme.Hairline);
+        Color secondary = Role("ink-dim", AvTheme.Dim);
         for (int i = 0; i < MaxHeaders; i++)
         {
-            if (headers[i] != null) headers[i].color = muted;
-            if (foldedDividers[i] != null) foldedDividers[i].color = divColor;
+            headers[i].color = secondary;
+            foldedDividers[i].color = rule;
         }
-
-        if (footerRule != null) footerRule.color = hairline;
-        if (clockText != null) clockText.color = ink;
-        if (localText != null) localText.color = muted;
-        if (netHostText != null) netHostText.color = muted;
-        if (netPill != null) netPill.Paint(ready.WithAlpha(0.12f), Color.clear);
-        if (netDot != null) netDot.Paint(ready, Color.clear);
-        if (netPillText != null) netPillText.color = ready;
-        if (foldBtn != null) foldBtn.Restyle();
+        footerRule.color = rule;
+        clockText.color = Role("ink", AvTheme.TextPrimary);
+        localText.color = secondary;
+        netHostText.color = secondary;
+        foldCaption.color = Role("ink", AvTheme.TextPrimary);
+        foldBtn.Restyle();
         MfdScreenFinish.RefreshBackdrop();
-
         for (int i = 0; i < keys.Count; i++) keys[i].Restyle();
     }
 
@@ -612,8 +543,9 @@ internal static class MfdRail
         footerRoot = null;
         plate = null;
         footerRule = null;
-        clockText = localText = netHostText = netPillText = null;
-        netPill = netDot = null;
+        clockText = localText = netHostText = foldCaption = null;
+        pages = null;
+        navigation = null;
         foldBtn = null;
         ticker = null;
         for (int i = 0; i < MaxHeaders; i++) { headers[i] = null; foldedDividers[i] = null; }
@@ -622,7 +554,7 @@ internal static class MfdRail
         lastFxGen = -1;
         lastLogRevision = -1;
         unreadComms = 0;
-        lastClockRaw = lastLocalRaw = lastNetLabel = null;
+        lastClockRaw = lastLocalRaw = lastNetLabel = lastFactionTag = null;
         keys.Clear();
         slots.Clear();
     }
@@ -646,19 +578,17 @@ internal sealed class MfdRailKey
     public readonly MFDScreen Screen;
 
     private readonly AvFrame frame;
-    private readonly AvFx fx;
     private readonly AvHit hit;
     private readonly TMP_Text icon;
     private readonly TMP_Text name;
     private readonly AvFrame badgePill;
     private readonly TMP_Text badgeText;
-    private readonly AvFrame badgeDot;
-    private readonly AvFrame activePip;
+    private readonly TMP_Text code;
 
     private bool hover;
     private bool pressed;
     private bool available = true;
-    private bool folded;
+    private bool folded, namesOnly;
     private int badgeCount;
     private bool badgeWarning;
 
@@ -674,9 +604,9 @@ internal sealed class MfdRailKey
         Rect = AvLay.Child(parent, "Key " + entry.Code);
         frame = AvFrame.Add(Rect, "Frame", default);
         AvLay.Fill(frame.rectTransform);
-        frame.Radius = 0f;
+        frame.Radius = 3f;
         frame.TacticalCut = 0f;
-        frame.Stroke = 0f;
+        frame.Stroke = 1f;
         frame.Bracket = 0f;
         frame.Shadow = 0f;
 
@@ -684,15 +614,11 @@ internal sealed class MfdRailKey
         icon.raycastTarget = false;
 
         name = AvText.Make(Rect, "Name", AvTextRole.Head, entry.HasName ? entry.Name : entry.Code, TextAlignmentOptions.MidlineLeft);
-        name.fontSize = 13f;
-        name.fontStyle = FontStyles.Normal;
-        name.characterSpacing = 0f;
         AvText.Fit(name, false);
-        name.overflowMode = TextOverflowModes.Ellipsis;
         name.raycastTarget = false;
 
         badgePill = AvFrame.Add(Rect, "Badge", default);
-        badgePill.Radius = 0f;
+        badgePill.Radius = 3f;
         badgePill.Stroke = 0f;
         badgePill.raycastTarget = false;
         badgeText = AvText.Make(badgePill.rectTransform, "Text", AvTextRole.Micro, "", TextAlignmentOptions.Center);
@@ -702,18 +628,9 @@ internal sealed class MfdRailKey
         AvText.Fit(badgeText, false);
         badgePill.gameObject.SetActive(false);
 
-        badgeDot = AvFrame.Add(Rect, "BadgeDot", default);
-        badgeDot.Radius = 0f;
-        badgeDot.Stroke = 0f;
-        badgeDot.raycastTarget = false;
-        badgeDot.gameObject.SetActive(false);
-
-        activePip = AvFrame.Add(Rect, "ActivePip", default);
-        activePip.Radius = 0f;
-        activePip.TacticalCut = 0f;
-        activePip.Stroke = 0f;
-        activePip.raycastTarget = false;
-        activePip.gameObject.SetActive(false);
+        code = AvText.Make(Rect, "Code", AvTextRole.DataSmall, entry.Code, TextAlignmentOptions.Center);
+        AvText.Fit(code, false);
+        code.raycastTarget = false;
 
         hit = AvHit.On(frame);
         hit.Cue = AvUiCue.Open;
@@ -721,7 +638,6 @@ internal sealed class MfdRailKey
         hit.Hover = on => { hover = on; Restyle(); };
         hit.Press = on => { pressed = on; Restyle(); };
         hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) Press(); };
-        fx = AvFx.On(frame);
         Restyle();
     }
 
@@ -733,20 +649,36 @@ internal sealed class MfdRailKey
         MfdRail.Refresh();
     }
 
+    public bool Open()
+    {
+        RefreshAvailability();
+        if (!available || Screen == null) return false;
+        bool selected = MfdColumnFold.Folded ? MfdColumnFold.Selected == Screen : Screen.isActive;
+        if (!selected) Press();
+        return MfdColumnFold.Folded ? MfdColumnFold.Selected == Screen : Screen.isActive;
+    }
+
     public void RefreshAvailability()
     {
-        bool next = Source != null && Source.enabled && Source.interactable;
+        bool next = CanSelect(Source, Screen);
         if (available == next) return;
         available = next;
         hit.Interactable = next;
         Restyle();
     }
 
+    internal static bool CanSelect(Button source, MFDScreen page)
+    {
+        if (source == null || !source.enabled || !source.interactable || page == null) return false;
+        if (!page.aircraftOnly) return true;
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        return hud != null && hud.aircraft != null;
+    }
+
     public void SetLatched(bool on)
     {
         if (Latched == on) return;
         Latched = on;
-        if (on) fx.Play(AvFxKind.Shine, 0.2f);
         Restyle();
     }
 
@@ -760,39 +692,41 @@ internal sealed class MfdRailKey
         Restyle();
     }
 
-    public void Lay(Rect slot, bool isFolded)
+    public void Lay(Rect slot, bool isFolded, bool useNamesOnly)
     {
         folded = isFolded;
+        namesOnly = useNamesOnly;
         float w = slot.width, h = slot.height;
         MfdChromeLay.Place(Rect, slot);
 
-        name.gameObject.SetActive(!isFolded);
+        AvBind.Active(name.gameObject, !isFolded);
+        bool stacked = isFolded && h >= 32f;
+        AvBind.Active(icon.gameObject, !isFolded || stacked);
+        AvText.Size(icon, stacked ? 15f : IconSize);
         if (isFolded)
         {
-            MfdChromeLay.Place(icon.rectTransform, new Rect((w - IconSize) * 0.5f, -(h - IconSize) * 0.5f, IconSize, IconSize));
-            MfdChromeLay.Place(badgeDot.rectTransform, new Rect(w - 12f, -5f, 8f, 8f));
-            MfdChromeLay.Place(activePip.rectTransform, new Rect(w - 5f, -(h - 4f) * 0.5f, 4f, 4f));
+            float codeY = stacked ? 17f : 0f;
+            if (stacked) MfdChromeLay.Place(icon.rectTransform, new Rect((w - 16f) * .5f, -2f, 16f, 16f));
+            MfdChromeLay.Place(code.rectTransform, new Rect(2f, -codeY, w - 4f, h - codeY));
+            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 10f, -4f, 6f, 4f));
         }
         else
         {
-            MfdChromeLay.Place(icon.rectTransform, new Rect(10f, -(h - IconSize) * 0.5f, IconSize, IconSize));
-            float badgeW = 22f, badgeH = 18f;
-            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - badgeW - 8f, -(h - badgeH) * 0.5f, badgeW, badgeH));
-            AvLay.Fill(badgeText.rectTransform);
-            MfdChromeLay.Place(activePip.rectTransform, new Rect(w - 6f, -(h - 4f) * 0.5f, 4f, 4f));
-            float nameRight = badgeCount > 0 ? badgeW + 14f : 12f;
-            MfdChromeLay.Place(name.rectTransform, new Rect(36f, 0f, Mathf.Max(1f, w - 36f - nameRight), h));
+            float idWidth = namesOnly ? (Entry.Code == "OPS" || Entry.Code == "COM" ? 22f : 0f) : 34f;
+            MfdChromeLay.Place(icon.rectTransform, new Rect(9f, -(h - IconSize) * .5f, IconSize, IconSize));
+            MfdChromeLay.Place(name.rectTransform, new Rect(34f, 0f, Mathf.Max(1f, w - 39f - idWidth), h));
+            MfdChromeLay.Place(code.rectTransform, new Rect(w - idWidth - 4f, 0f, idWidth, h));
+            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 29f, -(h - 18f) * .5f, 23f, 18f));
         }
-
+        AvLay.Fill(badgeText.rectTransform);
         SyncBadgeVisibility();
-        Restyle();
     }
 
     private void SyncBadgeVisibility()
     {
-        bool show = badgeCount > 0;
-        badgePill.gameObject.SetActive(show && !folded);
-        badgeDot.gameObject.SetActive(show && folded);
+        AvBind.Active(code.gameObject, folded || (!namesOnly && badgeCount == 0 && Entry.Code != Entry.Name));
+        AvBind.Active(badgePill.gameObject, badgeCount > 0);
+        AvBind.Active(badgeText.gameObject, !folded);
     }
 
     public void Restyle()
@@ -803,78 +737,18 @@ internal sealed class MfdRailKey
         Color accent = MfdRail.Role("select", AvTheme.Accent);
         Color surface = MfdRail.Role("surface", AvTheme.Surface);
         Color raised = MfdRail.Role("surface-raised", AvTheme.SurfaceRaised);
-
-        Color fill;
-        Color barColor = Color.clear;
-        float barW = 0f;
-
-        if (!available)
-        {
-            fill = Color.clear;
-        }
-        else if (Latched)
-        {
-            fill = pressed ? Color.Lerp(raised, accent, 0.14f) : raised;
-            barW = 3f;
-            barColor = accent;
-        }
-        else if (pressed)
-        {
-            fill = raised;
-        }
-        else if (hover)
-        {
-            fill = surface;
-        }
-        else
-        {
-            fill = Color.clear;
-        }
-
-        frame.SetTopSpecular(available && Latched ? Color.white.WithAlpha(0.08f) : Color.clear);
-        if (available && Latched) frame.SetBracket(4f, accent.WithAlpha(0.45f));
-        else if (available && hover) frame.SetBracket(3.5f, accent.WithAlpha(0.28f));
-        else frame.SetBracket(0f, Color.clear);
-        frame.Paint(fill, Color.clear);
-        frame.SetLeftBar(barW, barColor);
-        bool showPip = available && Latched;
-        if (activePip != null)
-        {
-            if (activePip.gameObject.activeSelf != showPip) activePip.gameObject.SetActive(showPip);
-            if (showPip) activePip.Paint(accent, Color.clear);
-        }
-
-        if (!available)
-        {
-            icon.color = muted.WithAlpha(0.45f);
-            name.color = muted.WithAlpha(0.45f);
-        }
-        else if (Latched)
-        {
-            icon.color = accent;
-            name.color = ink;
-        }
-        else if (hover || pressed)
-        {
-            icon.color = ink;
-            name.color = ink;
-        }
-        else
-        {
-            icon.color = muted;
-            name.color = dim;
-        }
-
-        if (badgeCount > 0)
-        {
-            Color warn = MfdRail.Role("caution", AvTheme.Warning);
-            Color neutralBg = MfdRail.Role("inert", AvTheme.SurfaceRaised).WithAlpha(1f);
-            Color darkInk = MfdRail.Role("surface-sunken", AvTheme.Ground).WithAlpha(1f);
-            Color pillBg = badgeWarning ? warn : neutralBg;
-            Color pillInk = badgeWarning ? darkInk : ink;
-            badgePill.Paint(pillBg, Color.clear);
-            badgeText.color = pillInk;
-            badgeDot.Paint(badgeWarning ? warn : accent, Color.clear);
-        }
+        Color edge = MfdRail.Role("hairline", AvTheme.Hairline);
+        bool selected = available && Latched;
+        Color fill = selected ? Color.Lerp(raised, accent, pressed ? .28f : .16f)
+            : pressed && available ? raised : hover && available ? surface : Color.clear;
+        frame.Paint(fill, selected ? Color.Lerp(edge, accent, .42f) : hover && available ? edge : Color.clear);
+        frame.SetLeftBar(selected ? 3f : 0f, accent);
+        name.color = available ? ink : muted;
+        icon.color = selected ? accent : available ? dim : muted;
+        code.color = selected ? accent : available ? dim : muted;
+        if (badgeCount == 0) return;
+        Color badgeTone = badgeWarning ? MfdRail.Role("caution", AvTheme.Warning) : accent;
+        badgePill.Paint(folded ? badgeTone : Color.Lerp(raised, badgeTone, .24f), Color.clear);
+        badgeText.color = ink;
     }
 }

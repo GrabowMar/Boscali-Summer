@@ -14,7 +14,6 @@ internal static partial class VanillaMfdRebuild
     private sealed class HudPresenter : Presenter
     {
         private readonly HUDOptions hud;
-        private AvMetric[] tiles;
         private HudPriority priority;
 
         public HudPresenter(MFDScreen screen, HUDOptions hud) : base(screen, VanillaMfdPanelId.Hud)
@@ -26,93 +25,33 @@ internal static partial class VanillaMfdRebuild
 
         protected override void BuildContent()
         {
-            tiles = MakeMetrics(Console,
-                ("Mode", "Active weapon HUD priority mode."),
-                ("Gates", "Open HUD category gates (full-size markers)."),
-                ("Types", "Listed ground and structure types for full-size HUD markers."));
-            SetMetricIcon(tiles[0], AvIcon.Focus2);
-            SetMetricIcon(tiles[1], AvIcon.Filter);
-            SetMetricIcon(tiles[2], AvIcon.LayersSubtract);
-            foreach (AvMetric t in tiles) t.Set("—", "", 0f, AvState.Inert);
-
             priority = new HudPriority(CreatePage(), RequestRefresh, hud);
-            Console.Orders(0, "Choose a HUD mode, open gates, then tap vehicle or structure pills.");
         }
 
-        private static void SetMetricIcon(AvMetric metric, AvIcon icon)
-        {
-            if (metric == null || metric.Rect == null) return;
-            for (int i = 0; i < metric.Rect.childCount; i++)
-            {
-                Transform child = metric.Rect.GetChild(i);
-                if (child.name.StartsWith("Icon ", StringComparison.Ordinal) &&
-                    child.TryGetComponent<TMP_Text>(out var label))
-                {
-                    AvIcons.Set(label, icon, 18f);
-                    return;
-                }
-            }
-        }
-
-        protected override void RefreshContent()
-        {
-            priority.Refresh();
-            HUDOptions o = hud != null ? hud : SceneSingleton<HUDOptions>.i;
-            if (!HudPriority.IsReady(o))
-            {
-                tiles[0].Set("—", "", 0f, AvState.Inert);
-                tiles[1].Set("—", "", 0f, AvState.Inert);
-                tiles[2].Set("—", "", 0f, AvState.Inert);
-                return;
-            }
-
-            int gatesOpen = 0;
-            int gatesTotal = o.listCategories.Count;
-            for (int i = 0; i < gatesTotal; i++)
-                if (o.listCategories[i] != null && o.listCategories[i].maximized) gatesOpen++;
-
-            int vehOpen = CountEnabled(o.listVehicleTypes, static b => b != null && b.status);
-            int bldOpen = CountEnabled(o.listBuildingTypes, static b => b != null && b.status);
-            int typesOpen = vehOpen + bldOpen;
-            int typesTotal = o.listVehicleTypes.Count + o.listBuildingTypes.Count;
-
-            tiles[0].Set(o.currentMode.ToString(), "", 1f, AvState.Ready);
-            tiles[1].Set(gatesOpen + " / " + gatesTotal, "", gatesTotal > 0 ? (float)gatesOpen / gatesTotal : 0f,
-                gatesOpen > 0 ? AvState.Info : AvState.Inert);
-            tiles[2].Set(typesOpen + " / " + typesTotal, "", typesTotal > 0 ? (float)typesOpen / typesTotal : 0f,
-                typesOpen > 0 ? AvState.Ready : AvState.Inert);
-        }
+        protected override void RefreshContent() => priority.Refresh();
 
         protected override string AmbientStatus() => "";
     }
 
     private sealed class HudPriority
     {
-        private static readonly string[] ModeLabels = { "NAV", "GUN", "A2A", "A2G", "EW", "LOG" };
-        private static readonly string[] ModeNotes =
-        {
-            "NAV: the priority set used with weapon safety on. Tap to switch the HUD to it.",
-            "GUN: the priority set used when the active store is a gun. Tap to switch the HUD to it.",
-            "A2A: the priority set used for stores rated best against air. Tap to switch the HUD to it.",
-            "A2G: the priority set used for stores rated best against surface. Tap to switch the HUD to it.",
-            "EW: the priority set used for anti-radar stores. Tap to switch the HUD to it.",
-            "LOG: the priority set used for stores with no combat rating. Tap to switch the HUD to it.",
-        };
+        private static readonly string[] ModeLabels = { MfdStrings.Display.Nav, MfdStrings.Display.Gun, MfdStrings.Display.A2a, MfdStrings.Display.A2g, MfdStrings.Display.Ew, MfdStrings.Display.Log };
 
-        private static readonly (string Name, AvIcon Glyph, string Note)[] GateSpecs =
+        private static readonly (string Name, AvIcon Glyph)[] GateSpecs =
         {
-            ("Friendly", AvIcon.User, "Gate: friendly contacts. Open gives full-size HUD markers, closed shrinks them to a mark."),
-            ("Hostile", AvIcon.Target, "Gate: hostile contacts. Open gives full-size HUD markers, closed shrinks them to a mark."),
-            ("Air", AvIcon.Plane, "Gate: airborne tracks. Open gives full-size HUD markers, closed shrinks them to a mark."),
-            ("Missiles", AvIcon.Bolt, "Gate: incoming missiles. Open gives full-size HUD markers, closed shrinks them to a mark."),
-            ("Ground", AvIcon.Shield, "Gate: ground vehicles. Open gives full-size HUD markers, closed shrinks them to a mark."),
-            ("Bases", AvIcon.BuildingBank, "Gate: bases and structures. Open gives full-size HUD markers, closed shrinks them to a mark."),
+            (MfdStrings.Display.Friendly, AvIcon.User),
+            (MfdStrings.Display.Hostile, AvIcon.Target),
+            (MfdStrings.Display.Air, AvIcon.Plane),
+            (MfdStrings.Display.Missiles, AvIcon.Bolt),
+            (MfdStrings.Display.Ground, AvIcon.Shield),
+            (MfdStrings.Display.Bases, AvIcon.BuildingBank),
         };
 
         private readonly Action changed;
         private readonly Dictionary<HUDOptions_ToggleButton, string> labels = new Dictionary<HUDOptions_ToggleButton, string>();
         private readonly List<AvPart> ownedParts = new List<AvPart>(12);
-        private readonly AvSection modeSection, vehicleSection, buildingSection;
+        private readonly AvSection gateSection, vehicleSection, buildingSection;
+        private int lastGateCount = -1, lastGateTotal = -1;
         private readonly AvSegmented modeStrip;
         private readonly GateTileGrid gateGrid;
         private readonly PillToggleStrip vehPills, bldPills;
@@ -125,38 +64,28 @@ internal static partial class VanillaMfdRebuild
             this.changed = changed;
             sourceOptions = source;
 
-            modeSection = Track(page.Section(AvIcon.Focus2, "HUD mode", ""));
+            Track(page.Section(AvIcon.Focus2, MfdStrings.Display.HudMode, ""));
             modeStrip = Track(page.Add(AvSegmented.Strip(page.Content, ModeLabels, CurrentModeIndex, SelectMode)));
-            for (int i = 0; i < modeStrip.Options.Length && i < ModeNotes.Length; i++)
-                modeStrip.Options[i].Help = ModeNotes[i];
 
-            Track(page.Section(AvIcon.Filter, "Gates", ""));
+            gateSection = Track(page.Section(AvIcon.Filter, MfdStrings.Display.Gates, ""));
             gateGrid = Track(page.Add(new GateTileGrid(page.Content, ToggleGate)));
 
-            vehicleSection = Track(page.Section(AvIcon.ChartArrows, "Ground types", ""));
-            AvButtons vbar = Track(MakeButtonBar(page,
-                new ButtonSpec("All", () => SetTypes(false, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
-                    "All: draw every vehicle type on the HUD priority list."),
-                new ButtonSpec("Air def", () => SetTypes(false, Only(6, 7, 8, 9)), AvButtonStyle.Default, AvIcon.Radar2,
-                    "Air defence: keep only AAA, IR SAM, R SAM and RADAR, and switch every other vehicle type off."),
-                new ButtonSpec("Armor", () => SetTypes(false, Only(2, 3, 4)), AvButtonStyle.Default, AvIcon.Shield,
-                    "Armor: keep only LCV, AFV and MBT, and switch every other vehicle type off."),
-                new ButtonSpec("Clear", () => SetTypes(false, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser,
-                    "Clear: switch off every vehicle type. The HUD draws no vehicle priority marks.")));
+            vehicleSection = Track(page.Section(AvIcon.ChartArrows, MfdStrings.Display.GroundTypes, ""));
+            AvButtons vbar = Track(page.Buttons(
+                new AvControl.Spec(MfdStrings.Display.All, () => SetTypes(false, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck),
+                new AvControl.Spec(MfdStrings.Display.AirDef, () => SetTypes(false, Only(6, 7, 8, 9)), AvButtonStyle.Default, AvIcon.Radar2),
+                new AvControl.Spec(MfdStrings.Display.Armor, () => SetTypes(false, Only(2, 3, 4)), AvButtonStyle.Default, AvIcon.Shield),
+                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(false, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
             vehAll = vbar.Controls[0];
             vehClear = vbar.Controls[3];
             vehPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(false, i), page.RequestRelayout)));
 
-            buildingSection = Track(page.Section(AvIcon.BuildingBank, "Structure types", ""));
-            AvButtons bbar = Track(MakeButtonBar(page,
-                new ButtonSpec("All", () => SetTypes(true, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
-                    "All: draw every building type on the HUD priority list, civilians included."),
-                new ButtonSpec("Strike", () => SetTypes(true, Only(2, 3, 4, 6)), AvButtonStyle.Default, AvIcon.Target,
-                    "Strike: keep only RDR, DEP, HGR and AMMO, the strategic strike targets, and switch the rest off."),
-                new ButtonSpec("Military", () => SetTypes(true, Only(1, 2, 3, 4, 5, 6)), AvButtonStyle.Default, AvIcon.Shield,
-                    "Military: keep every military installation and switch civilian sites off."),
-                new ButtonSpec("Clear", () => SetTypes(true, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser,
-                    "Clear: switch off every building type. The HUD draws no building priority marks.")));
+            buildingSection = Track(page.Section(AvIcon.BuildingBank, MfdStrings.Display.StructureTypes, ""));
+            AvButtons bbar = Track(page.Buttons(
+                new AvControl.Spec(MfdStrings.Display.All, () => SetTypes(true, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck),
+                new AvControl.Spec(MfdStrings.Display.Strike, () => SetTypes(true, Only(2, 3, 4, 6)), AvButtonStyle.Default, AvIcon.Target),
+                new AvControl.Spec(MfdStrings.Display.Military, () => SetTypes(true, Only(1, 2, 3, 4, 5, 6)), AvButtonStyle.Default, AvIcon.Shield),
+                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(true, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
             bldAll = bbar.Controls[0];
             bldClear = bbar.Controls[3];
             bldPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(true, i), page.RequestRelayout)));
@@ -203,7 +132,8 @@ internal static partial class VanillaMfdRebuild
             bldPills.SetInteractable(ready);
             if (!ready)
             {
-                modeSection.SetCaption("");
+                gateSection.SetCaption("");
+                lastGateCount = -1;
                 gateGrid.Bind(null);
                 vehPills.Clear();
                 bldPills.Clear();
@@ -213,18 +143,22 @@ internal static partial class VanillaMfdRebuild
                 return;
             }
 
-            modeSection.SetCaption("");
             modeStrip.Refresh();
             gateGrid.Bind(o.listCategories);
-            vehPills.Bind(o.listVehicleTypes, LabelFor, VehicleNotes);
-            bldPills.Bind(o.listBuildingTypes, LabelFor, BuildingNotes);
+            int open = CountEnabled(o.listCategories, static gate => gate != null && gate.maximized);
+            if (lastGateCount != open || lastGateTotal != o.listCategories.Count)
+            {
+                lastGateCount = open;
+                lastGateTotal = o.listCategories.Count;
+                gateSection.SetCaption(open + "/" + lastGateTotal);
+            }
+            vehPills.Bind(o.listVehicleTypes, LabelFor);
+            bldPills.Bind(o.listBuildingTypes, LabelFor);
 
             BindTypeSummary(o.listVehicleTypes, vehicleSection, vehAll, vehClear);
             BindTypeSummary(o.listBuildingTypes, buildingSection, bldAll, bldClear);
         }
 
-        private static string VehicleNotes(int i) => i < VehicleSpecs.Length ? VehicleSpecs[i].HudNote : null;
-        private static string BuildingNotes(int i) => i < BuildingSpecs.Length ? BuildingSpecs[i].HudNote : null;
 
         private static void BindTypeSummary(
             List<HUDOptions_ToggleButton> list, AvSection section,
@@ -292,8 +226,9 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class GateTileGrid : AvPart
         {
-            private const int Columns = 3, Count = 6;
-            private const float TileH = 56f, Gap = 6f;
+            private const int Count = 6;
+            private static int Columns(float width) => width >= 300f ? 2 : 1;
+            private const float TileH = 33f, Gap = 3f;
             private readonly AvFrame[] frames = new AvFrame[Count];
             private readonly TMP_Text[] icons = new TMP_Text[Count];
             private readonly TMP_Text[] titles = new TMP_Text[Count];
@@ -315,15 +250,14 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Fill(f.rectTransform);
                     frames[i] = f;
                     icons[i] = AvIcons.Make(cell, GateSpecs[i].Glyph, 18f, Color.white);
-                    titles[i] = AvText.Make(cell, "Title", AvTextRole.Prose, GateSpecs[i].Name, TextAlignmentOptions.Center);
-                    subs[i] = AvText.Make(cell, "Sub", AvTextRole.Micro, "ICON", TextAlignmentOptions.Center);
+                    titles[i] = AvText.Make(cell, "Title", AvTextRole.Prose, GateSpecs[i].Name);
+                    subs[i] = AvText.Make(cell, "Sub", AvTextRole.Micro, MfdStrings.Display.Icon);
                     AvText.Fit(titles[i], false);
                     AvText.Fit(subs[i], false);
                     AvHit hit = AvHit.On(f);
                     hit.Hover = h => { hovered[idx] = h; PaintTile(idx); };
                     hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && interactable) onClick?.Invoke(idx); };
                     hits[i] = hit;
-                    AvHelpTip.Attach(f.gameObject, GateSpecs[i].Note);
                 }
                 Restyle();
             }
@@ -342,7 +276,7 @@ internal static partial class VanillaMfdRebuild
                 for (int i = 0; i < Count; i++)
                 {
                     bool on = !off && i < categories.Count && categories[i] != null && categories[i].maximized;
-                    string label = off ? "OFF" : on ? "FULL" : "ICON";
+                    string label = off ? MfdStrings.Display.Off : on ? MfdStrings.Display.Full : MfdStrings.Display.Icon;
                     AvText.Set(subs[i], label);
                     if (lit[i] == on) continue;
                     lit[i] = on;
@@ -350,20 +284,26 @@ internal static partial class VanillaMfdRebuild
                 }
             }
 
-            public override float Measure(float width) => TileH * 2f + Gap;
+            public override float Measure(float width)
+            {
+                int rows = Mathf.CeilToInt(Count / (float)Columns(width));
+                return rows * (TileH + Gap) - Gap;
+            }
 
             public override void Place(AvSlot s)
             {
                 base.Place(s);
-                float w = AvFlowMath.ColumnWidth(s.W, Columns, Gap);
+                int columns = Columns(s.W);
+                float w = AvFlowMath.ColumnWidth(s.W, columns, Gap);
                 for (int i = 0; i < Count; i++)
                 {
-                    float x = (i % Columns) * (w + Gap), y = (i / Columns) * (TileH + Gap);
+                    float x = (i % columns) * (w + Gap), y = (i / columns) * (TileH + Gap);
                     RectTransform cell = (RectTransform)frames[i].transform.parent;
                     AvLay.Place(cell, x, y, w, TileH);
-                    AvLay.Place(icons[i], (w - 20f) * 0.5f, 6f, 20f, 18f);
-                    AvLay.Place(titles[i], 6f, 24f, w - 12f, 16f);
-                    AvLay.Place(subs[i], 6f, 40f, w - 12f, 14f);
+                    AvLay.Place(icons[i], 9f, (TileH - 18f) * 0.5f, 18f, 18f);
+                    AvLay.Place(titles[i], 34f, 0f, Mathf.Max(1f, w - 89f), TileH);
+                    subs[i].alignment = TextAlignmentOptions.MidlineRight;
+                    AvLay.Place(subs[i], w - 48f, 0f, 40f, TileH);
                 }
             }
 
@@ -371,13 +311,12 @@ internal static partial class VanillaMfdRebuild
             {
                 bool on = lit[i];
                 Color select = GlassKit.Select();
-                Color fill = on ? GlassKit.Raised() : hovered[i] && interactable ? GlassKit.Raised() : GlassKit.Card();
-                Color border = on ? select.WithAlpha(0.75f) : hovered[i] && interactable ? GlassKit.Frame() : Color.clear;
-                frames[i].Stroke = on || (hovered[i] && interactable) ? 1f : 0f;
+                Color fill = hovered[i] && interactable ? GlassKit.Raised() : GlassKit.Card();
+                Color border = hovered[i] && interactable ? GlassKit.Frame() : Color.clear;
+                frames[i].Stroke = hovered[i] && interactable ? 1f : 0f;
                 if (!interactable) fill = fill.WithAlpha(0.55f);
                 frames[i].Paint(fill, border);
-                frames[i].SetLeftBar(on ? 3f : 0f, interactable ? select : select.WithAlpha(0.55f));
-                frames[i].SetBracket(on ? 3.5f : 0f, (interactable ? select : select.WithAlpha(0.55f)).WithAlpha(on ? 0.72f : 0f));
+                frames[i].SetLeftBar(on ? 2f : 0f, interactable ? select : select.WithAlpha(0.55f));
 
                 Color baseBack = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
                 Rgba effBack = Color.Lerp(baseBack, fill, fill.a).ToRgba();
@@ -463,8 +402,7 @@ internal static partial class VanillaMfdRebuild
 
             public void Bind(
                 List<HUDOptions_ToggleButton> source,
-                Func<HUDOptions_ToggleButton, string, string> labelFn,
-                Func<int, string> helpFn)
+                Func<HUDOptions_ToggleButton, string, string> labelFn)
             {
                 int prevCount = activeCount;
                 activeCount = source == null ? 0 : Mathf.Min(source.Count, MaxPills);
@@ -488,15 +426,15 @@ internal static partial class VanillaMfdRebuild
                         pillWidths[i] = Mathf.Ceil(LabelStartX + prefW + PadX + 4f);
                         measuredFonts[i] = item.Label.font;
                         measuredActive[i] = activeNow;
-                        if (textChanged) AvHelpTip.Attach(item.Frame.gameObject, helpFn(i));
                         widthChanged = true;
                     }
+                    bool repaint = textChanged || i >= prevCount || item.Lit != lit;
                     if (item.Lit != lit)
                     {
                         item.Lit = lit;
                         AvIcons.Set(item.Icon, lit ? AvIcon.Check : AvIcon.Circle, 13f);
                     }
-                    PaintPill(item);
+                    if (repaint) PaintPill(item);
                 }
                 int rows = CountRows(lastMeasureWidth > 0f ? lastMeasureWidth : AvTokens.PanelWidth - 2f * AvGridTokens.Pad);
                 if (prevCount != activeCount || widthChanged || rows != lastRows)
@@ -547,10 +485,10 @@ internal static partial class VanillaMfdRebuild
             {
                 Color cy = GlassKit.Select();
                 Color fill = item.Lit
-                    ? cy.WithAlpha(item.Hovered && interactable ? 0.24f : 0.16f)
+                    ? cy.WithAlpha(item.Hovered && interactable ? 0.16f : 0.06f)
                     : item.Hovered && interactable ? GlassKit.Raised() : GlassKit.Card();
                 Color border = item.Lit
-                    ? cy.WithAlpha(0.60f)
+                    ? cy.WithAlpha(0.25f)
                     : GlassKit.Hairline();
                 if (!interactable) { fill = fill.WithAlpha(fill.a * 0.55f); border = border.WithAlpha(border.a * 0.55f); }
                 item.Frame.Paint(fill, border);

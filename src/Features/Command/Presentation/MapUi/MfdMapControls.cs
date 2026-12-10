@@ -24,7 +24,6 @@ internal static class MfdMapControls
     private const string SelectName = "NOAvionics.MapSelect";
     private const string SelectMenuName = "NOAvionics.MapSelectMenu";
     private const string PromptName = "NOAvionics.MapPickerPill";
-    private const string TipName = "NOAvionics.MapToolbarTip";
 
     internal const float HeaderHeight = 36f;
     internal const float RowHeight = 28f, RowPitch = 32f;
@@ -40,14 +39,18 @@ internal static class MfdMapControls
     private const float MenuPad = 6f;
     private const float MenuGap = 2f;
 
-    private static RectTransform root, layers, selectRoot, selectMenu, promptRoot, tipRoot;
+    private static RectTransform root, layers, selectRoot, selectMenu, promptRoot;
     private static AvTicker ticker;
-    private static AvFrame layersPlate, selectPlate, selectMenuPlate, promptPlate, tipPlate;
-    private static Image layersSep, selectSep1, selectSep2;
-    private static TMP_Text layersIcon, theaterLine;
-    private static TMP_Text selectIcon, boxSideIcon, trackCountIcon, trackCountText, promptIcon, promptText, tipTitle, tipDetail;
+    private static AvFrame layersPlate, selectPlate, selectMenuPlate, promptPlate;
+    private static Image selectSep1, selectSep2;
+    private static TMP_Text theaterLine;
+    private static TMP_Text selectIcon, boxSideIcon, trackCountIcon, trackCountText, promptIcon, promptText;
+    private static bool layersOpen;
+    private static AvControl layersButton;
+    private static readonly AvControl[] layerButtons = new AvControl[8];
+    private static readonly TMP_Text[] layerHeadings = new TMP_Text[2];
     private static AvControl strToggle, frontsToggle, operationToggle, sortiesToggle;
-    private static AvControl roadsToggle, controlToggle, supplyToggle, industryToggle, threatToggle, minisToggle;
+    private static AvControl controlToggle, supplyToggle, industryToggle, threatToggle;
     private static AvControl clickToggle, dragToggle, boxDrop, frameBtn, typeBtn, clearBtn;
     private static readonly List<MenuOption> menuOptions = new List<MenuOption>(3);
 
@@ -59,8 +62,6 @@ internal static class MfdMapControls
     private static bool lastAdds = true, lastBoxes;
     private static MapBoxSide lastBoxSide = MapBoxSide.All;
     private static string lastPrompt;
-    private static RectTransform activeTipAnchor;
-    private static Func<string> activeTipTitle, activeTipDetail;
     private static FactionHQ cachedFactionHq;
     private static Faction cachedFaction;
     private static string cachedFactionTag = "";
@@ -83,69 +84,62 @@ internal static class MfdMapControls
         public Action Invoke;
     }
 
-    private sealed class MapTipTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
-    {
-        public RectTransform Anchor;
-        public Func<string> Title;
-        public Func<string> Detail;
-
-        public void OnPointerEnter(PointerEventData eventData) => ShowToolbarTip(Anchor, Title, Detail);
-        public void OnPointerExit(PointerEventData eventData) => HideToolbarTip(Anchor);
-        private void OnDisable() => HideToolbarTip(Anchor);
-    }
-
-    internal static void BindToolbarTip(Component target, Func<string> title, Func<string> detail)
-    {
-        if (target == null) return;
-        GameObject host = target.gameObject;
-        RectTransform anchor = target as RectTransform ?? target.GetComponent<RectTransform>();
-        if (target is AvControl ctrl)
-        {
-            AvHit hit = ctrl.GetComponentInChildren<AvHit>(true);
-            if (hit != null) host = hit.gameObject;
-            anchor = ctrl.Rect;
-        }
-        else if (target is Graphic g)
-        {
-            g.raycastTarget = true;
-        }
-        MapTipTrigger trig = host.GetComponent<MapTipTrigger>() ?? host.AddComponent<MapTipTrigger>();
-        trig.Anchor = anchor;
-        trig.Title = title;
-        trig.Detail = detail;
-    }
-
     internal static RectTransform Root => root;
     internal static RectTransform SelectionSlot { get; private set; }
     internal static RectTransform ViewSlot { get; private set; }
-    internal static AvFooter Footer { get; private set; }
     internal static bool Folded { get; private set; }
     internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
     internal static Rect MapArea { get; private set; }
-    internal static float LayersWidth => layers != null ? layers.sizeDelta.x : 440f;
+    internal static float LayersWidth => layers != null ? layers.sizeDelta.x : 116f;
+    internal static float SelectionWidth => selectRoot != null ? selectRoot.sizeDelta.x : 180f;
 
-    internal static Rect GetLayersCollarExclusion(float mapH) =>
-        layers != null && layers.gameObject.activeSelf
-            ? new Rect(Inset - 4f, mapH - Inset - LayersHeight - 4f, layers.sizeDelta.x + 8f, LayersHeight + 8f)
-            : default;
+    private static float layerTextScale = 1f;
+    private static Canvas mapCanvas;
+    private static MfdLayout.Columns layout;
+    private static bool satelliteChrome;
 
-    internal static Rect GetSelectCollarExclusion() =>
-        selectRoot != null && selectRoot.gameObject.activeSelf
-            ? new Rect(Inset - 4f, Inset - 4f, selectRoot.sizeDelta.x + 8f, SelectHeight + 8f)
-            : default;
+    internal static void SyncMap(DynamicMap map)
+    {
+        if (!Shown || mapCanvas == null) return;
+        bool next = MfdTerrainRelief.IsDrawing;
+        if (next != (layout.Controls.height > 0f)) MfdRailPatch.ReLayoutNow();
+        if (next != satelliteChrome) PlaceMode(next);
+        if (next) SatelliteConsole.Sync();
+        else ReliefMapHud.Tick(map);
+    }
 
-    internal static Rect GetPromptCollarExclusion(float mapW, float mapH) =>
-        promptRoot != null && promptRoot.gameObject.activeSelf
-            ? new Rect(mapW * 0.5f - promptRoot.sizeDelta.x * 0.5f - 6f, mapH - Inset - 35f - 4f, promptRoot.sizeDelta.x + 12f, 38f)
-            : default;
+    private static void PlaceMode(bool satellite)
+    {
+        satelliteChrome = satellite;
+        if (satellite)
+        {
+            CloseSelectMenu();
+            SetLayersOpen(false);
+            AvBind.Active(layers, false); AvBind.Active(selectRoot, false); AvBind.Active(promptRoot, false);
+            ReliefMapHud.Hide();
+            SatelliteConsole.Layout(mapCanvas, layout.Controls);
+            return;
+        }
+        SatelliteConsole.Hide();
+        PlaceLayers(layout.Map);
+        PlaceSelect(layout.Map);
+        PlacePrompt(layout.Map);
+        ReliefMapHud.SyncLayout(mapCanvas, layout.Map);
+    }
+
+    private static float LayersTop(float mapW, float layerW) =>
+        mapW - Inset * 2f >= layerW + 370f ? Inset : Inset + LayersHeight + 6f;
 
     internal static float Height(float canvasHeight) => 0f;
 
     internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
         if (canvas == null) return;
-        MapArea = columns.Map;
         if (root == null || root.parent != canvas.transform) Build(canvas);
+        mapCanvas = canvas;
+        layout = columns;
+        MapArea = columns.Map;
+        layerTextScale = MfdLayout.ChartTextScale(canvas);
 
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
         root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
@@ -153,10 +147,7 @@ internal static class MfdMapControls
         root.anchoredPosition = MfdLayout.TopLeftOf(columns.Map);
         root.sizeDelta = Vector2.zero;
 
-        PlaceLayers(columns.Map);
-        PlaceSelect(columns.Map);
-        PlacePrompt(columns.Map);
-        ReliefMapHud.SyncLayout(canvas, columns.Map);
+        PlaceMode(MfdTerrainRelief.IsDrawing);
 
         if (lastStyleGen != AvStyleHost.FuiGeneration) Restyle();
         RequestRefresh();
@@ -175,16 +166,12 @@ internal static class MfdMapControls
         SelectionSlot.gameObject.SetActive(false);
         ViewSlot = AvLay.Child(root, "ViewSlot");
         ViewSlot.gameObject.SetActive(false);
-        Footer = new AvFooter(root);
-        Footer.Rect.gameObject.SetActive(false);
 
         BuildLayersPill(layer);
         BuildSelectPill(layer);
         BuildSelectMenu(layer);
         BuildPromptPill(layer);
-        BuildToolbarTip(layer);
 
-        root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
         ticker.Register(new AvRestyleHook(Restyle));
         ticker.Add(-1, AvTickRate.Fast, Tick);
         ticker.Frame = WatchMenu;
@@ -205,33 +192,21 @@ internal static class MfdMapControls
         AvLay.Fill(layersPlate.rectTransform);
         layersPlate.raycastTarget = true;
 
-        layersIcon = AvIcons.Make(layers, AvIcon.LayersSubtract, 15f, Color.white);
-        layersIcon.raycastTarget = false;
-
-        strToggle = MakeIconTool(layers, AvIcon.World, ToggleStrMaster,
-            "Strategic Overlay", "STR master switch. Cyan = active.");
-        frontsToggle = MakeIconTool(layers, AvIcon.Flag, ToggleFrontsLayer,
-            "Fronts & Zones", "Frontline, trenches, zones and front HQs.");
-        operationToggle = MakeIconTool(layers, AvIcon.Swords, ToggleOperationLayer,
-            "Operations & Logistics", "Supply links, active offensives and regiments.");
-        sortiesToggle = MakeIconTool(layers, AvIcon.CallDown, ToggleSortiesLayer,
-            "Sorties & Halos", "OPS sites, cyber/SOF halos and battle flares.");
-
-        layersSep = AvLay.Solid(layers, "Sep", Color.clear);
-        layersSep.raycastTarget = false;
-
-        roadsToggle = MakeIconTool(layers, AvIcon.FlightPath, ToggleRoadsLayer,
-            "Road Network", "Toggle 3D terrain road network overlay.");
-        controlToggle = MakeIconTool(layers, AvIcon.Territory, ToggleControlLayer,
-            "Control Field", "Toggle territorial faction control field.");
-        supplyToggle = MakeIconTool(layers, AvIcon.Truck, ToggleSupplyLayer,
-            "Supply Routes", "Toggle logistics supply flow routes.");
-        industryToggle = MakeIconTool(layers, AvIcon.BuildingFactory, ToggleIndustryLayer,
-            "Industry Sites", "Toggle industrial facilities and hubs.");
-        threatToggle = MakeIconTool(layers, AvIcon.Sam, ToggleThreatLayer,
-            "Threat Rings", "Toggle SAM and hostile threat envelopes.");
-        minisToggle = MakeIconTool(layers, AvIcon.Tank, ToggleMinisLayer,
-            "3D Unit Minis", "Toggle 3D unit silhouette models on relief.");
+        layersButton = MakeIconTool(layers, AvIcon.LayersSubtract, ToggleLayers, MfdStrings.Map.Layers);
+        string[] groups = { MfdStrings.Map.Theater, MfdStrings.Map.Overlays };
+        for (int i = 0; i < groups.Length; i++)
+        {
+            layerHeadings[i] = AvText.Make(layers, "LayerGroup " + i, AvTextRole.Label, groups[i]);
+            layerHeadings[i].raycastTarget = false;
+        }
+        layerButtons[0] = strToggle = MakeIconTool(layers, AvIcon.World, ToggleStrMaster, MfdStrings.Map.Strategic);
+        layerButtons[1] = frontsToggle = MakeIconTool(layers, AvIcon.Flag, ToggleFrontsLayer, MfdStrings.Map.Fronts);
+        layerButtons[2] = operationToggle = MakeIconTool(layers, AvIcon.Swords, ToggleOperationLayer, MfdStrings.Map.Operations);
+        layerButtons[3] = sortiesToggle = MakeIconTool(layers, AvIcon.CallDown, ToggleSortiesLayer, MfdStrings.Map.Sorties);
+        layerButtons[4] = controlToggle = MakeIconTool(layers, AvIcon.Territory, ToggleControlLayer, MfdStrings.Map.Territory);
+        layerButtons[5] = threatToggle = MakeIconTool(layers, AvIcon.Sam, ToggleThreatLayer, MfdStrings.Map.Threats);
+        layerButtons[6] = supplyToggle = MakeIconTool(layers, AvIcon.Truck, ToggleSupplyLayer, MfdStrings.Map.Supply);
+        layerButtons[7] = industryToggle = MakeIconTool(layers, AvIcon.BuildingFactory, ToggleIndustryLayer, MfdStrings.Map.Industry);
 
         // Hidden SimHook readout preserved for compatibility.
         theaterLine = AvText.Make(layers, "Line", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
@@ -241,15 +216,16 @@ internal static class MfdMapControls
         lastTheaterLine = null;
     }
 
-    private static AvControl MakeIconTool(RectTransform parent, AvIcon icon, Action onClick, string tipTitleText, string tipDetailText)
+    private static AvControl MakeIconTool(RectTransform parent, AvIcon icon, Action onClick, string label = "")
     {
-        AvControl c = AvControl.Make(parent, new AvControl.Spec("", onClick, AvButtonStyle.Quiet, icon));
-        c.SetRadius(0f);
+        AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
+        c.SingleLine();
+        c.SetLabelRole(AvTextRole.Prose);
+        c.SetRadius(2f);
         c.Bracket = 0f;
         c.Flat = true;
         c.SetGlyphSize(15f);
         c.SetIcon(icon);
-        BindToolbarTip(c, () => tipTitleText, () => tipDetailText);
         return c;
     }
 
@@ -273,9 +249,6 @@ internal static class MfdMapControls
         clickToggle.Flat = true;
         clickToggle.SetGlyphSize(15f);
         clickToggle.SetIcon(AvIcon.Plus);
-        BindToolbarTip(clickToggle,
-            () => lastAdds ? "Click Adds" : "Click Replaces",
-            () => lastAdds ? "Click adds track to selection." : "Click selects only that track.");
 
         dragToggle = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleDragMode, AvButtonStyle.Quiet, AvIcon.ChartArrows));
         dragToggle.SetRadius(0f);
@@ -283,9 +256,6 @@ internal static class MfdMapControls
         dragToggle.Flat = true;
         dragToggle.SetGlyphSize(15f);
         dragToggle.SetIcon(AvIcon.ChartArrows);
-        BindToolbarTip(dragToggle,
-            () => lastBoxes ? "Drag Box Select" : "Drag Pans Map",
-            () => lastBoxes ? "Left-drag draws a selection box." : "Left-drag pans the tactical map.");
 
         boxDrop = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleSelectMenu, AvButtonStyle.Quiet, AvIcon.ChevronDown));
         boxDrop.SetRadius(0f);
@@ -305,10 +275,6 @@ internal static class MfdMapControls
         sideRt.anchorMin = sideRt.anchorMax = sideRt.pivot = new Vector2(0f, 0.5f);
         sideRt.sizeDelta = new Vector2(14f, 14f);
         sideRt.anchoredPosition = new Vector2(6f, 0f);
-        BindToolbarTip(boxDrop,
-            () => lastBoxSide == MapBoxSide.Hostile ? "Box: Hostile Only"
-                : lastBoxSide == MapBoxSide.Friendly ? "Box: Own Forces" : "Box: All Forces",
-            () => "Filter tracks included in box selection.");
 
         selectSep1 = AvLay.Solid(selectRoot, "Sep1", Color.clear);
         selectSep1.raycastTarget = false;
@@ -322,34 +288,9 @@ internal static class MfdMapControls
         selectSep2 = AvLay.Solid(selectRoot, "Sep2", Color.clear);
         selectSep2.raycastTarget = false;
 
-        frameBtn = MakeIconTool(selectRoot, AvIcon.Focus2, MfdMapInteractions.FrameSelection,
-            "Frame Selection", "Centre map camera on selected tracks.");
-        typeBtn = MakeIconTool(selectRoot, AvIcon.Stack2, MfdMapInteractions.SelectSameType,
-            "Select Same Type", "Select all visible tracks of same type and side.");
-        clearBtn = MakeIconTool(selectRoot, AvIcon.X, MfdMapInteractions.ClearSelectionTool,
-            "Clear Selection", "Deselect all selected map tracks.");
-    }
-
-    private static void BuildToolbarTip(RectTransform layer)
-    {
-        tipRoot = AvLay.Child(layer, TipName);
-        AvLay.Nest(tipRoot, false);
-        tipRoot.anchorMin = tipRoot.anchorMax = new Vector2(0.5f, 0.5f);
-        tipRoot.pivot = new Vector2(0.5f, 0f);
-
-        tipPlate = MfdChromeLay.SmokedGlass(tipRoot, "Plate");
-        AvLay.Fill(tipPlate.rectTransform);
-        tipPlate.raycastTarget = false;
-
-        tipTitle = AvText.Make(tipRoot, "Title", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(tipTitle, false);
-        tipTitle.raycastTarget = false;
-
-        tipDetail = AvText.Make(tipRoot, "Detail", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(tipDetail, false);
-        tipDetail.raycastTarget = false;
-
-        tipRoot.gameObject.SetActive(false);
+        frameBtn = MakeIconTool(selectRoot, AvIcon.Focus2, MfdMapInteractions.FrameSelection);
+        typeBtn = MakeIconTool(selectRoot, AvIcon.Stack2, MfdMapInteractions.SelectSameType);
+        clearBtn = MakeIconTool(selectRoot, AvIcon.X, MfdMapInteractions.ClearSelectionTool);
     }
 
     private static void BuildSelectMenu(RectTransform layer)
@@ -408,7 +349,7 @@ internal static class MfdMapControls
         promptIcon = AvIcons.Make(promptRoot, AvIcon.Crosshair, 14f, Color.white);
         promptIcon.raycastTarget = false;
         promptText = AvText.Make(promptRoot, "Text", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(promptText, false);
+        AvText.Fit(promptText, true);
         promptText.raycastTarget = false;
 
         promptRoot.gameObject.SetActive(false);
@@ -417,34 +358,45 @@ internal static class MfdMapControls
     private static void PlaceLayers(Rect map)
     {
         if (layers == null) return;
-        layers.anchoredPosition = new Vector2(map.x + Inset, map.y - Inset);
         if (!layers.gameObject.activeSelf) layers.gameObject.SetActive(true);
 
-        float cy = -(LayersHeight - IconBtnH) * 0.5f;
-        float x = 9f;
-        MfdChromeLay.Place(layersIcon.rectTransform, new Rect(x, -(LayersHeight - 15f) * 0.5f, 15f, 15f));
-        x += 20f;
-
-        x = PlaceIconBtn(strToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(frontsToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(operationToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(sortiesToggle, x, cy, IconBtnW);
-
-        if (layersSep != null)
+        const float headerW = 110f, cellW = 114f, pad = 6f, row = 28f, gap = 2f, groupHeader = 21f;
+        const float groupH = groupHeader + 2f * (row + gap) + 4f;
+        MfdChromeLay.Place(layersButton.Rect, new Rect(3f, -3f, headerW - 6f, LayersHeight - 6f));
+        for (int g = 0; g < layerHeadings.Length; g++)
         {
-            MfdChromeLay.Place(layersSep.rectTransform, new Rect(x + 3f, -(LayersHeight - 18f) * 0.5f, 1f, 18f));
-            x += 9f;
+            float y = LayersHeight + g * groupH;
+            AvBind.Active(layerHeadings[g], layersOpen);
+            if (layersOpen)
+                MfdChromeLay.Place(layerHeadings[g].rectTransform, new Rect(pad + 3f, -y, 2f * cellW, groupHeader));
+            for (int n = 0; n < 4; n++)
+            {
+                AvControl button = layerButtons[g * 4 + n];
+                AvBind.Active(button, layersOpen);
+                if (layersOpen)
+                    MfdChromeLay.Place(button.Rect, new Rect(pad + n % 2 * (cellW + gap),
+                        -(y + groupHeader + n / 2 * (row + gap)), cellW, row));
+            }
         }
+        layers.sizeDelta = layersOpen
+            ? new Vector2(2f * (cellW + pad) + gap, LayersHeight + layerHeadings.Length * groupH + 2f)
+            : new Vector2(headerW, LayersHeight);
+        float scale = Mathf.Min(layerTextScale, (map.width - 2f * Inset) / layers.sizeDelta.x);
+        scale = Mathf.Max(.5f, Mathf.Min(scale, (map.height - 2f * Inset - LayersHeight) / layers.sizeDelta.y));
+        layers.localScale = new Vector3(scale, scale, 1f);
+        layers.anchoredPosition = new Vector2(map.x + Inset, map.y - LayersTop(map.width, layers.sizeDelta.x * scale));
+        AvBind.SiblingLast(layers);
+    }
 
-        x = PlaceIconBtn(roadsToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(controlToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(supplyToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(industryToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(threatToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(minisToggle, x, cy, IconBtnW);
+    private static void ToggleLayers() => SetLayersOpen(!layersOpen);
 
-        layers.sizeDelta = new Vector2(x + 5f, LayersHeight);
-        layers.SetAsLastSibling();
+    private static void SetLayersOpen(bool open)
+    {
+        if (layersOpen == open) return;
+        layersOpen = open;
+        if (layers == null || layersButton == null) return;
+        layersButton.Latched = open;
+        PlaceLayers(MapArea);
     }
 
     private static float PlaceIconBtn(AvControl ctrl, float x, float y, float w)
@@ -459,8 +411,8 @@ internal static class MfdMapControls
         selectRoot.anchoredPosition = new Vector2(map.x + Inset, map.y - map.height + Inset);
         if (!selectRoot.gameObject.activeSelf) selectRoot.gameObject.SetActive(true);
         LayoutSelectPill();
-        selectRoot.SetAsLastSibling();
-        if (selectMenuOpen && selectMenu != null) selectMenu.SetAsLastSibling();
+        AvBind.SiblingLast(selectRoot);
+        if (selectMenuOpen && selectMenu != null) AvBind.SiblingLast(selectMenu);
     }
 
     private static void LayoutSelectPill()
@@ -517,14 +469,25 @@ internal static class MfdMapControls
         if (prompt != lastPrompt)
         {
             lastPrompt = prompt;
-            AvText.Set(promptText, prompt + " · RMB place · Esc cancel");
+            AvText.Set(promptText, MfdStrings.Map.RmbPlaceEscCancel(prompt));
         }
-        float w = Mathf.Clamp(Mathf.Ceil(AvText.Width(promptText)) + 42f, 220f, Mathf.Max(220f, map.width - 580f));
-        promptRoot.sizeDelta = new Vector2(w, 30f);
-        promptRoot.anchoredPosition = new Vector2(map.x + map.width * 0.5f, map.y - Inset - 5f);
-        MfdChromeLay.Place(promptIcon.rectTransform, new Rect(10f, -8f, 14f, 14f));
-        MfdChromeLay.Place(promptText.rectTransform, new Rect(30f, 0f, w - 40f, 30f));
-        promptRoot.SetAsLastSibling();
+        float available = Mathf.Max(40f, map.width - 2f * Inset);
+        float w = Mathf.Clamp(AvText.Width(promptText) + 44f, Mathf.Min(200f, available), available);
+        float leftRoom = LayersWidth + Inset + 8f;
+        float rightRoom = ReliefMapHud.ViewWidth + Inset + 8f;
+        float top = Inset;
+        float x = map.x + (map.width + leftRoom - rightRoom) * .5f;
+        if (w > map.width - leftRoom - rightRoom)
+        {
+            top = LayersTop(map.width, LayersWidth) + layers.sizeDelta.y + 6f;
+            x = map.x + map.width * .5f;
+        }
+        float h = Mathf.Max(30f, AvText.Height(promptText, w - 40f) + 10f);
+        promptRoot.sizeDelta = new Vector2(w, h);
+        promptRoot.anchoredPosition = new Vector2(x, map.y - top);
+        MfdChromeLay.Place(promptIcon.rectTransform, new Rect(10f, -(h - 14f) * .5f, 14f, 14f));
+        MfdChromeLay.Place(promptText.rectTransform, new Rect(30f, 0f, w - 40f, h));
+        AvBind.SiblingLast(promptRoot);
     }
 
     private static void ToggleSelectMenu()
@@ -532,7 +495,6 @@ internal static class MfdMapControls
         if (selectMenuOpen) { CloseSelectMenu(); return; }
         selectMenuOpen = true;
         if (boxDrop != null) boxDrop.Latched = true;
-        HideToolbarTip(boxDrop != null ? boxDrop.Rect : null);
         PopulateSelectMenu();
     }
 
@@ -543,7 +505,6 @@ internal static class MfdMapControls
             settings.MapClickAdds.Value = !settings.MapClickAdds.Value;
         RequestRefresh();
         RefreshSelectPill();
-        RefreshActiveTip();
     }
 
     private static void ToggleDragMode()
@@ -553,7 +514,6 @@ internal static class MfdMapControls
             settings.MapLeftDragBox.Value = !settings.MapLeftDragBox.Value;
         RequestRefresh();
         RefreshSelectPill();
-        RefreshActiveTip();
     }
 
     private static void PopulateSelectMenu()
@@ -562,9 +522,9 @@ internal static class MfdMapControls
         var settings = CommandSettings.Current;
         MapBoxSide side = settings != null && settings.MapBoxSide != null ? settings.MapBoxSide.Value : MapBoxSide.All;
 
-        SetOpt(0, "Box: all", side == MapBoxSide.All, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.All; });
-        SetOpt(1, "Box: hostile", side == MapBoxSide.Hostile, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.Hostile; });
-        SetOpt(2, "Box: own", side == MapBoxSide.Friendly, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.Friendly; });
+        SetOpt(0, MfdStrings.Map.BoxAll, side == MapBoxSide.All, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.All; });
+        SetOpt(1, MfdStrings.Map.BoxHostile, side == MapBoxSide.Hostile, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.Hostile; });
+        SetOpt(2, MfdStrings.Map.BoxOwn, side == MapBoxSide.Friendly, () => { if (settings != null && settings.MapBoxSide != null) settings.MapBoxSide.Value = MapBoxSide.Friendly; });
 
         for (int i = 0; i < menuOptions.Count; i++)
         {
@@ -604,93 +564,18 @@ internal static class MfdMapControls
 
     private static void WatchMenu()
     {
-        if (!selectMenuOpen) return;
+        if (!selectMenuOpen && !layersOpen) return;
         if (Input.GetKeyDown(KeyCode.Escape))
         {
+            SetLayersOpen(false);
             CloseSelectMenu();
             return;
         }
         if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1)) return;
         Vector2 mouse = Input.mousePosition;
-        if (!MapUiPointer.Contains(selectMenu, mouse) && !MapUiPointer.Contains(selectRoot, mouse))
+        if (layersOpen && !MapUiPointer.Contains(layers, mouse)) SetLayersOpen(false);
+        if (selectMenuOpen && !MapUiPointer.Contains(selectMenu, mouse) && !MapUiPointer.Contains(selectRoot, mouse))
             CloseSelectMenu();
-    }
-
-    internal static void ShowToolbarTip(RectTransform anchor, Func<string> titleFn, Func<string> detailFn)
-    {
-        if (tipRoot == null || anchor == null) return;
-        activeTipAnchor = anchor;
-        activeTipTitle = titleFn;
-        activeTipDetail = detailFn;
-        RefreshActiveTip();
-    }
-
-    internal static void HideToolbarTip(RectTransform anchor)
-    {
-        if (anchor != null && activeTipAnchor != null && anchor != activeTipAnchor) return;
-        activeTipAnchor = null;
-        activeTipTitle = null;
-        activeTipDetail = null;
-        if (tipRoot != null && tipRoot.gameObject.activeSelf) tipRoot.gameObject.SetActive(false);
-    }
-
-    private static void RefreshActiveTip()
-    {
-        if (tipRoot == null || activeTipAnchor == null || !activeTipAnchor.gameObject.activeInHierarchy)
-        {
-            if (tipRoot != null && tipRoot.gameObject.activeSelf) tipRoot.gameObject.SetActive(false);
-            return;
-        }
-
-        string t = activeTipTitle != null ? activeTipTitle() : "";
-        string d = activeTipDetail != null ? activeTipDetail() : "";
-        if (string.IsNullOrEmpty(t) && string.IsNullOrEmpty(d))
-        {
-            tipRoot.gameObject.SetActive(false);
-            return;
-        }
-
-        AvText.Set(tipTitle, t);
-        AvText.Set(tipDetail, d);
-        bool hasDetail = !string.IsNullOrEmpty(d);
-        tipDetail.gameObject.SetActive(hasDetail);
-
-        float w = Mathf.Clamp(Mathf.Max(AvText.Width(tipTitle), hasDetail ? AvText.Width(tipDetail) : 0f) + 18f, 96f, 260f);
-        float h = hasDetail ? 38f : 22f;
-        tipRoot.sizeDelta = new Vector2(w, h);
-        MfdChromeLay.Place(tipTitle.rectTransform, new Rect(9f, -4f, w - 18f, 16f));
-        if (hasDetail) MfdChromeLay.Place(tipDetail.rectTransform, new Rect(9f, -19f, w - 18f, 14f));
-
-        RectTransform canvasRt = tipRoot.parent as RectTransform;
-        if (canvasRt != null)
-        {
-            var corners = new Vector3[4];
-            activeTipAnchor.GetWorldCorners(corners);
-            Vector2 bl = canvasRt.InverseTransformPoint(corners[0]);
-            Vector2 tr = canvasRt.InverseTransformPoint(corners[2]);
-            float centerX = (bl.x + tr.x) * 0.5f;
-            float mapCenterY = MapArea.width > 1f ? MapArea.y - MapArea.height * 0.5f : 0f;
-            bool placeAbove = tr.y < mapCenterY;
-
-            float minX = MapArea.width > 1f ? MapArea.x + 8f + w * 0.5f : centerX;
-            float maxX = MapArea.width > 1f ? MapArea.xMax - 8f - w * 0.5f : centerX;
-            float clampedX = minX <= maxX ? Mathf.Clamp(centerX, minX, maxX) : centerX;
-
-            tipRoot.pivot = placeAbove ? new Vector2(0.5f, 0f) : new Vector2(0.5f, 1f);
-            tipRoot.anchoredPosition = new Vector2(clampedX, placeAbove ? tr.y + 6f : bl.y - 6f);
-        }
-
-        PaintTip();
-        tipRoot.gameObject.SetActive(true);
-        tipRoot.SetAsLastSibling();
-    }
-
-    private static void PaintTip()
-    {
-        if (tipPlate == null) return;
-        MfdChromeLay.PaintSmoked(tipPlate, solid: true);
-        if (tipTitle != null) tipTitle.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-        if (tipDetail != null) tipDetail.color = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
     }
 
     private static void Tick()
@@ -761,22 +646,6 @@ internal static class MfdMapControls
         RefreshTheaterStrip();
     }
 
-    private static void ToggleRoadsLayer()
-    {
-        RoadMapOverlay roads = RoadMapOverlay.Active;
-        if (roads != null)
-        {
-            roads.SetVisible(!roads.Visible);
-        }
-        else
-        {
-            CommandSettings settings = CommandSettings.Current;
-            if (settings != null && settings.MapRoads != null)
-                settings.MapRoads.Value = !settings.MapRoads.Value;
-        }
-        RefreshTheaterStrip();
-    }
-
     private static void ToggleControlLayer()
     {
         ComMapOverlay com = ComMapOverlay.Active;
@@ -802,13 +671,6 @@ internal static class MfdMapControls
     {
         CommandSettings s = CommandSettings.Current;
         if (s != null && s.ThreatHeat != null) s.ThreatHeat.Value = !s.ThreatHeat.Value;
-        RefreshTheaterStrip();
-    }
-
-    private static void ToggleMinisLayer()
-    {
-        CommandSettings s = CommandSettings.Current;
-        if (s != null && s.MapMinis3D != null) s.MapMinis3D.Value = !s.MapMinis3D.Value;
         RefreshTheaterStrip();
     }
 
@@ -856,14 +718,6 @@ internal static class MfdMapControls
         operationToggle.Latched = opOn;
         sortiesToggle.Latched = sortiesOn;
 
-        if (roadsToggle != null)
-        {
-            RoadMapOverlay roads = RoadMapOverlay.Active;
-            bool roadsOn = roads != null
-                ? roads.Visible
-                : CommandSettings.Current != null && CommandSettings.Current.MapRoads != null && CommandSettings.Current.MapRoads.Value;
-            roadsToggle.Latched = roadsOn;
-        }
         ComMapOverlay com = ComMapOverlay.Active;
         LogisticsMapOverlay log = LogisticsMapOverlay.Active;
         CommandSettings settings = CommandSettings.Current;
@@ -871,7 +725,6 @@ internal static class MfdMapControls
         if (supplyToggle != null) supplyToggle.Latched = log != null && log.SupplyVisible;
         if (industryToggle != null) industryToggle.Latched = log != null && log.IndustryVisible;
         if (threatToggle != null) threatToggle.Latched = settings != null && settings.ThreatHeat != null && settings.ThreatHeat.Value;
-        if (minisToggle != null) minisToggle.Latched = settings != null && settings.MapMinis3D != null && settings.MapMinis3D.Value;
 
         string text = BuildTheaterLine(hub != null ? hub.Current : null);
         if (text != lastTheaterLine)
@@ -904,8 +757,8 @@ internal static class MfdMapControls
             cachedHasSeat = seat.HasPlayerSeat;
             cachedFrontCount = frontCount;
             cachedVmFaction = faction;
-            string modeText = !enabled ? "STR HIDDEN"
-                : seat.HasPlayerSeat ? "CMD SEATED" : "AI COMMAND";
+            string modeText = !enabled ? MfdStrings.Map.StrHidden
+                : seat.HasPlayerSeat ? MfdStrings.Map.CmdSeated : MfdStrings.Map.AiCommand;
             string facPart = string.IsNullOrEmpty(faction) ? "" : " · " + faction;
             return modeText + facPart + " · " + frontCount.ToString(CultureInfo.InvariantCulture) + (frontCount == 1 ? " FRONT" : " FRONTS");
         }
@@ -969,7 +822,6 @@ internal static class MfdMapControls
         MfdChromeLay.PaintSmoked(layersPlate);
         MfdChromeLay.PaintSmoked(selectPlate);
         MfdChromeLay.PaintSmoked(selectMenuPlate, solid: true);
-        PaintTip();
         if (promptPlate != null)
         {
             Color caution = AvStyleHost.FuiColor("caution", AvTheme.Warning);
@@ -981,8 +833,6 @@ internal static class MfdMapControls
 
         Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
         Color hairline = AvStyleHost.FuiColor("frame", AvTheme.Frame);
-        if (layersIcon != null) layersIcon.color = muted;
-        if (layersSep != null) layersSep.color = hairline;
         if (selectIcon != null) selectIcon.color = muted;
         if (selectSep1 != null) selectSep1.color = hairline;
         if (selectSep2 != null) selectSep2.color = hairline;
@@ -993,16 +843,17 @@ internal static class MfdMapControls
         if (trackCountIcon != null) trackCountIcon.color = countColor;
         UpdateBoxIconColor(lastBoxSide);
 
+        RestyleControl(layersButton);
+        for (int i = 0; i < layerHeadings.Length; i++)
+            if (layerHeadings[i] != null) layerHeadings[i].color = AvInk.Dim;
         RestyleControl(strToggle);
         RestyleControl(frontsToggle);
         RestyleControl(operationToggle);
         RestyleControl(sortiesToggle);
-        RestyleControl(roadsToggle);
         RestyleControl(controlToggle);
         RestyleControl(supplyToggle);
         RestyleControl(industryToggle);
         RestyleControl(threatToggle);
-        RestyleControl(minisToggle);
         RestyleControl(clickToggle);
         RestyleControl(dragToggle);
         RestyleControl(boxDrop);
@@ -1033,8 +884,10 @@ internal static class MfdMapControls
 
     internal static void Hide()
     {
+        satelliteChrome = false;
+        SatelliteConsole.Hide();
         CloseSelectMenu();
-        HideToolbarTip(null);
+        SetLayersOpen(false);
         if (root != null) root.gameObject.SetActive(false);
         if (layers != null) layers.gameObject.SetActive(false);
         if (selectRoot != null) selectRoot.gameObject.SetActive(false);
@@ -1044,34 +897,35 @@ internal static class MfdMapControls
 
     internal static void Reset()
     {
+        satelliteChrome = false;
+        mapCanvas = null;
+        SatelliteConsole.Reset();
         CloseSelectMenu();
-        HideToolbarTip(null);
         if (layers != null) { MapUiPointer.Unregister(layers); UnityEngine.Object.Destroy(layers.gameObject); }
         if (selectRoot != null) { MapUiPointer.Unregister(selectRoot); UnityEngine.Object.Destroy(selectRoot.gameObject); }
         if (selectMenu != null) { MapUiPointer.Unregister(selectMenu); UnityEngine.Object.Destroy(selectMenu.gameObject); }
         if (promptRoot != null) UnityEngine.Object.Destroy(promptRoot.gameObject);
-        if (tipRoot != null) UnityEngine.Object.Destroy(tipRoot.gameObject);
         if (root != null)
         {
             root.gameObject.SetActive(false);
             root.name = Name + ".Retired";
             UnityEngine.Object.Destroy(root.gameObject);
         }
-        root = layers = selectRoot = selectMenu = promptRoot = tipRoot = null;
+        root = layers = selectRoot = selectMenu = promptRoot = null;
         SelectionSlot = ViewSlot = null;
-        Footer = null;
         ticker = null;
-        layersPlate = selectPlate = selectMenuPlate = promptPlate = tipPlate = null;
-        layersSep = selectSep1 = selectSep2 = null;
-        layersIcon = theaterLine = selectIcon = boxSideIcon = trackCountIcon = trackCountText = promptIcon = promptText = tipTitle = tipDetail = null;
-        strToggle = frontsToggle = operationToggle = sortiesToggle = roadsToggle = null;
-        controlToggle = supplyToggle = industryToggle = threatToggle = minisToggle = null;
+        layersPlate = selectPlate = selectMenuPlate = promptPlate = null;
+        selectSep1 = selectSep2 = null;
+        theaterLine = selectIcon = boxSideIcon = trackCountIcon = trackCountText = promptIcon = promptText = null;
+        strToggle = frontsToggle = operationToggle = sortiesToggle = null;
+        controlToggle = supplyToggle = industryToggle = threatToggle = null;
         clickToggle = dragToggle = boxDrop = frameBtn = typeBtn = clearBtn = null;
+        layersOpen = false;
+        layersButton = null;
+        Array.Clear(layerButtons, 0, layerButtons.Length);
+        Array.Clear(layerHeadings, 0, layerHeadings.Length);
         menuOptions.Clear();
         lastTheaterLine = lastPrompt = null;
-        activeTipAnchor = null;
-        activeTipTitle = null;
-        activeTipDetail = null;
         cachedFactionHq = null;
         cachedFaction = null;
         cachedFactionTag = "";

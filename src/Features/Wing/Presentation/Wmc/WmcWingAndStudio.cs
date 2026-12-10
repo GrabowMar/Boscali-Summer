@@ -40,7 +40,7 @@ internal static class WmcPilots
 internal sealed class WmcWing
 {
     public const int SubRoster = 0, SubStudio = 1;
-    private static readonly string[] SubLabels = { "ROSTER", "STUDIO" };
+    private static readonly string[] SubLabels = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio };
     private static readonly AvIcon[] SubIcons = { AvIcon.UsersGroup, AvIcon.Pencil };
     private const int PerPage = 6, RowNameChars = 19;
 
@@ -80,8 +80,6 @@ internal sealed class WmcWing
     {
         flow = pageFlow; ticker = pageTicker; pageIndex = index;
         subTabs = WmcSubPages.Tabs(flow, SubLabels, SubIcons, ShowSub);
-        subTabs[SubRoster].Help = "This mission's pilots and the selected pilot's personnel file: rank, record, ribbons, perks, SAR.";
-        subTabs[SubStudio].Help = "The saved pilots and the pilot studio: identity, look, radio and bio.";
         subPages = flow.Add(new WmcSubPages(flow, SubLabels.Length));
         BuildRoster(subPages.Flow(SubRoster)); BuildStudio(subPages.Flow(SubStudio)); ShowSub(SubRoster);
     }
@@ -188,7 +186,7 @@ internal sealed class WmcWing
             v.SetSelected(ReferenceEquals(p, inspected));
         }
         foot.Set(listPage, Pages.Count(roster.Count, PerPage)); foot.SetEnabled(!client, SquadronWords.ClientWhy);
-        foot.Recruit.Interactable = !client; foot.Recruit.Help = client ? SquadronWords.ClientWhy : SquadronWords.RecruitTip;
+        foot.Recruit.Interactable = !client;
         relayout = true;
     }
 
@@ -210,10 +208,10 @@ internal sealed class WmcWing
     {
         fileCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner)); AvFlow c = fileCard.Flow;
         fileTop = c.Add(new WingFileTop(c.Content)); BuildAssignment(c); BuildPerks(c);
-        AvControl[] actions = c.Buttons(new AvControl.Spec("AIR SAR", AirSar, AvButtonStyle.Default, AvIcon.Plane),
-            new AvControl.Spec("LOCAL SAR", LocalSar, AvButtonStyle.Default, AvIcon.Flag),
-            new AvControl.Spec("RELEASE", Release, AvButtonStyle.Danger, AvIcon.Unlink)).Controls;
-        assignAir = actions[0]; assignLocal = actions[1]; releaseButton = actions[2]; releaseButton.Help = SquadronWords.ReleaseTip;
+        AvControl[] actions = c.Buttons(new AvControl.Spec(MfdStrings.Wing.AirSar, AirSar, AvButtonStyle.Default, AvIcon.Plane),
+            new AvControl.Spec(MfdStrings.Wing.LocalSar, LocalSar, AvButtonStyle.Default, AvIcon.Flag),
+            new AvControl.Spec(MfdStrings.Wing.Release, Release, AvButtonStyle.Danger, AvIcon.Unlink)).Controls;
+        assignAir = actions[0]; assignLocal = actions[1]; releaseButton = actions[2];
     }
 
     private void RefreshFile()
@@ -231,20 +229,12 @@ internal sealed class WmcWing
         face.Rank = p.Rank; face.Xp = PilotXp.Fill(p.Xp); face.Dim = s == PilotStatus.Kia;
         face.RibbonCount = Ribbons.For(p.Kills, p.Sorties, (int)p.Rank, rack);
         for (int i = 0; i < face.RibbonCount; i++) face.Rack[i] = rack[i];
-        face.RibbonHelp = RibbonHelp(face.RibbonCount); fileTop.Show(face);
-        SetRelease(s == PilotStatus.Flying, asking, SquadronWords.ReleaseWhy(s, false));
+        fileTop.Show(face);
+        SetRelease(s == PilotStatus.Flying, asking);
     }
 
-    private string RibbonHelp(int n)
-    {
-        if (n == 0) return "No ribbons yet: 5 kills, 5 sorties or the first rank-up earn one.";
-        var sb = new System.Text.StringBuilder("Ribbons:");
-        for (int i = 0; i < n; i++) sb.Append(i == 0 ? " " : " · ").Append(Ribbons.Word(rack[i]));
-        return sb.ToString();
-    }
-
-    private void SetRelease(bool on, bool asking, string why)
-    { releaseButton.Label = SquadronWords.ReleaseLabel(asking); releaseButton.Latched = asking; releaseButton.Interactable = on; releaseButton.Help = on ? SquadronWords.ReleaseTip : why; }
+    private void SetRelease(bool on, bool asking)
+    { releaseButton.Label = SquadronWords.ReleaseLabel(asking); releaseButton.Latched = asking; releaseButton.Interactable = on; }
 
     private void Release()
     {
@@ -259,7 +249,7 @@ internal sealed class WmcWing
 
     private void BuildPerks(AvFlow f)
     {
-        perksSection = f.Section(AvIcon.Star, "Pilot perks"); AvCellGrid grid = f.Grid(2);
+        perksSection = f.Section(AvIcon.Star, MfdStrings.Wing.PilotPerks); AvCellGrid grid = f.Grid(2);
         for (int i = 0; i < perks.Length; i++) { perks[i] = new WingPerkCard(f.Content, i); grid.Add(perks[i]); }
     }
 
@@ -347,7 +337,7 @@ internal sealed class WmcWing
     }
 
     private void SetIcon(AircraftDefinition d) { int k = d != null ? d.GetHashCode() : 0; if (k != iconFor) { iconFor = k; assign.SetIcon(d != null ? IconFactory.Aircraft(d) : null); } }
-    private static void SetSar(AvControl b, string label, bool on, bool latched, string tip) { b.Label = label; b.Latched = latched; b.Interactable = on; b.Help = tip; }
+    private static void SetSar(AvControl b, string label, bool on, bool latched, string tip) { b.Label = label; b.Latched = latched; b.Interactable = on; }
 
     private void AirSar()
     {
@@ -498,19 +488,19 @@ internal sealed class WmcStudio
     {
         if (draftNew || draftOriginal == null) return; string callsign = draftOriginal;
         if (!deleteGate.Press(callsign, Time.unscaledTime)) { WingToast.Show(StudioWords.DeleteAsk(callsign)); pickerKey = int.MinValue; WmcPanel.Instance?.Refresh(); return; }
-        if (!WingSavedPilots.Delete(callsign, out string why)) problem = why; else WingToast.Show("Deleted " + callsign + " from the saved pilots");
+        if (!WingSavedPilots.Delete(callsign, out string why)) problem = why; else WingToast.Show(MfdStrings.Wing.DeletedFromTheSavedPilots(callsign));
         WmcPanel.Instance?.Refresh();
     }
 
     private void Import() { WingSavedPilots.Import(out int added, out int skipped, out int files); WingToast.Show(StudioWords.ImportToast(added, skipped, files)); WmcPanel.Instance?.Refresh(); }
-    private void Export() => WingToast.Show(WingSavedPilots.Export(out int n) ? StudioWords.ExportToast(n) : "EXPORT failed: see the log");
-    private void ToggleMe() { if (draft != null && !draftNew && draftOriginal != null && !WingSavedPilots.IsMe(draftOriginal)) { WingSavedPilots.SetMe(draftOriginal); WingToast.Show("You fly as " + draftOriginal); WmcPanel.Instance?.Refresh(); } }
+    private void Export() => WingToast.Show(WingSavedPilots.Export(out int n) ? StudioWords.ExportToast(n) : MfdStrings.Wing.ExportFailedSeeTheLog);
+    private void ToggleMe() { if (draft != null && !draftNew && draftOriginal != null && !WingSavedPilots.IsMe(draftOriginal)) { WingSavedPilots.SetMe(draftOriginal); WingToast.Show(MfdStrings.Wing.YouFlyAs(draftOriginal)); WmcPanel.Instance?.Refresh(); } }
 
     private void LoadPng()
     {
         if (draft == null) return; ReadFields(); WmcNameField.BlurAny();
-        string source = FileDialog.OpenImage("Portrait for " + draft.Callsign, WingSavedPilots.PortraitFolder); if (source == null) return;
-        if (WingSavedPilots.LoadPortrait(draft.Callsign, source, out string why)) WingToast.Show("Portrait loaded for " + draft.Callsign); else problem = why;
+        string source = FileDialog.OpenImage(MfdStrings.Wing.PortraitFor(draft.Callsign), WingSavedPilots.PortraitFolder); if (source == null) return;
+        if (WingSavedPilots.LoadPortrait(draft.Callsign, source, out string why)) WingToast.Show(MfdStrings.Wing.PortraitLoadedFor(draft.Callsign)); else problem = why;
         studioKey = int.MinValue; WmcPanel.Instance?.Refresh();
     }
 
@@ -518,8 +508,8 @@ internal sealed class WmcStudio
     {
         if (draft == null) return; ReadFields(); WmcNameField.BlurAny(); System.IO.Directory.CreateDirectory(WingSavedPilots.PortraitFolder);
         string from = PilotPortrait.FromFile(draft.Callsign) != null || draftNew || draftOriginal == null ? draft.Callsign : draftOriginal;
-        string target = FileDialog.SavePng("Save the portrait of " + draft.Callsign, WingSavedPilots.PortraitFolder, draft.Callsign + "_portrait.png"); if (target == null) return;
-        if (WingSavedPilots.SavePortrait(from, draft.Selection, target, out string why)) WingToast.Show("Portrait saved: " + System.IO.Path.GetFileName(target)); else problem = why;
+        string target = FileDialog.SavePng(MfdStrings.Wing.SaveThePortraitOf(draft.Callsign), WingSavedPilots.PortraitFolder, draft.Callsign + "_portrait.png"); if (target == null) return;
+        if (WingSavedPilots.SavePortrait(from, draft.Selection, target, out string why)) WingToast.Show(MfdStrings.Wing.PortraitSaved(System.IO.Path.GetFileName(target))); else problem = why;
         WmcPanel.Instance?.Refresh();
     }
 
@@ -527,7 +517,7 @@ internal sealed class WmcStudio
     {
         if (draft == null) return;
         if (WingSavedPilots.ClearPortrait(draft.Callsign) | (!draftNew && draftOriginal != null && WingSavedPilots.ClearPortrait(draftOriginal)))
-            WingToast.Show("PNG portrait dropped: the stepped look is back");
+            WingToast.Show(MfdStrings.Wing.PngPortraitDroppedTheSteppedLookIs);
         studioKey = int.MinValue; WmcPanel.Instance?.Refresh();
     }
 
@@ -539,11 +529,11 @@ internal sealed class WmcStudio
         {
             CustomPilotRecord stored = draftOriginal != null ? WingSavedPilots.Store.Find(draftOriginal) : null;
             WingPilot joined = stored != null ? WingPilotRoster.Enlist(stored) : null;
-            WingToast.Show(joined != null ? "Recruited " + joined.Callsign + " for this mission" : "Could not recruit " + draft.Callsign);
+            WingToast.Show(joined != null ? MfdStrings.Wing.RecruitedForThisMission(joined.Callsign) : MfdStrings.Wing.CouldNotRecruit(draft.Callsign));
             WmcPanel.Instance?.Refresh(); return;
         }
-        if (!dischargeGate.Press(live.Callsign, Time.unscaledTime)) { WingToast.Show("Discharge " + live.Callsign + " from this mission? Press DISCHARGE again"); recordKey = int.MinValue; WmcPanel.Instance?.Refresh(); return; }
-        WingToast.Show(WingPilotRoster.RemoveFromSquadron(live) ? "Discharged " + live.Callsign + " from this mission" : "Could not discharge " + live.Callsign);
+        if (!dischargeGate.Press(live.Callsign, Time.unscaledTime)) { WingToast.Show(MfdStrings.Wing.DischargeFromThisMissionPressDischargeAgain(live.Callsign)); recordKey = int.MinValue; WmcPanel.Instance?.Refresh(); return; }
+        WingToast.Show(WingPilotRoster.RemoveFromSquadron(live) ? MfdStrings.Wing.DischargedFromThisMission(live.Callsign) : MfdStrings.Wing.CouldNotDischarge(live.Callsign));
         WmcPanel.Instance?.Refresh();
     }
 
@@ -610,60 +600,55 @@ internal sealed class WmcStudio
     private void BuildView()
     {
         AvFlow f = flow;
-        f.Section(AvIcon.User, "Pilot");
+        f.Section(AvIcon.User, MfdStrings.Wing.Pilot);
         picker = f.Add(new PickerPart(f.Content, () => Step(-1), OpenPicker, () => Step(1)));
-        picker.Prev.Help = "The previous pilot."; picker.Next.Help = "The next pilot."; picker.Pick.Help = "Pick a pilot: saved pilots first, then this mission's unsaved ones.";
+
         AvControl[] file = f.Buttons(
-            new AvControl.Spec("NEW", NewPilot, AvButtonStyle.Default, AvIcon.Plus),
-            new AvControl.Spec("CLONE", Clone, AvButtonStyle.Default, AvIcon.Copy),
-            new AvControl.Spec("DELETE", Delete, AvButtonStyle.Danger, AvIcon.Trash),
-            new AvControl.Spec("IMPORT", Import, AvButtonStyle.Default, AvIcon.ArrowDown),
-            new AvControl.Spec("EXPORT", Export, AvButtonStyle.Default, AvIcon.ArrowUpRight),
-            new AvControl.Spec("FOLDER", () => WingSavedPilots.OpenFolder(), AvButtonStyle.Default, AvIcon.Folder)).Controls;
-        file[0].Help = "A new pilot as a draft: a random identity, look and bio. Nothing is saved until SAVE.";
-        cloneButton = file[1]; cloneButton.Help = "Copy this pilot into a new draft under the next free callsign.";
-        deleteButton = file[2]; deleteButton.Help = "Delete this saved pilot (press twice). This mission keeps them.";
-        file[3].Help = "Add pilots from the Pilots folder: new callsigns only, the files are left as they are.";
-        file[4].Help = "Write every saved pilot to Pilots/exported_pilots.json."; file[5].Help = "Open the Pilots folder.";
+            new AvControl.Spec(MfdStrings.Wing.New, NewPilot, AvButtonStyle.Default, AvIcon.Plus),
+            new AvControl.Spec(MfdStrings.Wing.Clone, Clone, AvButtonStyle.Default, AvIcon.Copy),
+            new AvControl.Spec(MfdStrings.Wing.Delete, Delete, AvButtonStyle.Danger, AvIcon.Trash),
+            new AvControl.Spec(MfdStrings.Wing.Import, Import, AvButtonStyle.Default, AvIcon.ArrowDown),
+            new AvControl.Spec(MfdStrings.Wing.Export, Export, AvButtonStyle.Default, AvIcon.ArrowUpRight),
+            new AvControl.Spec(MfdStrings.Wing.Folder, () => WingSavedPilots.OpenFolder(), AvButtonStyle.Default, AvIcon.Folder)).Controls;
+        cloneButton = file[1];
+        deleteButton = file[2];
+
 
         idCard = f.Add(new WingIdCard(f.Content)); problemAlert = f.Add(new AvAlert(f.Content)); noteLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
-        AvControl[] verbs = f.Buttons(new AvControl.Spec("SAVE", Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
-            new AvControl.Spec("REVERT", Revert, AvButtonStyle.Default, AvIcon.ArrowBackUp),
-            new AvControl.Spec("RECRUIT", RecruitOrDischarge, AvButtonStyle.Default, AvIcon.UsersGroup),
-            new AvControl.Spec("FLY AS", ToggleMe, AvButtonStyle.Default, AvIcon.User)).Controls;
+        AvControl[] verbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Save, Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
+            new AvControl.Spec(MfdStrings.Wing.Revert, Revert, AvButtonStyle.Default, AvIcon.ArrowBackUp),
+            new AvControl.Spec(MfdStrings.Wing.Recruit, RecruitOrDischarge, AvButtonStyle.Default, AvIcon.UsersGroup),
+            new AvControl.Spec(MfdStrings.Wing.FlyAs, ToggleMe, AvButtonStyle.Default, AvIcon.User)).Controls;
         saveButton = verbs[0]; revertButton = verbs[1]; recruitButton = verbs[2]; meButton = verbs[3];
-        saveButton.Help = "Keep this pilot for every mission: identity, look and bio."; revertButton.Help = "Drop the edits since the last save or pick.";
-        recruitButton.Help = StudioWords.RecruitTip; serviceLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
 
-        lookSection = f.Section(AvIcon.MoodSmile, "Look", "Steps the portrait");
+        serviceLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
+
+        lookSection = f.Section(AvIcon.MoodSmile, MfdStrings.Wing.Look, MfdStrings.Wing.StepsThePortrait);
         look = f.Add(new LookPart(f.Content, layerText, StepLook));
-        for (int i = 0; i < Layers.Length; i++) { AvStepper s = look.Steppers[i]; s.Minus.Help = s.Plus.Help = "Step this layer of the portrait."; Track(s.Minus); Track(s.Plus); }
-        AvControl[] lookVerbs = f.Buttons(new AvControl.Spec("RANDOM", RandomLook, AvButtonStyle.Default, AvIcon.Refresh),
-            new AvControl.Spec("LOAD PNG", LoadPng, AvButtonStyle.Default, AvIcon.Camera),
-            new AvControl.Spec("SAVE PNG", SavePng, AvButtonStyle.Default, AvIcon.DeviceFloppy),
-            new AvControl.Spec("CLEAR PNG", ClearPng, AvButtonStyle.Danger, AvIcon.X)).Controls;
-        lookVerbs[0].Help = "A random face, hair, uniform, gear and scene.";
-        lookVerbs[1].Help = "Pick a PNG or JPG for this pilot's portrait (cropped to 4:5). It shows at once, everywhere; the steppers wait under it.";
-        lookVerbs[2].Help = "Write this portrait to a PNG file you choose.";
-        clearPngButton = lookVerbs[3]; clearPngButton.Help = "Drop the PNG portrait and go back to the stepped look (the file is kept as .png.old).";
+        for (int i = 0; i < Layers.Length; i++) { AvStepper s = look.Steppers[i]; Track(s.Minus); Track(s.Plus); }
+        AvControl[] lookVerbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Random, RandomLook, AvButtonStyle.Default, AvIcon.Refresh),
+            new AvControl.Spec(MfdStrings.Wing.LoadPng, LoadPng, AvButtonStyle.Default, AvIcon.Camera),
+            new AvControl.Spec(MfdStrings.Wing.SavePng, SavePng, AvButtonStyle.Default, AvIcon.DeviceFloppy),
+            new AvControl.Spec(MfdStrings.Wing.ClearPng, ClearPng, AvButtonStyle.Danger, AvIcon.X)).Controls;
+        clearPngButton = lookVerbs[3];
         Track(lookVerbs[0]); Track(lookVerbs[1]); Track(lookVerbs[2]);
 
-        f.Section(AvIcon.Typography, "Identity");
-        callsignField = f.Add(new WmcNameField(f.Content, "CALLSIGN", PilotText.CallsignChars, CommitCallsign,
-            "The callsign the wing and the radio use: letters, digits and hyphens, 14 at most. SAVE keeps it.", "CALLSIGN",
-            keyWidth: StudioKeyW, button: new AvControl.Spec("RANDOM", RandomCallsign, AvButtonStyle.Default, AvIcon.Refresh)));
-        callsignField.Button.Help = "A random callsign nobody in the squadron uses."; Track(callsignField.Button);
-        nameField = f.Add(new WmcNameField(f.Content, "NAME", PilotText.NameChars, CommitName,
-            "The pilot's name, 24 characters at most. SAVE keeps it.", "NAME",
-            keyWidth: StudioKeyW, button: new AvControl.Spec("RANDOM", RandomName, AvButtonStyle.Default, AvIcon.Refresh)));
-        nameField.Button.Help = "A random name."; Track(nameField.Button);
-        radioStepper = f.Add(new AvStepper(f.Content, "RADIO", () => radioText, () => StepRadio(-1), () => StepRadio(1)));
-        radioStepper.Minus.Help = radioStepper.Plus.Help = "How this pilot talks on the radio."; Track(radioStepper.Minus); Track(radioStepper.Plus);
+        f.Section(AvIcon.Typography, MfdStrings.Wing.Identity);
+        callsignField = f.Add(new WmcNameField(f.Content, MfdStrings.Wing.Callsign, PilotText.CallsignChars, CommitCallsign,
+            "The callsign the wing and the radio use: letters, digits and hyphens, 14 at most. SAVE keeps it.", MfdStrings.Wing.Callsign,
+            keyWidth: StudioKeyW, button: new AvControl.Spec(MfdStrings.Wing.Random, RandomCallsign, AvButtonStyle.Default, AvIcon.Refresh)));
+        Track(callsignField.Button);
+        nameField = f.Add(new WmcNameField(f.Content, MfdStrings.Wing.Name, PilotText.NameChars, CommitName,
+            "The pilot's name, 24 characters at most. SAVE keeps it.", MfdStrings.Wing.Name,
+            keyWidth: StudioKeyW, button: new AvControl.Spec(MfdStrings.Wing.Random, RandomName, AvButtonStyle.Default, AvIcon.Refresh)));
+        Track(nameField.Button);
+        radioStepper = f.Add(new AvStepper(f.Content, MfdStrings.Wing.Radio, () => radioText, () => StepRadio(-1), () => StepRadio(1)));
+        Track(radioStepper.Minus); Track(radioStepper.Plus);
 
-        bioSection = f.Section(AvIcon.Message2, "Service bio", StudioWords.BioCounter(0));
-        AvControl generate = f.Buttons(new AvControl.Spec("GENERATE", GenerateBio, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
-        generate.Help = "A new bio in this pilot's radio voice."; Track(generate);
-        bioField = f.Add(new WmcNameField(f.Content, null, PilotText.BioChars, CommitBio, "A few lines about the pilot, 280 characters at most. SAVE keeps it.", "BIO", multiline: true, height: BioH));
+        bioSection = f.Section(AvIcon.Message2, MfdStrings.Wing.ServiceBio, StudioWords.BioCounter(0));
+        AvControl generate = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Generate, GenerateBio, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
+        Track(generate);
+        bioField = f.Add(new WmcNameField(f.Content, null, PilotText.BioChars, CommitBio, "A few lines about the pilot, 280 characters at most. SAVE keeps it.", MfdStrings.Wing.Bio, multiline: true, height: BioH));
     }
 
     private void Track(AvControl b) { if (tracked.Count < 20) tracked.Add(b); }
@@ -704,11 +689,10 @@ internal sealed class WmcStudio
         unchecked { key = storeVersion * 31 + rosterVersion * 17 + at * 131 + (client ? 3 : 0) + (draftNew ? 5 : 0) + draftRevision * 7 + entries.Count * 1009 + (deleting ? 11 : 0); }
         if (key == pickerKey) return; pickerKey = key;
         string name = draft == null ? (entries.Count == 0 ? (WingSavedPilots.Problem != null ? "SAVED PILOTS UNREADABLE" : "NO PILOTS · NEW STARTS ONE") : "PICK A PILOT") : WmcText.Cut(draft.Callsign, PilotText.CallsignChars);
-        picker.Pick.Label = name + " ›"; picker.Pick.Help = WingSavedPilots.Problem ?? "Pick a pilot: saved pilots first, then this mission's unsaved ones.";
+        picker.Pick.Label = name + " ›";
         bool several = entries.Count > 1 || (draftNew && entries.Count > 0); Enable(picker.Prev, several); Enable(picker.Next, several); Enable(picker.Pick, entries.Count > 0);
         bool saved = !draftNew && draftOriginal != null; Enable(cloneButton, draft != null); Enable(deleteButton, saved);
-        deleteButton.Label = saved && deleting ? "DELETE?" : "DELETE";
-        deleteButton.Help = saved ? "Delete this saved pilot (press twice). This mission keeps them." : "Only a saved pilot can be deleted.";
+        deleteButton.Label = saved && deleting ? MfdStrings.Wing.DeleteUpper : MfdStrings.Wing.Delete;
     }
 
     private void RefreshStudio()
@@ -725,16 +709,13 @@ internal sealed class WmcStudio
         bioSection.SetCaption(StudioWords.BioCounter(has ? (draft.Background ?? "").Length : 0));
         foreach (AvControl b in tracked) Enable(b, has);
         bool png = has && portrait != null; Enable(clearPngButton, png);
-        lookSection.SetCaption(png ? "PNG PORTRAIT · CLEAR PNG TO STEP" : "STEPS THE PORTRAIT");
+        lookSection.SetCaption(png ? MfdStrings.Wing.PngPortraitClearPngToStep : MfdStrings.Wing.StepsThePortraitUpper);
         bool me = has && WingSavedPilots.IsMe(draftNew ? null : draftOriginal);
-        meButton.Latched = me; meButton.Label = me ? "YOU" : "FLY AS"; Enable(meButton, has && WingSavedPilots.Me != null && !me && !draftNew && draftOriginal != null);
-        meButton.Help = WingSavedPilots.Me == null ? "The SQD dossier is not running." : me ? "You fly as this pilot: the SQD dossier shows them. FLY AS on another pilot changes it."
-            : draftNew || draftOriginal == null ? "Save the pilot first: you can fly as a saved pilot." : "Fly as this pilot: the SQD dossier takes their callsign, name, bio and portrait.";
+        meButton.Latched = me; meButton.Label = me ? MfdStrings.Wing.You : MfdStrings.Wing.FlyAs; Enable(meButton, has && WingSavedPilots.Me != null && !me && !draftNew && draftOriginal != null);
         Enable(saveButton, has && state != DraftState.Saved);
-        saveButton.Help = !has ? StudioWords.NoPilot : state == DraftState.Saved ? "Saved: nothing to save." : "Keep this pilot for every mission: identity, look and bio.";
         Enable(revertButton, has && (state == DraftState.Edited || (draftNew && touched)));
-        if (problem != null) problemAlert.Show(AvIcon.AlertTriangle, "PROBLEM", problem, AvState.Caution); else problemAlert.Hide();
-        noteLines.Set(problem != null ? "" : !has ? StudioWords.NoPilot : state == DraftState.Edited ? "EDITED · SAVE keeps it, REVERT drops it" : "");
+        if (problem != null) problemAlert.Show(AvIcon.AlertTriangle, MfdStrings.Wing.Problem, problem, AvState.Caution); else problemAlert.Hide();
+        noteLines.Set(problem != null ? "" : !has ? StudioWords.NoPilot : state == DraftState.Edited ? MfdStrings.Wing.EditedSaveKeepsItRevertDropsIt : "");
     }
 
     private void RefreshCard(bool has, Sprite portrait)
@@ -771,7 +752,6 @@ internal sealed class WmcStudio
         recruitReason = client ? StudioWords.ClientRecord : draft == null ? StudioWords.NoPilot
             : live == null && stored == null ? "Save the pilot first: RECRUIT adds a saved pilot to this mission." : live != null ? StudioWords.DischargeWhy(s) : null;
         recruitButton.Label = StudioWords.RecruitLabel(live != null, asking); recruitButton.Latched = asking; Enable(recruitButton, recruitReason == null);
-        recruitButton.Help = recruitReason ?? (live != null ? StudioWords.DischargeTip : StudioWords.RecruitTip);
         serviceLines.Set(stored != null ? StudioWords.Service(stored.Missions, stored.Sorties, stored.Kills) + " · " + StudioWords.BestRank(stored.Missions, stored.Xp)
             : draft == null ? "" : live != null ? SquadronWords.Row(s, ReferenceEquals(live, WingPilotRoster.Upcoming), n) + " · " + StudioWords.NotSaved : StudioWords.NotSaved);
     }
@@ -783,7 +763,7 @@ internal sealed class WmcStudio
         public PickerPart(RectTransform parent, Action prev, Action pick, Action next)
         {
             Rect = AvLay.Child(parent, "Picker"); Prev = AvControl.Make(Rect, new AvControl.Spec("", prev, AvButtonStyle.Quiet, AvIcon.ChevronLeft));
-            Pick = AvControl.Make(Rect, new AvControl.Spec("PILOT", pick, AvButtonStyle.Default, AvIcon.User)); Next = AvControl.Make(Rect, new AvControl.Spec("", next, AvButtonStyle.Quiet, AvIcon.ChevronRight));
+            Pick = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.PilotUpper, pick, AvButtonStyle.Default, AvIcon.User)); Next = AvControl.Make(Rect, new AvControl.Spec("", next, AvButtonStyle.Quiet, AvIcon.ChevronRight));
             Chip = new AvChip(Rect); Chip.Set(WmcText.Unknown, AvState.Inert);
         }
         public override float Measure(float width) => AvGridTokens.Row;
@@ -897,7 +877,7 @@ internal sealed class WingSquadronHead : AvPart
 
 internal sealed class FileFace
 {
-    public string Tab = "", Callsign = "", Name = "", RankLine = "", Stats = "", Radio = "", Stamp = "", Rail = "inert", RibbonHelp = "";
+    public string Tab = "", Callsign = "", Name = "", RankLine = "", Stats = "", Radio = "", Stamp = "", Rail = "inert";
     public WingRank Rank; public float Xp; public bool Dim; public readonly RibbonId[] Rack = new RibbonId[Ribbons.Max]; public int RibbonCount;
 }
 
@@ -906,7 +886,7 @@ internal sealed class WingFileTop : AvPart
     public const float H = 164f;
     private const float PortraitW = 72f, PortraitH = 96f, TextX = 84f, StampW = 104f, StampH = 24f, TabH = 16f;
     private static readonly string[] LadderLetters = { "R", "W", "V", "A", "L" };
-    private readonly Image portrait, ribbonHit; private readonly AvGaugeGraphic xpBar; private readonly AvFrame portraitBox; private readonly Image[] ticks = new Image[4];
+    private readonly Image portrait; private readonly AvGaugeGraphic xpBar; private readonly AvFrame portraitBox; private readonly Image[] ticks = new Image[4];
     private readonly AvVector art; private readonly TMP_Text tab, callsign, name, rankLine, stats, radio, ribbonCaption; private readonly TMP_Text[] letters = new TMP_Text[5];
     private readonly WingBadge stamp; private readonly FileFace face = new FileFace();
     private WingPilot shown; private int look = int.MinValue, faction = int.MinValue; private bool portraitSet; private float width = 300f;
@@ -921,7 +901,6 @@ internal sealed class WingFileTop : AvPart
         for (int i = 0; i < letters.Length; i++) letters[i] = WingInk.Label(Rect, "Rank" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, LadderLetters[i]);
         stats = WingInk.Label(Rect, "Stats", AvTextRole.DataSmall); radio = WingInk.Label(Rect, "Radio", AvTextRole.ProseSmall);
         ribbonCaption = WingInk.Label(Rect, "RibbonCaption", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
-        ribbonHit = AvLay.Solid(Rect, "RibbonHit", Color.clear); ribbonHit.raycastTarget = true; AvHelpTip.Attach(ribbonHit.gameObject, "");
         stamp = new WingBadge(Rect, 6f, true); Restyle();
     }
 
@@ -936,11 +915,11 @@ internal sealed class WingFileTop : AvPart
     public void Show(FileFace f)
     {
         face.Tab = f.Tab; face.Callsign = f.Callsign; face.Name = f.Name; face.RankLine = f.RankLine; face.Stats = f.Stats; face.Radio = f.Radio;
-        face.Stamp = f.Stamp; face.Rail = f.Rail; face.RibbonHelp = f.RibbonHelp; face.Rank = f.Rank; face.Xp = f.Xp; face.Dim = f.Dim; face.RibbonCount = f.RibbonCount;
+        face.Stamp = f.Stamp; face.Rail = f.Rail; face.Rank = f.Rank; face.Xp = f.Xp; face.Dim = f.Dim; face.RibbonCount = f.RibbonCount;
         Array.Copy(f.Rack, face.Rack, f.Rack.Length);
         AvBind.Text(tab, f.Tab); AvBind.Text(callsign, f.Callsign); AvBind.Text(name, f.Name); AvBind.Text(rankLine, f.RankLine); AvBind.Text(stats, f.Stats); AvBind.Text(radio, f.Radio);
-        AvBind.Text(ribbonCaption, f.RibbonCount > 0 ? AvNum.Fixed(f.RibbonCount, 0) + (f.RibbonCount == 1 ? " RIBBON" : " RIBBONS") : "NO RIBBONS");
-        AvHelpTip.Attach(ribbonHit.gameObject, f.RibbonHelp); stamp.Set(f.Stamp, f.Rail); stamp.SetShown(f.Stamp != WmcText.Unknown);
+        AvBind.Text(ribbonCaption, f.RibbonCount > 0 ? AvNum.Fixed(f.RibbonCount, 0) + (f.RibbonCount == 1 ? " RIBBON" : " RIBBONS") : MfdStrings.Wing.NoRibbons);
+        stamp.Set(f.Stamp, f.Rail); stamp.SetShown(f.Stamp != WmcText.Unknown);
         Restyle(); Draw();
     }
 
@@ -956,7 +935,7 @@ internal sealed class WingFileTop : AvPart
         float cell = rightW / letters.Length;
         for (int i = 0; i < letters.Length; i++) AvBind.Place(letters[i].rectTransform, TextX + i * cell + 18f, 90f, cell - 18f, 16f);
         AvBind.Place(stats.rectTransform, TextX, 108f, rightW, 16f); AvBind.Place(radio.rectTransform, TextX, 124f, rightW, 16f);
-        AvBind.Place(ribbonCaption.rectTransform, 0f, 124f, TextX - 6f, 16f); AvBind.Place(ribbonHit.rectTransform, 0f, 142f, s.W, H - 142f);
+        AvBind.Place(ribbonCaption.rectTransform, 0f, 124f, TextX - 6f, 16f);
         Draw();
     }
 
@@ -991,7 +970,7 @@ internal sealed class WingFileTop : AvPart
     public override void Restyle()
     {
         AvBind.Color(tab, WmcState.Color("info"));
-        portraitBox.SetBracket(3.5f, AvStyleHost.FuiColor("picked", AvTheme.Picked).WithAlpha(0.55f));
+
         portraitBox.Paint(AvStyleHost.FuiColor("inert", AvTheme.SurfaceInert), Color.clear);
         AvBind.Color(callsign, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)); AvBind.Color(name, AvInk.Dim); AvBind.Color(rankLine, AvInk.Dim); AvBind.Color(stats, AvInk.Ink); AvBind.Color(radio, AvInk.Dim); AvBind.Color(ribbonCaption, AvInk.Dim);
         SqdTone.SetBar(xpBar, float.IsNaN(face.Xp) ? 0f : face.Xp, face.Dim ? AvInk.Dim : AvStyleHost.FuiColor("friendly", AvTheme.Friendly), AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert));
@@ -1016,7 +995,7 @@ internal sealed class WingIdCard : AvPart
         Rect = AvLay.Child(parent, "IdCard"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
         art = AvVector.Create(Rect, "Art", 200); mark = new WingInsigniaImage(Rect);
         title = WingInk.Label(Rect, "Title", AvTextRole.Label, text: SquadronWords.SquadronTitle);
-        subtitle = WingInk.Label(Rect, "Subtitle", AvTextRole.Micro, text: "AIRCREW IDENTIFICATION · NOT TRANSFERABLE");
+        subtitle = WingInk.Label(Rect, "Subtitle", AvTextRole.Micro, text: MfdStrings.Wing.AircrewIdentificationNotTransferable);
         number = WingInk.Label(Rect, "Number", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
         portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portraitBox.Radius = 0f; portraitBox.Stroke = 0f; portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
         for (int i = 0; i < 4; i++) { key[i] = WingInk.Label(Rect, "Key" + Keys[i], AvTextRole.Micro, text: Keys[i]); value[i] = WingInk.Label(Rect, "Value" + Keys[i], AvTextRole.Label); }
@@ -1061,13 +1040,11 @@ internal sealed class WingIdCard : AvPart
     public override void Restyle()
     {
         Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
-        frame.SetBracket(4f, picked.WithAlpha(0.55f));
+
         frame.SetLeftBar(2.5f, picked);
         frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
-        Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.08f);
-        AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
-        frame.rectTransform.SetAsFirstSibling();
-        portraitBox.SetBracket(3.5f, picked.WithAlpha(0.45f));
+
+
         portraitBox.Paint(AvStyleHost.FuiColor("inert", AvTheme.SurfaceInert), Color.clear);
         AvBind.Color(title, AvInk.Ink);
         Color dim = AvInk.Dim; AvBind.Color(subtitle, dim); AvBind.Color(number, dim); AvBind.Color(bio, dim);
@@ -1129,7 +1106,7 @@ internal sealed class WingPilotRow : AvPart
     {
         Rect = AvLay.Child(parent, "PilotRow" + index); chrome = new AvRowChrome(Rect); chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
         AvHit hit = AvHit.On(chrome.Frame); hit.Hover = h => { hover = h; Restyle(); }; hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) click(index); };
-        AvHelpTip.Attach(chrome.Frame.gameObject, SquadronWords.RowTip); insignia = AvVector.Create(Rect, "Rank", 16);
+        insignia = AvVector.Create(Rect, "Rank", 16);
         callsign = WingInk.Label(Rect, "Callsign", AvTextRole.Label); name = WingInk.Label(Rect, "Name", AvTextRole.ProseSmall);
         kills = WingInk.Label(Rect, "Kills", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight); sorties = WingInk.Label(Rect, "Sorties", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
         state = new WingBadge(Rect); Restyle();
@@ -1171,7 +1148,7 @@ internal sealed class WingPilotList : AvPart
 
     public WingPilotList(RectTransform parent, int perPage, Action<int> click)
     {
-        Rect = AvLay.Child(parent, "PilotList"); string[] labels = { "CALLSIGN", "NAME", "K", "SRT", "STATUS" };
+        Rect = AvLay.Child(parent, "PilotList"); string[] labels = { MfdStrings.Wing.Callsign, MfdStrings.Wing.Name, MfdStrings.Wing.K, MfdStrings.Wing.Srt, MfdStrings.Wing.Status };
         for (int i = 0; i < heads.Length; i++) heads[i] = WingInk.Label(Rect, "Head" + labels[i], AvTextRole.Micro, i == 2 || i == 3 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, labels[i]);
         rows = new WingPilotRow[perPage]; for (int i = 0; i < perPage; i++) { rows[i] = new WingPilotRow(Rect, i, click); rows[i].Rect.gameObject.SetActive(false); }
         empty = new AvRow(Rect); empty.Set("", "", "", AvState.Inert); empty.Rect.gameObject.SetActive(false); Restyle();
@@ -1215,14 +1192,14 @@ internal sealed class WingRosterFoot : AvPart
         prev = AvControl.Make(Rect, new AvControl.Spec("", () => turn(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
         next = AvControl.Make(Rect, new AvControl.Spec("", () => turn(1), AvButtonStyle.Quiet, AvIcon.ChevronRight));
         label = AvText.Make(Rect, "Pages", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
-        Recruit = AvControl.Make(Rect, new AvControl.Spec("RECRUIT", recruit, AvButtonStyle.Default, AvIcon.Plus));
-        Studio = AvControl.Make(Rect, new AvControl.Spec("STUDIO", studio, AvButtonStyle.Quiet, AvIcon.Pencil));
-        Recruit.Help = SquadronWords.RecruitTip; Studio.Help = SquadronWords.StudioTip; Set(0, 1); Restyle();
+        Recruit = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.Recruit, recruit, AvButtonStyle.Default, AvIcon.Plus));
+        Studio = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.Studio, studio, AvButtonStyle.Quiet, AvIcon.Pencil));
+        Set(0, 1); Restyle();
     }
 
     public void Set(int newPage, int newPages) { if (newPage == page && newPages == pages) return; page = newPage; pages = newPages; AvText.Set(label, Pages.Label(page, pages)); Apply(); }
     public void SetEnabled(bool on, string reason) { if (on == enabled && reason == why) return; enabled = on; why = reason; Apply(); }
-    private void Apply() { prev.Interactable = enabled && page > 0; next.Interactable = enabled && page < pages - 1; prev.Help = enabled ? "Previous page" : why; next.Help = enabled ? "Next page" : why; }
+    private void Apply() { prev.Interactable = enabled && page > 0; next.Interactable = enabled && page < pages - 1; }
     public override float Measure(float width) => AvGridTokens.Row;
 
     public override void Place(AvSlot s)
@@ -1244,7 +1221,6 @@ internal sealed class WingPerkCard : AvPart
     public WingPerkCard(RectTransform parent, int index)
     {
         Rect = AvLay.Child(parent, "Perk" + index); chrome = new AvRowChrome(Rect); chrome.Frame.Radius = 0f; chrome.Frame.Stroke = 0f; chrome.Frame.Bracket = 0f;
-        chrome.Frame.raycastTarget = true; AvHelpTip.Attach(chrome.Frame.gameObject, "");
         badge = AvIcons.Make(Rect, AvIcon.Lock, 14f, AvInk.Dim);
         title = WingInk.Label(Rect, "Title", AvTextRole.Label); line = AvText.Make(Rect, "Line", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft, true);
         mark = WingInk.Label(Rect, "Mark", AvTextRole.Micro); Restyle();
@@ -1253,9 +1229,9 @@ internal sealed class WingPerkCard : AvPart
     public bool Set(PerkCard card, bool off)
     {
         bool grew = !string.Equals(line.text, card.Line, StringComparison.Ordinal); AvBind.Text(title, card.Title); AvBind.Text(line, PerkCards.Badge(card.Line, 46));
-        AvBind.Text(mark, off && card.Owned ? "PROGRESSION OFF" : ""); AvIcons.Set(badge, card.Locked ? AvIcon.Lock : AvIcon.Star, 14f);
+        AvBind.Text(mark, off && card.Owned ? MfdStrings.Wing.ProgressionOff : ""); AvIcons.Set(badge, card.Locked ? AvIcon.Lock : AvIcon.Star, 14f);
         locked = card.Locked; this.off = off; railClass = card.Locked ? "inert" : off ? "warn" : "live";
-        AvHelpTip.Attach(chrome.Frame.gameObject, card.Tip); Restyle(); return grew;
+        Restyle(); return grew;
     }
 
     private float TextW(float width) => width - PadX - IconW - 6f;
@@ -1274,7 +1250,7 @@ internal sealed class WingPerkCard : AvPart
     public override void Restyle()
     {
         Color railColor = WmcState.Color(railClass);
-        chrome.Frame.SetBracket(3.5f, railColor.WithAlpha(0.45f));
+
         chrome.PaintCustom(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear, railColor);
         AvBind.Color(badge, locked ? AvInk.Dim : off ? WmcState.Color("warn") : WmcState.Color("live"));
         AvBind.Color(title, locked ? AvInk.Dim : AvInk.Ink); AvBind.Color(line, AvInk.Dim); AvBind.Color(mark, WmcState.Color("warn"));
@@ -1291,7 +1267,7 @@ internal sealed class WingAssignLine : AvPart
         Rect = AvLay.Child(parent, "AssignLine"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
         icon = AvLay.Solid(Rect, "Icon", Color.white); icon.preserveAspect = true; icon.enabled = false;
-        key = WingInk.Label(Rect, "Key", AvTextRole.Micro, text: "ASSIGNED"); name = WingInk.Label(Rect, "Name", AvTextRole.Label);
+        key = WingInk.Label(Rect, "Key", AvTextRole.Micro, text: MfdStrings.Wing.Assigned); name = WingInk.Label(Rect, "Name", AvTextRole.Label);
         slot = AvText.Make(Rect, "Slot", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true); Restyle();
     }
 
@@ -1311,7 +1287,7 @@ internal sealed class WingAssignLine : AvPart
     public override void Restyle()
     {
         Color railColor = WmcState.Color(railClass);
-        frame.SetBracket(3.5f, railColor.WithAlpha(0.50f));
+
         frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear); AvBind.Color(rail, railColor); AvBind.Color(key, WmcState.Color("info")); AvBind.Color(name, AvInk.Ink); AvBind.Color(slot, AvInk.Dim);
     }
 }

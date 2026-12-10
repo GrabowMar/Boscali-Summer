@@ -330,22 +330,22 @@ internal sealed class StrAvatar
         if (tacticalBadge)
         {
             rankEmblem = AvIcons.Make(Rect, AvIcon.Star, 10f, Color.white);
-            text = AvText.Make(Rect, "Initials", AvTextRole.DataSmall, "CO", TextAlignmentOptions.Center);
+            text = AvText.Make(Rect, "Initials", AvTextRole.DataSmall, MfdStrings.Theater.Co, TextAlignmentOptions.Center);
         }
         else
         {
-            text = AvText.Make(Rect, "Initials", AvTextRole.Head, "CO", TextAlignmentOptions.Center);
+            text = AvText.Make(Rect, "Initials", AvTextRole.Head, MfdStrings.Theater.Co, TextAlignmentOptions.Center);
         }
         AvText.Fit(text, false);
         if (!tacticalBadge) AvLay.Fill(text.rectTransform);
         Restyle();
     }
 
-    public void Set(string initials) => AvText.Set(text, initials ?? "CO");
+    public void Set(string initials) => AvText.Set(text, initials ?? MfdStrings.Theater.Co);
 
     public void SetBadge(string initials, AvIcon emblem, Color rim, Color emblemTint)
     {
-        AvText.Set(text, initials ?? "CO");
+        AvText.Set(text, initials ?? MfdStrings.Theater.Co);
         if (rankEmblem != null && emblem != AvIcon.None) AvIcons.Set(rankEmblem, emblem, 10f);
         rimColor = rim;
         emblemColor = emblemTint;

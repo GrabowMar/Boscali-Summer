@@ -89,9 +89,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private TMP_Text dtg;
     private Image backing;
     private readonly List<AvHit> hitList = new List<AvHit>(32);
-    private readonly List<AvHelpTip> tipList = new List<AvHelpTip>(8);
     private AvHit hovered;
-    private AvHelpTip tipHovered, roleTip;
     private float nextRefresh, refusedUntil;
 
     private readonly AvControl[] classButtons = new AvControl[7];
@@ -109,7 +107,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
 
     private int lastMissionSec = -1, lastControlStateKey, lastWindKey;
     private long lastUtcMinute = -1;
-    private bool lastRoleHost, roleKnown, controlStateKnown, windKnown;
+    private bool controlStateKnown, windKnown;
     private string lastSkyRole;
 
     internal bool IsOpen => window != null && window.Visible;
@@ -142,7 +140,6 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private void OnWindowClosed()
     {
         WindowPointer.Hover(ref hovered, null);
-        if (tipHovered != null) { tipHovered.OnPointerExit(WindowPointer.Data()); tipHovered = null; }
         input.Give();
     }
 
@@ -169,25 +166,11 @@ internal sealed class MetOfficeWindow : MonoBehaviour
                 if (h != null && h.isActiveAndEnabled && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)h.transform, mouse, null)) { under = h; break; }
             }
             WindowPointer.Hover(ref hovered, under);
-            SetTip(mouse);
             if (under != null && Input.GetMouseButtonDown(0)) ((IPointerClickHandler)under).OnPointerClick(WindowPointer.Data());
         }
         if (Time.unscaledTime >= nextRefresh) { nextRefresh = Time.unscaledTime + 0.25f; Refresh(); }
     }
 
-    private void SetTip(Vector2 mouse)
-    {
-        AvHelpTip under = null;
-        for (int i = 0; i < tipList.Count; i++)
-        {
-            AvHelpTip t = tipList[i];
-            if (t != null && t.isActiveAndEnabled && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)t.transform, mouse, null)) { under = t; break; }
-        }
-        if (under == tipHovered) return;
-        if (tipHovered != null) tipHovered.OnPointerExit(WindowPointer.Data());
-        tipHovered = under;
-        if (tipHovered != null) tipHovered.OnPointerEnter(WindowPointer.Data());
-    }
 
     private void Keys()
     {
@@ -205,7 +188,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         MetState state = MetOfficeRules.State(id, model);
         if (!state.Enabled)
         {
-            window.Footer.SetHint(MetOfficeRules.Tip(id, model));
+            window.Footer.Set(MetOfficeRules.Tip(id, model), AvState.Caution);
             refusedUntil = Time.unscaledTime + 2.5f;
             return false;
         }
@@ -233,7 +216,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
 
     private void Build(Transform uiRoot)
     {
-        window = AvWindow.Build(uiRoot, "MetOffice", "WEATHER CONSOLE", MetOfficeLayout.Width, MetOfficeLayout.Height, SortOrder);
+        window = AvWindow.Build(uiRoot, "MetOffice", MfdStrings.Weather.WeatherConsole, MetOfficeLayout.Width, MetOfficeLayout.Height, SortOrder);
 
         CanvasScaler scaler = window.Root.parent.GetComponent<CanvasScaler>();
         if (scaler != null && window.Root.parent.parent == uiRoot)
@@ -242,7 +225,6 @@ internal sealed class MetOfficeWindow : MonoBehaviour
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         }
         window.Closed += OnWindowClosed;
-        window.CloseControl.Help = "Close the weather console (Esc or Ctrl+O).";
         window.Root.Find("Body").gameObject.SetActive(false);
 
         backing = AvLay.Solid(window.Root, "Backing", Color.clear);
@@ -255,10 +237,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         window.Footer.Place(new AvSlot(0f, MetOfficeLayout.Height - MetOfficeLayout.Footer, MetOfficeLayout.Width, MetOfficeLayout.Footer));
 
         hitList.AddRange(window.Root.GetComponentsInChildren<AvHit>(true));
-        tipList.AddRange(window.Root.GetComponentsInChildren<AvHelpTip>(true));
 
-        for (int i = tipList.Count - 1; i >= 0; i--)
-            if (tipList[i].GetComponent<AvHit>() != null) tipList.RemoveAt(i);
     }
 
     private void BuildTitleBar()
@@ -271,16 +250,14 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         AvLay.Place(plate.rectTransform, 8f, 5f, 52f, 20f);
         plate.Stroke = 0f;
         plate.Paint(AvInk.Key, Color.clear);
-        TMP_Text plateText = AvText.Make(r, "IdPlateText", AvTextRole.DataStrong, "ENV", TextAlignmentOptions.Center);
+        TMP_Text plateText = AvText.Make(r, "IdPlateText", AvTextRole.DataStrong, MfdStrings.Weather.Env, TextAlignmentOptions.Center);
         AvLay.Place(plateText, 8f, 5f, 52f, 20f);
         plateText.color = AvInk.Ground;
         dtg = AvText.Make(r, "Dtg", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
         AvLay.Place(dtg, right - 432f, 0f, 212f, 30f);
         dtg.color = AvInk.Muted;
-        AvHelpTip.Attach(dtg.gameObject, MetCatalog.DtgHelp);
         roleChip = new AvChip(r);
         roleChip.Place(new AvSlot(right - 214f, 6f, 150f, 18f));
-        roleTip = AvHelpTip.Attach(roleChip.Rect.gameObject, MetCatalog.RoleClientHelp);
         window.Ticker.Register(roleChip);
         window.Ticker.Register(new MetTitleTint(plate, plateText, dtg, backing));
     }
@@ -294,17 +271,16 @@ internal sealed class MetOfficeWindow : MonoBehaviour
             var cls = (WeatherRegimeType)i;
             AvControl btn = classGrid.Add(new AvControl.Spec(MetCatalog.ClassWords[i], () => picker.Browse(cls)));
             btn.SingleLine();
-            btn.Help = MetCatalog.ClassHelp;
             classButtons[i] = btn;
         }
-        gallery = f.Add(new MetSkyGallery(f.Content, s => Press(MetControl.Pin, s), Spec(MetControl.Auto, "AUTO\nMISSION WEATHER", AvIcon.Refresh)));
+        gallery = f.Add(new MetSkyGallery(f.Content, s => Press(MetControl.Pin, s), Spec(MetControl.Auto, MfdStrings.Weather.AutoMissionWeather, AvIcon.Refresh)));
         Reg(MetControl.Auto, gallery.Auto);
     }
 
     private void BuildRight()
     {
         AvFlow f = Column("Sky", MetOfficeLayout.Width - MetOfficeLayout.Pad - MetOfficeLayout.Right, MetOfficeLayout.Right);
-        skyCard = f.Add(new AvCard(f.Content, window.Ticker, MetOfficeLayout.Right, "SKY OVERHEAD"));
+        skyCard = f.Add(new AvCard(f.Content, window.Ticker, MetOfficeLayout.Right, MfdStrings.Weather.SkyOverhead));
         skyRail = AvLay.Solid(skyCard.Rect, "HeroRail", Color.clear);
         skyRail.rectTransform.anchorMin = Vector2.zero;
         skyRail.rectTransform.anchorMax = new Vector2(0f, 1f);
@@ -312,11 +288,11 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         skyRail.rectTransform.sizeDelta = new Vector2(3f, 0f);
         skyRail.rectTransform.anchoredPosition = Vector2.zero;
         skyRail.gameObject.SetActive(false);
-        rerollControl = Reg(MetControl.Reroll, AvControl.Make(skyCard.Rect, Spec(MetControl.Reroll, "RE-ROLL", AvIcon.Refresh)));
+        rerollControl = Reg(MetControl.Reroll, AvControl.Make(skyCard.Rect, Spec(MetControl.Reroll, MfdStrings.Weather.ReRoll, AvIcon.Refresh)));
         AvLay.Place(rerollControl.Rect, MetOfficeLayout.Right - 10f - 96f, 2f, 96f, 18f);
         sky = skyCard.Flow.Add(new MetSkyBody(skyCard.Flow.Content));
 
-        AvCard around = f.Add(new AvCard(f.Content, window.Ticker, MetOfficeLayout.Right, "WIND & FRONTS"));
+        AvCard around = f.Add(new AvCard(f.Content, window.Ticker, MetOfficeLayout.Right, MfdStrings.Weather.WindFronts));
         windNote = around.Flow.Add(new AvNote(around.Flow.Content, AvTextRole.DataStrong, true));
         windNote.MinHeight = MetOfficeLayout.WindLine;
         fronts = around.Flow.Add(new MetFrontsBody(around.Flow.Content));
@@ -327,7 +303,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private void BuildStrip()
     {
         float stripW = MetOfficeLayout.Width - 2f * MetOfficeLayout.Pad;
-        stripCard = new AvCard(window.Root, window.Ticker, stripW, "ALONG THE WIND");
+        stripCard = new AvCard(window.Root, window.Ticker, stripW, MfdStrings.Weather.AlongTheWind);
         window.Ticker.Register(stripCard);
         stripCaption = AvText.Make(stripCard.Rect, "Caption", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
         AvText.Fit(stripCaption, false);
@@ -359,15 +335,8 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         if (adapter == null || window == null) return;
         adapter.Fill(model);
         picker.Sync(model);
-        window.Footer.Set(MetOfficeRules.Status(model), model.Host && model.Captured ? AvState.Info : AvState.Caution);
-        if (refusedUntil > 0f && Time.unscaledTime > refusedUntil && hovered == null && tipHovered == null) { window.Footer.SetHint(null); refusedUntil = 0f; }
-        roleChip.Set(model.Host ? "HOST // ALL PLAYERS" : "READ ONLY", model.Host ? AvState.Ready : AvState.Caution);
-        if (!roleKnown || lastRoleHost != model.Host)
-        {
-            roleKnown = true;
-            lastRoleHost = model.Host;
-            if (roleTip != null) roleTip.Text = model.Host ? MetCatalog.RoleHostHelp : MetCatalog.RoleClientHelp;
-        }
+        if (Time.unscaledTime >= refusedUntil) window.Footer.Set(MetOfficeRules.Status(model), model.Host && model.Captured ? AvState.Info : AvState.Caution);
+        roleChip.Set(model.Host ? MfdStrings.Weather.HostAllPlayers : MfdStrings.Weather.ReadOnly, model.Host ? AvState.Ready : AvState.Caution);
         DateTime utc = DateTime.UtcNow;
         long utcMinute = utc.Ticks / TimeSpan.TicksPerMinute;
         int missionSec = model.MissionSeconds < 0f || float.IsNaN(model.MissionSeconds) ? 0 : (int)model.MissionSeconds;
@@ -388,8 +357,6 @@ internal sealed class MetOfficeWindow : MonoBehaviour
                 if (control[i] == null) continue;
                 var id = (MetControl)i;
                 control[i].Interactable = MetOfficeRules.State(id, model).Enabled;
-                string tip = MetOfficeRules.Tip(id, model);
-                if (!string.Equals(control[i].Help, tip, StringComparison.Ordinal)) control[i].Help = tip;
             }
         }
     }
@@ -398,7 +365,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     {
         for (int i = 0; i < classButtons.Length; i++) classButtons[i].Latched = (int)picker.Class == i;
         MetState pin = MetOfficeRules.State(MetControl.Pin, model);
-        gallery.Show(picker.Class, model.PinnedSky, model.Captured ? model.SkyNumber - 1 : -1, pin.Enabled, MetOfficeRules.Tip(MetControl.Pin, model));
+        gallery.Show(picker.Class, model.PinnedSky, model.Captured ? model.SkyNumber - 1 : -1, pin.Enabled);
         control[(int)MetControl.Auto].Latched = model.Captured && model.PinnedSky < 0 && !model.Forced;
         sky.Set(model);
         SetSkyRail(sky.RailState);
@@ -414,7 +381,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         if (!string.Equals(lastSkyRole, model.SkyRole, StringComparison.Ordinal))
         {
             lastSkyRole = model.SkyRole;
-            AvText.Set(stripCaption, model.SkyRole.Length > 0 ? "OVERHEAD · " + model.SkyRole : "");
+            AvText.Set(stripCaption, model.SkyRole.Length > 0 ? MfdStrings.Weather.Overhead(model.SkyRole) : "");
         }
     }
 }

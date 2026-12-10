@@ -45,7 +45,6 @@ internal sealed class MetSkyGallery : AvPart
     private bool showValid, artValid, lastEnabled;
     private WeatherRegimeType lastCls, artCls;
     private int lastPinned, lastOverhead, artPinned;
-    private string lastHelp;
 
     public AvControl Auto { get; }
 
@@ -63,66 +62,55 @@ internal sealed class MetSkyGallery : AvPart
         Auto = AvControl.Make(Rect, autoSpec);
     }
 
-    public void Show(WeatherRegimeType cls, int pinnedSky, int overheadSky, bool enabled, string help)
+    public void Show(WeatherRegimeType cls, int pinnedSky, int overheadSky, bool enabled)
     {
         bool dataChanged = !showValid || lastCls != cls || lastPinned != pinnedSky || lastOverhead != overheadSky || lastEnabled != enabled;
-        bool helpChanged = !string.Equals(lastHelp, help, StringComparison.Ordinal);
-        if (!dataChanged && !helpChanged) return;
+        if (!dataChanged) return;
 
-        if (dataChanged)
+        bool labelsDirty = !showValid || lastCls != cls || lastPinned != pinnedSky || lastOverhead != overheadSky;
+        bool artDirty = !artValid || artCls != cls || artPinned != pinnedSky;
+        showValid = true;
+        lastCls = cls;
+        lastPinned = pinnedSky;
+        lastOverhead = overheadSky;
+        lastEnabled = enabled;
+        pinned = pinnedSky;
+
+        if (labelsDirty)
         {
-            bool labelsDirty = !showValid || lastCls != cls || lastPinned != pinnedSky || lastOverhead != overheadSky;
-            bool artDirty = !artValid || artCls != cls || artPinned != pinnedSky;
-            showValid = true;
-            lastCls = cls;
-            lastPinned = pinnedSky;
-            lastOverhead = overheadSky;
-            lastEnabled = enabled;
-            pinned = pinnedSky;
-
-            if (labelsDirty)
+            int n = 0;
+            for (int i = 0; i < SkyLibrary.Count && n < TileCount; i++)
             {
-                int n = 0;
-                for (int i = 0; i < SkyLibrary.Count && n < TileCount; i++)
-                {
-                    if (SkyLibrary.ClassOf(i) != cls) continue;
-                    SkyDef d = SkyLibrary.Get(i);
-                    sky[n] = i;
-                    string flag = i == pinnedSky ? " · SET" : i == overheadSky ? " · OVERHEAD" : "";
-                    string label = TwoLines(d.Name) + "\n#" + d.Number + " · " + MetSkyFacts.Code(d) + flag;
-                    if (!string.Equals(tile[n].Label, label, StringComparison.Ordinal)) tile[n].Label = label;
-                    tile[n].Latched = i == pinnedSky;
-                    tile[n].Interactable = enabled;
-                    n++;
-                }
-                count = n;
-                for (int i = 0; i < TileCount; i++)
-                {
-                    bool active = i < count;
-                    if (!active) sky[i] = -1;
-                    AvBind.Active(tile[i], active);
-                    AvBind.Active(artHost[i], active);
-                }
+                if (SkyLibrary.ClassOf(i) != cls) continue;
+                SkyDef d = SkyLibrary.Get(i);
+                sky[n] = i;
+                string flag = i == pinnedSky ? MfdStrings.Weather.PinnedTileSuffix : i == overheadSky ? MfdStrings.Weather.OverheadTileSuffix : "";
+                string label = MfdStrings.Weather.SkyTile(TwoLines(d.Name), d.Number, MetSkyFacts.Code(d), flag);
+                if (!string.Equals(tile[n].Label, label, StringComparison.Ordinal)) tile[n].Label = label;
+                tile[n].Latched = i == pinnedSky;
+                tile[n].Interactable = enabled;
+                n++;
             }
-            else
+            count = n;
+            for (int i = 0; i < TileCount; i++)
             {
-                for (int i = 0; i < count; i++) tile[i].Interactable = enabled;
-            }
-
-            if (artDirty)
-            {
-                artValid = true;
-                artCls = cls;
-                artPinned = pinnedSky;
-                PaintAll();
+                bool active = i < count;
+                if (!active) sky[i] = -1;
+                AvBind.Active(tile[i], active);
+                AvBind.Active(artHost[i], active);
             }
         }
-
-        if (helpChanged || dataChanged)
+        else
         {
-            lastHelp = help;
-            for (int i = 0; i < count; i++)
-                if (!string.Equals(tile[i].Help, help, StringComparison.Ordinal)) tile[i].Help = help;
+            for (int i = 0; i < count; i++) tile[i].Interactable = enabled;
+        }
+
+        if (artDirty)
+        {
+            artValid = true;
+            artCls = cls;
+            artPinned = pinnedSky;
+            PaintAll();
         }
     }
 
@@ -198,7 +186,7 @@ internal sealed class MetSkyBody : EnvPart
     private readonly TMP_Text[] layerKey = new TMP_Text[3], layerBase = new TMP_Text[3], layerDetail = new TMP_Text[3];
     private readonly float[] layerCover = new float[3];
     private readonly WeatherGlyph glyph;
-    private static readonly string[] LayerNames = { "HIGH", "MID", "LOW" };
+    private static readonly string[] LayerNames = { MfdStrings.Weather.High, MfdStrings.Weather.Mid, MfdStrings.Weather.Low };
     private AvState state = AvState.Info;
     private DirtyKey skyKey;
     private string lastSkyName, lastMetar;
@@ -212,10 +200,10 @@ internal sealed class MetSkyBody : EnvPart
         word = Txt("Word", AvTextRole.Title, TextAlignmentOptions.MidlineLeft, "ink", false, true);
         cover = Txt("Cover", AvTextRole.DataStrong, TextAlignmentOptions.MidlineRight, "ink");
         coverCap = Txt("CoverCap", AvTextRole.Micro, TextAlignmentOptions.MidlineRight, "ink-muted");
-        coverCap.text = "COVER";
+        coverCap.text = MfdStrings.Weather.Cover;
         head = Txt("Head", AvTextRole.Label, TextAlignmentOptions.MidlineLeft, "ink-dim", false, true);
         metarKey = Txt("MetarKey", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "info");
-        metarKey.text = "METAR";
+        metarKey.text = MfdStrings.Weather.Metar;
         metarText = Txt("Metar", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink", false, true);
         for (int i = 0; i < 3; i++)
         {
@@ -247,7 +235,7 @@ internal sealed class MetSkyBody : EnvPart
         RegimeSnapshot regime = RegimeSnapshot.FromType(m.Class);
         state = m.Captured ? WeatherEnvView.RegimeState(m.Class) : AvState.Inert;
         AvText.Set(code, m.Captured ? AvStates.Glyph(state) + regime.Code : "—");
-        AvText.Set(word, m.Captured ? regime.Name.ToUpperInvariant() : "NO SKY YET");
+        AvText.Set(word, m.Captured ? regime.Name.ToUpperInvariant() : MfdStrings.Weather.NoSkyYet);
         AvText.Set(cover, m.Captured ? MetOfficeText.Cover(m.Cover) : "");
         AvText.Set(head, !m.Captured ? MetOfficeRules.Waiting : MetOfficeText.SkyHead(m.SkyNumber, m.SkyName.ToUpperInvariant()) + (m.PinnedSky >= 0 ? " · SET BY HOST" : " · MISSION WEATHER"));
         AvText.Set(metarText, m.Metar.Length > 0 ? m.Metar : "—");
@@ -372,12 +360,12 @@ internal sealed class MetFrontsBody : EnvPart
                 MetFront f = m.Fronts[order[r]];
                 kind[r] = f.Kind;
                 AvText.Set(word[r], MetOfficeText.FrontWord(f.Kind));
-                AvText.Set(where[r], AvNum.Fixed(rowDist[r], 0) + " KM " + rowCardinal[r]);
+                AvText.Set(where[r], MfdStrings.Weather.Km(AvNum.Fixed(rowDist[r], 0), rowCardinal[r]));
             }
             else
             {
                 rowCardinal[r] = null;
-                AvText.Set(word[r], r == 0 && m.Captured ? "NO FRONT NEAR" : "");
+                AvText.Set(word[r], r == 0 && m.Captured ? MfdStrings.Weather.NoFrontNear : "");
                 AvText.Set(where[r], "");
             }
         }
@@ -453,7 +441,7 @@ internal sealed class MetStripBody : EnvPart
             int km = AxisAt[i];
             axisLabel[i] = Txt("Axis" + i, AvTextRole.Micro, TextAlignmentOptions.Center, km == 0 ? "key" : "ink-muted");
             if (i == 0) axisLabel[i].alignment = TextAlignmentOptions.MidlineLeft; else if (i == AxisAt.Length - 1) axisLabel[i].alignment = TextAlignmentOptions.MidlineRight;
-            axisLabel[i].text = km == 0 ? "YOU" : i == 0 ? "150 KM DOWNWIND" : i == AxisAt.Length - 1 ? "UPWIND 150 KM" : Math.Abs(km) + " KM";
+            axisLabel[i].text = km == 0 ? MfdStrings.Weather.You : i == 0 ? MfdStrings.Weather.Value150KmDownwind : i == AxisAt.Length - 1 ? MfdStrings.Weather.Upwind150Km : MfdStrings.Weather.KmFormat(Math.Abs(km));
         }
         meta = Txt("Meta", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "ink-dim", false, true);
         Restyle();
@@ -497,7 +485,7 @@ internal sealed class MetStripBody : EnvPart
         }
         for (int i = 0; i < markLabel.Length; i++)
             AvText.Set(markLabel[i], i < markCount ? marks[i].Label ?? "" : "");
-        AvText.Set(meta, !m.Captured ? "" : m.PinnedSky >= 0 ? "SKY SET BY THE HOST · ONE SKY EVERYWHERE, NO FRONTS" : "PATTERN · " + m.StoryName.ToUpperInvariant());
+        AvText.Set(meta, !m.Captured ? "" : m.PinnedSky >= 0 ? MfdStrings.Weather.SkySetByTheHostOneSky : MfdStrings.Weather.Pattern(m.StoryName.ToUpperInvariant()));
         Arrange();
         Redraw();
     }

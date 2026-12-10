@@ -8,10 +8,9 @@ internal static class MfdColumnFold
 {
     private const string LegacyName = "NOAvionics.CardToggles";
 
-    private static MFDScreen stowed;
-
     internal static bool Folded { get; private set; }
     internal static bool CardsHidden { get; private set; }
+    internal static MFDScreen Selected { get; private set; }
 
     internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
@@ -22,41 +21,35 @@ internal static class MfdColumnFold
 
     internal static void Toggle()
     {
-        if (Folded) Unfold(true);
+        if (Folded) Unfold();
         else Fold();
     }
 
     internal static void Fold(MFDScreen screen = null)
     {
-        stowed = screen != null ? screen : MfdSinglePanelPatch.ActiveScreen;
+        Selected = screen != null ? screen : MfdSinglePanelPatch.ActiveScreen;
         Folded = true;
-        if (stowed != null && stowed.isActive) stowed.CloseScreen(Screen.width * Vector3.left);
+        if (Selected != null && Selected.isActive) Selected.CloseScreen(Screen.width * Vector3.left);
 
         MfdSinglePanelPatch.Reset();
         MfdRailPatch.ReLayoutNow();
         MfdRail.Refresh();
     }
 
-    internal static void Unfold(bool reopen)
+    internal static void Select(MFDScreen screen)
+    {
+        if (Selected == screen) return;
+        Selected = screen;
+        MfdRail.Refresh();
+    }
+
+    private static void Unfold()
     {
         CardsHidden = false;
-        if (!Folded)
-        {
-            MfdRailPatch.ReLayoutNow();
-            return;
-        }
+        MFDScreen page = Selected;
         Folded = false;
-        MFDScreen back = reopen ? stowed : null;
-        stowed = null;
-        if (back != null && !back.isActive && MfdPanelDock.IsDocked(back))
-        {
-            back.ShowScreen(Vector3.zero);
-            MfdSinglePanelPatch.Adopt(back);
-        }
-        else if (reopen && MfdSinglePanelPatch.ActiveScreen == null)
-        {
-            if (!MfdRail.Open("STR") && !MfdRail.Open("WMC")) MfdRail.OpenFirst();
-        }
+        Selected = null;
+        if (!MfdRail.Open(page) && !MfdRail.Open("STR") && !MfdRail.Open("WMC")) MfdRail.OpenFirst();
         MfdRailPatch.ReLayoutNow();
         MfdRail.Refresh();
     }
@@ -67,7 +60,7 @@ internal static class MfdColumnFold
 
     internal static void Reset()
     {
-        stowed = null;
+        Selected = null;
         Folded = false;
         CardsHidden = false;
     }

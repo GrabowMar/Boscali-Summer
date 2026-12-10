@@ -7,14 +7,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
 internal static class MfdChromeLay
 {
-    public static void Place(RectTransform target, Rect area)
-    {
-        target.anchorMin = target.anchorMax = new Vector2(0f, 1f);
-        target.pivot = new Vector2(0f, 1f);
-        target.anchoredPosition = new Vector2(area.x, area.y);
-        target.sizeDelta = new Vector2(area.width, area.height);
-        target.localScale = Vector3.one;
-    }
+    public static void Place(RectTransform target, Rect area) =>
+        AvBind.Place(target, area.x, -area.y, area.width, area.height);
 
     public static Image Rule(RectTransform parent, string name, Rect area, Color color)
     {
@@ -35,17 +29,16 @@ internal static class MfdChromeLay
     }
 
     public static AvFrame Glass(RectTransform parent, string name, float radius = MfdLayout.CardRadius) =>
-        AvGlass.Glaze(AvFrame.Add(parent, name, default), 0f);
+        AvGlass.Glaze(AvFrame.Add(parent, name, default), radius);
 
-    public static AvFrame Glaze(AvFrame frame, float radius = MfdLayout.CardRadius) => AvGlass.Glaze(frame, 0f);
+    public static AvFrame Glaze(AvFrame frame, float radius = MfdLayout.CardRadius) => AvGlass.Glaze(frame, radius);
 
     public static void PaintGlass(AvFrame frame, bool solid = false) => AvGlass.Paint(frame, solid);
 
-    // Smoked-glass overlay corner pill (#0B1016 eb + subtle light rim).
     public static AvFrame SmokedGlass(RectTransform parent, string name, float radius = MfdLayout.CardRadius)
     {
         AvFrame frame = AvFrame.Add(parent, name, default);
-        frame.Radius = 0f;
+        frame.Radius = radius;
         frame.Stroke = 1f;
         frame.Bracket = 0f;
         frame.Shadow = 0f;
@@ -59,13 +52,11 @@ internal static class MfdChromeLay
         if (frame == null) return;
         Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
         Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
-        Color fill = Color.Lerp(sunken, ground, 0.55f).WithAlpha(solid ? 0.96f : 0.94f);
-        Color rim = AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.55f);
-        frame.SetTopSpecular(Color.white.WithAlpha(0.11f));
+        Color fill = Color.Lerp(sunken, ground, 0.28f).WithAlpha(solid ? 1f : .97f);
+        Color rim = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
         frame.Paint(fill, rim);
     }
 
-    // s1 console surface (#0D131A + 1px #1E2934 rim, no shadow).
     public static void PaintSurface(AvFrame frame, float alpha = 0.96f)
     {
         if (frame == null) return;

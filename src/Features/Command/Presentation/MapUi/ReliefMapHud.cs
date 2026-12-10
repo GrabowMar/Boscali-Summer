@@ -34,7 +34,7 @@ internal static class ReliefMapHud
     private static readonly char[] GridSeparators = { ' ', '\n', '\r', '\t' };
     private static readonly char[] telBuf = new char[160];
 
-    private static RectTransform viewRoot, legendRoot, telemetryRoot, helpPopover;
+    private static RectTransform overlay, viewRoot, legendRoot, telemetryRoot, helpPopover;
     private static AvFrame viewFrame, zoomWell, legendFrame, telemetryFrame, helpFrame;
     private static AvControl northBtn, topBtn, fitBtn, zoomOutBtn, zoomInBtn, tiltBtn, followBtn, helpBtn;
     private static Image sep1, sep2, legendSep;
@@ -69,30 +69,19 @@ internal static class ReliefMapHud
 
     internal static float ViewWidth => viewRoot != null ? viewRoot.sizeDelta.x : 340f;
 
-    internal static Rect GetViewCollarExclusion(float mapW, float mapH) =>
-        viewRoot != null && viewRoot.gameObject.activeSelf
-            ? new Rect(mapW - Inset - viewRoot.sizeDelta.x - 4f, mapH - Inset - ViewH - 4f, viewRoot.sizeDelta.x + 8f, ViewH + 8f)
-            : default;
 
-    internal static Rect GetLegendCollarExclusion(float mapW) =>
-        legendRoot != null && legendRoot.gameObject.activeSelf
-            ? new Rect(mapW - Inset - legendRoot.sizeDelta.x - 4f, Inset - 4f, legendRoot.sizeDelta.x + 8f, LegendH + 8f)
-            : default;
-
-    internal static Rect GetTelemetryCollarExclusion(float mapW) =>
-        telemetryRoot != null && telemetryRoot.gameObject.activeSelf
-            ? new Rect(mapW - Inset - telemetryRoot.sizeDelta.x - 4f, Inset + LegendH + 2f, telemetryRoot.sizeDelta.x + 8f, TelemetryH + 8f)
-            : default;
+    private static float LegendBottom(float width) =>
+        width < MfdMapControls.SelectionWidth + (legendRoot == null ? 210f : legendRoot.sizeDelta.x) + 3f * Inset
+            ? Inset + 42f : Inset;
 
     internal static void SyncLayout(Canvas canvas, Rect mapArea)
     {
-        lastMapArea = mapArea;
         if (canvas == null || !DynamicMap.mapMaximized) return;
         var layer = (RectTransform)canvas.transform;
-        if (viewRoot == null || viewRoot.parent != layer || legendRoot == null || legendRoot.parent != layer)
-            Build(layer);
+        if (overlay == null || overlay.parent != layer) Build(layer);
+        lastMapArea = mapArea;
 
-        ReliefChartCollar.SyncLayout(canvas, mapArea);
+        AvBind.SiblingLast(overlay);
         PlaceCorners(mapArea);
     }
 
@@ -104,8 +93,7 @@ internal static class ReliefMapHud
             return;
         }
         var layer = (RectTransform)map.maximizedMapCanvas.transform;
-        if (viewRoot == null || viewRoot.parent != layer || legendRoot == null || legendRoot.parent != layer)
-            Build(layer);
+        if (overlay == null || overlay.parent != layer) Build(layer);
 
         if (lastMapArea.width <= 1f && MfdLayout.TryResolve(map.maximizedMapCanvas, out MfdLayout.Columns cols))
             lastMapArea = cols.Map;
@@ -117,11 +105,9 @@ internal static class ReliefMapHud
         {
             AvBind.Active(telemetryRoot, false);
             CloseHelp();
-            ReliefChartCollar.Hide();
             return;
         }
 
-        ReliefChartCollar.Tick(map, lastMapArea, true);
         PlaceCorners(lastMapArea);
         WatchHelpPopover();
 
@@ -201,26 +187,38 @@ internal static class ReliefMapHud
     private static void PlaceCorners(Rect map)
     {
         if (map.width <= 1f || map.height <= 1f) return;
+        float bottom = LegendBottom(map.width);
+        float right = map.xMax - Inset;
         if (viewRoot != null)
         {
-            viewRoot.anchoredPosition = new Vector2(map.xMax - Inset, map.y - Inset);
-            AvBind.SiblingLast(viewRoot);
+            FitCorner(viewRoot, map.width);
+            PlaceCorner(viewRoot, new Vector2(right, map.y - Inset));
         }
         if (helpPopover != null && helpOpen)
         {
-            helpPopover.anchoredPosition = new Vector2(map.xMax - Inset, map.y - Inset - ViewH - 6f);
-            AvBind.SiblingLast(helpPopover);
+            FitCorner(helpPopover, map.width);
+            PlaceCorner(helpPopover, new Vector2(right, map.y - Inset - ViewH - 6f));
         }
         if (legendRoot != null)
-        {
-            legendRoot.anchoredPosition = new Vector2(map.xMax - Inset, map.y - map.height + Inset);
-            AvBind.SiblingLast(legendRoot);
-        }
+            PlaceCorner(legendRoot, new Vector2(right, map.y - map.height + bottom));
         if (telemetryRoot != null && telemetryRoot.gameObject.activeSelf)
         {
-            telemetryRoot.anchoredPosition = new Vector2(map.xMax - Inset, map.y - map.height + Inset + LegendH + 6f);
-            AvBind.SiblingLast(telemetryRoot);
+            Vector2 size = new Vector2(Mathf.Min(TelemetryMinW, Mathf.Max(1f, map.width - Inset * 2f)), TelemetryH);
+            if (telemetryRoot.sizeDelta != size) telemetryRoot.sizeDelta = size;
+            PlaceCorner(telemetryRoot, new Vector2(right, map.y - map.height + bottom + LegendH + 6f));
         }
+    }
+
+    private static void PlaceCorner(RectTransform panel, Vector2 position)
+    {
+        if (panel.anchoredPosition != position) panel.anchoredPosition = position;
+    }
+
+    private static void FitCorner(RectTransform panel, float mapWidth)
+    {
+        float factor = Mathf.Clamp01((mapWidth - 2f * Inset) / Mathf.Max(1f, panel.sizeDelta.x));
+        Vector3 scale = new Vector3(factor, factor, 1f);
+        if (panel.localScale != scale) panel.localScale = scale;
     }
 
     private static void RefreshViewToolbar(bool drawing, bool topDown, bool following, bool ownAlive, float zoom, int pitchDeg)
@@ -665,7 +663,7 @@ internal static class ReliefMapHud
         }
     }
 
-    private static void StepZoom(float factor)
+    internal static void StepZoom(float factor)
     {
         if (MfdTerrainRelief.IsDrawing)
         {
@@ -688,10 +686,15 @@ internal static class ReliefMapHud
     private static void Build(RectTransform layer)
     {
         Reset();
-        BuildViewToolbar(layer);
-        BuildHelpPopover(layer);
-        BuildLegendPill(layer);
-        BuildTelemetryStrip(layer);
+        // The map and the left toolbar have their own canvas. Keep the four right-hand
+        // surfaces in one ordered canvas so moving the map cannot cover the controls.
+        overlay = AvLay.Child(layer, "NOAvionics.ReliefHud");
+        AvLay.Fill(overlay);
+        AvLay.Nest(overlay, true);
+        BuildViewToolbar(overlay);
+        BuildHelpPopover(overlay);
+        BuildLegendPill(overlay);
+        BuildTelemetryStrip(overlay);
 
         lastTheme = -1;
         lastRev = -1;
@@ -722,18 +725,12 @@ internal static class ReliefMapHud
         needle = northBtn.Glyph;
         compassVector = AvVector.Create(northBtn.Rect, "CompassDial", 48);
         compassVector.rectTransform.SetSiblingIndex(1);
-        MfdMapControls.BindToolbarTip(northBtn, () => "North Up / Compass",
-            () => "Align north up. Click again while North-Up for top-down.");
 
         topBtn = ToolbarIconBtn(viewRoot, AvIcon.None, SetTopDown, ref x, cy, IconBtnW, 14f);
         topVector = AvVector.Create(topBtn.Rect, "TopChart", 16);
         topVector.rectTransform.SetSiblingIndex(1);
-        MfdMapControls.BindToolbarTip(topBtn, () => "Top-Down Chart",
-            () => "Switch to straight top-down orthographic chart.");
 
         fitBtn = ToolbarIconBtn(viewRoot, AvIcon.Maximize, FitView, ref x, cy, IconBtnW, 15f);
-        MfdMapControls.BindToolbarTip(fitBtn, () => "Fit Map",
-            () => "Frame the entire mission theater (Home key).");
 
         sep1 = AvLay.Solid(viewRoot, "Sep1", Color.clear);
         sep1.raycastTarget = false;
@@ -741,7 +738,6 @@ internal static class ReliefMapHud
         x += 6f;
 
         zoomOutBtn = ToolbarIconBtn(viewRoot, AvIcon.Minus, () => StepZoom(1f / 1.35f), ref x, cy, IconBtnW, 14f);
-        MfdMapControls.BindToolbarTip(zoomOutBtn, () => "Zoom Out", () => "Step map zoom outward.");
 
         zoomWell = AvFrame.Add(viewRoot, "ZoomWell", default);
         zoomWell.Radius = 0f;
@@ -757,7 +753,6 @@ internal static class ReliefMapHud
         x += ZoomWellW + IconGap;
 
         zoomInBtn = ToolbarIconBtn(viewRoot, AvIcon.Plus, () => StepZoom(1.35f), ref x, cy, IconBtnW, 14f);
-        MfdMapControls.BindToolbarTip(zoomInBtn, () => "Zoom In", () => "Step map zoom inward.");
 
         sep2 = AvLay.Solid(viewRoot, "Sep2", Color.clear);
         sep2.raycastTarget = false;
@@ -769,21 +764,15 @@ internal static class ReliefMapHud
         tiltVector = AvVector.Create(tiltBtn.Rect, "TiltMountains", 16);
         tiltVector.rectTransform.SetSiblingIndex(1);
         tiltPitchLabel = AvText.Make(tiltBtn.Rect, "Pitch", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
-        tiltPitchLabel.fontSize = 11f;
+        AvText.Size(tiltPitchLabel, AvTypeScale.Floor);
         tiltPitchLabel.raycastTarget = false;
         AvText.Fit(tiltPitchLabel, false);
         MfdChromeLay.Place(tiltPitchLabel.rectTransform, new Rect(24f, 0f, 30f, BtnH));
         tiltPitchLabel.gameObject.SetActive(false);
-        MfdMapControls.BindToolbarTip(tiltBtn, () => "3D Terrain Tilt",
-            () => "Toggle 3D relief pitch (RMB drag or R/F).");
 
         followBtn = ToolbarIconBtn(viewRoot, AvIcon.CurrentLocation, ToggleFollow, ref x, cy, FollowW, 15f);
-        MfdMapControls.BindToolbarTip(followBtn, () => "Follow Ownship",
-            () => lastOwnAlive ? "Lock camera onto player aircraft." : "Unavailable (no active ownship).");
 
         helpBtn = ToolbarIconBtn(viewRoot, AvIcon.QuestionMark, ToggleHelp, ref x, cy, HelpW, 14f);
-        MfdMapControls.BindToolbarTip(helpBtn, () => "Map Controls",
-            () => "Show or hide mouse and keyboard quick reference.");
 
         lastTiltedLayout = false;
         LayoutRightToolbar(false);
@@ -837,7 +826,7 @@ internal static class ReliefMapHud
             helpKeyBoxes[i] = kb;
 
             TMP_Text kt = AvText.Make(kb.rectTransform, "K", AvTextRole.DataSmall, keys[i], TextAlignmentOptions.Center);
-            kt.fontSize = 11f;
+            AvText.Size(kt, AvTypeScale.Floor);
             kt.raycastTarget = false;
             AvLay.Fill(kt.rectTransform);
             AvText.Fit(kt, false);
@@ -861,9 +850,7 @@ internal static class ReliefMapHud
 
         legendFrame = MfdChromeLay.SmokedGlass(legendRoot, "Plate");
         AvLay.Fill(legendFrame.rectTransform);
-        legendFrame.raycastTarget = true;
-        MfdMapControls.BindToolbarTip(legendFrame, () => "IFF & Map Scale",
-            () => "Box: Ours · Diamond: Enemy · Square: Neutral · Circle: Unknown");
+        legendFrame.raycastTarget = false;
 
         legendVector = AvVector.Create(legendRoot, "Shapes", 64);
 
@@ -877,7 +864,7 @@ internal static class ReliefMapHud
         sv.anchoredPosition = new Vector2(LegendScaleX, 20f);
         sv.sizeDelta = new Vector2(84f, 10f);
 
-        scaleLabel = AvText.Make(legendRoot, "ScaleText", AvTextRole.DataSmall, "5 km · --", TextAlignmentOptions.MidlineLeft);
+        scaleLabel = AvText.Make(legendRoot, "ScaleText", AvTextRole.DataSmall, MfdStrings.Map.Value5Km, TextAlignmentOptions.MidlineLeft);
         scaleLabel.raycastTarget = false;
         AvText.Fit(scaleLabel, false);
 
@@ -917,8 +904,6 @@ internal static class ReliefMapHud
         MfdChromeLay.Place(scaleLabel.rectTransform, new Rect(LegendScaleX, -17f, blockW, 16f));
         float totalW = LegendScaleX + blockW + 12f;
         legendRoot.sizeDelta = new Vector2(totalW, LegendH);
-        if (telemetryRoot != null)
-            telemetryRoot.sizeDelta = new Vector2(Mathf.Max(TelemetryMinW, totalW), TelemetryH);
     }
 
     private static void ToggleHelp()
@@ -930,10 +915,10 @@ internal static class ReliefMapHud
     private static void OpenHelp()
     {
         helpOpen = true;
-        MfdMapControls.HideToolbarTip(helpBtn != null ? helpBtn.Rect : null);
         if (helpPopover != null)
         {
             helpPopover.gameObject.SetActive(true);
+            AvBind.SiblingLast(helpPopover);
             PlaceCorners(lastMapArea);
             MapUiPointer.Register(helpPopover);
         }
@@ -1083,12 +1068,10 @@ internal static class ReliefMapHud
         SetActiveRegistered(viewRoot, false);
         SetActiveRegistered(legendRoot, false);
         AvBind.Active(telemetryRoot, false);
-        ReliefChartCollar.Hide();
     }
 
     internal static void Reset()
     {
-        ReliefChartCollar.Reset();
         CloseHelp();
         if (viewRoot != null)
         {
@@ -1114,6 +1097,12 @@ internal static class ReliefMapHud
             Object.Destroy(helpPopover.gameObject);
         }
         viewRoot = legendRoot = telemetryRoot = helpPopover = null;
+        if (overlay != null)
+        {
+            overlay.gameObject.SetActive(false);
+            Object.Destroy(overlay.gameObject);
+            overlay = null;
+        }
         viewFrame = zoomWell = legendFrame = telemetryFrame = helpFrame = null;
         northBtn = topBtn = fitBtn = zoomOutBtn = zoomInBtn = tiltBtn = followBtn = helpBtn = null;
         sep1 = sep2 = legendSep = null;

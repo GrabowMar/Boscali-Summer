@@ -3,7 +3,11 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>BoscaliSummer</AssemblyName>
     <RootNamespace>BoscaliSummer</RootNamespace>
-    <Version>0.2.17.3</Version>
+    <!-- Lettered player releases retain a numeric loader version and a NuGet-compatible package version. -->
+    <Version>0.2.17.3b</Version>
+    <AssemblyVersion>0.2.17.3</AssemblyVersion>
+    <FileVersion>$(AssemblyVersion)</FileVersion>
+    <PackageVersion>$(AssemblyVersion)-b</PackageVersion>
     <DebugType>portable</DebugType>
     <NoWarn>$(NoWarn);CS0436;MSB3277</NoWarn>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -43,12 +47,13 @@
   <Target Name="CheckPluginVersionMatchesCsproj" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <_PluginSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/src/Plugin.cs'))</_PluginSource>
-      <_DeclaredVersion>$([System.Text.RegularExpressions.Regex]::Match($(_PluginSource), 'PluginVersion\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredVersion>
+      <_ReleaseLabel>$([System.Text.RegularExpressions.Regex]::Match($(_PluginSource), 'PluginVersion\s*=\s*"([^"]*)"').Groups[1].Value)</_ReleaseLabel>
+      <_DeclaredVersion>$([System.Text.RegularExpressions.Regex]::Match($(_PluginSource), 'LoaderVersion\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredVersion>
     </PropertyGroup>
     <Error Condition="'$(_DeclaredVersion)' == ''"
-           Text="Could not find Plugin.PluginVersion in src/Plugin.cs." />
-    <Error Condition="'$(_DeclaredVersion)' != '$(Version)'"
-           Text="Version mismatch: csproj &lt;Version&gt; is '$(Version)' but Plugin.PluginVersion is '$(_DeclaredVersion)'. Bump both." />
+           Text="Could not find Plugin.LoaderVersion in src/Plugin.cs." />
+    <Error Condition="'$(_DeclaredVersion)' != '$(AssemblyVersion)' or '$(_ReleaseLabel)' != '$(Version)'"
+           Text="AssemblyVersion and Version must match Plugin.LoaderVersion and Plugin.PluginVersion respectively." />
   </Target>
 
   <ItemGroup Label="Build-time tools">

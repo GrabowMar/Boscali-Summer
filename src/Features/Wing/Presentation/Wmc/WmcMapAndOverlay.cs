@@ -174,10 +174,10 @@ internal sealed class WmcMapInput
     public bool Arm(WmcContext c, MapMode mode)
     {
         if (mode == MapMode.Off) { Disarm(); return true; }
-        if (!DynamicMap.mapMaximized || SceneSingleton<DynamicMap>.i == null) { WingToast.Show("Open the map to place orders"); return false; }
-        if (c == null || !c.CanOrder) { WingToast.Show(c != null && c.Client ? "WMC: orders are host only for now" : "Wing Command is not ready"); return false; }
+        if (!DynamicMap.mapMaximized || SceneSingleton<DynamicMap>.i == null) { WingToast.Show(MfdStrings.Wing.OpenTheMapToPlaceOrders); return false; }
+        if (c == null || !c.CanOrder) { WingToast.Show(c != null && c.Client ? MfdStrings.Wing.WmcOrdersAreHostOnlyForNow : MfdStrings.Wing.WingCommandIsNotReady); return false; }
         if (OtherOwner() || !MapPicker.TryArm(MapPicker.WingPoint, MapPicker.GestureRight, MapOrders.Prompt(mode, c.ScopeLabel)))
-        { WingToast.Show("Another map tool is armed - cancel it first"); return false; }
+        { WingToast.Show(MfdStrings.Wing.AnotherMapToolIsArmedCancelIt); return false; }
         Mode = mode; armedScope = c.ScopeLabel; gesture.Clear(); pressed = false; targets.Clear(); Publish();
         return true;
     }
@@ -201,7 +201,7 @@ internal sealed class WmcMapInput
         selected = c != null && command ? c.Selection.Count : 0;
         canOrder = c != null && c.CanOrder;
         if (!visible || (Armed && !DynamicMap.mapMaximized)) { if (Armed) Disarm(); pressed = false; return; }
-        if (Armed && MapTool.CancelPressed() && !WmcNameField.Typing) { Disarm(); WingToast.Show("Map tool cancelled"); return; }
+        if (Armed && MapTool.CancelPressed() && !WmcNameField.Typing) { Disarm(); WingToast.Show(MfdStrings.Wing.MapToolCancelled); return; }
         if (Armed && c != null && !string.Equals(armedScope, c.ScopeLabel, StringComparison.Ordinal))
         { armedScope = c.ScopeLabel; MapPicker.TryArm(MapPicker.WingPoint, MapPicker.GestureRight, MapOrders.Prompt(Mode, armedScope)); }
         if (!MapOrders.Consumes(Armed, selected > 0 && canOrder, OtherOwner())) { pressed = false; Dragging = false; return; }
@@ -227,8 +227,8 @@ internal sealed class WmcMapInput
         MapClick click = MapOrders.Resolve(Mode, selected > 0, pointer, shift);
         if (click == MapClick.None) return;
         if (shift && WmcQueue.TryKind(click, out PlanKind queued)) { WmcQueue.Append(c, queued, point, radius); return; }
-        if (click == MapClick.NeedEnemy) { WingToast.Show("Right-click an enemy on the map"); return; }
-        if (click == MapClick.AddPoint) { WingToast.Show(c.Draft.Add(point.x, point.z) ? "Point " + c.Draft.Count + " added" : "The route is full (16 points)"); return; }
+        if (click == MapClick.NeedEnemy) { WingToast.Show(MfdStrings.Wing.RightClickAnEnemyOnTheMap); return; }
+        if (click == MapClick.AddPoint) { WingToast.Show(c.Draft.Add(point.x, point.z) ? MfdStrings.Wing.PointAdded(c.Draft.Count) : MfdStrings.Wing.TheRouteIsFull16Points); return; }
         WmcUi.Order(c, () => { if (WingOrders.Run(Build(c, click, point, unit, radius)).Accepted) Placed?.Invoke(point); });
     }
 

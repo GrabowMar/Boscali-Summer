@@ -53,7 +53,7 @@ internal static class ControlFieldCore
     }
 
     public static bool TryElapsed(float now, float updated, bool evaluated, bool snapshotChanged,
-        out float elapsed, out float consumed)
+        out float elapsed, out float consumed, float maximumElapsed = MaxElapsedSeconds)
     {
         float at = Finite(now, 0f);
         float was = Finite(updated, -1f);
@@ -77,7 +77,7 @@ internal static class ControlFieldCore
         }
         float interval = at - was;
         if (interval < 0f) interval = 0f;
-        if (interval > MaxElapsedSeconds) interval = MaxElapsedSeconds;
+        if (interval > maximumElapsed) interval = maximumElapsed;
         elapsed = interval;
         consumed = at;
         return true;

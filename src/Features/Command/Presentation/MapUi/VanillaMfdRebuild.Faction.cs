@@ -25,11 +25,11 @@ internal static partial class VanillaMfdRebuild
         private const int PageEconomy = 0, PagePolitics = 1, PageWarEffort = 2;
         private const int CabinetChoices = 3;
 
-        private static readonly string[] ClassLabels = { "BUILDINGS", "VEHICLES", "SHIPS", "AIRCRAFT" };
+        private static readonly string[] ClassLabels = { MfdStrings.Faction.Buildings, MfdStrings.Faction.Vehicles, MfdStrings.Faction.Ships, MfdStrings.Faction.Aircraft };
         private static readonly string[] BandNames =
-            { "MOBILIZED HOME FRONT", "STEADFAST MANDATE", "WAR WEARY", "CABINET IN CRISIS" };
+            { MfdStrings.Faction.MobilizedHomeFront, MfdStrings.Faction.SteadfastMandate, MfdStrings.Faction.WarWeary, MfdStrings.Faction.CabinetInCrisis };
         private static readonly int[] DonateShares = { 10, 25, 50, 100 };
-        private static readonly string[] DonateWords = { "10%", "25%", "50%", "ALL" };
+        private static readonly string[] DonateWords = { "10%", "25%", "50%", MfdStrings.Faction.All };
 
         private readonly InfoPanel_Faction source, otherSource;
         private readonly List<UnitDefinition> definitions = new List<UnitDefinition>();
@@ -41,7 +41,7 @@ internal static partial class VanillaMfdRebuild
 
         private FactionSelectorPart factionSelector;
 
-        private AvMetric[] economyStats;
+        private TreasuryLedger economyStats;
         private AvNote offNote;
         private IStrHub supplyHub;
         private StrViewModel supplyBound;
@@ -101,13 +101,6 @@ internal static partial class VanillaMfdRebuild
             (AvIcon.Swords, "War effort"),
         };
 
-        protected override string[] TabTips { get; } =
-        {
-            "Economy: funds, factories, warheads and the reserve stock the faction can still field, plus your donations and convoy purchases.",
-            "Politics: the morale mandate and what it does to contract pay, the cabinet's pending decision, and the doctrine in force.",
-            "War effort: what the faction has alive and has lost, its order of battle by class, and its airbases and players.",
-        };
-
         protected override void BuildContent()
         {
             factionSelector = new FactionSelectorPart(Console.Root, SelectFaction);
@@ -117,9 +110,6 @@ internal static partial class VanillaMfdRebuild
             BuildPoliticsPage(CreatePage());
             BuildWarEffortPage(CreatePage());
             SelectDefinitions(0);
-            Console.Orders(PageEconomy, "Treasury, production and supply for your side.");
-            Console.Orders(PagePolitics, "The cabinet's first answer wins. Below 50 morale contracts pay less.");
-            Console.Orders(PageWarEffort, "Types run busiest first and idle ones are left out. Opposition shows the last host sync.");
         }
 
         protected override void OnPageChanged(int index)
@@ -163,26 +153,26 @@ internal static partial class VanillaMfdRebuild
         {
             emptyApplied = true;
             RefreshSupply(null);
-            for (int i = 0; i < 4; i++) economyStats[i].Set("—", null, 0f, AvState.Inert);
+            for (int i = 0; i < 4; i++) economyStats.Set(i, "—", AvState.Inert);
             stock.Clear();
             stockTable.SetItems(stock);
 
-            mandateStrip.Headline.Set("REPORT UNAVAILABLE");
-            mandateStrip.Effect.Set("CONTRACT EFFECT / UNAVAILABLE");
+            mandateStrip.Headline.Set(MfdStrings.Faction.ReportUnavailable);
+            mandateStrip.Effect.Set(MfdStrings.Faction.ContractEffectUnavailable);
             mandateStrip.SetSeal(null);
             mandateStrip.SetState(AvState.Inert);
             mandateStrip.Bar.Set(0f, "—", AvState.Inert);
             RefreshCabinet(0);
             RefreshDoctrine(0);
 
-            factionHeader.Set("NO RETURN FROM FACTION HQ", "Standing by for the selected faction and its live mission data.", ownSide: selectedFaction == 0);
+            factionHeader.Set(MfdStrings.Faction.NoReturnFromFactionHq, "Standing by for the selected faction and its live mission data.", ownSide: selectedFaction == 0);
             factionHeader.SetLogo(null);
             for (int i = 0; i < 3; i++) effortStats.Set(i, "—", null, AvState.Inert, 0f);
             shownDefinitions.Clear();
-            definitionSummary.Set(ClassLabels[definitionGroup] + " · STATISTICS UNAVAILABLE");
+            definitionSummary.Set(MfdStrings.Faction.StatisticsUnavailable(ClassLabels[definitionGroup]));
             definitionTable.SetItems(shownDefinitions);
             SetForceTotals(null);
-            directorySummary.Set("UNAVAILABLE");
+            directorySummary.Set(MfdStrings.Faction.Unavailable);
             infoGrid.SetData(0, infoLabelFn, alwaysFalseFn, null);
             RefreshSegments();
         }
@@ -228,45 +218,32 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildEconomyPage(AvFlow page)
         {
-            economyStats = new[]
-            {
-                new AvMetric(page.Content, "FUNDS", AvGaugeShape.Segments),
-                new AvMetric(page.Content, "FACTORIES", AvGaugeShape.Segments),
-                new AvMetric(page.Content, "WARHEADS", AvGaugeShape.Segments),
-                new AvMetric(page.Content, "STOCK", AvGaugeShape.Segments),
-            };
-            AvHelpTip.Attach(economyStats[0].Rect.gameObject, "The faction's funds. Reinforcement waves, convoys and support are paid from them.");
-            AvHelpTip.Attach(economyStats[1].Rect.gameObject, "Factory zones the faction holds, out of every factory on the map.");
-            AvHelpTip.Attach(economyStats[2].Rect.gameObject, "Nuclear warheads stored at the faction's airbases.");
-            AvHelpTip.Attach(economyStats[3].Rect.gameObject, "Aircraft and vehicles held in reserve, ready to be fielded.");
-            page.Row(economyStats);
+            economyStats = page.Add(new TreasuryLedger(page.Content));
 
             supplyHub = StrViewHub.Active;
             offNote = page.Add(new AvNote(page.Content, ""));
 
-            donateSection = page.Section(AvIcon.Coins, "Treasury transfer", "");
+            donateSection = page.Section(AvIcon.Coins, MfdStrings.Faction.TreasuryTransfer, "");
             donateCard = page.Add(new AllocationDonateCard(page.Content, DonateWords, i => DonateShare(DonateShares[i])));
 
-            convoySection = page.Section(AvIcon.Truck, "Convoys", "");
+            convoySection = page.Section(AvIcon.Truck, MfdStrings.Faction.Convoys, "");
             convoyDeck = page.Add(new ConvoyDeckPart(page.Content, BuyConvoy));
 
-            page.Section(AvIcon.BuildingFactory, "Reserve stock", "");
+            page.Section(AvIcon.BuildingFactory, MfdStrings.Faction.ReserveStock, "");
             stockTable = page.Add(new ReserveStockTable(page.Content, page.Ticker,
                 DefinitionLabel,
                 d => d is AircraftDefinition ? "Aircraft" : d is ShipDefinition ? "Ship" : "Vehicle",
                 d => AvNum.Fixed(SupportedSupply(observedHq, d), 0),
                 DefinitionLiveText,
-                DefinitionLiveState,
-                DefinitionTooltipForObserved));
-            stockTable.EmptyText = "Nothing in reserve";
+                DefinitionLiveState));
+            stockTable.EmptyText = MfdStrings.Faction.NothingInReserve;
         }
 
         private void RefreshEconomy(FactionHQ hq, bool slow)
         {
             RefreshSupply(hq);
             float funds = hq.factionFunds;
-            float fundsFill = funds <= 0f ? 0f : Mathf.Clamp01(Mathf.Log10(1f + funds) / 4f);
-            economyStats[0].Set(AvNum.Money(funds), funds < 0f ? "OWED" : null, fundsFill, funds < 0f ? AvState.Caution : AvState.Ready);
+            economyStats.Set(0, AvNum.Money(funds), funds < 0f ? AvState.Caution : AvState.Ready);
             if (!slow) return;
 
             byte side = SelectedSide();
@@ -284,15 +261,15 @@ internal static partial class VanillaMfdRebuild
                     }
                 }
             }
-            if (side == 0) economyStats[1].Set("—", "OFF", 0f, AvState.Inert);
-            else if (total == 0) economyStats[1].Set("NONE", "ON MAP", 0f, AvState.Inert);
-            else economyStats[1].Set(held + "/" + total, "HELD", held / (float)total, held * 2 >= total ? AvState.Ready : AvState.Caution);
+            if (side == 0) economyStats.Set(1, MfdStrings.Faction.Off, AvState.Inert);
+            else if (total == 0) economyStats.Set(1, MfdStrings.Faction.None, AvState.Inert);
+            else economyStats.Set(1, held + "/" + total, held * 2 >= total ? AvState.Ready : AvState.Caution);
 
             int warheads = hq.GetWarheadStockpile();
-            economyStats[2].Set(AvNum.Fixed(warheads, 0), "STORED", warheads > 0 ? Mathf.Clamp01(warheads / 12f) : 0f, warheads > 0 ? AvState.Info : AvState.Inert);
+            economyStats.Set(2, AvNum.Fixed(warheads, 0), warheads > 0 ? AvState.Info : AvState.Inert);
 
             int reserve = CollectStock(hq);
-            economyStats[3].Set(AvNum.Fixed(reserve, 0), "UNITS", reserve > 0 ? Mathf.Clamp01(reserve / 60f) : 0f, reserve > 0 ? AvState.Ready : AvState.Caution);
+            economyStats.Set(3, AvNum.Fixed(reserve, 0), reserve > 0 ? AvState.Ready : AvState.Caution);
             stockTable.SetItems(stock);
         }
 
@@ -341,7 +318,7 @@ internal static partial class VanillaMfdRebuild
             bool str = own && live != null && ReferenceEquals(live, supplyHub) && live.Current.Built;
 
             offNote.SetShown(own && !str);
-            if (own && !str) offNote.Set("Strategic command off");
+            if (own && !str) offNote.Set(MfdStrings.Faction.StrategicCommandOff);
             donateSection.SetShown(str);
             donateCard.SetShown(str);
             if (!str)
@@ -364,10 +341,7 @@ internal static partial class VanillaMfdRebuild
             {
                 int share = DonateShares[i];
                 StrAct gate = StrGate.Check(vm, StrActionKind.Donate, StrItemId.None, share);
-                string why = gate.Allowed || string.IsNullOrEmpty(gate.Text) ? "" : " (" + gate.Text + ")";
-                donateCard.SetButton(i, gate.Allowed,
-                    "Give " + (share == 100 ? "all" : share + "%") +
-                    " of your allocation to the faction's funds. The staff pays its reinforcement waves from them." + why);
+                donateCard.SetButton(i, gate.Allowed);
             }
             convoyDeck.Bind(s, vm);
         }
@@ -378,30 +352,26 @@ internal static partial class VanillaMfdRebuild
         {
             mandateStrip = page.Add(new MandateStrip(page.Content));
             mandateStrip.Bar.Set(0f, "—", AvState.Inert);
-            mandateStrip.Headline.Set("AWAITING HOST");
+            mandateStrip.Headline.Set(MfdStrings.Faction.AwaitingHost);
             mandateStrip.Effect.Set("—");
-            mandateStrip.Bar.Help = "Morale: the host's 0-100 mandate. It starts at 50; captures, losses and contract results move it, " +
-                                    "and it scales contract money and XP.";
 
-            cabinetSection = page.Section(AvIcon.BuildingBank, "Cabinet", "Quiet");
+            cabinetSection = page.Section(AvIcon.BuildingBank, MfdStrings.Faction.Cabinet, MfdStrings.Faction.Quiet);
             cabinetBanner = page.Add(new StrCardBanner(page.Content));
             for (int i = 0; i < CabinetChoices; i++)
             {
                 int index = i;
-                cabinetChoices[i] = page.Buttons(new AvControl.Spec("Choice", () => PickCabinet(index), AvButtonStyle.Primary, AvIcon.Check));
+                cabinetChoices[i] = page.Buttons(new AvControl.Spec(MfdStrings.Faction.Choice, () => PickCabinet(index), AvButtonStyle.Primary, AvIcon.Check));
                 cabinetChoices[i].MinHeight = 30f;
                 cabinetChoices[i].Controls[0].SingleLine();
             }
             cabinetNote = page.Add(new AvNote(page.Content, AvTextRole.DataSmall, emphasize: true) { MinHeight = 20f });
 
-            doctrineSection = page.Section(AvIcon.Crest, "Theater doctrine");
+            doctrineSection = page.Section(AvIcon.Crest, MfdStrings.Faction.TheaterDoctrine);
             doctrineRow = page.Add(new AvRow(page.Content));
             doctrineRow.BadgeSlot = true;
-            doctrineRow.Help = "The doctrine in force and what OPS actions cost under it.";
-            doctrineChange = doctrineRow.AddTrailing(new AvControl.Spec("Change", () => AvConsole.Open(MfdSlots.Str, "CHAIN OF COMMAND"),
+            doctrineChange = doctrineRow.AddTrailing(new AvControl.Spec(MfdStrings.Faction.Change, () => AvConsole.Open(MfdSlots.Str, "CHAIN OF COMMAND"),
                 AvButtonStyle.Default, AvIcon.ArrowRight, iconRight: true));
             doctrineChange.SingleLine();
-            doctrineChange.Help = "Open THEATER › CHAIN OF COMMAND to enact a doctrine.";
         }
 
         private static int BandOf(float morale) => morale >= 80f ? 0 : morale >= 50f ? 1 : morale >= 25f ? 2 : 3;
@@ -412,10 +382,10 @@ internal static partial class VanillaMfdRebuild
             mandateStrip.SetSeal(hq.faction == null ? null : hq.faction.factionColorLogo);
             AvState state = !known ? AvState.Inert : morale >= 50f ? AvState.Ready : AvState.Caution;
             mandateStrip.SetState(state);
-            mandateStrip.Headline.Set(known ? BandNames[BandOf(morale)] : "REPORT UNAVAILABLE", state);
+            mandateStrip.Headline.Set(known ? BandNames[BandOf(morale)] : MfdStrings.Faction.ReportUnavailable, state);
             int percent = known ? Mathf.RoundToInt((multiplier - 1f) * 100f) : 0;
             mandateStrip.Bar.Set(known ? Mathf.Clamp01(morale / 100f) : 0f, known ? AvNum.Fixed(morale, 1) + " / 100" : "—", state);
-            mandateStrip.Effect.Set(known ? "CONTRACTS " + AvNum.Signed(percent, 0) + "% MONEY / XP" : "—");
+            mandateStrip.Effect.Set(known ? MfdStrings.Faction.ContractsMoneyXp(AvNum.Signed(percent, 0)) : "—");
 
             byte side = SelectedSide();
             RefreshCabinet(selectedFaction == 0 ? side : (byte)0);
@@ -434,15 +404,15 @@ internal static partial class VanillaMfdRebuild
                 cabinetBanner.SetShown(false);
                 for (int i = 0; i < CabinetChoices; i++) cabinetChoices[i].SetShown(false);
                 if (!show) return;
-                cabinetSection.SetCaption("QUIET");
-                cabinetNote.Set("No decision before the cabinet.", AvState.Inert);
+                cabinetSection.SetCaption(MfdStrings.Faction.QuietUpper);
+                cabinetNote.Set(MfdStrings.Faction.NoDecisionBeforeTheCabinet, AvState.Inert);
                 return;
             }
 
             bool waiting = card.ChosenIndex < 0;
             string clock = AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, card.ExpiresAt - WarState.GameTime)));
             cabinetSerial = card.Serial;
-            cabinetSection.SetCaption(waiting ? "DECIDE · " + clock : "DECIDED");
+            cabinetSection.SetCaption(waiting ? MfdStrings.Faction.Decide(clock) : MfdStrings.Faction.Decided);
             cabinetBanner.SetShown(true);
             cabinetBanner.Bind(card.ArtKey, card.Title.ToUpperInvariant(), card.Prompt, waiting ? clock : "DONE",
                 waiting ? AvState.Caution : AvState.Ready, AvIcon.Flag);
@@ -459,12 +429,11 @@ internal static partial class VanillaMfdRebuild
                 c.SetStyle(waiting ? AvButtonStyle.Primary : i == card.ChosenIndex ? AvButtonStyle.Default : AvButtonStyle.Quiet);
                 c.Latched = !waiting && i == card.ChosenIndex;
                 c.Interactable = waiting;
-                c.Help = choice.Summary;
             }
 
             string fallback = card.Choices != null && card.DefaultChoice >= 0 && card.DefaultChoice < card.Choices.Length
-                ? card.Choices[card.DefaultChoice].Label.ToUpperInvariant() : "THE DEFAULT";
-            cabinetNote.Set(waiting ? "Unanswered, the staff picks " + fallback + " in " + clock
+                ? card.Choices[card.DefaultChoice].Label.ToUpperInvariant() : MfdStrings.Faction.DefaultMandate;
+            cabinetNote.Set(waiting ? MfdStrings.Faction.UnansweredTheStaffPicksIn(fallback, clock)
                     : "Decided by " + (string.IsNullOrEmpty(card.ChosenBy) ? "the staff" : card.ChosenBy),
                 waiting ? AvState.Caution : AvState.Ready);
         }
@@ -491,7 +460,7 @@ internal static partial class VanillaMfdRebuild
                 doctrineRow.SetBadge(art != null ? art.texture : null);
             }
             doctrineRow.Set(StrGeneralSeatModel.DoctrineLabel(doc), StrGeneralSeatModel.DoctrineEffect(doc),
-                "OPS COST " + AvNum.PercentWhole(WarState.GetOpsCostFactor(side)), doc == WarDoctrine.None ? AvState.Inert : AvState.Ready);
+                MfdStrings.Faction.OpsCost(AvNum.PercentWhole(WarState.GetOpsCostFactor(side))), doc == WarDoctrine.None ? AvState.Inert : AvState.Ready);
             doctrineChange.Interactable = selectedFaction == 0;
         }
 
@@ -501,44 +470,38 @@ internal static partial class VanillaMfdRebuild
         {
             factionHeader = page.Add(new FactionHeaderPart(page.Content));
             effortStats = page.Add(new FactionEffortKpiDeck(page.Content));
-            effortStats.SetHelp(0, "Credit worth of everything the faction has alive.");
-            effortStats.SetHelp(1, "Units destroyed so far, every class.");
-            effortStats.SetHelp(2, "Personnel alive across every class.");
 
-            page.Section(AvIcon.Stack2, "Order of battle", "live / lost");
+            page.Section(AvIcon.Stack2, MfdStrings.Faction.OrderOfBattle, MfdStrings.Faction.LiveLost);
             AvIcon[] classIcons = { AvIcon.BuildingFactory, AvIcon.Tank, AvIcon.Ship, AvIcon.Plane };
-            var classSpecs = new ButtonSpec[ClassLabels.Length];
+            var classSpecs = new AvControl.Spec[ClassLabels.Length];
             for (int i = 0; i < classSpecs.Length; i++)
             {
                 int index = i;
-                classSpecs[i] = new ButtonSpec(ClassLabels[i], () => SelectDefinitions(index), AvButtonStyle.Tab,
-                    icon: classIcons[i],
-                    help: "List every " + ClassLabels[i].ToLowerInvariant().TrimEnd('s') + " type with its live and lost counts, busiest first.");
+                classSpecs[i] = new AvControl.Spec(ClassLabels[i], () => SelectDefinitions(index), AvButtonStyle.Tab,
+                    icon: classIcons[i]);
             }
             definitionTabs = MakeButtons(page, classSpecs);
             definitionSummary = page.Add(new AvNote(page.Content, AvTextRole.Micro));
             definitionTable = page.Add(new AvTable<UnitDefinition>(page.Content, page.Ticker, 8, new[]
             {
-                new AvColumn<UnitDefinition>("Type / Designation", DefinitionLabel, weight: 2.2f),
-                new AvColumn<UnitDefinition>("Live", DefinitionLiveText, fixedWidth: 52f, align: TextAlignmentOptions.MidlineRight, state: DefinitionLiveState),
-                new AvColumn<UnitDefinition>("Lost", DefinitionLostText, fixedWidth: 52f, align: TextAlignmentOptions.MidlineRight, state: DefinitionLostState),
-            }, rowHelp: DefinitionTooltipForObserved));
-            definitionTable.EmptyText = "No units recorded";
+                new AvColumn<UnitDefinition>(MfdStrings.Faction.TypeDesignation, DefinitionLabel, weight: 2.2f),
+                new AvColumn<UnitDefinition>(MfdStrings.Faction.Live, DefinitionLiveText, fixedWidth: 52f, align: TextAlignmentOptions.MidlineRight, state: DefinitionLiveState),
+                new AvColumn<UnitDefinition>(MfdStrings.Faction.Lost, DefinitionLostText, fixedWidth: 52f, align: TextAlignmentOptions.MidlineRight, state: DefinitionLostState),
+            }));
+            definitionTable.EmptyText = MfdStrings.Faction.NoUnitsRecorded;
 
-            page.Section(AvIcon.Runway, "Directory");
-            infoTabs = page.Add(AvSegmented.Strip(page.Content, new[] { "Airbases", "Players" },
+            page.Section(AvIcon.Runway, MfdStrings.Faction.Directory);
+            infoTabs = page.Add(AvSegmented.Strip(page.Content, new[] { MfdStrings.Faction.Airbases, MfdStrings.Faction.Players },
                 () => infoMode == InfoMode.Airbases ? 0 : 1, SelectInfo));
-            infoTabs.Options[0].Help = "List the faction's airbases with their operational state and aircraft count.";
-            infoTabs.Options[1].Help = "List the players on this faction with their craft and score.";
             directorySummary = page.Add(new AvNote(page.Content, AvTextRole.DataSmall));
             infoGrid = AddGrid(page, 1, 6, readOnly: true, rowHeight: 40f);
         }
 
         private void RefreshWarEffort(FactionHQ hq, bool slow)
         {
-            string name = hq.faction == null ? "FACTION" : hq.faction.factionName;
+            string name = hq.faction == null ? MfdStrings.Faction.Title : hq.faction.factionName;
             string extended = hq.faction == null ? null : hq.faction.factionExtendedName;
-            factionHeader.Set(name ?? "FACTION", (string.IsNullOrEmpty(extended)
+            factionHeader.Set(name ?? MfdStrings.Faction.Title, (string.IsNullOrEmpty(extended)
                 ? "FACTION STAFF RETURN" : extended.ToUpperInvariant()) + "  ·  SCORE " + AvNum.Fixed(hq.factionScore, 1),
                 ownSide: selectedFaction == 0);
             factionHeader.SetLogo(hq.faction == null ? null : hq.faction.factionColorLogo);
@@ -613,7 +576,7 @@ internal static partial class VanillaMfdRebuild
                 shownDefinitions.Sort(definitionOrder ??= CompareDefinitions);
             }
             definitionSummary.Set(ClassLabels[definitionGroup] + " · " +
-                (stats == null ? "STATISTICS UNAVAILABLE" : shownDefinitions.Count + " TYPES · " + live + " LIVE · " + lost + " LOST"));
+                (stats == null ? "STATISTICS UNAVAILABLE" : MfdStrings.Faction.TypesLiveLost(shownDefinitions.Count, live, lost)));
             definitionTable.SetItems(shownDefinitions);
         }
 
@@ -646,8 +609,6 @@ internal static partial class VanillaMfdRebuild
             observedHq != null && observedHq.missionStatsTracker != null && observedHq.missionStatsTracker.GetLostUnits(d) > 0
                 ? AvState.Caution : AvState.Inert;
 
-        private string DefinitionTooltipForObserved(UnitDefinition d) => DefinitionTooltip(d, observedHq);
-
         private int CompareDefinitions(UnitDefinition a, UnitDefinition b)
         {
             int byLive = sortStats.GetCurrentUnits(b).CompareTo(sortStats.GetCurrentUnits(a));
@@ -658,21 +619,10 @@ internal static partial class VanillaMfdRebuild
 
         private static string DefinitionLabel(UnitDefinition definition)
         {
-            if (definition == null) return "UNKNOWN";
+            if (definition == null) return MfdStrings.Faction.Unknown;
             // Full name first: short codes repeat across types (two building types are both "FAC").
             string name = !string.IsNullOrEmpty(definition.unitName) ? definition.unitName : definition.code;
-            return string.IsNullOrEmpty(name) ? "UNIT" : name.ToUpperInvariant();
-        }
-
-        private static string DefinitionTooltip(UnitDefinition definition, FactionHQ hq)
-        {
-            if (definition == null) return "UNIT";
-            string full = !string.IsNullOrEmpty(definition.unitName) ? definition.unitName : definition.code;
-            string detail = hq == null || hq.missionStatsTracker == null ? "—"
-                : AvNum.Fixed(hq.missionStatsTracker.GetCurrentUnits(definition), 0) + " LIVE  ·  " +
-                  AvNum.Fixed(hq.missionStatsTracker.GetLostUnits(definition), 0) + " LOST  ·  " +
-                  AvNum.Fixed(SupportedSupply(hq, definition), 0) + " IN STOCK";
-            return (full ?? "UNIT").ToUpperInvariant() + " · " + detail;
+            return string.IsNullOrEmpty(name) ? MfdStrings.Faction.Unit : name.ToUpperInvariant();
         }
 
         private void SelectDefinitions(int selected)
@@ -736,7 +686,7 @@ internal static partial class VanillaMfdRebuild
                 {
                     if (player == null) continue;
                     string craft = player.Aircraft != null && player.Aircraft.definition != null
-                        ? player.Aircraft.definition.unitName : "NO ACTIVE CRAFT";
+                        ? player.Aircraft.definition.unitName : MfdStrings.Faction.NoActiveCraft;
                     Sprite icon = player.Aircraft != null && player.Aircraft.definition != null
                         ? player.Aircraft.definition.mapIcon : null;
                     infoRows.Add(player.ToString().ToUpperInvariant());
@@ -782,7 +732,7 @@ internal static partial class VanillaMfdRebuild
                 icon = AvIcons.Make(Rect, AvIcon.Flame, 16f, Color.white);
                 Headline = new AvNote(Rect, AvTextRole.Head, true);
                 Effect = new AvNote(Rect, AvTextRole.Prose);
-                Bar = new AvHazardBar(Rect, "MORALE");
+                Bar = new AvHazardBar(Rect, MfdStrings.Faction.Morale);
                 Restyle();
             }
 
@@ -832,12 +782,81 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 Color ink = state == AvState.Inert ? GlassKit.Hairline() : AvInk.State(state);
-                frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
-                frame.SetBracket(4f, ink.WithAlpha(0.5f));
                 frame.SetLeftBar(state == AvState.Inert ? 0f : 3f, ink);
                 frame.Paint(GlassKit.Card(), Color.clear);
                 icon.color = state == AvState.Inert ? AvInk.Dim.WithAlpha(0.35f) : ink.WithAlpha(0.75f);
                 Headline?.Restyle(); Effect?.Restyle(); Bar?.Restyle();
+            }
+        }
+
+        private sealed class TreasuryLedger : AvPart
+        {
+            private readonly AvFrame frame;
+            private readonly Image divider;
+            private readonly TMP_Text[] labels = new TMP_Text[4], values = new TMP_Text[4];
+            private readonly AvState[] states = new AvState[4];
+
+            public TreasuryLedger(RectTransform parent)
+            {
+                Rect = AvLay.Child(parent, "Treasury ledger");
+                frame = AvFrame.Add(Rect, "Surface", default);
+                frame.raycastTarget = false;
+                frame.Stroke = 0f;
+                frame.Radius = 0f;
+                AvLay.Fill(frame.rectTransform);
+                divider = AvLay.Solid(Rect, "Column rule", Color.clear);
+                string[] titles = { MfdStrings.Faction.Funds, MfdStrings.Faction.Factories, MfdStrings.Faction.Warheads, MfdStrings.Faction.Stock };
+                for (int i = 0; i < titles.Length; i++)
+                {
+                    labels[i] = AvText.Make(Rect, "Label " + i, i == 0 ? AvTextRole.Label : AvTextRole.ProseSmall, titles[i]);
+                    values[i] = AvText.Make(Rect, "Value " + i, i == 0 ? AvTextRole.Display : AvTextRole.DataStrong, "—",
+                        i == 0 ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight);
+                    AvText.Fit(labels[i], false);
+                    AvText.Fit(values[i], false);
+                }
+                Restyle();
+            }
+
+            public void Set(int i, string value, AvState state)
+            {
+                AvText.Set(values[i], value);
+                if (states[i] == state) return;
+                states[i] = state;
+                AvBind.Color(values[i], Ink(i));
+            }
+
+            public override float Measure(float width) => width < 292f ? 116f : 76f;
+
+            public override void Place(AvSlot s)
+            {
+                base.Place(s);
+                bool stacked = s.W < 292f;
+                float split = stacked ? s.W : Mathf.Floor(s.W * .44f);
+                AvLay.Place(labels[0], 14f, stacked ? 2f : 12f, split - 24f, 18f);
+                AvLay.Place(values[0], 14f, stacked ? 18f : 30f, split - 24f, 28f);
+                AvLay.Place(divider.rectTransform, stacked ? 14f : split, stacked ? 48f : 9f,
+                    stacked ? Mathf.Max(0f, s.W - 28f) : 1f, stacked ? 1f : s.H - 18f);
+                float x = stacked ? 14f : split + 14f, w = Mathf.Max(1f, s.W - 14f - x);
+                for (int i = 1; i < 4; i++)
+                {
+                    float y = (stacked ? 51f : 8f) + (i - 1) * 20f;
+                    AvLay.Place(labels[i], x, y, w * .58f, 20f);
+                    AvLay.Place(values[i], x + w * .6f, y, w * .4f, 20f);
+                }
+            }
+
+            private Color Ink(int i) => states[i] == AvState.Caution ? AvInk.State(AvState.Caution)
+                : states[i] == AvState.Inert ? AvInk.Dim : AvInk.Ink;
+
+            public override void Restyle()
+            {
+                frame.Paint(GlassKit.Card(), Color.clear);
+                divider.color = GlassKit.Hairline();
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    labels[i].color = AvInk.Dim;
+                    values[i].color = Ink(i);
+                }
             }
         }
 
@@ -858,8 +877,8 @@ internal static partial class VanillaMfdRebuild
                 Logo = AvLay.Solid(Rect, "Logo", Color.white);
                 Logo.preserveAspect = true;
                 Logo.enabled = false;
-                name = AvText.Make(Rect, "Name", AvTextRole.Label, "SYNCING FACTION", TextAlignmentOptions.TopLeft, true);
-                subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.Micro, "LIVE THEATER ORDER OF BATTLE",
+                name = AvText.Make(Rect, "Name", AvTextRole.Head, MfdStrings.Faction.SyncingFaction, TextAlignmentOptions.TopLeft, true);
+                subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.Micro, MfdStrings.Faction.LiveTheaterOrderOfBattle,
                     TextAlignmentOptions.TopLeft, true);
                 Restyle();
             }
@@ -906,8 +925,6 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 Color accent = ownSide ? GlassKit.FriendlyBlue() : AvInk.State(AvState.Danger);
-                frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
-                frame.SetBracket(4f, accent.WithAlpha(0.5f));
                 frame.SetLeftBar(3f, accent);
                 frame.Paint(GlassKit.Card(), Color.clear);
                 name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
@@ -915,7 +932,6 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
-        // 3 tactical KPI tiles for War Effort (VALUE, LOSSES, MANPOWER) with 18px AvIcons, 12-segment LED gauges, and 3.5px corner fiducials.
         private sealed class FactionEffortKpiDeck : AvPart
         {
             private const float PadX = 12f, PadY = 8f;
@@ -930,7 +946,7 @@ internal static partial class VanillaMfdRebuild
             public FactionEffortKpiDeck(RectTransform parent)
             {
                 Rect = AvLay.Child(parent, "EffortKpiDeck");
-                string[] titles = { "VALUE", "LOSSES", "MANPOWER" };
+                string[] titles = { MfdStrings.Faction.Value, MfdStrings.Faction.Losses, MfdStrings.Faction.Manpower };
                 AvIcon[] glyphs = { AvIcon.Coins, AvIcon.Skull, AvIcon.UsersGroup };
                 for (int i = 0; i < 3; i++)
                 {
@@ -940,7 +956,7 @@ internal static partial class VanillaMfdRebuild
                     keys[i] = AvText.Make(Rect, "K" + i, AvTextRole.Label, titles[i]);
                     icons[i] = AvIcons.Make(Rect, glyphs[i], 18f, Color.white);
                     vals[i] = AvText.Make(Rect, "V" + i, AvTextRole.Display, "—");
-                    units[i] = AvText.Make(Rect, "U" + i, AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
+                    units[i] = AvText.Make(Rect, "U" + i, AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
                     AvText.Fit(keys[i], false);
                     AvText.Fit(vals[i], false);
                     AvText.Fit(units[i], false);
@@ -948,9 +964,7 @@ internal static partial class VanillaMfdRebuild
                     var go = new GameObject("Bar" + i, typeof(RectTransform), typeof(CanvasRenderer));
                     go.transform.SetParent(Rect, false);
                     bars[i] = go.AddComponent<AvGaugeGraphic>();
-                    bars[i].Shape = AvGaugeShape.Segments;
-                    bars[i].Segments = 12;
-                    bars[i].SegmentGap = 1.5f;
+                    bars[i].Shape = AvGaugeShape.Bar;
                     bars[i].raycastTarget = false;
                 }
                 Restyle();
@@ -969,14 +983,8 @@ internal static partial class VanillaMfdRebuild
                 }
             }
 
-            public void SetHelp(int index, string help)
-            {
-                if (index < 0 || index >= 3 || string.IsNullOrEmpty(help)) return;
-                frames[index].raycastTarget = true;
-                AvHelpTip.Attach(frames[index].gameObject, help, keys[index]);
-            }
 
-            public override float Measure(float width) => 58f;
+            public override float Measure(float width) => 68f;
 
             public override void Place(AvSlot s)
             {
@@ -989,11 +997,9 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Place(frames[i].rectTransform, x, 0f, colW, s.H);
                     AvLay.Place(keys[i].rectTransform, ix, PadY, Mathf.Max(0f, iw - 22f), 14f);
                     AvLay.Place(icons[i].rectTransform, x + colW - PadX - 18f, PadY - 1f, 18f, 18f);
-                    float uw = units[i].text.Length == 0 ? 0f : Mathf.Min(iw * 0.42f, AvText.Width(units[i]) + 4f);
-                    AvLay.Place(vals[i].rectTransform, ix, PadY + 13f, Mathf.Max(0f, iw - uw - (uw > 0f ? 6f : 0f)), 26f);
-                    units[i].gameObject.SetActive(uw > 0f);
-                    if (uw > 0f) AvLay.Place(units[i].rectTransform, ix + iw - uw, PadY + 21f, uw, 16f);
-                    AvLay.Place((RectTransform)bars[i].transform, ix, s.H - 9f, iw, 4f);
+                    AvLay.Place(vals[i].rectTransform, ix, PadY + 13f, iw, 26f);
+                    AvLay.Place(units[i].rectTransform, ix, PadY + 38f, iw, 15f);
+                    AvLay.Place((RectTransform)bars[i].transform, ix, s.H - 5f, iw, 2f);
                 }
             }
 
@@ -1007,11 +1013,8 @@ internal static partial class VanillaMfdRebuild
                 AvState st = states[i];
                 AvStyle m = AvStyleHost.FuiStyle("metric");
                 Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-                Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
                 Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
                 frames[i].Stroke = edge.a > 0f ? 1f : 0f;
-                frames[i].SetTopSpecular(Color.white.WithAlpha(0.055f));
-                frames[i].SetBracket(3.5f, hairline.WithAlpha(0.55f));
                 frames[i].Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
                 keys[i].color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
                 vals[i].color = st == AvState.Caution || st == AvState.Danger
@@ -1055,14 +1058,12 @@ internal static partial class VanillaMfdRebuild
                     btns[i] = AvFrame.Add(Rect, "Option" + i, default);
                     btns[i].Radius = 0f; btns[i].Stroke = 0f;
                     shapes[i] = App6Graphic.Make(btns[i].rectTransform, "Shape", i == 0 ? App6Kind.Friendly : App6Kind.Hostile);
-                    labels[i] = AvText.Make(btns[i].rectTransform, "Label", AvTextRole.Label, i == 0 ? "BDF" : "PALA", TextAlignmentOptions.MidlineLeft);
+                    labels[i] = AvText.Make(btns[i].rectTransform, "Label", AvTextRole.Label, i == 0 ? MfdStrings.Faction.Bdf : MfdStrings.Faction.Pala, TextAlignmentOptions.MidlineLeft);
                     AvText.Fit(labels[i], false);
                     hits[i] = AvHit.On(btns[i]);
                     hits[i].Hover = h => { hover[idx] = h; Restyle(); };
                     hits[i].Click = e => { if (e.button == PointerEventData.InputButton.Left && (idx == 0 || otherEnabled)) onPick?.Invoke(idx); };
                 }
-                AvHelpTip.Attach(btns[0].gameObject, "Show your own faction.", labels[0]);
-                AvHelpTip.Attach(btns[1].gameObject, "Show the opposing faction from the last host sync.", labels[1]);
                 Restyle();
             }
 
@@ -1123,7 +1124,7 @@ internal static partial class VanillaMfdRebuild
                 frame = AvFrame.Add(Rect, "Frame", default);
                 frame.Radius = 0f; frame.Stroke = 0f;
                 AvLay.Fill(frame.rectTransform);
-                eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Micro, "Allocation", TextAlignmentOptions.MidlineLeft);
+                eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Micro, MfdStrings.Faction.Allocation, TextAlignmentOptions.MidlineLeft);
                 amount = AvText.Make(Rect, "Amount", AvTextRole.Display, "0", TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(eyebrow, false);
                 AvText.Fit(amount, false);
@@ -1140,11 +1141,10 @@ internal static partial class VanillaMfdRebuild
 
             public void SetValue(string text) => AvText.Set(amount, string.IsNullOrEmpty(text) ? "0" : text);
 
-            public void SetButton(int index, bool interactable, string help)
+            public void SetButton(int index, bool interactable)
             {
                 if (index < 0 || index >= buttons.Length) return;
                 buttons[index].Interactable = interactable;
-                buttons[index].Help = help;
             }
 
             public override float Measure(float width) => 62f;
@@ -1213,7 +1213,7 @@ internal static partial class VanillaMfdRebuild
                     AvText.Fit(r.Cost, false);
                     AvText.Fit(r.Status, false);
                     r.Title.overflowMode = r.Detail.overflowMode = r.Status.overflowMode = TextOverflowModes.Ellipsis;
-                    r.Buy = AvControl.Make(r.Rect, new AvControl.Spec("Buy", () => onBuy?.Invoke(idx), AvButtonStyle.Default, AvIcon.Plus));
+                    r.Buy = AvControl.Make(r.Rect, new AvControl.Spec(MfdStrings.Faction.Buy, () => onBuy?.Invoke(idx), AvButtonStyle.Default, AvIcon.Plus));
                     r.Buy.SingleLine();
                     if (r.Buy.Glyph != null)
                     {
@@ -1248,9 +1248,7 @@ internal static partial class VanillaMfdRebuild
                     row.Rule.enabled = i < shownCount - 1;
                     StrAct gate = StrGate.Check(vm, StrActionKind.BuyConvoy, StrItemId.None, i);
                     row.Buy.Interactable = gate.Allowed;
-                    string why = gate.Allowed || string.IsNullOrEmpty(gate.Text) ? "" : " (" + gate.Text + ")";
-                    row.Buy.Help = "Buy this group from your allocation. A depot of your side delivers it and the AI takes it to the front." + why;
-                }
+                    }
                 Restyle();
                 float total = Measure(Rect.rect.width);
                 if (countChanged || !Mathf.Approximately(total, lastHeight)) Changed();
@@ -1337,7 +1335,7 @@ internal static partial class VanillaMfdRebuild
             private const float HeaderH = 22f, RowH = 34f, PadX = 8f, ColGap = 6f, IconW = 16f, IconGap = 6f;
             private const float ClassW = 74f, StockW = 52f, LiveW = 52f;
 
-            private readonly Func<UnitDefinition, string> typeTextFn, classTextFn, stockTextFn, liveTextFn, helpFn;
+            private readonly Func<UnitDefinition, string> typeTextFn, classTextFn, stockTextFn, liveTextFn;
             private readonly Func<UnitDefinition, AvState> liveStateFn;
             private readonly List<UnitDefinition> items = new List<UnitDefinition>(32);
             private readonly RectTransform headerRect;
@@ -1345,7 +1343,7 @@ internal static partial class VanillaMfdRebuild
             private readonly Image headerRule;
             private readonly AvPagedStack<StockRow> stack;
             private readonly AvNote emptyNote;
-            private string emptyText = "Nothing in reserve";
+            private string emptyText = MfdStrings.Faction.NothingInReserve;
 
             public ReserveStockTable(
                 RectTransform parent,
@@ -1354,19 +1352,17 @@ internal static partial class VanillaMfdRebuild
                 Func<UnitDefinition, string> classText,
                 Func<UnitDefinition, string> stockText,
                 Func<UnitDefinition, string> liveText,
-                Func<UnitDefinition, AvState> liveState,
-                Func<UnitDefinition, string> help)
+                Func<UnitDefinition, AvState> liveState)
             {
                 typeTextFn = typeText;
                 classTextFn = classText;
                 stockTextFn = stockText;
                 liveTextFn = liveText;
                 liveStateFn = liveState;
-                helpFn = help;
 
                 Rect = AvLay.Child(parent, "ReserveStockTable");
                 headerRect = AvLay.Child(Rect, "Header");
-                string[] headers = { "Type", "Class", "Stock", "Live" };
+                string[] headers = { MfdStrings.Faction.Type, MfdStrings.Faction.Class, MfdStrings.Faction.StockLabel, MfdStrings.Faction.Live };
                 TextAlignmentOptions[] aligns =
                 {
                     TextAlignmentOptions.MidlineLeft,
@@ -1534,7 +1530,6 @@ internal static partial class VanillaMfdRebuild
                 private readonly Image bottomRule;
                 private readonly TMP_Text icon, typeText, classText, stockText, liveText;
                 private readonly AvHit hit;
-                private AvHelpTip tip;
                 private UnitDefinition rowData;
                 private bool hover;
 
@@ -1570,9 +1565,6 @@ internal static partial class VanillaMfdRebuild
                     AvText.Set(stockText, owner.stockTextFn(d));
                     AvText.Set(liveText, owner.liveTextFn(d));
 
-                    string help = owner.helpFn != null ? owner.helpFn(d) : "";
-                    if (tip == null) tip = AvHelpTip.Attach(frame.gameObject, help, typeText);
-                    else tip.Text = help;
 
                     Restyle();
                 }

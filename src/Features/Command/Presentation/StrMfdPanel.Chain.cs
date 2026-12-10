@@ -47,18 +47,17 @@ internal sealed partial class StrMfdPanel
         AvFlow page = console.Page(TabChain);
 
         theaterCard = Live(TabChain, page.Add(new StrChainSeatCard(page.Content)));
-        theaterCard.Help = "Who commands the whole theater. Every front commander takes orders from this seat.";
 
-        appointSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, "Appoint the seat", "Host", AvIcon.UsersGroup)));
+        appointSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, MfdStrings.Theater.AppointTheSeat, MfdStrings.Theater.Host, AvIcon.UsersGroup)));
         for (int i = 0; i < MaxAppointRows; i++)
         {
             int idx = i;
             appointRows[i] = Live(TabChain, page.Add(new AvRow(page.Content)));
-            appointButtons[i] = appointRows[i].AddTrailing(new AvControl.Spec("APPOINT", () => ExecuteAppoint(appointIds[idx]), AvButtonStyle.Default));
+            appointButtons[i] = appointRows[i].AddTrailing(new AvControl.Spec(MfdStrings.Theater.Appoint, () => ExecuteAppoint(appointIds[idx]), AvButtonStyle.Default));
             appointButtons[i].SingleLine();
         }
 
-        doctrineSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, "Theater doctrine", "None", AvIcon.Crest)));
+        doctrineSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, MfdStrings.Theater.TheaterDoctrine, MfdStrings.Theater.None, AvIcon.Crest)));
         for (int i = 0; i < DoctrineCount; i++)
         {
             WarDoctrine d = DoctrineOrder[i];
@@ -69,7 +68,7 @@ internal sealed partial class StrMfdPanel
                 () => OnDoctrineClicked(d))));
         }
 
-        commanderSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, "Front commanders", string.Empty, AvIcon.Pilot)));
+        commanderSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, MfdStrings.Theater.FrontCommanders, string.Empty, AvIcon.Pilot)));
         for (int i = 0; i < MaxCommanderRows; i++)
         {
             int idx = i;
@@ -78,15 +77,11 @@ internal sealed partial class StrMfdPanel
                 () => PingFrontHq(commanderFrontIds[idx]))));
         }
 
-        regimentSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, "Regiments", string.Empty, AvIcon.Tank)));
+        regimentSection = Live(TabChain, page.Add(new StrSectionBar(page.Content, MfdStrings.Theater.Regiments, string.Empty, AvIcon.Tank)));
         chainRegimentTable = Live(TabChain, page.Add(new AvTable<WarRegimentView>(page.Content, page.Ticker, 6, RegimentColumns(withStatus: true),
-            rowState: r => ReadinessState(r.Readiness),
-            rowHelp: r => "Regiment " + r.Id.ToString(CultureInfo.InvariantCulture) + ": " + r.UnitCount.ToString(CultureInfo.InvariantCulture) +
-                          " units at " + AvNum.PercentWhole(r.Readiness) + " readiness.")));
-        chainRegimentTable.EmptyText = "NO REGIMENT ON THIS FRONT";
+            rowState: r => ReadinessState(r.Readiness))));
+        chainRegimentTable.EmptyText = MfdStrings.Theater.NoRegimentOnThisFront;
 
-        console.Orders(TabChain,
-            "The seat commands every front. Anyone on the side can enact a doctrine; only the host appoints the seat. Pick a commander to inspect regiments.");
     }
 
     private void ClearChainParts()
@@ -108,17 +103,17 @@ internal sealed partial class StrMfdPanel
     {
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
         WarDoctrine activeDoc = WarState.GetDoctrine(side);
-        string docLabel = activeDoc == WarDoctrine.None ? "None" : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(activeDoc));
+        string docLabel = activeDoc == WarDoctrine.None ? MfdStrings.Theater.None : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(activeDoc));
         string summary = "Doctrine " + docLabel + " · Morale " +
                          Mathf.RoundToInt(WarState.GetMorale(side)).ToString(CultureInfo.InvariantCulture) + "% · " +
                          scratch.Fronts.Count.ToString(CultureInfo.InvariantCulture) + (scratch.Fronts.Count == 1 ? " front" : " fronts");
 
-        if (!seat.HasPlayerSeat) theaterCard.Bind("AI", "AI general", summary, "AI", AvState.Inert);
-        else if (seated) theaterCard.Bind("YO", "You", summary, "Seated", AvState.Ready);
+        if (!seat.HasPlayerSeat) theaterCard.Bind("AI", "AI general", summary, MfdStrings.Theater.Ai, AvState.Inert);
+        else if (seated) theaterCard.Bind("YO", "You", summary, MfdStrings.Theater.Seated, AvState.Ready);
         else
         {
             string holder = StrUiKit.MixedTitle(seat.HolderName);
-            theaterCard.Bind(StrUiKit.InitialsOf(holder), holder, summary, "Seated", AvState.Caution);
+            theaterCard.Bind(StrUiKit.InitialsOf(holder), holder, summary, MfdStrings.Theater.Seated, AvState.Caution);
         }
 
         BindAppointRows(seat);
@@ -147,7 +142,7 @@ internal sealed partial class StrMfdPanel
             string hq = HqStatus(in f, snap.GameTime, out AvState hqState);
             string cmdName = StrUiKit.MixedTitle(StrGeneralSeatModel.FormatCommanderName(f.CommanderName));
             string frontZone = StrUiKit.MixedTitle(StrGeneralSeatModel.ZoneName(in snap, f.HqZoneId));
-            string frontText = string.IsNullOrEmpty(frontZone) ? "Front " + f.Id.ToString(CultureInfo.InvariantCulture)
+            string frontText = string.IsNullOrEmpty(frontZone) ? MfdStrings.Theater.Front(f.Id.ToString(CultureInfo.InvariantCulture))
                 : f.Id.ToString(CultureInfo.InvariantCulture) + " · " + frontZone;
             string sub = frontText + " · " + StrUiKit.MixedTitle(StrGeneralSeatModel.CommanderTraitText(f.CommanderTrait)) +
                          " · " + StrUiKit.MixedTitle(StrGeneralSeatModel.PostureLabel(f.Posture));
@@ -155,7 +150,7 @@ internal sealed partial class StrMfdPanel
         }
 
         WarFrontView front = FindFront(selectedFrontId);
-        string regCap = "No front";
+        string regCap = MfdStrings.Theater.NoFront;
         if (front.Id != 0)
         {
             string fZone = StrUiKit.MixedTitle(StrGeneralSeatModel.ZoneName(in snap, front.HqZoneId));
@@ -168,8 +163,8 @@ internal sealed partial class StrMfdPanel
             if (front.Id != 0 && scratch.Regiments[i].FrontId == front.Id) scratch.FrontRegiments.Add(scratch.Regiments[i]);
         chainRegimentTable.SetItems(scratch.FrontRegiments);
 
-        string who = !seat.HasPlayerSeat ? "AI general commands" : seated ? "You have command" : StrUiKit.MixedTitle(seat.HolderName) + " commands";
-        Console.Footer.Set(who + " · Doctrine " + docLabel + ".", seated ? AvState.Ready : AvState.Inert);
+        string who = !seat.HasPlayerSeat ? MfdStrings.Theater.AiGeneralCommands : seated ? MfdStrings.Theater.YouHaveCommand : MfdStrings.Theater.Commands(StrUiKit.MixedTitle(seat.HolderName));
+        Console.Footer.Set(MfdStrings.Theater.Doctrine(who, docLabel), seated ? AvState.Ready : AvState.Inert);
     }
 
     private void BindAppointRows(WarSeatView seat)
@@ -185,10 +180,10 @@ internal sealed partial class StrMfdPanel
             ulong id = i == 0 ? 0UL : scratch.PlayerIds[i - 1];
             appointIds[i] = id;
             bool current = i == 0 ? !seat.HasPlayerSeat : seat.HasPlayerSeat && seat.HolderPlayerId == id;
-            appointRows[i].Set(i == 0 ? "AI general" : StrUiKit.MixedTitle(scratch.PlayerNames[i - 1]),
-                i == 0 ? "Hand the theater back to the AI" : "Give this player the command seat",
+            appointRows[i].Set(i == 0 ? MfdStrings.Theater.AiGeneral : StrUiKit.MixedTitle(scratch.PlayerNames[i - 1]),
+                i == 0 ? MfdStrings.Theater.HandTheTheaterBackToTheAi : MfdStrings.Theater.GiveThisPlayerTheCommandSeat,
                 string.Empty, current ? AvState.Ready : AvState.Info);
-            appointButtons[i].Label = current ? "IN COMMAND" : "APPOINT";
+            appointButtons[i].Label = current ? MfdStrings.Theater.InCommand : MfdStrings.Theater.Appoint;
             appointButtons[i].SetStyle(current ? AvButtonStyle.Quiet : AvButtonStyle.Default);
             appointButtons[i].Interactable = !current;
         }
@@ -255,23 +250,15 @@ internal sealed partial class StrMfdPanel
             frame.Stroke = 1f;
             AvLay.Fill(frame.rectTransform);
             avatar = new StrAvatar(Rect, "SeatAvatar", tacticalBadge: true);
-            eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Label, "THEATER COMMANDER");
+            eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Label, MfdStrings.Theater.TheaterCommander);
             eyebrow.fontStyle = FontStyles.UpperCase;
-            name = AvText.Make(Rect, "Name", AvTextRole.Title, "AI general");
+            name = AvText.Make(Rect, "Name", AvTextRole.Title, MfdStrings.Theater.AiGeneral);
             summary = AvText.Make(Rect, "Summary", AvTextRole.ProseSmall, string.Empty);
             pill = new StrPill(Rect, "SeatPill");
             AvText.Fit(eyebrow, false); AvText.Fit(name, false); AvText.Fit(summary, false);
             Restyle();
         }
 
-        public string Help
-        {
-            set
-            {
-                frame.raycastTarget = !string.IsNullOrEmpty(value);
-                AvHelpTip.Attach(frame.gameObject, value, name);
-            }
-        }
 
         public void Bind(string initials, string holderName, string subText, string pillText, AvState pillState)
         {
@@ -312,8 +299,8 @@ internal sealed partial class StrMfdPanel
             Color accent = seatState == AvState.Ready ? picked
                 : seatState == AvState.Caution ? AvInk.State(AvState.Caution)
                 : AvStyleHost.FuiColor("select", AvTheme.Accent);
-            frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
-            frame.SetBracket(4f, accent.WithAlpha(0.45f));
+
+
             frame.SetLeftBar(seatState == AvState.Inert ? 0f : 3f, accent);
             frame.Paint(AvInk.Surface, seatState == AvState.Ready ? picked.WithAlpha(0.28f) : Color.clear);
             avatar.Restyle();
@@ -361,7 +348,7 @@ internal sealed partial class StrMfdPanel
             effect = AvText.Make(Rect, "Effect", AvTextRole.ProseSmall, effectText);
             AvText.Fit(title, false); AvText.Fit(effect, false);
 
-            Button = AvControl.Make(Rect, new AvControl.Spec("ENACT", onEnact, AvButtonStyle.Primary, AvIcon.Bolt));
+            Button = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Theater.Enact, onEnact, AvButtonStyle.Primary, AvIcon.Bolt));
             Button.SingleLine();
             Restyle();
         }
@@ -373,12 +360,11 @@ internal sealed partial class StrMfdPanel
             badge.texture = tex;
             badge.enabled = hasTex;
             badgeIcon.gameObject.SetActive(!hasTex);
-            Button.Label = isOn ? "ACTIVE" : "ENACT";
+            Button.Label = isOn ? MfdStrings.Theater.Active : MfdStrings.Theater.Enact;
             Button.SetIcon(isOn ? AvIcon.Check : AvIcon.Bolt);
             Button.SetStyle(isOn ? AvButtonStyle.Quiet : AvButtonStyle.Primary);
             Button.Latched = isOn;
             Button.Interactable = !isOn;
-            Button.Help = help;
             Restyle();
         }
 
@@ -404,12 +390,12 @@ internal sealed partial class StrMfdPanel
         {
             Color picked = StrUiKit.PickedColor();
             Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-            frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
+
             frame.SetBracket(active ? 4f : 0f, picked.WithAlpha(0.55f));
             frame.Paint(active ? AvInk.Raised : AvInk.Surface, active ? picked.WithAlpha(0.32f) : Color.clear);
             leftBar.color = active ? picked : Color.clear;
             Color plateEdge = (active ? picked : select).WithAlpha(0.35f);
-            badgePlate.SetBracket(3f, plateEdge);
+
             badgePlate.Paint(StrUiKit.SunkenSurface(), plateEdge);
             badgeIcon.color = active ? picked : select.WithAlpha(0.8f);
             title.color = AvInk.Ink;
@@ -446,7 +432,6 @@ internal sealed partial class StrMfdPanel
 
             hqPill = new StrPill(Rect, "HqPill");
             focusBtn = AvControl.Make(Rect, new AvControl.Spec(string.Empty, onFocus, AvButtonStyle.Quiet, AvIcon.Focus2));
-            focusBtn.Help = "Show this front's HQ on the map.";
 
             hit = AvHit.On(frame);
             hit.Hover = h => { hover = h; Restyle(); };

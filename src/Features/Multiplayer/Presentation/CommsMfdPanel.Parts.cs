@@ -13,8 +13,8 @@ internal sealed partial class CommsMfdPanel
 {
     private sealed class CommsAudienceCard : AvPart
     {
-        private const float BarH = 38f, PadX = 12f, SegW = 160f, SegH = 28f, IconSz = 13f;
-        private readonly AvFrame frame, well, teamBtn, allBtn;
+        private const float BarH = 44f, PadX = 10f, SegH = 36f, IconSz = 13f;
+        private readonly AvFrame frame, teamBtn, allBtn;
         private readonly Image teamBar, allBar;
         private readonly TMP_Text eyebrow, teamIcon, teamText, allIcon, allText;
         private readonly AvHit teamHit, allHit;
@@ -30,17 +30,14 @@ internal sealed partial class CommsMfdPanel
             frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
 
-            eyebrow = AvText.Make(Rect, "Channel", AvTextRole.Label, "CHANNEL", TextAlignmentOptions.MidlineLeft);
+            eyebrow = AvText.Make(Rect, "Channel", AvTextRole.Label, MfdStrings.Comms.Channel, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(eyebrow, false);
-
-            well = AvLay.Framed(Rect, "SegWell", default, Color.clear, Color.clear, 0f);
-            well.Radius = 0f;
 
             teamBtn = AvLay.Framed(Rect, "TeamBtn", default, Color.clear, Color.clear, 0f);
             teamBtn.Radius = 0f;
             teamBar = AvLay.Solid(teamBtn.rectTransform, "Bar", Color.clear);
             teamIcon = AvIcons.Make(teamBtn.rectTransform, AvIcon.UsersGroup, IconSz, Color.white);
-            teamText = AvText.Make(teamBtn.rectTransform, "Label", AvTextRole.Label, "TEAM", TextAlignmentOptions.MidlineLeft);
+            teamText = AvText.Make(teamBtn.rectTransform, "Label", AvTextRole.Label, MfdStrings.Comms.Team, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(teamText, false);
             teamHit = AvHit.On(teamBtn);
             teamHit.Hover = h => { hoverTeam = h; Restyle(); };
@@ -50,14 +47,12 @@ internal sealed partial class CommsMfdPanel
             allBtn.Radius = 0f;
             allBar = AvLay.Solid(allBtn.rectTransform, "Bar", Color.clear);
             allIcon = AvIcons.Make(allBtn.rectTransform, AvIcon.Broadcast, IconSz, Color.white);
-            allText = AvText.Make(allBtn.rectTransform, "Label", AvTextRole.Label, "ALL", TextAlignmentOptions.MidlineLeft);
+            allText = AvText.Make(allBtn.rectTransform, "Label", AvTextRole.Label, MfdStrings.Comms.All, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(allText, false);
             allHit = AvHit.On(allBtn);
             allHit.Hover = h => { hoverAll = h; Restyle(); };
             allHit.Click = e => { if (e.button == PointerEventData.InputButton.Left && allowAll) onSelect?.Invoke(true); };
 
-            AvHelpTip.Attach(teamBtn.gameObject, "Send to your team only.", teamText);
-            AvHelpTip.Attach(allBtn.gameObject, "Send to both sides for one post, then return to Team.", allText);
             Restyle();
         }
 
@@ -75,11 +70,11 @@ internal sealed partial class CommsMfdPanel
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float sx = s.W - PadX - SegW;
+            float segW = Mathf.Min(s.W * .63f, 256f);
+            float sx = s.W - PadX - segW;
             float sy = (s.H - SegH) * 0.5f;
             AvLay.Place(eyebrow.rectTransform, PadX, 0f, Mathf.Max(40f, sx - PadX - 8f), s.H);
-            AvLay.Place(well.rectTransform, sx, sy, SegW, SegH);
-            float bw = (SegW - 6f) * 0.5f;
+            float bw = (segW - 6f) * 0.5f;
             float bh = SegH - 4f;
             AvLay.Place(teamBtn.rectTransform, sx + 2f, sy + 2f, bw, bh);
             AvLay.Place(allBtn.rectTransform, sx + 4f + bw, sy + 2f, bw, bh);
@@ -103,7 +98,6 @@ internal sealed partial class CommsMfdPanel
             styledHoverTeam = hoverTeam;
             styledHoverAll = hoverAll;
 
-            Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
             Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
@@ -112,9 +106,8 @@ internal sealed partial class CommsMfdPanel
             Color muted = AvInk.Muted;
             Color cy = AvInk.Select;
 
-            frame.Paint(s2, AvInk.Hairline.WithAlpha(0.45f));
-            frame.SetBracket(3.5f, cy.WithAlpha(0.35f));
-            well.Paint(s0, Color.clear);
+            frame.Paint(s2, Color.clear);
+
             eyebrow.color = dim;
 
             bool teamOn = !isAll;
@@ -133,7 +126,7 @@ internal sealed partial class CommsMfdPanel
 
     private sealed class CommsBrevityGrid : AvPart
     {
-        private const float CellH = 36f, Gap = 6f, BarW = 3f, IconSize = 15f, PinSize = 12f;
+        private const float CellH = 42f, Gap = 4f, IconSize = 15f, PinSize = 12f;
 
         private static readonly AvIcon[] BrevityIcons =
         {
@@ -155,7 +148,7 @@ internal sealed partial class CommsMfdPanel
         {
             public int Index;
             public RectTransform Rect;
-            public AvFrame Frame, Bar;
+            public AvFrame Frame;
             public TMP_Text Icon, Call, Pin;
             public AvHit Hit;
             public CommsTone Tone;
@@ -163,11 +156,17 @@ internal sealed partial class CommsMfdPanel
         }
 
         private readonly Tile[] tiles;
+        private readonly TMP_Text[] groupLabels;
 
         public CommsBrevityGrid(RectTransform parent, Action<int> onCall)
         {
             Rect = AvLay.Child(parent, "BrevityGrid");
             BrevityCall[] calls = CommsCatalog.Calls;
+            groupLabels = new[] {
+                AvText.Make(Rect, "Position", AvTextRole.Label, MfdStrings.Comms.PositionCalls),
+                AvText.Make(Rect, "Status", AvTextRole.Label, MfdStrings.Comms.FlightStatus),
+                AvText.Make(Rect, "Replies", AvTextRole.Label, MfdStrings.Comms.Replies)
+            };
             tiles = new Tile[calls.Length];
             for (int i = 0; i < calls.Length; i++)
             {
@@ -183,13 +182,10 @@ internal sealed partial class CommsMfdPanel
                 t.Frame = AvLay.Framed(t.Rect, "Frame", default, Color.clear, Color.clear, 0f);
                 t.Frame.Radius = 0f;
                 AvLay.Fill(t.Frame.rectTransform);
-                t.Bar = AvLay.Framed(t.Rect, "Bar", default, Color.clear, Color.clear, 0f);
-                t.Bar.Radius = 0f;
                 AvIcon iconKind = i < BrevityIcons.Length ? BrevityIcons[i] : AvIcon.Message2;
                 t.Icon = AvIcons.Make(t.Rect, iconKind, IconSize, Color.white);
-                t.Call = AvText.Make(t.Rect, "Call", AvTextRole.Head, b.Code, TextAlignmentOptions.MidlineLeft);
-                t.Call.fontStyle = FontStyles.UpperCase | FontStyles.Bold;
-                AvText.Fit(t.Call, false);
+                t.Call = AvText.Make(t.Rect, "Call", AvTextRole.Prose, MfdStrings.Comms.CallLabel(b.Code), TextAlignmentOptions.MidlineLeft);
+                AvText.Fit(t.Call, true);
                 if (t.HasPin)
                     t.Pin = AvIcons.Make(t.Rect, AvIcon.MapPin, PinSize, Color.white);
 
@@ -197,31 +193,33 @@ internal sealed partial class CommsMfdPanel
                 t.Hit.Hover = h => { t.Hover = h; PaintTile(t); };
                 t.Hit.Press = p => { t.Pressed = p; PaintTile(t); };
                 t.Hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) onCall?.Invoke(callIndex); };
-                AvHelpTip.Attach(t.Frame.gameObject,
-                    b.Code + ": " + b.Meaning + (b.MarksPosition ? " Also pins a ping to your aircraft." : "") + " Always goes to your team.",
-                    t.Call);
                 tiles[i] = t;
             }
             Restyle();
         }
 
+        private static int Columns(float width) => width >= 440f ? 4 : width >= 220f ? 2 : 1;
+        private static float GroupHeight(int columns) => 21f + (4 / columns) * (CellH + Gap);
+
         public override float Measure(float width)
         {
-            int rows = Mathf.CeilToInt(tiles.Length / 3f);
-            return rows * CellH + Mathf.Max(0, rows - 1) * Gap;
+            return groupLabels.Length * GroupHeight(Columns(width)) - Gap;
         }
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float colW = AvFlowMath.ColumnWidth(s.W, 3, Gap);
+            int columns = Columns(s.W);
+            float colW = AvFlowMath.ColumnWidth(s.W, columns, Gap);
+            float groupH = GroupHeight(columns);
+            for (int i = 0; i < groupLabels.Length; i++)
+                AvLay.Place(groupLabels[i], 0f, i * groupH, s.W, 18f);
             for (int i = 0; i < tiles.Length; i++)
             {
-                int col = i % 3;
-                int row = i / 3;
+                int col = i % columns;
+                int row = (i % 4) / columns;
                 Tile t = tiles[i];
-                AvLay.Place(t.Rect, col * (colW + Gap), row * (CellH + Gap), colW, CellH);
-                AvLay.Place(t.Bar.rectTransform, 0f, 6f, BarW, CellH - 12f);
+                AvLay.Place(t.Rect, col * (colW + Gap), (i / 4) * groupH + 21f + row * (CellH + Gap), colW, CellH);
                 AvLay.Place(t.Icon.rectTransform, 10f, (CellH - IconSize) * 0.5f, IconSize, IconSize);
                 float textW = Mathf.Max(20f, colW - 36f - (t.HasPin ? PinSize + 4f : 0f));
                 AvLay.Place(t.Call.rectTransform, 29f, 0f, textW, CellH);
@@ -232,6 +230,7 @@ internal sealed partial class CommsMfdPanel
 
         public override void Restyle()
         {
+            foreach (TMP_Text group in groupLabels) group.color = AvInk.Dim;
             for (int i = 0; i < tiles.Length; i++) PaintTile(tiles[i]);
         }
 
@@ -264,14 +263,9 @@ internal sealed partial class CommsMfdPanel
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
             Color fill = t.Pressed ? s2 : t.Hover ? s4.WithAlpha(1f) : s3;
             t.Frame.Paint(fill, Color.clear);
+            t.Frame.SetBottomBar(1f, AvInk.Hairline.WithAlpha(.55f));
 
             Color semanticColor = SemanticTint(t);
-            Color barColor = t.Tone == CommsTone.Friendly ? AvInk.State(AvState.Ready)
-                : t.Tone == CommsTone.Caution ? AvInk.State(AvState.Caution)
-                : t.Tone == CommsTone.Danger ? AvInk.State(AvState.Danger)
-                : semanticColor.WithAlpha(0.75f);
-            t.Bar.Paint(barColor, Color.clear);
-            t.Frame.SetBracket(4f, semanticColor.WithAlpha(t.Pressed ? 0.85f : t.Hover ? 0.72f : 0.42f));
             t.Icon.color = semanticColor.WithAlpha(Mathf.Max(0.90f, semanticColor.a));
             t.Call.color = AvInk.Ink;
             if (t.Pin != null) t.Pin.color = AvInk.Muted;
@@ -286,7 +280,6 @@ internal sealed partial class CommsMfdPanel
         public readonly AvControl[] Widths;
         private readonly Image[] widthBars;
         private readonly TMP_Text inkKey, lineKey;
-        private float widthsX;
 
         public InkDeck(RectTransform parent, Color[] inks, Action<int> pickInk, string[] widthNames, Action<int> pickWidth)
         {
@@ -308,7 +301,6 @@ internal sealed partial class CommsMfdPanel
                 int w = i;
                 Widths[i] = AvControl.Make(Rect, new AvControl.Spec("", () => pickWidth(w)));
                 Widths[i].SetRadius(0f);
-                Widths[i].Help = widthNames[i] + " line width.";
                 Image bar = AvLay.Solid(Widths[i].Rect, "StrokeBar", Color.white);
                 bar.raycastTarget = false;
                 float strokeH = i == 0 ? 1.5f : i == 1 ? 3f : 5f;
@@ -327,22 +319,33 @@ internal sealed partial class CommsMfdPanel
             AvText.Set(lineKey, line);
         }
 
-        public override float Measure(float width) => KeyH + 3f + AvGridTokens.Row;
+        private const float GroupHeight = KeyH + 3f + AvGridTokens.Row;
+
+        private bool StackWidths(float width) =>
+            width < Swatches.Length * (SwatchW + Gap) - Gap + Between + Widths.Length * 44f;
+
+        public override float Measure(float width) => StackWidths(width) ? 2f * GroupHeight + Gap : GroupHeight;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float y = KeyH + 3f, x = 0f;
+            bool stacked = StackWidths(s.W);
+            float swatchWidth = Mathf.Min(SwatchW, AvFlowMath.ColumnWidth(s.W, Swatches.Length, Gap));
+            float swatchesEnd = 0f;
             for (int i = 0; i < Swatches.Length; i++)
             {
-                Swatches[i].Place(new AvSlot(x, y, SwatchW, AvGridTokens.Row));
-                x += SwatchW + Gap;
+                float x = i * (swatchWidth + Gap);
+                Swatches[i].Place(new AvSlot(x, KeyH + 3f, swatchWidth, AvGridTokens.Row));
+                swatchesEnd = x + swatchWidth;
             }
-            widthsX = x - Gap + Between;
-            float ow = AvFlowMath.ColumnWidth(Mathf.Max(0f, s.W - widthsX), Widths.Length, Gap);
-            for (int i = 0; i < Widths.Length; i++) AvLay.Place(Widths[i].Rect, widthsX + i * (ow + Gap), y, ow, AvGridTokens.Row);
-            AvLay.Place(inkKey.rectTransform, 0f, 0f, Mathf.Max(0f, widthsX - Between), KeyH);
-            AvLay.Place(lineKey.rectTransform, widthsX, 0f, Mathf.Max(0f, s.W - widthsX), KeyH);
+            float widthsX = stacked ? 0f : swatchesEnd + Between;
+            float lineY = stacked ? GroupHeight + Gap : 0f;
+            float groupWidth = Mathf.Max(0f, s.W - widthsX);
+            float cell = AvFlowMath.ColumnWidth(groupWidth, Widths.Length, Gap);
+            for (int i = 0; i < Widths.Length; i++)
+                AvLay.Place(Widths[i].Rect, widthsX + i * (cell + Gap), lineY + KeyH + 3f, cell, AvGridTokens.Row);
+            AvLay.Place(inkKey.rectTransform, 0f, 0f, swatchesEnd, KeyH);
+            AvLay.Place(lineKey.rectTransform, widthsX, lineY, groupWidth, KeyH);
         }
 
         public void SetWidth(int selected)
@@ -395,7 +398,6 @@ internal sealed partial class CommsMfdPanel
 
         public bool Selected { get => selected; set { if (selected == value) return; selected = value; Restyle(); } }
 
-        public string Help { set => AvHelpTip.Attach(frame.gameObject, value); }
 
         public override float Measure(float width) => AvGridTokens.Row;
 
@@ -439,11 +441,10 @@ internal sealed partial class CommsMfdPanel
             dot = AvLay.Framed(Rect, "Dot", default, Color.clear, Color.clear, 0f);
             dot.Radius = 0f;
 
-            headline = AvText.Make(Rect, "Headline", AvTextRole.Head, "Local station online", TextAlignmentOptions.MidlineLeft);
+            headline = AvText.Make(Rect, "Headline", AvTextRole.Head, MfdStrings.Comms.LocalStationOnline, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(headline, false);
             detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall, string.Empty, TextAlignmentOptions.TopLeft, true);
 
-            AvHelpTip.Attach(frame.gameObject, "Shows your local station link status. Other pilots appear here as they join or transmit.", headline);
             Restyle();
         }
 

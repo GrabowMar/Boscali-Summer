@@ -33,7 +33,6 @@ internal static partial class VanillaMfdRebuild
         private readonly Sprite[] lastSprites;
         private readonly bool[] hasSprite, hasGlyph;
         private readonly AvIcon[] lastGlyphs;
-        private readonly string[] lastHelps;
         private readonly int columns, rows, perPage;
         private readonly bool readOnly, pagerEnabled, tile;
         private readonly float rowHeight;
@@ -43,7 +42,7 @@ internal static partial class VanillaMfdRebuild
         private int page, count, lastCount = -1, lastPage = -1, lastSizeKey = -1;
         private float placedColumn;
         private bool interactable = true;
-        private Func<int, string> label, subFn, detailFn;
+        private Func<int, string> label, subFn;
         private Func<int, bool> selected, enabledFn;
         private Action<int> clicked;
         private Func<int, Sprite> iconFn;
@@ -68,20 +67,19 @@ internal static partial class VanillaMfdRebuild
             hasSprite = new bool[perPage];
             lastGlyphs = new AvIcon[perPage];
             hasGlyph = new bool[perPage];
-            lastHelps = new string[perPage];
             placedHeights = new float[this.rows];
-            string onWord = readOnly || !words ? "" : "ON", offWord = readOnly || !words ? "" : "OFF";
+            string onWord = readOnly || !words ? "" : MfdStrings.Navigation.On, offWord = readOnly || !words ? "" : MfdStrings.Navigation.Off;
             for (int i = 0; i < perPage; i++)
             {
                 int slot = i;
                 cells[i] = AvCell.Toggle(Rect, "", "", () => IsSelected(slot), _ => Click(slot), onWord, offWord, tile: tile);
                 AvLay.Show(cells[i].Rect, false);
             }
-            empty = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "NO ENTRIES", TextAlignmentOptions.Center, true);
+            empty = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, MfdStrings.Navigation.NoEntries, TextAlignmentOptions.Center, true);
             if (pagerEnabled)
             {
-                prev = AvControl.Make(Rect, new AvControl.Spec("PREV", () => Go(page - 1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
-                next = AvControl.Make(Rect, new AvControl.Spec("NEXT", () => Go(page + 1), AvButtonStyle.Quiet, AvIcon.ChevronRight, true));
+                prev = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Navigation.Prev, () => Go(page - 1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
+                next = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Navigation.Next, () => Go(page + 1), AvButtonStyle.Quiet, AvIcon.ChevronRight, true));
                 pageLabel = AvText.Make(Rect, "Range", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
             }
         }
@@ -100,7 +98,7 @@ internal static partial class VanillaMfdRebuild
 
         public void SetData(int newCount, Func<int, string> labels, Func<int, bool> isSelected,
             Action<int> onClick, Func<int, bool> isEnabled = null, Func<int, Sprite> icons = null,
-            Func<int, string> details = null, Func<int, string> subs = null)
+            Func<int, string> subs = null)
         {
             count = Mathf.Max(0, newCount);
             label = labels;
@@ -109,7 +107,6 @@ internal static partial class VanillaMfdRebuild
             enabledFn = isEnabled;
             iconFn = icons;
             subFn = subs;
-            detailFn = details;
             int maxPage = Mathf.Max(0, PageCount - 1);
             if (page > maxPage) page = maxPage;
             Refresh();
@@ -204,12 +201,6 @@ internal static partial class VanillaMfdRebuild
                     }
                 }
                 cell.Interactable = canUse && !readOnly;
-                string help = detailFn != null ? detailFn(index) : text;
-                if (!string.Equals(lastHelps[i], help, StringComparison.Ordinal))
-                {
-                    lastHelps[i] = help;
-                    cell.Help = help;
-                }
                 cell.Refresh();
             }
 
@@ -280,9 +271,10 @@ internal static partial class VanillaMfdRebuild
             if (PagerShown)
             {
                 float y = gridH + AvGridTokens.Gap;
-                AvLay.Place(prev.Rect, 0f, y, 96f, AvGridTokens.Row);
-                AvLay.Place(next.Rect, s.W - 96f, y, 96f, AvGridTokens.Row);
-                AvLay.Place(pageLabel, 100f, y, s.W - 200f, AvGridTokens.Row);
+                float buttonWidth = Mathf.Min(96f, s.W * 0.3f);
+                AvLay.Place(prev.Rect, 0f, y, buttonWidth, AvGridTokens.Row);
+                AvLay.Place(next.Rect, s.W - buttonWidth, y, buttonWidth, AvGridTokens.Row);
+                AvLay.Place(pageLabel, buttonWidth, y, s.W - 2f * buttonWidth, AvGridTokens.Row);
             }
         }
 

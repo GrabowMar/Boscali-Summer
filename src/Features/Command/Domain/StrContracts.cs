@@ -58,6 +58,8 @@ internal interface IStrHub
     void ClearSelection();
     StrAct Run(StrActionKind kind, StrItemId id, int arg = 0);
     void SetLayer(StrLayers layer, bool on);
+    bool CanStartMapPick();
+    bool TryFinishMapPick(bool primary, out float worldX, out float worldZ);
 }
 
 internal struct StrPostIn

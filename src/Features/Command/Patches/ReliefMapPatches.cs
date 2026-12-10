@@ -8,16 +8,17 @@ namespace BoscaliSummer.Features.Command.Patches;
 [HarmonyPatch(typeof(GridLabels), "LateUpdate")]
 internal static class MfdReliefGridLabelsPatch
 {
-    [HarmonyPostfix]
-    private static void Postfix()
+    [HarmonyPrefix]
+    private static bool Prefix(GridLabels __instance, UnityEngine.UI.Text ___gridToolTip, UnityEngine.UI.Text ___gridAircraft)
     {
         try
         {
-            MfdTerrainRelief.RehideNativeGrid();
+            return !MfdTerrainRelief.UseChartGrid(__instance, ___gridToolTip, ___gridAircraft);
         }
         catch (Exception e)
         {
             PatchGuard.Report("Command.MfdReliefGridLabels", e);
+            return true;
         }
     }
 }
@@ -131,24 +132,6 @@ internal static class MfdReliefObjectivePatch
         catch (Exception e)
         {
             PatchGuard.Report("Command.MfdReliefObjective", e);
-        }
-    }
-}
-
-[HarmonyPatch(typeof(TargetMarker), "Update")]
-internal static class MfdReliefSelectedInfoPatch
-{
-    [HarmonyPostfix]
-    private static void Postfix(TargetMarker __instance)
-    {
-        try
-        {
-            if (__instance == null) return;
-            MfdTerrainRelief.FollowIcon(__instance);
-        }
-        catch (Exception e)
-        {
-            PatchGuard.Report("Command.MfdReliefSelectedInfo", e);
         }
     }
 }

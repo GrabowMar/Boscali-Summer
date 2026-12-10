@@ -19,6 +19,10 @@ internal static class MapUiAccess
     public static RectTransform GetMfdTopInstruments(VirtualMFD mfd) =>
         mfd.speed != null ? mfd.speed.transform.parent as RectTransform : null;
 
+    // The map and the network seat can switch factions in separate callbacks.
+    public static byte StrategicSide(DynamicMap map) =>
+        map != null && map.HQ != null && GameAccess.TryGetLocalFaction(out FactionHQ own) && own == map.HQ ? WarState.LocalSide : (byte)0;
+
     public static bool TryPosition(Unit unit, FactionHQ hq, out Vector3 position, FactionHQ owner = null)
     {
         GlobalPosition? at = hq == null || (owner != null ? owner : unit.NetworkHQ) == hq ? unit.GlobalPosition() : hq.GetKnownPosition(unit);

@@ -20,7 +20,6 @@ public sealed class AvTabs
         AvFlow flow,
         string[] names,
         Action<int> onChanged,
-        string[] helpHints,
         bool brackets,
         string cardVariant)
     {
@@ -30,11 +29,6 @@ public sealed class AvTabs
         if (n > 0)
         {
             SegmentedBar = flow.Add(AvSegmented.Strip(flow.Content, names, () => selected, Select));
-            if (helpHints != null)
-            {
-                for (int i = 0; i < SegmentedBar.Options.Length && i < helpHints.Length; i++)
-                    if (helpHints[i] != null) SegmentedBar.Options[i].Help = helpHints[i];
-            }
             for (int i = 0; i < n; i++)
                 Cards[i] = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, brackets: brackets, variant: cardVariant));
             ApplyVisibility(0);
@@ -46,22 +40,13 @@ public sealed class AvTabs
         AvFlow flow,
         string[] names,
         Action<int> onChanged = null,
-        string[] helpHints = null,
         bool brackets = true,
         string cardVariant = null) =>
-        new AvTabs(flow, names, onChanged, helpHints, brackets, cardVariant);
+        new AvTabs(flow, names, onChanged, brackets, cardVariant);
 
     public AvFlow Page(int index) =>
         Cards != null && index >= 0 && index < Cards.Length ? Cards[index].Flow : null;
 
-    public void SetHelp(params string[] hints)
-    {
-        if (SegmentedBar != null && hints != null)
-        {
-            for (int i = 0; i < SegmentedBar.Options.Length && i < hints.Length; i++)
-                if (hints[i] != null) SegmentedBar.Options[i].Help = hints[i];
-        }
-    }
 
     public void Select(int index)
     {

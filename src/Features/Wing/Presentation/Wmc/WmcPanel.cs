@@ -37,13 +37,12 @@ internal sealed class WmcPanel : MfdPage, IWingService
     private bool wasVisible, warned, headerStale;
     private WmcCameraBar fitBar;
     private TMP_Text headerTelemetry;
-    private string[] shownGuide;
     private string statusAlert, statusPrompt, statusAmbient;
 
     public WmcPanel()
-        : base("WMC", "Wing", "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
+        : base("WMC", MfdStrings.Wing.Title, "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
     {
-        Rail = new MfdRailInfo("WING", AvIcon.Formation, MfdRailGroup.Sortie, 0);
+        Rail = new MfdRailInfo(MfdStrings.Wing.TitleUpper, AvIcon.Formation, MfdRailGroup.Sortie, 0);
         Instance = this;
         context.Map.Placed += overlay.Ping;
     }
@@ -87,7 +86,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
     public override bool Open()
     {
         if (!Failed) return base.Open();
-        WingToast.Show("The WMC could not install on the map's bezel (see the log); orders stay on the radial menu");
+        WingToast.Show(MfdStrings.Wing.TheWmcCouldNotInstallOnThe);
         return false;
     }
 
@@ -103,7 +102,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         WmcNameField.BlurAny();
         form?.CloseShapes(true);
         pages = null; tactical = null; form = null; route = null; band = null; bandHeight = -1f;
-        behaviour = null; supply = null; shownPage = -1; shownGuide = null;
+        behaviour = null; supply = null; shownPage = -1;
         pageFaults.Clear(); wasVisible = false; statusAlert = statusPrompt = statusAmbient = null;
         fitBar = null; headerTelemetry = null; headerStale = false; fitStep = 2;
         for (int i = 0; i < headerKeys.Length; i++) headerKeys[i] = -1;
@@ -123,8 +122,8 @@ internal sealed class WmcPanel : MfdPage, IWingService
     protected override void Compose(AvConsole console)
     {
         WmcMotion.Attach(Root);
-        console.SetEyebrow("SORTIE");
-        console.SetTitle("Wing");
+        console.SetEyebrow(MfdStrings.Wing.Sortie);
+        console.SetTitle(MfdStrings.Wing.Title);
         BuildHeaderControls(console);
         tactical = new WmcTactical(); form = new WmcForm(); route = new WmcRoute(); behaviour = new WmcBehaviour(); supply = new WmcSupply();
         band = tactical.BuildBand(console.Root);
@@ -221,17 +220,10 @@ internal sealed class WmcPanel : MfdPage, IWingService
             try { if (page != shownPage) p.Shown(context); p.Refresh(context); }
             catch (Exception e) { if (pageFaults.Add(page)) WingLog.Logger?.LogError("[WMC] the " + WmcTabs.Labels[page] + " page failed to refresh: " + e); }
         }
-        bool emptyOrders = page == WmcTabs.Orders && context.Count == 0;
-        string[] guide = context.Client || emptyOrders ? null : GuideFor(p);
-        if (page != shownPage || !ReferenceEquals(guide, shownGuide)) { Console.Orders(page, guide); shownGuide = guide; }
         shownPage = page;
         bool fresh = WingToast.Last != null && Time.unscaledTime - WingToast.LastAt < 6f;
         WriteStatus(tactical.Alert, context.Map.Prompt(context.ScopeLabel), fresh ? WingToast.Last : p?.Hint ?? "");
     }
-
-    private static string[] GuideFor(IWmcPage p) =>
-        p is WmcTactical ? GuideWords.Orders : p is WmcForm ? GuideWords.Formation : p is WmcRoute ? GuideWords.Route
-        : p is WmcBehaviour ? GuideWords.Behaviour : p is WmcSupply ? GuideWords.Supply : null;
 
     private void RefreshHeader()
     {
@@ -247,9 +239,10 @@ internal sealed class WmcPanel : MfdPage, IWingService
         {
             headerStale = context.Client && context.Stale;
             string telemetry = context.Client
-                ? (context.Stale ? "Link lost · " : "Client · host's ") + WmcText.N(context.Count)
-                : context.Count <= 0 && pending <= 0 ? "No wing"
-                : WmcText.N(context.Count) + " / " + WmcText.N(max) + " · " + WmcText.N(airborne) + " airborne" + (pending > 0 ? " · " + WmcText.N(pending) + " inbound" : "");
+                ? MfdStrings.Wing.WingLink(context.Stale, WmcText.N(context.Count))
+                : context.Count <= 0 && pending <= 0 ? MfdStrings.Wing.NoWing
+                : MfdStrings.Wing.WingReadiness(WmcText.N(context.Count), WmcText.N(max), WmcText.N(airborne),
+                    pending > 0 ? WmcText.N(pending) : null);
             if (headerTelemetry != null)
             {
                 AvText.Set(headerTelemetry, telemetry);
@@ -272,15 +265,6 @@ internal sealed class WmcPanel : MfdPage, IWingService
     }
 }
 
-internal static class GuideWords
-{
-    public static readonly string[] Orders = { "Wing key + the letter on a button gives that order. Click a flight-list row to address one aircraft; shift-click adds another." };
-    public static readonly string[] Formation = { "The shape is the scope element's; stack moves the whole wing." };
-    public static readonly string[] Route = { "DRAW, then right-click the map to drop points; SEND TO WING flies them." };
-    public static readonly string[] Behaviour = { "Tap a profile to fly it; TUNE changes the scope's AI at once." };
-    public static readonly string[] Supply = { "Choose an airframe, crew, base and equipment. REQUISITION sends the aircraft shown above." };
-}
-
 internal sealed class WmcContext
 {
     public WingService Wing;
@@ -290,7 +274,7 @@ internal sealed class WmcContext
     public float MissionTime;
     public readonly WmcSelection Selection = new WmcSelection();
     public WingScope Scope;
-    public string ScopeLabel = "WING";
+    public string ScopeLabel = MfdStrings.Wing.TitleUpper;
     public readonly RouteDraft Draft = new RouteDraft();
     public readonly WmcMapInput Map = new WmcMapInput();
 
@@ -373,7 +357,7 @@ internal static class WmcUi
     public static void Order(WmcContext c, Action act)
     {
         if (c == null || !c.CanOrder)
-        { WingToast.Show(c != null && c.Client ? "WMC: orders are host only for now" : "Wing Command is not ready"); return; }
+        { WingToast.Show(c != null && c.Client ? MfdStrings.Wing.WmcOrdersAreHostOnlyForNow : MfdStrings.Wing.WingCommandIsNotReady); return; }
         act();
     }
 }
@@ -422,7 +406,6 @@ internal sealed class WmcCameraBar : AvPart
         Rect = AvLay.Child(parent, "CameraBar");
         seg = AvSegmented.IconStrip(Rect, new[] { AvIcon.Maximize, AvIcon.World, AvIcon.CurrentLocation }, getter, set, 14.5f);
         string[] tips = { "Frame your aircraft and wing on the map.", "Show the whole map.", "Follow your aircraft on the map." };
-        for (int i = 0; i < seg.Options.Length; i++) seg.Options[i].Help = tips[i];
     }
 
     public void Refresh() => seg.Refresh();

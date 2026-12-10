@@ -35,14 +35,14 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private string huntBase, huntLine;
 
     public SqdMfdPanel(ProgressionManager manager, SquadManager squadView, WingSettings wingSettings)
-        : base(MfdSlots.Sqd, "PILOT", "Pilot", true, MfdMount.Wrap | MfdMount.Plate,
+        : base(MfdSlots.Sqd, MfdStrings.Squadron.Pilot, "Pilot", true, MfdMount.Wrap | MfdMount.Plate,
             (AvIcon.User, "PILOT"), (AvIcon.Star, "SKILLS"), (AvIcon.Pencil, "STUDIO"))
     {
         ShortName = "PILOT";
-        Rail = new MfdRailInfo("PILOT", AvIcon.Pilot, MfdRailGroup.Sortie, 1);
+        Rail = new MfdRailInfo(MfdStrings.Squadron.Pilot, AvIcon.Pilot, MfdRailGroup.Sortie, 1);
         progression = manager; squad = squadView; settings = wingSettings;
         emblem = EmblemDesign.Parse(settings?.Emblem?.Value, EmblemDesign.Default);
-        squadronName = settings?.SquadronName?.Value ?? "BOSCALI SUMMER";
+        squadronName = settings?.SquadronName?.Value ?? MfdStrings.Squadron.BoscaliSummer;
     }
 
     private static bool SquadActive => MissionProfile.AllowsModule("squad");
@@ -85,29 +85,12 @@ internal sealed partial class SqdMfdPanel : MfdPage
     protected override void Compose(AvConsole console)
     {
         console.PageChanged += OnTabChanged;
-        AttachTabHelp(TabBar);
         BuildPilotPage(console.Page(TabPilot));
         BuildSkillsPage(console.Page(TabSkills));
         studioPageFlow = console.Page(TabStudio);
-        console.Orders(TabPilot, ProgressionActive
-            ? "Free picks are spent on SKILLS. Tier sets an ace wing's threat; its badges say what it can do to you."
-            : "Squadron pilot dossier and known hostile ace wings.");
-        console.Orders(TabSkills, "Tap an open grade to read what it buys, then commit it. One pick, no undo.");
-        console.Orders(TabStudio, "Roll fresh proofs and tap one to adopt it; FLY AS picks which saved pilot the dossier shows.");
         SyncTabs();
     }
 
-    private static void AttachTabHelp(AvTabBar bar)
-    {
-        string[] hints =
-        {
-            "PILOT: your dossier. ID card, this sortie, the pick ledger and the known hostile ace wings with their threat, skills and who they are hunting.",
-            "SKILLS: the OPS skill tree, three lanes of six grades. Tap an open grade, read what it buys, then unlock it. One pick, no undo.",
-            "STUDIO: the squadron's pilots and their files, the pilot studio, the squadron emblem and name. Saved pilots and art stay on this machine.",
-        };
-        AvControl[] tabs = bar.Rect.GetComponentsInChildren<AvControl>(true);
-        for (int i = 0; i < tabs.Length && i < hints.Length; i++) tabs[i].Help = hints[i];
-    }
 
     private void OnTabChanged(int page)
     {
@@ -236,9 +219,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
     private PilotIdCard pilotIdentity;
     private AvSection pickSection;
-    private SqdStatRow logStats, sortieStats, pickStats;
-    private const int LogSortie = 0, LogTime = 1, LogFuel = 2, LogDeaths = 3;
-    private const int SortieAirframe = 0, SortieCondition = 1, SortieLife = 2, SortieMission = 3;
+    private SqdStatRow aircraftStats, recordStats, pickStats;
+    private const int AircraftType = 0, AircraftCondition = 1, AircraftFuel = 2, AircraftTime = 3;
+    private const int RecordSortie = 0, RecordScore = 1, RecordDeaths = 2, RecordLife = 3;
     private const int PickNext = 0, PickAce = 1, PickLedger = 2;
     private int idSig, ledgerSig;
     private bool idSigSet, ledgerSigSet;
@@ -248,7 +231,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private void ResetPilotPage()
     {
         pilotIdentity = null; pickSection = null;
-        logStats = sortieStats = pickStats = null; idSigSet = ledgerSigSet = false;
+        aircraftStats = recordStats = pickStats = null; idSigSet = ledgerSigSet = false;
         lastAirframe = airframeText = fuelText = genText = clockText = deathsText = sortieText = missionScoreText = null;
         lastGen = lastDeaths = lastSortie = lastMissionScore = int.MinValue; lastClock = lastFuel = -1;
     }
@@ -265,23 +248,22 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private void BuildPilotPage(AvFlow p)
     {
         pilotIdentity = p.Add(new PilotIdCard(p.Content));
-        p.Section(AvIcon.ListDetails, "Flight log", null);
-        logStats = SqdStatRow.AddTo(p,
-            ("SORTIE", AvIcon.FlightPath),
-            ("MISSION", AvIcon.Clock),
-            ("FUEL", AvIcon.Gauge),
-            ("DEATHS", AvIcon.Skull));
-        sortieStats = SqdStatRow.AddTo(p,
-            ("AIRFRAME", AvIcon.Plane),
-            ("CONDITION", AvIcon.Shield),
-            ("LIFE MODE", AvIcon.Heart),
-            ("SCORE", AvIcon.Star));
-        sortieStats.SetHelp(0, "This sortie: the airframe you fly, its condition, whether you respawn or have one life, and the mission score the pick ladder is built from.");
-        pickSection = p.Section(AvIcon.Star, "Pick ledger", null);
+        p.Section(AvIcon.ListDetails, MfdStrings.Squadron.FlightLog, null);
+        aircraftStats = SqdStatRow.AddTo(p,
+            (MfdStrings.Squadron.Airframe, AvIcon.Plane),
+            (MfdStrings.Squadron.Condition, AvIcon.Shield),
+            (MfdStrings.Squadron.Fuel, AvIcon.Gauge),
+            (MfdStrings.Squadron.Mission, AvIcon.Clock));
+        recordStats = SqdStatRow.AddTo(p,
+            (MfdStrings.Squadron.Sortie, AvIcon.FlightPath),
+            (MfdStrings.Squadron.Score, AvIcon.Star),
+            (MfdStrings.Squadron.Deaths, AvIcon.Skull),
+            (MfdStrings.Squadron.LifeMode, AvIcon.Heart));
+        pickSection = p.Section(AvIcon.Star, MfdStrings.Squadron.PickLedger, null);
         pickStats = SqdStatRow.AddTo(p,
-            ("NEXT PICK", AvIcon.Stack2),
-            ("ACE BONUS", AvIcon.Crown),
-            ("FREE / EARNED", AvIcon.Bolt));
+            (MfdStrings.Squadron.NextPick, AvIcon.Stack2),
+            (MfdStrings.Squadron.AceBonus, AvIcon.Crown),
+            (MfdStrings.Squadron.FreeEarned, AvIcon.Bolt));
         BuildAceWatch(p);
     }
 
@@ -309,49 +291,49 @@ internal sealed partial class SqdMfdPanel : MfdPage
             idSigSet = true; idSig = sig;
             string pilotTitle = progOn && progression != null
                 ? PilotTitleCatalog.TitleFor(pilotScore, progression.ScorePerPoint, progression.MaximumPoints)
-                : "Pilot";
-            if (genText == null || pilot.Generation != lastGen) { lastGen = pilot.Generation; genText = "Gen " + AvNum.Thousands(lastGen); }
-            pilotIdentity.Set(profile ? "PILOT · LOCAL" : "PILOT",
-                string.IsNullOrEmpty(callsign) ? "Record pending" : callsign, string.IsNullOrEmpty(name) ? "—" : name,
-                rank > 0 ? pilotTitle + " · R" + AvNum.Thousands(rank) : pilotTitle,
-                genText, string.IsNullOrEmpty(pilot.Status) ? "Fit to fly" : pilot.Status,
+                : MfdStrings.Squadron.PilotLabel;
+            if (genText == null || pilot.Generation != lastGen) { lastGen = pilot.Generation; genText = MfdStrings.Squadron.PilotGeneration(AvNum.Thousands(lastGen)); }
+            pilotIdentity.Set(profile ? MfdStrings.Squadron.LocalPilot : MfdStrings.Squadron.Pilot,
+                string.IsNullOrEmpty(callsign) ? MfdStrings.Squadron.RecordPending : callsign, string.IsNullOrEmpty(name) ? "—" : name,
+                rank > 0 ? MfdStrings.Squadron.R(pilotTitle, AvNum.Thousands(rank)) : pilotTitle,
+                genText, string.IsNullOrEmpty(pilot.Status) ? MfdStrings.Squadron.FitToFly : pilot.Status,
                 kia ? AvState.Danger : playerAircraft != null ? AvState.Ready : AvState.Info, portraitSprite, emblemSprite,
-                string.IsNullOrEmpty(squadronName) ? "No squadron" : squadronName,
-                bypass ? AvState.Caution : kia ? AvState.Danger : AvState.Ready, bypass ? "Debug" : kia ? "KIA" : string.Empty);
+                string.IsNullOrEmpty(squadronName) ? MfdStrings.Squadron.NoSquadron : squadronName,
+                bypass ? AvState.Caution : kia ? AvState.Danger : AvState.Ready, bypass ? MfdStrings.Squadron.Debug : kia ? MfdStrings.Squadron.KilledInAction : string.Empty);
         }
         if (playerAircraft != null)
         {
             string airframe = playerAircraft.definition != null ? playerAircraft.definition.unitName : playerAircraft.unitName;
             if (!string.Equals(airframe, lastAirframe, StringComparison.Ordinal) || airframeText == null)
-            { lastAirframe = airframe; airframeText = string.IsNullOrEmpty(airframe) ? "AIRCRAFT" : airframe.ToUpperInvariant(); }
-            sortieStats.Set(SortieAirframe, airframeText, state: AvState.Inert);
+            { lastAirframe = airframe; airframeText = string.IsNullOrEmpty(airframe) ? MfdStrings.Squadron.AircraftFallback : airframe; }
+            aircraftStats.Set(AircraftType, airframeText, state: AvState.Inert);
             bool disabled = playerAircraft.disabled;
             float cond01 = ComputeCondition01(playerAircraft);
             AvState condState = disabled || cond01 < 0.25f ? AvState.Danger : cond01 < 0.50f ? AvState.Caution : AvState.Ready;
-            sortieStats.Set(SortieCondition, disabled ? "DISABLED" : playerAircraft.IsLanded() ? "LANDED" : "AIRBORNE", state: condState, fill01: cond01);
+            aircraftStats.Set(AircraftCondition, disabled ? MfdStrings.Squadron.Disabled : playerAircraft.IsLanded() ? MfdStrings.Squadron.Landed : MfdStrings.Squadron.Airborne, state: condState, fill01: cond01);
             float fuel = Mathf.Clamp01(AircraftReadout.Fuel(playerAircraft));
             int fuelPct = Mathf.RoundToInt(fuel * 100f);
             if (fuelPct != lastFuel || fuelText == null) { lastFuel = fuelPct; fuelText = AvNum.Percent(fuel); }
             AvState fuelState = fuel >= 0.50f ? AvState.Ready : fuel >= 0.25f ? AvState.Info : fuel >= 0.15f ? AvState.Caution : AvState.Danger;
-            logStats.Set(LogFuel, fuelText, state: fuelState, fill01: fuel);
-            logStats.Set(LogSortie, Num((int)playerAircraft.sortieScore, ref lastSortie, ref sortieText), state: AvState.Inert);
+            aircraftStats.Set(AircraftFuel, fuelText, state: fuelState, fill01: fuel);
+            recordStats.Set(RecordSortie, Num((int)playerAircraft.sortieScore, ref lastSortie, ref sortieText), state: AvState.Inert);
         }
         else
         {
-            sortieStats.Set(SortieAirframe, "NO AIRCRAFT", state: AvState.Inert);
-            sortieStats.Set(SortieCondition, "GROUND", state: AvState.Inert, fill01: 0f);
-            logStats.Set(LogFuel, "—", state: AvState.Inert, fill01: 0f);
-            logStats.Set(LogSortie, "—", state: AvState.Inert);
+            aircraftStats.Set(AircraftType, MfdStrings.Squadron.NoAircraft, state: AvState.Inert);
+            aircraftStats.Set(AircraftCondition, MfdStrings.Squadron.Ground, state: AvState.Inert, fill01: 0f);
+            aircraftStats.Set(AircraftFuel, "—", state: AvState.Inert, fill01: 0f);
+            recordStats.Set(RecordSortie, "—", state: AvState.Inert);
         }
 
         int clock = Mathf.FloorToInt(Time.timeSinceLevelLoad);
         if (clock != lastClock || clockText == null) { lastClock = clock; clockText = AvNum.Clock(clock); }
-        logStats.Set(LogTime, clockText, state: AvState.Inert);
-        logStats.Set(LogDeaths, Num(pilot.Deaths, ref lastDeaths, ref deathsText), state: pilot.Deaths > 0 ? AvState.Caution : AvState.Inert);
-        sortieStats.Set(SortieLife, !squadOn ? "INACTIVE" : pilot.Respawns ? "RESPAWNING" : "ONE LIFE",
+        aircraftStats.Set(AircraftTime, clockText, state: AvState.Inert);
+        recordStats.Set(RecordDeaths, Num(pilot.Deaths, ref lastDeaths, ref deathsText), state: pilot.Deaths > 0 ? AvState.Caution : AvState.Inert);
+        recordStats.Set(RecordLife, !squadOn ? MfdStrings.Squadron.Inactive : pilot.Respawns ? MfdStrings.Squadron.Respawning : MfdStrings.Squadron.OneLife,
             state: !squadOn ? AvState.Inert : pilot.Respawns ? AvState.Info : AvState.Caution);
         int missionScore = progOn && progression != null ? progression.Score : (localPlayer != null ? Mathf.RoundToInt(localPlayer.PlayerScore) : 0);
-        sortieStats.Set(SortieMission, Num(missionScore, ref lastMissionScore, ref missionScoreText), state: AvState.Inert);
+        recordStats.Set(RecordScore, Num(missionScore, ref lastMissionScore, ref missionScoreText), state: AvState.Inert);
 
         pickSection.SetShown(progOn);
         pickStats.SetShown(progOn);
@@ -367,11 +349,11 @@ internal sealed partial class SqdMfdPanel : MfdPage
                 int step = progression.ScorePerPoint;
                 int inStep = step > 0 ? pilotScore % step : 0;
                 float fill = complete ? 1f : step > 0 ? Mathf.Clamp01(inStep / (float)step) : 0f;
-                pickStats.Set(PickNext, bypass ? "DEBUG" : complete ? "MAX" : AvNum.Thousands(inStep) + " / " + AvNum.Thousands(step),
+                pickStats.Set(PickNext, bypass ? MfdStrings.Squadron.Debug : complete ? MfdStrings.Squadron.Max : AvNum.Thousands(inStep) + " / " + AvNum.Thousands(step),
                     state: bypass ? AvState.Caution : AvState.Info, fill01: bypass ? 1f : fill);
                 pickStats.Set(PickAce, "+" + AvNum.Thousands(bonus), state: bonus > 0 ? AvState.Ready : AvState.Inert, fill01: bonus > 0 ? 1f : 0f);
                 float availFill = bypass ? 1f : earned > 0 ? Mathf.Clamp01(available / (float)earned) : 0f;
-                pickStats.Set(PickLedger, bypass ? "ALL" : AvNum.Thousands(available) + " / " + AvNum.Thousands(earned),
+                pickStats.Set(PickLedger, bypass ? MfdStrings.Squadron.All : AvNum.Thousands(available) + " / " + AvNum.Thousands(earned),
                     state: bypass || available > 0 ? AvState.Ready : AvState.Inert, fill01: availFill);
             }
         }
@@ -412,14 +394,12 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
     private void BuildAceWatch(AvFlow p)
     {
-        hostileSection = p.Section(AvIcon.Skull, "Ace watch", null);
+        hostileSection = p.Section(AvIcon.Skull, MfdStrings.Squadron.AceWatch, null);
         hostileEmptyCard = p.Add(new SqdAceEmptyView(p.Content));
         for (int i = 0; i < WingRowsPerPage; i++) wingRows.Add(p.Add(new HostileWingCard(p.Content)));
         wingsPager = p.Add(new AceWatchPager(p.Content,
             () => { wingPage = Math.Max(0, wingPage - 1); RefreshSoon(); },
             () => { int count = squad != null ? squad.EnemyWingCount : 0; if ((wingPage + 1) * WingRowsPerPage < count) wingPage++; RefreshSoon(); }));
-        wingsPager.Prev.Help = "Show the previous hostile wing.";
-        wingsPager.Next.Help = "Show the next hostile wing.";
     }
 
     private void RefreshAceWatch()
@@ -452,7 +432,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         string aceSummary = count == 0 ? ""
             : count == 1 ? "1 enemy ace wing"
             : AvNum.Thousands(first + 1) + " of " + AvNum.Thousands(count) + " enemy ace wings";
-        hostileSection.SetCaption(hunted ? (aceSummary.Length > 0 ? "Hunt active · " + aceSummary : "Hunt active") : aceSummary);
+        hostileSection.SetCaption(hunted ? (aceSummary.Length > 0 ? MfdStrings.Squadron.HuntActive(aceSummary) : MfdStrings.Squadron.HuntActiveLabel) : aceSummary);
         hostileEmptyCard.SetShown(count == 0); wingsPager.SetShown(count > WingRowsPerPage);
         wingsPager.Set(wingPage, count);
         int faction = PortraitFactions.OpposingLocal;
@@ -482,8 +462,8 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private sealed class PilotIdCard : AvPart
     {
         private static Sprite equipmentArt;
-        private const float CardH = 116f, PortraitW = 92f, EmblemColW = 96f, EmblemW = 64f, Pad = 12f;
-        private readonly AvFrame frame, rankFrame;
+        private const float CardH = 130f, PortraitW = 104f, EmblemW = 54f, Pad = 10f;
+        private readonly AvFrame frame;
         private readonly AvPortrait portrait, emblem;
         private readonly TMP_Text profileTag, callsignText, nameLine, rankCaption, rankTitle, generationText, statusText, squadronText;
         private readonly AvChip stateChip;
@@ -495,17 +475,16 @@ internal sealed partial class SqdMfdPanel : MfdPage
         {
             Rect = AvLay.Child(parent, "PilotIdentity");
             frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
-            profileTag = AvText.Make(Rect, "ProfileTag", AvTextRole.Label, "PILOT"); AvText.Fit(profileTag, false);
+            profileTag = AvText.Make(Rect, "ProfileTag", AvTextRole.Label, MfdStrings.Squadron.Pilot); AvText.Fit(profileTag, false);
             stateChip = new AvChip(Rect);
-            portrait = new AvPortrait(Rect, "Pilot", "NO VISUAL", PortraitW, 0f) { Reticle = true };
-            callsignText = AvText.Make(Rect, "Callsign", AvTextRole.Title); AvText.Fit(callsignText, false);
+            portrait = new AvPortrait(Rect, "Pilot", MfdStrings.Squadron.NoVisual, PortraitW, 0f);
+            callsignText = AvText.Make(Rect, "Callsign", AvTextRole.Headline); AvText.Size(callsignText, 28f); AvText.Fit(callsignText, false);
             nameLine = AvText.Make(Rect, "Name", AvTextRole.ProseSmall); AvText.Fit(nameLine, false);
-            rankFrame = AvFrame.Add(Rect, "RankFrame", default(AvChamfer)); rankFrame.Radius = 0f; rankFrame.Stroke = 1f;
-            rankCaption = AvText.Make(Rect, "RankCaption", AvTextRole.Label, "RANK", TextAlignmentOptions.MidlineLeft); AvText.Fit(rankCaption, false);
+            rankCaption = AvText.Make(Rect, "RankCaption", AvTextRole.Label, MfdStrings.Squadron.Rank, TextAlignmentOptions.MidlineLeft); AvText.Fit(rankCaption, false);
             rankTitle = AvText.Make(Rect, "RankTitle", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft); AvText.Fit(rankTitle, false);
             generationText = AvText.Make(Rect, "Generation", AvTextRole.DataSmall); AvText.Fit(generationText, false);
             statusText = AvText.Make(Rect, "Status", AvTextRole.ProseSmall); AvText.Fit(statusText, false);
-            emblem = new AvPortrait(Rect, "Emblem", "NO ART", EmblemW, 0f) { RaisedBack = true };
+            emblem = new AvPortrait(Rect, "Emblem", MfdStrings.Squadron.NoArt, EmblemW, 0f);
             squadronText = AvText.Make(Rect, "Squadron", AvTextRole.ProseSmall, "", TextAlignmentOptions.Top, true); AvText.Fit(squadronText, true);
             Restyle();
         }
@@ -524,7 +503,6 @@ internal sealed partial class SqdMfdPanel : MfdPage
                 if (texture != null) equipmentArt = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f));
             }
             portrait.Set(photo != null ? photo : equipmentArt);
-            portrait.Help = photo != null ? "Pilot portrait from the local profile." : "Generic flight equipment illustration. The callsign and service record beside it identify your pilot.";
             emblem.Set(emblemSprite); AvText.Set(squadronText, squadron ?? "");
             bool showChip = !string.IsNullOrEmpty(stateWord);
             layoutChanged |= stateChip.Shown != showChip;
@@ -540,43 +518,36 @@ internal sealed partial class SqdMfdPanel : MfdPage
             base.Place(s);
             lastSlot = s;
             placed = true;
-            portrait.Place(new AvSlot(Pad, Pad, PortraitW, PortraitW));
-            float emblemColX = s.W - Pad - EmblemColW;
-            emblem.Place(new AvSlot(emblemColX + (EmblemColW - EmblemW) * 0.5f, Pad, EmblemW, EmblemW));
-            AvLay.Place(squadronText.rectTransform, emblemColX - 2f, Pad + EmblemW + 4f, EmblemColW + 4f, Mathf.Max(16f, s.H - Pad - EmblemW - 6f));
-            float x = Pad + PortraitW + 12f, w = Mathf.Max(60f, emblemColX - 12f - x);
-            if (stateChip.Shown)
-            {
-                float chipW = Mathf.Clamp(stateChip.PreferredWidth, 44f, 84f);
-                float tagW = Mathf.Max(80f, Mathf.Min(w - chipW - 6f, AvText.Width(profileTag) + 4f));
-                AvLay.Place(profileTag.rectTransform, x, Pad, tagW, 18f);
-                stateChip.Place(new AvSlot(x + tagW + 6f, Pad - 2f, chipW, 22f));
-            }
-            else
-            {
-                AvLay.Place(profileTag.rectTransform, x, Pad, w, 18f);
-            }
-            AvLay.Place(callsignText.rectTransform, x, Pad + 19f, w, 22f);
-            AvLay.Place(nameLine.rectTransform, x, Pad + 40f, w, 16f);
-            float rankY = Pad + 60f;
-            float measuredRank = Mathf.Max(AvText.Width(rankTitle), (rankTitle.text != null ? rankTitle.text.Length : 0) * 7.5f);
-            float rankW = Mathf.Clamp(measuredRank + 20f, 64f, w * 0.62f);
-            AvLay.Place(rankFrame.rectTransform, x, rankY, rankW, 34f);
-            AvLay.Place(rankCaption.rectTransform, x + 10f, rankY + 3f, rankW - 20f, 13f);
-            AvLay.Place(rankTitle.rectTransform, x + 10f, rankY + 15f, rankW - 20f, 16f);
-            float gx = x + rankW + 10f, gw = Mathf.Max(20f, w - rankW - 10f);
-            AvLay.Place(generationText.rectTransform, gx, rankY + 2f, gw, 15f);
-            AvLay.Place(statusText.rectTransform, gx, rankY + 17f, gw, 15f);
+            bool narrow = s.W < 356f;
+            float photo = narrow ? Mathf.Clamp(s.W * .23f, 42f, 72f) : PortraitW;
+            float crest = narrow ? 32f : EmblemW;
+            float emblemColumn = narrow ? 44f : 78f;
+            float emblemX = s.W - emblemColumn - Pad;
+            float x = Pad + photo + 10f;
+            float w = Mathf.Max(1f, emblemX - x - 5f);
+            portrait.Place(new AvSlot(Pad, Pad, photo, photo));
+            emblem.Place(new AvSlot(emblemX + (emblemColumn - crest) * .5f, Pad, crest, crest));
+            AvLay.Place(squadronText.rectTransform, emblemX, Pad + crest + 4f, emblemColumn, narrow ? 42f : 36f);
+            float chipW = stateChip.Shown ? Mathf.Min(w * .5f, stateChip.PreferredWidth) : 0f;
+            if (stateChip.Shown) stateChip.Place(new AvSlot(x + w - chipW, Pad, chipW, 17f));
+            AvLay.Place(profileTag.rectTransform, x, Pad, Mathf.Max(1f, w - chipW), 15f);
+            AvLay.Place(callsignText.rectTransform, x, Pad + 16f, w, 31f);
+            AvLay.Place(nameLine.rectTransform, x, Pad + 47f, w, 18f);
+            float lowerX = narrow ? Pad : x;
+            float lowerW = Mathf.Max(1f, s.W - lowerX - Pad);
+            float rankW = Mathf.Min(lowerW * .52f, 140f);
+            AvLay.Place(rankCaption.rectTransform, lowerX, 85f, rankW, 14f);
+            AvLay.Place(rankTitle.rectTransform, lowerX, 101f, rankW, 20f);
+            float gx = lowerX + rankW + 8f, gw = Mathf.Max(1f, lowerW - rankW - 8f);
+            AvLay.Place(generationText.rectTransform, gx, 84f, gw, 16f);
+            AvLay.Place(statusText.rectTransform, gx, 101f, gw, 20f);
         }
 
         public override void Restyle()
         {
-            frame.SetBracket(5f, AvInk.Select.WithAlpha(0.35f));
+
             frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
-            Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.08f);
-            AvTextures.AttachBacking(Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
-            frame.rectTransform.SetAsFirstSibling();
-            rankFrame.Paint(Color.clear, AvInk.Frame);
+
             profileTag.color = AvInk.Muted;
             callsignText.color = AvInk.Ink; nameLine.color = AvInk.Dim;
             rankCaption.color = AvInk.Muted; rankTitle.color = AvInk.Ink;
@@ -607,8 +578,8 @@ internal sealed partial class SqdMfdPanel : MfdPage
         {
             Rect = AvLay.Child(parent, "HostileWing");
             frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
-            portrait = new AvPortrait(Rect, "Ace", "NO ART", PortraitW, 0f) { Reticle = true };
-            aceTag = AvText.Make(Rect, "AceTag", AvTextRole.Label, "ACE", TextAlignmentOptions.MidlineLeft); AvText.Fit(aceTag, false);
+            portrait = new AvPortrait(Rect, "Ace", MfdStrings.Squadron.NoArt, PortraitW, 0f);
+            aceTag = AvText.Make(Rect, "AceTag", AvTextRole.Label, MfdStrings.Squadron.Ace, TextAlignmentOptions.MidlineLeft); AvText.Fit(aceTag, false);
             aceName = AvText.Make(Rect, "AceName", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft); AvText.Fit(aceName, false);
             skill = AvText.Make(Rect, "Skill", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft); AvText.Fit(skill, false);
             threatWord = AvText.Make(Rect, "ThreatWord", AvTextRole.Label, "", TextAlignmentOptions.MidlineRight); AvText.Fit(threatWord, false);
@@ -631,10 +602,10 @@ internal sealed partial class SqdMfdPanel : MfdPage
         {
             AvBind.Text(aceName, nameText ?? "");
             AvBind.Text(skill, skillLine);
-            AvBind.Text(members, AvNum.Thousands(alive) + " / " + AvNum.Thousands(total) + " alive");
+            AvBind.Text(members, MfdStrings.Squadron.Alive(AvNum.Thousands(alive), AvNum.Thousands(total)));
             aliveFraction = total <= 0 ? 0f : Mathf.Clamp01(alive / (float)total);
-            AvBind.Text(target, alive <= 0 ? "Wing no longer active"
-                : string.IsNullOrEmpty(targetName) ? "Target: Normal operations" : "Target: " + targetName);
+            AvBind.Text(target, alive <= 0 ? MfdStrings.Squadron.WingNoLongerActive
+                : string.IsNullOrEmpty(targetName) ? MfdStrings.Squadron.TargetNormalOperations : MfdStrings.Squadron.Target(targetName));
             threat = Mathf.Clamp(tier, 1, ThreatPips); AvBind.Text(threatWord, ThreatWordOf(threat));
             mask = abilityMask;
             for (int i = 0; i < badgeText.Length; i++)
@@ -648,7 +619,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         }
 
         private static string ThreatWordOf(int level) =>
-            level == 1 ? "LOW" : level == 2 ? "MOD" : level == 3 ? "HIGH" : level == 4 ? "SEVERE" : "EXTREME";
+            level == 1 ? MfdStrings.Squadron.Low : level == 2 ? MfdStrings.Squadron.Mod : level == 3 ? MfdStrings.Squadron.High : level == 4 ? MfdStrings.Squadron.Severe : MfdStrings.Squadron.Extreme;
 
         public override float Measure(float width) => CardH;
 
@@ -690,7 +661,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
             Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Hairline);
-            frame.SetBracket(4f, state == AvState.Inert ? AvInk.Hairline : rd.WithAlpha(0.65f));
+
             frame.Paint(s2, state == AvState.Inert ? AvInk.Hairline : rd.WithAlpha(0.4f));
             AvBind.Color(aceTag, rd); AvBind.Color(aceName, AvInk.Ink);
             AvBind.Color(skill, AvInk.Dim); AvBind.Color(threatWord, rd);
@@ -712,9 +683,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
         public AceWatchPager(RectTransform parent, Action onPrev, Action onNext)
         {
             Rect = AvLay.Child(parent, "AceWatchPager");
-            Prev = AvControl.Make(Rect, new AvControl.Spec("‹ Previous", onPrev, AvButtonStyle.Quiet));
+            Prev = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Squadron.Previous, onPrev, AvButtonStyle.Quiet));
             Prev.SingleLine(); Prev.Bracket = 0f;
-            Next = AvControl.Make(Rect, new AvControl.Spec("Next ›", onNext, AvButtonStyle.Quiet));
+            Next = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Squadron.Next, onNext, AvButtonStyle.Quiet));
             Next.SingleLine(); Next.Bracket = 0f;
             counter = AvText.Make(Rect, "Counter", AvTextRole.DataSmall, "1 / 1", TextAlignmentOptions.Center);
             AvText.Fit(counter, false);

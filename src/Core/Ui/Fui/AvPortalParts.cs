@@ -12,7 +12,6 @@ public abstract class AvGraphicPart<T> : AvPart where T : MaskableGraphic
     protected readonly T Graphic;
     protected AvState State = AvState.Ready;
     private readonly float graphicH;
-    private AvHelpTip tip;
 
     protected AvGraphicPart(RectTransform parent, string name, string keyText, float height)
     {
@@ -27,11 +26,6 @@ public abstract class AvGraphicPart<T> : AvPart where T : MaskableGraphic
         Graphic.raycastTarget = false;
     }
 
-    public string Help
-    {
-        get => tip != null ? tip.Text : null;
-        set { Graphic.raycastTarget = !string.IsNullOrEmpty(value); tip = AvHelpTip.Attach(Graphic.gameObject, value, Key); }
-    }
 
     public override float Measure(float width) => Head + 3f + graphicH;
 

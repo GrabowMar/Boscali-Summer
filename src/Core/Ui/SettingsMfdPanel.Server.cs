@@ -51,8 +51,8 @@ internal sealed partial class SettingsMfdPanel
 
         if (tables.Count == 0)
         {
-            flow.Section(AvIcon.Flag, "World rules", "not installed");
-            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("No settings are published here. The features that own them are not running in this session.");
+            flow.Section(AvIcon.Flag, MfdStrings.Settings.WorldRules, MfdStrings.Settings.NotInstalled);
+            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set(MfdStrings.Settings.NoSettingsArePublishedHereTheFeatures);
             return;
         }
 
@@ -61,8 +61,8 @@ internal sealed partial class SettingsMfdPanel
         {
             bool isHost = HostAuthority();
             banner.Set(isHost
-                ? "HOST AUTHORITY · Changes apply live to the session and save automatically."
-                : "CLIENT READ-ONLY · Showing live server rules controlled by the host.",
+                ? MfdStrings.Settings.HostAuthorityChangesApplyLiveToThe
+                : MfdStrings.Settings.ClientReadOnlyShowingLiveServerRules,
                 isHost ? AvState.Ready : AvState.Info);
         }
         RefreshBanner();
@@ -85,13 +85,13 @@ internal sealed partial class SettingsMfdPanel
         for (int t = 0; t < tables.Count; t++)
         {
             HostSettingsTable table = tables[t];
-            AvSection section = flow.Section(ServerSectionIcon(table.Section), table.Section, null);
+            AvSection section = flow.Section(ServerSectionIcon(table.Section), MfdStrings.SectionCaption(table.Section), null);
             bool host = !HostAuthority();
             void Caption()
             {
                 if (host == HostAuthority()) return;
                 host = HostAuthority();
-                section.SetCaption(host ? "live" : "locked · host only");
+                section.SetCaption(host ? MfdStrings.Settings.Live : MfdStrings.Settings.LockedHostOnly);
             }
             Caption();
             flow.Ticker.Add(page, AvTickRate.Slow, Caption);
@@ -141,21 +141,18 @@ internal sealed partial class SettingsMfdPanel
         }
         stepper = flow.Add(new AvStepper(flow.Content, row.Label, () => row.ValueText, () => Step(-1), () => Step(1)));
         bool init = false, lastAvail = false, lastDec = false, lastInc = false;
-        string lastText = null, lastWhy = null;
+        string lastText = null;
         void Refresh()
         {
             bool avail = RowInteractive(row);
             bool dec = avail && row.CanDecrease;
             bool inc = avail && row.CanIncrease;
             string text = row.ValueText;
-            string why = RowReason(row);
-            if (init && avail == lastAvail && dec == lastDec && inc == lastInc && text == lastText && why == lastWhy)
+            if (init && avail == lastAvail && dec == lastDec && inc == lastInc && text == lastText)
                 return;
-            init = true; lastAvail = avail; lastDec = dec; lastInc = inc; lastText = text; lastWhy = why;
+            init = true; lastAvail = avail; lastDec = dec; lastInc = inc; lastText = text;
             stepper.Minus.Interactable = dec;
             stepper.Plus.Interactable = inc;
-            stepper.Minus.Help = avail ? row.Help + " Previous / decrease. " + text : why;
-            stepper.Plus.Help = avail ? row.Help + " Next / increase. " + text : why;
             stepper.Refresh();
         }
         Refresh();
@@ -177,7 +174,6 @@ internal sealed partial class SettingsMfdPanel
         void Refresh()
         {
             cell.Interactable = RowInteractive(row);
-            cell.Help = RowReason(row);
             cell.Refresh();
         }
         Refresh();
@@ -206,6 +202,6 @@ internal sealed partial class SettingsMfdPanel
 
     private static string RowReason(HostSettingView row) =>
         !HostAuthority()
-            ? "LOCKED · " + row.Help
+            ? MfdStrings.Settings.Locked(row.Help)
             : row.Reason ?? row.Help;
 }

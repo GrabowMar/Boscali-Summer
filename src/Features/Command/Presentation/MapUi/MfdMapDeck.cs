@@ -10,7 +10,7 @@ internal static class MfdMapDeck
 {
     private const string BackdropName = "NOAvionics.TacticalBackdrop";
     private const string TrayName = "NOAvionics.MapTray";
-    private const float TrayBleed = 10f;
+    private const float TrayBleed = 2f;
 
     private static CommandSettings settings;
     private static GameObject backdrop;
@@ -125,7 +125,7 @@ internal static class MfdMapDeck
         ConfigureTray(trayRect, columns);
         ApplyAppearance();
 
-        trayRect.SetAsFirstSibling();
+        AvBind.SiblingFirst(trayRect);
     }
 
     public static void Restore(bool park = false)
@@ -244,7 +244,6 @@ internal static class MfdMapDeck
         backdropBaseImage.raycastTarget = false;
         backdropBaseImage.enabled = true;
 
-        AvSurfaceGradient.Apply(backdropBaseImage, Color.white, new Color(.78f, .83f, .88f, 1f));
         if (backdropFrost == null || backdropFrost.Rect.parent != root)
             backdropFrost = AvFrost.Add(root, "Frost", 0f);
     }

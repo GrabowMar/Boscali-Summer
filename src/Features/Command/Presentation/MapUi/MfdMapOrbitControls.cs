@@ -25,7 +25,7 @@ internal static class MfdMapOrbitControls
         bool drawing = MfdTerrainRelief.IsDrawing;
         if (!drawing && !MfdMapControls.Shown) return;
         RectTransform slot = MapSelectionDeck.ViewSlot;
-        if (slot == null) return;
+        if (slot == null || !slot.gameObject.activeInHierarchy) return;
         if (root == null || root.parent != slot || embedded != MfdMapControls.Shown) Build(slot);
         if (!root.gameObject.activeInHierarchy) return;
         if (embedded && Mathf.Abs(layoutWidth - slot.rect.width) >= .5f) LayoutEmbedded(slot.rect.width);
@@ -41,12 +41,12 @@ internal static class MfdMapOrbitControls
         for (int i = 0; i < navigation.Length; i++) navigation[i].Interactable = drawing;
         followButton.Interactable = flyButton.Interactable = perspButton.Interactable = drawing;
         int yaw = Mathf.RoundToInt(MfdTerrainRelief.Yaw);
-        readout.text = !drawing ? "3D RELIEF OFF"
+        readout.text = !drawing ? MfdStrings.Map.Value3dReliefOff
             : Heading(yaw) + "°  " + MfdChromeLay.TwoDigits(Mathf.RoundToInt(MfdTerrainRelief.Pitch)) + "°  ×" +
               AvNum.Fixed(MfdTerrainRelief.Zoom, 1);
 
         if (needle != null) needle.rectTransform.localEulerAngles = new Vector3(0f, 0f, yaw);
-        perspButton.Label = topDown ? "TOP" : "3D";
+        perspButton.Label = topDown ? MfdStrings.Map.Top : MfdStrings.Map.Value3d;
         perspButton.Latched = drawing && !topDown;
         followButton.Latched = following;
         flyButton.Latched = flying;
@@ -67,21 +67,14 @@ internal static class MfdMapOrbitControls
         root.SetParent(slot, false);
         AvLay.Fill(root);
         float x = Pad, width = MapSelectionDeck.Width;
-        AvControl compass = navigation[0] = Button("", AvIcon.ArrowUp, ReliefNavigator.North,
-            "Compass: needle points north. Click for North-Up; click again while North-Up for top-down.", ref x);
+        AvControl compass = navigation[0] = Button("", AvIcon.ArrowUp, ReliefNavigator.North, ref x);
         needle = compass.Glyph;
-        navigation[1] = Button("", AvIcon.ChevronLeft, () => ReliefNavigator.Turn(-15f),
-            "Turn the view 15 degrees left. Ctrl + wheel does the same; hold wheel, Alt+left or right button and drag to orbit.", ref x);
-        navigation[2] = Button("", AvIcon.ChevronRight, () => ReliefNavigator.Turn(15f),
-            "Turn the view 15 degrees right. Ctrl + wheel does the same; hold wheel, Alt+left or right button and drag to orbit.", ref x);
-        navigation[3] = Button(embedded ? "TILT UP" : "", AvIcon.ChevronUp, () => ReliefNavigator.Tilt(10f),
-            "Look more straight down (tilt +10 degrees). Shift + wheel tilts in smaller steps.", ref x);
-        navigation[4] = Button(embedded ? "TILT DOWN" : "", AvIcon.ChevronDown, () => ReliefNavigator.Tilt(-10f),
-            "Look more toward the horizon (tilt -10 degrees). Shift + wheel tilts in smaller steps.", ref x);
-        perspButton = Button("TOP", AvIcon.None, ReliefNavigator.TogglePerspective,
-            "Toggle between straight top-down chart view and tilted 3D relief.", ref x, 34f);
-        navigation[5] = Button("", AvIcon.Maximize, ReliefNavigator.Fit,
-            "Fit the whole mission map (Home key). Double-click empty ground to zoom in there.", ref x);
+        navigation[1] = Button("", AvIcon.ChevronLeft, () => ReliefNavigator.Turn(-15f), ref x);
+        navigation[2] = Button("", AvIcon.ChevronRight, () => ReliefNavigator.Turn(15f), ref x);
+        navigation[3] = Button(embedded ? MfdStrings.Map.TiltUp : "", AvIcon.ChevronUp, () => ReliefNavigator.Tilt(10f), ref x);
+        navigation[4] = Button(embedded ? MfdStrings.Map.TiltDown : "", AvIcon.ChevronDown, () => ReliefNavigator.Tilt(-10f), ref x);
+        perspButton = Button(MfdStrings.Map.Top, AvIcon.None, ReliefNavigator.TogglePerspective, ref x, 34f);
+        navigation[5] = Button("", AvIcon.Maximize, ReliefNavigator.Fit, ref x);
         navigation[0].Rect.name = "Control NORTH";
         navigation[1].Rect.name = "Control TURN L";
         navigation[2].Rect.name = "Control TURN R";
@@ -90,11 +83,9 @@ internal static class MfdMapOrbitControls
 
         float right = width - Pad - WasdW;
         float end = right;
-        flyButton = Button("WASD", AvIcon.None, ReliefNavigator.ToggleFly,
-            "Keyboard camera flight: W/A/S/D pan, Q/E turn, R/F tilt while the map is open. Lit while on.", ref end, WasdW);
+        flyButton = Button(MfdStrings.Map.Wasd, AvIcon.None, ReliefNavigator.ToggleFly, ref end, WasdW);
         end = right - Gap - Icon;
-        followButton = Button(embedded ? "FOLLOW" : "", AvIcon.CurrentLocation, ReliefNavigator.ToggleFollow,
-            "Follow your aircraft (lit while on); a drag of the map moves freely again.", ref end);
+        followButton = Button(embedded ? MfdStrings.Map.Follow : "", AvIcon.CurrentLocation, ReliefNavigator.ToggleFollow, ref end);
 
         readout = AvText.Make(root, "Readout", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
         MfdChromeLay.Place(readout.rectTransform, new Rect(x + 4f, Top, Mathf.Max(40f, right - Gap - Icon - 6f - x - 4f), H));
@@ -126,13 +117,12 @@ internal static class MfdMapOrbitControls
         MfdChromeLay.Place(flyButton.Rect, new Rect((cell + 4f) * 3f, y, cell, MfdMapControls.RowHeight));
     }
 
-    private static AvControl Button(string label, AvIcon icon, System.Action onClick, string help, ref float x, float width = Icon)
+    private static AvControl Button(string label, AvIcon icon, System.Action onClick, ref float x, float width = Icon)
     {
         AvControl control = AvControl.Make(root, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
         MfdChromeLay.Place(control.Rect, new Rect(x, Top, width, H));
         control.SingleLine();
         control.Bracket = 0f;
-        control.Help = help;
         x += width + Gap;
         return control;
     }

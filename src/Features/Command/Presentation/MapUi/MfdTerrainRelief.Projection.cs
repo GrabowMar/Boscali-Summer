@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using Object = UnityEngine.Object;
 using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
@@ -80,11 +79,8 @@ internal static partial class MfdTerrainRelief
         {
             fix = new IconFix { Airborne = true };
             if (iconFixes.Count < MaximumIcons) iconFixes.Add(icon, fix);
-            minisMoved = true;
         }
 
-        else if (Mathf.Abs(fixX - fix.X) > MiniMoveMetres || Mathf.Abs(fixZ - fix.Z) > MiniMoveMetres)
-            minisMoved = true;
         fix.X = fixX;
         fix.Z = fixZ;
         fix.Depth = native.z;
@@ -103,7 +99,6 @@ internal static partial class MfdTerrainRelief
 
             else fix.Airborne = ((Aircraft)trackedIcon.unit).radarAlt > .2f;
         }
-        if (wasAirborne != fix.Airborne) minisMoved = true;
         if (icon is UnitMapIcon unitIcon && unitIcon.unit != null && unitIcon.unit.definition != null && unitIcon.unit.definition.mapOrient)
         {
             float nativeAngle = symbol.eulerAngles.z;
@@ -165,29 +160,17 @@ internal static partial class MfdTerrainRelief
                 continue;
             }
             if (!place) continue;
-            // Stems (airborne, selected, airbases) change length and lift with the view: those few get the full placement.
-            if (move && !entry.Value.Stem) MoveProjectedIcon(entry.Key, entry.Value, overview);
+            // Airborne contacts need their altitude projected again when the angle changes.
+            if (move && !entry.Value.Airborne) MoveProjectedIcon(entry.Key, entry.Value, overview);
             else PlaceProjectedIcon(entry.Key, entry.Value, fast, bulk: true);
         }
         foreach (MapIcon icon in staleIconFixes)
         {
             iconFixes.Remove(icon);
-            minisMoved = true;
             if (icon is UnitMapIcon unitIcon)
             {
                 headings.Remove(unitIcon);
-                miniKinds.Remove(unitIcon);
-            }
-            if (stems.TryGetValue(icon, out StemMark stem))
-            {
-                if (stem.Line != null) Object.Destroy(stem.Line.gameObject);
-                if (stem.Foot != null) Object.Destroy(stem.Foot.gameObject);
-            }
-            stems.Remove(icon);
-            if (icon is AirbaseMapIcon airbase && airbaseMarks.TryGetValue(airbase, out AirbaseMark airbaseMark))
-            {
-                if (airbaseMark.Image != null) Object.Destroy(airbaseMark.Image.gameObject);
-                airbaseMarks.Remove(airbase);
+                symbolKinds.Remove(unitIcon);
             }
         }
     }

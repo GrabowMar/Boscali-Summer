@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -27,13 +26,12 @@ internal static partial class MfdTerrainRelief
         name.EndsWith("_map", StringComparison.Ordinal) &&
         AssetStore.Has(OwnPrefix + name + ".bmap");
 
-    private static bool ownSeaStyle;
-    private const float OwnSeaLandShare = .15f;
-    private static bool SeaStyle => mapAssetName == NavalMap || ownSeaStyle;
     private const int Samples = 513;
     private const int TileCells = 128;
+    private const int SurfaceStride = 2;
     private const int TerrainLayer = 31;
-    private const int TextureSize = 1536;
+    private const int MaximumTextureEdge = 2560;
+    private const int MaximumTerrainPixels = 3 * 1024 * 1024;
     private const float SeaLevel = -200f;
     private const float CutOutRimRise = 5f;
     private const float ModelWidth = 900f;
@@ -43,7 +41,6 @@ internal static partial class MfdTerrainRelief
     private const float MovingRenderInterval = 0f, FollowRenderInterval = 1f / 60f;
     private const float SlowMovingRenderInterval = 1f / 30f;
     private const float SlowFrame = .022f;
-    private const int MaximumStems = 64;
     private const int MaximumIcons = 2048;
 
     private const float CameraRadius = 1122f;
@@ -51,7 +48,6 @@ internal static partial class MfdTerrainRelief
 
     private const float SurfaceClearance = .035f;
     private const float SeaSurfaceAlpha = .30f;
-    private const float LandFieldGain = 1.85f;
     private const float LandFieldAlpha = .28f;
 
     private static DynamicMap owner;
@@ -87,12 +83,11 @@ internal static partial class MfdTerrainRelief
     private static readonly List<MeshCollider> colliders = new List<MeshCollider>(17);
     private static readonly List<MeshRenderer> controlRenderers = new List<MeshRenderer>(16);
     private static readonly Dictionary<GameObject, bool> nativeGrid = new Dictionary<GameObject, bool>();
-    private static readonly HashSet<GameObject> otherLabels = new HashSet<GameObject>();
-    private sealed class StemMark { internal Image Line, Foot; }
-    private static readonly Dictionary<MapIcon, StemMark> stems = new Dictionary<MapIcon, StemMark>();
-    private sealed class AirbaseMark { internal Image Image; }
-    private static readonly Dictionary<AirbaseMapIcon, AirbaseMark> airbaseMarks =
-        new Dictionary<AirbaseMapIcon, AirbaseMark>(64);
+    private static Transform nativeGridRoot;
+    private static GameObject nativeMajor, nativeMinor;
+    private static int nativeGridChildren = -1;
+    private static Text nativeGridTip, nativeGridAircraft;
+    private static float gridTipAlpha, gridAircraftAlpha;
     private sealed class HeadingMark { internal float Native, Projected; }
     private static readonly Dictionary<UnitMapIcon, HeadingMark> headings =
         new Dictionary<UnitMapIcon, HeadingMark>();
@@ -111,7 +106,6 @@ internal static partial class MfdTerrainRelief
         // when the zoom never resizes it), that overview, whether a stem showed, and the look epoch Remember saw.
         internal Vector3 Unit;
         internal float Overview;
-        internal bool Stem;
         internal int LookEpoch = -1;
     }
 
@@ -120,8 +114,6 @@ internal static partial class MfdTerrainRelief
     private static RectTransform mapImageRect;
     private static RectTransform canvasSource;
     private static Canvas canvasOfSource;
-    private static readonly Dictionary<TargetMarker, Canvas> markerCanvases =
-        new Dictionary<TargetMarker, Canvas>(16);
 
     private static void ResolveMapImage(GameObject go)
     {
@@ -158,9 +150,7 @@ internal static partial class MfdTerrainRelief
     private static readonly Dictionary<Transform, Vector3> markerFixes =
         new Dictionary<Transform, Vector3>(256);
     private static readonly List<Transform> staleMarkers = new List<Transform>(16);
-    private static readonly List<TargetMarker> staleSelectedMarkers = new List<TargetMarker>(16);
     private static readonly HashSet<MapIcon> selectedSet = new HashSet<MapIcon>();
-    private static int selectedSeen = -1;
 
     private static Matrix4x4 modelToUi, modelToImage, modelToParent, parentToWorld;
     private static Transform fastParent;
@@ -171,34 +161,16 @@ internal static partial class MfdTerrainRelief
     private static Vector2 cursorSampleViewport;
     private static GlobalPosition cursorSamplePosition;
     private static bool cursorSampleHit;
-    private sealed class MarkerLabels
-    {
-        internal TMP_Text[] Text;
-        internal bool[] InitiallyEnabled;
-    }
-    private static readonly Dictionary<TargetMarker, MarkerLabels> markerLabels =
-        new Dictionary<TargetMarker, MarkerLabels>(256);
-    private static readonly List<Rect> labelSpaces = new List<Rect>(16);
-    private static int labelFrame = -1;
     private static Material groundMaterial;
     private static Material controlMaterial;
     private static Material seaControlMaterial;
-    private static Material gridMaterial;
-    private static readonly Color32 MinorGrid = new Color32(88, 125, 132, 28);
-    private static readonly Color32 MajorGrid = new Color32(112, 150, 158, 78);
-    // The relief runs on past the edge under a veil; a crisp, light line marks where the data ends (2026-12-07).
-    private static readonly Color32 BorderGrid = new Color32(132, 176, 184, 145);
+    private static bool fieldInGround, fieldVisible;
     private static Material waterMaterial;
-    private static Material veilMaterial;
     private static Texture2D styleTexture;
     private static Camera camera;
     private static RenderTexture texture;
     private static RawImage view;
-    // Minis have their own overlay, so a unit moving redraws a few thousand triangles, not the 1.5M-triangle relief.
-    private static RenderTexture minisTexture;
-    private static RawImage minisView;
-    private static AircraftTrailGraphic aircraftTrails;
-    private static float nextTrailSample;
+    // Minis have their own overlay, so a unit moving redraws a few thousand triangles, independently of the terrain.
     private static Image nativeImage;
     private static RawImage controlImage;
     private static bool controlWasEnabled;
@@ -461,40 +433,17 @@ internal static partial class MfdTerrainRelief
         if (!ready && !LoadHeightfield()) return;
         bool opening = sceneRoot == null || !sceneRoot.activeSelf;
 
-        if ((sceneRoot == null || tilesBuilt < BuildSteps || pendingBakes.Count > 0) && !BuildScene()) return;
+        if ((sceneRoot == null || tilesBuilt < TileCount || pendingBakes.Count > 0) && !BuildScene()) return;
         AvBind.Active(sceneRoot, true);
-        if (view == null || minisView == null || view.transform.parent != map.mapBackground.transform)
+        if (view == null || view.transform.parent != map.mapBackground.transform)
         {
             if (view != null) Object.Destroy(view.gameObject);
-            if (minisView != null) Object.Destroy(minisView.gameObject);
             view = RawLayer("NOAvionics.IntelligenceTerrain", map.mapBackground.transform, texture);
-            minisView = RawLayer("NOAvionics.MapMinisLayer", map.mapBackground.transform, minisTexture);
-            view.transform.SetAsFirstSibling();
-            minisView.transform.SetSiblingIndex(1);
         }
-        else
-        {
-            AvBind.Active(view, true);
-            AvBind.Active(minisView, true);
-            view.enabled = true;
-            if (view.texture != texture) view.texture = texture;
-            if (minisView.texture != minisTexture) minisView.texture = minisTexture;
-        }
-        if (aircraftTrails == null || aircraftTrails.transform.parent != map.mapBackground.transform)
-        {
-            if (aircraftTrails != null) Object.Destroy(aircraftTrails.gameObject);
-            var overlay = new GameObject("NOAvionics.ObservedAircraftTrails",
-                typeof(RectTransform), typeof(CanvasRenderer), typeof(AircraftTrailGraphic));
-            overlay.transform.SetParent(map.mapBackground.transform, false);
-            aircraftTrails = overlay.GetComponent<AircraftTrailGraphic>();
-            AvLay.Fill(aircraftTrails.rectTransform);
-            AvLay.Nest(aircraftTrails.rectTransform, false);
-            nextTrailSample = 0f;
-        }
-        else
-        {
-            AvBind.Active(aircraftTrails, true);
-        }
+        AvBind.Active(view, true);
+        view.enabled = true;
+        if (view.texture != texture) view.texture = texture;
+        SatelliteOverlay.Attach(view.rectTransform);
 
         nativeImage = image;
         if (image.color.a != 0f)
@@ -505,29 +454,23 @@ internal static partial class MfdTerrainRelief
         }
         image.enabled = true;
         drawingFrame = -1;
-        Color reliefTint = Color.white.WithAlpha(Mathf.Clamp01(CommandSettings.Current.MapTerrainOpacity.Value));
-        AvBind.Color(view, reliefTint);
-        AvBind.Color(minisView, reliefTint);
-        if (view.transform.GetSiblingIndex() != 0) view.transform.SetAsFirstSibling();
-        if (minisView.transform.GetSiblingIndex() != 1) minisView.transform.SetSiblingIndex(1);
+        float intensity = Mathf.Clamp01(CommandSettings.Current.MapTerrainOpacity.Value);
+        AvBind.Color(view, Color.Lerp(Color.black, Color.white, intensity));
 
-        selectedSet.Clear();
-        for (int i = 0; i < map.selectedIcons.Count && i < MaximumIcons; i++)
-            if (map.selectedIcons[i] != null) selectedSet.Add(map.selectedIcons[i]);
-        bool selectionChanged = map.selectedIcons.Count != selectedSeen;
-        selectedSeen = map.selectedIcons.Count;
-        if (selectionChanged) RedrawMinis();
+        int selectionCount = Mathf.Min(map.selectedIcons.Count, MaximumIcons);
+        bool selectionChanged = selectionCount != selectedSet.Count;
+        for (int i = 0; !selectionChanged && i < selectionCount; i++)
+            selectionChanged = !selectedSet.Contains(map.selectedIcons[i]);
+        if (selectionChanged)
+        {
+            selectedSet.Clear();
+            for (int i = 0; i < selectionCount; i++) selectedSet.Add(map.selectedIcons[i]);
+        }
 
         if (opening) renderDirty = true;
         bool cameraMoved = UpdateViewportCamera(map);
         HideNativeGrid();
         CaptureFieldLayers();
-        // Only the camera fallback still bakes the minis into the terrain; the direct path redraws just their overlay.
-        bool minisChanged = UpdateMinis();
-        if (minisChanged && directBroken) renderDirty = true;
-        bool minisOn = minisShown && !directBroken;
-        if (minisView.enabled != minisOn) minisView.enabled = minisOn;
-
         bool throttleMoving = cameraMoved && cameraWasMoving && Time.unscaledTime < nextMovingRender;
         bool renderNow = renderDirty || (cameraMoved && !throttleMoving);
         cameraWasMoving = cameraMoved;
@@ -538,7 +481,7 @@ internal static partial class MfdTerrainRelief
             if (!RenderTerrain())
             {
                 Release();
-                Unavailable("Render pipeline cannot render the terrain; using the native map.");
+                Unavailable(MfdStrings.Map.RenderPipelineCannotRenderTheTerrainUsing);
                 return;
             }
 
@@ -559,7 +502,6 @@ internal static partial class MfdTerrainRelief
                 camera.orthographicSize = lastCameraSize;
                 camera.aspect = lastCameraAspect;
             }
-            if (minisChanged) DrawMinis();
         }
         Matrix4x4 imageTransform = map.mapImage.transform.localToWorldMatrix;
         Matrix4x4 viewportTransform = map.mapBackground.transform.localToWorldMatrix;
@@ -570,9 +512,8 @@ internal static partial class MfdTerrainRelief
 
         if (opening && map.mapIcons != null)
             foreach (MapIcon icon in map.mapIcons) ProjectIcon(icon, map.mapDisplayFactor);
-        // Vanilla re-places every icon within five frames and every objective marker each second, so a still view only
-        // needs the sweep that drops destroyed icons' stems; the full pass (about a millisecond) waits for the view to move.
-        bool viewChanged = renderNow || hierarchyMoved || selectionChanged;
+        // Vanilla refreshes icons on a stagger. Reproject the entire set only when the view changes.
+        bool viewChanged = opening || (renderNow && cameraMoved) || hierarchyMoved || selectionChanged;
         float iconSize = MapSymbology.SizeFactor();
         bool symbols = MapSymbology.Enabled;
         bool lookChanged = opening || iconSize != placedIconSize || symbols != placedSymbols;
@@ -603,9 +544,7 @@ internal static partial class MfdTerrainRelief
         lastViewportTransform = viewportTransform;
         ProjectCameraIndicator();
         ProjectWaypoints(map);
-        RefreshSelectedMarkers();
-        UpdateAircraftTrails();
-        MfdMapOrbitControls.Tick(map);
+        SatelliteOverlay.Refresh(map, viewChanged || lookChanged);
     }
 
     private static RawImage RawLayer(string name, Transform parent, Texture content)
@@ -622,26 +561,9 @@ internal static partial class MfdTerrainRelief
     private static RenderTexture ReliefTarget(string name, int width, int height) =>
         new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { name = name, filterMode = FilterMode.Bilinear };
 
-    private static void DrawMinis()
-    {
-        RenderTexture before = RenderTexture.active;
-        try
-        {
-            if (minisTexture == null || camera == null || (!minisTexture.IsCreated() && !minisTexture.Create())) return;
-            DrawDirect(terrain: false);
-        }
-        catch (Exception error)
-        {
-            directBroken = true;
-            renderDirty = true;
-            Plugin.Logger.LogWarning("[MAP] Direct minis draw failed, rendering through the camera: " + error.Message);
-        }
-        finally { RenderTexture.active = before; }
-    }
-
     private static bool RenderTerrain()
     {
-        if (texture == null || minisTexture == null || camera == null) return false;
+        if (texture == null || camera == null) return false;
         SetHaze();
         if (!directBroken)
         {
@@ -649,8 +571,7 @@ internal static partial class MfdTerrainRelief
             try
             {
                 if (!texture.IsCreated() && !texture.Create()) return false;
-                if (!minisTexture.IsCreated() && !minisTexture.Create()) return false;
-                DrawDirect(terrain: true);
+                DrawDirect();
                 return true;
             }
             catch (Exception error)
@@ -690,7 +611,6 @@ internal static partial class MfdTerrainRelief
     private static readonly bool[] fogWasOn = new bool[3];
     private static readonly List<Renderer> sceneRenderers = new List<Renderer>(64), drawOrder = new List<Renderer>(64);
     private static bool sceneRenderersDirty = true;
-    private static Renderer cachedMinisRenderer;
     private static readonly List<float> drawDepth = new List<float>(64);
     private static readonly List<int> drawQueue = new List<int>(64);
     private static readonly Plane[] drawPlanes = new Plane[6];
@@ -704,7 +624,7 @@ internal static partial class MfdTerrainRelief
         set { directBroken = value; renderDirty = true; }
     }
 
-    private static void DrawDirect(bool terrain)
+    private static void DrawDirect()
     {
         drawCommands ??= new CommandBuffer { name = "NOAvionics.ReliefDraw" };
         CommandBuffer commands = drawCommands;
@@ -714,16 +634,7 @@ internal static partial class MfdTerrainRelief
             fogWasOn[i] = Shader.IsKeywordEnabled(FogKeywords[i]);
             if (fogWasOn[i]) commands.DisableShaderKeyword(FogKeywords[i]);
         }
-        Renderer minis = MapMinis.Renderer;
-        if (terrain) AppendTerrain(commands, minis);
-
-        commands.SetRenderTarget(minisTexture);
-        commands.ClearRenderTarget(true, true, Color.clear);
-        if (minis != null && !MapMinis.Empty)
-        {
-            commands.SetViewProjectionMatrices(camera.worldToCameraMatrix, camera.projectionMatrix);
-            commands.DrawRenderer(minis, minis.sharedMaterial, 0, PassOf(minis.sharedMaterial));
-        }
+        AppendTerrain(commands);
         for (int i = 0; i < FogKeywords.Length; i++)
             if (fogWasOn[i]) commands.EnableShaderKeyword(FogKeywords[i]);
 
@@ -743,12 +654,15 @@ internal static partial class MfdTerrainRelief
         return pass;
     }
 
-    private static void AppendTerrain(CommandBuffer commands, Renderer minis)
+    // The target clear and the ocean at all four terrain edges must contain the same render-space RGB.
+    private static Color OceanClear => QualitySettings.activeColorSpace == ColorSpace.Linear
+        ? camera.backgroundColor.linear : camera.backgroundColor;
+
+    private static void AppendTerrain(CommandBuffer commands)
     {
-        if (sceneRenderersDirty || !ReferenceEquals(minis, cachedMinisRenderer))
+        if (sceneRenderersDirty)
         {
             sceneRoot.GetComponentsInChildren(false, sceneRenderers);
-            cachedMinisRenderer = minis;
             sceneRenderersDirty = false;
         }
         drawOrder.Clear();
@@ -759,7 +673,7 @@ internal static partial class MfdTerrainRelief
         for (int i = 0; i < sceneRenderers.Count; i++)
         {
             Renderer renderer = sceneRenderers[i];
-            if (renderer == null || !renderer.enabled || renderer.gameObject.layer != TerrainLayer || ReferenceEquals(renderer, minis)) continue;
+            if (renderer == null || !renderer.enabled || renderer.gameObject.layer != TerrainLayer) continue;
             Bounds bounds = renderer.bounds;
             if (!GeometryUtility.TestPlanesAABB(drawPlanes, bounds)) continue;
             Material material = renderer.sharedMaterial;
@@ -775,8 +689,7 @@ internal static partial class MfdTerrainRelief
         }
         commands.SetRenderTarget(texture);
 
-        Color clear = QualitySettings.activeColorSpace == ColorSpace.Linear ? camera.backgroundColor.linear : camera.backgroundColor;
-        commands.ClearRenderTarget(true, true, clear);
+        commands.ClearRenderTarget(true, true, OceanClear);
         commands.SetViewProjectionMatrices(camera.worldToCameraMatrix, camera.projectionMatrix);
         for (int i = 0; i < drawOrder.Count; i++)
         {
@@ -796,33 +709,24 @@ internal static partial class MfdTerrainRelief
             imageRect.rect.width <= 0f || imageRect.rect.height <= 0f) return false;
 
         float aspect = bounds.width / bounds.height;
-        int widthLimit = aspect > 1.6f ? 2048 : TextureSize;
-        int displayWidth = Mathf.CeilToInt(bounds.width *
-            Mathf.Max(.01f, Mathf.Abs(viewport.lossyScale.x)) / 64f) * 64;
-        int renderWidth = Mathf.Clamp(displayWidth, 768, widthLimit);
-        int renderHeight = Mathf.RoundToInt(renderWidth / aspect);
-        if (renderHeight > 2048)
-        {
-            renderHeight = 2048;
-            renderWidth = Mathf.RoundToInt(renderHeight * aspect);
-        }
-        else if (renderHeight < 640)
-        {
-            renderWidth = Mathf.Min(widthLimit, Mathf.RoundToInt(640f * aspect));
-            renderHeight = Mathf.RoundToInt(renderWidth / aspect);
-        }
-        if (texture == null || minisTexture == null || texture.width != renderWidth || texture.height != renderHeight)
+        // A folded or high-DPI chart can fill most of the display. Match physical
+        // pixels up to a bounded render area. Contact ink is always screen-resolution.
+        float physicalW = bounds.width * Mathf.Abs(viewport.lossyScale.x);
+        float physicalH = bounds.height * Mathf.Abs(viewport.lossyScale.y);
+        float maxEdge = Mathf.Min(MaximumTextureEdge, SystemInfo.maxTextureSize);
+        float scale = Mathf.Min(1f, Mathf.Min(maxEdge / Mathf.Max(1f, Mathf.Max(physicalW, physicalH)),
+            Mathf.Sqrt(MaximumTerrainPixels / Mathf.Max(1f, physicalW * physicalH))));
+        int renderWidth = Mathf.Max(1, Mathf.RoundToInt(physicalW * scale));
+        int renderHeight = Mathf.Max(1, Mathf.RoundToInt(physicalH * scale));
+        if (texture == null || texture.width != renderWidth || texture.height != renderHeight)
         {
             if (texture != null) { texture.Release(); Object.Destroy(texture); }
-            if (minisTexture != null) { minisTexture.Release(); Object.Destroy(minisTexture); }
             texture = ReliefTarget("NOAvionics.IntelligenceTerrain", renderWidth, renderHeight);
-            minisTexture = ReliefTarget("NOAvionics.MapMinis", renderWidth, renderHeight);
             camera.targetTexture = texture;
             view.texture = texture;
-            minisView.texture = minisTexture;
             renderDirty = true;
         }
-        else if (!texture.IsCreated() || !minisTexture.IsCreated()) renderDirty = true;
+        else if (!texture.IsCreated()) renderDirty = true;
         camera.aspect = aspect;
         if (Mathf.Abs(aspect - lastCameraAspect) > .001f) renderDirty = true;
 
@@ -845,11 +749,6 @@ internal static partial class MfdTerrainRelief
         {
             view.enabled = false;
             if (park) AvBind.Active(view, false);
-        }
-        if (minisView != null)
-        {
-            minisView.enabled = false;
-            if (park) AvBind.Active(minisView, false);
         }
         drawingFrame = -1;
         cursorSampleValid = false;
@@ -877,54 +776,28 @@ internal static partial class MfdTerrainRelief
                 owner.viewIndicator.transform.eulerAngles = new Vector3(0f, 0f,
                     owner.mapImage.transform.eulerAngles.z - main.transform.eulerAngles.y);
         }
-        foreach (KeyValuePair<TargetMarker, MarkerLabels> entry in markerLabels)
-            for (int i = 0; i < entry.Value.Text.Length; i++)
-                if (entry.Value.Text[i] != null)
-                    entry.Value.Text[i].enabled = entry.Value.InitiallyEnabled[i];
-        markerLabels.Clear();
-        labelSpaces.Clear();
-        labelFrame = -1;
-        RestoreGlyphs();
-        miniKinds.Clear();
+        SatelliteOverlay.Hide(park);
+        symbolKinds.Clear();
         foreach (MapIcon icon in iconFixes.Keys)
             if (icon is UnitMapIcon unit) MapSymbology.Apply(unit, false);
         selectedSet.Clear();
-        selectedSeen = -1;
         fastParent = null;
         headings.Clear();
         iconFixes.Clear();
         staleIconFixes.Clear();
         markerFixes.Clear();
         staleMarkers.Clear();
-        staleSelectedMarkers.Clear();
-        if (park)
-        {
-            foreach (StemMark mark in stems.Values)
-            {
-                AvBind.Active(mark.Line, false);
-                AvBind.Active(mark.Foot, false);
-            }
-            foreach (KeyValuePair<AirbaseMapIcon, AirbaseMark> entry in airbaseMarks)
-                AvBind.Active(entry.Value.Image, false);
-        }
-        else
-        {
-            foreach (StemMark mark in stems.Values)
-            {
-                if (mark.Line != null) Object.Destroy(mark.Line.gameObject);
-                if (mark.Foot != null) Object.Destroy(mark.Foot.gameObject);
-            }
-            stems.Clear();
-            foreach (KeyValuePair<AirbaseMapIcon, AirbaseMark> entry in airbaseMarks)
-            {
-                if (entry.Value.Image != null) Object.Destroy(entry.Value.Image.gameObject);
-            }
-            airbaseMarks.Clear();
-        }
         foreach (KeyValuePair<GameObject, bool> entry in nativeGrid)
-            if (entry.Key != null) entry.Key.SetActive(entry.Value);
+            if (entry.Key != null)
+            {
+                bool label = entry.Key == nativeMajor || entry.Key == nativeMinor;
+                bool visible = !label || (DynamicMap.mapMaximized && owner != null && owner.gridLabels != null && owner.gridLabels.LabelEnabled);
+                entry.Key.SetActive(visible && entry.Value);
+            }
         nativeGrid.Clear();
-        otherLabels.Clear();
+        nativeGridRoot = null; nativeMajor = nativeMinor = null; nativeGridChildren = -1;
+        SuppressReadout(ref nativeGridTip, ref gridTipAlpha, null);
+        SuppressReadout(ref nativeGridAircraft, ref gridAircraftAlpha, null);
         if (controlImage != null)
             controlImage.enabled = controlWasEnabled &&
                 (CommandSettings.Current?.FrontlinesOverlay?.Value ?? false);
@@ -937,20 +810,11 @@ internal static partial class MfdTerrainRelief
             nativeImage.enabled = CommandSettings.Current?.MapTerrainImage?.Value ?? true;
         }
         nativeImage = null;
-        if (park)
-        {
-            AvBind.Active(aircraftTrails, false);
-        }
-        else
+        if (!park)
         {
             if (view != null) Object.Destroy(view.gameObject);
             view = null;
-            if (minisView != null) Object.Destroy(minisView.gameObject);
-            minisView = null;
-            if (aircraftTrails != null) Object.Destroy(aircraftTrails.gameObject);
-            aircraftTrails = null;
         }
-        nextTrailSample = 0f;
         renderDirty = true;
         nextMovingRender = 0f;
         lastControlBakeRevision = -1;
@@ -964,7 +828,6 @@ internal static partial class MfdTerrainRelief
 
         if (sceneRoot != null) sceneRoot.SetActive(false);
         if (texture != null) texture.Release();
-        if (minisTexture != null) minisTexture.Release();
     }
 
     internal static void Release()
@@ -975,21 +838,16 @@ internal static partial class MfdTerrainRelief
         sceneRoot = null;
         foreach (Mesh mesh in meshes) if (mesh != null) Object.Destroy(mesh);
         meshes.Clear();
-        pyramid = null;
-        ringSea = null;
-        borderDry = null;
         colliders.Clear();
         controlRenderers.Clear();
         if (groundMaterial != null) Object.Destroy(groundMaterial);
         if (controlMaterial != null) Object.Destroy(controlMaterial);
         if (seaControlMaterial != null) Object.Destroy(seaControlMaterial);
-        if (gridMaterial != null) Object.Destroy(gridMaterial);
         if (waterMaterial != null) Object.Destroy(waterMaterial);
-        if (veilMaterial != null) Object.Destroy(veilMaterial);
-        groundMaterial = controlMaterial = seaControlMaterial = gridMaterial = waterMaterial = veilMaterial = null;
+        groundMaterial = controlMaterial = seaControlMaterial = waterMaterial = null;
+        fieldVisible = false;
         if (texture != null) { texture.Release(); Object.Destroy(texture); }
-        if (minisTexture != null) { minisTexture.Release(); Object.Destroy(minisTexture); }
-        texture = minisTexture = null;
+        texture = null;
         renderRequest.destination = null;
         camera = null;
         drawingFrame = -1;
@@ -999,14 +857,12 @@ internal static partial class MfdTerrainRelief
         drawPasses.Clear();
         sceneRenderers.Clear();
         sceneRenderersDirty = true;
-        cachedMinisRenderer = null;
         drawCommands?.Clear();
     }
 
     internal static void Reset()
     {
         Release();
-        markerCanvases.Clear();
         owner = null;
         source = null;
         sprite = null;
@@ -1024,7 +880,9 @@ internal static partial class MfdTerrainRelief
         styleTried = false;
         ready = false;
         unavailable = false;
+        objectiveText.Clear();
         rig.Reset();
+        SatelliteOverlay.ResetViews();
         ReliefNavigator.Reset();
         viewRevision = 0;
         poseExact = false;
@@ -1034,27 +892,43 @@ internal static partial class MfdTerrainRelief
     {
         if (owner == null || owner.gridLabels == null) return;
         Transform labels = owner.gridLabels.transform;
-        for (int i = 0; i < labels.childCount; i++)
+        int count = labels.childCount;
+        if (labels == nativeGridRoot && count == nativeGridChildren &&
+            (nativeMajor == null || !nativeMajor.activeSelf) && (nativeMinor == null || !nativeMinor.activeSelf)) return;
+        nativeGridRoot = labels;
+        nativeGridChildren = count;
+        for (int i = 0; i < count; i++)
         {
             GameObject child = labels.GetChild(i).gameObject;
             if (!nativeGrid.ContainsKey(child))
             {
-                if (otherLabels.Contains(child)) continue;
-                if (!child.name.StartsWith("mapGrid_", StringComparison.Ordinal) &&
-                    child.name != "MajorParent" && child.name != "MinorParent")
-                {
-                    otherLabels.Add(child);
-                    continue;
-                }
+                string name = child.name;
+                if (name == "MajorParent") nativeMajor = child;
+                else if (name == "MinorParent") nativeMinor = child;
+                else if (!name.StartsWith("mapGrid_", StringComparison.Ordinal)) continue;
                 nativeGrid.Add(child, child.activeSelf);
             }
             if (child.activeSelf) child.SetActive(false);
         }
     }
 
-    internal static void RehideNativeGrid()
+    internal static bool UseChartGrid(GridLabels grid, Text tip, Text aircraft)
     {
-        if (IsDrawing) HideNativeGrid();
+        if (!DynamicMap.mapMaximized || !IsDrawing || owner == null || grid != owner.gridLabels) return false;
+        // Coordinate queries remain available for picking without laying out hidden grid text.
+        SuppressReadout(ref nativeGridTip, ref gridTipAlpha, tip);
+        SuppressReadout(ref nativeGridAircraft, ref gridAircraftAlpha, aircraft);
+        return true;
+    }
+
+    private static void SuppressReadout(ref Text cached, ref float previousAlpha, Text next)
+    {
+        if (ReferenceEquals(cached, next)) return;
+        if (cached != null) cached.canvasRenderer.SetAlpha(previousAlpha);
+        cached = next;
+        if (next == null) return;
+        previousAlpha = next.canvasRenderer.GetAlpha();
+        next.canvasRenderer.SetAlpha(0f);
     }
 
     private static void CaptureFieldLayers()
@@ -1069,13 +943,23 @@ internal static partial class MfdTerrainRelief
                 if (controlImage != null) controlWasEnabled = controlImage.enabled;
             }
         }
-        bool controlOn = controlImage != null && controlImage.texture != null &&
-            controlImage.gameObject.activeInHierarchy && CommandSettings.Current?.FrontlinesOverlay.Value == true;
-        foreach (MeshRenderer renderer in controlRenderers)
-            if (renderer.enabled != controlOn) { renderer.enabled = controlOn; renderDirty = true; }
+        bool controlOn = owner.HQ != null && ComMapOverlay.Active != null && ComMapOverlay.Active.HasSatelliteField && controlImage != null && controlImage.texture != null &&
+            controlImage.gameObject.activeInHierarchy && SatelliteOverlay.Mode == SatelliteMode.Tactical;
+        if (fieldVisible != controlOn)
+        {
+            fieldVisible = controlOn;
+            if (fieldInGround) groundMaterial.SetFloat("_ControlOn", controlOn ? 1f : 0f);
+            else foreach (MeshRenderer renderer in controlRenderers) renderer.enabled = controlOn;
+            renderDirty = true;
+        }
         if (controlOn)
         {
-            if (controlMaterial.mainTexture != controlImage.texture)
+            if (fieldInGround && groundMaterial.GetTexture("_ControlTex") != controlImage.texture)
+            {
+                groundMaterial.SetTexture("_ControlTex", controlImage.texture);
+                renderDirty = true;
+            }
+            else if (!fieldInGround && controlMaterial.mainTexture != controlImage.texture)
             {
                 controlMaterial.mainTexture = controlImage.texture;
                 seaControlMaterial.mainTexture = controlImage.texture;

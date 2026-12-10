@@ -33,7 +33,7 @@ internal static class MapSymbology
     private static float layerScale = 1f;
     private static float nextSweep;
 
-    internal static bool Enabled => DynamicMap.mapMaximized &&
+    internal static bool Enabled => DynamicMap.mapMaximized && !MfdTerrainRelief.IsDrawing &&
         CommandSettings.Current?.MapSymbology?.Value == true;
 
     internal static void Apply(UnitMapIcon icon, bool relief)

@@ -28,6 +28,24 @@ internal sealed class StrViewHub : MonoBehaviour, ISceneService, IStrHub
 
     public StrUiState Ui => ui;
 
+    public bool CanStartMapPick()
+    {
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        return DynamicMap.mapMaximized && map != null && map.mapBackground != null &&
+            !MapUiPointer.OverControls() && MapUiPointer.Contains(map.mapBackground.rectTransform, Input.mousePosition);
+    }
+
+    public bool TryFinishMapPick(bool primary, out float worldX, out float worldZ)
+    {
+        worldX = worldZ = 0f;
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (!DynamicMap.mapMaximized || map == null || map.mapBackground == null || MapUiPointer.OverControls() ||
+            (primary && MfdMapInteractions.BlockIconClick()) || !map.TryGetCursorCoordinates(out GlobalPosition point)) return false;
+        worldX = point.x;
+        worldZ = point.z;
+        return true;
+    }
+
     internal StrOrdinals Platforms { get; } = new StrOrdinals("P");
     internal StrOrdinals SortieNumbers { get; } = new StrOrdinals("S");
 

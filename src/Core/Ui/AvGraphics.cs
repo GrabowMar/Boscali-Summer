@@ -14,7 +14,7 @@ public sealed class AvFrame : MaskableGraphic
     public float Radius;
     public float TacticalCut;
     public float Shadow;
-    public float Shade = 0.20f;
+    public float Shade = 0.035f;
     public bool Recessed;
     public float LeftBarWidth;
     public float BottomBarHeight;

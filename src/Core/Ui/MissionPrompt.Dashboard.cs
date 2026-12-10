@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using System;
 using System.Collections.Generic;
 using NuclearOption.UI;
@@ -115,8 +116,8 @@ namespace BoscaliSummer.Core.Ui
         {
             systemsPage = false;
             var tabs = new AvButtons(window.Root, new[] {
-                new AvControl.Spec("01  /  DEPLOYMENT", () => SelectPage(false), AvButtonStyle.Tab, AvIcon.Runway),
-                new AvControl.Spec("02  /  BOSCALI SYSTEMS", () => SelectPage(true), AvButtonStyle.Tab, AvIcon.AdjustmentsHorizontal) });
+                new AvControl.Spec(MfdStrings.Mission.Value01Deployment, () => SelectPage(false), AvButtonStyle.Tab, AvIcon.Runway),
+                new AvControl.Spec(MfdStrings.Mission.Value02BoscaliSystems, () => SelectPage(true), AvButtonStyle.Tab, AvIcon.AdjustmentsHorizontal) });
             tabs.MinHeight = 44f;
             tabs.Place(new AvSlot(26, 44, 704, 44));
             window.Ticker.Register(tabs);
@@ -146,8 +147,8 @@ namespace BoscaliSummer.Core.Ui
             scroll.StopMovement();
             scroll.verticalNormalizedPosition = 1;
             window.Footer.Set(features
-                ? "SYSTEMS  /  Changes are staged until APPLY or DEPLOY. MODE LOCK follows this mission's rules."
-                : "MISSION CONTROL  /  Select a faction to deploy. Tab / Enter: navigate. Esc: return from systems.");
+                ? MfdStrings.Mission.SystemsChangesAreStagedUntilApplyOr
+                : MfdStrings.Mission.MissionControlSelectAFactionToDeploy);
         }
 
         private void MoveFocus(int direction)
@@ -264,18 +265,17 @@ namespace BoscaliSummer.Core.Ui
                 Line(report, 24, 138, 576, Edge);
                 objective = Text(report, "", 25, Ink, 24, 156, 576, 106);
                 detail = Text(report, "", 20, Muted, 24, 276, 576, 54);
-                moreFactions = Button(layout, "NEXT FACTIONS", () => { factionOffset += 2; BindFactions(); }, 784, 148, 216, 40, AvIcon.ArrowRight, Muted);
+                moreFactions = Button(layout, MfdStrings.Mission.NextFactions, () => { factionOffset += 2; BindFactions(); }, 784, 148, 216, 40, AvIcon.ArrowRight, Muted);
                 Text(layout, "MISSION CONFIGURATION", 20, Ink, 20, 566, 1648, 28, role: AvTextRole.Head);
                 var load = Panel(layout, "SystemsSummary", 0, 608, 484, 80, Muted);
                 systemCount = Text(load, "", 23, Ink, 24, 10, 436, 32, role: AvTextRole.Data);
                 systemNote = Text(load, "", 20, Muted, 24, 44, 436, 26);
-                var systems = Button(layout, "BOSCALI SYSTEMS", () => owner.SelectPage(true), 500, 608, 548, 80, AvIcon.AdjustmentsHorizontal, Muted);
-                systems.Help = "Avionics, wingmen, support, weather, Spooktober and every offered module.";
-                var controls = Button(layout, "FLIGHT SETTINGS", owner.OpenSettings, 1064, 608, 584, 80, AvIcon.Gauge, Muted);
+                var systems = Button(layout, MfdStrings.Mission.BoscaliSystems, () => owner.SelectPage(true), 500, 608, 548, 80, AvIcon.AdjustmentsHorizontal, Muted);
+                var controls = Button(layout, MfdStrings.Mission.FlightSettings, owner.OpenSettings, 1064, 608, 584, 80, AvIcon.Gauge, Muted);
                 controls.Interactable = owner.nativeMenu != null;
-                Button(layout, owner.nativeMenu == null ? "RETURN TO MISSION" : "SPECTATE", owner.Spectate, 0, 700, 280, 48, AvIcon.Eye, Muted);
+                Button(layout, owner.nativeMenu == null ? MfdStrings.Mission.ReturnToMission : MfdStrings.Mission.Spectate, owner.Spectate, 0, 700, 280, 48, AvIcon.Eye, Muted);
                 Text(layout, "BOSCALI SUMMER  /  " + Plugin.PluginVersion + "    ·    READY WHEN YOU ARE", 17, Muted, 308, 708, 1000, 30, role: AvTextRole.DataSmall);
-                var quit = Button(layout, "QUIT MISSION", owner.QuitMission, 1400, 700, 248, 48, AvIcon.X, Muted, AvButtonStyle.Danger);
+                var quit = Button(layout, MfdStrings.Mission.QuitMission, owner.QuitMission, 1400, 700, 248, 48, AvIcon.X, Muted, AvButtonStyle.Danger);
                 quit.Interactable = owner.nativeMenu != null;
                 BindFactions();
                 Refresh();
@@ -303,25 +303,25 @@ namespace BoscaliSummer.Core.Ui
                 {
                     AvText.Set(title, state.Name.ToUpperInvariant());
                     AvText.Set(phase, state.Phase);
-                    AvText.Set(clock, state.HasTimer ? TimeSpan.FromSeconds(Mathf.Max(0, state.RemainingSeconds)).ToString(@"mm\:ss") : state.Ready ? "LIVE" : "--:--");
-                    if (!state.Ready) AvText.Set(link, "MISSION LINK\nAWAITING HOST REPORT");
-                    AvText.Set(score, state.HasScores ? "BDF  " + state.Score0.ToString("00") + "    :    " + state.Score1.ToString("00") + "  PALA" : "MISSION BRIEFING");
+                    AvText.Set(clock, state.HasTimer ? TimeSpan.FromSeconds(Mathf.Max(0, state.RemainingSeconds)).ToString(@"mm\:ss") : state.Ready ? MfdStrings.Mission.Live : "--:--");
+                    if (!state.Ready) AvText.Set(link, MfdStrings.Mission.MissionLinkAwaitingHostReport);
+                    AvText.Set(score, state.HasScores ? "BDF  " + state.Score0.ToString("00") + "    :    " + state.Score1.ToString("00") + "  PALA" : MfdStrings.Mission.MissionBriefing);
                     AvText.Set(objective, state.Objective);
                     AvText.Set(detail, string.IsNullOrEmpty(state.Route) ? state.Detail : state.Route + "\n" + state.Detail);
                 }
                 else
                 {
-                    AvText.Set(phase, "MISSION IN PROGRESS"); AvText.Set(clock, "LIVE");
-                    AvText.Set(score, "YOUR NEXT SORTIE");
+                    AvText.Set(phase, MfdStrings.Mission.MissionInProgress); AvText.Set(clock, MfdStrings.Mission.Live);
+                    AvText.Set(score, MfdStrings.Mission.YourNextSortie);
                     string description = MissionManager.CurrentMission?.missionSettings?.description;
-                    if (string.IsNullOrWhiteSpace(description)) description = "Choose your faction, configure Boscali systems and enter the tactical map to plan your sortie.";
+                    if (string.IsNullOrWhiteSpace(description)) description = MfdStrings.Mission.ChooseYourFactionConfigureBoscaliSystemsAnd;
                     AvText.Set(objective, description);
-                    AvText.Set(detail, "Faction selection opens the tactical map. Aircraft and airbase selection follow there.");
+                    AvText.Set(detail, MfdStrings.Mission.FactionSelectionOpensTheTacticalMapAircraft);
                 }
                 int count = 0;
                 foreach (var module in owner.Offered) if (!owner.off.Contains(module.Id)) count++;
-                AvText.Set(systemCount, count + " / " + owner.Offered.Length + " SYSTEMS SELECTED");
-                AvText.Set(systemNote, "Selection applies when you deploy.");
+                AvText.Set(systemCount, MfdStrings.Mission.SystemsSelected(count, owner.Offered.Length));
+                AvText.Set(systemNote, MfdStrings.Mission.SelectionAppliesWhenYouDeploy);
             }
 
             public override float Measure(float width) => DesignHeight * width / DesignWidth;
@@ -354,23 +354,23 @@ namespace BoscaliSummer.Core.Ui
                     name = Text(panel, "", 34, Ink, 24, 72, 280, 120, role: AvTextRole.Title);
                     Line(panel, 24, 224, 436, Edge);
                     stats = Text(panel, "", 18, Muted, 24, 242, 436, 28, role: AvTextRole.Data);
-                    join = Button(panel, "DEPLOY", () => { if (item != null) owner.Join(item.HQ); }, 24, 286, 436, 48, AvIcon.Plane, accent, AvButtonStyle.Primary);
+                    join = Button(panel, MfdStrings.Mission.Deploy, () => { if (item != null) owner.Join(item.HQ); }, 24, 286, 436, 48, AvIcon.Plane, accent, AvButtonStyle.Primary);
                 }
                 public void Bind(LeaderboardFactionItem source)
                 {
                     item = source;
                     logo.sprite = item != null ? item.HQ.faction.factionColorLogo : null;
                     logo.enabled = logo.sprite != null;
-                    AvText.Set(name, item != null ? item.HQ.faction.factionExtendedName : "AWAITING FACTION");
+                    AvText.Set(name, item != null ? item.HQ.faction.factionExtendedName : MfdStrings.Mission.AwaitingFaction);
                     Refresh();
                 }
                 public void Refresh()
                 {
                     bool available = item != null && item.HQ != null && !item.HQ.preventJoin;
                     join.Interactable = available;
-                    join.Label = available ? "DEPLOY  /  " + item.HQ.faction.factionName.ToUpperInvariant() : "UNAVAILABLE";
-                    AvText.Set(status, available ? "ENLISTMENT OPEN" : "ENLISTMENT CLOSED");
-                    AvText.Set(stats, item != null && item.HQ != null ? item.HQ.GetPlayers(false).Count + " PILOTS    /    " + item.HQ.factionScore.ToString("0") + " SCORE" : "No faction available in this slot.");
+                    join.Label = available ? "DEPLOY  /  " + item.HQ.faction.factionName.ToUpperInvariant() : MfdStrings.Mission.Unavailable;
+                    AvText.Set(status, available ? MfdStrings.Mission.EnlistmentOpen : MfdStrings.Mission.EnlistmentClosed);
+                    AvText.Set(stats, item != null && item.HQ != null ? item.HQ.GetPlayers(false).Count + " PILOTS    /    " + item.HQ.factionScore.ToString("0") + " SCORE" : MfdStrings.Mission.NoFactionAvailableInThisSlot);
                 }
             }
 

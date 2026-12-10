@@ -37,12 +37,15 @@ internal static class MfdMapFooter
         private bool originalBlocksRaycasts;
         private bool imagesSuppressed;
         private List<TextState> texts;
+        private float fittedWidth = -1f;
 
         private sealed class TextState
         {
             public TMP_Text Text;
             public TMP_FontAsset Font;
             public Material Material;
+            public float Size, MaxSize, AnchoredX;
+            public bool FitHorizontally;
             public Color NativeColor, AppliedColor;
         }
 
@@ -56,17 +59,35 @@ internal static class MfdMapFooter
                 foreach (TMP_Text label in Target.GetComponentsInChildren<TMP_Text>(true))
                 {
                     texts.Add(new TextState { Text = label, Font = label.font, Material = label.fontSharedMaterial,
-                        NativeColor = label.color, AppliedColor = label.color });
+                        Size = label.fontSize, MaxSize = label.fontSizeMax, NativeColor = label.color, AppliedColor = label.color,
+                        FitHorizontally = instrument && label.rectTransform.parent == Target,
+                        AnchoredX = label.rectTransform.anchoredPosition.x });
                     if (face != null) { label.font = face; label.fontSharedMaterial = face.material; }
                 }
             }
             // The vanilla readouts ship at 22-26 px, twice the size of every other line on the console; cap them so the bar reads as a status strip.
             float cap = instrument ? 19f : 16f;
+            bool fitReadouts = instrument && !Mathf.Approximately(fittedWidth, Target.rect.width);
+            if (fitReadouts) fittedWidth = Target.rect.width;
             foreach (TextState entry in texts)
             {
                 if (entry.Text == null) continue;
+                if (fitReadouts && entry.FitHorizontally)
+                {
+                    // The native gauges sit at fixed horizontal offsets from the attitude indicator.
+                    // Keep the text and its frame at native size when the status column takes half the footer.
+                    RectTransform readout = entry.Text.rectTransform;
+                    Vector2 offset = readout.anchoredPosition;
+                    float anchor = readout.localPosition.x - offset.x;
+                    Rect bounds = readout.rect;
+                    float margin = Target.rect.width * .06f;
+                    float x = Mathf.Clamp(anchor + entry.AnchoredX,
+                        Target.rect.xMin + margin - bounds.xMin, Target.rect.xMax - margin - bounds.xMax);
+                    if (Mathf.Abs(anchor + offset.x - x) > .01f)
+                        readout.anchoredPosition = new Vector2(x - anchor, offset.y);
+                }
                 if (entry.Text.enableAutoSizing) { if (entry.Text.fontSizeMax > cap) entry.Text.fontSizeMax = cap; }
-                else if (entry.Text.fontSize > cap) entry.Text.fontSize = cap;
+                else if (entry.Text.fontSize > cap) AvText.Size(entry.Text, cap);
                 if (entry.Text.color != entry.AppliedColor) entry.NativeColor = entry.Text.color;
                 Color native = entry.NativeColor;
 
@@ -159,9 +180,15 @@ internal static class MfdMapFooter
                 foreach (TextState entry in texts)
                 {
                     if (entry.Text == null) continue;
+                    if (entry.FitHorizontally)
+                    {
+                        RectTransform readout = entry.Text.rectTransform;
+                        readout.anchoredPosition = new Vector2(entry.AnchoredX, readout.anchoredPosition.y);
+                    }
                     Color native = entry.Text.color != entry.AppliedColor ? entry.Text.color : entry.NativeColor;
                     entry.Text.font = entry.Font;
                     entry.Text.fontSharedMaterial = entry.Material;
+                    AvText.RestoreNativeSize(entry.Text, entry.Size, entry.MaxSize);
                     entry.Text.color = native;
                 }
                 texts = null;
@@ -207,6 +234,7 @@ internal static class MfdMapFooter
     private static RectTransform instrumentsSlot;
     private static RectTransform contextSlot;
     private static AvFrame background;
+    private static Image divider;
     private static Vector2 chromeSize;
 
     private static RectSnapshot instruments;
@@ -237,7 +265,7 @@ internal static class MfdMapFooter
         PlaceSlots(footerArea.size);
         AdoptNativeSurfaces(mfd);
 
-        footer.SetAsLastSibling();
+        AvBind.SiblingLast(footer);
     }
 
     public static void Tick()
@@ -253,10 +281,7 @@ internal static class MfdMapFooter
             lastFxGen = fxGen;
             if (background != null)
             {
-                Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
                 MfdChromeLay.PaintSurface(background);
-                background.SetTopSpecular(Color.white.WithAlpha(0.08f));
-                background.SetBracket(5f, select.WithAlpha(0.32f));
             }
             if (restyle && chrome != null && chromeSize.x > 0f && chromeSize.y > 0f)
             {
@@ -347,6 +372,7 @@ internal static class MfdMapFooter
             }
             footer = null;
             chrome = null;
+            divider = null;
             instrumentsSlot = null;
             contextSlot = null;
             chromeSize = Vector2.zero;
@@ -411,14 +437,11 @@ internal static class MfdMapFooter
             if (footer.GetComponent<CanvasRenderer>() == null) footer.gameObject.AddComponent<CanvasRenderer>();
             background = footer.gameObject.AddComponent<AvFrame>();
         }
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         background.Fill = true;
-        background.Radius = 0f;
+        background.Radius = MfdLayout.CardRadius;
         background.Stroke = 1f;
-        background.SetBracket(5f, select.WithAlpha(0.32f));
         background.Shadow = 0f;
         background.raycastTarget = false;
-        background.SetTopSpecular(Color.white.WithAlpha(0.08f));
         MfdChromeLay.PaintSurface(background);
         MapUiPointer.Register(footer);
 
@@ -443,57 +466,28 @@ internal static class MfdMapFooter
 
     private static void BuildChrome(Vector2 size)
     {
-        if (MfdLayout.Same(chromeSize, size) && chrome.childCount > 0) return;
-
-        for (int i = chrome.childCount - 1; i >= 0; i--)
-            Object.Destroy(chrome.GetChild(i).gameObject);
-
+        if (divider != null && MfdLayout.Same(chromeSize, size)) return;
         chromeSize = size;
-        Color frame = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-
-        float tickStart = 16f;
-        float tickEnd = size.x - 16f;
-        if (tickEnd > tickStart)
+        if (divider == null)
         {
-            int tickCount = Mathf.FloorToInt((tickEnd - tickStart) / 24f) + 1;
-            AvVector scaleTicks = AvVector.Create(chrome, "ScaleTicks", Mathf.Max(16, tickCount));
-            var tickCol = new Rgba(1f, 1f, 1f, 0.07f);
-            float yTop = size.y - 1f;
-            int idx = 0;
-            for (float tx = tickStart; tx <= tickEnd; tx += 24f, idx++)
-            {
-                float th = (idx & 3) == 0 ? 6f : 3f;
-                scaleTicks.Buffer.Add(tx - 0.5f, yTop - th, tx - 0.5f, yTop, tx + 0.5f, yTop, tx + 0.5f, yTop - th,
-                    tickCol, tickCol, tickCol, tickCol);
-            }
-            scaleTicks.Commit(true);
+            divider = AvLay.Solid(chrome, "Divider", Color.clear);
+            divider.raycastTarget = false;
         }
-
+        AvBind.Color(divider, AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
+        Rect line;
         if (size.y < 90f)
         {
-            Color capColor = AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.7f);
-            float instX = 20f;
-            float remaining = Mathf.Max(1f, size.x - instX - 20f - 32f);
-            float instW = remaining * 0.48f;
-            float div2X = instX + instW + 16f;
-            BuildBayDivider(chrome, "Divider", div2X, 16f, size.y - 32f, frame, capColor);
+            float x = 36f + Mathf.Max(1f, size.x - 72f) * .48f;
+            line = new Rect(x, -FooterInset, 1f, Mathf.Max(0f, size.y - FooterInset * 2f));
         }
         else
         {
             float innerHeight = Mathf.Max(0f, size.y - FooterInset * 2f);
-            float contextHeight = Mathf.Min(48f, innerHeight * 0.52f);
-            float dividerY = -(FooterInset + Mathf.Max(0f, innerHeight - contextHeight) + RowGap * 0.5f);
-            MfdChromeLay.Rule(chrome, "Divider",
-                new Rect(FooterInset, dividerY, Mathf.Max(0f, size.x - FooterInset * 2f), 1f), frame).raycastTarget = false;
+            float contextHeight = Mathf.Min(48f, innerHeight * .52f);
+            float y = FooterInset + innerHeight - contextHeight - RowGap * .5f;
+            line = new Rect(FooterInset, -y, Mathf.Max(0f, size.x - FooterInset * 2f), 1f);
         }
-    }
-
-    private static void BuildBayDivider(RectTransform parent, string name, float x, float topY, float height, Color lineColor, Color capColor)
-    {
-        float h = Mathf.Max(4f, height);
-        MfdChromeLay.Rule(parent, name, new Rect(x, -topY, 1f, h), lineColor).raycastTarget = false;
-        MfdChromeLay.Rule(parent, name + "CapTop", new Rect(x - 1.5f, -topY, 4f, 1f), capColor).raycastTarget = false;
-        MfdChromeLay.Rule(parent, name + "CapBot", new Rect(x - 1.5f, -(topY + h - 1f), 4f, 1f), capColor).raycastTarget = false;
+        MfdChromeLay.Place(divider.rectTransform, line);
     }
 
     private static void PlaceSlots(Vector2 size)

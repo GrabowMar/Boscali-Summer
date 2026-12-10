@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
 internal sealed partial class CommsMfdPanel : MfdPage
 {
-    private new const string Title = "Comms";
+    private new const string Title = MfdStrings.Comms.Title;
     private const float NoticeSeconds = 6f;
     private const float PlotWantedFor = 0.5f;
 
@@ -26,7 +26,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
         : base(MfdSlots.Comms, Title, "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp,
             (AvIcon.Headset, "Calls"), (AvIcon.ListDetails, "Log"))
     {
-        Rail = new MfdRailInfo("Comms", AvIcon.Headset, MfdRailGroup.Map, 0);
+        Rail = new MfdRailInfo(MfdStrings.Comms.Title, AvIcon.Headset, MfdRailGroup.Map, 0);
         settings = config;
         comms = service;
     }
@@ -68,12 +68,10 @@ internal sealed partial class CommsMfdPanel : MfdPage
     protected override void Compose(AvConsole con)
     {
         console = con;
-        con.SetEyebrow("MAP");
+        con.SetEyebrow(MfdStrings.Comms.Map);
         chips = con.Chips(1);
         BuildCommsPage(con.Page(0));
         BuildLogPage(con.Page(1));
-        con.Orders(0, "Calls go to your team; 'here' calls also ping your aircraft.");
-        con.Orders(1, "Type a map label, press Pin label, then right-click the map. Mute hides a player on your screen only.");
     }
 
     private void BuildCommsPage(AvFlow p)
@@ -89,7 +87,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
             }
         }));
 
-        p.Section(AvIcon.Message2, "Brevity calls", string.Empty);
+        p.Section(AvIcon.Message2, MfdStrings.Comms.BrevityCalls, string.Empty);
         p.Add(new CommsBrevityGrid(p.Content, call => { if (comms != null) comms.Call(call); }));
 
         BuildNetPage(p);
@@ -103,9 +101,9 @@ internal sealed partial class CommsMfdPanel : MfdPage
         float now = Time.unscaledTime;
 
         bool online = comms.Online;
-        string connText = comms.HostSilent ? "HOST SILENT"
-            : !online ? "NO LINK"
-            : comms.IsHost ? "LINK UP · HOSTING" : "LINK UP";
+        string connText = comms.HostSilent ? MfdStrings.Comms.HostSilent
+            : !online ? MfdStrings.Comms.NoLink
+            : comms.IsHost ? MfdStrings.Comms.LinkUpHosting : MfdStrings.Comms.LinkUp;
         if (chips != null && chips.Length > 0)
             chips[0].Set(connText, !online || comms.HostSilent ? AvState.Caution : AvState.Ready);
 
@@ -115,7 +113,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
         RefreshLog();
 
         string alert = comms.HostSilent
-            ? "HOST NOT ANSWERING · NEEDS BOSCALI SUMMER"
+            ? MfdStrings.Comms.HostNotAnsweringNeedsBoscaliSummer
             : state.Notice != null && state.NoticeIsError && now - state.NoticeAt < NoticeSeconds ? state.Notice : null;
         string prompt = comms.Tool != CommsTool.None ? comms.Prompt(comms.Tool) : null;
         string ambient = state.Notice != null && !state.NoticeIsError && now - state.NoticeAt < NoticeSeconds
@@ -130,13 +128,13 @@ internal sealed partial class CommsMfdPanel : MfdPage
     {
         switch (key)
         {
-            case KeyCode.LeftShift: return "L-SHIFT";
-            case KeyCode.RightShift: return "R-SHIFT";
-            case KeyCode.LeftControl: return "L-CTRL";
-            case KeyCode.LeftAlt: return "L-ALT";
-            case KeyCode.Mouse2: return "MIDDLE MOUSE";
-            case KeyCode.Mouse3: return "MOUSE 4";
-            case KeyCode.Mouse4: return "MOUSE 5";
+            case KeyCode.LeftShift: return MfdStrings.Comms.LShift;
+            case KeyCode.RightShift: return MfdStrings.Comms.RShift;
+            case KeyCode.LeftControl: return MfdStrings.Comms.LCtrl;
+            case KeyCode.LeftAlt: return MfdStrings.Comms.LAlt;
+            case KeyCode.Mouse2: return MfdStrings.Comms.MiddleMouse;
+            case KeyCode.Mouse3: return MfdStrings.Comms.Mouse4;
+            case KeyCode.Mouse4: return MfdStrings.Comms.Mouse5;
             default: return key.ToString().ToUpperInvariant();
         }
     }
@@ -148,10 +146,8 @@ internal sealed partial class CommsMfdPanel : MfdPage
         for (int i = 0; i < specs.Length; i++)
         {
             built[i] = grid.Add(specs[i]);
-            if (helps != null && i < helps.Length) built[i].Help = helps[i];
         }
         return built;
     }
 
-    private static void Tip(AvField field, string help) => AvHelpTip.Attach(field.Rect.gameObject, help);
 }

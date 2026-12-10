@@ -23,7 +23,7 @@ public sealed class AvRowChrome
         Rail = withRail ? AvLay.Solid(parent, railName, Color.clear) : null;
     }
 
-    public void Place(float height, float railInsetY = 0f, float railWidth = 3f)
+    public void Place(float height, float railInsetY = 0f, float railWidth = 2f)
     {
         if (Rail != null)
             AvLay.Place(Rail.rectTransform, 0f, railInsetY, railWidth, Mathf.Max(0f, height - 2f * railInsetY));
@@ -89,14 +89,6 @@ public sealed class AvKeyValueRow : AvPart
         Restyle();
     }
 
-    public string Help
-    {
-        set
-        {
-            chrome.Frame.raycastTarget = !string.IsNullOrEmpty(value);
-            AvHelpTip.Attach(chrome.Frame.gameObject, value, key);
-        }
-    }
 
     public void SetKey(string keyText)
     {
@@ -124,7 +116,7 @@ public sealed class AvKeyValueRow : AvPart
         lastSlot = slot;
         placed = true;
         AvLay.Place(bottomRule.rectTransform, 0f, slot.H - 1f, slot.W, 1f);
-        chrome.Place(slot.H, railInsetY: 0f);
+        chrome.Place(slot.H, railInsetY: 5f);
         float innerW = Mathf.Max(1f, slot.W - 2f * PadX - 4f);
         float valW = Mathf.Min(Mathf.Max(ValueMinW, AvText.Width(value) + 4f), innerW * 0.55f);
         float keyW = Mathf.Max(1f, innerW - valW - Gap);

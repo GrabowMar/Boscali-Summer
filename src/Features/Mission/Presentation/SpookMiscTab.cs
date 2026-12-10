@@ -22,7 +22,7 @@ internal sealed class SpookMiscTab : IMiscTab
     public int Count => 1;
     public AvIcon Icon(int tab) => AvIcon.Skull;
     public string Label(int tab) => "Spooktober";
-    public string Title(int tab) => "Extras";
+    public string Title(int tab) => MfdStrings.Extras.Title;
     public string Help(int tab) => "Four seasonal boss encounters and defeated record.";
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console) =>

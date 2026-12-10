@@ -18,7 +18,7 @@ internal sealed class AresTabs : IMiscTab
     private const int Spawn = 0, Powers = 1, Cheats = 2;
 
     private static readonly string[] Labels = { "Spawn", "Powers", "Cheats" };
-    private static readonly string[] Titles = { "Extras", "Extras", "Extras" };
+    private static readonly string[] Titles = { MfdStrings.Extras.Title, MfdStrings.Extras.Title, MfdStrings.Extras.Title };
     private static readonly AvIcon[] Icons = { AvIcon.MapPin, AvIcon.Bolt, AvIcon.Star };
     private static readonly string[] Helps =
     {
@@ -59,7 +59,7 @@ internal sealed class AresTabs : IMiscTab
                 if (entry.Page != page) continue;
                 bool on = armed && pick == entry.Pick;
                 entry.Control.Armed = on;
-                entry.Control.Label = on ? "Armed · click map" : entry.Idle;
+                entry.Control.Label = on ? MfdStrings.Extras.ArmedClickMap : entry.Idle;
             }
         }
     }
@@ -102,7 +102,6 @@ internal sealed class AresTabs : IMiscTab
 
     private void PickButton(AvConsole console, AvFlow flow, int page, AvControl control, string pick)
     {
-        control.Help = "Then right-click the map. Esc cancels.";
         PickGroup group = pickGroups.GetOrCreateValue(console);
         group.Entries.Add((page, control, pick, control.Label));
         if (!group.Registered)
@@ -118,41 +117,38 @@ internal sealed class AresTabs : IMiscTab
         else arm();
     };
 
-    private static readonly string[] KindTitles = { "Air units", "Ground units", "Naval units", "Structures", "Kits" };
+    private static readonly string[] KindTitles = { MfdStrings.Extras.AirUnits, MfdStrings.Extras.GroundUnits, MfdStrings.Extras.NavalUnits, MfdStrings.Extras.Structures, MfdStrings.Extras.Kits };
 
     private void BuildSpawn(int page, AvFlow flow, AvConsole console)
     {
-        AvSegmented side = flow.Add(new AvSegmented(flow.Content, "Side", AresHost.SideLabels, () => host.Side, v => host.Side = v));
+        AvSegmented side = flow.Add(new AvSegmented(flow.Content, MfdStrings.Extras.Side, AresHost.SideLabels, () => host.Side, v => host.Side = v));
         AresRadioList list = null;
         AvSection listSection = null;
-        AvSegmented kind = flow.Add(new AvSegmented(flow.Content, "Kind", new[] { "Air", "Ground", "Naval", "Struct", "Kits" },
+        AvSegmented kind = flow.Add(new AvSegmented(flow.Content, MfdStrings.Extras.Kind, new[] { MfdStrings.Extras.Air, MfdStrings.Extras.Ground, MfdStrings.Extras.Naval, MfdStrings.Extras.Struct, MfdStrings.Extras.Kits },
             () => (int)host.Kind, v =>
             {
                 host.Kind = (AresKind)v;
                 host.Item = 0;
-                listSection?.SetCaption(host.ItemCount + " types");
+                listSection?.SetCaption(MfdStrings.Extras.Types(host.ItemCount));
                 list?.SetItems(host.ItemCount, host.Item, KindIcon(host.Kind), host.ItemName, host.ItemDetail);
             }));
 
-        listSection = flow.Section(AvIcon.ListDetails, KindTitles[(int)host.Kind], host.ItemCount + " types");
+        listSection = flow.Section(AvIcon.ListDetails, KindTitles[(int)host.Kind], MfdStrings.Extras.Types(host.ItemCount));
         list = flow.Add(new AresRadioList(flow.Content, flow.Ticker, 7, i =>
         {
             host.Item = i;
             list.SetSelected(i);
         }));
 
-        var count = new AvStepper(flow.Content, "Count", () => host.Count.ToString(), () => host.Count--, () => host.Count++);
-        var altitude = new AvStepper(flow.Content, "Alt (air)", () => Mathf.RoundToInt(host.Altitude) + " m",
+        var count = new AvStepper(flow.Content, MfdStrings.Extras.Count, () => host.Count.ToString(), () => host.Count--, () => host.Count++);
+        var altitude = new AvStepper(flow.Content, MfdStrings.Extras.AltAir, () => Mathf.RoundToInt(host.Altitude) + " m",
             () => host.Altitude -= host.Altitude > 3000f ? 1000f : 300f, () => host.Altitude += host.Altitude >= 3000f ? 1000f : 300f);
         flow.Row(count, altitude);
 
         AvButtons actions = flow.Buttons(
-            Button("Place on map", () => host.TogglePlace(), AvIcon.MapPin, AvButtonStyle.Primary),
-            Button("Undo", () => host.Undo(), AvIcon.ArrowBackUp, AvButtonStyle.Default),
-            Button("Clear all", () => host.ClearAll(), AvIcon.Trash, AvButtonStyle.Danger));
-        actions.Controls[0].Help = "Arms the map: every click spawns the selection, a drag sets its heading. Esc or PLACE again stops.";
-        actions.Controls[1].Help = "Removes the last thing you placed.";
-        actions.Controls[2].Help = "Removes everything ARES spawned this mission.";
+            Button(MfdStrings.Extras.PlaceOnMap, () => host.TogglePlace(), AvIcon.MapPin, AvButtonStyle.Primary),
+            Button(MfdStrings.Extras.Undo, () => host.Undo(), AvIcon.ArrowBackUp, AvButtonStyle.Default),
+            Button(MfdStrings.Extras.ClearAll, () => host.ClearAll(), AvIcon.Trash, AvButtonStyle.Danger));
         AvNote tally = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 14f });
 
         int shownKind = -1, shownSpawned = -1, shownSide = -1, shownItem = -1;
@@ -163,7 +159,7 @@ internal sealed class AresTabs : IMiscTab
             if (shownKind != (int)host.Kind)
             {
                 shownKind = (int)host.Kind;
-                listSection.SetCaption(host.ItemCount + " types");
+                listSection.SetCaption(MfdStrings.Extras.Types(host.ItemCount));
                 list.SetItems(host.ItemCount, host.Item, KindIcon(host.Kind), host.ItemName, host.ItemDetail);
             }
             else if (shownItem != host.Item)
@@ -174,38 +170,36 @@ internal sealed class AresTabs : IMiscTab
             count.Refresh();
             altitude.Refresh();
             actions.Controls[0].Latched = host.Placing;
-            actions.Controls[0].Label = host.Placing ? "Stop placing" : "Place on map";
+            actions.Controls[0].Label = host.Placing ? MfdStrings.Extras.StopPlacing : MfdStrings.Extras.PlaceOnMap;
             if (shownSpawned != host.Spawned || shownSide != host.Side || shownItem != host.Item)
             {
                 shownSpawned = host.Spawned;
                 shownSide = host.Side;
                 shownItem = host.Item;
-                tally.Set(host.Spawned + " ARES unit(s) out · " + AresHost.SideName(host.Side) + " · " + host.ItemName(host.Item), AvState.Inert);
+                tally.Set(MfdStrings.Extras.AresUnitSOut(host.Spawned, AresHost.SideName(host.Side), host.ItemName(host.Item)), AvState.Inert);
             }
         }
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
-        console.Orders(page, "Pick a side, kind and unit, then place it on the map.");
     }
 
     private void BuildPowers(int page, AvFlow flow, AvConsole console)
     {
-        AvSection strikeHead = flow.Section(AvIcon.Bolt, "Strike", "for the spawn side");
+        AvSection strikeHead = flow.Section(AvIcon.Bolt, MfdStrings.Extras.Strike, MfdStrings.Extras.ForTheSpawnSide);
         var strikeCard = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, brackets: false));
         AvFlow sf = strikeCard.Flow;
-        var munition = new AvStepper(sf.Content, "Munition", () => host.MunitionName, () => host.Munition--, () => host.Munition++);
+        var munition = new AvStepper(sf.Content, MfdStrings.Extras.Munition, () => host.MunitionName, () => host.Munition--, () => host.Munition++);
         munition.ValueMax = 220f;
         sf.Add(munition);
         AvSegmented pattern = sf.Add(AvSegmented.Strip(sf.Content, AresHost.Patterns, () => host.Pattern, v => host.Pattern = v));
-        AvButtons strike = sf.Buttons(Button("Strike on map", Pick("STRIKE", host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
+        AvButtons strike = sf.Buttons(Button(MfdStrings.Extras.StrikeOnMap, Pick("STRIKE", host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
         PickButton(console, flow, page, strike.Controls[0], "STRIKE");
-        strike.Controls[0].Help = "Arms the map: the next click is the target. Press again or Esc to cancel.";
         AvNote brief = sf.Add(new AvNote(sf.Content, AvTextRole.ProseSmall) { MinHeight = 14f });
         bool prevArmed = false;
         flow.Ticker.Add(page, AvTickRate.Fast, () =>
         {
             bool armed = host.Armed && host.PickLabel == "STRIKE";
-            strikeHead.SetCaption(armed ? "armed · Esc cancels" : "for the spawn side");
+            strikeHead.SetCaption(armed ? MfdStrings.Extras.ArmedEscCancels : MfdStrings.Extras.ForTheSpawnSide);
             brief.Set(PatternBrief[host.Pattern], armed ? AvState.Caution : AvState.Inert);
             if (armed != prevArmed)
             {
@@ -215,24 +209,23 @@ internal sealed class AresTabs : IMiscTab
             }
         });
 
-        flow.Section(AvIcon.Clock, "Time", "host");
+        flow.Section(AvIcon.Clock, MfdStrings.Extras.Time, MfdStrings.Extras.Host);
         var timeCard = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, brackets: false));
         timeCard.SetHighlight(AvInk.Hairline.WithAlpha(0.35f), null);
-        var hour = new AvStepper(timeCard.Flow.Content, "Hour", () => AresMath.Hour(host.Hour), () => host.SetHour(host.Hour - 1f), () => host.SetHour(host.Hour + 1f));
-        var speed = new AvStepper(timeCard.Flow.Content, "Speed (SP)", () => "x" + AresHost.Speeds[host.SpeedIndex].ToString("0.##"),
+        var hour = new AvStepper(timeCard.Flow.Content, MfdStrings.Extras.Hour, () => AresMath.Hour(host.Hour), () => host.SetHour(host.Hour - 1f), () => host.SetHour(host.Hour + 1f));
+        var speed = new AvStepper(timeCard.Flow.Content, MfdStrings.Extras.SpeedSp, () => "x" + AresHost.Speeds[host.SpeedIndex].ToString("0.##"),
             () => host.SetSpeed(host.SpeedIndex - 1), () => host.SetSpeed(host.SpeedIndex + 1));
         timeCard.Flow.Row(hour, speed);
 
-        flow.Section(AvIcon.CallDown, "Ops", "free cast");
+        flow.Section(AvIcon.CallDown, MfdStrings.Extras.Ops, MfdStrings.Extras.FreeCast);
         AvSegmented ops = flow.Add(AvSegmented.Strip(flow.Content, AresHost.OpsNames, () => host.OpsAction, v => host.OpsAction = v));
-        AvButtons cast = flow.Buttons(Button("Cast on map", Pick("CAST", host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
+        AvButtons cast = flow.Buttons(Button(MfdStrings.Extras.CastOnMap, Pick("CAST", host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
         PickButton(console, flow, page, cast.Controls[0], "CAST");
-        cast.Controls[0].Help = "The OPS action at a map click, as your side. Switches BYPASS REQS and NO OPS COOLDOWN on.";
 
-        flow.Section(AvIcon.Flame, "Ground", "at a click");
+        flow.Section(AvIcon.Flame, MfdStrings.Extras.Ground, MfdStrings.Extras.AtAClick);
         AvButtons ground = flow.Buttons(
-            Button("Ignite fire", Pick("FIRE", host.ArmFire), AvIcon.Flame),
-            Button("Level 200 m", Pick("LEVEL", host.ArmLevel), AvIcon.Building, AvButtonStyle.Danger));
+            Button(MfdStrings.Extras.IgniteFire, Pick("FIRE", host.ArmFire), AvIcon.Flame),
+            Button(MfdStrings.Extras.Level200M, Pick("LEVEL", host.ArmLevel), AvIcon.Building, AvButtonStyle.Danger));
         PickButton(console, flow, page, ground.Controls[0], "FIRE");
         PickButton(console, flow, page, ground.Controls[1], "LEVEL");
 
@@ -246,88 +239,82 @@ internal sealed class AresTabs : IMiscTab
         }
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
-        console.Orders(page, "An armed button glows amber until the map click lands.");
     }
 
     private static readonly string[] PatternBrief = { "One round from 1.5 km", "8 rounds over 250 m", "One round from 12 km out" };
 
     private void BuildCheats(int page, AvFlow flow, AvConsole console)
     {
-        flow.Section(AvIcon.Star, "Cheats", "testing aids");
+        flow.Section(AvIcon.Star, MfdStrings.Extras.Cheats, MfdStrings.Extras.TestingAids);
         AvCellGrid grid = flow.Grid(2);
-        ConfigToggle(flow, grid, page, "Bypass reqs", settings.Diagnostics.BypassRequirements);
-        ConfigToggle(flow, grid, page, "No OPS cooldown", settings.Diagnostics.DisableOpsCooldowns);
+        ConfigToggle(flow, grid, page, MfdStrings.Extras.BypassReqs, settings.Diagnostics.BypassRequirements);
+        ConfigToggle(flow, grid, page, MfdStrings.Extras.NoOpsCooldown, settings.Diagnostics.DisableOpsCooldowns);
 
-        flow.Section(AvIcon.Pilot, "Pilot", "your aircraft");
+        flow.Section(AvIcon.Pilot, MfdStrings.Extras.Pilot, MfdStrings.Extras.YourAircraft);
         AvCellGrid pilot = flow.Grid(2);
-        Toggle(flow, pilot, page, "God mode", "Your aircraft takes no damage of any kind; repairs when switched on.", () => AresCheats.God, v => host.SetGodMode(v));
-        Toggle(flow, pilot, page, "Infinite fuel", "Your engines burn nothing.", () => AresCheats.Fuel, v => AresCheats.Fuel = v);
-        Toggle(flow, pilot, page, "Infinite ammo", "Every station refills twice a second.", () => AresCheats.Ammo, v => AresCheats.Ammo = v);
-        Toggle(flow, pilot, page, "Infinite flares", "Flares and chaff refill twice a second.", () => AresCheats.Flares, v => AresCheats.Flares = v);
-        Toggle(flow, pilot, page, "No blackout", "G-LOC never dims or takes the stick.", () => AresCheats.NoBlackout, v => AresCheats.NoBlackout = v);
-        Toggle(flow, pilot, page, "One-hit kills", "What you hit takes fifty times the damage.", () => AresCheats.OneHit, v => AresCheats.OneHit = v);
-        Toggle(flow, pilot, page, "Boost x2", "As much thrust again as your engines make.", () => AresCheats.Boost, v => AresCheats.Boost = v);
-        Toggle(flow, pilot, page, "Low gravity", "Everything with physics on this machine falls at 30%.", () => AresCheats.LowGravity, v => host.SetLowGravity(v));
+        Toggle(flow, pilot, page, MfdStrings.Extras.GodMode, "Your aircraft takes no damage of any kind; repairs when switched on.", () => AresCheats.God, v => host.SetGodMode(v));
+        Toggle(flow, pilot, page, MfdStrings.Extras.InfiniteFuel, "Your engines burn nothing.", () => AresCheats.Fuel, v => AresCheats.Fuel = v);
+        Toggle(flow, pilot, page, MfdStrings.Extras.InfiniteAmmo, "Every station refills twice a second.", () => AresCheats.Ammo, v => AresCheats.Ammo = v);
+        Toggle(flow, pilot, page, MfdStrings.Extras.InfiniteFlares, "Flares and chaff refill twice a second.", () => AresCheats.Flares, v => AresCheats.Flares = v);
+        Toggle(flow, pilot, page, MfdStrings.Extras.NoBlackout, "G-LOC never dims or takes the stick.", () => AresCheats.NoBlackout, v => AresCheats.NoBlackout = v);
+        Toggle(flow, pilot, page, MfdStrings.Extras.OneHitKills, "What you hit takes fifty times the damage.", () => AresCheats.OneHit, v => AresCheats.OneHit = v);
+        Toggle(flow, pilot, page, MfdStrings.Extras.BoostX2, "As much thrust again as your engines make.", () => AresCheats.Boost, v => AresCheats.Boost = v);
+        Toggle(flow, pilot, page, MfdStrings.Extras.LowGravity, "Everything with physics on this machine falls at 30%.", () => AresCheats.LowGravity, v => host.SetLowGravity(v));
         AvButtons repair = flow.Buttons(
-            Button("Repair plane", () => host.RepairMe(), AvIcon.Refresh, AvButtonStyle.Primary),
-            Button("Play as Gigachad", () => host.PlayAsGigachad(), AvIcon.Plane));
-        repair.Controls[0].Help = "Repairs your aircraft in one click (hit points, fires, fuel leaks and engines).";
-        repair.Controls[1].Help = "Swaps your aircraft for the Gigafly where you are now, at the same speed. Needs the Gigafly airframe on.";
+            Button(MfdStrings.Extras.RepairPlane, () => host.RepairMe(), AvIcon.Refresh, AvButtonStyle.Primary),
+            Button(MfdStrings.Extras.PlayAsGigachad, () => host.PlayAsGigachad(), AvIcon.Plane));
 
-        flow.Section(AvIcon.World, "World", "everyone");
+        flow.Section(AvIcon.World, MfdStrings.Extras.World, MfdStrings.Extras.Everyone);
         AvCellGrid world = flow.Grid(2);
-        Toggle(flow, world, page, "Reveal all", "Every enemy unit is tracked by your side and on your map.", () => AresCheats.Reveal, v => AresCheats.Reveal = v);
-        Toggle(flow, world, page, "Time stop", "Every unit but your aircraft freezes where it is.", () => AresCheats.TimeStop, v => host.SetTimeStop(v));
-        Toggle(flow, world, page, "Bullet time", "The whole game at 35% speed (single player).", () => AresCheats.BulletTime, v => host.SetBulletTime(v));
+        Toggle(flow, world, page, MfdStrings.Extras.RevealAll, "Every enemy unit is tracked by your side and on your map.", () => AresCheats.Reveal, v => AresCheats.Reveal = v);
+        Toggle(flow, world, page, MfdStrings.Extras.TimeStop, "Every unit but your aircraft freezes where it is.", () => AresCheats.TimeStop, v => host.SetTimeStop(v));
+        Toggle(flow, world, page, MfdStrings.Extras.BulletTime, "The whole game at 35% speed (single player).", () => AresCheats.BulletTime, v => host.SetBulletTime(v));
         AvButtons quick = flow.Buttons(
-            Button("Fix me", () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary),
-            Button("Teleport me", Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight),
-            Button("+1000 credit", () => host.AddCredit(), AvIcon.Coins));
+            Button(MfdStrings.Extras.FixMe, () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary),
+            Button(MfdStrings.Extras.TeleportMe, Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight),
+            Button(MfdStrings.Extras.Value1000Credit, () => host.AddCredit(), AvIcon.Coins));
         PickButton(console, flow, page, quick.Controls[1], "TELEPORT ME");
-        quick.Controls[0].Help = "Repairs, rearms and refuels your aircraft now.";
 
         BuildHuntingWing(page, flow);
         BuildSa74Section(page, flow, console);
 
-        flow.Section(AvIcon.Terminal, "Dev", "this machine");
+        flow.Section(AvIcon.Terminal, MfdStrings.Extras.Dev, MfdStrings.Extras.ThisMachine);
         AvCellGrid dev = flow.Grid(2);
-        ConfigToggle(flow, dev, page, "Verbose log", settings.Diagnostics.VerboseLogging);
+        ConfigToggle(flow, dev, page, MfdStrings.Extras.VerboseLog, settings.Diagnostics.VerboseLogging);
         if (settings.TryGet("Debug", "WingVerboseLogging", out ConfigEntry<bool> wingVerbose))
-            ConfigToggle(flow, dev, page, "Wing log", wingVerbose);
+            ConfigToggle(flow, dev, page, MfdStrings.Extras.WingLog, wingVerbose);
         if (settings.TryGet("Debug", "DevTools", out ConfigEntry<bool> devTools))
-            ConfigToggle(flow, dev, page, "Dev tools", devTools);
+            ConfigToggle(flow, dev, page, MfdStrings.Extras.DevTools, devTools);
 
-        console.Orders(page, "Cheats last until the game closes; on a server only the host's BYPASS and COOLDOWN count.");
     }
 
     private void BuildHuntingWing(int page, AvFlow flow)
     {
-        flow.Section(AvIcon.Skull, "Hunting wing", "host only");
+        flow.Section(AvIcon.Skull, MfdStrings.Extras.HuntingWing, MfdStrings.Extras.HostOnly);
         if (!settings.TryGet("Debug", "HuntingWingTier", out ConfigEntry<int> tier) || tier == null)
         {
             AvNote off = flow.Add(new AvNote(flow.Content));
-            off.Set("Enable Wing/Squad and restart to install Hunting Wing debug controls.", AvState.Caution);
+            off.Set(MfdStrings.Extras.EnableWingSquadAndRestartToInstall, AvState.Caution);
             return;
         }
         var tierRow = new AvRow(flow.Content);
         AvControl minus = tierRow.AddTrailing(new AvControl.Spec("", () => tier.Value = Mathf.Max(1, tier.Value - 1), AvButtonStyle.Quiet, AvIcon.Minus));
         AvControl plus = tierRow.AddTrailing(new AvControl.Spec("", () => tier.Value = Mathf.Min(5, tier.Value + 1), AvButtonStyle.Quiet, AvIcon.Plus));
-        tierRow.Help = tier.Description.Description;
         flow.Add(tierRow);
         var result = new AvNote(flow.Content, "");
         AvButtons actions = flow.Buttons(
-            new AvControl.Spec("Spawn wing", () => result.Set(WingRosterState.SpawnDebugWing?.Invoke(tier.Value) ?? "", AvState.Info), AvButtonStyle.Primary, AvIcon.Skull),
-            new AvControl.Spec("Clear mine", () => result.Set(WingRosterState.ClearDebugWings?.Invoke() ?? "", AvState.Info), AvButtonStyle.Danger, AvIcon.Trash));
+            new AvControl.Spec(MfdStrings.Extras.SpawnWing, () => result.Set(WingRosterState.SpawnDebugWing?.Invoke(tier.Value) ?? "", AvState.Info), AvButtonStyle.Primary, AvIcon.Skull),
+            new AvControl.Spec(MfdStrings.Extras.ClearMine, () => result.Set(WingRosterState.ClearDebugWings?.Invoke() ?? "", AvState.Info), AvButtonStyle.Danger, AvIcon.Trash));
         flow.Add(result);
         void Refresh()
         {
-            tierRow.Set("Tier", tier.Value <= 2 ? "Two aircraft" : tier.Value <= 4 ? "Three aircraft" : "Four aircraft", tier.Value + "/5", AvState.Info);
+            tierRow.Set(MfdStrings.Extras.Tier, tier.Value <= 2 ? MfdStrings.Extras.TwoAircraft : tier.Value <= 4 ? MfdStrings.Extras.ThreeAircraft : MfdStrings.Extras.FourAircraft, tier.Value + "/5", AvState.Info);
             minus.Interactable = tier.Value > 1;
             plus.Interactable = tier.Value < 5;
             bool installed = WingRosterState.SpawnDebugWing != null;
             actions.Controls[0].Interactable = installed;
             actions.Controls[1].Interactable = WingRosterState.ClearDebugWings != null;
-            if (!installed) result.Set("Enable Wing/Squad and restart to install Squad.", AvState.Caution);
+            if (!installed) result.Set(MfdStrings.Extras.EnableWingSquadAndRestartToInstallLabel, AvState.Caution);
         }
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
@@ -335,18 +322,15 @@ internal sealed class AresTabs : IMiscTab
 
     private void BuildSa74Section(int page, AvFlow flow, AvConsole console)
     {
-        flow.Section(AvIcon.Rocket, "SA-74N Flashback · ICBM", "host only");
+        flow.Section(AvIcon.Rocket, MfdStrings.Extras.Sa74nFlashbackIcbm, MfdStrings.Extras.HostOnly);
         AvSegmented mode = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74ModeNames, () => host.Sa74ModeIndex, v => host.Sa74ModeIndex = v));
         AvSegmented burst = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74BurstNames, () => host.Sa74BurstIndex, v => host.Sa74BurstIndex = v));
         AvSegmented yield = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74YieldNames, () => host.Sa74YieldIndex, v => host.Sa74YieldIndex = v));
         AvButtons actions = flow.Buttons(
-            Button("Launch ICBM", Pick("SA74 LAUNCH", host.ArmSa74Launch), AvIcon.Target, AvButtonStyle.Primary),
-            Button("Abort", () => host.AbortSa74(), AvIcon.X, AvButtonStyle.Danger),
-            Button("Clear fallout", () => host.ClearSa74(), AvIcon.Trash, AvButtonStyle.Quiet));
+            Button(MfdStrings.Extras.LaunchIcbm, Pick("SA74 LAUNCH", host.ArmSa74Launch), AvIcon.Target, AvButtonStyle.Primary),
+            Button(MfdStrings.Extras.Abort, () => host.AbortSa74(), AvIcon.X, AvButtonStyle.Danger),
+            Button(MfdStrings.Extras.ClearFallout, () => host.ClearSa74(), AvIcon.Trash, AvButtonStyle.Quiet));
         PickButton(console, flow, page, actions.Controls[0], "SA74 LAUNCH");
-        actions.Controls[0].Help = "Arms the tactical map to launch or detonate an SA-74N warhead at the clicked coordinates.";
-        actions.Controls[1].Help = "Terminates all in-flight SA-74N ICBMs before impact.";
-        actions.Controls[2].Help = "Clears all SA-74N aftermath sites, craters, and winter effects.";
         AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 14f });
 
         void Refresh()
@@ -358,7 +342,7 @@ internal sealed class AresTabs : IMiscTab
             actions.Controls[0].Interactable = available;
             actions.Controls[1].Interactable = available && Sa74ControlState.ActiveLaunchCount > 0;
             actions.Controls[2].Interactable = available && (Sa74ControlState.SiteCount > 0 || Sa74ControlState.ActiveLaunchCount > 0);
-            status.Set(available ? Sa74ControlState.StatusSummary : "Enable Vanguard to arm SA-74N Flashback.",
+            status.Set(available ? Sa74ControlState.StatusSummary : MfdStrings.Extras.EnableVanguardToArmSa74nFlashback,
                 available ? (Sa74ControlState.ActiveLaunchCount > 0 ? AvState.Caution : AvState.Info) : AvState.Inert);
         }
         Refresh();
@@ -368,7 +352,6 @@ internal sealed class AresTabs : IMiscTab
     private static AvCell Toggle(AvFlow flow, AvCellGrid grid, int page, string title, string help, Func<bool> get, Action<bool> set)
     {
         AvCell cell = grid.Toggle(title, "", get, set);
-        cell.Help = help;
         flow.Ticker.Add(page, AvTickRate.Slow, cell.Refresh);
         return cell;
     }

@@ -43,7 +43,7 @@ public sealed class AvScrollView
     public void Restyle()
     {
         track.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.32f);
-        thumb.color = AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.45f);
+        thumb.color = AvStyleHost.FuiFill("scrollbar-thumb", AvTheme.Frame);
     }
 
     private Scrollbar MakeScrollbar(RectTransform parent)
@@ -55,7 +55,7 @@ public sealed class AvScrollView
         track = Rail(bar, "Track", 1.5f, 8.5f);
         RectTransform area = AvLay.Child(bar, "Area"); AvLay.Fill(area);
         RectTransform handle = AvLay.Child(area, "Handle"); AvLay.Fill(handle);
-        thumb = Rail(handle, "Thumb", 2.5f, 8f);
+        thumb = Rail(handle, "Thumb", 3f, 7.5f);
         var sb = bar.gameObject.AddComponent<Scrollbar>();
         sb.direction = Scrollbar.Direction.BottomToTop;
         sb.handleRect = handle;

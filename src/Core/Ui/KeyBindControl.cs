@@ -30,7 +30,6 @@ internal sealed class KeyBindControl : MonoBehaviour
         bind.entry = key.Entry;
         bind.control = row.Controls[0];
         bind.label = key.Label;
-        bind.control.Help = key.Help + " Click, then press a key or mouse button. Esc keeps the current key; Delete leaves it unbound.";
         bind.note = flow.Add(new AvNote(flow.Content, AvTextRole.DataSmall));
         bind.entry.SettingChanged += bind.OnEntryChanged;
         bind.enabled = false;
@@ -136,12 +135,12 @@ internal sealed class KeyBindControl : MonoBehaviour
     {
         shown = entry.Value;
         string key = Name(shown);
-        control.Label = listening ? "PRESS A KEY (ESC KEEPS " + key + ")" : label + "  " + key;
+        control.Label = listening ? MfdStrings.Settings.PressAKeyEscKeeps(key) : label + "  " + key;
         control.Latched = listening;
         string game = listening ? null : GameActionOn(shown);
-        note.Set(listening ? "Esc keeps the current key; Delete leaves it unbound."
-            : shown == KeyCode.None ? "Unbound: this key does nothing until you set one."
-            : game != null ? key + " is also " + game.ToUpperInvariant() + " in the game's controls: a press does both. Pick another key if that gets in the way."
+        note.Set(listening ? MfdStrings.Settings.EscKeepsTheCurrentKeyDeleteLeaves
+            : shown == KeyCode.None ? MfdStrings.Settings.UnboundThisKeyDoesNothingUntilYou
+            : game != null ? MfdStrings.Settings.IsAlsoInTheGameSControls(key, game.ToUpperInvariant())
             : "", game != null ? AvState.Caution : AvState.Inert);
     }
 

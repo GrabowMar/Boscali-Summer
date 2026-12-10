@@ -51,7 +51,6 @@ public sealed class AvRow : AvPart
 
     private float MinRowH => dense ? 30f : 34f;
 
-    public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value, name); } }
     public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
 
     public bool Interactable
@@ -197,7 +196,7 @@ public sealed class AvRow : AvPart
         float w = TextWidth(s.W, valW), nh = AvText.Height(name, w), main = MainHeight(w, valW);
         float actionW = ActionWidth(s.W), actionH = ActionsHeight(actionW, stacked);
         AvLay.Place(bottomRule.rectTransform, 0f, s.H - 1f, s.W, 1f);
-        AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
+        AvLay.Place(rail.rectTransform, 0f, 5f, 2f, Mathf.Max(0f, s.H - 10f));
         float x0 = PadX + 4f + BadgeSpace;
         if (badge != null && badge.enabled) AvLay.Place(badge.rectTransform, PadX + 4f,
             stacked ? PadY + (main - BadgeW) * 0.5f : (s.H - BadgeW) * 0.5f, BadgeW, BadgeW);

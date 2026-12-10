@@ -16,7 +16,6 @@ public sealed class AvStatRow : AvPart
         public Image Rail;
         public TMP_Text Key, Value, Unit;
         public AvGaugeGraphic Gauge;
-        public AvHelpTip Tip;
         public AvState State = AvState.Ready;
     }
 
@@ -86,14 +85,6 @@ public sealed class AvStatRow : AvPart
         AvText.Set(cells[index].Key, key);
     }
 
-    public void SetHelp(int index, string help)
-    {
-        if (index < 0 || index >= cells.Length) return;
-        StatCell c = cells[index];
-        c.Frame.raycastTarget = !string.IsNullOrEmpty(help);
-        if (c.Tip == null) c.Tip = AvHelpTip.Attach(c.Frame.gameObject, help, c.Key);
-        else c.Tip.Text = help;
-    }
 
     public override float Measure(float width) => cells.Length == 0 ? 0f : CellHeight;
 

@@ -29,12 +29,20 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
     }
 
     private float nextRefresh;
+    private FactionHQ observer;
+    private byte side;
+    private bool sampled, sampledSatellite;
 
     private readonly Site[] sites = new Site[MaxSites];
     private readonly Truck[] trucks = new Truck[MaxTrucks];
     private readonly Vector2[] routeEnds = new Vector2[MaxSites];
     private readonly bool[] routed = new bool[MaxSites];
     private int siteCount, truckCount, routeCount;
+    private readonly (WarLinkView Link, WarPoint A, WarPoint B)[] supplyLinks = new (WarLinkView, WarPoint, WarPoint)[96];
+    private int linkCount, visibleSites, visibleLinks;
+    private bool ForCurrentObserver => sampled && dynamicMap != null && observer == dynamicMap.HQ && side == MapUiAccess.StrategicSide(dynamicMap);
+    internal int VisibleSiteCount => sampledSatellite && ForCurrentObserver ? visibleSites : 0;
+    internal int SupplyLinkCount => sampledSatellite && ForCurrentObserver ? visibleLinks : 0;
 
     private readonly FrontlineTracePoint[] front = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
     private readonly int[] frontLengths = new int[FrontlineTraceLimits.MaximumTraces];
@@ -51,11 +59,11 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
     public bool IndustryVisible => settings != null && settings.MapIndustry.Value;
     public bool SupplyVisible => settings != null && settings.MapSupplyRoutes.Value;
 
-    public int SiteCount => siteCount;
+    public int SiteCount => ForCurrentObserver ? siteCount : 0;
 
-    public int TruckCount => truckCount;
+    public int TruckCount => ForCurrentObserver ? truckCount : 0;
 
-    public int RouteCount => routeCount;
+    public int RouteCount => ForCurrentObserver ? routeCount : 0;
 
     public void SetIndustryVisible(bool visible)
     {
@@ -73,12 +81,14 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
 
     protected override string RootName => "BoscaliLogistics";
 
-    protected override bool Wanted => IndustryVisible || SupplyVisible;
+    protected override bool Wanted => MfdTerrainRelief.IsDrawing ? SatelliteOverlay.Mode == SatelliteMode.Logistics : IndustryVisible || SupplyVisible;
 
     public override void ResetForScene()
     {
         base.ResetForScene();
-        siteCount = truckCount = routeCount = 0;
+        siteCount = truckCount = routeCount = linkCount = visibleSites = visibleLinks = 0;
+        observer = null;
+        sampled = false;
         nextRefresh = 0f;
     }
 
@@ -89,20 +99,31 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
 
     protected override void Tick()
     {
-        if (Time.unscaledTime < nextRefresh) return;
-        nextRefresh = Time.unscaledTime + RefreshInterval;
-        Refresh();
+        bool flat = !MfdTerrainRelief.IsDrawing;
+        if (graphic.enabled != flat) { graphic.enabled = flat; nextRefresh = 0f; }
+        Sample(!flat);
     }
 
-    private void Refresh()
+    private void Sample(bool satellite)
     {
-        siteCount = truckCount = routeCount = 0;
         FactionHQ hq = dynamicMap.HQ;
+        byte viewer = MapUiAccess.StrategicSide(dynamicMap);
+        bool sameView = sampled && observer == hq && side == viewer && satellite == sampledSatellite;
+        if (sameView && Time.unscaledTime < nextRefresh) return;
+        if (!sameView) visibleSites = visibleLinks = 0;
+        observer = hq;
+        side = viewer;
+        sampledSatellite = satellite;
+        sampled = true;
+        nextRefresh = Time.unscaledTime + RefreshInterval;
+        siteCount = truckCount = routeCount = linkCount = 0;
         var icons = dynamicMap.mapIcons;
         if (icons != null)
             for (int i = 0; i < icons.Count; i++)
             {
                 if (!(icons[i] is UnitMapIcon icon) || icon.unit == null || icon.unit.disabled) continue;
+                if (satellite && (icon.iconImage == null || !icon.iconImage.isActiveAndEnabled || icon.iconImage.color.a < .02f ||
+                    (hq != null && icon.unit.NetworkHQ != hq && (icon.trackingInfo == null || !icon.trackingInfo.Observed())))) continue;
                 Unit unit = icon.unit;
                 bool friendly = hq == null || unit.NetworkHQ == hq;
                 if (unit is Building site && unit.definition is BuildingDefinition building &&
@@ -128,10 +149,83 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
                 }
             }
 
-        RouteToFront();
-        if (graphic != null)
+        if (satellite) ReadSupplyLinks();
+        else RouteToFront();
+        if (graphic != null && !satellite)
             graphic.SetSource(this, dynamicMap, IndustryVisible, SupplyVisible,
                 settings != null ? settings.OverlayOpacity.Value : .35f);
+    }
+
+    internal void DrawSatellite(SatelliteInk target, DynamicMap owner)
+    {
+        visibleSites = visibleLinks = 0;
+        if (dynamicMap != owner || dynamicMap == null || !Wanted) return;
+        Sample(true);
+        DrawSupplyLinks(target);
+        for (int i = 0; i < siteCount && target.Segments < 1360; i++)
+        {
+            Site site = sites[i];
+            if (!target.Project(site.Position.x, site.Position.z, out Vector2 at) || !target.InView(at)) continue;
+            Color32 color = dynamicMap.HQ == null ? SatelliteOverlay.Neutral : site.Friendly ? SatelliteOverlay.Friendly : SatelliteOverlay.Hostile;
+            if (site.Kind == SiteKind.Factory) target.Box(at, 5f, color);
+            else if (site.Kind == SiteKind.Depot) target.Box(at, 3f, color);
+            else target.Node(at, 4f, color);
+            visibleSites++;
+        }
+    }
+
+    internal static bool IsKnownTransport(UnitMapIcon icon, FactionHQ hq)
+    {
+        Unit u = icon.unit;
+        if (u == null || u.disabled || (hq != null && u.NetworkHQ != hq && (icon.trackingInfo == null || !icon.trackingInfo.Observed()))) return false;
+        if (u is GroundVehicle && u.definition is VehicleDefinition v) return v.vehicleType == VehicleType.TRUCK;
+        // The first-party container feeder uses the stock frigate physics class.
+        if (u is Ship && u.definition is ShipDefinition ship) return ship.shipType == ShipType.LC || ship.jsonKey == "BS_ContainerFeeder";
+        if (!(u is Aircraft air) || hq == null || u.NetworkHQ != hq || air.weaponStations == null) return false;
+        foreach (WeaponStation station in air.weaponStations)
+            if (station != null && station.Cargo && station.Ammo > 0) return true;
+        return false;
+    }
+
+    private void ReadSupplyLinks()
+    {
+        if (!WarState.Available || side == 0) return;
+        var links = WarState.Snapshot.Links;
+        for (int i = 0; i < links.Count && i < 1024 && linkCount < supplyLinks.Length; i++)
+        {
+            WarLinkView link = links[i];
+            if (!WarState.TryGetZone(link.ZoneA, out WarZoneView a) || !WarState.TryGetZone(link.ZoneB, out WarZoneView b) ||
+                (a.Owner != side && b.Owner != side)) continue;
+            if (!link.IsSeaOrAirFallback && (link.RoadPath == null || link.RoadPath.Length < 2)) continue;
+            supplyLinks[linkCount++] = (link, new WarPoint(a.X, a.Z), new WarPoint(b.X, b.Z));
+        }
+    }
+
+    private void DrawSupplyLinks(SatelliteInk target)
+    {
+        int perLink = Mathf.Clamp(640 / Mathf.Max(1, linkCount), 3, 32);
+        for (int i = 0; i < linkCount; i++)
+        {
+            var entry = supplyLinks[i];
+            WarLinkView link = entry.Link;
+            bool fallback = link.IsSeaOrAirFallback, weak = link.SupplyFlow <= .30f;
+            Color32 ink = weak ? new Color32(213, 163, 128, 199) : new Color32(157, 199, 193, 205);
+            int before = target.Segments;
+            WarPoint[] road = link.RoadPath;
+            int steps = fallback ? 10 : Mathf.Min(road.Length - 1, perLink);
+            Vector2 a = default;
+            bool started = false;
+            for (int j = 0; j <= steps; j++)
+            {
+                float t = j / (float)steps;
+                WarPoint world = fallback ? new WarPoint(Mathf.Lerp(entry.A.X, entry.B.X, t), Mathf.Lerp(entry.A.Z, entry.B.Z, t))
+                    : road[(int)((long)j * (road.Length - 1) / steps)];
+                if (!target.Project(world.X, world.Z, out Vector2 b)) { started = false; continue; }
+                if (started && (!fallback || (j & 1) == 1)) target.Add(a, b, fallback ? 1.1f : 1.25f + .7f * Mathf.Clamp01(link.SupplyFlow), ink);
+                a = b; started = true;
+            }
+            if (target.Segments > before) visibleLinks++;
+        }
     }
 
     internal static bool TryKind(BuildingType type, out SiteKind kind)

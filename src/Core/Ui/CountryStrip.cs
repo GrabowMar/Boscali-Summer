@@ -2,44 +2,45 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
-// MSN header metrics: the local faction's funds and where its side stands in the theater war.
+// Mission briefing statistics for the local faction and its side in the theater war.
 internal static class CountryStrip
 {
-    public static AvMetric[] Mount(AvConsole console)
+    public static void Mount(AvFlow page, int pageIndex)
     {
-        AvMetric[] t = console.Metrics("FUNDS", "MORALE", "DOCTRINE", "TERRITORY");
-        AvHelpTip.Attach(t[0].Rect.gameObject, "Your faction's funds. Waves, convoys and support are paid from them; FAC ECONOMY breaks them down.");
-        AvHelpTip.Attach(t[1].Rect.gameObject, "Home-front morale, 0-100. Captures and won contracts raise it, losses drain it; under 50 contracts pay less. More on FAC POLITICS.");
-        AvHelpTip.Attach(t[2].Rect.gameObject, "The theater doctrine in force. It is enacted on THEATER › CHAIN OF COMMAND.");
-        AvHelpTip.Attach(t[3].Rect.gameObject, "Theater zones your side holds, out of every zone on the map.");
-        console.Ticker.Add(-1, AvTickRate.Slow, () => Refresh(t));
-        Refresh(t);
-        return t;
+        var stats = new[]
+        {
+            new AvMetric(page.Content, MfdStrings.Faction.Funds), new AvMetric(page.Content, MfdStrings.Faction.Morale),
+            new AvMetric(page.Content, MfdStrings.Theater.DoctrineUpper), new AvMetric(page.Content, MfdStrings.Faction.TerritoryUpper)
+        };
+        page.Row(stats);
+        page.Ticker.Add(pageIndex, AvTickRate.Slow, () => Refresh(stats));
+        Refresh(stats);
     }
 
     private static void Refresh(AvMetric[] t)
     {
-        if (!GameAccess.TryGetLocalFaction(out FactionHQ own)) t[0].Set("—", "NO HQ", 0f, AvState.Inert);
-        else t[0].Set(AvNum.Money(own.factionFunds), own.factionFunds < 0f ? "OWED" : "", 0f, own.factionFunds < 0f ? AvState.Caution : AvState.Ready);
+        if (!GameAccess.TryGetLocalFaction(out FactionHQ own)) t[0].Set("—", MfdStrings.Faction.NoHq, 0f, AvState.Inert);
+        else t[0].Set(AvNum.Money(own.factionFunds), own.factionFunds < 0f ? MfdStrings.Faction.Owed : "", 0f, own.factionFunds < 0f ? AvState.Caution : AvState.Ready);
 
         byte side = WarState.Available ? WarState.LocalSide : (byte)0;
         if (side == 0)
         {
-            for (int i = 1; i < t.Length; i++) t[i].Set("—", "OFF", 0f, AvState.Inert);
+            for (int i = 1; i < t.Length; i++) t[i].Set("—", MfdStrings.Faction.Off, 0f, AvState.Inert);
             return;
         }
 
         float morale = WarState.GetMorale(side);
-        t[1].Set(AvNum.Fixed(morale, 0), morale >= 80f ? "MOBILIZED" : morale >= 50f ? "STEADY" : morale >= 25f ? "WEARY" : "CRISIS",
+        t[1].Set(AvNum.Fixed(morale, 0), morale >= 80f ? MfdStrings.Faction.Mobilized : morale >= 50f ? MfdStrings.Faction.Steady :
+            morale >= 25f ? MfdStrings.Faction.Weary : MfdStrings.Faction.Crisis,
             morale / 100f, morale >= 50f ? AvState.Ready : morale >= 25f ? AvState.Caution : AvState.Danger);
 
         WarDoctrine doc = WarState.GetDoctrine(side);
         t[2].Set(doc switch
         {
-            WarDoctrine.TotalWar => "TOTAL WAR",
-            WarDoctrine.Fortress => "FORTRESS",
-            WarDoctrine.ShadowWar => "SHADOW WAR",
-            _ => "NONE",
+            WarDoctrine.TotalWar => MfdStrings.Faction.TotalWar,
+            WarDoctrine.Fortress => MfdStrings.Faction.Fortress,
+            WarDoctrine.ShadowWar => MfdStrings.Faction.ShadowWar,
+            _ => MfdStrings.Faction.None,
         }, "", doc == WarDoctrine.None ? 0f : 1f, doc == WarDoctrine.None ? AvState.Inert : AvState.Info);
 
         int held = 0, total = 0;
@@ -50,6 +51,6 @@ internal static class CountryStrip
             for (int i = 0; i < total; i++) if (snap.Zones[i].Owner == side) held++;
         }
         float share = total > 0 ? held / (float)total : 0f;
-        t[3].Set(held + "/" + total, "ZONES", share, share >= 0.5f ? AvState.Ready : AvState.Caution);
+        t[3].Set(held + "/" + total, MfdStrings.Faction.Zones, share, share >= 0.5f ? AvState.Ready : AvState.Caution);
     }
 }

@@ -99,9 +99,8 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
     private void EnsureWindow()
     {
         if (window != null) return;
-        window = AvWindow.Build(transform, "misc-extras", "MISC  /  EXTRAS", WindowWidth, WindowHeight, SortingOrder);
+        window = AvWindow.Build(transform, "misc-extras", MfdStrings.Extras.MiscExtras, WindowWidth, WindowHeight, SortingOrder);
         window.Closed += OnWindowClosed;
-        window.CloseControl.Help = "Close (Esc)";
         consoleHost = AvLay.Child(window.Root, "MiscConsoleHost");
         float consoleHeight = WindowHeight - TitleHeight - AvGridTokens.Footer - Pad * 2f;
         AvLay.Place(consoleHost, Pad, TitleHeight + Pad, AvTokens.PanelWidth, consoleHeight);
@@ -125,7 +124,7 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
         if (window == null) return;
         KeyCode key = toggleKey != null ? toggleKey.Value : KeyCode.None;
         string closeHint = key != KeyCode.None ? "Press Esc or " + key + " to close." : "Press Esc to close.";
-        window.Footer.Set("MISC / EXTRAS  ·  " + closeHint);
+        window.Footer.Set(MfdStrings.Extras.MiscExtrasFormat(closeHint));
     }
 
     private void OnWindowClosed() => input.GiveBack();

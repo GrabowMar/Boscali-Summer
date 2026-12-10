@@ -6,6 +6,14 @@ namespace BoscaliSummer.Core.State;
 public static class SupportMapMode
 {
     public static bool GestureArmed { get; internal set; }
+    internal static event Action<bool, WarOpsFamily?> TabChanged;
+    internal static void ShowTab(bool open, WarOpsFamily? family) => TabChanged?.Invoke(open, family);
+
+    internal delegate bool OrbitReader(byte side, float time, out WarPoint start, out WarPoint end,
+        out WarPoint overhead, out float footprint);
+    internal static OrbitReader ReadOrbit;
+
+    internal static void Clear() { TabChanged = null; ReadOrbit = null; }
 }
 
 internal sealed class TacticalLogEntry
@@ -211,6 +219,7 @@ internal static class CommandOverlayState
 
     public static void ClearBindings()
     {
+        SupportMapMode.Clear();
         AppearanceChanged = null;
         LayoutChanged = null;
         TickerChanged = null;

@@ -112,7 +112,6 @@ internal sealed class AvPortrait : AvPart
 
     public float Radius { get => frame.Radius; set { frame.Radius = value; frame.SetVerticesDirty(); } }
 
-    public string Help { set { frame.raycastTarget = value != null; AvHelpTip.Attach(frame.gameObject, value); } }
 
     public void Set(Sprite sprite)
     {
@@ -192,7 +191,6 @@ internal sealed class SqdProofStrip : AvPart
             AvHit hit = AvHit.On(frames[i]);
             hit.Hover = h => { hover[index] = h; Restyle(); };
             hit.Click = e => onPick?.Invoke(index);
-            AvHelpTip.Attach(frames[i].gameObject, help);
         }
         Restyle();
     }
@@ -234,18 +232,16 @@ internal sealed class SqdStatRow : AvPart
     private sealed class StatCell
     {
         public RectTransform Rect;
-        public AvFrame Frame;
         public Image Rail;
         public TMP_Text Key, Icon, Value, Unit;
         public AvGaugeGraphic Gauge;
-        public AvHelpTip Tip;
         public AvState State = AvState.Ready;
     }
 
     private readonly StatCell[] cells;
     private AvSlot lastSlot;
     private bool placed;
-    public float CellHeight = 62f;
+    public float CellHeight = 56f;
 
     public SqdStatRow(RectTransform parent, params (string Key, AvIcon Icon)[] items)
     {
@@ -256,13 +252,10 @@ internal sealed class SqdStatRow : AvPart
         {
             string keyText = items[i].Key ?? "";
             var c = new StatCell { Rect = AvLay.Child(Rect, "Stat " + keyText) };
-            c.Frame = AvFrame.Add(c.Rect, "Frame", default);
-            c.Frame.Radius = 0f; c.Frame.Stroke = 0f; c.Frame.Bracket = 3.5f;
-            AvLay.Fill(c.Frame.rectTransform);
             c.Rail = AvLay.Solid(c.Rect, "Rail", Color.clear);
             c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, keyText);
             c.Icon = AvIcons.Make(c.Rect, items[i].Icon, IconSize, Color.white);
-            c.Value = AvText.Make(c.Rect, "Value", AvTextRole.Display, "");
+            c.Value = AvText.Make(c.Rect, "Value", AvTextRole.DataStrong, "");
             c.Unit = AvText.Make(c.Rect, "Unit", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(c.Key, false);
             AvText.Fit(c.Value, false);
@@ -298,16 +291,14 @@ internal sealed class SqdStatRow : AvPart
         }
     }
 
-    public void SetHelp(int index, string help)
-    {
-        if (index < 0 || index >= cells.Length) return;
-        StatCell c = cells[index];
-        c.Frame.raycastTarget = !string.IsNullOrEmpty(help);
-        if (c.Tip == null) c.Tip = AvHelpTip.Attach(c.Frame.gameObject, help, c.Key);
-        else c.Tip.Text = help;
-    }
 
-    public override float Measure(float width) => cells.Length == 0 ? 0f : CellHeight;
+    private int Columns(float width) => Mathf.Clamp(Mathf.FloorToInt(width / 105f), 1, Mathf.Max(1, cells.Length));
+
+    public override float Measure(float width)
+    {
+        int columns = Columns(width);
+        return (cells.Length + columns - 1) / columns * CellHeight;
+    }
 
     public override void Place(AvSlot s)
     {
@@ -319,10 +310,12 @@ internal sealed class SqdStatRow : AvPart
 
     private void PlaceCell(int i, AvSlot s)
     {
-        float w = AvFlowMath.ColumnWidth(s.W, cells.Length, 8f);
+        int columns = Columns(s.W);
+        float w = s.W / columns;
         StatCell c = cells[i];
-        AvLay.Place(c.Rect, i * (w + 8f), 0f, w, s.H);
-        AvLay.Place(c.Rail.rectTransform, 0f, 3f, 2f, s.H - 6f);
+        AvLay.Place(c.Rect, i % columns * w, i / columns * CellHeight, w, CellHeight);
+        AvLay.Place(c.Rail.rectTransform, 0f, 7f, 1f, CellHeight - 14f);
+        AvBind.Active(c.Rail, i % columns != 0);
         float innerW = Mathf.Max(0f, w - 2f * PadX);
         AvLay.Place(c.Key.rectTransform, PadX, PadY, Mathf.Max(0f, innerW - IconSize - 4f), 14f);
         AvLay.Place(c.Icon.rectTransform, w - PadX - IconSize + 2f, PadY - 2f, IconSize, IconSize);
@@ -335,14 +328,14 @@ internal sealed class SqdStatRow : AvPart
             c.Unit.alignment = TextAlignmentOptions.MidlineRight;
             c.Unit.gameObject.SetActive(hasUnit);
             if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX + innerW - unitW, PadY + 21f, unitW, 16f);
-            AvLay.Place((RectTransform)c.Gauge.transform, PadX, s.H - 10f, innerW, 5f);
+            AvLay.Place((RectTransform)c.Gauge.transform, PadX, CellHeight - 7f, innerW, 3f);
         }
         else
         {
             AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, innerW, 26f);
             c.Unit.alignment = TextAlignmentOptions.MidlineLeft;
             c.Unit.gameObject.SetActive(hasUnit);
-            if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX, s.H - 22f, innerW, 16f);
+            if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX, CellHeight - 19f, innerW, 16f);
         }
     }
 
@@ -353,20 +346,9 @@ internal sealed class SqdStatRow : AvPart
 
     private static void RestyleCell(StatCell c)
     {
-        AvStyle m = AvStyleHost.FuiStyle("metric");
-        Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-        Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color select = AvInk.Select;
         Color stateInk = AvInk.State(c.State);
-        c.Frame.Stroke = edge.a > 0f ? 1f : 0f;
-        c.Frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
-        Color bracketColor = c.State == AvState.Caution || c.State == AvState.Danger ? stateInk.WithAlpha(0.70f)
-            : c.State == AvState.Ready ? select.WithAlpha(0.60f)
-            : c.State == AvState.Info ? stateInk.WithAlpha(0.60f)
-            : hairline.WithAlpha(0.55f);
-        c.Frame.SetBracket(3.5f, bracketColor);
-        c.Frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
-        c.Rail.color = c.State == AvState.Inert ? Color.clear : stateInk.WithAlpha(0.85f);
+        c.Rail.color = AvInk.Hairline;
         c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
         c.Icon.color = c.State == AvState.Caution || c.State == AvState.Danger ? stateInk.WithAlpha(0.80f)
             : c.State == AvState.Ready ? select.WithAlpha(0.75f)
@@ -427,7 +409,7 @@ internal sealed class SqdStudioStepper : AvPart
         Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
         Color surface = AvStyleHost.FuiColor("surface", AvTheme.Surface);
         Color raised = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-        chrome.Frame.SetBracket(3.5f, hover ? picked.WithAlpha(0.75f) : AvInk.Frame.WithAlpha(0.4f));
+
         chrome.PaintCustom(hover ? Color.Lerp(surface, raised, 0.45f) : surface, hover ? picked.WithAlpha(0.35f) : Color.clear,
             hover ? picked : picked.WithAlpha(0.6f));
         badge.color = hover ? picked : picked.WithAlpha(0.8f);
@@ -437,73 +419,23 @@ internal sealed class SqdStudioStepper : AvPart
 
 internal sealed class SqdAceEmptyView : AvPart
 {
-    private const float Pad = 10f, ArtW = 68f, ArtH = 50f, MinH = 62f;
-    private readonly AvFrame frame;
-    private readonly Image rail;
-    private readonly AvVector reticle;
     private readonly TMP_Text title;
 
     public SqdAceEmptyView(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "AceEmpty");
-        frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 3.5f;
-        AvLay.Fill(frame.rectTransform);
-        rail = AvLay.Solid(Rect, "Rail", Color.clear);
-        reticle = AvVector.Create(Rect, "TargetWings", 96);
-        title = AvText.Make(Rect, "Title", AvTextRole.Head, "NO ACE WINGS ON RECORD", TextAlignmentOptions.MidlineLeft);
+        title = AvText.Make(Rect, "Status", AvTextRole.Prose, MfdStrings.Squadron.NoAceWingsOnRecord, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, false);
         Restyle();
     }
 
-    public override float Measure(float width) => MinH;
+    public override float Measure(float width) => 28f;
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        AvLay.Place(rail.rectTransform, 0f, 3f, 2f, s.H - 6f);
-        float tx = Pad + ArtW + 12f, tw = Mathf.Max(80f, s.W - tx - Pad);
-        AvLay.Place(title.rectTransform, tx, 0f, tw, s.H);
-        DrawReticle(s.H);
+        AvLay.Place(title.rectTransform, 8f, 0f, Mathf.Max(1f, s.W - 16f), s.H);
     }
 
-    private void DrawReticle(float h)
-    {
-        AvQuadBuffer b = reticle.Buffer;
-        b.Clear();
-        float cx = Pad + ArtW * 0.5f;
-        float cy = h * 0.5f;
-        Rgba ringC = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.75f).ToRgba();
-        Rgba brkC = AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.65f).ToRgba();
-        Rgba wingC = AvStyleHost.FuiColor("caution", AvTheme.RailCaution).WithAlpha(0.60f).ToRgba();
-        Rgba pipC = AvStyleHost.FuiColor("danger", AvTheme.RailDanger).WithAlpha(0.70f).ToRgba();
-
-        AvStrokes.Bracket(b, Pad + 4f, cy - ArtH * 0.5f + 2f, ArtW - 8f, ArtH - 4f, 7f, 1.1f, brkC);
-        AvStrokes.DashedRing(b, cx, cy, 19f, 16, 0.55f, 0.9f, ringC);
-        AvStrokes.Line(b, cx - 24f, cy, cx - 14f, cy, 0.9f, ringC);
-        AvStrokes.Line(b, cx + 14f, cy, cx + 24f, cy, 0.9f, ringC);
-        AvStrokes.Line(b, cx, cy + 14f, cx, cy + 22f, 0.9f, ringC);
-        AvStrokes.Line(b, cx, cy - 22f, cx, cy - 14f, 0.9f, ringC);
-
-        // Swept target-wings silhouette inside the optical sight
-        AvStrokes.Line(b, cx, cy + 9f, cx - 13f, cy - 4f, 1.4f, wingC);
-        AvStrokes.Line(b, cx - 13f, cy - 4f, cx - 4f, cy - 2f, 1.2f, wingC);
-        AvStrokes.Line(b, cx - 4f, cy - 2f, cx - 5f, cy - 8f, 1.2f, wingC);
-        AvStrokes.Line(b, cx - 5f, cy - 8f, cx, cy - 5.5f, 1.2f, wingC);
-        AvStrokes.Line(b, cx, cy - 5.5f, cx + 5f, cy - 8f, 1.2f, wingC);
-        AvStrokes.Line(b, cx + 5f, cy - 8f, cx + 4f, cy - 2f, 1.2f, wingC);
-        AvStrokes.Line(b, cx + 4f, cy - 2f, cx + 13f, cy - 4f, 1.2f, wingC);
-        AvStrokes.Line(b, cx + 13f, cy - 4f, cx, cy + 9f, 1.4f, wingC);
-        AvStrokes.Diamond(b, cx, cy + 1f, 3f, 1.1f, pipC);
-        reticle.Commit();
-    }
-
-    public override void Restyle()
-    {
-        frame.SetBracket(3.5f, AvInk.Frame.WithAlpha(0.55f));
-        frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
-        rail.color = AvInk.Hairline;
-        title.color = AvInk.Ink;
-        DrawReticle(MinH);
-    }
+    public override void Restyle() => title.color = AvInk.Dim;
 }

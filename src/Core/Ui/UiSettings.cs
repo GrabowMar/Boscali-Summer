@@ -47,9 +47,9 @@ internal sealed class UiSettings
         AvionicsReducedMotion = av.Entry("ReducedMotion", false,
             "Snap every panel animation to its end state.");
         PanelGrid = av.Entry("PanelGrid", true, "Faint grid crosses in the empty part of each console page.");
-        PanelOrders = av.Entry("PanelOrders", true, "Show each page's standing orders (SOP) in the console footer.");
+        PanelOrders = av.Entry("PanelOrders", true, "Legacy footer order preference.");
         PanelClock = av.Entry("PanelClock", true, "Show the mission clock, local time and network column in the console footer.");
-        PanelHoverHelp = av.Entry("PanelHoverHelp", true, "Show a control's help (TIP) in the console footer while the pointer is over it.");
+        PanelHoverHelp = av.Entry("PanelHoverHelp", true, "Legacy footer tooltip preference.");
 
         DisplayLife = cmd.Entry("DisplayLife", 0.5f,
             "Live signal on the maximized MFD: a brief edge commissioning sweep, slow refresh band and stronger interference. Content remains readable when opening. 0 keeps the display still.", new AcceptableValueRange<float>(0f, 1f));

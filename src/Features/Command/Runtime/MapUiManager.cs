@@ -11,6 +11,7 @@ internal sealed class MapUiManager : MonoBehaviour, ISceneService
     private float nextRefresh;
     private int screenCount = -1;
     private Vector2 canvasSize;
+    private int screenWidth;
     private bool mapWasMaximized;
 
     private void LateUpdate()
@@ -40,11 +41,12 @@ internal sealed class MapUiManager : MonoBehaviour, ISceneService
                 int count = Count(MapUiAccess.GetLeftScreens(mfd)) + Count(MapUiAccess.GetRightScreens(mfd));
                 Vector2 size = MfdLayout.CanvasSize(canvas);
 
-                if (count != screenCount || size != canvasSize)
+                if (count != screenCount || size != canvasSize || screenWidth != Screen.width)
                 {
                     MfdRailPatch.OnStructureChanged(map);
                     screenCount = count;
                     canvasSize = size;
+                    screenWidth = Screen.width;
                 }
                 MfdRailPatch.Reconcile();
                 VanillaMfdRebuild.Tick();

@@ -104,7 +104,7 @@ public sealed class AvPopup
             }
             else if (paged && i == shown)
             {
-                rows[i].Bind(new AvPopupEntry("MORE…", "PAGE " + (page + 1) + " OF " + pages), area.width, y,
+                rows[i].Bind(new AvPopupEntry(MfdStrings.Console.More, MfdStrings.Console.PageOf((page + 1), pages)), area.width, y,
                     () => { page++; Render(area, entries, onPick); });
             }
             else rows[i].Hide();

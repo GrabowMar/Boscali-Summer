@@ -26,7 +26,6 @@ public sealed class AvCell : AvPart
     public Action OnRightClick;
     public Action<bool> Hovered;
 
-    public string Help { set => AvHelpTip.Attach(frame.gameObject, value, title); }
 
     public static AvCell Toggle(RectTransform parent, string titleText, string subText, Func<bool> get, Action<bool> set,
         string onWord = "ON", string offWord = "OFF", AvIcon icon = AvIcon.None, Sprite spriteIcon = null, bool tile = false)

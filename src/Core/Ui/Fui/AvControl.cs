@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -18,14 +19,12 @@ public sealed class AvControl : MonoBehaviour
     private AvFrame frame;
     private UnityEngine.UI.Image rail;
     private TMP_Text text, glyph;
-    private AvFx fx;
     private AvHit hit;
     private string classes, baseClass;
     private float customGlyphSize;
     private bool hover, pressed, latched, armed, interactable = true, iconRight, iconOnly, groupGlyph, flat, seatDirty;
     private Color? accent;
     private AvUiCue cue = AvUiCue.Press;
-    private AvHelpTip tip;
 
     private string cachedWText;
     private TMP_FontAsset cachedWFont;
@@ -43,10 +42,8 @@ public sealed class AvControl : MonoBehaviour
         c.baseClass = cssClass;
         c.classes = ClassesFor(cssClass, spec.Style);
         bool isTab = cssClass == "tab" || spec.Style == AvButtonStyle.Tab;
-        bool isTacticalActuator = !isTab && (spec.Style == AvButtonStyle.Primary || spec.Style == AvButtonStyle.Danger);
         c.frame = AvFrame.Add(root, "Frame", default);
         c.frame.Radius = 0f;
-        c.frame.TacticalCut = isTacticalActuator ? 4f : 0f;
         c.frame.Bracket = 0f;
         c.frame.Stroke = 1f;
         AvLay.Fill(c.frame.rectTransform);
@@ -67,7 +64,7 @@ public sealed class AvControl : MonoBehaviour
             g.anchoredPosition = c.iconOnly ? Vector2.zero : c.iconRight ? new Vector2(-8f, 0f) : new Vector2(8f, 0f);
         }
         c.text = AvText.Make(root, "Label", AvTextRole.Label, spec.Label, TextAlignmentOptions.Center);
-        c.text.fontSize = 12f;
+        c.text.fontSize = 13f;
         AvText.Fit(c.text, !isTab);
         AvLay.Fill(c.text.rectTransform);
         bool hasInlineIcon = c.glyph != null && !c.iconOnly;
@@ -77,7 +74,7 @@ public sealed class AvControl : MonoBehaviour
         c.SeatGlyph();
         if (spec.OnClick != null) c.Clicked += spec.OnClick;
         AvHit hit = c.hit = AvHit.On(c.frame);
-        hit.Hover = h => { c.hover = h; if (h && c.interactable && c.fx != null) c.fx.Play(AvFxKind.Shine, 0.15f); c.Restyle(); };
+        hit.Hover = h => { c.hover = h; c.Restyle(); };
         hit.Press = p => { c.pressed = p; c.Restyle(); };
         hit.Refuses = true;
         hit.Click = e =>
@@ -87,7 +84,6 @@ public sealed class AvControl : MonoBehaviour
             c.Clicked?.Invoke();
             hit.Cue = c.cue != AvUiCue.Press || c.latched == was ? c.cue : c.latched ? AvUiCue.Engage : AvUiCue.Release;
         };
-        c.fx = AvFx.On(c.frame);
         c.Restyle();
         return c;
     }
@@ -113,8 +109,8 @@ public sealed class AvControl : MonoBehaviour
         frame.SetVerticesDirty();
     }
 
-    public bool Latched { get => latched; set { if (latched == value) return; latched = value; if (value && fx != null) fx.Play(AvFxKind.Shine, 0.2f); Restyle(); } }
-    public bool Armed { get => armed; set { if (armed == value) return; armed = value; if (fx != null) fx.Set(value ? AvFxKind.Glow : AvFxKind.None, 0.5f, 10f); Restyle(); } }
+    public bool Latched { get => latched; set { if (latched == value) return; latched = value; Restyle(); } }
+    public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
     public bool Interactable { get => interactable; set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); } }
     public string Label
     {
@@ -139,18 +135,44 @@ public sealed class AvControl : MonoBehaviour
         }
     }
 
-    // A left icon belongs beside its centred label; pinned to the far edge it drifts away from the text on wide controls.
-    // Measured in LateUpdate, never at layout time: on a hidden page the TMP label is still cold and reports width 0.
-    private void SeatGlyph() => seatDirty = groupGlyph && !iconOnly;
+    // Measure after layout settles. Only controls whose label or bounds changed enter the canvas callback.
+    private static readonly List<AvControl> pendingSeats = new List<AvControl>(32);
+
+    private void SeatGlyph()
+    {
+        if (seatDirty || !groupGlyph || iconOnly || !isActiveAndEnabled) return;
+        seatDirty = true;
+        if (pendingSeats.Count == 0) Canvas.preWillRenderCanvases += PlacePendingGlyphs;
+        pendingSeats.Add(this);
+    }
 
     private void OnEnable() => SeatGlyph();
 
     private void OnRectTransformDimensionsChange() => SeatGlyph();
 
-    private void LateUpdate()
+    private static void PlacePendingGlyphs()
     {
-        if (!seatDirty) return;
-        seatDirty = false;
+        Canvas.preWillRenderCanvases -= PlacePendingGlyphs;
+        for (int i = 0; i < pendingSeats.Count; i++)
+        {
+            AvControl c = pendingSeats[i];
+            if (c == null) continue;
+            c.seatDirty = false;
+            if (c.isActiveAndEnabled && !c.iconOnly) c.PlaceGlyph();
+        }
+        pendingSeats.Clear();
+    }
+
+    internal static void ClearPendingSeats()
+    {
+        Canvas.preWillRenderCanvases -= PlacePendingGlyphs;
+        foreach (AvControl c in pendingSeats)
+            if (c != null) c.seatDirty = false;
+        pendingSeats.Clear();
+    }
+
+    private void PlaceGlyph()
+    {
         float w = Rect.rect.width;
         if (glyph == null || text == null || w <= 1f) return;
         RectTransform t = text.rectTransform;
@@ -209,7 +231,6 @@ public sealed class AvControl : MonoBehaviour
         SeatGlyph();
     }
 
-    public string Help { get => tip != null ? tip.Text : null; set => tip = AvHelpTip.Attach(frame.gameObject, value, text); }
 
     public float PreferredHeight(float width) =>
         AvText.Height(text, Mathf.Max(1f, width + text.rectTransform.sizeDelta.x)) - text.rectTransform.sizeDelta.y + 12f;
@@ -287,30 +308,12 @@ public sealed class AvControl : MonoBehaviour
             if (latched && interactable) ink = Color.Lerp(Color.white, lit, 0.2f);
             railInk = latched ? lit : Color.clear;
         }
-        bool isTacticalActuator = !isTab && (classes.Contains("primary") || classes.Contains("danger"));
-        if (isTacticalActuator)
-        {
-            if (!Mathf.Approximately(frame.TacticalCut, 4f) || !Mathf.Approximately(frame.Radius, 0f))
-            {
-                frame.TacticalCut = 4f;
-                frame.Radius = 0f;
-                frame.SetVerticesDirty();
-            }
-        }
-        else if (frame.TacticalCut > 0f || !Mathf.Approximately(frame.Radius, 0f))
-        {
-            frame.TacticalCut = 0f;
-            frame.Radius = 0f;
-            frame.SetVerticesDirty();
-        }
-        bool hasGlyphColorOverride = false;
         if (iconOnly && interactable && !accent.HasValue && (latched || armed))
         {
             Color selectInk = AvStyleHost.FuiColor("select", AvTheme.Accent);
             back = Color.Lerp(back, selectInk, hover ? 0.24f : 0.16f);
             edge = Color.Lerp(edge, selectInk, 0.72f);
             ink = Color.Lerp(Color.white, selectInk, 0.28f);
-            hasGlyphColorOverride = true;
         }
         frame.Stroke = edge.a > 0f ? 1f : 0f;
         frame.Paint(back, edge);
@@ -318,15 +321,6 @@ public sealed class AvControl : MonoBehaviour
         // Dark ink on the bright primary fill renders hair-thin in SDF at 12px; bold dilation keeps it legible.
         FontStyles weight = !isTab && classes.Contains("primary") ? text.fontStyle | FontStyles.Bold : text.fontStyle & ~FontStyles.Bold;
         if (text.fontStyle != weight) { text.fontStyle = weight; hasCachedW = false; }
-        if (!isTab && !flat && (latched || (hover && interactable)))
-        {
-            Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-            frame.SetBracket(4f, select.WithAlpha(hasGlyphColorOverride ? 0.55f : 0.35f));
-        }
-        else
-        {
-            frame.SetBracket(0f, Color.clear);
-        }
         if (glyph != null) glyph.color = ink;
         rail.color = railInk ?? (s.Rail.HasValue ? AvStyleHost.Resolve(s.Rail, Color.clear) : Color.clear);
         if (!interactable) rail.color = rail.color.WithAlpha(rail.color.a * .55f);
@@ -345,18 +339,32 @@ public sealed class AvButtons : AvPart
         for (int i = 0; i < specs.Length; i++) Controls[i] = AvControl.Make(Rect, specs[i]);
     }
 
+    private int Columns(float width)
+    {
+        float preferred = 60f;
+        foreach (AvControl item in Controls) preferred = Mathf.Max(preferred, Mathf.Min(132f, item.PreferredWidth));
+        return Mathf.Clamp(Mathf.FloorToInt((width + AvGridTokens.Gap) / (preferred + AvGridTokens.Gap)), 1, Mathf.Max(1, Controls.Length));
+    }
+
     public override float Measure(float width)
     {
-        float w = AvFlowMath.ColumnWidth(width, Controls.Length, AvGridTokens.Gap), h = Mathf.Max(AvGridTokens.Row, MinHeight);
-        foreach (AvControl c in Controls) h = Mathf.Max(h, c.PreferredHeight(w));
-        return Mathf.Ceil(h);
+        if (Controls.Length == 0) return 0f;
+        int columns = Columns(width), rows = (Controls.Length + columns - 1) / columns;
+        float columnWidth = AvFlowMath.ColumnWidth(width, columns, AvGridTokens.Gap);
+        float rowHeight = Mathf.Max(AvGridTokens.Row, MinHeight);
+        foreach (AvControl c in Controls) rowHeight = Mathf.Max(rowHeight, c.PreferredHeight(columnWidth));
+        return rows * Mathf.Ceil(rowHeight) + (rows - 1) * AvGridTokens.Gap;
     }
 
     public override void Place(AvSlot slot)
     {
         base.Place(slot);
-        float w = AvFlowMath.ColumnWidth(slot.W, Controls.Length, AvGridTokens.Gap);
-        for (int i = 0; i < Controls.Length; i++) AvLay.Place(Controls[i].Rect, i * (w + AvGridTokens.Gap), 0f, w, slot.H);
+        if (Controls.Length == 0) return;
+        int columns = Columns(slot.W), rows = (Controls.Length + columns - 1) / columns;
+        float w = AvFlowMath.ColumnWidth(slot.W, columns, AvGridTokens.Gap);
+        float h = (slot.H - (rows - 1) * AvGridTokens.Gap) / rows;
+        for (int i = 0; i < Controls.Length; i++)
+            AvLay.Place(Controls[i].Rect, (i % columns) * (w + AvGridTokens.Gap), (i / columns) * (h + AvGridTokens.Gap), w, h);
     }
 
     public override void Restyle() { foreach (AvControl c in Controls) c.Restyle(); }

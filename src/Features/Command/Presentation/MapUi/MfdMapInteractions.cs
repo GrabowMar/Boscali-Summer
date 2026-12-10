@@ -78,7 +78,7 @@ internal static class MfdMapInteractions
     internal static bool BlockIconClick() => DynamicMap.mapMaximized &&
         ((boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) || boxReleaseFrame == Time.frameCount);
 
-    internal static bool HandleUnitClick(UnitMapIcon icon, bool pointerEvent = false)
+    internal static bool HandleUnitClick(UnitMapIcon icon, bool pointerEvent = false, Vector2? screenPoint = null)
     {
         if (!DynamicMap.mapMaximized || (!pointerEvent && !Input.GetMouseButtonUp(0)))
             return false;
@@ -87,7 +87,7 @@ internal static class MfdMapInteractions
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map == null || icon == null || icon.unit == null || icon.unit.disabled ||
             Excluded(icon.unit) || !MapUiPointer.Contains(map.mapBackground.rectTransform,
-                Input.mousePosition)) return true;
+                screenPoint ?? (Vector2)Input.mousePosition)) return true;
         if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && icon.unit == localAircraft)
             return true;
         ConsumeClick();
@@ -114,14 +114,19 @@ internal static class MfdMapInteractions
             ReliefNavigator.BlockIconClick() || icon == null || icon.airbase == null)
             return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (map == null) return;
+        if (!SatelliteOverlay.IsChartAirfield(map, icon)) return;
         ConsumeClick();
         if (ShiftHeld() || ControlHeld())
         {
             if (!map.selectedIcons.Contains(icon)) map.SelectIcon(icon.airbase);
             Echo((map.selectedIcons?.Count ?? 0) + " MAP MARKERS SELECTED");
         }
-        else icon.ClickIcon(MapIcon.ClickSource.Mouse);
+        else if (map.ShouldShowAirbase()) icon.ClickIcon(MapIcon.ClickSource.Mouse);
+        else
+        {
+            ClearSelection(map);
+            map.SelectIcon(icon.airbase);
+        }
     }
 
     internal static void Tick(DynamicMap map)
@@ -133,13 +138,22 @@ internal static class MfdMapInteractions
             return;
         }
         HoldPause();
-        DrawMark(map);
-        DroneMapTracks.Draw(map);
-        DrawBanner(map);
+        if (MfdTerrainRelief.IsDrawing)
+        {
+            AvBind.Active(markGlyph, false);
+            AvBind.Active(banner, false);
+            MapCursorCue.Hide();
+        }
+        else
+        {
+            DrawMark(map);
+            DroneMapTracks.Draw(map);
+            DrawBanner(map);
+            MapCursorCue.Tick(map);
+        }
         MapSelectionDeck.Tick(map);
         MfdFieldLog.Tick(map);
-        ReliefMapHud.Tick(map);
-        MapCursorCue.Tick(map);
+        MfdMapControls.SyncMap(map);
         if (!MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out GlobalPosition pointer)) cursor = pointer;
         TickMarkTool(map);
 
@@ -196,7 +210,7 @@ internal static class MfdMapInteractions
                 {
                     flatClickTime = -1f;
                     MapFocus.To(dblGround.x, dblGround.z, true);
-                    Echo("AREA FRAMED");
+                    Echo(MfdStrings.Map.AreaFramed);
                 }
                 else if (!overIcon)
                 {
@@ -251,7 +265,7 @@ internal static class MfdMapInteractions
             if (mode == MapBoxMode.Drop && held) { Deselect(map, candidates[i]); changed++; }
             else if (mode == MapBoxMode.Add && !held) { Select(map, candidates[i]); changed++; }
         }
-        Echo(mode == MapBoxMode.Drop ? changed + " TRACKS DROPPED" : changed + " TRACKS ADDED");
+        Echo(mode == MapBoxMode.Drop ? MfdStrings.Map.TracksDropped(changed) : MfdStrings.Map.TracksAdded(changed));
     }
 
     internal static MapBoxMode BoxDragging => boxPress && boxDragged ? boxMode : MapBoxMode.None;
@@ -315,14 +329,14 @@ internal static class MfdMapInteractions
         {
             Unit unit = contact.unit;
             group = "SELECT";
-            Add("SELECT ONLY THIS", AvIcon.Target, () => SelectTrack(map, unit, false));
+            Add(MfdStrings.Map.SelectOnlyThis, AvIcon.Target, () => SelectTrack(map, unit, false));
 
             bool held = selected > 0 && IsSelected(map, unit);
-            Add(held ? "DROP FROM SELECTION" : "ADD TO SELECTION", held ? AvIcon.Minus : AvIcon.Plus,
+            Add(held ? MfdStrings.Map.DropFromSelection : MfdStrings.Map.AddToSelection, held ? AvIcon.Minus : AvIcon.Plus,
                 () => SelectTrack(map, unit, true));
             int same = CountVisibleType(map, unit);
-            if (same > 1) Add("ALL OF THIS TYPE  ·  " + same, AvIcon.Filter, () => SelectVisibleType(map, unit));
-            if (nearby > 1) Add("THE STACK HERE  ·  " + nearby, AvIcon.Stack2, () => SelectNearby(map, click));
+            if (same > 1) Add(MfdStrings.Map.AllOfThisType(same), AvIcon.Filter, () => SelectVisibleType(map, unit));
+            if (nearby > 1) Add(MfdStrings.Map.TheStackHere(nearby), AvIcon.Stack2, () => SelectNearby(map, click));
             AddClear(map, selected);
             if (hasWing) FillWing(unit, ground);
         }
@@ -330,7 +344,7 @@ internal static class MfdMapInteractions
         {
             AirbaseMapIcon target = airbase;
             group = "SELECT";
-            Add("SELECT BASE", AvIcon.Runway, () =>
+            Add(MfdStrings.Map.SelectBase, AvIcon.Runway, () =>
             {
                 ClearSelection(map);
                 if (target != null && target.airbase != null) map.SelectIcon(target.airbase);
@@ -341,39 +355,39 @@ internal static class MfdMapInteractions
         {
             if (hasWing) FillWing(null, ground);
             group = "SELECT";
-            if (nearby > 0) Add("NEARBY TRACKS  ·  " + nearby, AvIcon.Stack2, () => SelectNearby(map, click));
+            if (nearby > 0) Add(MfdStrings.Map.NearbyTracks(nearby), AvIcon.Stack2, () => SelectNearby(map, click));
             AddClear(map, selected);
         }
 
         if (droneIndex >= 0)
         {
             group = "DRONES";
-            Add("OPEN DRONES PANEL", AvIcon.Drone, () => DroneMfdPanel.OpenTrack(droneTrack));
+            Add(MfdStrings.Map.OpenDronesPanel, AvIcon.Drone, () => DroneMfdPanel.OpenTrack(droneTrack));
         }
 
         group = "MAP";
-        if (droneIndex >= 0) Add("FRAME", AvIcon.Focus2, () =>
+        if (droneIndex >= 0) Add(MfdStrings.Map.Frame, AvIcon.Focus2, () =>
         {
             if (!MapFocus.ToAirTrack(droneTrack, true)) Focus(ground, true);
         }, true);
-        else if (contact != null || airbase != null) Add("FRAME", AvIcon.Focus2, () => Focus(ground, true), true);
+        else if (contact != null || airbase != null) Add(MfdStrings.Map.Frame, AvIcon.Focus2, () => Focus(ground, true), true);
         else
         {
-            Add("CENTER", AvIcon.CurrentLocation, () => Focus(ground, false), true);
-            Add("ZOOM IN", AvIcon.Maximize, () => Focus(ground, true), true);
+            Add(MfdStrings.Map.Center, AvIcon.CurrentLocation, () => Focus(ground, false), true);
+            Add(MfdStrings.Map.ZoomIn, AvIcon.Maximize, () => Focus(ground, true), true);
         }
 
         if (!GameManager.GetLocalAircraft(out Aircraft flown) || flown == null || flown.disabled)
         {
             Unit goTo = contact != null ? contact.unit : null;
-            Add(goTo != null ? "GO TO UNIT" : "GO TO PLACE", AvIcon.Camera, () => GoTo(goTo, ground), true);
+            Add(goTo != null ? MfdStrings.Map.GoToUnit : MfdStrings.Map.GoToPlace, AvIcon.Camera, () => GoTo(goTo, ground), true);
         }
 
         if (ZoneOffered)
         {
             bool zoned = TryZone(out _);
-            Add(zoned ? "MOVE LZ" : "LANDING ZONE", AvIcon.Parachute, () => SetLandingZone(ground), true);
-            if (zoned) Add("CLEAR LZ", AvIcon.Eraser, ClearLandingZone, true);
+            Add(zoned ? MfdStrings.Map.MoveLz : MfdStrings.Map.LandingZone, AvIcon.Parachute, () => SetLandingZone(ground), true);
+            if (zoned) Add(MfdStrings.Map.ClearLz, AvIcon.Eraser, ClearLandingZone, true);
         }
 
         Color tone = MapContextRead.Fill(map, ground, mark, rows);
@@ -400,7 +414,7 @@ internal static class MfdMapInteractions
         }
         else
         {
-            title = "GROUND FIX";
+            title = MfdStrings.Map.GroundFix;
             kind = TakeRow("FIX") ?? "";
         }
 
@@ -420,10 +434,10 @@ internal static class MfdMapInteractions
     private static void AddClear(DynamicMap map, int selected)
     {
         if (selected <= 0) return;
-        Add("CLEAR SELECTION  ·  " + selected, AvIcon.Trash, () =>
+        Add(MfdStrings.Map.ClearSelection(selected), AvIcon.Trash, () =>
         {
             ClearSelection(map);
-            Echo("SELECTION CLEARED");
+            Echo(MfdStrings.Map.SelectionCleared);
         });
     }
 
@@ -478,7 +492,7 @@ internal static class MfdMapInteractions
         if (ArmedMark == tool || tool == MarkTool.None) { MapPicker.Disarm(MarkOwner); return; }
         string prompt = tool == MarkTool.Range ? "RANGE MARK · RIGHT-CLICK THE MAP"
             : tool == MarkTool.Zone ? "LANDING ZONE · RIGHT-CLICK THE MAP" : "COPY FIX · RIGHT-CLICK THE MAP";
-        if (!MapPicker.TryArm(MarkOwner, MapPicker.GestureRight, prompt)) { Echo("THE MAP IS BUSY WITH ANOTHER PICK"); return; }
+        if (!MapPicker.TryArm(MarkOwner, MapPicker.GestureRight, prompt)) { Echo(MfdStrings.Map.TheMapIsBusyWithAnotherPick); return; }
         markTool = tool;
         markPress = false;
     }
@@ -487,7 +501,7 @@ internal static class MfdMapInteractions
     {
         mark = null;
         if (LandingZoneState.Available) LandingZoneState.ClearLocal();
-        Echo("RANGE MARK AND LANDING ZONE CLEARED");
+        Echo(MfdStrings.Map.RangeMarkAndLandingZoneCleared);
     }
 
     private static void TickMarkTool(DynamicMap map)
@@ -509,7 +523,7 @@ internal static class MfdMapInteractions
         else
         {
             GUIUtility.systemCopyBuffer = "X " + AvNum.Fixed(ground.x, 0) + "  Z " + AvNum.Fixed(ground.z, 0);
-            Echo("GROUND FIX COPIED");
+            Echo(MfdStrings.Map.GroundFixCopied);
         }
     }
 
@@ -522,19 +536,19 @@ internal static class MfdMapInteractions
     private static void SetLandingZone(GlobalPosition point)
     {
         if (LandingZoneState.Available) LandingZoneState.SetLocal(point);
-        Echo("LANDING ZONE SET · PARATROOPERS AND GLIDERS AIM THERE");
+        Echo(MfdStrings.Map.LandingZoneSetParatroopersAndGlidersAim);
     }
 
     private static void ClearLandingZone()
     {
         if (LandingZoneState.Available) LandingZoneState.ClearLocal();
-        Echo("LANDING ZONE CLEARED");
+        Echo(MfdStrings.Map.LandingZoneCleared);
     }
 
     private static void SetMark(GlobalPosition point)
     {
         mark = point;
-        Echo("RANGE MARK SET · CURSOR LINE READS FROM IT");
+        Echo(MfdStrings.Map.RangeMarkSetCursorLineReadsFrom);
     }
 
     private static void DrawMark(DynamicMap map)
@@ -629,7 +643,7 @@ internal static class MfdMapInteractions
         bannerWhat.raycastTarget = false;
         AvText.Fit(bannerWhat, false);
         TMP_Text how = AvText.Make(banner, "How", AvTextRole.Micro,
-            "RIGHT CLICK PLACES  ·  ESC CANCELS  ·  LEFT BUTTON STILL PANS AND SELECTS", TextAlignmentOptions.Center);
+            MfdStrings.Map.RightClickPlacesEscCancelsLeftButton, TextAlignmentOptions.Center);
         MfdChromeLay.Place(how.rectTransform, new Rect(10f, -23f, BannerWidth - 20f, 13f));
         how.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         how.raycastTarget = false;
@@ -640,7 +654,7 @@ internal static class MfdMapInteractions
     private static void Focus(GlobalPosition ground, bool zoom)
     {
         ReliefNavigator.Focus(ground, zoom);
-        Echo(zoom ? "AREA FRAMED" : "VIEW CENTERED");
+        Echo(zoom ? MfdStrings.Map.AreaFramed : MfdStrings.Map.ViewCentered);
     }
 
     private static void GoTo(Unit unit, GlobalPosition ground)
@@ -651,7 +665,7 @@ internal static class MfdMapInteractions
             unit.NetworkHQ == null || hq == unit.NetworkHQ || hq.IsTargetPositionAccurate(unit, 100f)))
         {
             cameras.SetFollowingUnit(unit);
-            Echo("CAMERA ON UNIT");
+            Echo(MfdStrings.Map.CameraOnUnit);
             return;
         }
         Vector3 point = ground.ToLocalPosition();
@@ -660,7 +674,7 @@ internal static class MfdMapInteractions
 
         Quaternion look = Quaternion.Euler(30f, cameras.transform.eulerAngles.y, 0f);
         cameras.FocusPosition(point, look, 400f);
-        Echo("CAMERA MOVED");
+        Echo(MfdStrings.Map.CameraMoved);
     }
 
     private static void SelectTrack(DynamicMap map, Unit unit, bool add)
@@ -694,7 +708,7 @@ internal static class MfdMapInteractions
             n++;
         }
         if (n == 0 || !MapFocus.To(x / n, z / n, n == 1)) return;
-        Echo(n == 1 ? "VIEW ON THE TRACK" : "VIEW ON " + n + " TRACKS");
+        Echo(n == 1 ? MfdStrings.Map.ViewOnTheTrack : MfdStrings.Map.ViewOnTracks(n));
     }
 
     internal static void SelectSameType()
@@ -772,20 +786,18 @@ internal static class MfdMapInteractions
         }
         ClearSelection(map);
         for (int i = 0; i < candidates.Count; i++) Select(map, candidates[i]);
-        Echo(candidates.Count + " NEARBY TRACKS SELECTED");
+        Echo(MfdStrings.Map.NearbyTracksSelected(candidates.Count));
     }
 
     private static AirbaseMapIcon AirbaseAt(DynamicMap map, Vector2 screen)
     {
+        if (MfdTerrainRelief.IsDrawing) return SatelliteOverlay.TargetAt(map, screen) as AirbaseMapIcon;
         AirbaseMapIcon nearest = null;
         float best = 22f * 22f;
-        if (map.mapIcons == null) return null;
-        int limit = Mathf.Min(map.mapIcons.Count, MaximumScannedIcons);
-        for (int i = 0; i < limit; i++)
+        if (map.airbaseIconLookup == null) return null;
+        foreach (AirbaseMapIcon icon in map.airbaseIconLookup.Values)
         {
-            if (!(map.mapIcons[i] is AirbaseMapIcon icon) || icon.airbase == null ||
-                icon.iconImage == null || !icon.iconImage.enabled ||
-                !icon.gameObject.activeInHierarchy || !icon.iconImage.gameObject.activeInHierarchy) continue;
+            if (icon == null || icon.airbase == null || icon.iconImage == null || !icon.iconImage.isActiveAndEnabled) continue;
             Vector2 point = IconScreen(icon);
             float distance = (point - screen).sqrMagnitude;
             if (distance >= best) continue;
@@ -797,6 +809,7 @@ internal static class MfdMapInteractions
 
     private static UnitMapIcon ContactAt(DynamicMap map, Vector2 screen)
     {
+        if (MfdTerrainRelief.IsDrawing) return SatelliteOverlay.TargetAt(map, screen) as UnitMapIcon;
         UnitMapIcon nearest = null;
         float best = ContactRadius * ContactRadius;
         if (map.mapIcons == null) return null;
@@ -886,7 +899,7 @@ internal static class MfdMapInteractions
 
     private static string FirstLine(string text)
     {
-        if (string.IsNullOrEmpty(text)) return "TRACK";
+        if (string.IsNullOrEmpty(text)) return MfdStrings.Map.Track;
         int end = text.IndexOf('\n');
         if (end < 0) end = text.Length;
         return text.Substring(0, Mathf.Min(end, 31));
@@ -912,9 +925,14 @@ internal static class MfdMapInteractions
 
     private static void Select(DynamicMap map, Unit unit)
     {
-        if (unit == null || Excluded(unit) || IsSelected(map, unit)) return;
-        if (Flying(out CombatHUD hud)) hud.SelectUnit(unit);
-        else map.SelectIcon(unit);
+        if (unit == null || IsSelected(map, unit) || Excluded(unit)) return;
+        if (Flying(out CombatHUD hud))
+        {
+            hud.SelectUnit(unit);
+            if (!MfdTerrainRelief.IsDrawing || IsSelected(map, unit)) return;
+        }
+        // The satellite can inspect a visible map contact outside the cockpit marker list.
+        map.SelectIcon(unit);
     }
 
     private static void Deselect(DynamicMap map, Unit unit)
@@ -936,7 +954,7 @@ internal static class MfdMapInteractions
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map == null) return;
         ClearSelection(map);
-        Echo("SELECTION CLEARED");
+        Echo(MfdStrings.Map.SelectionCleared);
     }
 
     internal static bool ControlHeld() => Input.GetKey(KeyCode.LeftControl) ||
@@ -1006,22 +1024,6 @@ internal static class MfdMapInteractions
         feedback = null;
         feedbackUntil = 0f;
     }
-}
-
-internal sealed class AirbaseHitTarget : MonoBehaviour, IPointerClickHandler,
-    IPointerEnterHandler, IPointerExitHandler
-{
-    internal AirbaseMapIcon Icon;
-
-    public void OnPointerClick(PointerEventData eventData)
-    {
-        if (eventData.button == PointerEventData.InputButton.Left)
-            MfdMapInteractions.HandleAirbaseClick(Icon);
-    }
-    public void OnPointerEnter(PointerEventData eventData)
-    { DynamicMap map = SceneSingleton<DynamicMap>.i; if (map != null) map.DisplayTooltip(Icon); }
-    public void OnPointerExit(PointerEventData eventData)
-    { DynamicMap map = SceneSingleton<DynamicMap>.i; if (map != null) map.HideTooltip(); }
 }
 
 internal sealed class UnitHitTarget : MonoBehaviour, IPointerClickHandler,

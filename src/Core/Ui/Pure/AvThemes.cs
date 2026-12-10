@@ -19,13 +19,13 @@ public static class AvThemes
     // shortcut: fixed palette kept in code like CUSTOM, not packed into core-ui.bsa; move it to the kit's avionics.*.avss when the bundle is next repacked.
     public const string TacticalPalette =
         "/* Tactical · A · High-contrast dark slate surfaces, cyan press, amber lock-on picked, semantic lights. */\n:root {\n" +
-        "  ground:          #04070B eb;\n  surface:         #0B141E fa;\n  surface-raised:  #122233 fc;\n" +
-        "  surface-inert:   #070D14 f6;\n  surface-sunken:  #04080D f8;\n  hairline:        #1B3348 e8;\n" +
-        "  frame:           #2D5678 f0;\n  ink:             #F2F8FC;\n  ink-dim:         #9BB6CA;\n" +
-        "  ink-muted:       #708EA4;\n  key:             #00E5FF;\n  select:          #00E5FF;\n" +
-        "  picked:          #FFB800;\n  ready:           #00E676;\n  caution:         #FFB300;\n" +
-        "  effort:          #FFB300;\n  danger:          #FF2A3C;\n  info:            #29B6F6;\n" +
-        "  inert:           #182D40 c4;\n  friendly:        friendly;\n  hostile:         hostile;\n}\n";
+        "  ground:          #10161A fa;\n  surface:         #1B242B fc;\n  surface-raised:  #2B3740 fc;\n" +
+        "  surface-inert:   #151D24 fa;\n  surface-sunken:  #0D1419 fc;\n  hairline:        #51606A 90;\n" +
+        "  frame:           #738B99 e0;\n  ink:             #F1F4F5;\n  ink-dim:         #C0CFD6;\n" +
+        "  ink-muted:       #9AADB7;\n  key:             #86D9E1;\n  select:          #86D9E1;\n" +
+        "  picked:          #FFB800;\n  ready:           #89D5AB;\n  caution:         #FFB300;\n" +
+        "  effort:          #FFB300;\n  danger:          #FF837D;\n  info:            #A0CCE8;\n" +
+        "  inert:           #34434F c4;\n  friendly:        friendly;\n  hostile:         hostile;\n}\n";
 
     public static string CustomPalette(float keyHue, float glassHue, float glassTint)
     {

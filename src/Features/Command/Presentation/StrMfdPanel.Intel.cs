@@ -18,20 +18,9 @@ internal sealed partial class StrMfdPanel
 {
     private static readonly string[] BalanceKeys =
     {
-        "Territory", "Airbases", "Regiments", "Units", "Readiness", "Supply", "Morale", "Offensives",
+        MfdStrings.Theater.Territory, MfdStrings.Theater.Airbases, MfdStrings.Theater.Regiments, MfdStrings.Theater.UnitsLabel, MfdStrings.Theater.Readiness, MfdStrings.Theater.Supply, MfdStrings.Theater.Morale, MfdStrings.Theater.Offensives,
     };
 
-    private static readonly string[] BalanceHelp =
-    {
-        "Zones each side holds.",
-        "Airbases each side holds.",
-        "Regiments in the field.",
-        "Ground units across all regiments.",
-        "Average readiness of each side's regiments.",
-        "Average supply across each side's zones.",
-        "Home-front morale of each side.",
-        "Offensives staging or under way.",
-    };
 
     private static readonly AvIcon[] BalanceIcons =
     {
@@ -39,7 +28,7 @@ internal sealed partial class StrMfdPanel
         AvIcon.Gauge, AvIcon.Truck, AvIcon.Flame, AvIcon.Swords,
     };
 
-    private static readonly string[] ModifierSides = { "ON US", "ON THEM" };
+    private static readonly string[] ModifierSides = { MfdStrings.Theater.OnUs, MfdStrings.Theater.OnThem };
 
     private AvRow cabinetAlert;
     private StrCardBanner eventBanner;
@@ -59,10 +48,8 @@ internal sealed partial class StrMfdPanel
         AvFlow page = console.Page(TabIntel);
 
         cabinetAlert = Live(TabIntel, page.Add(new AvRow(page.Content)));
-        cabinetAlert.Help = "The cabinet is waiting on a decision. Answer it on FACTION › POLITICS.";
-        AvControl decide = cabinetAlert.AddTrailing(new AvControl.Spec("DECIDE", () => AvConsole.Open("FAC", "POLITICS"), AvButtonStyle.Primary, AvIcon.ArrowRight, iconRight: true));
+        AvControl decide = cabinetAlert.AddTrailing(new AvControl.Spec(MfdStrings.Theater.Decide, () => AvConsole.Open("FAC", "POLITICS"), AvButtonStyle.Primary, AvIcon.ArrowRight, iconRight: true));
         decide.SingleLine();
-        decide.Help = "Open FACTION › POLITICS to answer the cabinet.";
 
         eventBanner = Live(TabIntel, page.Add(new StrCardBanner(page.Content)));
 
@@ -70,13 +57,12 @@ internal sealed partial class StrMfdPanel
         for (int i = 0; i < BalanceKeys.Length; i++)
         {
             balanceRows[i] = Live(TabIntel, page.Add(new StrBalanceBarRow(page.Content, BalanceKeys[i], BalanceIcons[i])));
-            balanceRows[i].Help = BalanceHelp[i] + " Blue is our share, red is theirs.";
         }
 
-        enemyFrontsSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Enemy fronts", string.Empty, AvIcon.Flag)));
+        enemyFrontsSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, MfdStrings.Theater.EnemyFronts, string.Empty, AvIcon.Flag)));
         enemyFrontTable = Live(TabIntel, page.Add(new StrEnemyFrontTableDeck(page.Content, FocusEnemyFront)));
 
-        modifierSideStrip = Live(TabIntel, page.Add(new AvSegmented(page.Content, "Active modifiers", ModifierSides,
+        modifierSideStrip = Live(TabIntel, page.Add(new AvSegmented(page.Content, MfdStrings.Theater.ActiveModifiers, ModifierSides,
             () => showEnemyModifiers ? 1 : 0,
             idx =>
             {
@@ -88,8 +74,6 @@ internal sealed partial class StrMfdPanel
 
         warAssetsStrip = Live(TabIntel, page.Add(new StrWarAssetsStrip(page.Content)));
 
-        console.Orders(TabIntel,
-            "The war at a glance: balance of forces, enemy fronts, and active modifiers. Click an enemy front to locate it on the map.");
     }
 
     private void ClearIntelParts()
@@ -121,7 +105,7 @@ internal sealed partial class StrMfdPanel
         bool pending = card.Valid && card.ChosenIndex < 0;
         cabinetAlert.SetShown(pending);
         if (pending)
-            cabinetAlert.Set("Cabinet decision", StrUiKit.MixedTitle(card.Title), AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, card.ExpiresAt - now))), AvState.Caution);
+            cabinetAlert.Set(MfdStrings.Theater.CabinetDecision, StrUiKit.MixedTitle(card.Title), AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, card.ExpiresAt - now))), AvState.Caution);
 
         WarWorldEventView ev = snap.ActiveWorldEvent;
         eventBanner.SetShown(ev.Active);
@@ -150,9 +134,9 @@ internal sealed partial class StrMfdPanel
 
         StrGeneralSeatModel.CollectSideFronts(in snap, enemy, scratch.EnemyFronts);
         int enemyOff = CountActiveOffensivesForSide(in snap, enemy);
-        enemyFrontsSection.SetSummary(scratch.EnemyFronts.Count == 0 ? "None in contact"
-            : enemyOff > 0 ? enemyOff.ToString(CultureInfo.InvariantCulture) + " offensive active"
-            : scratch.EnemyFronts.Count.ToString(CultureInfo.InvariantCulture) + " fronts");
+        enemyFrontsSection.SetSummary(scratch.EnemyFronts.Count == 0 ? MfdStrings.Theater.NoneInContact
+            : enemyOff > 0 ? MfdStrings.Theater.OffensiveActive(enemyOff.ToString(CultureInfo.InvariantCulture))
+            : MfdStrings.Theater.FrontsFormat(scratch.EnemyFronts.Count.ToString(CultureInfo.InvariantCulture)));
         enemyFrontTable.Bind(in snap, scratch.EnemyFronts);
 
         WarIntel.CollectModifiers(in snap, side, enemy, scratch.Modifiers);
@@ -221,11 +205,11 @@ internal sealed partial class StrMfdPanel
         {
             Rect = AvLay.Child(parent, "BalanceHeader");
             icon = AvIcons.Make(Rect, AvIcon.Scale, 14f, Color.white);
-            title = AvText.Make(Rect, "Title", AvTextRole.Head, "Balance of forces");
+            title = AvText.Make(Rect, "Title", AvTextRole.Head, MfdStrings.Theater.BalanceOfForces);
             usMark = StrApp6Mark.Add(Rect, "UsMark", StrApp6Shape.Friendly);
-            usText = AvText.Make(Rect, "UsText", AvTextRole.ProseSmall, "Us");
+            usText = AvText.Make(Rect, "UsText", AvTextRole.ProseSmall, MfdStrings.Theater.Us);
             themMark = StrApp6Mark.Add(Rect, "ThemMark", StrApp6Shape.Hostile);
-            themText = AvText.Make(Rect, "ThemText", AvTextRole.ProseSmall, "Them");
+            themText = AvText.Make(Rect, "ThemText", AvTextRole.ProseSmall, MfdStrings.Theater.Them);
             AvText.Fit(title, false); AvText.Fit(usText, false); AvText.Fit(themText, false);
             Restyle();
         }
@@ -319,14 +303,6 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public string Help
-        {
-            set
-            {
-                hitFrame.raycastTarget = !string.IsNullOrEmpty(value);
-                AvHelpTip.Attach(hitFrame.gameObject, value, label);
-            }
-        }
 
         public void Bind(string usText, string themText, float share01, bool isTrailing)
         {
@@ -437,7 +413,7 @@ internal sealed partial class StrMfdPanel
                 rows[i] = r;
             }
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set("No enemy front in contact.");
+            emptyNote.Set(MfdStrings.Theater.NoEnemyFrontInContact);
             Restyle();
         }
 
@@ -458,9 +434,9 @@ internal sealed partial class StrMfdPanel
                 r.FrontId = f.Id;
                 AvText.Set(r.Num, f.Id.ToString(CultureInfo.InvariantCulture));
                 string zName = StrUiKit.MixedTitle(StrGeneralSeatModel.ZoneName(in snap, f.HqZoneId));
-                AvText.Set(r.Name, string.IsNullOrEmpty(zName) ? "Front " + f.Id.ToString(CultureInfo.InvariantCulture) : zName);
+                AvText.Set(r.Name, string.IsNullOrEmpty(zName) ? MfdStrings.Theater.Front(f.Id.ToString(CultureInfo.InvariantCulture)) : zName);
                 AvText.Set(r.Tempo, StrUiKit.MixedTitle(StrGeneralSeatModel.AggressivenessLabel(f.Aggressiveness)));
-                AvText.Set(r.Force, f.RegimentCount.ToString(CultureInfo.InvariantCulture) + " reg");
+                AvText.Set(r.Force, MfdStrings.Theater.RegFormat(f.RegimentCount.ToString(CultureInfo.InvariantCulture)));
 
                 string stText = StrUiKit.MixedTitle(StrGeneralSeatModel.PostureLabel(f.Posture));
                 bool staging = false;
@@ -596,13 +572,13 @@ internal sealed partial class StrMfdPanel
             }
 
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set("No active modifier.");
+            emptyNote.Set(MfdStrings.Theater.NoActiveModifier);
 
-            prevBtn = AvControl.Make(Rect, new AvControl.Spec("‹ PREV", () => stepPage?.Invoke(-1), AvButtonStyle.Quiet));
+            prevBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Theater.Prev, () => stepPage?.Invoke(-1), AvButtonStyle.Quiet));
             prevBtn.SingleLine();
             pagerText = AvText.Make(Rect, "PagerText", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.Center);
             AvText.Fit(pagerText, false);
-            nextBtn = AvControl.Make(Rect, new AvControl.Spec("NEXT ›", () => stepPage?.Invoke(1), AvButtonStyle.Quiet));
+            nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Theater.Next, () => stepPage?.Invoke(1), AvButtonStyle.Quiet));
             nextBtn.SingleLine();
             Restyle();
         }
@@ -641,7 +617,7 @@ internal sealed partial class StrMfdPanel
             if (showPager)
             {
                 int end = start + count;
-                AvText.Set(pagerText, (start + 1).ToString(CultureInfo.InvariantCulture) + "–" + end.ToString(CultureInfo.InvariantCulture) + " of " + total.ToString(CultureInfo.InvariantCulture));
+                AvText.Set(pagerText, MfdStrings.Theater.Of((start + 1).ToString(CultureInfo.InvariantCulture), end.ToString(CultureInfo.InvariantCulture), total.ToString(CultureInfo.InvariantCulture)));
                 prevBtn.Interactable = page > 0;
                 nextBtn.Interactable = end < total;
             }
@@ -723,7 +699,7 @@ internal sealed partial class StrMfdPanel
         public StrWarAssetsStrip(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "WarAssets");
-            string[] titles = { "OPS SITES", "SORTIES", "DOCTRINE" };
+            string[] titles = { MfdStrings.Theater.OpsSites, MfdStrings.Theater.Sorties, MfdStrings.Theater.DoctrineUpper };
             AvIcon[] glyphs = { AvIcon.RadarDish, AvIcon.Plane, AvIcon.ShieldLock };
             for (int i = 0; i < 3; i++)
             {
@@ -740,9 +716,7 @@ internal sealed partial class StrMfdPanel
                 var go = new GameObject("Bar" + i, typeof(RectTransform), typeof(CanvasRenderer));
                 go.transform.SetParent(Rect, false);
                 bars[i] = go.AddComponent<AvGaugeGraphic>();
-                bars[i].Shape = AvGaugeShape.Segments;
-                bars[i].Segments = 12;
-                bars[i].SegmentGap = 1.5f;
+                bars[i].Shape = AvGaugeShape.Bar;
                 bars[i].raycastTarget = false;
             }
             Restyle();
@@ -750,14 +724,14 @@ internal sealed partial class StrMfdPanel
 
         public void Bind(int sitesUp, int sitesAll, int activeContracts, int offeredContracts, string docName, string opsCostFactor, bool hasDoc)
         {
-            AvText.Set(vals[0], sitesAll == 0 ? "None" : sitesUp.ToString(CultureInfo.InvariantCulture) + " / " + sitesAll.ToString(CultureInfo.InvariantCulture));
-            AvText.Set(subs[0], sitesAll == 0 ? "No sites" : "standing");
+            AvText.Set(vals[0], sitesAll == 0 ? MfdStrings.Theater.None : sitesUp.ToString(CultureInfo.InvariantCulture) + " / " + sitesAll.ToString(CultureInfo.InvariantCulture));
+            AvText.Set(subs[0], sitesAll == 0 ? MfdStrings.Theater.NoSites : MfdStrings.Theater.Standing);
             bars[0].Value = sitesAll > 0 ? Mathf.Clamp01(sitesUp / (float)sitesAll) : 0f;
-            AvText.Set(vals[1], activeContracts.ToString(CultureInfo.InvariantCulture) + " flying");
-            AvText.Set(subs[1], offeredContracts.ToString(CultureInfo.InvariantCulture) + " open");
+            AvText.Set(vals[1], MfdStrings.Theater.Flying(activeContracts.ToString(CultureInfo.InvariantCulture)));
+            AvText.Set(subs[1], MfdStrings.Theater.Open(offeredContracts.ToString(CultureInfo.InvariantCulture)));
             bars[1].Value = Mathf.Clamp01(activeContracts / 4f);
             AvText.Set(vals[2], docName);
-            AvText.Set(subs[2], "OPS " + opsCostFactor);
+            AvText.Set(subs[2], MfdStrings.Theater.Ops(opsCostFactor));
             bars[2].Value = hasDoc ? 1f : 0f;
             if (docActive != hasDoc) { docActive = hasDoc; Restyle(); }
         }
@@ -784,14 +758,13 @@ internal sealed partial class StrMfdPanel
         public override void Restyle()
         {
             Color surface = AvInk.Surface;
-            Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
             Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
             Color track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
             Color fill = AvStyleHost.FuiFill("metric-fill", AvState.Info, AvTheme.Accent);
             for (int i = 0; i < 3; i++)
             {
-                frames[i].SetTopSpecular(Color.white.WithAlpha(0.055f));
-                frames[i].SetBracket(3.5f, hairline.WithAlpha(0.55f));
+
+
                 frames[i].Paint(surface, Color.clear);
                 keys[i].color = AvInk.Muted;
                 icons[i].color = i == 2 && !docActive ? AvInk.Dim.WithAlpha(0.35f) : select.WithAlpha(0.45f);

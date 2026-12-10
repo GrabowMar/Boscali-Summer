@@ -27,18 +27,6 @@ internal sealed partial class CommsMfdPanel
     private static readonly AvIcon[] PingIcons =
         { AvIcon.MapPin, AvIcon.AlertTriangle, AvIcon.Radar2, AvIcon.Target, AvIcon.Shield, AvIcon.Flag };
 
-    private static readonly string[] ToolTips =
-    {
-        "Ping: right-click the map to drop the selected ping. Middle-click does the same without arming anything.",
-        "Pen: right-drag on the map to draw freehand. Holding the draw key does this without opening COM.",
-        "Line: right-drag from start to end.",
-        "Arrow: right-drag from the tail to the tip — an attack axis or a route.",
-        "Circle: right-drag from the centre out to the edge — a threat ring or a CAP station.",
-        "Box: right-drag corner to corner — a kill box or an area to avoid.",
-        "Text: type the words in the field below, press PLACE, then right-click the map where they belong.",
-        "Erase: right-click one of your own marks to remove it (the host can erase any mark).",
-        "Ruler: right-drag for range and true bearing. Only you see it.",
-    };
 
     private static readonly string[] InkKeys = BuildInkKeys();
     private static readonly string[] LineKeys = BuildLineKeys();
@@ -80,49 +68,41 @@ internal sealed partial class CommsMfdPanel
     {
         shownTool = (CommsTool)255;
         shownPingKind = shownPenInk = shownPenWidth = -1;
-        plotSection = p.Section(AvIcon.Pencil, "Draw", "map free");
+        plotSection = p.Section(AvIcon.Pencil, MfdStrings.Comms.Draw, MfdStrings.Comms.MapFree);
 
         var drawCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, brackets: false));
         AvFlow f = drawCard.Flow;
 
-        var deck = f.Add(new AvButtonGrid(f.Content, 11, AvGridTokens.Row, 2f));
+        var deck = f.Add(new AvButtonGrid(f.Content, 4, AvGridTokens.Row, 4f, minColumnWidth: 88f));
         toolButtons = new AvControl[ToolRow.Length + 2];
         for (int i = 0; i < ToolRow.Length; i++)
         {
             CommsTool tool = ToolRow[i];
-            toolButtons[i] = deck.Add(new AvControl.Spec("", () => comms.ToggleTool(tool), AvButtonStyle.Default, ToolIcons[i]));
+            toolButtons[i] = deck.Add(new AvControl.Spec(ToolLabel(tool), () => comms.ToggleTool(tool), AvButtonStyle.Default, ToolIcons[i]));
             toolButtons[i].SetGlyphSize(15f);
             toolButtons[i].SetRadius(0f);
-            toolButtons[i].Help = ToolTips[i];
         }
-        toolButtons[ToolRow.Length] = deck.Add(new AvControl.Spec("", () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
+        toolButtons[ToolRow.Length] = deck.Add(new AvControl.Spec(MfdStrings.Comms.Undo, () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
         toolButtons[ToolRow.Length].SetGlyphSize(15f);
         toolButtons[ToolRow.Length].SetRadius(0f);
-        toolButtons[ToolRow.Length].Help = "Undo: take back your most recent mark.";
-        toolButtons[ToolRow.Length + 1] = deck.Add(new AvControl.Spec("", () =>
+        toolButtons[ToolRow.Length + 1] = deck.Add(new AvControl.Spec(MfdStrings.Comms.EndDrawing, () =>
         {
             comms.SetTool(CommsTool.None);
             comms.ClearMeasure();
         }, AvButtonStyle.Quiet, AvIcon.X));
         toolButtons[ToolRow.Length + 1].SetGlyphSize(15f);
         toolButtons[ToolRow.Length + 1].SetRadius(0f);
-        toolButtons[ToolRow.Length + 1].Help = "Tool off: give the map back its normal clicks. ESC does the same.";
 
         var inks = new Color[CommsCatalog.Pens.Length];
         for (int i = 0; i < inks.Length; i++) inks[i] = CommsMesh.Ink(i);
         penRow = f.Add(new InkDeck(f.Content, inks, ink => comms.PenInk = ink,
             CommsCatalog.PenWidthNames, w => comms.PenWidth = w));
-        for (int i = 0; i < penRow.Swatches.Length; i++)
-            penRow.Swatches[i].Help = CommsCatalog.Pens[i].Name + " ink, for the pen and the shapes.";
-        for (int i = 0; i < penRow.Widths.Length; i++) penRow.Widths[i].Help = "Stroke width for the pen and shapes. " + HoldHint();
 
-        labelField = new AvField(f.Content, "Label: FARP here, CAP east…", CommsText.MaxLabel, _ => ArmLabel());
-        Tip(labelField, "Words for the map, up to " + CommsText.MaxLabel + " characters. Press PLACE, then right-click where they go.");
-        AvControl placeBtn = AvControl.Make(f.Content, new AvControl.Spec("Place", ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin));
-        placeBtn.Help = "Arm the text label, then right-click the map where it belongs.";
+        labelField = new AvField(f.Content, MfdStrings.Comms.LabelFarpHereCapEast, CommsText.MaxLabel, _ => ArmLabel());
+        AvControl placeBtn = AvControl.Make(f.Content, new AvControl.Spec(MfdStrings.Comms.Place, ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin));
         f.Add(new PlaceRowPart(f.Content, labelField, placeBtn));
 
-        AvSection markers = p.Section(AvIcon.MapPin, "Ping marker", "right-click the map");
+        AvSection markers = p.Section(AvIcon.MapPin, MfdStrings.Comms.PingMarker, MfdStrings.Comms.RightClickTheMap);
         pingGrid = p.Add(new PingGridPart(p.Content, CommsCatalog.PalettePings, kind =>
         {
             comms.PingKind = kind;
@@ -132,12 +112,10 @@ internal sealed partial class CommsMfdPanel
         var clearRow = new AvButtons(p.Content,
             new[]
             {
-                new AvControl.Spec("Clear my marks", () => comms.ClearMine(), AvButtonStyle.Quiet, AvIcon.Eraser),
-                new AvControl.Spec("Clear all marks", () => comms.ClearAll(), AvButtonStyle.Danger, AvIcon.Trash),
+                new AvControl.Spec(MfdStrings.Comms.ClearMyMarks, () => comms.ClearMine(), AvButtonStyle.Quiet, AvIcon.Eraser),
+                new AvControl.Spec(MfdStrings.Comms.ClearAllMarks, () => comms.ClearAll(), AvButtonStyle.Danger, AvIcon.Trash),
             });
         clearAllButton = clearRow.Controls[1];
-        clearRow.Controls[0].Help = "Clear yours: remove everything you have put on the map.";
-        clearAllButton.Help = "Clear all (host only): wipe every mark from the shared map.";
         p.Add(clearRow);
         return new AvPart[] { plotSection, drawCard, markers, pingGrid, clearRow };
     }
@@ -184,17 +162,17 @@ internal sealed partial class CommsMfdPanel
     {
         switch (tool)
         {
-            case CommsTool.None: return "map free";
-            case CommsTool.Ping: return CommsCatalog.ValidPing(pingKind) ? PingCaptions[pingKind] : "Armed · Ping";
-            case CommsTool.Pen: return "Armed · Pen";
-            case CommsTool.Line: return "Armed · Line";
-            case CommsTool.Arrow: return "Armed · Arrow";
-            case CommsTool.Circle: return "Armed · Circle";
-            case CommsTool.Box: return "Armed · Box";
-            case CommsTool.Label: return "Armed · Text";
-            case CommsTool.Eraser: return "Armed · Eraser";
-            case CommsTool.Measure: return "Armed · Ruler";
-            default: return "map free";
+            case CommsTool.None: return MfdStrings.Comms.MapFree;
+            case CommsTool.Ping: return CommsCatalog.ValidPing(pingKind) ? PingCaptions[pingKind] : MfdStrings.Comms.ArmedPing;
+            case CommsTool.Pen: return MfdStrings.Comms.ArmedPen;
+            case CommsTool.Line: return MfdStrings.Comms.ArmedLine;
+            case CommsTool.Arrow: return MfdStrings.Comms.ArmedArrow;
+            case CommsTool.Circle: return MfdStrings.Comms.ArmedCircle;
+            case CommsTool.Box: return MfdStrings.Comms.ArmedBox;
+            case CommsTool.Label: return MfdStrings.Comms.ArmedText;
+            case CommsTool.Eraser: return MfdStrings.Comms.ArmedEraser;
+            case CommsTool.Measure: return MfdStrings.Comms.ArmedRuler;
+            default: return MfdStrings.Comms.MapFree;
         }
     }
 
@@ -246,7 +224,6 @@ internal sealed partial class CommsMfdPanel
                 t.Rail = AvLay.Solid(t.Rect, "Rail", Color.clear);
                 t.Icon = AvIcons.Make(t.Rect, PingIcons[i], IconSize, Color.white);
                 t.Label = AvText.Make(t.Rect, "Label", AvTextRole.Label, ping.Code, TextAlignmentOptions.MidlineLeft);
-                t.Label.fontSize = 12f;
                 AvText.Fit(t.Label, false);
 
                 AvHit hit = AvHit.On(t.Frame);
@@ -254,8 +231,6 @@ internal sealed partial class CommsMfdPanel
                 hit.Hover = h => { t.Hover = h; PaintTile(t); };
                 hit.Press = p => { t.Pressed = p; PaintTile(t); };
                 hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) onPick?.Invoke(idx); };
-                AvHelpTip.Attach(t.Frame.gameObject,
-                    ping.Code + " ping: " + ping.Phrase + ". Pick it, then right-click the map.", t.Label);
                 tiles[i] = t;
             }
             Restyle();
@@ -357,15 +332,15 @@ internal sealed partial class CommsMfdPanel
     {
         switch (tool)
         {
-            case CommsTool.Ping: return "Ping";
-            case CommsTool.Pen: return "Pen";
-            case CommsTool.Line: return "Line";
-            case CommsTool.Arrow: return "Arrow";
-            case CommsTool.Circle: return "Circle";
-            case CommsTool.Box: return "Box";
-            case CommsTool.Label: return "Text";
-            case CommsTool.Eraser: return "Erase";
-            case CommsTool.Measure: return "Ruler";
+            case CommsTool.Ping: return MfdStrings.Comms.Ping;
+            case CommsTool.Pen: return MfdStrings.Comms.Pen;
+            case CommsTool.Line: return MfdStrings.Comms.Line;
+            case CommsTool.Arrow: return MfdStrings.Comms.Arrow;
+            case CommsTool.Circle: return MfdStrings.Comms.Circle;
+            case CommsTool.Box: return MfdStrings.Comms.Box;
+            case CommsTool.Label: return MfdStrings.Comms.Text;
+            case CommsTool.Eraser: return MfdStrings.Comms.Erase;
+            case CommsTool.Measure: return MfdStrings.Comms.Ruler;
             default: return string.Empty;
         }
     }

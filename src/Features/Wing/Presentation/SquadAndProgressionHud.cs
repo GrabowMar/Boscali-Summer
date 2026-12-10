@@ -912,11 +912,8 @@ internal sealed class PlaneDossier
         planeTuneName.Set("STOCK");
         planeTuneSegmented = engineCard.Flow.Add(new AvSegmented(engineCard.Flow.Content, "MAP", new[] { "STOCK", "RANGE" },
             () => planeTuneMode == PlaneEngineMap.Range ? 1 : 0, i => SelectPlaneTune(i == 1 ? PlaneEngineMap.Range : PlaneEngineMap.Stock)));
-        planeTuneSegmented.Options[0].Help = "STOCK: full throttle and normal fuel draw.";
-        planeTuneSegmented.Options[1].Help = "RANGE: 10% less fuel draw, throttle capped at 85%. Choose it, then land to apply it.";
         AvButtons applyRow = engineCard.Flow.Buttons(new AvControl.Spec("APPLY MAP", ApplyPlaneTune, AvButtonStyle.Primary, AvIcon.CircleCheck));
         planeApplyTune = applyRow.Controls[0];
-        planeApplyTune.Help = "Send the selected engine map to the host. It can only be applied while landed.";
         planeTuneState = engineCard.Flow.Add(new AvNote(engineCard.Flow.Content, AvTextRole.ProseSmall) { MinHeight = 14f, StretchText = true });
         planeTuneState.Set("Enter an aircraft to select an engine map.");
         p.Row(planeDamage, engineCard);
@@ -925,12 +922,10 @@ internal sealed class PlaneDossier
         planeFlightBottom = Live(AvStatRow.AddTo(p, "VERTICAL SPEED", "HEADING", "G LOAD"));
 
         planeSystems = p.Add(Live(new AvStatRow(p.Content, "GEAR", "ASSIST", "CMS", "WARNING")));
-        planeSystems.SetHelp(0, "SYSTEMS: GEAR is the landing gear, ASSIST the flight-assist mode, CMS the active countermeasure and its stock, WARNING the missiles the warning receiver is tracking.");
 
         planeStoresSection = Live(p.Section(AvIcon.Stack2, "STORES LIST", null));
         planeSelected = p.Add(Live(new AvRow(p.Content)));
         planeSelected.Set("NO STATION SELECTED", "", "", AvState.Inert);
-        planeSelected.Help = "The weapon station your trigger is armed on, with its ammunition.";
         for (int i = 0; i < PlaneStoreRows; i++) planeStores[i] = Live(new AvRow(p.Content));
         p.Row(planeStores[0], planeStores[1]);
         p.Row(planeStores[2], planeStores[3]);
@@ -940,7 +935,7 @@ internal sealed class PlaneDossier
             new AvControl.Spec("NEXT", () => { int count = CurrentPlaneStoreCount(); if ((planeStorePage + 1) * PlaneStoreRows < count) planeStorePage++; }, AvButtonStyle.Quiet, AvIcon.ChevronRight, true),
         })));
         planePreviousStores = planeStorePager.Controls[0]; planeNextStores = planeStorePager.Controls[1];
-        planePreviousStores.Help = "Show earlier weapon stations."; planeNextStores.Help = "Show later weapon stations.";
+
 
         planeFaultSection = Live(p.Section(AvIcon.AlertTriangle, "DISCREPANCIES", null));
         for (int i = 0; i < PlaneFaultRows; i++) planeFaults[i] = Live(new AvKeyValueRow(p.Content, "", withMeter: true, height: 28f));
@@ -1075,8 +1070,6 @@ internal sealed class PlaneDossier
         AvState state = detached || condition < .25f ? AvState.Danger : condition < .995f ? AvState.Caution : AvState.Ready;
         string pct = detached ? "LOST" : AvNum.Percent(condition);
         planeFaults[row].Set(name, pct, state, condition);
-        planeFaults[row].Help = part.gameObject.name.Replace('_', ' ').Replace('-', ' ') + ": " +
-            (detached ? "torn off the airframe." : pct + " condition. The four lowest parts are listed; the damage art above shows where.");
     }
 
     internal static float PartCondition(UnitPart part)

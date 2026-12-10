@@ -308,7 +308,7 @@ internal static class MfdRailPatch
 
         if (background != null)
         {
-            background.sizeDelta = size + new Vector2(BackgroundBleed, BackgroundBleed);
+            background.sizeDelta = columns.Controls.height > 0f ? size : size + new Vector2(BackgroundBleed, BackgroundBleed);
 
             Image ground = dynamicMap.mapBackground;
             ground.sprite = AvSprites.GroundGradient;

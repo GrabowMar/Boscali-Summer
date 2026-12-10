@@ -10,42 +10,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
 internal static partial class VanillaMfdRebuild
 {
-    private readonly struct ButtonSpec
-    {
-        public readonly AvControl.Spec Spec;
-        public readonly string Help;
-
-        public ButtonSpec(string label, Action onClick, AvButtonStyle style = AvButtonStyle.Default,
-            AvIcon icon = AvIcon.None, string help = null)
-        {
-            Spec = new AvControl.Spec(label, onClick, style, icon);
-            Help = help;
-        }
-    }
-
-    private static AvButtons MakeButtonBar(AvFlow flow, params ButtonSpec[] items)
-    {
-        var specs = new AvControl.Spec[items.Length];
-        for (int i = 0; i < items.Length; i++) specs[i] = items[i].Spec;
-        AvButtons bar = flow.Buttons(specs);
-        for (int i = 0; i < items.Length; i++)
-            if (!string.IsNullOrEmpty(items[i].Help)) bar.Controls[i].Help = items[i].Help;
-        return bar;
-    }
-
-    private static AvControl[] MakeButtons(AvFlow flow, params ButtonSpec[] items) =>
-        MakeButtonBar(flow, items).Controls;
-
-    private static AvMetric[] MakeMetrics(AvConsole console, params (string Label, string Help)[] items)
-    {
-        var labels = new string[items.Length];
-        for (int i = 0; i < items.Length; i++) labels[i] = items[i].Label;
-        AvMetric[] result = console.Metrics(labels);
-        for (int i = 0; i < result.Length; i++)
-            if (!string.IsNullOrEmpty(items[i].Help))
-                AvHelpTip.Attach(result[i].Rect.gameObject, items[i].Help);
-        return result;
-    }
+    private static AvControl[] MakeButtons(AvFlow flow, params AvControl.Spec[] items) => flow.Buttons(items).Controls;
 
     internal static class GlassKit
     {
@@ -246,21 +211,20 @@ internal static partial class VanillaMfdRebuild
         private bool on, interactable = true, hover;
         private Action onClick;
 
-        public PillSwitch(RectTransform parent, Action clicked, string help = null)
+        public PillSwitch(RectTransform parent, Action clicked)
         {
             onClick = clicked;
             Rect = AvLay.Child(parent, "PillSwitch");
             track = AvFrame.Add(Rect, "Track", default);
-            track.Radius = 0f;
-            track.Stroke = 0f;
+            track.Radius = 5f;
+            track.Stroke = 1f;
             AvLay.Fill(track.rectTransform);
             knob = AvFrame.Add(Rect, "Knob", default);
-            knob.Radius = 0f;
+            knob.Radius = 3f;
             knob.Stroke = 0f;
             hit = AvHit.On(track);
             hit.Hover = h => { hover = h; Restyle(); };
             hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && interactable) onClick?.Invoke(); };
-            if (!string.IsNullOrEmpty(help)) Help = help;
             Restyle();
         }
 
@@ -288,14 +252,6 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
-        public string Help
-        {
-            set
-            {
-                track.raycastTarget = !string.IsNullOrEmpty(value) || onClick != null;
-                AvHelpTip.Attach(track.gameObject, value);
-            }
-        }
 
         public override float Measure(float width) => SwitchH;
 
@@ -318,7 +274,7 @@ internal static partial class VanillaMfdRebuild
             if (!interactable) trackCol = trackCol.WithAlpha(trackCol.a * 0.55f);
             Color knobCol = on ? cy : AvInk.Muted;
             if (!interactable) knobCol = knobCol.WithAlpha(0.5f);
-            track.Paint(trackCol, Color.clear);
+            track.Paint(trackCol, on ? cy.WithAlpha(0.55f) : GlassKit.Hairline());
             knob.Paint(knobCol, Color.clear);
         }
     }
@@ -354,14 +310,6 @@ internal static partial class VanillaMfdRebuild
             Restyle();
         }
 
-        public string Help
-        {
-            set
-            {
-                frame.raycastTarget = !string.IsNullOrEmpty(value) || onClick != null;
-                AvHelpTip.Attach(frame.gameObject, value, label);
-            }
-        }
 
         public bool Interactable
         {
@@ -434,53 +382,51 @@ internal static partial class VanillaMfdRebuild
 
     private readonly struct TaxonomyEntry
     {
-        public readonly string Key, Alias, FilterNote, HudNote;
+        public readonly string Key, Alias;
         public readonly AvIcon Glyph;
 
-        public TaxonomyEntry(string key, AvIcon glyph, string filterNote, string hudNote = null, string alias = null)
+        public TaxonomyEntry(string key, AvIcon glyph, string alias = null)
         {
             Key = key;
             Alias = alias;
             Glyph = glyph;
-            FilterNote = filterNote;
-            HudNote = hudNote;
         }
     }
 
     private static readonly TaxonomyEntry[] CategorySpecs =
     {
-        new TaxonomyEntry("FRIENDLY", AvIcon.Shield, "Friendly contacts"),
-        new TaxonomyEntry("ENEMY", AvIcon.Skull, "Hostile contacts"),
-        new TaxonomyEntry("AIRCRAFT", AvIcon.Plane, "Airborne tracks"),
-        new TaxonomyEntry("MISSILES", AvIcon.ArrowUpRight, "Missiles in flight"),
-        new TaxonomyEntry("GROUND", AvIcon.ChartArrows, "Vehicles & troops", alias: "VEHICLES"),
-        new TaxonomyEntry("BUILDINGS", AvIcon.BuildingBank, "Bases & structures"),
-        new TaxonomyEntry("SHIPS", AvIcon.Flag, "Naval contacts"),
+        new TaxonomyEntry("FRIENDLY", AvIcon.Shield),
+        new TaxonomyEntry("ENEMY", AvIcon.Skull),
+        new TaxonomyEntry("AIRCRAFT", AvIcon.Plane),
+        new TaxonomyEntry("MISSILES", AvIcon.ArrowUpRight),
+        new TaxonomyEntry("GROUND", AvIcon.ChartArrows, alias: "VEHICLES"),
+        new TaxonomyEntry("BUILDINGS", AvIcon.BuildingBank),
+        new TaxonomyEntry("SHIPS", AvIcon.Flag),
     };
 
     private static readonly TaxonomyEntry[] VehicleSpecs =
     {
-        new TaxonomyEntry("TRUCK", AvIcon.Stack2, "Supply trucks", "Supply trucks. Tap to toggle them in the HUD priority list."),
-        new TaxonomyEntry("UGV", AvIcon.CurrentLocation, "Unmanned ground", "Unmanned vehicles. Tap to toggle them in the HUD priority list."),
-        new TaxonomyEntry("LCV", AvIcon.Eye, "Light combat", "Light combat armor. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("AFV", AvIcon.Shield, "Armored vehicles", "Armored vehicles. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("MBT", AvIcon.ShieldLock, "Main battle tanks", "Heavy tanks. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("ART", AvIcon.Target, "Field artillery", "Field artillery. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("AAA", AvIcon.Bolt, "Anti-air guns", "Anti-air guns. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("IR SAM", AvIcon.Flame, "Heat-seeking SAM", "Heat-seeking SAMs. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("R SAM", AvIcon.Antenna, "Radar-guided SAM", "Radar-guided SAMs. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("RADAR", AvIcon.Radar2, "Search radars", "Search radars. Tap to toggle it in the HUD priority list.", alias: "RDR"),
+        new TaxonomyEntry("TRUCK", AvIcon.Stack2),
+        new TaxonomyEntry("UGV", AvIcon.CurrentLocation),
+        new TaxonomyEntry("LCV", AvIcon.Eye),
+        new TaxonomyEntry("AFV", AvIcon.Shield),
+        new TaxonomyEntry("MBT", AvIcon.ShieldLock),
+        new TaxonomyEntry("ART", AvIcon.Target),
+        new TaxonomyEntry("AAA", AvIcon.Bolt),
+        new TaxonomyEntry("IR SAM", AvIcon.Flame),
+        new TaxonomyEntry("R SAM", AvIcon.Antenna),
+        new TaxonomyEntry("RADAR", AvIcon.Radar2, alias: "RDR"),
     };
 
     private static readonly TaxonomyEntry[] BuildingSpecs =
     {
-        new TaxonomyEntry("CIVILIAN", AvIcon.User, null, "Civilian sites. Listed gives them full-size HUD markers; unlisted keeps them minimised."),
-        new TaxonomyEntry("INDUSTRY", AvIcon.BuildingBank, null, "Industrial plants. Tap to toggle them in the HUD priority list."),
-        new TaxonomyEntry("EW RADAR", AvIcon.Radar2, null, "Early warning radar. Tap to toggle it in the HUD priority list.", alias: "RDR"),
-        new TaxonomyEntry("DEPOT", AvIcon.Database, null, "Fuel and supply depots. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("HANGAR", AvIcon.Plane, null, "Hangars and shelters. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("FORTIFY", AvIcon.Shield, null, "Fortifications. Tap to toggle it in the HUD priority list."),
-        new TaxonomyEntry("MUNITIONS", AvIcon.Flame, null, "Munitions stores. Tap to toggle it in the HUD priority list.", alias: "AMMO"),
+        new TaxonomyEntry("CIVILIAN", AvIcon.User),
+        new TaxonomyEntry("INDUSTRY", AvIcon.BuildingBank),
+        new TaxonomyEntry("EW RADAR", AvIcon.Radar2, alias: "RDR"),
+        new TaxonomyEntry("DEPOT", AvIcon.Database),
+        new TaxonomyEntry("HANGAR", AvIcon.Plane),
+        new TaxonomyEntry("FORTIFY", AvIcon.Shield),
+        new TaxonomyEntry("MUNITIONS", AvIcon.Flame, alias: "AMMO"),
     };
 
     private static int FindTaxonomy(TaxonomyEntry[] table, string label, int indexFallback = -1)
@@ -509,14 +455,6 @@ internal static partial class VanillaMfdRebuild
     {
         int i = FindTaxonomy(BuildingSpecs, label, index);
         return i >= 0 ? BuildingSpecs[i].Glyph : AvIcon.BuildingBank;
-    }
-
-    private static string FilterNote(string label)
-    {
-        int c = FindTaxonomy(CategorySpecs, label);
-        if (c >= 0) return CategorySpecs[c].FilterNote;
-        int v = FindTaxonomy(VehicleSpecs, label);
-        return v >= 0 ? VehicleSpecs[v].FilterNote : null;
     }
 
     private static string DefinitionClassWord(UnitDefinition def, bool plural, string fallback)

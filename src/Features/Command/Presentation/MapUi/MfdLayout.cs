@@ -8,10 +8,10 @@ internal static class MfdLayout
 {
     public const float Edge = 8f;
     public const float Gap = 8f;
-    public const float RailWidth = 168f;
-    public const float RailFoldedWidth = 56f;
+    public const float RailWidth = 188f;
+    public const float RailFoldedWidth = 62f;
     public const float FooterHeight = 64f;
-    public const float CardRadius = 0f;
+    public const float CardRadius = 3f;
 
     public static bool Same(Vector2 a, Vector2 b) =>
         Mathf.Approximately(a.x, b.x) && Mathf.Approximately(a.y, b.y);
@@ -33,6 +33,8 @@ internal static class MfdLayout
         public Rect Footer;
 
         public Rect Rail;
+        public float RailScale;
+        public bool RailCodesOnly, RailNamesOnly;
 
         public Rect Status;
 
@@ -43,12 +45,16 @@ internal static class MfdLayout
         public Vector2 Canvas;
     }
 
-    public static Columns Resolve(Vector2 canvasSize, float panelWidth = AvTokens.PanelWidth)
+    public static Columns Resolve(Vector2 canvasSize, float panelWidth = AvTokens.PanelWidth, float pixelsPerUnit = 1f)
     {
         float w = canvasSize.x, h = canvasSize.y;
         float left = -w * 0.5f, right = w * 0.5f, top = h * 0.5f, bottom = -h * 0.5f;
         bool folded = MfdColumnFold.Folded || MfdColumnFold.CardsHidden;
-        float railWidth = folded ? RailFoldedWidth : RailWidth;
+        float readableWidth = Mathf.Min(w, w * pixelsPerUnit);
+        bool codesOnly = folded || readableWidth < 960f;
+        bool namesOnly = !codesOnly && readableWidth < 1510f;
+        float railScale = Mathf.Clamp(1f / pixelsPerUnit, 1f, 1.45f);
+        float railWidth = (codesOnly ? RailFoldedWidth : namesOnly ? 128f : Mathf.Clamp(w * .118f, 148f, RailWidth)) * railScale;
         float innerHeight = Mathf.Max(0f, h - Edge * 2f);
 
         var rail = new Rect(left + Edge, top - Edge, railWidth, innerHeight);
@@ -62,8 +68,9 @@ internal static class MfdLayout
         }
         else
         {
-            float maxPanel = Mathf.Max(320f, w - Edge * 2f - railWidth - Gap * 2f - 360f);
-            float pw = Mathf.Clamp(panelWidth, 320f, maxPanel);
+            float mapReserve = Mathf.Min(385f, w * .41f);
+            float maxPanel = Mathf.Max(1f, w - Edge * 2f - railWidth - Gap * 2f - mapReserve);
+            float pw = Mathf.Min(panelWidth, maxPanel);
             float feedHeight = MfdFieldLog.Hidden ? 0f : MfdFieldLog.Height;
             float panelHeight = feedHeight > 0f
                 ? Mathf.Max(0f, innerHeight - feedHeight - Gap)
@@ -76,11 +83,15 @@ internal static class MfdLayout
 
         float mapLeft = (folded ? rail.xMax : panel.xMax) + Gap;
         float mapWidth = Mathf.Max(0f, right - Edge - mapLeft);
-        // Narrow screens (<1600px) use a 2-row footer so native instruments and context controls never collide.
-        float footerHeight = w < 1600f ? 96f : FooterHeight;
+        // The same screen can gain a full row of readouts when the pilot folds the console.
+        float footerHeight = Mathf.Min(mapWidth, mapWidth * pixelsPerUnit) < 850f ? 96f : FooterHeight;
         float mapHeight = Mathf.Max(0f, innerHeight - footerHeight - Gap);
 
-        var map = new Rect(mapLeft, top - Edge, mapWidth, mapHeight);
+        bool satellite = MfdTerrainRelief.IsDrawing;
+        float bandHeight = satellite ? Mathf.Min(mapHeight * .24f, SatelliteConsole.Height(mapWidth, pixelsPerUnit)) : 0f;
+        float bandGap = bandHeight > 0f ? 5f : 0f;
+        var map = new Rect(mapLeft, top - Edge, mapWidth, mapHeight - bandHeight - bandGap);
+        var controls = new Rect(mapLeft, map.y - map.height - bandGap, mapWidth, bandHeight);
         var footer = new Rect(mapLeft, bottom + Edge + footerHeight, mapWidth, footerHeight);
 
         return new Columns
@@ -88,15 +99,22 @@ internal static class MfdLayout
             Panel = panel,
             Log = log,
             Map = map,
-            Controls = map,
+            Controls = controls,
             Footer = footer,
             Rail = rail,
+            RailScale = railScale,
+            RailCodesOnly = codesOnly,
+            RailNamesOnly = namesOnly,
             Status = default,
             Corner = default,
             Layers = default,
             Canvas = canvasSize,
         };
     }
+
+    // The cockpit canvas shrinks with the window. Keep chart lettering legible in screen pixels.
+    internal static float ChartTextScale(Canvas canvas) => canvas == null ? 1f :
+        Mathf.Clamp(1f / Mathf.Max(.1f, canvas.rootCanvas.scaleFactor), 1f, 1.6f);
 
     public static Vector2 CanvasSize(Canvas canvas)
     {
@@ -129,7 +147,8 @@ internal static class MfdLayout
         Vector2 size = CanvasSize(canvas);
         if (size.x <= 1f || size.y <= 1f) return false;
 
-        columns = Resolve(size, panelWidth);
+        float pixelsPerUnit = Screen.width > 1 ? Screen.width / size.x : 1f;
+        columns = Resolve(size, panelWidth, pixelsPerUnit);
         return true;
     }
 

@@ -32,9 +32,9 @@ internal sealed class MissionTaskPlot : AvPart
         Rect = AvLay.Child(parent, "Mission tactical plot");
         frame = AvFrame.Add(Rect, "Plot frame", AvChamfer.Diagonal(8f));
         AvLay.Fill(frame.rectTransform);
-        title = Text(Rect, "Plot heading", AvTextRole.Micro, "TACTICAL PLOT");
-        north = Text(Rect, "North", AvTextRole.Head, "N ↑", TextAlignmentOptions.TopRight);
-        caption = Text(Rect, "Permitted position status", AvTextRole.Micro, "NO TASK SELECTED");
+        title = Text(Rect, MfdStrings.Mission.PlotHeading, AvTextRole.Micro, MfdStrings.Mission.TacticalPlot);
+        north = Text(Rect, MfdStrings.Mission.North, AvTextRole.Head, MfdStrings.Mission.N, TextAlignmentOptions.TopRight);
+        caption = Text(Rect, MfdStrings.Mission.PermittedPositionStatus, AvTextRole.Micro, MfdStrings.Mission.NoTaskSelected);
         viewport = AvLay.Child(Rect, "Native chart viewport");
         viewport.gameObject.AddComponent<RectMask2D>();
         terrain = Image(viewport, "Native mission terrain");
@@ -42,11 +42,11 @@ internal sealed class MissionTaskPlot : AvPart
         AvLay.Fill(wash.rectTransform);
         vectors = AvVector.Create(viewport, "Passive task chart geometry", 700);
         ownshipPlate = Image(viewport, "Ownship label plate");
-        ownshipLabel = Text(ownshipPlate.rectTransform, "Ownship", AvTextRole.Micro, "OWNSHIP");
+        ownshipLabel = Text(ownshipPlate.rectTransform, MfdStrings.Mission.Ownship, AvTextRole.Micro, MfdStrings.Mission.OwnshipUpper);
         contactPlate = Image(viewport, "Contact label plate");
-        contactLabel = Text(contactPlate.rectTransform, "Task contact", AvTextRole.Micro, "TASK");
-        bearingLabel = Text(viewport, "Bearing label", AvTextRole.Micro, "BEARING", TextAlignmentOptions.Center);
-        notice = Text(viewport, "Unavailable chart notice", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center);
+        contactLabel = Text(contactPlate.rectTransform, MfdStrings.Mission.TaskContact, AvTextRole.Micro, MfdStrings.Mission.Task);
+        bearingLabel = Text(viewport, MfdStrings.Mission.BearingLabel, AvTextRole.Micro, MfdStrings.Mission.Bearing, TextAlignmentOptions.Center);
+        notice = Text(viewport, MfdStrings.Mission.UnavailableChartNotice, AvTextRole.ProseSmall, "", TextAlignmentOptions.Center);
         AvText.Fit(notice, true);
         Restyle();
     }
@@ -149,10 +149,10 @@ internal sealed class MissionTaskPlot : AvPart
         AvBind.Active(north, available);
         if (!available)
         {
-            AvBind.Text(notice, "NATIVE CHART UNAVAILABLE\nTask position is not plotted.");
+            AvBind.Text(notice, MfdStrings.Mission.NativeChartUnavailableTaskPositionIsNot);
             AvBind.Active(notice, true);
             AvLay.Place(notice.rectTransform, 12f, 4f, w-24f, h-8f);
-            AvBind.Text(caption, !fresh ? "HOST REPORT STALE / POSITION WITHHELD" : "CHART FRAME UNAVAILABLE");
+            AvBind.Text(caption, !fresh ? MfdStrings.Mission.HostReportStalePositionWithheld : MfdStrings.Mission.ChartFrameUnavailable);
             vectors.Commit();
             return;
         }
@@ -195,7 +195,7 @@ internal sealed class MissionTaskPlot : AvPart
             bool above = selfVisible && contact.y >= self.y;
             targetBox = LabelBox(right ? contact.x+22f : contact.x-148f,
                 h-contact.y+(above ? -34f : 14f), 126f, w, h);
-            PlacePlate(contactPlate, contactLabel, lastKnown ? "LAST KNOWN / #"+entry.Id : "TASK / #"+entry.Id, targetBox);
+            PlacePlate(contactPlate, contactLabel, lastKnown ? MfdStrings.Mission.LastKnown(entry.Id) : MfdStrings.Mission.TaskFormat(entry.Id), targetBox);
             LabelLeader(contact, targetBox, h, 18f, MissionTaskGraphics.Amber);
             ObjectiveAsset asset = entry.Tasking?.Asset ?? ObjectiveAsset.Unknown;
             ObjectiveFamily family = entry.Tasking?.Family ?? ObjectiveFamily.Unknown;
@@ -217,7 +217,7 @@ internal sealed class MissionTaskPlot : AvPart
                 if (shipBox.Overlaps(targetBox) || shipBox.Overlaps(contactGlyph))
                     shipBox = SeparatedOwnshipBox(self, shipBox, targetBox, contactGlyph, w, h);
             }
-            PlacePlate(ownshipPlate, ownshipLabel, "OWNSHIP", shipBox);
+            PlacePlate(ownshipPlate, ownshipLabel, MfdStrings.Mission.OwnshipUpper, shipBox);
             LabelLeader(self, shipBox, h, 11f, MissionTaskGraphics.Ink);
             MissionTaskGraphics.DrawAircraft(vectors, self.x, self.y, 17f, 90f-heading, MissionTaskGraphics.Ink);
             if (HasBearing && Vector2.Distance(self, contact) >= 100f)
@@ -234,8 +234,8 @@ internal sealed class MissionTaskPlot : AvPart
         AvBind.Active(notice, !plotted);
         if (!plotted)
         {
-            AvBind.Text(notice, !fresh ? "HOST REPORT STALE\nTask position is withheld." : entry == null ? "SELECT A TASK" :
-                entry.IsOffered ? "OFFER / POSITION NOT REPORTED" : !entry.IsActive ? "TASK CLOSED / NO ACTIVE FIX" : "CONTACT LOST / NO CURRENT FIX");
+            AvBind.Text(notice, !fresh ? MfdStrings.Mission.HostReportStaleTaskPositionIsWithheld : entry == null ? MfdStrings.Mission.SelectATask :
+                entry.IsOffered ? MfdStrings.Mission.OfferPositionNotReported : !entry.IsActive ? MfdStrings.Mission.TaskClosedNoActiveFix : MfdStrings.Mission.ContactLostNoCurrentFix);
             AvLay.Place(notice.rectTransform, 12f, Mathf.Max(0f, h*.5f-22f), w-24f, 44f);
         }
         AvBind.Text(caption, PlotCaption(plotted, ownship, lastKnown));
@@ -245,8 +245,8 @@ internal sealed class MissionTaskPlot : AvPart
 
     private string PlotCaption(bool plotted, bool ownship, bool lastKnown)
     {
-        if (!fresh) return "HOST REPORT STALE / POSITION WITHHELD";
-        if (!plotted) return entry != null && entry.IsOffered ? "OFFER / NO PERMITTED FIX" : "NO PERMITTED TASK FIX";
+        if (!fresh) return MfdStrings.Mission.HostReportStalePositionWithheld;
+        if (!plotted) return entry != null && entry.IsOffered ? MfdStrings.Mission.OfferNoPermittedFix : MfdStrings.Mission.NoPermittedTaskFix;
         string quality = lastKnown ? "LAST KNOWN" : entry.Tasking?.Contact == ObjectiveContact.Fixed ? "FIXED POSITION" : "KNOWN POSITION";
         float age = entry.Tasking?.ContactAgeSeconds ?? float.NaN;
         if (float.IsFinite(age) && age >= 0f && entry.Tasking?.Contact != ObjectiveContact.Fixed)
@@ -257,7 +257,7 @@ internal sealed class MissionTaskPlot : AvPart
             return (distance/1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km / " +
                 (HasBearing ? "BEARING ONLY / " : "OWNSHIP OUTSIDE PLOT / ") + quality;
         }
-        return quality + " / OWNSHIP UNAVAILABLE";
+        return MfdStrings.Mission.OwnshipUnavailable(quality);
     }
 
     private void FitCrop(float w, float h, bool contact, bool ownship)

@@ -52,16 +52,6 @@ internal sealed class OpsSitesPanel : MfdPage
 
     private static readonly int[] TabAssetCount = { 0, 2, 2, 1, 1 };
 
-    private static readonly string[] TabOrders =
-    {
-        "One FOB each. Its core track sets module slots (3/5/7); every branch module unlocks one mission. " +
-            "Go deep: L3 branch costs 25% less. Go wide: 3-4 branches cycle cooldowns faster.",
-        "The ground station links the satellite, the tracking array adds GMTI, and the launch complex stands the ASAT rail.",
-        "The EW truck rolls out to jam enemy radars. The network cell cuts C2; the data center suppresses air-defence nets.",
-        "Team hide runs watch posts. Air cell inserts lase teams; strike cell sends demolition teams.",
-        "The battery rolls out to fire real shells, smoke/EMP, or precision guided rounds.",
-    };
-
     private const string ModuleHelp = "Each module is a stock truck that drives in from the rear and unpacks on its plot. " +
         "BUILD orders it; a lost one rebuilds for half. PACK drives the branch's top module away and frees its slot.";
 
@@ -139,10 +129,10 @@ internal sealed class OpsSitesPanel : MfdPage
     private EventSystem cachedEventSystem;
 
     public OpsSitesPanel(ConfigEntry<bool> enabled)
-        : base(MfdSlots.Ops, "Ops", "BoscaliOperations.Screen", true, MfdMount.Claim,
+        : base(MfdSlots.Ops, MfdStrings.Operations.Ops, "BoscaliOperations.Screen", true, MfdMount.Claim,
             (AvIcon.Flag, "FOB"), (AvIcon.Satellite, "SPACE"), (AvIcon.Radar2, "CYBER"), (AvIcon.Crosshair, "SOF"), (AvIcon.Bomb, "FIRES"))
     {
-        Rail = new MfdRailInfo("OPS", AvIcon.CallDown, MfdRailGroup.War, 2);
+        Rail = new MfdRailInfo(MfdStrings.Operations.OpsUpper, AvIcon.CallDown, MfdRailGroup.War, 2);
         this.enabled = enabled ?? throw new ArgumentNullException(nameof(enabled));
     }
 
@@ -191,12 +181,8 @@ internal sealed class OpsSitesPanel : MfdPage
     {
         Clear();
         console.PageChanged += OnPageChanged;
-        console.SetEyebrow("WAR");
+        console.SetEyebrow(MfdStrings.Operations.War);
         kpiRow = new OpsKpiDeck(console.Root);
-        kpiRow.SetHelp(0, "Pool to spend on the FOB and its missions.");
-        kpiRow.SetHelp(1, "Pool earned per minute across theater sectors.");
-        kpiRow.SetHelp(2, "Branch modules built at your FOB out of available core slots.");
-        kpiRow.SetHelp(3, "Your OPS missions running now.");
         console.HeaderBand(kpiRow);
 
         ComposeFob(console);
@@ -209,14 +195,10 @@ internal sealed class OpsSitesPanel : MfdPage
             OpsBadgeRow target = tf.Add(new OpsBadgeRow(tf.Content, FocusSelectedZone, showRail: true, showBottomRule: false, leadingIcon: AvIcon.Target));
             target.AddTrailing(new AvControl.Spec(string.Empty, () => CycleTargetZone(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
             target.AddTrailing(new AvControl.Spec(string.Empty, () => CycleTargetZone(1), AvButtonStyle.Quiet, AvIcon.ChevronRight));
-            target.AddTrailing(new AvControl.Spec("MAP", ToggleTargetPick, AvButtonStyle.Default, AvIcon.MapPin));
-            target.Help = "Target zone. Click to centre the map on it, arrows to cycle, MAP to pick one on the map.";
+            target.AddTrailing(new AvControl.Spec(MfdStrings.Operations.Map, ToggleTargetPick, AvButtonStyle.Default, AvIcon.MapPin));
             targetRows[t] = target;
 
-            assetSections[t] = page.Section(TabIcon(t), "Assets", "0 / 0 UP");
-            assetDecks[t] = page.Add(new OpsAssetDeck(page.Content, TabAssetCount[t], kind => FocusSiteKind(kind)));
-
-            actionSections[t] = page.Section(TabIcon(t), "Actions", "STANDBY");
+            actionSections[t] = page.Section(TabIcon(t), MfdStrings.Operations.Actions, MfdStrings.Operations.Standby);
             AvCard actionCard = actionCards[t] = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, null, brackets: false));
             AvFlow af = actionCard.Flow;
             for (int a = 0; a < ActionsPerTab; a++)
@@ -224,42 +206,38 @@ internal sealed class OpsSitesPanel : MfdPage
                 int slot = a;
                 AvIcon actIcon = ActionIcon(TabActions[t, a]);
                 actionRows[t, a] = af.Add(new OpsBadgeRow(af.Content, showRail: true, showBottomRule: a < ActionsPerTab - 1, leadingIcon: actIcon));
-                actionButtons[t, a] = actionRows[t, a].AddTrailing(new AvControl.Spec("TASK", () => OnActionButton(tab, slot), AvButtonStyle.Primary, actIcon));
+                actionButtons[t, a] = actionRows[t, a].AddTrailing(new AvControl.Spec(MfdStrings.Operations.Task, () => OnActionButton(tab, slot), AvButtonStyle.Primary, actIcon));
                 actionButtons[t, a].SingleLine();
-                actionButtons[t, a].Help = "Execute on the target zone, or AIM to pick a zone on the map.";
             }
 
-            moduleSections[t] = page.Section(BranchIcon(t), "Branch modules", "STANDBY");
+            assetSections[t] = page.Section(TabIcon(t), MfdStrings.Operations.Assets, MfdStrings.Operations.Value00Up);
+            assetDecks[t] = page.Add(new OpsAssetDeck(page.Content, TabAssetCount[t], kind => FocusSiteKind(kind)));
+
+            moduleSections[t] = page.Section(BranchIcon(t), MfdStrings.Operations.BranchModules, MfdStrings.Operations.Standby);
             AddModuleRows(page, t);
 
-            console.Orders(t, TabOrders[t]);
         }
     }
 
     private void ComposeFob(AvConsole console)
     {
         AvFlow page = console.Page(TabFob);
-        fobSection = page.Section(AvIcon.Flag, "FOB command post", "NO FOB");
+        fobSection = page.Section(AvIcon.Flag, MfdStrings.Operations.FobCommandPost, MfdStrings.Operations.NoFob);
         baseCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, null, brackets: false));
         AvFlow bf = baseCard.Flow;
         baseRow = bf.Add(new OpsBadgeRow(bf.Content, FocusBase, showRail: false, showBottomRule: false, leadingIcon: AvIcon.Flag));
-        // The row sizes its buttons on their first labels, so they start on their longest ones.
-        focusButton = baseRow.AddTrailing(new AvControl.Spec("AUTO 30P", OnFocusOrAuto, AvButtonStyle.Primary, AvIcon.Flag));
-        siteButton = baseRow.AddTrailing(new AvControl.Spec("MOVE 10P", OnSiteButton, AvButtonStyle.Default, AvIcon.MapPin));
-        focusButton.SingleLine();
-        siteButton.SingleLine();
-        baseRow.Help = "Your forward operating base. AUTO founds it on open ground behind the front, MAP picks the spot. " +
-            "MOVE packs every module up and drives the whole base to new ground.";
+        AvButtons requisition = bf.Buttons(
+            new AvControl.Spec(MfdStrings.Operations.AutoDeployBase, OnFocusOrAuto, AvButtonStyle.Primary, AvIcon.Flag),
+            new AvControl.Spec(MfdStrings.Operations.ChooseBaseSite, OnSiteButton, AvButtonStyle.Default, AvIcon.MapPin));
+        focusButton = requisition.Controls[0];
+        siteButton = requisition.Controls[1];
 
-        coreSection = page.Section(AvIcon.Building, "Core infrastructure", "3 / 5 / 7");
+        coreSection = page.Section(AvIcon.Building, MfdStrings.Operations.CoreInfrastructure, "3 / 5 / 7");
         AddModuleRows(page, TabFob);
 
-        doctrineSection = page.Section(AvIcon.Shield, "Synergy & logistics", "--");
+        doctrineSection = page.Section(AvIcon.Shield, MfdStrings.Operations.SynergyLogistics, "--");
         specialistRow = page.Add(new OpsBadgeRow(page.Content, leadingIcon: AvIcon.Star));
-        specialistRow.Help = "Specialist: a branch built to level 3: its missions cost 25% less Pool.";
         combinedRow = page.Add(new OpsBadgeRow(page.Content, leadingIcon: AvIcon.LayersSubtract));
-        combinedRow.Help = "Combined arms: three branches standing turn every mission round 10% faster, all four 20%.";
-        console.Orders(TabFob, TabOrders[TabFob]);
     }
 
     private void AddModuleRows(AvFlow page, int tab)
@@ -268,12 +246,11 @@ internal sealed class OpsSitesPanel : MfdPage
         {
             int level = l + 1;
             AvIcon rowIcon = tab == TabFob ? CoreModuleIcon(l) : BranchIcon(tab);
-            moduleRows[tab, l] = page.Add(new OpsBadgeRow(page.Content, leadingIcon: rowIcon) { Dense = tab != TabFob });
-            moduleRows[tab, l].Help = ModuleHelp;
-            buildButtons[tab, l] = moduleRows[tab, l].AddTrailing(new AvControl.Spec("BUILD", () => OnBuild(tab, level), AvButtonStyle.Primary, AvIcon.Truck));
+            moduleRows[tab, l] = page.Add(new OpsBadgeRow(page.Content, leadingIcon: rowIcon) { Dense = true });
+            buildButtons[tab, l] = moduleRows[tab, l].AddTrailing(new AvControl.Spec(MfdStrings.Operations.Build, () => OnBuild(tab, level), AvButtonStyle.Primary, AvIcon.Truck));
             buildButtons[tab, l].SingleLine();
             if (tab == TabFob) continue;
-            packButtons[tab, l] = moduleRows[tab, l].AddTrailing(new AvControl.Spec("PACK", () => OnPack(tab, level), AvButtonStyle.Quiet));
+            packButtons[tab, l] = moduleRows[tab, l].AddTrailing(new AvControl.Spec(MfdStrings.Operations.Pack, () => OnPack(tab, level), AvButtonStyle.Quiet));
             packButtons[tab, l].SingleLine();
         }
     }
@@ -355,11 +332,11 @@ internal sealed class OpsSitesPanel : MfdPage
             bool btnChanged = false;
             int ready = 0;
             for (int a = 0; a < ActionsPerTab; a++) if (BindAction(tab, a, in c, ref btnChanged)) ready++;
-            actionSections[tab].SetCaption(side == 0 ? "STANDBY" : ready.ToString(CultureInfo.InvariantCulture) + " READY");
+            actionSections[tab].SetCaption(side == 0 ? MfdStrings.Operations.Standby : MfdStrings.Operations.Ready(ready.ToString(CultureInfo.InvariantCulture)));
 
             int up = 0;
             for (int l = 1; l <= Levels; l++) if (BindModule(tab, l, in c, ref btnChanged)) up++;
-            moduleSections[tab].SetCaption(side == 0 ? "STANDBY" : !hasOwnBase ? "NO FOB" : "L" + up.ToString(CultureInfo.InvariantCulture) + " OF " + Levels.ToString(CultureInfo.InvariantCulture));
+            moduleSections[tab].SetCaption(side == 0 ? MfdStrings.Operations.Standby : !hasOwnBase ? MfdStrings.Operations.NoFob : MfdStrings.Operations.LOf(up.ToString(CultureInfo.InvariantCulture), Levels.ToString(CultureInfo.InvariantCulture)));
             if (btnChanged)
             {
                 if (actionRows[tab, 0] != null && actionRows[tab, 0].Owner != null) actionRows[tab, 0].Owner.Relayout();
@@ -390,23 +367,23 @@ internal sealed class OpsSitesPanel : MfdPage
     {
         if (c.Side == 0)
         {
-            for (int i = 0; i < kpiRow.Count; i++) kpiRow.Set(i, "--", null, AvState.Inert, 0f);
+            for (int i = 0; i < kpiRow.Count; i++) kpiRow.Set(i, "--", null, AvState.Inert);
             return;
         }
         int bal = Mathf.FloorToInt(c.Balance), inc = Mathf.RoundToInt(incomePerMin);
-        kpiRow.Set(0, c.HasPool ? bal.ToString(CultureInfo.InvariantCulture) : "--", "P",
-            !c.HasPool || bal < 10 ? AvState.Danger : bal < 20 ? AvState.Caution : AvState.Ready, Mathf.Clamp01(c.Balance / 100f));
-        kpiRow.Set(1, (inc >= 0 ? "+" : string.Empty) + inc.ToString(CultureInfo.InvariantCulture), "/MIN",
-            inc > 0 ? AvState.Ready : AvState.Info, inc > 0 ? Mathf.Clamp01(inc / 30f) : 0f);
-        if (!hasOwnBase) kpiRow.Set(2, "NONE", "OFF", AvState.Danger, 0f);
+        kpiRow.Set(0, c.HasPool ? bal.ToString(CultureInfo.InvariantCulture) : "--", MfdStrings.Operations.P,
+            !c.HasPool || bal < 10 ? AvState.Danger : bal < 20 ? AvState.Caution : AvState.Ready);
+        kpiRow.Set(1, (inc >= 0 ? "+" : string.Empty) + inc.ToString(CultureInfo.InvariantCulture), MfdStrings.Operations.Min,
+            inc > 0 ? AvState.Ready : AvState.Info);
+        if (!hasOwnBase) kpiRow.Set(2, "--", null, AvState.Inert);
         else
         {
             int slots = OpsDoctrine.Slots(Math.Max(ownBase.BuiltLevels(levelScratch), (byte)1)), built = ownBase.Doctrine.Built;
             kpiRow.Set(2, built.ToString(CultureInfo.InvariantCulture) + "/" + slots.ToString(CultureInfo.InvariantCulture),
-                ownBase.Moving ? "MOVING" : "SLOTS", ownBase.Moving ? AvState.Caution : AvState.Ready, slots > 0 ? built / (float)slots : 0f);
+                ownBase.Moving ? MfdStrings.Operations.Moving : MfdStrings.Operations.Slots, ownBase.Moving ? AvState.Caution : AvState.Ready);
         }
-        kpiRow.Set(3, live.ToString(CultureInfo.InvariantCulture), live > 0 ? "RUNNING" : "IDLE",
-            live > 0 ? AvState.Caution : AvState.Inert, live > 0 ? Mathf.Clamp01(live / 4f) : 0f);
+        kpiRow.Set(3, live.ToString(CultureInfo.InvariantCulture), live > 0 ? MfdStrings.Operations.Running : MfdStrings.Operations.Idle,
+            live > 0 ? AvState.Caution : AvState.Inert);
     }
 
     private void BindFob(in Ctx c)
@@ -416,28 +393,28 @@ internal sealed class OpsSitesPanel : MfdPage
         bool btnChanged = false;
         if (c.Side == 0)
         {
-            btnChanged |= SetButton(focusButton, "AUTO", AvButtonStyle.Quiet, false);
-            btnChanged |= SetButton(siteButton, "MAP", AvButtonStyle.Quiet, false);
-            baseRow.Set("FOB standby", "Join a faction to found your forward operating base", "--", AvState.Inert);
+            btnChanged |= SetButton(focusButton, MfdStrings.Operations.AutoDeployBase, AvButtonStyle.Quiet, false);
+            btnChanged |= SetButton(siteButton, MfdStrings.Operations.ChooseBaseSite, AvButtonStyle.Quiet, false);
+            baseRow.Set(MfdStrings.Operations.FobStandby, MfdStrings.Operations.JoinAFactionToFoundYourForward, "--", AvState.Inert);
             baseCard.SetHighlight(null, null);
-            fobSection.SetCaption("STANDBY");
+            fobSection.SetCaption(MfdStrings.Operations.Standby);
         }
         else if (!hasOwnBase)
         {
             baseRow.Armed = pick == Pick.Found;
-            btnChanged |= SetButton(focusButton, "AUTO " + Cost(found), canFound ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canFound);
-            btnChanged |= SetButton(siteButton, pick == Pick.Found ? "CANCEL" : "MAP", AvButtonStyle.Default, canFound || pick == Pick.Found);
-            baseRow.Set("No FOB deployed", pick == Pick.Found ? "Click open, level ground in your territory" : "DEPLOY BEHIND FRONT",
-                Cost(found), canFound ? AvState.Caution : AvState.Danger);
-            Color heroBar = canFound ? AvInk.State(AvState.Caution) : AvInk.State(AvState.Danger);
+            btnChanged |= SetButton(focusButton, MfdStrings.Operations.AutoDeployBase, canFound ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canFound);
+            btnChanged |= SetButton(siteButton, pick == Pick.Found ? MfdStrings.Operations.Cancel : MfdStrings.Operations.ChooseBaseSite, AvButtonStyle.Default, canFound || pick == Pick.Found);
+            baseRow.Set(MfdStrings.Operations.NoFobDeployed, pick == Pick.Found ? MfdStrings.Operations.ClickOpenLevelGroundInYourTerritory : MfdStrings.Operations.DeployBehindFront,
+                Cost(found), canFound ? AvState.Info : AvState.Caution);
+            Color heroBar = AvInk.State(canFound ? AvState.Info : AvState.Caution);
             baseCard.SetHighlight(heroBar.WithAlpha(0.28f), heroBar);
-            fobSection.SetCaption("NO FOB");
+            fobSection.SetCaption(null);
         }
         else
         {
             OpsBaseWire b = ownBase;
             byte core = b.BuiltLevels(levelScratch);
-            string coreName = core > 0 ? MixedTitle(OpsDoctrine.Def(OpsDoctrine.Core(core)).Name) : "No core";
+            string coreName = core > 0 ? MixedTitle(OpsDoctrine.Def(OpsDoctrine.Core(core)).Name) : MfdStrings.Operations.NoCore;
             string sub = coreName + " · " + b.Doctrine.Built.ToString(CultureInfo.InvariantCulture) + "/" +
                          OpsDoctrine.Slots(Math.Max(core, (byte)1)).ToString(CultureInfo.InvariantCulture) + " module slots";
             string value;
@@ -447,9 +424,9 @@ internal sealed class OpsSitesPanel : MfdPage
             else { value = "SET UP"; st = AvState.Ready; }
             baseRow.Armed = pick == Pick.Move;
             bool canMove = !b.Moving && (!c.HasPool || c.Balance >= move);
-            btnChanged |= SetButton(focusButton, "FOCUS", AvButtonStyle.Quiet, true);
-            btnChanged |= SetButton(siteButton, pick == Pick.Move ? "CANCEL" : "MOVE " + Cost(move), AvButtonStyle.Default, canMove || pick == Pick.Move);
-            baseRow.Set("FOB · " + MixedTitle(ZoneShort(b.ZoneId)), pick == Pick.Move ? "Click new ground for the whole base" : sub, value, st);
+            btnChanged |= SetButton(focusButton, MfdStrings.Operations.Focus, AvButtonStyle.Quiet, true);
+            btnChanged |= SetButton(siteButton, pick == Pick.Move ? MfdStrings.Operations.Cancel : MfdStrings.Operations.Move(Cost(move)), AvButtonStyle.Default, canMove || pick == Pick.Move);
+            baseRow.Set(MfdStrings.Operations.Fob(MixedTitle(ZoneShort(b.ZoneId))), pick == Pick.Move ? MfdStrings.Operations.ClickNewGroundForTheWholeBase : sub, value, st);
             if (b.Moving || pick == Pick.Move)
             {
                 Color moveBar = AvInk.State(AvState.Caution);
@@ -459,23 +436,23 @@ internal sealed class OpsSitesPanel : MfdPage
             {
                 baseCard.SetHighlight(null, null);
             }
-            fobSection.SetCaption(b.Moving ? "MOVING" : b.Until > c.GameTime ? "INBOUND" : "ONLINE");
+            fobSection.SetCaption(b.Moving ? MfdStrings.Operations.Moving : b.Until > c.GameTime ? MfdStrings.Operations.Inbound : MfdStrings.Operations.Online);
         }
 
         int up = 0;
         for (int l = 1; l <= Levels; l++) if (BindModule(TabFob, l, in c, ref btnChanged)) up++;
-        coreSection.SetCaption(!hasOwnBase ? "NO FOB" : OpsDoctrine.Slots(Math.Max(up, 1)).ToString(CultureInfo.InvariantCulture) + " SLOTS");
+        coreSection.SetCaption(!hasOwnBase ? MfdStrings.Operations.AfterDeployment : MfdStrings.Operations.SlotsFormat(OpsDoctrine.Slots(Math.Max(up, 1)).ToString(CultureInfo.InvariantCulture)));
 
         OpsDoctrineState d = hasOwnBase ? ownBase.Doctrine : default;
         string deep = string.Empty;
         for (int f = 0; f < 4; f++) if (d.Level((WarOpsFamily)f) >= OpsDoctrine.MaxLevel) deep += (deep.Length > 0 ? " + " : string.Empty) + MixedTitle(FamilyName((WarOpsFamily)f));
-        specialistRow.Set("Specialist (Deep)", deep.Length > 0 ? deep + " missions cost 25% less Pool" : "LV3 BRANCH: -25% COST",
+        specialistRow.Set(MfdStrings.Operations.SpecialistDeep, deep.Length > 0 ? MfdStrings.Operations.MissionsCost25LessPool(deep) : MfdStrings.Operations.Lv3Branch25Cost,
             deep.Length > 0 ? "-25%" : "--", deep.Length > 0 ? AvState.Ready : AvState.Inert);
         int branches = d.Branches;
         float cd = OpsDoctrine.CooldownFactor(d);
-        combinedRow.Set("Combined arms (Wide)", branches >= 3 ? "All missions cycle " + Mathf.RoundToInt((1f - cd) * 100f).ToString(CultureInfo.InvariantCulture) + "% faster" : "3–4 BRANCHES: -10% / -20% CD",
+        combinedRow.Set(MfdStrings.Operations.CombinedArmsWide, branches >= 3 ? "All missions cycle " + Mathf.RoundToInt((1f - cd) * 100f).ToString(CultureInfo.InvariantCulture) + "% faster" : MfdStrings.Operations.Value34Branches1020Cd,
             branches.ToString(CultureInfo.InvariantCulture) + "/4", branches >= 3 ? AvState.Ready : branches > 0 ? AvState.Info : AvState.Inert);
-        doctrineSection.SetCaption(deep.Length > 0 && branches >= 3 ? "DEEP + WIDE" : deep.Length > 0 ? "DEEP" : branches >= 3 ? "WIDE" : hasOwnBase ? "GROWING" : "--");
+        doctrineSection.SetCaption(deep.Length > 0 && branches >= 3 ? MfdStrings.Operations.DeepWide : deep.Length > 0 ? MfdStrings.Operations.Deep : branches >= 3 ? MfdStrings.Operations.Wide : hasOwnBase ? MfdStrings.Operations.Growing : "--");
         if (btnChanged)
         {
             if (baseRow != null && baseRow.Owner != null) baseRow.Owner.Relayout();
@@ -490,10 +467,10 @@ internal sealed class OpsSitesPanel : MfdPage
         OpsBadgeRow row = moduleRows[tab, level - 1];
         AvControl build = buildButtons[tab, level - 1], pack = packButtons[tab, level - 1];
         string title = d.IsCore ? MixedTitle(d.Name) : MixedTitle(d.Name) + " · L" + d.Level.ToString(CultureInfo.InvariantCulture);
-        btnChanged |= SetButton(pack, "PACK", AvButtonStyle.Quiet, false);
+        btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, false);
         if (c.Side == 0 || !hasOwnBase)
         {
-            btnChanged |= SetButton(build, "BUILD", AvButtonStyle.Quiet, false);
+            btnChanged |= SetButton(build, MfdStrings.Operations.Build, AvButtonStyle.Quiet, false);
             string sub = c.Side == 0 ? d.Role
                 : d.IsCore ? OpsDoctrine.Slots(d.Level).ToString(CultureInfo.InvariantCulture) + " MODULE SLOTS"
                 : d.Role;
@@ -504,26 +481,26 @@ internal sealed class OpsSitesPanel : MfdPage
         if (b.TryGetModule(module, out OpsModuleWire m))
         {
             bool top = !d.IsCore && (d.Level == OpsDoctrine.MaxLevel || !b.TryGetModule(OpsDoctrine.Branch(d.Family, d.Level + 1), out _));
-            btnChanged |= SetButton(pack, "PACK", AvButtonStyle.Quiet, top && m.State != OpsService.ModuleOut && !b.Moving);
+            btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, top && m.State != OpsService.ModuleOut && !b.Moving);
             switch (m.State)
             {
                 case OpsService.ModuleStanding:
-                    btnChanged |= SetButton(build, "BUILT", AvButtonStyle.Quiet, false);
-                    row.Set(title, d.Role, "UP", AvState.Ready);
+                    btnChanged |= SetButton(build, MfdStrings.Operations.Built, AvButtonStyle.Quiet, false);
+                    row.Set(title, d.Role, MfdStrings.Operations.Up, AvState.Ready);
                     return true;
                 case OpsService.ModuleOut:
-                    btnChanged |= SetButton(build, "BUILT", AvButtonStyle.Quiet, false);
-                    row.Set(title, "Truck out on a mission", "OUT", AvState.Caution);
+                    btnChanged |= SetButton(build, MfdStrings.Operations.Built, AvButtonStyle.Quiet, false);
+                    row.Set(title, MfdStrings.Operations.TruckOutOnAMission, MfdStrings.Operations.Out, AvState.Caution);
                     return true;
                 case OpsService.ModuleEnRoute:
-                    btnChanged |= SetButton(build, "INBOUND", AvButtonStyle.Quiet, false);
-                    row.Set(title, b.Moving ? "Moving with the FOB" : "Truck driving in from the rear", m.Eta > c.GameTime ? Clock(m.Eta - c.GameTime) : "ROAD", AvState.Caution);
+                    btnChanged |= SetButton(build, MfdStrings.Operations.Inbound, AvButtonStyle.Quiet, false);
+                    row.Set(title, b.Moving ? MfdStrings.Operations.MovingWithTheFob : MfdStrings.Operations.TruckDrivingInFromTheRear, m.Eta > c.GameTime ? Clock(m.Eta - c.GameTime) : MfdStrings.Operations.Road, AvState.Caution);
                     return false;
             }
             float rebuild = EffectiveCost(c.Side, d.Cost * OpsDoctrine.RebuildFactor);
             bool canRebuild = !b.Moving && (!c.HasPool || c.Balance >= rebuild);
-            btnChanged |= SetButton(build, "REBUILD " + Cost(rebuild), canRebuild ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canRebuild);
-            row.Set(title, "Truck lost · rebuild for half", "LOST", AvState.Danger);
+            btnChanged |= SetButton(build, MfdStrings.Operations.Rebuild(Cost(rebuild)), canRebuild ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canRebuild);
+            row.Set(title, MfdStrings.Operations.TruckLostRebuildForHalf, MfdStrings.Operations.Lost, AvState.Danger);
             return false;
         }
         byte core = b.BuiltLevels(levelScratch);
@@ -531,7 +508,7 @@ internal sealed class OpsSitesPanel : MfdPage
         if (can && b.Moving) { can = false; why = "FOB on the move"; }
         float cost = EffectiveCost(c.Side, d.Cost);
         bool afford = !c.HasPool || c.Balance >= cost;
-        btnChanged |= SetButton(build, "BUILD " + Cost(cost), can && afford ? AvButtonStyle.Primary : AvButtonStyle.Quiet, can && afford);
+        btnChanged |= SetButton(build, MfdStrings.Operations.BuildFormat(Cost(cost)), can && afford ? AvButtonStyle.Primary : AvButtonStyle.Quiet, can && afford);
         row.Set(title, can ? d.Role : why, Cost(cost), can ? (afford ? AvState.Info : AvState.Caution) : AvState.Inert);
         return false;
     }
@@ -541,7 +518,7 @@ internal sealed class OpsSitesPanel : MfdPage
         OpsBadgeRow row = targetRows[tab];
         if (c.Side == 0 || !c.HasTarget)
         {
-            row.Set(c.Side == 0 ? "OPS standby" : "No target", c.Side == 0 ? "Theater war not running" : "No zones in this theater", null, AvState.Inert);
+            row.Set(c.Side == 0 ? MfdStrings.Operations.OpsStandby : MfdStrings.Operations.NoTarget, c.Side == 0 ? MfdStrings.Operations.TheaterWarNotRunning : MfdStrings.Operations.NoZonesInThisTheater, null, AvState.Inert);
             return;
         }
         string owner = c.Target.CandidateOwner != 0 ? "contested" : c.Target.Owner == c.Side ? "friendly" : "hostile";
@@ -567,7 +544,7 @@ internal sealed class OpsSitesPanel : MfdPage
             string title = MixedTitle(SiteDisplayName(kind));
             if (c.Side == 0)
             {
-                deck.Bind(i, kind, title, "Standby", "Standby", 0f, AvState.Inert, canFocus: false);
+                deck.Bind(i, kind, title, "Standby", MfdStrings.Operations.StandbyLabel, 0f, AvState.Inert, canFocus: false);
                 continue;
             }
             if (kind == WarOpsSiteKind.Satellite)
@@ -575,7 +552,7 @@ internal sealed class OpsSitesPanel : MfdPage
                 if (!TryBestSite(WarOpsSiteKind.Satellite, out WarOpsSiteView sat) || !sat.Alive)
                 {
                     deck.Bind(i, kind, title, c.SpaceDenied ? "Shot down" : "Not in orbit",
-                        c.SpaceDenied ? "Space denied" : "Build Ground Station", 0f, AvState.Danger, canFocus: false);
+                        c.SpaceDenied ? MfdStrings.Operations.SpaceDenied : MfdStrings.Operations.BuildGroundStation, 0f, AvState.Danger, canFocus: false);
                 }
                 else
                 {
@@ -591,18 +568,18 @@ internal sealed class OpsSitesPanel : MfdPage
 
             if (!TryBestSite(kind, out WarOpsSiteView s))
             {
-                deck.Bind(i, kind, title, "Not built", !hasOwnBase ? "Found FOB first" : "Build module below", 0f, AvState.Inert, canFocus: false);
+                deck.Bind(i, kind, title, "Not built", !hasOwnBase ? MfdStrings.Operations.FoundFobFirst : MfdStrings.Operations.BuildModuleBelow, 0f, AvState.Inert, canFocus: false);
                 continue;
             }
             if (!s.Alive)
             {
-                deck.Bind(i, kind, title, "Lost", "Rebuild module below", 0f, AvState.Danger, canFocus: false);
+                deck.Bind(i, kind, title, "Lost", MfdStrings.Operations.RebuildModuleBelow, 0f, AvState.Danger, canFocus: false);
                 continue;
             }
             if (s.Tier == 0)
             {
                 deck.Bind(i, kind, title, s.Phase == WarOpsSiteView.PhaseMoving ? "Moving" : "Inbound",
-                    s.Phase == WarOpsSiteView.PhaseMoving ? "Moving with FOB" : "Truck en route", 0.3f, AvState.Caution, canFocus: true);
+                    s.Phase == WarOpsSiteView.PhaseMoving ? MfdStrings.Operations.MovingWithFob : MfdStrings.Operations.TruckEnRoute, 0.3f, AvState.Caution, canFocus: true);
                 continue;
             }
 
@@ -622,7 +599,7 @@ internal sealed class OpsSitesPanel : MfdPage
                 deck.Bind(i, kind, title, "Ready", siteZone, Mathf.Clamp01(s.Health01 <= 0f ? 1f : s.Health01), AvState.Ready, canFocus: true);
             }
         }
-        assetSections[tab].SetCaption(c.Side == 0 ? "STANDBY" : up.ToString(CultureInfo.InvariantCulture) + " / " + count.ToString(CultureInfo.InvariantCulture) + " UP");
+        assetSections[tab].SetCaption(c.Side == 0 ? MfdStrings.Operations.Standby : MfdStrings.Operations.UpFormat(up.ToString(CultureInfo.InvariantCulture), count.ToString(CultureInfo.InvariantCulture)));
     }
 
     private bool BindAction(int tab, int slot, in Ctx c, ref bool btnChanged)
@@ -641,10 +618,10 @@ internal sealed class OpsSitesPanel : MfdPage
         bool isArmed = armed && armedId == id;
         row.Armed = isArmed;
 
-        if (isArmed) btnChanged |= SetButton(btn, "CANCEL", AvButtonStyle.Quiet, true, AvIcon.X);
-        else if (e.Cta == Cta.Fire) btnChanged |= SetButton(btn, id == WarOpsActionId.AsatLaunch ? "LAUNCH" : def.RequiredSite == WarOpsSiteKind.Satellite ? "TASK" : "FIRE",
+        if (isArmed) btnChanged |= SetButton(btn, MfdStrings.Operations.Cancel, AvButtonStyle.Quiet, true, AvIcon.X);
+        else if (e.Cta == Cta.Fire) btnChanged |= SetButton(btn, id == WarOpsActionId.AsatLaunch ? MfdStrings.Operations.Launch : def.RequiredSite == WarOpsSiteKind.Satellite ? MfdStrings.Operations.Task : MfdStrings.Operations.Fire,
             AvButtonStyle.Primary, true, id == WarOpsActionId.AsatLaunch ? AvIcon.Rocket : def.RequiredSite == WarOpsSiteKind.Satellite ? AvIcon.Satellite : AvIcon.Crosshair);
-        else if (e.Cta == Cta.Aim) btnChanged |= SetButton(btn, "AIM", AvButtonStyle.Default, true, AvIcon.Target);
+        else if (e.Cta == Cta.Aim) btnChanged |= SetButton(btn, MfdStrings.Operations.Aim, AvButtonStyle.Default, true, AvIcon.Target);
         else btnChanged |= SetButton(btn, e.Status, AvButtonStyle.Quiet, false,
             e.Status.StartsWith("CD ", StringComparison.Ordinal) ? AvIcon.Clock : AvIcon.Lock);
 
@@ -660,132 +637,129 @@ internal sealed class OpsSitesPanel : MfdPage
     {
         if (armed && OpsDefinitions.TryGetAction(armedId, out OpsActionDef def))
         {
-            Console.Footer.SetOrders(null);
             Eval e = Evaluate(in def, in c);
             string why = e.Cta == Cta.Fire ? "press Task/Fire or click a zone on the map" : e.Detail + " · click another zone";
-            Console.Footer.Set("Aim " + MixedTitle(def.Label) + ": " + why + ". RMB or Esc cancels.", AvState.Caution);
+            Console.Footer.Set(MfdStrings.Operations.AimRmbOrEscCancels(MixedTitle(def.Label), why), AvState.Caution);
             return;
         }
         if (pick != Pick.None)
         {
-            Console.Footer.SetOrders(null);
-            Console.Footer.Set(pick == Pick.Target ? "Pick target: click a zone on the map. RMB or Esc cancels."
+            Console.Footer.Set(pick == Pick.Target ? MfdStrings.Operations.PickTargetClickAZoneOnThe
                 : (pick == Pick.Found ? "Found FOB" : "Move FOB") + ": click open, level ground in your territory. RMB or Esc cancels.", AvState.Caution);
             return;
         }
-        Console.Orders(tab, TabOrders[tab]);
-        if (c.Side == 0) { Console.Footer.Set("OPS standby · no active theater.", AvState.Inert); return; }
+        if (c.Side == 0) { Console.Footer.Set(MfdStrings.Operations.OpsStandbyNoActiveTheater, AvState.Inert); return; }
         if (tab == TabFob)
         {
-            Console.Footer.Set(hasOwnBase ? "FOB · " + MixedTitle(ZoneShort(ownBase.ZoneId)) : string.Empty, hasOwnBase ? AvState.Ready : AvState.Inert);
+            Console.Footer.Set(hasOwnBase ? MfdStrings.Operations.Fob(MixedTitle(ZoneShort(ownBase.ZoneId))) : string.Empty, hasOwnBase ? AvState.Ready : AvState.Inert);
             return;
         }
-        Console.Footer.Set(c.HasTarget ? "Target · " + MixedTitle(ZoneTitle(in c.Target)) : "No target zone selected.", c.HasTarget ? AvState.Ready : AvState.Caution);
+        Console.Footer.Set(c.HasTarget ? MfdStrings.Operations.Target(MixedTitle(ZoneTitle(in c.Target))) : MfdStrings.Operations.NoTargetZoneSelected, c.HasTarget ? AvState.Ready : AvState.Caution);
     }
 
     // ---- evaluation: mirrors OpsService.ExecuteActionServer and the family handlers ----
 
     private Eval Evaluate(in OpsActionDef def, in Ctx c)
     {
-        if (c.Side == 0) return new Eval(Cta.Off, AvState.Inert, "STANDBY", "Join a side to use OPS");
-        if (!hasOwnBase) return new Eval(Cta.Off, AvState.Inert, "NO FOB", "Found your FOB first");
+        if (c.Side == 0) return new Eval(Cta.Off, AvState.Inert, MfdStrings.Operations.Standby, MfdStrings.Operations.JoinASideToUseOps);
+        if (!hasOwnBase) return new Eval(Cta.Off, AvState.Inert, MfdStrings.Operations.NoFob, MfdStrings.Operations.FoundYourFobFirst);
         string unlock = MixedTitle(OpsDoctrine.Def(OpsDoctrine.UnlockOf(def)).Name);
         string lockTag = "L" + Math.Max(1, (int)def.MinTier).ToString(CultureInfo.InvariantCulture);
         bool satellite = def.RequiredSite == WarOpsSiteKind.Satellite;
         if (!TryBestSite(def.RequiredSite, out WarOpsSiteView site))
             return satellite
-                ? new Eval(Cta.Off, AvState.Danger, "DOWN", c.SpaceDenied ? "Satellite shot down: space denied" : "No satellite in orbit")
-                : new Eval(Cta.Off, AvState.Inert, lockTag, "Build the " + MixedTitle(OpsDoctrine.Def(OpsService.AnchorOf(def.RequiredSite)).Name));
+                ? new Eval(Cta.Off, AvState.Danger, MfdStrings.Operations.Down, c.SpaceDenied ? MfdStrings.Operations.SatelliteShotDownSpaceDenied : MfdStrings.Operations.NoSatelliteInOrbit)
+                : new Eval(Cta.Off, AvState.Inert, lockTag, MfdStrings.Operations.BuildThe(MixedTitle(OpsDoctrine.Def(OpsService.AnchorOf(def.RequiredSite)).Name)));
         if (!site.Alive)
-            return new Eval(Cta.Off, AvState.Danger, "LOST", MixedTitle(OpsDoctrine.Def(OpsService.AnchorOf(def.RequiredSite)).Name) + " lost: rebuild it");
-        if (satellite && c.SpaceDenied) return new Eval(Cta.Off, AvState.Danger, "DENIED", "Hostile ASAT denies space for now");
+            return new Eval(Cta.Off, AvState.Danger, MfdStrings.Operations.Lost, MfdStrings.Operations.LostRebuildIt(MixedTitle(OpsDoctrine.Def(OpsService.AnchorOf(def.RequiredSite)).Name)));
+        if (satellite && c.SpaceDenied) return new Eval(Cta.Off, AvState.Danger, MfdStrings.Operations.Denied, MfdStrings.Operations.HostileAsatDeniesSpaceForNow);
         int tier = !satellite ? site.Tier : TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) && pad.Alive ? pad.Tier : 0;
         if (tier < def.MinTier)
-            return new Eval(Cta.Off, AvState.Inert, lockTag, tier > 0 ? "Needs " + unlock
-                : satellite ? "Uplink offline: build Ground Station" : site.Phase == WarOpsSiteView.PhaseMoving ? "FOB on the move" : "Truck still driving in");
+            return new Eval(Cta.Off, AvState.Inert, lockTag, tier > 0 ? MfdStrings.Operations.Needs(unlock)
+                : satellite ? MfdStrings.Operations.UplinkOfflineBuildGroundStation : site.Phase == WarOpsSiteView.PhaseMoving ? MfdStrings.Operations.FobOnTheMove : MfdStrings.Operations.TruckStillDrivingIn);
 
         if (site.ActiveUntil > c.GameTime)
         {
             bool mine = string.Equals(site.ActiveActionLabel, def.Label, StringComparison.Ordinal);
             return mine
                 ? new Eval(Cta.Off, AvState.Caution, StageValue(in site, c.GameTime), StageDetail(in site))
-                : new Eval(Cta.Off, AvState.Inert, "BUSY", MixedTitle(SiteName(site.Kind)) + " busy with " + MixedTitle(site.ActiveActionLabel));
+                : new Eval(Cta.Off, AvState.Inert, MfdStrings.Operations.Busy, MfdStrings.Operations.BusyWith(MixedTitle(SiteName(site.Kind)), MixedTitle(site.ActiveActionLabel)));
         }
         if (site.CooldownUntil > c.GameTime)
-            return new Eval(Cta.Off, AvState.Info, "CD " + Sec(site.CooldownUntil - c.GameTime), MixedTitle(SiteName(site.Kind)) + " cooling down");
+            return new Eval(Cta.Off, AvState.Info, MfdStrings.Operations.Cd(Sec(site.CooldownUntil - c.GameTime)), MfdStrings.Operations.CoolingDown(MixedTitle(SiteName(site.Kind))));
         if (def.ActionId == WarOpsActionId.AsatLaunch && !c.EnemySat)
-            return new Eval(Cta.Off, AvState.Inert, "NO SAT", "No hostile satellite in orbit");
+            return new Eval(Cta.Off, AvState.Inert, MfdStrings.Operations.NoSat, MfdStrings.Operations.NoHostileSatelliteInOrbit);
 
         float cost = MissionCost(c.Side, in def);
         if (c.HasPool && c.Balance < cost)
             return new Eval(Cta.Off, AvState.Caution, "NEED " + Mathf.CeilToInt(cost).ToString(CultureInfo.InvariantCulture) + "P",
                 "Pool " + Mathf.FloorToInt(c.Balance).ToString(CultureInfo.InvariantCulture) + " of " + Mathf.CeilToInt(cost).ToString(CultureInfo.InvariantCulture));
-        if (def.ActionId == WarOpsActionId.AsatLaunch) return new Eval(Cta.Fire, AvState.Ready, "READY", "Ready to launch");
-        if (!c.HasTarget) return new Eval(Cta.Aim, AvState.Caution, "AIM", "Pick a target zone");
+        if (def.ActionId == WarOpsActionId.AsatLaunch) return new Eval(Cta.Fire, AvState.Ready, MfdStrings.Operations.ReadyUpper, MfdStrings.Operations.ReadyToLaunch);
+        if (!c.HasTarget) return new Eval(Cta.Aim, AvState.Caution, MfdStrings.Operations.Aim, MfdStrings.Operations.PickATargetZone);
 
         if (satellite)
         {
             float wait = OpsOrbit.SecondsUntilOverhead(c.Side, c.GameTime, c.Span.x, c.Span.y, c.Target.X, c.Target.Z, OpsOrbit.TaskHorizonS);
             return wait < 0f
-                ? new Eval(Cta.Aim, AvState.Caution, "AIM", "No pass over this target soon")
-                : new Eval(Cta.Fire, AvState.Ready, "READY", wait <= 0f ? "Satellite overhead now" : "Next pass in " + Clock(wait));
+                ? new Eval(Cta.Aim, AvState.Caution, MfdStrings.Operations.Aim, MfdStrings.Operations.NoPassOverThisTargetSoon)
+                : new Eval(Cta.Fire, AvState.Ready, MfdStrings.Operations.ReadyUpper, wait <= 0f ? MfdStrings.Operations.SatelliteOverheadNow : MfdStrings.Operations.NextPassIn(Clock(wait)));
         }
         float d = Dist(site.X, site.Z, c.Target.X, c.Target.Z);
         return d <= def.RangeM
-            ? new Eval(Cta.Fire, AvState.Ready, "READY", MixedTitle(ZoneTitle(in c.Target)) + " in range · " + Km(d))
-            : new Eval(Cta.Aim, AvState.Caution, "AIM", "Out of range (" + Km(d) + " / " + Km(def.RangeM) + ")");
+            ? new Eval(Cta.Fire, AvState.Ready, MfdStrings.Operations.ReadyUpper, MfdStrings.Operations.InRange(MixedTitle(ZoneTitle(in c.Target)), Km(d)))
+            : new Eval(Cta.Aim, AvState.Caution, MfdStrings.Operations.Aim, MfdStrings.Operations.OutOfRange(Km(d), Km(def.RangeM)));
     }
 
     private static string ActionFrontEffect(WarOpsActionId id) => id switch
     {
-        WarOpsActionId.ReconPass => "reveals hostile units along the orbital pass",
-        WarOpsActionId.MoverTracking => "tracks hostile supply convoys and movers",
-        WarOpsActionId.AsatLaunch => "destroys enemy satellite and denies space",
-        WarOpsActionId.JamRadar => "-45% enemy air defence rating in the zone",
-        WarOpsActionId.CommsBlackout => "cuts hostile regiment readiness by 75%",
-        WarOpsActionId.AdNetDown => "drops hostile zone air defence by 80%",
-        WarOpsActionId.WatchPost => "spots ground contacts around target zone",
-        WarOpsActionId.Lase => "boosts friendly strike accuracy in the zone",
-        WarOpsActionId.Sabotage => "cuts hostile zone supply and damages sites",
-        WarOpsActionId.Barrage => "8 artillery shells suppress hostile zone strength",
-        WarOpsActionId.SmokeEmp => "freezes hostile readiness with smoke and EMP",
-        WarOpsActionId.PrecisionStrike => "guided round damages enemy SAM or OPS site",
-        _ => "supports theater operations",
+        WarOpsActionId.ReconPass => MfdStrings.Operations.RevealsHostileUnitsAlongTheOrbitalPass,
+        WarOpsActionId.MoverTracking => MfdStrings.Operations.TracksHostileSupplyConvoysAndMovers,
+        WarOpsActionId.AsatLaunch => MfdStrings.Operations.DestroysEnemySatelliteAndDeniesSpace,
+        WarOpsActionId.JamRadar => MfdStrings.Operations.Value45EnemyAirDefenceRatingInThe,
+        WarOpsActionId.CommsBlackout => MfdStrings.Operations.CutsHostileRegimentReadinessBy75,
+        WarOpsActionId.AdNetDown => MfdStrings.Operations.DropsHostileZoneAirDefenceBy80,
+        WarOpsActionId.WatchPost => MfdStrings.Operations.SpotsGroundContactsAroundTargetZone,
+        WarOpsActionId.Lase => MfdStrings.Operations.BoostsFriendlyStrikeAccuracyInTheZone,
+        WarOpsActionId.Sabotage => MfdStrings.Operations.CutsHostileZoneSupplyAndDamagesSites,
+        WarOpsActionId.Barrage => MfdStrings.Operations.Value8ArtilleryShellsSuppressHostileZoneStrength,
+        WarOpsActionId.SmokeEmp => MfdStrings.Operations.FreezesHostileReadinessWithSmokeAndEmp,
+        WarOpsActionId.PrecisionStrike => MfdStrings.Operations.GuidedRoundDamagesEnemySamOrOps,
+        _ => MfdStrings.Operations.SupportsTheaterOperations,
     };
 
     private static string ActionCockpitEffect(WarOpsActionId id) => id switch
     {
-        WarOpsActionId.ReconPass => "populates tactical map unit markers on pass",
-        WarOpsActionId.MoverTracking => "highlights moving vehicle tracks on map",
-        WarOpsActionId.AsatLaunch => "blinds enemy satellite recon and GMTI sweeps",
-        WarOpsActionId.JamRadar => "+4 s enemy radar lock delay, -45% range",
-        WarOpsActionId.CommsBlackout => "severs hostile C2 and datalink track sharing",
-        WarOpsActionId.AdNetDown => "blocks enemy SAM and AAA launches in the zone",
-        WarOpsActionId.WatchPost => "feeds early warning tracks into tactical log",
-        WarOpsActionId.Lase => "team laser-designates high-value targets",
-        WarOpsActionId.Sabotage => "disrupts rear logistics and parked air defences",
-        WarOpsActionId.Barrage => "heavy HE impact reduces hostile unit cover",
-        WarOpsActionId.SmokeEmp => "degrades enemy radar sensors inside smoke",
-        WarOpsActionId.PrecisionStrike => "surgical strike on active radar or launcher",
-        _ => "assists friendly sorties",
+        WarOpsActionId.ReconPass => MfdStrings.Operations.PopulatesTacticalMapUnitMarkersOnPass,
+        WarOpsActionId.MoverTracking => MfdStrings.Operations.HighlightsMovingVehicleTracksOnMap,
+        WarOpsActionId.AsatLaunch => MfdStrings.Operations.BlindsEnemySatelliteReconAndGmtiSweeps,
+        WarOpsActionId.JamRadar => MfdStrings.Operations.Value4SEnemyRadarLockDelay45,
+        WarOpsActionId.CommsBlackout => MfdStrings.Operations.SeversHostileC2AndDatalinkTrackSharing,
+        WarOpsActionId.AdNetDown => MfdStrings.Operations.BlocksEnemySamAndAaaLaunchesIn,
+        WarOpsActionId.WatchPost => MfdStrings.Operations.FeedsEarlyWarningTracksIntoTacticalLog,
+        WarOpsActionId.Lase => MfdStrings.Operations.TeamLaserDesignatesHighValueTargets,
+        WarOpsActionId.Sabotage => MfdStrings.Operations.DisruptsRearLogisticsAndParkedAirDefences,
+        WarOpsActionId.Barrage => MfdStrings.Operations.HeavyHeImpactReducesHostileUnitCover,
+        WarOpsActionId.SmokeEmp => MfdStrings.Operations.DegradesEnemyRadarSensorsInsideSmoke,
+        WarOpsActionId.PrecisionStrike => MfdStrings.Operations.SurgicalStrikeOnActiveRadarOrLauncher,
+        _ => MfdStrings.Operations.AssistsFriendlySorties,
     };
 
     private static bool Rolls(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;
 
     private static string StageValue(in WarOpsSiteView s, float gameTime) => s.Stage == 1
-        ? (s.Kind == WarOpsSiteKind.SofCamp ? "INBOUND" : Rolls(s.Kind) ? "ROLLING" : "TASKED")
-        : "LIVE " + Sec(s.ActiveUntil - gameTime);
+        ? (s.Kind == WarOpsSiteKind.SofCamp ? MfdStrings.Operations.Inbound : Rolls(s.Kind) ? MfdStrings.Operations.Rolling : MfdStrings.Operations.Tasked)
+        : MfdStrings.Operations.Live(Sec(s.ActiveUntil - gameTime));
 
     private static string StageChip(in WarOpsSiteView s, float gameTime) => s.Stage == 1
-        ? (s.Kind == WarOpsSiteKind.SofCamp ? "Inbound" : Rolls(s.Kind) ? "Rolling" : "Tasked")
-        : "Live " + Sec(s.ActiveUntil - gameTime);
+        ? (s.Kind == WarOpsSiteKind.SofCamp ? MfdStrings.Operations.InboundLabel : Rolls(s.Kind) ? MfdStrings.Operations.RollingLabel : MfdStrings.Operations.TaskedLabel)
+        : MfdStrings.Operations.LiveFormat(Sec(s.ActiveUntil - gameTime));
 
     private static string StageDetail(in WarOpsSiteView s) => s.Kind switch
     {
-        WarOpsSiteKind.SofCamp => s.Stage == 1 ? "Heli flying the team in" : "Team on the ground",
-        WarOpsSiteKind.Satellite => s.Stage == 1 ? "Waiting for pass over target" : "Imaging target",
-        _ when s.Stage == 1 => "Truck driving out to firing point",
-        _ => "Running on " + MixedTitle(ZoneShortAt(s.TargetX, s.TargetZ)),
+        WarOpsSiteKind.SofCamp => s.Stage == 1 ? MfdStrings.Operations.HeliFlyingTheTeamIn : MfdStrings.Operations.TeamOnTheGround,
+        WarOpsSiteKind.Satellite => s.Stage == 1 ? MfdStrings.Operations.WaitingForPassOverTarget : MfdStrings.Operations.ImagingTarget,
+        _ when s.Stage == 1 => MfdStrings.Operations.TruckDrivingOutToFiringPoint,
+        _ => MfdStrings.Operations.RunningOn(MixedTitle(ZoneShortAt(s.TargetX, s.TargetZ))),
     };
 
     // ---- actions ----
@@ -817,7 +791,7 @@ internal sealed class OpsSitesPanel : MfdPage
     {
         if (!WarState.Available || WarState.LocalSide == 0) return;
         armed = true; armedId = id; pick = Pick.None;
-        string label = OpsDefinitions.TryGetAction(id, out OpsActionDef def) ? def.Label : "OPS";
+        string label = OpsDefinitions.TryGetAction(id, out OpsActionDef def) ? def.Label : MfdStrings.Operations.OpsUpper;
         MapPicker.TryArm(MapPicker.Support, MapPicker.GestureRight, "AIM " + label + " · CLICK A ZONE");
         AvUiSound.Play(AvUiCue.Engage);
         Refresh();
@@ -1099,10 +1073,10 @@ internal sealed class OpsSitesPanel : MfdPage
 
     private string SatelliteWhere(in Ctx c)
     {
-        if (OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out float x, out float z)) return "Over " + MixedTitle(ZoneShortAt(x, z));
+        if (OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out float x, out float z)) return MfdStrings.Operations.Over(MixedTitle(ZoneShortAt(x, z)));
         float back = 1f;
         while (back < OpsOrbit.PeriodS && !OpsOrbit.GroundPoint(c.Side, c.GameTime + back, c.Span.x, c.Span.y, out _, out _)) back += 1f;
-        return "Below horizon · " + Clock(back);
+        return MfdStrings.Operations.BelowHorizon(Clock(back));
     }
 
     private static bool HasAliveEnemySatellite(byte side)
@@ -1128,6 +1102,7 @@ internal sealed class OpsSitesPanel : MfdPage
     private static void SetMapFocus(int tab, bool hasTarget, float x, float z, float armedRange, WarOpsSiteKind armedSite)
     {
         if (tab == ActiveTab && hasTarget == HasTarget && x == TargetX && z == TargetZ && armedRange == ArmedRangeM && armedSite == ArmedSite) return;
+        if (tab != ActiveTab) SupportMapMode.ShowTab(tab >= 0, tab > TabFob && tab < TabCount ? TabFamily[tab] : (WarOpsFamily?)null);
         ActiveTab = tab; HasTarget = hasTarget; TargetX = x; TargetZ = z; ArmedRangeM = armedRange; ArmedSite = armedSite;
         FocusRevision++;
     }
@@ -1158,9 +1133,9 @@ internal sealed class OpsSitesPanel : MfdPage
         return (t / 60).ToString(CultureInfo.InvariantCulture) + ":" + (t % 60).ToString("00", CultureInfo.InvariantCulture);
     }
 
-    private static string ZoneTitle(in WarZoneView z) => string.IsNullOrEmpty(z.Name) ? "ZONE " + z.Id : z.Name.ToUpperInvariant();
+    private static string ZoneTitle(in WarZoneView z) => string.IsNullOrEmpty(z.Name) ? MfdStrings.Operations.Zone(z.Id) : z.Name.ToUpperInvariant();
     private static string ZoneShort(int zoneId) =>
-        zoneId > 0 && WarState.TryGetZone(zoneId, out WarZoneView z) && !string.IsNullOrEmpty(z.Name) ? z.Name.ToUpperInvariant() : "REAR";
+        zoneId > 0 && WarState.TryGetZone(zoneId, out WarZoneView z) && !string.IsNullOrEmpty(z.Name) ? z.Name.ToUpperInvariant() : MfdStrings.Operations.Rear;
 
     private static string ZoneShortAt(float x, float z)
     {
@@ -1172,7 +1147,7 @@ internal sealed class OpsSitesPanel : MfdPage
             float d2 = DistSq(x, z, zones[i].X, zones[i].Z);
             if (d2 < bestD2) { bestD2 = d2; best = i; }
         }
-        return best >= 0 ? ZoneTitle(zones[best]) : "THEATER";
+        return best >= 0 ? ZoneTitle(zones[best]) : MfdStrings.Operations.Theater;
     }
 
     private static float EffectiveCost(byte side, float baseCost) =>
@@ -1192,24 +1167,24 @@ internal sealed class OpsSitesPanel : MfdPage
 
     internal static string SiteName(WarOpsSiteKind kind) => kind switch
     {
-        WarOpsSiteKind.Artillery => "BATTERY",
-        WarOpsSiteKind.LaunchPad => "LAUNCH SITE",
-        WarOpsSiteKind.Satellite => "SATELLITE",
-        WarOpsSiteKind.EwTruck => "EW TRUCK",
-        WarOpsSiteKind.DataCenter => "DATA CENTER",
-        WarOpsSiteKind.SofCamp => "SOF CAMP",
-        _ => "OPS SITE",
+        WarOpsSiteKind.Artillery => MfdStrings.Operations.Battery,
+        WarOpsSiteKind.LaunchPad => MfdStrings.Operations.LaunchSite,
+        WarOpsSiteKind.Satellite => MfdStrings.Operations.Satellite,
+        WarOpsSiteKind.EwTruck => MfdStrings.Operations.EwTruck,
+        WarOpsSiteKind.DataCenter => MfdStrings.Operations.DataCenter,
+        WarOpsSiteKind.SofCamp => MfdStrings.Operations.SofCamp,
+        _ => MfdStrings.Operations.OpsSite,
     };
 
     private static string SiteDisplayName(WarOpsSiteKind kind) => kind switch
     {
-        WarOpsSiteKind.Artillery => "Artillery battery",
-        WarOpsSiteKind.LaunchPad => "Launch pad",
-        WarOpsSiteKind.Satellite => "Satellite",
-        WarOpsSiteKind.EwTruck => "EW truck",
-        WarOpsSiteKind.DataCenter => "Data center",
-        WarOpsSiteKind.SofCamp => "SOF camp",
-        _ => "OPS site",
+        WarOpsSiteKind.Artillery => MfdStrings.Operations.ArtilleryBattery,
+        WarOpsSiteKind.LaunchPad => MfdStrings.Operations.LaunchPad,
+        WarOpsSiteKind.Satellite => MfdStrings.Operations.SatelliteLabel,
+        WarOpsSiteKind.EwTruck => MfdStrings.Operations.EwTruckLabel,
+        WarOpsSiteKind.DataCenter => MfdStrings.Operations.DataCenterLabel,
+        WarOpsSiteKind.SofCamp => MfdStrings.Operations.SofCampLabel,
+        _ => MfdStrings.Operations.OpsSiteLabel,
     };
 
     private static string MixedTitle(string raw)
@@ -1310,50 +1285,69 @@ internal sealed class OpsSitesPanel : MfdPage
         }
     }
 
-    // 4-tile AvMetric KPI deck (POOL, INCOME, ASSETS, LIVE) with 18px military AvIcons, 12-segment LED gauges, and 3.5px corner fiducials.
     private sealed class OpsKpiDeck : AvPart
     {
-        private readonly AvMetric[] tiles = new AvMetric[4];
+        private readonly TMP_Text[] headings = new TMP_Text[4], values = new TMP_Text[4];
+        private readonly AvState[] states = new AvState[4];
+        private readonly string[] lastValues = new string[4], lastUnits = new string[4];
 
         public OpsKpiDeck(RectTransform parent)
         {
-            Rect = AvLay.Child(parent, "OpsKpiDeck");
-            string[] keys = { "POOL", "INCOME", "ASSETS", "LIVE" };
-            for (int i = 0; i < tiles.Length; i++)
-                tiles[i] = new AvMetric(Rect, keys[i], AvGaugeShape.Segments);
+            Rect = AvLay.Child(parent, "Operations ledger");
+            string[] labels = { MfdStrings.Operations.RequisitionPool, MfdStrings.Operations.RequisitionIncome,
+                MfdStrings.Operations.BaseCapacity, MfdStrings.Operations.ActiveTasks };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                headings[i] = AvText.Make(Rect, "Key" + i, AvTextRole.Label, labels[i]);
+                values[i] = AvText.Make(Rect, "Value" + i, AvTextRole.DataStrong, "--");
+                AvText.Fit(headings[i], false);
+                AvText.Fit(values[i], false);
+            }
+            Restyle();
         }
 
-        public int Count => tiles.Length;
+        public int Count => values.Length;
 
-        public void Set(int index, string value, string unit, AvState state, float fill01 = 0f)
+        public void Set(int index, string value, string unit, AvState state)
         {
-            if (index < 0 || index >= tiles.Length) return;
-            tiles[index].Set(value, unit, fill01, state);
+            if (value != lastValues[index] || unit != lastUnits[index])
+            {
+                lastValues[index] = value;
+                lastUnits[index] = unit;
+                AvText.Set(values[index], string.IsNullOrEmpty(unit) ? value : value + " " + unit);
+            }
+            if (state == states[index]) return;
+            states[index] = state;
+            AvBind.Color(values[index], ValueInk(state));
         }
 
-        public void SetHelp(int index, string help)
-        {
-            if (index < 0 || index >= tiles.Length || string.IsNullOrEmpty(help)) return;
-            AvHelpTip.Attach(tiles[index].Rect.gameObject, help);
-        }
+        private static Color ValueInk(AvState state) => state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
 
-        public override float Measure(float width) => tiles[0].Measure(AvFlowMath.ColumnWidth(width, 4, 6f));
+        public override float Measure(float width) => 38f;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float cw = AvFlowMath.ColumnWidth(s.W, 4, 6f);
-            for (int i = 0; i < tiles.Length; i++)
-                tiles[i].Place(new AvSlot(i * (cw + 6f), 0f, cw, s.H));
+            float column = s.W / Count;
+            for (int i = 0; i < Count; i++)
+            {
+                float left = i * column + 6f;
+                float width = Mathf.Max(1f, column - 10f);
+                AvLay.Place(headings[i], left, 1f, width, 15f);
+                AvLay.Place(values[i], left, 15f, width, 21f);
+            }
         }
 
         public override void Restyle()
         {
-            for (int i = 0; i < tiles.Length; i++) tiles[i].Restyle();
+            for (int i = 0; i < Count; i++)
+            {
+                AvBind.Color(headings[i], AvInk.Dim);
+                AvBind.Color(values[i], ValueInk(states[i]));
+            }
         }
     }
 
-    // 2-column borderless s2 Asset cards (AvIcon, status chip, site name, 10-segment LED bar, Focus button) with corner fiducials.
     private sealed class OpsAssetDeck : AvPart
     {
         private readonly int count;
@@ -1403,14 +1397,11 @@ internal sealed class OpsSitesPanel : MfdPage
                 var barGo = new GameObject("Bar", typeof(RectTransform), typeof(CanvasRenderer));
                 barGo.transform.SetParent(a.Rect, false);
                 a.Bar = barGo.AddComponent<AvGaugeGraphic>();
-                a.Bar.Shape = AvGaugeShape.Segments;
-                a.Bar.Segments = 10;
-                a.Bar.SegmentGap = 1.5f;
+                a.Bar.Shape = AvGaugeShape.Bar;
                 a.Bar.raycastTarget = false;
 
-                a.FocusBtn = AvControl.Make(a.Rect, new AvControl.Spec("FOCUS", () => onFocus?.Invoke(a.Kind), AvButtonStyle.Quiet, AvIcon.Focus2));
+                a.FocusBtn = AvControl.Make(a.Rect, new AvControl.Spec(MfdStrings.Operations.Focus, () => onFocus?.Invoke(a.Kind), AvButtonStyle.Quiet, AvIcon.Focus2));
                 a.FocusBtn.SingleLine();
-                a.FocusBtn.Help = "Centre the tactical map on this OPS asset.";
                 slots[i] = a;
             }
             Restyle();
@@ -1463,12 +1454,10 @@ internal sealed class OpsSitesPanel : MfdPage
         private static void PaintSlot(AssetSlot a)
         {
             Color stColor = a.State == AvState.Inert ? AvInk.Dim : AvInk.State(a.State);
-            a.Frame.SetTopSpecular(Color.white.WithAlpha(0.055f));
-            a.Frame.SetBracket(4f, (a.State == AvState.Inert ? AvInk.Hairline : stColor).WithAlpha(0.5f));
+
+
             a.Frame.Paint(AvInk.Surface, Color.clear);
-            Color carbonTint = Color.Lerp(new Color(0.76f, 0.85f, 0.94f, 1f), AvStyleHost.FuiColor("select", AvTheme.RailInfo), 0.35f).WithAlpha(0.075f);
-            AvTextures.AttachBacking(a.Rect, "TexHeaderCarbon", AvTextures.HeaderCarbon, carbonTint, 42f, new Vector2(1.1f, 1f));
-            a.Frame.rectTransform.SetAsFirstSibling();
+
             a.Icon.color = stColor;
             a.Title.color = AvInk.Ink;
             a.Site.color = AvInk.Dim;
@@ -1535,7 +1524,6 @@ internal sealed class OpsSitesPanel : MfdPage
 
         private float MinRowH => dense ? 30f : 36f;
 
-        public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value, name); } }
         public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
 
         public void Set(string n, string s, string badge, AvState st = AvState.Info)

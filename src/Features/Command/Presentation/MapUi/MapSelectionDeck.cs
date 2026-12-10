@@ -26,7 +26,6 @@ internal static class MapSelectionDeck
         root != null && root.gameObject.activeInHierarchy &&
         MapUiPointer.Contains(embedded ? MfdMapControls.Root : root, screen);
 
-    internal static AvFooter Footer => embedded ? MfdMapControls.Footer : line;
 
     internal static RectTransform ViewSlot => MfdMapControls.Shown ? MfdMapControls.ViewSlot : viewSlot;
 
@@ -107,12 +106,12 @@ internal static class MapSelectionDeck
         count.text = AvNum.Fixed(total, 0) + (total == 1 ? " TRACK" : " TRACKS");
         count.color = total > 0 ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
         int other = total - hostile - own;
-        split.text = total == 0 ? "NOTHING SELECTED"
-            : Tinted(hostile + " HOSTILE", AvStyleHost.FuiColor("danger", AvTheme.Alert)) + "  ·  " +
-              Tinted(own + " OWN", AvStyleHost.FuiColor("friendly", AvTheme.Friendly)) +
-              (other > 0 ? "  ·  " + other + " OTHER" : "");
+        split.text = total == 0 ? MfdStrings.Map.NothingSelected
+            : Tinted(MfdStrings.Map.Hostile(hostile), AvStyleHost.FuiColor("danger", AvTheme.Alert)) + "  ·  " +
+              Tinted(MfdStrings.Map.Own(own), AvStyleHost.FuiColor("friendly", AvTheme.Friendly)) +
+              (other > 0 ? "  ·  " + MfdStrings.Map.Other(other) : "");
         frameButton.Interactable = typeButton.Interactable = clearButton.Interactable = total > 0;
-        clearButton.Label = total > 0 ? "CLEAR " + AvNum.Fixed(total, 0) : "CLEAR";
+        clearButton.Label = total > 0 ? MfdStrings.Map.Clear(AvNum.Fixed(total, 0)) : MfdStrings.Map.ClearUpper;
     }
 
     private static string Tinted(string text, Color color) => "<color=#" + ColorUtility.ToHtmlStringRGB(color) + ">" + text + "</color>";
@@ -169,7 +168,6 @@ internal static class MapSelectionDeck
             fold = AvControl.Make(root, new AvControl.Spec("", Fold, AvButtonStyle.Quiet, AvIcon.ChevronUp));
             MfdChromeLay.Place(fold.Rect, new Rect(Width - 30f, -5f, 24f, 20f));
             fold.Bracket = 0f;
-            fold.Help = "Fold the map console to its header, or open it again.";
         }
 
         var bodyGo = new GameObject("Body", typeof(RectTransform));
@@ -178,28 +176,21 @@ internal static class MapSelectionDeck
         MfdChromeLay.Place(body, new Rect(0f, 0f, Width, HeadH));
 
         float y = -HeadH, third = (Width - 2f * Pad - 2f * Gap) / 3f;
-        frameButton = Tool("FRAME", AvIcon.Focus2, MfdMapInteractions.FrameSelection, Pad, y, third,
-            "Centre the view on what is selected (zoomed in on a single track).");
-        typeButton = Tool("SAME TYPE", AvIcon.Filter, MfdMapInteractions.SelectSameType, Pad + third + Gap, y, third,
-            "Select every visible track of the first selected one's type and side, and only those.");
-        clearButton = Tool("CLEAR", AvIcon.Trash, MfdMapInteractions.ClearSelectionTool, Pad + 2f * (third + Gap), y, third,
-            "Empty the selection (while you fly, your target list too). A click on bare map leaves it.");
+        frameButton = Tool(MfdStrings.Map.Frame, AvIcon.Focus2, MfdMapInteractions.FrameSelection, Pad, y, third);
+        typeButton = Tool(MfdStrings.Map.SameType, AvIcon.Filter, MfdMapInteractions.SelectSameType, Pad + third + Gap, y, third);
+        clearButton = Tool(MfdStrings.Map.ClearUpper, AvIcon.Trash, MfdMapInteractions.ClearSelectionTool, Pad + 2f * (third + Gap), y, third);
 
         float x = Pad;
         y -= RowH + Gap + 2f;
-        clickKey = Group(click, "CLICK", new[] { "ADDS", "ONLY" }, SetClick, ref x, ref y,
-            "What a click on a track does: ADDS builds the selection up (a second click drops it); ONLY makes it the only one. Shift or Ctrl + click always adds.");
-        dragKey = Group(drag, "DRAG", new[] { "PANS", "BOXES" }, SetDrag, ref x, ref y,
-            "What a plain left drag does: PANS moves the map; BOXES draws a box that adds. Shift-drag does the other one, Ctrl-drag always drops.");
-        sideKey = Group(side, "BOX", new[] { "ALL", "HOSTILE", "OWN" }, SetSide, ref x, ref y,
-            "Which tracks a selection box picks up, adding or dropping.");
+        clickKey = Group(click, "CLICK", new[] { "ADDS", "ONLY" }, SetClick, ref x, ref y);
+        dragKey = Group(drag, "DRAG", new[] { "PANS", "BOXES" }, SetDrag, ref x, ref y);
+        sideKey = Group(side, "BOX", new[] { "ALL", "HOSTILE", "OWN" }, SetSide, ref x, ref y);
         modesBottom = -y + SegH + Gap + 2f;
 
         if (embedded)
         {
             AvLay.Fill(root);
             AvLay.Fill(body);
-            root.gameObject.AddComponent<AvHelpScope>().Footer = MfdMapControls.Footer;
             nextRead = 0f;
             LayoutEmbedded(layer.rect.width);
             MfdMapControls.RequestRefresh();
@@ -214,7 +205,6 @@ internal static class MapSelectionDeck
             AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(.45f)).raycastTarget = false;
 
         line = new AvFooter(body);
-        root.gameObject.AddComponent<AvHelpScope>().Footer = line;
         nextRead = 0f;
         viewShown = MfdTerrainRelief.IsDrawing;
         Apply();
@@ -289,17 +279,16 @@ internal static class MapSelectionDeck
         return t;
     }
 
-    private static AvControl Tool(string label, AvIcon icon, System.Action onClick, float x, float y, float width, string help)
+    private static AvControl Tool(string label, AvIcon icon, System.Action onClick, float x, float y, float width)
     {
         AvControl control = AvControl.Make(body, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
         MfdChromeLay.Place(control.Rect, new Rect(x, y, width, RowH));
         control.SingleLine();
         control.Bracket = 0f;
-        control.Help = help;
         return control;
     }
 
-    private static TMP_Text Group(AvControl[] slots, string key, string[] names, System.Action<int> set, ref float x, ref float y, string help)
+    private static TMP_Text Group(AvControl[] slots, string key, string[] names, System.Action<int> set, ref float x, ref float y)
     {
         TMP_Text label = Text(body, key, AvTextRole.Micro, key, new Rect(0f, 0f, 40f, SegH), AvStyleHost.FuiColor("key", AvTheme.RailInfo));
         float keyW = Mathf.Ceil(AvText.Width(label)) + 5f, total = keyW;
@@ -309,7 +298,6 @@ internal static class MapSelectionDeck
             slots[i] = AvControl.Make(body, new AvControl.Spec(names[i], () => { set(index); nextRead = 0f; }, AvButtonStyle.Quiet));
             slots[i].SingleLine();
             slots[i].Bracket = 0f;
-            slots[i].Help = help;
             total += Mathf.Ceil(slots[i].PreferredWidth) + (i > 0 ? SegGap : 0f);
         }
         if (x > Pad && x + total > Width - Pad) { x = Pad; y -= SegH + Gap; }

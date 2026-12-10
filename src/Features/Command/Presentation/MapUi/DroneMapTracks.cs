@@ -12,7 +12,7 @@ internal static class DroneMapTracks
     private static readonly List<(TMP_Text Text, AvIcon Glyph)> markers = new List<(TMP_Text, AvIcon)>();
     private static RectTransform layer;
 
-    internal static void Draw(DynamicMap map)
+    internal static void Draw(DynamicMap map, SatelliteOverlay satellite = null)
     {
         contacts.Clear();
         int shown = 0;
@@ -51,7 +51,11 @@ internal static class DroneMapTracks
                     if (!bounds.Contains(at) || bounds.height <= 0f) continue;
                     contacts.Add((track, RectTransformUtility.WorldToScreenPoint(camera, world),
                         Vector2.Distance(at, bounds.center) / bounds.height));
-                    if (!native || selected) Mark(viewport, shown++, world, native ? AvIcon.Focus2 : AvIcon.Drone, selected);
+                    if (!native || selected)
+                    {
+                        if (satellite != null) satellite.AddDrone(world, selected);
+                        else Mark(viewport, shown++, world, native ? AvIcon.Focus2 : AvIcon.Drone, selected);
+                    }
                 }
             }
         }
