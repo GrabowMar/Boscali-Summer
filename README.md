@@ -1,142 +1,138 @@
 # Boscali Summer
 
-**[Download 0.2.17.5](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.5)** · [Install](#install) · [First flight](#first-flight) · [Aircraft](#aircraft-and-vanguard) · [Maps](#maps) · [Cockpit](#cockpit-and-command) · [Wing](#wing) · [Weather](#weather) · [Anomalies](#anomalies) · [Help](#troubleshooting)
+**[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.2.17.5/BoscaliSummer.dll)** · [0.2.17.5 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.5) · [Changelog](CHANGELOG.md)
 
-Boscali Summer is a campaign and sandbox overhaul for *Nuclear Option*. Fly the dawn patrol for a cash-strapped freight company, lead a four-ship through a thunderstorm, or take the general’s seat and set priorities across the front.
+Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds five aircraft, four maps, and a moving front line to *Nuclear Option*.
 
-![Boscali Summer for Nuclear Option. Two FS-20 Vortex jets emerging from a break in the storm clouds at dusk.](media/readme/cover.webp)
+![Two FS-20 Vortex jets break through storm clouds at dusk.](media/readme/cover.webp)
 
-**[0.2.17.5 — Consolidation and Reorganization 3/4 update](CHANGELOG.md)** adds factory assignments, resource filters on the map, and a redesigned hangar. [Read the release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.5).
+[Install](#install) · [First flight](#first-flight) · [Aircraft](#aircraft) · [Maps](#maps) · [Wing and command](#wing-and-command) · [OPS](#ops) · [Misc and controls](#misc-and-controls) · [Help](#help)
 
 ## Install
 
-Tested on Windows with **Nuclear Option 0.34.6** and **BepInEx 5.4.23.x**. Back up your saves and configuration before updating.
+Tested on **Windows** with **Nuclear Option 0.34.6** and **BepInEx 5.4.23.x**.
 
-1. Install [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases) in the folder containing `NuclearOption.exe`. Launch the game once, then close it.
-2. Download **`BoscaliSummer.dll`** from [Releases](https://github.com/GrabowMar/Boscali-Summer/releases). Create the `BoscaliSummer` folder and put the file here.
+1. Extract [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases) beside `NuclearOption.exe`. Launch the game once, then close it.
+2. Create the `BoscaliSummer` folder and place the [DLL](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.2.17.5/BoscaliSummer.dll) here.
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
    ```
 
-3. If you have the standalone Wing Command plugin, disable it. Start the game and look for **Boscali Summer** in the mission picker.
+3. Disable standalone Wing Command if installed, then launch the game. The DLL includes Wing Command and all assets. No Blueprinter needed.
 
-The release DLL includes Wing Command, maps, aircraft, and audio. Boscali Summer runs without Blueprinter.
+**Updating?** Close the game, back up `BepInEx/config`, and replace the DLL. Move any old `assets` or `Maps` folders out of the Boscali Summer plugin folder.
 
-**To update**, close the game and replace the old DLL. Move any leftover `assets` or `Maps` folders from an older Boscali Summer installation out of the plugin folder. Keep your settings and saves in `BepInEx/config`.
-
-**Multiplayer is experimental.** Everyone in the lobby needs the same build. The host sets the shared rules. Each pilot can customize their own displays and effects.
+**Multiplayer is experimental.** Everyone in the lobby needs the same build.
 
 ## First flight
 
-Open **Boscali Summer** in the mission picker and choose a starting point.
+Choose **Boscali Summer** in the mission picker. Start with **Free Flight** over the volcano on **Marisol Islands**.
 
-| Pick | What to expect |
+| Mode | What you’ll do |
 | --- | --- |
-| **Campaign / Prologue: [The Tassara Job](#the-tassara-job)** | A story mission with a briefing, radio choices, and a change of aircraft. |
-| **Free Flight** | Explore one of the four new maps at your own pace. |
-| **WarBox** | A front that moves while you fly. Convoys bring supplies and factories replace losses between sorties. |
-| **Fuzzball** | Both teams get the same aircraft. First to 75 kills wins, or the higher score after 20 minutes. |
-| **Heavyweight** | Deliver cargo, then swap sides and fly the same routes as the interceptors. Only unloaded cargo scores. |
+| **WarBox** | Fly sorties as the front moves and factories replace losses. |
+| **Fuzzball** | Race to 75 kills in 20 minutes. Both teams fly the same aircraft. |
+| **Heavyweight** | Deliver cargo, then swap sides and intercept the next run. |
 
-### The Tassara Job
+If prompted, choose **Enable Available Systems** for the full experience or **Battlefield Off / Immersion Only** to keep the original battlefield.
 
-Meridian Freight & Aviation Services has three Crickets, a leased helicopter, and a client who pays late. You’re **Ronin**, flying a CI-22 over the Tifa oil wells at first light. Three checkpoints are on the schedule. The unlogged cargo flight behind the ridge isn’t.
+**The full campaign is in development.**
 
-![The Tassara Job title card and the opening flight in Ronin’s CI-22 Cricket, with Tifa Tower on the radio.](media/readme/campaign.webp)
+## Aircraft
 
-Choose **Peacemaker** or **Profiteer** when the radio offers a reply. Keep the captions on, as some lines are text only. The prologue sets its own rules.
+![XF-72 Nightjar, KR-37 Rosomakha, VS-4 Skylark, and SV-78 Shearwater in flight.](media/readme/aircraft.webp)
 
-When another mission opens the **Systems** prompt, choose **Enable Available Systems** for the full experience or **Battlefield Off / Immersion Only** to keep the mission’s original battlefield. You can also choose individual features.
+- **XF-72 Nightjar** — High-altitude interceptor with a cockpit taxi camera.
+- **KR-37 Rosomakha** — Two seats, short takeoffs, vertical landings.
+- **VS-4 Skylark** — Four lift fans let you hover in place.
+- **SV-78 Shearwater** — Lift off as a tiltrotor, then fold the rotors for jet cruise.
+- **KY-44 Groza** — Eight engines for hauling freight or serving as a flying carrier.
 
-## Aircraft and Vanguard
+<details>
+<summary>Groza and Vanguard equipment</summary>
 
-![The XF-72 Nightjar above the coast, KR-37 Rosomakha over clouds, VS-4 Skylark with four lift fans, and SV-78 Shearwater in jet cruise.](media/readme/aircraft.webp)
+![The eight-engine Groza and a staged display of Vanguard equipment.](media/readme/vanguard.webp)
 
-The **XF-72 Nightjar** is a high-altitude interceptor. The two-seat **KR-37 Rosomakha** pairs forward-swept wings with short takeoffs and vertical landings. The **VS-4 Skylark** hovers on four fans. The **SV-78 Shearwater** folds its rotors for jet cruise.
+Vanguard adds escort drones, cargo gliders, and the Skywell airborne service platform.
 
-![The eight-engine KY-44 Groza over the coast and a staged display of Vanguard equipment over the water.](media/readme/vanguard.webp)
-
-The **KY-44 Groza** can haul freight or serve as a flying carrier. The **Vanguard** module adds experimental equipment including escort drones, cargo gliders, and the Skywell airborne service platform. The right-hand frame shows a staged selection from the module.
-
-### SA-74N explosion
-
-From across the bay, the flash gives way to a rolling column of dust. As the cloud rises, ash falls and the daylight fades. For gentler effects, turn on **Reduced Flashes** under **Settings → This Pilot → Visuals**.
-
-![Two stages of the SA-74N explosion, from the fireball above the ridge to a mushroom cloud towering over the coastline.](media/readme/sa-74n.webp)
+</details>
 
 ## Maps
 
-All four maps offer **Free Flight** and **WarBox**. Each also has a mission that makes use of its terrain.
+All four maps support **Free Flight** and **WarBox**.
 
-![Marisol Islands’ harbor beneath a volcano, Polaris Station on Hvitsund, the Helios Array on Ashkara, and the coast of Tassara at sunset.](media/readme/maps.webp)
+![Marisol’s volcanic harbor, Hvitsund’s Polaris Station, Ashkara’s Helios Array, and the coast of Tassara.](media/readme/maps.webp)
 
-| Map | Try this mission |
+| Map | Mission to try |
 | --- | --- |
-| **Marisol Islands** | In **Naval War**, two fleets converge in the channel between islands. |
-| **Hvitsund** | In **Slippery Slope**, defenders rely on the ice runway at Breen as an invasion approaches by sea. |
-| **Ashkara** | Win **King of the Hill** by holding the Helios Array for eight uninterrupted minutes. |
-| **Tassara** | Fly the desert cargo routes in **Heavyweight**, or start the campaign here. |
+| **Marisol Islands** | **Naval War** brings two fleets into the channel between islands. |
+| **Hvitsund** | Defend Breen’s ice runway in **Slippery Slope**. |
+| **Ashkara** | Hold the Helios Array for eight minutes in **King of the Hill**. |
+| **Tassara** | Fly the desert cargo routes in **Heavyweight**. |
 
-## Cockpit and command
+## Wing and command
 
-The new **head-up display (HUD)** puts fuel and throttle on either side of the flight path. A waypoint cue shows the distance and time remaining as you bank. Configure the board, visor, flight aids, and controls under **Settings → This Pilot → HUD**.
+Use the left sidebar on the full map.
 
-![An FS-20 banking over the clouds with the waypoint 14 km ahead, fuel and throttle arcs, and a route displayed in the lower left.](media/readme/hud.webp)
+- **Missions → Jobs** — Pick a sortie and leave command to the AI.
+- **Wing** — Solo pilots and hosts can call up to three AI wingmen. If you eject, take over a surviving wingman’s aircraft.
+- **Theater → Take Seat** — Lead the war effort. Assign factories in **Faction → Production** and check resource deposits in **Logistics**.
 
-| Default control | Action |
+![The Theater page beside the relief map, with fronts, pilot tasks, and an event log.](media/readme/theater.webp)
+
+## OPS
+
+Open **OPS** in the map sidebar to check available support and build a forward operating base (FOB).
+
+1. Choose **FOB → Place FOB**. Right-click level ground in friendly territory at least 2.5 km from airfields.
+2. Track trucks on the **FOB** tab. For wing training perks, build an **Aid Station** and then a **Flight School** under **Skill**.
+3. Flying earns you picks. Spend them in **Pilot → Authorizations** to unlock higher tiers of **Space**, **Cyber**, and **SOF**. **Fires** needs no authorization.
+
+## Misc and controls
+
+| In flight | Default keys and menus |
 | --- | --- |
-| <kbd>C</kbd> | Tap to keep the interaction menu open, or hold, point, and release to choose an action. |
-| <kbd>V</kbd> | Hold for the translucent quick map. Scroll to zoom and press <kbd>N</kbd> to toggle north-up. |
-| <kbd>Ctrl</kbd> + <kbd>O</kbd> | Open the weather console. The host can change the sky. |
-| <kbd>F7</kbd> | Open **Misc** directly, including the Spooktober incident files. |
+| Cockpit menu | Tap <kbd>C</kbd>, or hold it, point, and release. |
+| Quick map | Hold <kbd>V</kbd>. Scroll to zoom. Press <kbd>N</kbd> for north-up. |
+| Autopilot | **Wing → Route → Draw**. Right-click to add waypoints, then choose **My autopilot → NAV**. |
+| Autoland | <kbd>C</kbd> → **Flight → Autoland** on supported aircraft. |
+| Target presets | Save up to 12 filter profiles in **Targets → Filter**. Assign favorites to <kbd>F6</kbd>, <kbd>F9</kbd>, and <kbd>F10</kbd>. |
+| Weather | As host, press <kbd>Ctrl</kbd> + <kbd>O</kbd> and try **Supercell day**. |
+| Reduced flashes | **Settings → This Pilot → Visuals → Reduced Flashes** |
+| Solo battle saves | **Settings → This Pilot → Saves** |
 
-### Wing
+**Radio** — Choose a station under **Broadcast** and adjust chatter under **Military**. For your own soundtrack, select **Music → Open folder**, add MP3, OGG, or WAV files, then **Rescan**.
 
-In solo play or as host, open **Wing** on the full map and call up to three AI wingmen. Choose **Formation** to change the shape, spacing, and vertical separation. If you eject, you can continue the sortie in a surviving wingman’s aircraft.
+**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends or take on Fallen Ace, Hell’s Army, and Gigafly solo. Hosts can also spawn units with **ARES** when the mission allows it.
 
-![The Wing display with three airborne wingmen in Finger Four, the spacing control set to 80 metres, and the formation plotted beside the map.](media/readme/wing.webp)
+<details>
+<summary>Cockpit, wing, weather, and Spooktober screenshots</summary>
 
-### Map and MFD pages
+![The HUD shows fuel, throttle, and time to the next waypoint.](media/readme/hud.webp)
 
-Use the map’s left sidebar to switch multifunction display (MFD) pages. Fold the console for a wider view. The bottom bar switches between **Tactical map**, **Logistics**, and **Ops**.
+![Three wingmen in Finger Four with 80 metres of spacing.](media/readme/wing.webp)
 
-![The Theater MFD shows front status, pilot tasks, and offensives alongside the relief map and event log.](media/readme/theater.webp)
+![A supercell and a storm at sunset.](media/readme/weather.webp)
 
-- **Theater** shows which fronts need supplies. Leave command to the AI general or choose **Take Seat** to set priorities yourself.
-- **Missions** lists jobs for pilots. Pick one to see where your flight can help.
-- **Ops** lets you establish a base, develop its facilities, and check which support services are available.
-- **Pilot** tracks your career and authorizations. Manage single-player battle saves under **Settings → This Pilot → Saves**.
+![A flash over the ridge and a rising cloud of dust and ash.](media/readme/sa-74n.webp)
 
-## Weather
+![Kaiju, Fallen Ace, Hell’s Army, and Gigafly in four separate encounters.](media/readme/anomalies.webp)
 
-![Three fighters framed by a dark supercell, then the sunlit tops of a multicell storm at dusk.](media/readme/weather.webp)
+</details>
 
-Try **Supercell day** for a dark cloud ceiling or **Evening storms with anvils** for the light in the cover shot. The **Weather** page shows local conditions and the cloud profile. In this build, weather stays in place until the host changes it. You can fly out of a downpour and back into it.
+## Help
 
-## Anomalies
-
-Open **Misc → Spooktober** to read the incident files. **Kaiju** supports multiplayer. **Fallen Ace**, **Hell’s Army**, and **Gigafly** are solo encounters. Each frame shows a separate encounter.
-
-![Four Spooktober encounters in one panel. Kaiju rises from the fog, Fallen Ace glows blue, Hell’s Army emerges from a fiery rift, and Gigafly flies through rain.](media/readme/anomalies.webp)
-
-## Troubleshooting
-
-| Symptom | Check |
-| --- | --- |
-| No Boscali Summer missions | Look for `Boscali Summer` in `BepInEx/LogOutput.log`. Check the install path, BepInEx version, and that you downloaded the complete release DLL. |
-| A page or feature is missing | Check the mission’s rules and your saved choices. To reset remembered choices, close the game and set `AskAtStart = true` and `RememberedMissions = {}` under `[Mission]` in `BepInEx/config/com.marci.boscalisummer.cfg`. |
-| A lobby disconnects | Check that the host and every client installed the same release. For a development build, use the same files on every machine. |
-
-[Report a bug](https://github.com/GrabowMar/Boscali-Summer/issues) with the mission, game and mod versions, other installed mods, and the steps to reproduce it. Say whether you were flying solo, hosting, or joining. Copy `BepInEx/LogOutput.log` **before restarting** and remove personal information before attaching it.
-
-To uninstall, close the game and remove `BepInEx/plugins/BoscaliSummer`. Your configuration, music, and saves stay in `BepInEx/config`.
+- **Missing missions?** Check the DLL path and look for `Boscali Summer` in `BepInEx/LogOutput.log`.
+- **Missing a feature?** Check the mission rules. To reset saved choices, close the game and set `AskAtStart = true` and `RememberedMissions = {}` under `[Mission]` in `BepInEx/config/com.marci.boscalisummer.cfg`.
+- **Found a bug?** [Report it](https://github.com/GrabowMar/Boscali-Summer/issues) with your versions, mission, other mods, and steps to reproduce it. Copy `LogOutput.log` before restarting and remove personal information.
+- **Uninstalling?** Close the game and remove `BepInEx/plugins/BoscaliSummer`. Your saves, settings, and music stay in `BepInEx/config`.
 
 ## Credits and licence
 
-Boscali Summer is an unofficial community mod by GrabowMar for *Nuclear Option* by Shockfront Studios. Built with [BepInEx](https://github.com/BepInEx/BepInEx). Thanks to nikkorap for [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases), used by earlier releases.
+Boscali Summer is an unofficial *Nuclear Option* mod by GrabowMar, built with [BepInEx](https://github.com/BepInEx/BepInEx). Thanks to nikkorap for [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases), used in earlier releases.
 
-AI tools assist with code, debugging, design, documentation, and some artwork. The gallery uses in-game captures from scripted single-player sessions, including the campaign’s opening cinematic. The frames are grouped, captioned, and compressed for this page. [Capture details](media/readme/provenance.json)
+AI tools assist with code, debugging, design, documentation, and some artwork. [Screenshot details](media/readme/provenance.json)
 
 The mod’s own code uses the [MIT licence](LICENSE). Versions 0.2.6 through 0.2.10 were released under GPL v3. Bundled third-party content retains its [original licences and credits](THIRD-PARTY-NOTICES.txt).
 
