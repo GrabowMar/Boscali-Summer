@@ -407,9 +407,8 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<Sa74State>(Sa74Net.WriteState, Sa74Net.ReadState, onClient: Sa74Net.Receive);
         ctx.AddNetMessage<AegisEvent>(AegisNet.Write, AegisNet.Read, onClient: AegisNet.Receive);
         ctx.AddNetMessage<AlexEjection>(AlexNet.Write, AlexNet.Read, onClient: AlexNet.Receive);
-        ctx.AddNetMessage<GlaiveState>(GlaiveNet.Write, GlaiveNet.Read, onClient: GlaiveNet.Receive);
+        ctx.AddNetMessage<GlaiveOpening>(GlaiveOpening.Write, GlaiveOpening.Read, onClient: GlaiveOpening.Receive);
         ctx.AddNetMessage<KestrelState>(KestrelNet.Write, KestrelNet.Read, onClient: KestrelNet.Receive);
-        ctx.AddNetMessage<SentinelState>(SentinelNet.Write, SentinelNet.Read, onClient: SentinelNet.Receive);
         ctx.AddNetMessage<MaldjEvent>(MaldjNet.Write, MaldjNet.Read, onClient: MaldjNet.Receive);
         ctx.AddNetMessage<MaldxEvent>(MaldxNet.Write, MaldxNet.Read, onClient: MaldxNet.Receive);
         ctx.AddNetMessage<OrcaNotice>(OrcaNet.Write, OrcaNet.Read, onClient: OrcaNet.Receive);

@@ -67,8 +67,10 @@ internal static class DronePrefabRegistrationPatch
             if (encyclopedia == null) return __exception;
             foreach (MissileDefinition drone in encyclopedia.missiles)
             {
-                if (drone == null || drone.unitPrefab == null || !VanguardKeys.IsSteerable(VanguardKeys.RoleOf(drone.jsonKey)) ||
-                    !drone.unitPrefab.TryGetComponent(out NetworkIdentity identity) || identity.PrefabHash != prefabHash) continue;
+                if (drone == null || drone.unitPrefab == null) continue;
+                VanguardRole role = VanguardKeys.RoleOf(drone.jsonKey);
+                if (!VanguardKeys.IsSteerable(role) && role != VanguardRole.Dispenser && role != VanguardRole.Swarm) continue;
+                if (!drone.unitPrefab.TryGetComponent(out NetworkIdentity identity) || identity.PrefabHash != prefabHash) continue;
                 __instance.RegisterPrefab(identity);
                 __result = new SpawnHandler(identity);
                 return null;

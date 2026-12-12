@@ -500,11 +500,8 @@ internal sealed class DroneFlightView : MonoBehaviour, ISceneService
             heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
         if (!pilot.ThirdPerson)
         {
-            Transform mount = pilot.WeaponMount;
-            bool gun = pilot.GunView && mount != null;
-            Transform sight = gun ? mount : model;
             lens.fieldOfView = 62f;
-            lens.transform.SetPositionAndRotation(sight.position + sight.forward * (gun ? 0.5f : radius + 0.5f), sight.rotation);
+            lens.transform.SetPositionAndRotation(model.position + forward * (radius + 0.5f), model.rotation);
             return;
         }
 
@@ -643,7 +640,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         Transform body = drone.transform;
         Transform mount = pilot.WeaponMount;
         Vector3 aim = pilot.Weapon == DroneWeapon.Gun && mount != null
-            ? mount.position + pilot.GunDirection * 800f
+            ? mount.position + body.forward * 800f
             : body.position + body.forward * 800f;
         Project(sight, camera, aim);
         Vector3 velocity = drone.rb != null ? drone.rb.velocity : Vector3.zero;
@@ -657,11 +654,11 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         if (locked != null && !boxed) PointTo(camera, lockAt);
         // The gun's lead: put the sight in it to hit. Rounds inherit the drone's velocity, so only the closing velocity counts.
         if (pilot.Weapon == DroneWeapon.Gun && mount != null && locked != null && pilot.LockReady)
-            Project(leadMark, camera, mount.position + SentinelProfile.Lead(locked.transform.position - mount.position,
+            Project(leadMark, camera, mount.position + RemoraArcher.Lead(locked.transform.position - mount.position,
                 (locked.rb != null ? locked.rb.velocity : Vector3.zero) - velocity, pilot.MuzzleSpeed, Physics.gravity));
         else SetActive(leadMark.gameObject, false);
 
-        bool horizon = !pilot.ThirdPerson && !pilot.GunView;
+        bool horizon = !pilot.ThirdPerson;
         SetActive(attitude.gameObject, horizon);
         if (horizon)
         {
@@ -733,7 +730,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             shownVerticalSpeed = roundedVertical;
             verticalSpeed.SetText(metric ? "{0:0.0} M/S" : "{0:0} FT/MIN", roundedVertical * (metric ? 0.1f : 1f));
         }
-        AvText.Set(viewMode, pilot.ThirdPerson ? "CHASE" : pilot.GunView ? "GUN VIEW" : string.Empty);
+        AvText.Set(viewMode, pilot.ThirdPerson ? "CHASE" : string.Empty);
 
         int ammo = pilot.Ammunition();
         if (shownWeapon != pilot.Weapon || shownAmmo < 0) AvText.Set(keys, Legend(pilot));
@@ -759,7 +756,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             AvText.Set(target, locked != null
                 ? (pilot.TargetHeld ? "HELD " : "AUTO ") + state + locked.unitName.ToUpperInvariant() +
                     "  " + AvNum.Fixed(range / 10f, 1) + " KM  " + pilot.TargetIndex + "/" + pilot.TargetCount
-                : searching ? (pilot.TargetCount > 0 ? "SEARCHING  " + pilot.TargetCount + (pilot.HasPortGun ? " OFF GUN" : " OFF NOSE") : "SEARCHING")
+                : searching ? (pilot.TargetCount > 0 ? "SEARCHING  " + pilot.TargetCount + " OFF NOSE" : "SEARCHING")
                 : string.Empty);
         }
         KeyCode key = bindings != null ? bindings.Release.Value : KeyCode.Backspace;

@@ -363,16 +363,22 @@ internal static class Sa74Model
             for (int i = 0; i < levels[level].Length; i++)
             {
                 string name = reader.ReadString();
-                levels[level][i] = new LodMesh(name, ReadMesh(reader, name + "_LOD" + (level + 1)));
+                levels[level][i] = new LodMesh(name, VanguardMesh.Read(reader, name + "_LOD" + (level + 1)));
             }
         }
         return levels;
     }
 
-    private static Mesh ReadMesh(BinaryReader reader, string name)
+}
+
+internal static class VanguardMesh
+{
+    internal static Mesh Read(BinaryReader reader, string name, bool tangents = false)
     {
         int vertexCount = reader.ReadInt32();
         int indexCount = reader.ReadInt32();
+        if (vertexCount < 1 || vertexCount > 1_000_000 || indexCount < 3 || indexCount > 3_000_000 || indexCount % 3 != 0)
+            throw new InvalidDataException("Invalid mesh counts for " + name);
         var positions = new Vector3[vertexCount];
         var normals = new Vector3[vertexCount];
         var uv = new Vector2[vertexCount];
@@ -384,7 +390,13 @@ internal static class Sa74Model
             uv[i] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
         }
         for (int i = 0; i < indexCount; i++) indices[i] = reader.ReadInt32();
-        var mesh = new Mesh { name = name, vertices = positions, normals = normals, uv = uv, triangles = indices };
+        var mesh = new Mesh { name = name };
+        if (vertexCount > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.vertices = positions;
+        mesh.normals = normals;
+        mesh.uv = uv;
+        mesh.triangles = indices;
+        if (tangents) mesh.RecalculateTangents();
         mesh.UploadMeshData(true);
         return mesh;
     }

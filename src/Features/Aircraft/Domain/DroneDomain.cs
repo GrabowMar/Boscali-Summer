@@ -29,8 +29,6 @@ internal static class DroneLink
             case VanguardRole.Jammer: return "MALD-J";
             case VanguardRole.Drone: return "REMORA";
             case VanguardRole.Glider: return "HAWC-X";
-            case VanguardRole.Sentinel: return "GLAIVE-2A";
-            case VanguardRole.Gunship: return "GLAIVE-2S";
             case VanguardRole.Scout: return "KESTREL";
             case VanguardRole.Lander: return "HAMILCAR";
             default: return "VANGUARD";
@@ -45,8 +43,6 @@ internal static class DroneLink
             case VanguardRole.Jammer: return "SHADOW";
             case VanguardRole.Drone: return "ARCHER";
             case VanguardRole.Glider: return "SKIP";
-            case VanguardRole.Sentinel: return "SENTINEL";
-            case VanguardRole.Gunship: return "SPECTRE";
             case VanguardRole.Scout: return "SPOTTER";
             case VanguardRole.Lander: return "FREIGHT";
             default: return "";
@@ -57,8 +53,7 @@ internal static class DroneLink
     public static DroneQuarry Quarry(VanguardRole role, bool manta) => role switch
     {
         VanguardRole.Drone => manta ? DroneQuarry.Ground : DroneQuarry.Air,
-        VanguardRole.Sentinel => DroneQuarry.Air,
-        VanguardRole.Gunship or VanguardRole.Scout or VanguardRole.Glider => DroneQuarry.Ground,
+        VanguardRole.Scout or VanguardRole.Glider => DroneQuarry.Ground,
         _ => DroneQuarry.None,
     };
 
@@ -138,52 +133,23 @@ internal static class ArmIK
     }
 }
 
-internal enum GlaivePhase : byte { Launch, Ingress, Orbit, Depart }
-
 internal static class GlaiveProfile
 {
     public const float LaunchSeconds = 3f;
     public const float CruiseSpeed = 90f;
     public const float OrbitRadius = 450f;
     public const float OrbitHeight = 350f;
-    public const float MinOrbitAgl = 150f;
     public const float CaptureRange = 900f;
     public const float Lookahead = 250f;
     public const float SlideSpeed = 60f;
-    public const float HandOffShown = 50f;
-    public const float Reach = 350f;
-    public const float GunRange = 900f;
     public const float RetireHeight = 35f;
-    public const float Endurance = 210f;
-    public const float SurveyRadius = 3800f;
-    public const float SurveyInterval = 1.5f;
-    public const int SurveyCap = 24;
-    public const float DesignationRange = 2200f;
-    public const float ShotInterval = .2f;
-    public const float BurstPeriod = 3f;
-    public const float BurstLength = 1f;
-    public const int Rounds = 240;
-    public const float RecoilImpulse = 12f;
-    public const float AimRate = 55f;
-    public const float OrbitBank = 30f;
-    public const float BankRate = 25f;
-    public const float YawMin = -170f, YawMax = -10f;
-    public const float PitchMin = -30f, PitchMax = 80f;
 
     public static float Height(float range) => Mathf.Clamp(range*.04f,OrbitHeight,1500f);
     public static bool Capture(float range,float agl,float age,float speed) =>
         age > LaunchSeconds+2f && range < CaptureRange && agl > 70f && speed > 45f && speed < 160f;
 
-    public static bool Burst(float onStation) => onStation >= 1f && (onStation-1f)%BurstPeriod < BurstLength;
-
-    public static bool CanFire(float distance,float heightBelow,float speed,float alignment) =>
-        distance > 20f && distance <= GunRange && heightBelow > 30f && speed >= 45f && speed <= 150f && alignment >= .998f;
-    public static bool Retire(float onStation) => onStation >= Endurance;
-    public static bool MaySurvey(float flatRangeSquared, bool vehicle, bool ship) =>
-        (vehicle || ship) && flatRangeSquared <= SurveyRadius * SurveyRadius;
     public static bool Crashing(float agl,float age) => age > 5f && agl <= RetireHeight;
     public static float Throttle(float speed) => Mathf.Clamp(.4f+(CruiseSpeed-speed)*.025f,0f,1f);
-    public static float Bank(GlaivePhase phase) => phase == GlaivePhase.Orbit ? OrbitBank : 0f;
 
     public static Vector3 OrbitOffset(Vector3 radial,Vector3 forward)
     {
@@ -200,132 +166,13 @@ internal static class GlaiveProfile
         Vector3 flat=Vector3.ClampMagnitude(new Vector3(toObjective.x,0f,toObjective.z),SlideSpeed*dt);
         return new Vector3(flat.x,toObjective.y,flat.z);
     }
-
-    public static Vector2 GunAngles(Vector3 local) => new Vector2(Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg,
-        Mathf.Atan2(-local.y,new Vector2(local.x,local.z).magnitude)*Mathf.Rad2Deg);
-
-    public static Vector3 Barrel(float yaw,float pitch)
-    {
-        float y=yaw*Mathf.Deg2Rad, p=pitch*Mathf.Deg2Rad;
-        return new Vector3(Mathf.Cos(p)*Mathf.Sin(y),-Mathf.Sin(p),Mathf.Cos(p)*Mathf.Cos(y));
-    }
-    public static Vector2 ClampGun(Vector2 angles) =>
-        new Vector2(Mathf.Clamp(angles.x,YawMin,YawMax),Mathf.Clamp(angles.y,PitchMin,PitchMax));
-
-    public static string HudText(GlaivePhase phase,int roundsLeft,float slide)
-    {
-        switch (phase)
-        {
-            case GlaivePhase.Depart: return roundsLeft <= 0 ? "SPECTRE WINCHESTER" : "SPECTRE OFF STATION";
-            case GlaivePhase.Orbit: return slide >= HandOffShown ? HandOffText(slide) : "SPECTRE IN ORBIT";
-            default: return "SPECTRE INBOUND";
-        }
-    }
-
-    private static readonly string[] HandOff = new string[1000];
-    private static string HandOffText(float slide)
-    {
-        int tenths = Mathf.RoundToInt(slide / 100f);
-        return tenths >= 0 && tenths < HandOff.Length ? HandOff[tenths] ??= "HAND-OFF " + Km(tenths * 100f) : "HAND-OFF " + Km(slide);
-    }
-
-    public static string Km(float metres) => (metres/1000f).ToString("0.0",CultureInfo.InvariantCulture) + " km";
-}
-
-internal enum SentinelPhase : byte { Launch, Ingress, Brake, Hover, Drop }
-
-internal static class SentinelProfile
-{
-    public const float BoostSeconds = 3f;
-    public const float CruiseSpeed = 110f;
-    public const float BrakeRange = 1200f;
-    public const float MaxReach = 8000f;
-    public const float FallbackRange = 3000f;
-    public const float HoverHeight = 220f;
-    public const float HoverSeconds = 210f;
-    public const float SlideSpeed = 40f;
-    public const float ParkRange = 150f, ParkSpeed = 6f, ParkDwell = 1f;
-
-    public const float ReachGain = .35f, MaxClosure = 40f, ClimbGain = .5f, MaxClimb = 40f, VertBrake = 3f;
-    public const float AccelGain = .8f, MaxHorizAccel = 6f, MaxVertAccel = 6f;
-
-    public const float GunRange = 1500f, GunMinRange = 30f, GuardRadius = 1500f;
-    public const float SlowAircraft = 140f, MinAirAgl = 10f, MinClosing = 20f;
-    public const float PitchMin = -90f, PitchMax = 20f;
-    public const float YawRate = 160f, PitchRate = 120f, AlignCos = .995f, SpinGate = .9f;
-    public const int Rounds = 300, BurstRounds = 12;
-    public const float ShotInterval = .05f, BurstCooldown = 1.1f, Spread = .5f, BulletLife = 1.4f;
-    public const float UnfoldSeconds = 1.2f, SpinUpSeconds = 1.5f, SpinDownSeconds = 2f, RotorRate = 2400f;
-    public const float DropFuse = 8f, GazeRate = 6f;
-
-    public static SentinelPhase Next(SentinelPhase phase, float age, float flatRange, float dwell, int rounds, float hoverTime)
-    {
-        switch (phase)
-        {
-            case SentinelPhase.Launch: return age >= BoostSeconds ? SentinelPhase.Ingress : phase;
-            case SentinelPhase.Ingress: return flatRange <= BrakeRange ? SentinelPhase.Brake : phase;
-            case SentinelPhase.Brake: return dwell >= ParkDwell ? SentinelPhase.Hover : phase;
-            case SentinelPhase.Hover: return rounds <= 0 || hoverTime >= HoverSeconds ? SentinelPhase.Drop : phase;
-            default: return phase;
-        }
-    }
-
-    public static float NextDwell(float dwell, float flatError, float relativeSpeed, float dt) =>
-        flatError <= ParkRange && relativeSpeed <= ParkSpeed ? dwell + dt : 0f;
-
-    public static Vector3 HoldAccel(Vector3 toHold, Vector3 velocity)
-    {
-        Vector3 want = Vector3.ClampMagnitude(new Vector3(toHold.x, 0f, toHold.z) * ReachGain, MaxClosure);
-        float error = Mathf.Abs(toHold.y);
-        want.y = Mathf.Sign(toHold.y) * Mathf.Min(error * ClimbGain, Mathf.Sqrt(2f * VertBrake * error), MaxClimb);
-        Vector3 accel = (want - velocity) * AccelGain;
-        Vector3 result = Vector3.ClampMagnitude(new Vector3(accel.x, 0f, accel.z), MaxHorizAccel);
-        result.y = Mathf.Clamp(accel.y, -MaxVertAccel, MaxVertAccel);
-        return result;
-    }
-
-    public static Vector3 Slide(Vector3 toDesired, float dt) =>
-        Vector3.ClampMagnitude(new Vector3(toDesired.x, 0f, toDesired.z), SlideSpeed * dt);
-
-    public static Vector3 ParkOffset(Vector3 toTarget, bool hasTarget, Vector3 bearing) =>
-        hasTarget ? Vector3.ClampMagnitude(new Vector3(toTarget.x, 0f, toTarget.z), MaxReach) : bearing * FallbackRange;
-
-    public static float Throttle(float speed) => Mathf.Clamp(.4f + (CruiseSpeed - speed) * .025f, 0f, 1f);
-
-    public static bool Engageable(bool aircraft, float speed, float agl, bool missile, float guardedRange) =>
-        aircraft ? speed < SlowAircraft && agl >= MinAirAgl : missile && guardedRange <= GuardRadius;
-
-    public static float TimeToImpact(float distance, float closingSpeed) => distance / Mathf.Max(closingSpeed, MinClosing);
-
-    public static bool Replaces(float currentTti, float candidateTti) => candidateTti < currentTti * .8f;
-
-    public static bool InArc(float pitchDeg) => pitchDeg >= PitchMin && pitchDeg <= PitchMax;
-
-    public static bool CanFire(float distance, float pitchDeg, float alignmentCos, bool visible, float spin, int rounds) =>
-        distance >= GunMinRange && distance <= GunRange && InArc(pitchDeg) && alignmentCos >= AlignCos &&
-        visible && spin >= SpinGate && rounds > 0;
-
-    public static float ShotDelay(uint shotsFired) => shotsFired % BurstRounds == 0 ? BurstCooldown : ShotInterval;
-
-    public static Vector3 Lead(Vector3 toTarget, Vector3 relativeVelocity, float muzzleVelocity, Vector3 gravity)
-    {
-        float t = Mathf.Clamp(toTarget.magnitude / Mathf.Max(muzzleVelocity, 1f), 0f, 1.5f);
-        return toTarget + relativeVelocity * t - gravity * (.5f * t * t);
-    }
-
-    public static Vector2 Angles(Vector3 local) => new Vector2(
-        Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg,
-        Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg);
-
-    public static float Unfold(float t) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / UnfoldSeconds));
-
-    public static float Spin(float sinceDeploy) => Mathf.Clamp01((sinceDeploy - UnfoldSeconds) / SpinUpSeconds);
 }
 
 internal enum KestrelPhase : byte { Transit, Station, Depart }
 
 internal static class KestrelProfile
 {
+    public const float FallbackRange = 3000f;
     public const float CruiseSpeed = 80f;
     public const float OrbitRadius = 800f;
     public const float OrbitHeight = 1000f;
@@ -445,6 +292,12 @@ internal static class RemoraArcher
 
     public static bool ShouldFlare(float range, float closing, int burstsLeft, float sincePop) =>
         burstsLeft > 0 && range <= FlareRange && closing >= FlareClosing && sincePop >= FlareInterval;
+
+    public static Vector3 Lead(Vector3 toTarget, Vector3 relativeVelocity, float muzzleVelocity, Vector3 gravity)
+    {
+        float t = Mathf.Clamp(toTarget.magnitude / Mathf.Max(muzzleVelocity, 1f), 0f, 1.5f);
+        return toTarget + relativeVelocity * t - gravity * (.5f * t * t);
+    }
 
     public const int GunRounds = 150;
     public const float GunRange = 1500f;

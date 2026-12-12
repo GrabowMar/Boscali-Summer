@@ -241,7 +241,6 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         throttle.Clear();
         inputThrottle.Clear();
         DroneRoster.Clear();
-        GlaiveDrone.ResetScene();
     }
 
     public void Strike()

@@ -30,9 +30,10 @@ internal static class ContentPack
     // The shipped containers carry the pack. Cheap, and valid as soon as AssetStore is mounted.
     internal static bool Present => AssetStore.Has(EntryName);
 
-    // Host and client must carry the same pack, or their encyclopedias disagree. 0 without one.
+    // Bump when runtime adaptation changes the network catalogue without changing the source bundle.
+    private const long CatalogueRevision = 1;
     // shortcut: byte length stands in for a hash; hash the entry if two builds ever share a length.
-    internal static long Signature => AssetStore.StreamBytes(EntryName);
+    internal static long Signature => Present ? (CatalogueRevision << 48) | AssetStore.StreamBytes(EntryName) : 0L;
 
     internal static AssetBundle Bundle
     {
@@ -47,7 +48,7 @@ internal static class ContentPack
     internal static T Load<T>(string path) where T : Object => Load(path, typeof(T)) as T;
 
     // Encyclopedia.AfterLoad postfix: appends the pack's definitions after everything already indexed.
-    internal static void Register(Encyclopedia encyclopedia)
+    internal static void Register(Encyclopedia encyclopedia, Action<List<INetworkDefinition>> adapt)
     {
         if (encyclopedia == null || Encyclopedia.Lookup == null || Encyclopedia.WeaponLookup == null ||
             encyclopedia.IndexLookup == null || Bundle == null) return;
@@ -56,7 +57,7 @@ internal static class ContentPack
             prepared = true;
             try
             {
-                Prepare();
+                Prepare(adapt);
             }
             catch (Exception error)
             {
@@ -157,7 +158,7 @@ internal static class ContentPack
         return asset;
     }
 
-    private static void Prepare()
+    private static void Prepare(Action<List<INetworkDefinition>> adapt)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         TextAsset text = bundle.LoadAsset<TextAsset>("patch_manifest");
@@ -179,6 +180,9 @@ internal static class ContentPack
             else
                 ModLog.WarnOnce("ContentPack.Entry." + entry.Name, "not a usable missile, ship or weapon mount definition");
         }
+        // Adapt bundled templates before initialization, sorting or assigning shared network indexes.
+        try { adapt(entries); }
+        catch (Exception error) { ModLog.WarnOnce("ContentPack.Adapt", error); }
         entries.Sort((a, b) => ContentManifest.Order(Key(a), a.GetType().FullName, Key(b), b.GetType().FullName));
 
         // Vanilla order: a mount reads its missile's cached mass.

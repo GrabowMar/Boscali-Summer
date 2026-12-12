@@ -44,7 +44,6 @@ internal sealed class DroneControlSettings
     public ConfigEntry<KeyCode> Release { get; }
     public ConfigEntry<KeyCode> Orbit { get; }
     public ConfigEntry<KeyCode> Center { get; }
-    public ConfigEntry<KeyCode> GunView { get; }
     public ConfigEntry<string> JoystickDevice { get; }
     public ConfigEntry<int> JoystickPitch { get; }
     public ConfigEntry<int> JoystickRoll { get; }
@@ -69,7 +68,6 @@ internal sealed class DroneControlSettings
         Release = Key(section, "Release", KeyCode.Backspace, "Return to your aircraft and release the drone to its autopilot.", "RETURN");
         Orbit = Key(section, "MouseControl", KeyCode.Mouse1, "Hold to steer the drone with the mouse in forward view or orbit in chase view.", "MOUSE CONTROL");
         Center = Key(section, "CenterView", KeyCode.Home, "Center the drone's chase camera and reset its zoom.", "CENTER VIEW");
-        GunView = Key(section, "GunView", KeyCode.G, "Hold to sight along a drone's port cannon in forward view.", "GUN VIEW");
         NextTarget = Key(section, "NextTarget", KeyCode.T, "Step the drone's guided weapon to the next target. Past the last one it returns to automatic.", "NEXT TARGET");
         JoystickDevice = section.Entry("JoystickDevice", "",
             "Optional raw joystick override. Use its exact device name from the game's controls menu. Leave empty to use the game's mapped controller actions.");
