@@ -48,7 +48,8 @@ internal static class AirframesEncyclopediaPatch
         try
         {
             if (__instance == null) return;
-            ContentPack.Register(__instance);
+            ContentPack.Register(__instance, GlaiveDispenserStore.Replace);
+            GlaiveDispenserStore.BindLegacyKeys();
             SkylarkTemplate.Register(__instance);
             MegaplaneTemplate.Register(__instance);
             NightjarTemplate.Register(__instance);

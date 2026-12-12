@@ -267,6 +267,10 @@ internal static class WingLoadoutCatalog
         List<MountInfo> options = profile.Options[index];
         if (options == null) return null;
         for (int i = 0; i < options.Count; i++) if (options[i].Key == key) return options[i];
+        // A saved template may reference a retired key. Accept its replacement only on compatible stations.
+        if (!string.IsNullOrEmpty(key) && Encyclopedia.WeaponLookup != null &&
+            Encyclopedia.WeaponLookup.TryGetValue(key, out WeaponMount replacement) && replacement != null)
+            for (int i = 0; i < options.Count; i++) if (options[i].Mount == replacement) return options[i];
         return null;
     }
 

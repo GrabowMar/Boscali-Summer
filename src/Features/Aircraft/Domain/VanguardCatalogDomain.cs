@@ -4,7 +4,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
-internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Screen, Sentinel, Gunship, Scout, Lander, Asat }
+// Slots 8 and 9 belonged to the retired Glaive gun drones. Keep the remaining wire values stable.
+internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Screen, Scout = 10, Lander, Asat, Dispenser, Swarm }
 
 internal static class VanguardKeys
 {
@@ -15,6 +16,10 @@ internal static class VanguardKeys
     public const string AegisDart = "VG_AegisDart";
     public const string Glaive2A = "VG_Glaive2A";
     public const string Glaive2S = "VG_Glaive2S";
+    public const string Glaive2D = "VG_Glaive2D";
+    public const string GlaiveMicro = "VG_GlaiveMicro";
+    public const string Glaive2DMount = "VG_Glaive2D_Sled";
+    public const string Glaive2DPair = "VG_Glaive2D_CruiseMissile1_internalx2";
     public const string Orca = "VG_Orca";
     public const string AleX = "VG_AleX";
     public const string Kestrel = "VG_Kestrel";
@@ -34,11 +39,9 @@ internal static class VanguardKeys
     public const string Apogee = "VG_Apogee";
     public const string ApogeeMount = "VG_Apogee_Rail";
 
-    public static bool IsGunDrone(VanguardRole role) => role == VanguardRole.Sentinel || role == VanguardRole.Gunship;
-
     public static bool IsSteerable(VanguardRole role) =>
         role == VanguardRole.Decoy || role == VanguardRole.Jammer || role == VanguardRole.Drone || role == VanguardRole.Glider ||
-        role == VanguardRole.Sentinel || role == VanguardRole.Gunship || role == VanguardRole.Scout || role == VanguardRole.Lander;
+        role == VanguardRole.Scout || role == VanguardRole.Lander;
 
     public static VanguardRole RoleOf(string jsonKey)
     {
@@ -50,8 +53,8 @@ internal static class VanguardKeys
             case Manta: return VanguardRole.Drone;
             case HawcX: return VanguardRole.Glider;
             case AegisDart: return VanguardRole.Interceptor;
-            case Glaive2A: return VanguardRole.Sentinel;
-            case Glaive2S: return VanguardRole.Gunship;
+            case Glaive2D: return VanguardRole.Dispenser;
+            case GlaiveMicro: return VanguardRole.Swarm;
             case Orca: return VanguardRole.Torpedo;
             case AleX: return VanguardRole.Screen;
             case Kestrel: return VanguardRole.Scout;
@@ -73,8 +76,7 @@ internal static class VanguardPrices
             case VanguardKeys.Remora: return 2.4f;
             case VanguardKeys.HawcX: return 3f;
             case VanguardKeys.AegisDart: return 0.2f;
-            case VanguardKeys.Glaive2A: return 2f;
-            case VanguardKeys.Glaive2S: return 2.8f;
+            case VanguardKeys.Glaive2D: return 3.2f;
             case VanguardKeys.Orca: return 1.8f;
             case VanguardKeys.AleX: return 0.1f;
             case VanguardKeys.Kestrel: return 1.2f;
@@ -89,7 +91,6 @@ internal static class VanguardPrices
     {
         if (infoName == null) return 0f;
         if (infoName.Contains(VanguardKeys.LanceInfo)) return 0.08f;
-        if (infoName.Contains("WI_VG_GlaiveCannon_S")) return 0.0003f;
         return 0f;
     }
 }

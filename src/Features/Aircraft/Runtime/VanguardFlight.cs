@@ -290,8 +290,6 @@ internal sealed partial class VanguardFlight
         bearing = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
         if ((role == VanguardRole.Glider || role == VanguardRole.Lander) &&
             LandingZones.TryGet(launcher, out GlobalPosition zone)) landingZone = zone;
-        if (role == VanguardRole.Gunship) InitGunship(target, aimpoint);
-        if (role == VanguardRole.Sentinel) InitSentinel(target);
         if (role == VanguardRole.Scout) InitScout(target);
         if (role == VanguardRole.Lander) InitHamilcar();
         if (role == VanguardRole.Asat) InitAsat();
@@ -341,16 +339,6 @@ internal sealed partial class VanguardFlight
             piloted = false;
             nextPlan = 0f;
         }
-        if (role == VanguardRole.Sentinel)
-        {
-            TickSentinel();
-            return;
-        }
-        if (role == VanguardRole.Gunship)
-        {
-            TickGunship();
-            return;
-        }
         if (role == VanguardRole.Scout)
         {
             TickScout();
@@ -396,8 +384,8 @@ internal sealed partial class VanguardFlight
         float age = missile.timeSinceSpawn;
         if (!missile.IsTangible() && age > (role == VanguardRole.Scout ? KestrelProfile.ClearSeconds : role == VanguardRole.Lander ? 2.5f : 1.5f)) missile.SetTangible(true);
         if (role == VanguardRole.Scout) return;
-        float minimumSpeed = role == VanguardRole.Sentinel ? 0f : role == VanguardRole.Lander ? HamilcarMinSpeed()
-            : VanguardKeys.IsGunDrone(role) || role == VanguardRole.Drone ? 25f : 60f;
+        float minimumSpeed = role == VanguardRole.Lander ? HamilcarMinSpeed()
+            : role == VanguardRole.Drone ? 25f : 60f;
         if (age > Lifetime() || (age > 10f && missile.speed < minimumSpeed && !underwater)) Detonate();
     }
 
@@ -409,8 +397,6 @@ internal sealed partial class VanguardFlight
             case VanguardRole.Drone: return manta ? MantaRules.Lifetime : 480f;
             case VanguardRole.Interceptor: return AegisLifetime();
             case VanguardRole.Torpedo: return OrcaLifetime();
-            case VanguardRole.Sentinel:
-            case VanguardRole.Gunship: return 420f;
             case VanguardRole.Glider: return 900f;
             case VanguardRole.Lander: return HamilcarLifetime();
             case VanguardRole.Asat: return ApogeeRules.Lifetime;

@@ -149,54 +149,6 @@ internal static class AlexNet
 }
 
 [NetworkMessage]
-internal struct GlaiveState
-{
-    public byte Protocol;
-    public uint MissileId, Shots, LasedId;
-    public byte Phase, Spotted;
-    public float Yaw, Pitch, Slide;
-}
-
-internal static class GlaiveNet
-{
-    internal const byte ProtocolVersion = 4;
-
-    internal static void Write(NetworkWriter w, GlaiveState v)
-    {
-        w.WriteByte(v.Protocol);
-        w.WritePackedUInt32(v.MissileId);
-        w.WriteByte(v.Phase);
-        w.WriteSingle(v.Yaw); w.WriteSingle(v.Pitch);
-        w.WritePackedUInt32(v.Shots);
-        w.WriteSingle(v.Slide);
-        w.WriteByte(v.Spotted);
-        w.WritePackedUInt32(v.LasedId);
-    }
-
-    internal static GlaiveState Read(NetworkReader r)
-    {
-        byte protocol = r.ReadByte();
-        if (protocol != ProtocolVersion) return new GlaiveState { Protocol = protocol };
-        return new GlaiveState
-        {
-            Protocol = protocol, MissileId = r.ReadPackedUInt32(), Phase = r.ReadByte(),
-            Yaw = r.ReadSingle(), Pitch = r.ReadSingle(), Shots = r.ReadPackedUInt32(), Slide = r.ReadSingle(),
-            Spotted = r.ReadByte(), LasedId = r.ReadPackedUInt32(),
-        };
-    }
-
-    internal static void Receive(INetworkPlayer _, GlaiveState state)
-    {
-        if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer() ||
-            state.Shots > GlaiveProfile.Rounds || !float.IsFinite(state.Yaw) || !float.IsFinite(state.Pitch) || !float.IsFinite(state.Slide)) return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
-            !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
-        GlaiveDrone drone = GlaiveDrone.Attach(missile);
-        if (drone != null) drone.Receive(state);
-    }
-}
-
-[NetworkMessage]
 internal struct KestrelState
 {
     public byte Protocol;
@@ -235,56 +187,6 @@ internal static class KestrelNet
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
             !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
         KestrelDrone drone = KestrelDrone.Attach(missile);
-        if (drone != null) drone.Receive(state);
-    }
-}
-
-[NetworkMessage]
-internal struct SentinelState
-{
-    public byte Protocol;
-    public uint MissileId, Shots, TargetId, Rounds, Range;
-    public byte Phase, HoverLeft;
-    public float Yaw, Pitch;
-}
-
-internal static class SentinelNet
-{
-    internal const byte ProtocolVersion = 1;
-
-    internal static void Write(NetworkWriter w, SentinelState v)
-    {
-        w.WriteByte(v.Protocol);
-        w.WritePackedUInt32(v.MissileId);
-        w.WriteByte(v.Phase);
-        w.WriteByte(v.HoverLeft);
-        w.WriteSingle(v.Yaw); w.WriteSingle(v.Pitch);
-        w.WritePackedUInt32(v.Shots);
-        w.WritePackedUInt32(v.Rounds);
-        w.WritePackedUInt32(v.TargetId);
-        w.WritePackedUInt32(v.Range);
-    }
-
-    internal static SentinelState Read(NetworkReader r)
-    {
-        byte protocol = r.ReadByte();
-        if (protocol != ProtocolVersion) return new SentinelState { Protocol = protocol };
-        return new SentinelState
-        {
-            Protocol = protocol, MissileId = r.ReadPackedUInt32(), Phase = r.ReadByte(), HoverLeft = r.ReadByte(),
-            Yaw = r.ReadSingle(), Pitch = r.ReadSingle(), Shots = r.ReadPackedUInt32(), Rounds = r.ReadPackedUInt32(),
-            TargetId = r.ReadPackedUInt32(), Range = r.ReadPackedUInt32(),
-        };
-    }
-
-    internal static void Receive(INetworkPlayer _, SentinelState state)
-    {
-        if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer() ||
-            state.Phase > (byte)SentinelPhase.Drop || state.Rounds > SentinelProfile.Rounds ||
-            !float.IsFinite(state.Yaw) || !float.IsFinite(state.Pitch)) return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
-            !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
-        SentinelDrone drone = SentinelDrone.Attach(missile);
         if (drone != null) drone.Receive(state);
     }
 }

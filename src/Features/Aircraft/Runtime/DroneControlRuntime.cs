@@ -34,7 +34,6 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     public Missile Current { get; private set; }
     public Vector3 LastAxes { get; private set; }
     internal bool ThirdPerson { get; private set; }
-    internal bool GunView { get; private set; }
     internal bool ControlsEnabled { get; private set; }
     internal DroneWeapon Weapon { get; private set; }
     internal float Throttle { get; private set; }
@@ -49,20 +48,15 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     internal float MuzzleSpeed { get; private set; }
     internal float LinkQuality => Current != null && home != null
         ? DroneLink.Quality(FastMath.Distance(home.GlobalPosition(), Current.GlobalPosition()), WatchtowerPod.LinkScale(home)) : 0f;
-    internal string WeaponWord => Weapon == DroneWeapon.Gun ? (HasPortGun ? "PORT CANNON" : "CANNON")
+    internal string WeaponWord => Weapon == DroneWeapon.Gun ? "CANNON"
         : Weapon == DroneWeapon.Guided ? (RemoraBoard.IsManta(Current) ? "AGM" : "AAM") : string.Empty;
     internal Transform WeaponMount => weaponMount;
-    internal Vector3 GunDirection => gunship != null || sentry != null ? weaponMount.forward : Current.transform.forward;
-    internal bool HasPortGun => gunship != null;
-    private Vector3 AimAxis => Weapon == DroneWeapon.Gun ? GunDirection : Current.transform.forward;
     private Transform weaponMount;
-    private GlaiveDrone gunship;
-    private SentinelDrone sentry;
     private bool hasGun, hasGuided;
     private DroneQuarry quarry;
     private DroneWeapon queuedTrigger;
     private Unit held;
-    private float nextLock, gunReach;
+    private float nextLock;
     private readonly List<Unit> lockCandidates = new List<Unit>();
 
     private readonly Dictionary<Missile, Sample> samples = new Dictionary<Missile, Sample>();
@@ -137,7 +131,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     internal void NextTarget()
     {
         if (!CanTarget) return;
-        VanguardFlight.PilotTargets(Current, quarry, AimAxis, lockCandidates);
+        VanguardFlight.PilotTargets(Current, quarry, Current.transform.forward, lockCandidates);
         int count = lockCandidates.Count, at = lockCandidates.IndexOf(Lock);
         if (held == null) held = count == 0 ? null : lockCandidates[at == 0 && count > 1 ? 1 : 0];
         else held = at + 1 < count ? lockCandidates[at + 1] : null;
@@ -147,7 +141,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     private void RefreshLock()
     {
         nextLock = Time.unscaledTime + 0.2f;
-        Vector3 axis = AimAxis;
+        Vector3 axis = Current.transform.forward;
         VanguardFlight.PilotTargets(Current, quarry, axis, lockCandidates);
         if (held != null && !lockCandidates.Contains(held)) held = null;
         GlobalPosition point = default;
@@ -156,7 +150,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         bool ahead = known && VanguardFlight.InPilotCone(Current, axis, pick, point);
         // Guided rounds need it ahead, the gun within reach; a drone without either only marks it.
         LockReady = Weapon == DroneWeapon.Guided ? ahead
-            : Weapon == DroneWeapon.Gun && known && (point - Current.GlobalPosition()).sqrMagnitude <= gunReach * gunReach;
+            : Weapon == DroneWeapon.Gun && known && (point - Current.GlobalPosition()).sqrMagnitude <= RemoraArcher.GunRange * RemoraArcher.GunRange;
         // Automatic only offers what is ahead now; a held target stays marked so the pilot can turn onto it.
         Lock = known && (held != null || ahead) ? pick : null;
         LockPoint = point;
@@ -165,8 +159,6 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     internal int Ammunition()
     {
         if (Weapon == DroneWeapon.None || Current == null) return 0;
-        if (gunship != null) return gunship.RoundsLeft;
-        if (sentry != null) return sentry.Rounds;
         bool hasSnapshot = RemoraBoard.Views.TryGetValue(Current.persistentID.Id, out RemoraView view);
         if (Weapon == DroneWeapon.Guided) return hasSnapshot ? RemoraBoard.Left(view) : RemoraBoard.Capacity(Current.persistentID.Id);
         return RemoraArcher.GunRounds - view.Shots;
@@ -251,7 +243,6 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         if (controls.NextTarget) NextTarget();
         ControlsEnabled = controls.Enabled;
         Throttle = controls.Throttle;
-        GunView = weaponMount != null && gunship != null && !ThirdPerson && controls.GunView;
         DroneFlightView view = DroneFlightView.Active;
         if (view != null && ThirdPerson)
         {
@@ -290,17 +281,14 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         ThirdPerson = false;
         DroneFlightView view = DroneFlightView.Active;
         if (view != null) view.ResetOrbit();
-        gunship = Current.GetComponent<GlaiveDrone>();
-        sentry = Current.GetComponent<SentinelDrone>();
         VanguardRole role = assignment.Role;
         bool manta = RemoraBoard.IsManta(Current);
-        Gun gun = gunship != null || sentry != null || (role == VanguardRole.Drone && !manta) ? Current.GetComponentInChildren<Gun>(true) : null;
-        weaponMount = gunship != null ? gunship.PilotMuzzle : sentry != null ? sentry.PilotMuzzle : gun != null ? gun.transform : null;
+        Gun gun = role == VanguardRole.Drone && !manta ? Current.GetComponentInChildren<Gun>(true) : null;
+        weaponMount = gun != null ? gun.transform : null;
         hasGun = weaponMount != null;
         hasGuided = role == VanguardRole.Drone;
         Weapon = hasGun ? DroneWeapon.Gun : hasGuided ? DroneWeapon.Guided : DroneWeapon.None;
         MuzzleSpeed = gun != null ? gun.info.muzzleVelocity : 1100f;
-        gunReach = gunship != null ? GlaiveProfile.GunRange : sentry != null ? SentinelProfile.GunRange : RemoraArcher.GunRange;
         quarry = DroneLink.Quarry(role, manta);
         nextSend = nextLock = 0f;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -336,11 +324,9 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         LockReady = false;
         lockCandidates.Clear();
         weaponMount = null;
-        gunship = null;
-        sentry = null;
         Weapon = DroneWeapon.None;
         queuedTrigger = DroneWeapon.None;
-        GunView = ControlsEnabled = ThirdPerson = false;
+        ControlsEnabled = ThirdPerson = false;
         LastAxes = Vector3.zero;
         Aircraft aircraft = home;
         home = null;
@@ -363,7 +349,7 @@ internal sealed class DronePilotInput
         public Vector3 Axes;
         public Vector2 LookDelta;
         public float Throttle, Zoom;
-        public bool Enabled, Fire, CycleWeapon, NextTarget, ToggleView, GunView, Center;
+        public bool Enabled, Fire, CycleWeapon, NextTarget, ToggleView, Center;
     }
 
     private const CursorFlags PanelOwners = CursorFlags.GameMenu | CursorFlags.Map | CursorFlags.SelectionMenu |
@@ -455,7 +441,6 @@ internal sealed class DronePilotInput
             NextTarget = Pressed(settings.NextTarget.Value) ||
                 (game != null && game.GetButtonTimedPressUp("Select", 0f, PlayerSettings.clickDelay)),
             ToggleView = Pressed(settings.View.Value) || ButtonDown(mapped, "Switch View"),
-            GunView = !thirdPerson && (Held(settings.GunView.Value) || Button(mapped, "Cycle Look At")),
             LookDelta = orbit,
             Center = Pressed(settings.Center.Value) || ButtonDown(mapped, "Center"),
             Zoom = zoom
@@ -534,7 +519,6 @@ internal sealed class DronePilotInput
         return Mathf.Abs(value) > 0.001f && HardwareSource(player, action) ? Mathf.Clamp(value, -1f, 1f) : 0f;
     }
 
-    private static bool Button(Rewired.Player player, string action) => player != null && player.GetButton(action) && HardwareSource(player, action);
     private static bool ButtonDown(Rewired.Player player, string action) => player != null && player.GetButtonDown(action) && HardwareSource(player, action);
 
     private Joystick FindJoystick()
@@ -585,14 +569,11 @@ internal sealed partial class VanguardFlight
 
     private void TickPilotWeapons()
     {
+        if (role != VanguardRole.Drone) return;
         DroneWeapon trigger = DronePilot.Trigger(missile, out Unit chosen);
         DroneQuarry quarry = DroneLink.Quarry(role, manta);
         // The pilot's mark counts only while it is still fair game; gun rounds take it for their proximity fuse.
         if (!Lockable(missile, quarry, chosen, out GlobalPosition known)) chosen = null;
-        if (role == VanguardRole.Sentinel) { if (sentinel != null) sentinel.TickPiloted(trigger == DroneWeapon.Gun, chosen); return; }
-        if (role == VanguardRole.Gunship) { if (gunDrone != null) gunDrone.TickPiloted(trigger == DroneWeapon.Gun, chosen); return; }
-        if (role != VanguardRole.Drone) return;
-
         float now = Time.timeSinceLevelLoad;
         if (trigger == DroneWeapon.Gun && GunUsable &&
             RemoraArcher.CanGun(true, 0f, 0f, gunAmmo, now - lastGunShot, gunShots))
