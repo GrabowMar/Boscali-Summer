@@ -64,6 +64,7 @@ internal sealed class CommandModule : FeatureModule
         CommandSettings.Bind(ctx, settings);
 
         AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
+        AvConsole.KeyGlyph = code => MfdRailCatalog.For(code).Glyph;
         AvConsole.PressKey = code => MfdRail.Open(code) || (DynamicMap.mapMaximized && MfdPages.Open(code));
 
         TargetPresetRuntime.Configure(settings);
@@ -86,7 +87,10 @@ internal sealed class CommandModule : FeatureModule
         ctx.AddSceneService<MapUiManager>(57);
         ctx.AddMfdPage(new DroneMfdPanel());
         ctx.AddSceneService<TerrainGhostOverlay>(61).Configure(settings);
-        ctx.AddSceneService<MapHoldKey>(62).Configure(settings);
+        MapHoldKey quickMap = ctx.AddSceneService<MapHoldKey>(62);
+        quickMap.Configure(settings);
+        MapTool.ReadsQuickMapKeys = quickMap.HandlesKeys;
+        ctx.OnTeardown(() => MapTool.ReadsQuickMapKeys = null);
 
         StrViewHub hub = ctx.AddSceneService<StrViewHub>(55);
         hub.Configure(settings);
@@ -114,6 +118,7 @@ internal sealed class CommandModule : FeatureModule
 
         CommandOverlayState.AppearanceChanged += onAppearance;
         SupportMapMode.TabChanged += SatelliteOverlay.PanelOpsFocus;
+        SupportMapMode.SatelliteImage = () => MfdTerrainRelief.SatelliteImage;
         CommandOverlayState.LayoutChanged += onLayout;
         CommandOverlayState.TickerChanged += onTicker;
         CommandOverlayState.GridOverlayChanged += onGrid;
@@ -123,6 +128,7 @@ internal sealed class CommandModule : FeatureModule
         {
             CommandOverlayState.AppearanceChanged -= onAppearance;
             SupportMapMode.TabChanged -= SatelliteOverlay.PanelOpsFocus;
+            SupportMapMode.SatelliteImage = null;
             CommandOverlayState.LayoutChanged -= onLayout;
             CommandOverlayState.TickerChanged -= onTicker;
             CommandOverlayState.GridOverlayChanged -= onGrid;
@@ -132,6 +138,7 @@ internal sealed class CommandModule : FeatureModule
             CommandOverlayState.MapProjection.Unbind();
             CommandOverlayState.TacticalLog.Unbind();
             AvConsole.KeyName = null;
+            AvConsole.KeyGlyph = null;
             AvConsole.PressKey = null;
             MapSymbology.Reset();
             MapMinis.Dispose();

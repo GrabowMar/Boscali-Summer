@@ -171,6 +171,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/TuningDomain.cs" Link="Features/Aircraft/Domain/TuningDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Domain.cs" Link="Features/Aircraft/Domain/Kr37Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Test Project Sources">

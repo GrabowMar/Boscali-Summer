@@ -305,6 +305,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public void Reconcile(MenuModel fresh)
         {
             AircraftName = fresh.AircraftName;
+            // Keys and angles belong to the ring created at open. Newly available pages join on the next open.
             for (int i = 0; i < Categories.Count; i++)
             {
                 MenuCategory cat = Categories[i];
@@ -314,14 +315,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 {
                     cat.Rows.Clear();
                     cat.Available = false;
-                    cat.Badge = "0 MOD";
-                    cat.BadgeShow = false;
+                    cat.Badge = cat.Reason.Length > 0 ? cat.Reason : "OFF";
+                    cat.BadgeShow = true;
+                    cat.BadgeAlert = false;
+                    cat.HubNote = "";
+                    cat.HubWarn = false;
                 }
-            }
-            for (int i = 0; i < fresh.Categories.Count; i++)
-            {
-                MenuCategory fc = fresh.Categories[i];
-                if (fc.DynamicRows && Category(fc.Id) == null) Categories.Add(fc);
             }
         }
     }

@@ -44,7 +44,7 @@ internal sealed class WmcForm : IWmcPage
     private ShapeWindow window;
     private readonly uint[] ids3 = new uint[StationData.Max];
 
-    public string Hint => "Shapes are the scope element's; spacing and stack are the whole wing's.";
+    public string Hint => "Shape applies to the selected element.";
     public string Alert => null;
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
@@ -57,9 +57,12 @@ internal sealed class WmcForm : IWmcPage
         allShapes = flow.Buttons(new AvControl.Spec(MfdStrings.Wing.AllShapes, OpenShapes, AvButtonStyle.Default, AvIcon.Formation)).Controls[0];
         spacingSection = flow.Section(AvIcon.LayersSubtract, MfdStrings.Wing.Spacing, MfdStrings.Wing.WholeWing);
         spacingRow = flow.Add(new WmcSpacingRow(flow.Content, () => StepSpacing(-1), () => StepSpacing(1)));
+        AvTip.Set(spacingRow.Rect, "Adjust spacing for the whole wing.");
+        AvTip.Set(favourites.Rect, "Choose a shape for the selected element.");
         var stackSpecs = new AvControl.Spec[StackWords.Length];
         for (int i = 0; i < stackSpecs.Length; i++) { int k = i; stackSpecs[i] = new AvControl.Spec(StackWords[i], () => PickStack(k)); }
         stackRow = flow.Add(new WmcLabeledButtons(flow.Content, MfdStrings.Wing.Stack, AvState.Info, stackSpecs, AvIcon.Stack2));
+        AvTip.Set(stackRow.Rect, "Offset the whole wing above or below you, in metres.");
         memberSection = flow.Section(AvIcon.Stack2, MfdStrings.Wing.Members, MfdStrings.Wing.ErrorState);
         memberRows = flow.Add(new WmcStationRows(flow.Content));
     }
@@ -228,7 +231,7 @@ internal sealed class WmcForm : IWmcPage
             AvFlow body = window.Body; title = body.Section(AvIcon.LayersSubtract, MfdStrings.Wing.Family, "");
             familyTabs = body.Add(new AvButtonGrid(body.Content, MaxFamilies));
             for (int i = 0; i < MaxFamilies; i++) { int k = i; familyTabs.Add(new AvControl.Spec("", () => PickFamilyTab(k))); }
-            body.Section(AvIcon.LayersSubtract, MfdStrings.Wing.Shapes, MfdStrings.Wing.TapACard);
+            body.Section(AvIcon.LayersSubtract, MfdStrings.Wing.Shapes);
             cards = body.Add(new WmcShapeCells(body.Content, 3, MaxShapes, 84f, i => () => PickCard(i)));
             AvControl[] buttons = body.Buttons(new AvControl.Spec(MfdStrings.Wing.Apply, Apply, AvButtonStyle.Primary, AvIcon.CircleCheck), new AvControl.Spec(MfdStrings.Wing.Close, window.Hide, AvButtonStyle.Quiet)).Controls;
             applyButton = buttons[0];
@@ -287,7 +290,7 @@ internal sealed class WmcRoute : IWmcPage
     private string altText = "", spdText = "", legsShown, apNoteShown;
     private int loopValue = -1;
 
-    public string Hint => "DRAW, then right-click the map to add points; SEND flies them. NAV flies your own aircraft along them.";
+    public string Hint => "Send to wing assigns the plotted route.";
     public string Alert => null;
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
@@ -298,6 +301,7 @@ internal sealed class WmcRoute : IWmcPage
             new AvControl.Spec(MfdStrings.Wing.Undo, () => EditDraft(d => d.Undo()), AvButtonStyle.Default, AvIcon.ArrowBackUp),
             new AvControl.Spec(MfdStrings.Wing.Clear, () => EditDraft(d => d.Clear()), AvButtonStyle.Default, AvIcon.Eraser)).Controls;
         draw = tools[0]; undo = tools[1]; clear = tools[2];
+        AvTip.Set(draw.Rect, "Start drawing, then right-click the map to add waypoints.");
         statusStrip = flow.Add(new WmcRouteStatusStrip(flow.Content));
         legs = flow.Add(new WmcLegTable(flow.Content, PickPoint));
         flow.Section(AvIcon.Pencil, MfdStrings.Wing.Waypoint, MfdStrings.Wing.SelectedOrNewPoints);
@@ -307,16 +311,20 @@ internal sealed class WmcRoute : IWmcPage
         AvControl[] edit = flow.Buttons(new AvControl.Spec(MfdStrings.Wing.Action, () => EditDraft(d => d.CycleAction()), AvButtonStyle.Default, AvIcon.Bolt),
             new AvControl.Spec(MfdStrings.Wing.DelPt, () => EditDraft(d => d.RemoveSelected()), AvButtonStyle.Default, AvIcon.X)).Controls;
         action = edit[0]; del = edit[1];
-        flow.Section(AvIcon.PlayerPlay, MfdStrings.Wing.FlightMode, MfdStrings.Wing.TheWingFliesTheDraft);
+        flow.Section(AvIcon.PlayerPlay, MfdStrings.Wing.FlightMode);
         loopRow = flow.Add(AvSegmented.Strip(flow.Content, new[] { MfdStrings.Wing.Once, MfdStrings.Wing.Loop, MfdStrings.Wing.PingPong }, () => loopValue, SetLoop));
-        string[] loopTips = { "Fly the route once.", "Fly the route round and round.", "Fly the route back and forth." };
+        AvTip.Set(loopRow.Options[0].Rect, "Fly the route once.");
+        AvTip.Set(loopRow.Options[1].Rect, "Repeat from the first point.");
+        AvTip.Set(loopRow.Options[2].Rect, "Fly the route back and forth.");
         AvControl[] fly = flow.Buttons(new AvControl.Spec(MfdStrings.Wing.SendToWing, Send, AvButtonStyle.Primary, AvIcon.CircleCheck),
             new AvControl.Spec(MfdStrings.Wing.SkipLeg, () => WmcUi.Order(last, () => WingOrders.Run(WingOrder.Of(OrderKind.SkipLeg, last.Scope))), AvButtonStyle.Default, AvIcon.ChevronRight)).Controls;
         send = fly[0]; skip = fly[1];
-        flow.Section(AvIcon.Plane, MfdStrings.Wing.MyAutopilot, MfdStrings.Wing.NavCoupledToRoute);
+        flow.Section(AvIcon.Plane, MfdStrings.Wing.MyAutopilot);
         apRow = flow.Add(new AvRow(flow.Content));
         apNav = apRow.AddTrailing(new AvControl.Spec(MfdStrings.Wing.Nav, PressNav));
         apOff = apRow.AddTrailing(new AvControl.Spec(MfdStrings.Wing.ApOff, PressOff, AvButtonStyle.Quiet));
+        AvTip.Set(apNav.Rect, "Follow the route with your own aircraft.");
+        AvTip.Set(apOff.Rect, "Disengage your autopilot.");
 
     }
 
@@ -399,10 +407,10 @@ internal sealed class WmcRoute : IWmcPage
         RouteDraft d = c.Draft; draw.Latched = c.Map.Mode == MapMode.Route; draw.Interactable = c.CanOrder;
         Collect(c, p); Show(d, c.Map.Mode == MapMode.Route);
         bool any = d.Count > 0, picked = d.Selected >= 0, canSkip = c.CanOrder && p != null && p.Active && p.Leg >= 0;
-        Gate(action, picked, MfdStrings.Wing.ClickAPointRowFirst, "The selected point's arrival: orbit 2 min, land, cargo, none.");
+        Gate(action, picked, MfdStrings.Wing.ClickAPointRowFirst, "Cycle the arrival action for the selected point.");
         Gate(del, picked, MfdStrings.Wing.ClickAPointRowFirst, "Remove the selected point.");
         send.SetStyle(any ? AvButtonStyle.Primary : AvButtonStyle.Default);
-        Gate(send, any && c.CanOrder, !c.CanOrder ? MfdStrings.Wing.OrdersAreHostOnlyForNow : MfdStrings.Wing.AddPointsFirst, "Fly the draft: one point is a MOVE, more a ROUTE; LOOP or PING-PONG makes a patrol.");
+        Gate(send, any && c.CanOrder, !c.CanOrder ? MfdStrings.Wing.OrdersAreHostOnlyForNow : MfdStrings.Wing.AddPointsFirst, "Assign the route and flight mode to the selected wing members.");
         Gate(undo, any, MfdStrings.Wing.TheDraftIsEmpty, "Remove the last point.");
         Gate(clear, any, MfdStrings.Wing.TheDraftIsEmpty, "Empty the draft.");
         Gate(skip, canSkip, MfdStrings.Wing.TheScopeHasNoRouteLegTo, "The scope's task goes on to its next point now.");
@@ -425,7 +433,7 @@ internal sealed class WmcRoute : IWmcPage
         if ((int)d.Loop != loopValue) { loopValue = (int)d.Loop; loopRow.Refresh(); }
     }
 
-    private static void Gate(AvControl b, bool on, string why, string tip) { b.Interactable = on; string help = on ? tip : why; }
+    private static void Gate(AvControl b, bool on, string why, string tip) { b.Interactable = on; AvTip.Set(b.Rect, on ? tip : why); }
 
     private void RefreshAutopilot()
     {
@@ -491,7 +499,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
         {
             left = drawing
                 ? "Drawing active — right-click the map to drop waypoints"
-                : "No waypoints plotted — click Draw, then right-click the map to build legs";
+                : "No waypoints plotted";
             right = "0 WPT";
             next = drawing ? AvState.Caution : AvState.Inert;
         }
@@ -565,7 +573,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
         Color infoC = AvInk.State(AvState.Info);
         Color readyC = AvInk.State(AvState.Ready);
         Color cautionC = AvInk.State(AvState.Caution);
-        Color pickedC = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        Color pickedC = AvInk.Select;
 
         int count = Mathf.Max(0, lastCount);
         if (count == 0)
@@ -735,7 +743,8 @@ internal sealed class WmcPlanCard : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; AvBind.Place(card.rectTransform, 0f, 0f, s.W, s.H);
-        AvBind.Place(caption.rectTransform, 8f, 3f, s.W - 16f, 18f); AvBind.Place(scaleWord.rectTransform, s.W - 86f, s.H - 21f, 78f, 18f);
+        AvBind.Place(caption.rectTransform, 8f, 3f, s.W - 16f, 18f);
+        AvBind.Place(scaleWord.rectTransform, s.W - 88f, s.H - 22f, 78f, 16f);
         AvBind.Place(empty.rectTransform, 12f, s.H * 0.5f - 10f, s.W - 24f, 20f);
         if (data != null) Draw();
     }
@@ -812,10 +821,11 @@ internal sealed class WmcPlanCard : AvPart
             lastHdg = hdg; lastStepM = stepM;
             AvBind.Text(caption, MfdStrings.Wing.HdgGridM(AvNum.Fixed(hdg, 0).PadLeft(3, '0'), AvNum.Fixed(stepM, 0)));
         }
-        float bar = Math.Max(d.Spacing, stepM); AvStrokes.Line(b, w - 10f - bar / mpp, 22f, w - 10f, 22f, 1.2f, Rg(dim));
+        float bar = Math.Max(d.Spacing, stepM), right = w - 10f, left = right - bar / mpp;
+        AvStrokes.Line(b, left, 24f, right, 24f, 1.2f, Rg(dim));
+        AvStrokes.Line(b, left, 24f, left, 28f, 1.2f, Rg(dim));
+        AvStrokes.Line(b, right, 24f, right, 28f, 1.2f, Rg(dim));
         if (bar != lastBarM) { lastBarM = bar; AvBind.Text(scaleWord, MfdStrings.Wing.M(AvNum.Fixed(bar, 0))); }
-        Vector2 scalePos = new Vector2(w - 10f - 78f, -(h - 21f - 8f));
-        if (scaleWord.rectTransform.anchoredPosition != scalePos) scaleWord.rectTransform.anchoredPosition = scalePos;
         int slots = Math.Min(d.Shape.Slots.Length, StationData.Max);
         for (int i = 0; i < slots; i++)
         {
@@ -835,7 +845,7 @@ internal sealed class WmcPlanCard : AvPart
         {
             float lx = Mathf.Clamp(cx + d.Right[m] / mpp, 8f, w - 8f), ly = Mathf.Clamp(cy + d.Aft[m] / mpp, 8f, h - 8f);
             bool outSlot = d.Phase[m] != (byte)StationPhase.InSlot;
-            Color c = d.Picked[m] ? AvTheme.Picked : outSlot ? caution : key;
+            Color c = d.Picked[m] ? AvInk.Select : outSlot ? caution : key;
             int si = d.Slot[m];
             if (outSlot && si >= 0 && si < slots)
             { SlotDef s = d.Shape.Slots[si]; AvStrokes.DashedLine(b, lx, h - ly, cx + s.Right * d.Spacing / mpp, h - (cy + s.Aft * d.Spacing / mpp), 4f, 3f, 1.1f, Rg(caution)); }
@@ -903,7 +913,7 @@ internal sealed class WmcPlanCard : AvPart
 
     public override void Restyle()
     {
-        card.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        card.Paint(AvStyleHost.FuiColor("surface-sunken", AvInk.Ground), Color.clear);
         SyncScopeBacking();
         Color subInk = AvInk.Dim;
         AvBind.Color(caption, subInk); AvBind.Color(scaleWord, subInk); AvBind.Color(empty, subInk);
@@ -1048,7 +1058,7 @@ internal sealed class WmcShapeCells : AvPart
 
 internal sealed class WmcSpacingRow : AvPart
 {
-    private const float RowH = 46f, ButtonW = 40f, TrackY = 6f, TrackH = 20f;
+    private const float RowH = 46f, ButtonW = 40f, TrackY = 6f, TrackH = 20f, ReadoutW = 66f;
     private readonly AvControl minus, plus;
     private readonly AvFrame track;
     private readonly Image thumb;
@@ -1093,29 +1103,27 @@ internal sealed class WmcSpacingRow : AvPart
     private void Layout()
     {
         if (Rect == null || Rect.rect.width <= 1f) return;
-        float x0 = ButtonW + 10f, x1 = Rect.rect.width - ButtonW - 10f, w = x1 - x0;
-        AvLay.Place(track.rectTransform, x0, TrackY, w, TrackH);
+        float x0 = ButtonW + 10f, x1 = Rect.rect.width - ButtonW - ReadoutW - 18f, w = x1 - x0;
+        if (w <= 0f) return;
+        AvLay.Place(track.rectTransform, x0, TrackY + 6f, w, 8f);
         for (int i = 0; i < 4; i++)
         {
             bool on = valid[i]; AvBind.Active(ticks[i], on); AvBind.Active(words[i], on); if (!on) continue;
             float x = x0 + w * Mathf.Clamp01((metres[i] - min) / (max - min));
-            AvLay.Place(ticks[i].rectTransform, x - 0.5f, TrackY + 6f, 1f, TrackH - 12f); AvText.Set(words[i], AvNum.Fixed(metres[i], 0));
-            AvLay.Place(words[i].rectTransform, Mathf.Clamp(x - 20f, x0 - 4f, x1 - 36f), TrackY + TrackH + 1f, 40f, 18f);
+            AvLay.Place(ticks[i].rectTransform, x - 0.5f, TrackY + 3f, 1f, TrackH - 6f); AvText.Set(words[i], AvNum.Fixed(metres[i], 0));
+            AvLay.Place(words[i].rectTransform, x - 20f, TrackY + TrackH + 1f, 40f, 18f);
         }
         float tx = x0 + w * Mathf.Clamp01((now - min) / (max - min));
-        AvLay.Place(thumb.rectTransform, tx - 2f, TrackY - 3f, 4f, TrackH + 6f); AvText.Set(value, MfdStrings.Wing.MFormat(AvNum.Fixed(now, 0)));
-        bool rightSide = tx < x0 + w * 0.5f;
-        value.alignment = rightSide ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft;
-        float vx = rightSide ? tx + 10f : x0 + 12f;
-        float vw = Mathf.Max(20f, rightSide ? x1 - tx - 22f : tx - x0 - 22f);
-        AvLay.Place(value.rectTransform, vx, TrackY, vw, TrackH);
+        AvLay.Place(thumb.rectTransform, tx - 2f, TrackY, 4f, TrackH);
+        AvText.Set(value, MfdStrings.Wing.MFormat(AvNum.Fixed(now, 0)));
+        AvLay.Place(value.rectTransform, x1 + 8f, TrackY, ReadoutW, TrackH);
     }
 
     public override void Restyle()
     {
-        track.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), Color.clear);
+        track.Paint(AvStyleHost.FuiFill("metric-track", AvTheme.Hairline), Color.clear);
         thumb.color = AvInk.Select;
-        Color frame = AvInk.Frame, dim = AvInk.Dim;
+        Color frame = AvInk.Muted, dim = AvInk.Dim;
         for (int i = 0; i < ticks.Length; i++) { ticks[i].color = frame; words[i].color = dim; }
         value.color = AvInk.Ink; minus.Restyle(); plus.Restyle();
     }
@@ -1133,7 +1141,7 @@ internal sealed class RouteData
 
 internal sealed class WmcLegTable : AvPart
 {
-    private const float RowH = 26f, HeadH = 20f, Gap = 0f, Pad = 8f, NumW = 24f, AltW = 48f, SpdW = 44f;
+    private const float RowH = 28f, HeadH = 22f, Gap = 0f, Pad = 8f, NumW = 24f, AltW = 68f, SpdW = 60f;
     private sealed class Row { public AvFrame Frame; public Image Rail, Hairline; public TMP_Text No, Alt, Spd, At; public bool Hover; public int State; }
     private readonly Row[] rows = new Row[RouteData.Max];
     private readonly TMP_Text[] heads = new TMP_Text[4];
@@ -1144,15 +1152,16 @@ internal sealed class WmcLegTable : AvPart
     {
         Rect = AvLay.Child(parent, "LegTable"); picked = pick;
         string[] words = { "#", "ALT", "SPD", "AT POINT" };
-        for (int i = 0; i < heads.Length; i++) heads[i] = T("Head" + i, AvTextRole.Label, TextAlignmentOptions.MidlineLeft, words[i]);
+        for (int i = 0; i < heads.Length; i++)
+            heads[i] = T("Head" + i, AvTextRole.Label, i == 1 || i == 2 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, words[i]);
         for (int i = 0; i < rows.Length; i++)
         {
             int k = i; var r = new Row { Frame = AvFrame.Add(Rect, "Row" + i, default(AvChamfer)) }; r.Frame.Stroke = 0f;
             AvHit hit = AvHit.On(r.Frame); hit.Hover = h => { r.Hover = h; Paint(r); }; hit.Click = e => picked(k);
             r.Rail = AvLay.Solid(Rect, "Rail" + i, Color.clear);
             r.Hairline = AvLay.Solid(Rect, "Line" + i, Color.clear);
-            r.No = T("No" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft); r.Alt = T("Alt" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft);
-            r.Spd = T("Spd" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft); r.At = T("At" + i, AvTextRole.ProseSmall, TextAlignmentOptions.MidlineLeft);
+            r.No = T("No" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft); r.Alt = T("Alt" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
+            r.Spd = T("Spd" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight); r.At = T("At" + i, AvTextRole.Prose, TextAlignmentOptions.MidlineLeft);
             rows[i] = r; SetShown(r, false);
         }
         Restyle();
@@ -1176,7 +1185,7 @@ internal sealed class WmcLegTable : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        float altX = Pad + NumW + 4f, spdX = altX + AltW + 4f, atX = spdX + SpdW + 4f;
+        float altX = Pad + NumW + 4f, spdX = altX + AltW + 10f, atX = spdX + SpdW + 16f;
         float wAt = Math.Max(40f, s.W - atX - Pad);
         for (int i = 0; i < heads.Length; i++)
         {
@@ -1210,16 +1219,16 @@ internal sealed class WmcLegTable : AvPart
     private void Paint(Row r)
     {
         Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface), s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-        Color pickedColor = AvTheme.Picked;
-        Color ink = AvInk.Ink, hair = AvInk.Hairline;
+        Color pickedColor = AvInk.Select;
+        Color ink = AvInk.Ink, hair = AvInk.Hairline.WithAlpha(.5f);
         Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), dim = AvInk.Dim;
         r.Frame.Paint(r.State == 3 ? s3 : r.Hover ? s2 : Color.clear, Color.clear);
         AvBind.Color(r.Hairline, hair);
-        AvBind.Color(r.Rail, r.State == 3 ? pickedColor : r.State == 2 ? ink : Color.clear);
+        AvBind.Color(r.Rail, r.State == 3 ? pickedColor : r.State == 2 ? AvInk.State(AvState.Ready) : Color.clear);
         Color text = r.State == 1 ? AvInk.Muted : ink;
         AvBind.Color(r.Alt, text); AvBind.Color(r.Spd, text);
         AvBind.Color(r.At, r.State == 1 ? text : key); AvBind.Color(r.No, r.State == 3 ? pickedColor : r.State == 1 ? text : dim);
     }
 
-    public override void Restyle() { Color muted = AvInk.Muted; foreach (TMP_Text h in heads) h.color = muted; foreach (Row r in rows) Paint(r); }
+    public override void Restyle() { foreach (TMP_Text h in heads) h.color = AvInk.Dim; foreach (Row r in rows) Paint(r); }
 }

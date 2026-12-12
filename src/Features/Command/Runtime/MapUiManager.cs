@@ -84,6 +84,13 @@ internal sealed class MapUiManager : MonoBehaviour, ISceneService
         mapWasMaximized = false;
     }
 
+    private void OnApplicationFocus(bool focused)
+    {
+        if (focused || !SelectionArea.Tracking) return;
+        SelectionArea.Cancel();
+        MapCursorCue.Hide();
+    }
+
     private void OnDestroy() => ResetForScene();
 }
 

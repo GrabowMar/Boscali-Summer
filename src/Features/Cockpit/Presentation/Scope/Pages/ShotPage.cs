@@ -4,36 +4,22 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain.Scope;
 using BoscaliSummer.Features.Cockpit.Domain;
-using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation.Scope.Pages;
 
 internal sealed class ShotPage : ScopePageBase
 {
-    private const float OX = 220f;
-
-    private float OY = 258f;
-
-    private float xMax = 438f;
-    private const int Cap = 8, Chips = 7;
-
+    private const int Cap = ShotLedger.Capacity;
+    private readonly ShotList list = new ShotList();
+    private readonly int[] seenId = new int[Cap], pitSaid = new int[Cap];
+    private readonly ShotState[] resultState = new ShotState[Cap];
+    private readonly float[] hitTicks = new float[Cap];
     private ShotScope d;
     private bool live;
-    private AvUnits units;
-    private float now;
-    private int lead = -1;
-    private readonly RangeScale scale = new RangeScale();
-    private readonly KeepOut keep = new KeepOut();
-    private readonly float[] segs = new float[4 * 2], trailXY = new float[2 * (MissilePath.RecentSamples + 2)], ringKm = new float[8];
-    private readonly int[] seenId = new int[Cap], pitSaid = new int[Cap];
-    private readonly ShotState[] resultState = new ShotState[ShotLedger.Capacity];
-    private readonly bool[] resultMerged = new bool[ShotLedger.Capacity];
-    private string headlineText = "";
-    private int headlineKey = -1, hitsKey = int.MinValue, targetKey = int.MinValue, leadTarget = -1;
-    private bool leadOff;
-    private ScopeTone headlineTone = Hi;
-    private string hitsText, tgtText, tgtSub;
-    private readonly float[] hitTicks = new float[ShotLedger.Capacity];
+    private string headlineText, hitsText;
+    private int headlineKey = -1, hitsKey = -1;
+
+    public float Height => list.Height;
 
     public override ScopePage Id => ScopePage.Shot;
 
@@ -43,20 +29,26 @@ internal sealed class ShotPage : ScopePageBase
 
     public override string IdleHint => MfdStrings.Scope.ShotIdleHint;
 
-    public override bool Fast => live;
-
-    public override bool HasStrip => live;
-
     public override bool Poll(in ScopeEnv env)
     {
-        now = env.Now;
-        units = env.Units;
-        if (!ScopeBus.TryRead(out d)) { live = false; lead = -1; Array.Clear(seenId, 0, Cap); Array.Clear(pitSaid, 0, Cap); Array.Clear(resultState, 0, resultState.Length); scale.Reset(); return false; }
-        live = true;
-        lead = ShotMath.Lead(d.Missiles, d.MissileCount);
+        if (!ScopeBus.TryRead(out d))
+        {
+            if (live)
+            {
+                Array.Clear(seenId, 0, Cap);
+                Array.Clear(pitSaid, 0, Cap);
+                Array.Clear(resultState, 0, Cap);
+                list.Read(default);
+            }
+            live = false;
+            return false;
+        }
+        // Snapshot names, states and whole seconds at the board's normal poll rate.
+        // Animation repaints can then reuse the same rows as the layout pass.
+        list.Read(d);
+        live = list.Count > 0;
         Edges(env);
-        ReadHeadline();
-        return true;
+        return live;
     }
 
     private void Edges(in ScopeEnv env)
@@ -67,12 +59,12 @@ internal sealed class ShotPage : ScopePageBase
             if (!Has(seenId, m.Id))
             {
                 Add(seenId, m.Id);
-                env.Notice?.Invoke("shot", HudTone.Info, (m.Kind == ShotKind.Bomb ? "RELEASE " : "AWAY ") + m.Full, m.Target >= 0 ? d.Targets[m.Target].Name : null);
+                env.Notice?.Invoke("shot", HudTone.Info, (m.Kind == ShotKind.Bomb ? "RELEASE " : "AWAY ") + m.Full, (uint)m.Target < (uint)d.TargetCount ? d.Targets[m.Target].Name : null);
             }
             if (m.Pitbull && m.Arh && !Has(pitSaid, m.Id))
             {
                 Add(pitSaid, m.Id);
-                if (m.PitbullS < 2f) env.Notice?.Invoke("shot", HudTone.Info, "PITBULL - " + m.Short + " ACTIVE", m.Target >= 0 ? d.Targets[m.Target].Name : null);
+                if (m.PitbullS < 2f) env.Notice?.Invoke("shot", HudTone.Info, "PITBULL - " + m.Short + " ACTIVE", (uint)m.Target < (uint)d.TargetCount ? d.Targets[m.Target].Name : null);
             }
         }
         for (int k = 0; k < d.CellCount; k++)
@@ -99,31 +91,18 @@ internal sealed class ShotPage : ScopePageBase
         set[set.Length - 1] = id;
     }
 
-    private void ReadHeadline()
+    public override ScopeHeadline Headline()
     {
-        int key;
-        string text = null;
-        ScopeTone tone = Hi;
-        if (lead >= 0)
+        if (!live) return default;
+        int key = list.Active * (Cap + 1) + list.Hidden;
+        if (headlineKey != key)
         {
-            ShotMissile m = d.Missiles[lead];
-            if (!float.IsNaN(m.TtiS)) { key = 1000 + (int)Math.Ceiling(m.TtiS); if (key != headlineKey) text = ScopeStr.Cat("", (int)Math.Ceiling(m.TtiS), MfdStrings.Scope.S).ToString(); }
-            else { key = 5000 + (int)m.Phase; if (key != headlineKey) text = ShotMath.PhaseWord(m.Phase); }
+            headlineKey = key;
+            if (list.Hidden > 0) headlineText = ScopeStr.Cat("", list.Count, " SHOWN  +", list.Hidden, " MORE").ToString();
+            else headlineText = list.Active == 0 ? "RECENT" : ScopeStr.Cat("", list.Active, " IN FLIGHT").ToString();
         }
-        else
-        {
-            ShotState st = ShotState.Empty;
-            for (int k = d.CellCount - 1; k >= 0 && st == ShotState.Empty; k--)
-                if (d.Cells[k].State != ShotState.InFlight && d.Cells[k].AgeS < ShotMath.ResultS) st = d.Cells[k].State;
-            key = 10 + (int)st;
-            if (key != headlineKey) text = st == ShotState.Hit ? MfdStrings.Scope.Hit : st == ShotState.Defeated ? MfdStrings.Scope.Defeated : st == ShotState.Miss ? MfdStrings.Scope.Miss : MfdStrings.Scope.Shot;
-            tone = st == ShotState.Defeated ? Amber : st == ShotState.Miss ? Dim : Hi;
-        }
-        if (key != headlineKey) { headlineKey = key; headlineText = text ?? headlineText; }
-        headlineTone = tone;
+        return new ScopeHeadline { Text = headlineText, Tone = Ink };
     }
-
-    public override ScopeHeadline Headline() => live ? new ScopeHeadline { Text = headlineText, Tone = headlineTone } : default;
 
     public override int Gauges(GaugeSpec[] into)
     {
@@ -146,328 +125,44 @@ internal sealed class ShotPage : ScopePageBase
             }
             into[n++] = new GaugeSpec { Id = "hits", Label = MfdStrings.Scope.Hits, Kind = GaugeKind.Bar, Value = (float)hits / shots, Text = hitsText, Tone = Ink, Ticks = hitTicks, TickCount = Math.Min(shots - 1, hitTicks.Length), TickTone = Bg };
         }
-        if (d.HasLead && leadOff)
-        {
-            int key = d.LeadName.GetHashCode() * 31 + (int)(d.LeadRangeM / 100f) + (units == AvUnits.Imperial ? 1 : 0);
-            if (key != targetKey) { targetKey = key; tgtText = d.LeadName; tgtSub = ScopeStr.Distance("", d.LeadRangeM, units, 7).ToString(); }
-            into[n++] = new GaugeSpec { Id = "tgt", Label = MfdStrings.Scope.Target, Kind = GaugeKind.Needle, Angle = d.LeadBearingDeg, Text = tgtText, Sub = tgtSub, Tone = Ink };
-        }
         return n;
     }
 
     public override void Paint(ScopeCanvas g, in PagePaint p)
     {
-        live = ScopeBus.TryRead(out d);
-        if (!live) { lead = -1; return; }
-        now = p.Now;
-        units = p.Units;
-        lead = ShotMath.Lead(d.Missiles, d.MissileCount);
-        scale.Update(d.NeedKm, now);
-        OY = p.H - 16f;
-        xMax = p.W - 2f;
-        float k = (OY - 36f) / scale.Km;
-        keep.Clear();
-        keep.Add(OX - 12f, OY - 12f, 24f, 24f);
-        leadTarget = lead >= 0 ? d.Missiles[lead].Target : -1;
-        leadOff = false;
-        Grid(g, k);
-        for (int i = 0; i < d.TargetCount; i++) Target(g, i, k);
-        for (int i = 0; i < d.MissileCount; i++) if (i != lead) Shot(g, i, k);
-        if (lead >= 0) Shot(g, lead, k);
-        g.Jet(OX, OY, 0f, 9f, Ink, true);
-        for (int i = 0; i < d.MissileCount; i++) if (!d.Missiles[i].Ghost) TtiRing(g, i, k);
-        if (lead >= 0) Tags(g, lead, k, p.H - 4f);
-        for (int i = 0; i < d.MissileCount; i++) if (i != lead) Tags(g, i, k, p.H - 4f);
-        int rCount = Math.Min(d.ResultCount, resultMerged.Length);
-        Array.Clear(resultMerged, 0, rCount);
-        int stampIndex = 0;
-        for (int i = 0; i < rCount; i++)
-        {
-            if (resultMerged[i]) continue;
-            ShotResult r = d.Results[i];
-            if (r.AgeS > ShotMath.ResultS) continue;
-            Plan(r.Pos, k, out float rx, out float ry);
-            int group = 1;
-            for (int j = i + 1; j < rCount; j++)
-            {
-                if (resultMerged[j] || d.Results[j].State != r.State || d.Results[j].AgeS > ShotMath.ResultS) continue;
-                Plan(d.Results[j].Pos, k, out float qx, out float qy);
-                float dx = qx - rx, dy = qy - ry;
-                if (dx * dx + dy * dy <= 20f * 20f)
-                {
-                    resultMerged[j] = true;
-                    group++;
-                }
-            }
-            Result(g, r, k, p.H, group, stampIndex++);
-        }
-    }
-
-    private void Plan(in GPos pos, float k, out float x, out float y)
-    {
-        d.Frame.Project(pos.X, pos.Z, out float right, out float fwd);
-        x = OX + right / 1000f * k;
-        y = OY - fwd / 1000f * k;
-    }
-
-    private void Grid(ScopeCanvas g, float k)
-    {
-        int rings = ShotMath.RingValues(scale.Km, k, OY - 28f, ringKm);
-        int shown = (int)Math.Round(scale.Km);
-        for (int i = 0; i < rings; i++)
-        {
-            float v = ringKm[i], r = v * k;
-            bool current = Math.Abs(v - shown) < 0.5f;
-            g.Ring(OX, OY, r, current ? Dim : Faint);
-            if (OY - r > 30f)
-            {
-                ReadOnlySpan<char> label = current ? ScopeStr.Cat("", (int)v, MfdStrings.Scope.KilometersUnit) : v == Math.Floor(v) ? ScopeStr.Cat("", (int)v, null) : ScopeStr.Cat("", v, 1, null);
-                g.Text(label, OX - 4f, OY - r + 1f, current ? Ink : Dim, 12f, ScopeAlign.Right);
-                float lw = Mathf.Round(ScopeCanvas.TextW(label));
-                keep.Add(OX - 4f - lw - 2f, OY - r - 8f, lw + 4f, 16f);
-            }
-        }
-        g.Line(OX, OY, OX, 30f, Faint);
-        for (int b = -60; b <= 60; b += 30)
-        {
-            ScopeCanvas.Polar(b, 14f, out float ax, out float ay);
-            ScopeCanvas.Polar(b, 20f, out float cx, out float cy);
-            g.Line(OX + ax, OY + ay, OX + cx, OY + cy, Faint);
-        }
-    }
-
-    private void Target(ScopeCanvas g, int i, float k)
-    {
-        ShotTarget t = d.Targets[i];
-        Plan(t.Pos, k, out float x, out float y);
-        if (x < -10f || x > 450f || y < 28f || y > OY + 16f) { if (i == leadTarget) leadOff = true; return; }
-        ScopeTone tone = t.Hot ? Hi : Ink;
-        if (t.Air) g.Diamond(x, y, 5f, tone, false);
-        else g.Box(Mathf.Round(x - 4f), Mathf.Round(y - 4f), 9f, 9f, tone);
-        if (t.Hot) g.Brackets(Mathf.Round(x - 10f), Mathf.Round(y - 10f), 20f, 20f, 5f, Hi);
-        if (t.Air)
-        {
-            float vr = t.VelX * d.Frame.Cos - t.VelZ * d.Frame.Sin, vf = t.VelX * d.Frame.Sin + t.VelZ * d.Frame.Cos, len = Mathf.Sqrt(vr * vr + vf * vf);
-            if (len > 20f) g.Line(x + vr / len * 6f, y - vf / len * 6f, x + vr / len * 15f, y - vf / len * 15f, Dim);
-        }
-        keep.Add(x - 9f, y - 9f, 18f, 18f);
-        if (!t.Hot)
-        {
-            float w = Mathf.Round(ScopeCanvas.TextW(t.Name, 12f)) + 4f;
-            int at = keep.Count;
-            keep.Place(LabelSpots.Shot, x, y, w, 17f, default, 2f, xMax, 32f, OY + 12f, out float lx, out float ly);
-            if (Free(at)) g.Text(t.Name, lx + 2f, ly + 9f, Dim, 12f);
-        }
-    }
-
-    private void Shot(ScopeCanvas g, int i, float k)
-    {
-        ShotMissile m = d.Missiles[i];
-        bool isLead = i == lead, ghost = m.Ghost;
-        Plan(m.Pos, k, out float mx, out float my);
-
-        int n = 0;
-        for (int s = 0; s < m.TrailCount && n < MissilePath.RecentSamples; s++)
-        {
-            d.Frame.Project(m.Trail[3 * s], m.Trail[3 * s + 2], out float right, out float fwd);
-            trailXY[2 * n] = OX + right / 1000f * k;
-            trailXY[2 * n + 1] = OY - fwd / 1000f * k;
-            n++;
-        }
-        trailXY[2 * n] = mx; trailXY[2 * n + 1] = my;
-        n++;
-        float fade = ghost ? 1f - ScopeCanvas.Seg(m.GhostS, 0f, ShotMath.GhostS) : 1f;
-        g.Trail(trailXY, n, ghost ? Dim : Ink, ghost ? 0.6f * fade : isLead ? 1f : 0.75f, isLead ? 2f : 1f, 6);
-        if (ghost)
-        {
-            g.Chevron(mx, my, m.HeadingDeg, 6f, Dim, false, fade);
-            return;
-        }
-        bool active = m.Kind == ShotKind.Missile && (m.Arh ? m.Pitbull : m.Phase == ShotPhase.Active || m.Phase == ShotPhase.Term);
-        float tx = 0f, ty = 0f;
-        bool aim = m.HasAim;
-        if (aim) Plan(m.Aim, k, out tx, out ty);
-        if (aim)
-        {
-            float al = isLead ? 0.95f : 0.8f;
-            if (m.Kind == ShotKind.Bomb) g.Line(mx, my, tx, ty, Ink, 0.9f, 1f, 3f, 3f);
-            else if (active)
-            {
-                bool flash = m.Arh && m.PitbullS < 0.6f && (int)(now * 12f) % 2 == 0;
-                g.Line(mx, my, tx, ty, flash ? Hi : Ink, al, isLead ? 2f : 1f);
-            }
-            else
-            {
-                g.Line(mx, my, tx, ty, Dim, 0.95f, 1f, 5f, 3f);
-                Flow(g, mx, my, tx, ty);
-            }
-            float len = Mathf.Sqrt((tx - mx) * (tx - mx) + (ty - my) * (ty - my));
-            if (isLead && !float.IsNaN(m.RangeM) && len > 90f)
-            {
-                ReadOnlySpan<char> lab = ScopeStr.Distance("", m.RangeM, units, 8);
-                float lx = (mx + tx) / 2f, ly = (my + ty) / 2f, tw = Mathf.Round(ScopeCanvas.TextW(lab, 12f)) + 6f;
-                g.Text(lab, lx, ly - 9f, Dim, 12f, ScopeAlign.Center);
-                keep.Add(lx - tw / 2f, ly - 17f, tw, 16f);
-            }
-        }
-        if (m.Phase == ShotPhase.Boost)
-        {
-            ScopeCanvas.Polar(m.HeadingDeg + 180f, 8f + 4f * ScopeCanvas.Hash(now * 20f), out float fx, out float fy);
-            g.Line(mx, my, mx + fx, my + fy, Hi, 1f, 2f);
-        }
-        if (m.Kind == ShotKind.Bomb) g.Box(Mathf.Round(mx - 3f), Mathf.Round(my - 3f), 7f, 7f, Hi, 1f, 1f, Hi, 1f);
-        else g.Chevron(mx, my, m.HeadingDeg, isLead ? 8f : 6f, Hi, true);
-        keep.Add(mx - 9f, my - 9f, 18f, 18f);
-        if (m.Arh && m.PitbullS < 0.8f)
-        {
-            float u = m.PitbullS / 0.8f;
-            g.Ring(mx, my, 4f + 30f * CueTimeline.EaseOut(u), Hi, 1f - u, 2f);
-            g.Ring(mx, my, 4f + 18f * CueTimeline.EaseOut(u), Hi, (1f - u) * 0.6f);
-        }
-    }
-
-    private void Flow(ScopeCanvas g, float ax, float ay, float bx, float by)
-    {
-        int n = (int)Math.Round(Mathf.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) / 26f);
-        for (int i = 0; i < n; i++)
-        {
-            float u = (now * 0.9f + (float)i / n) % 1f;
-            g.Fill(Mathf.Round(ax + (bx - ax) * u) - 1f, Mathf.Round(ay + (by - ay) * u) - 1f, 3f, 3f, Ink, 0.9f);
-        }
-    }
-
-    private void TtiRing(ScopeCanvas g, int i, float k)
-    {
-        ShotMissile m = d.Missiles[i];
-        if (!m.HasAim || float.IsNaN(m.TtiS)) return;
-        bool isLead = i == lead;
-        Plan(m.Aim, k, out float x, out float y);
-        float r = ShotMath.TtiRingRadius(m.TtiS);
-        g.Ring(x, y, r, isLead ? Ink : Dim, isLead ? 0.6f : 0.4f);
-        if (isLead && m.TtiS < 3.2f) g.Ring(x, y, r + 2f, Hi, 0.4f + 0.5f * ScopeCanvas.Pulse(now, 3f));
-    }
-
-    private void Tags(ScopeCanvas g, int i, float k, float yMax)
-    {
-        ShotMissile m = d.Missiles[i];
-        if (m.Ghost) return;
-        bool isLead = i == lead;
-        Plan(m.Pos, k, out float mx, out float my);
-        if (m.HasAim && OwnsTargetTag(i))
-        {
-            Plan(m.Aim, k, out float tx, out float ty);
-            segs[0] = mx; segs[1] = my; segs[2] = tx; segs[3] = ty;
-            string name = m.Target >= 0 ? d.Targets[m.Target].Name : "";
-            string label = PhaseLabel(m);
-            float lw = Mathf.Round(ScopeCanvas.TextW(label, 12f)), nw = Mathf.Round(ScopeCanvas.TextW(name, 12f));
-            float w = Math.Max(lw, nw) + 6f, h = 30f;
-            int at = keep.Count;
-            keep.Place(LabelSpots.Shot, tx, ty, w, h, new ReadOnlySpan<float>(segs, 0, 4), 2f, xMax, 32f, yMax, out float x, out float y);
-            if (isLead || Free(at))
-            {
-                bool seeker = m.Phase == ShotPhase.Active || m.Phase == ShotPhase.Term;
-                g.Text(label, x + 3f, y + 8f, seeker ? Hi : Dim, 12f, ScopeAlign.Left, seeker);
-                g.Text(name, x + 3f, y + 22f, isLead ? Ink : Dim);
-            }
-        }
-        float dx = mx - OX, dy = my - OY;
-        if (Mathf.Sqrt(dx * dx + dy * dy) > 46f)
-        {
-            bool a = m.Arh && m.Pitbull;
-            float w = Mathf.Round(ScopeCanvas.TextW(m.Short, 12f)) + 4f + (a ? 18f : 0f), h = 17f;
-            int at = keep.Count;
-            keep.Place(LabelSpots.Shot, mx, my, w, h, default, 2f, xMax, 32f, yMax, out float x, out float y);
-            if (!isLead && !Free(at)) return;
-            g.Text(m.Short, x + 2f, y + h / 2f + 1f, Ink, 12f, ScopeAlign.Left, false, 0.9f);
-            if (a) g.PlateTag(MfdStrings.Scope.A, x + w - 15f, y + h / 2f, Hi, 12f, ScopeAlign.Left, 3f);
-        }
-    }
-
-    private bool Free(int at) => keep.Count > at && !keep.Overprints(at);
-
-    private bool OwnsTargetTag(int i)
-    {
-        ShotMissile m = d.Missiles[i];
-        if (m.Target < 0) return true;
-        for (int j = 0; j < d.MissileCount; j++)
-        {
-            if (j == i) continue;
-            ShotMissile o = d.Missiles[j];
-            if (o.Ghost || !o.HasAim || o.Target != m.Target) continue;
-            if (j == lead || (i != lead && j < i)) return false;
-        }
-        return true;
-    }
-
-    private static string PhaseLabel(in ShotMissile m) => ShotMath.PhaseWord(m.Phase);
-
-    private void Result(ScopeCanvas g, in ShotResult r, float k, float h, int count, int stampIndex)
-    {
-        if (r.AgeS > ShotMath.ResultS) return;
-        Plan(r.Pos, k, out float x, out float y);
-        float fade = 1f - ScopeCanvas.Seg(r.AgeS, 3.4f, ShotMath.ResultS);
-        ScopeTone tone = r.State == ShotState.Defeated ? Amber : r.State == ShotState.Miss ? Dim : Hi;
-        if (r.State == ShotState.Hit && r.AgeS < 1f)
-        {
-            float u = r.AgeS;
-            for (int i = 0; i < 10; i++)
-            {
-                float a = i * 36f + 12f;
-                ScopeCanvas.Polar(a, 3f + 7f * u, out float q0x, out float q0y);
-                ScopeCanvas.Polar(a, 6f + 20f * CueTimeline.EaseOut(u) + (i % 2) * 6f, out float q1x, out float q1y);
-                g.Line(x + q0x, y + q0y, x + q1x, y + q1y, Hi, 1f - u, 2f);
-            }
-            g.Ring(x, y, 4f + 26f * CueTimeline.EaseOut(u), Hi, (1f - u) * 0.7f);
-            g.Fill(Mathf.Round(x) - 3f, Mathf.Round(y) - 3f, 7f, 7f, Hi, 1f - u);
-        }
-        if (r.State == ShotState.Defeated)
-        {
-            float u = Math.Min(1f, r.AgeS / 0.8f);
-            g.Cross(x, y, 9f, Amber, fade, 2f);
-            g.Ring(x, y, 8f + 14f * CueTimeline.EaseOut(u), Amber, (1f - u) * fade);
-        }
-        else if (r.State == ShotState.Miss) g.Cross(x, y, 7f, Dim, fade, 1f);
-
-        string baseWord = r.State == ShotState.Defeated ? "DEFEATED" : r.State == ShotState.Miss ? "MISS" : "HIT";
-        ReadOnlySpan<char> word = count > 1 ? ScopeStr.Cat(baseWord, " x", count, null) : baseWord;
-        float sw = Mathf.Round(ScopeCanvas.TextW(word, 14f) + 14f), sh = 22f;
-        int at = keep.Count;
-        keep.Place(LabelSpots.Shot, x, y, sw, sh, default, 2f, xMax, 32f, h - 2f, out float lx, out float ly);
-        if (stampIndex > 0 && !Free(at)) return;
-        g.Stamp(word, lx + sw / 2f, ly + sh / 2f, tone, 14f, r.State == ShotState.Defeated ? -4f : 0f, fade);
-    }
-
-    public override void PaintStrip(ScopeCanvas g, in PagePaint p)
-    {
         if (!live) return;
-        int first = Math.Max(0, d.CellCount - Chips), leadId = lead >= 0 ? d.Missiles[lead].Id : -1;
-        Span<char> name = stackalloc char[ShotMath.ChipChars];
-        for (int i = 0; i < Chips && first + i < d.CellCount; i++)
-        {
-            float x = 8f + i * 62f, cy = 11f;
-            ShotCell c = d.Cells[first + i];
-            bool fly = c.State == ShotState.InFlight, isLead = fly && c.Id == leadId;
-            Glyph(g, x + 4.5f, cy, c.State, fly, isLead ? Hi : Ink);
+        const float targetX = 132f, stateX = 276f;
+        float right = p.W - 2f, y = p.SafeTop + 8f;
+        g.Text(Title, 0f, y, Dim);
+        g.Text(MfdStrings.Scope.Target, targetX, y, Dim);
+        g.Text("STATUS", stateX, y, Dim);
+        g.Text("TIME", right, y, Dim, HudType.Label, ScopeAlign.Right);
+        if (g.Furniture) g.Line(0f, y + 9f, p.W, y + 9f, Faint, 0.55f);
 
-            float tti = fly ? TtiOf(c.Id) : float.NaN;
-            if (!float.IsNaN(tti)) g.FitText(ScopeStr.Cat("", (int)Math.Ceiling(tti), MfdStrings.Scope.S), x + 13f, cy + 1f, 48f, isLead ? Hi : Ink, 12f, 12f, ScopeAlign.Left);
-            else if (i == 0 || c.Name != d.Cells[first + i - 1].Name)
-                g.FitText(name.Slice(0, ShotMath.ChipName(c.Name, name)), x + 13f, cy + 1f, 48f, fly ? (isLead ? Hi : Ink) : c.State == ShotState.Defeated ? Amber : c.State == ShotState.Miss ? Dim : Ink, 12f, 12f, ScopeAlign.Left);
-            if (fly) g.Bar(x + 1f, 18f, 51f, 3f, c.Frac, isLead ? Hi : Ink);
+        float advance = ScopeCanvas.TextW("M", HudType.Body);
+        // A wide ellipsis and the board's bold glyphs need more than a single character gap.
+        Span<char> name = stackalloc char[(int)((targetX - 24f) / advance)];
+        Span<char> target = stackalloc char[(int)((stateX - targetX - 24f) / advance)];
+        for (int i = 0; i < list.Count; i++)
+        {
+            ShotList.Row row = list[i];
+            y = p.SafeTop + (i + 1.5f) * ShotList.Pitch;
+            bool active = row.State == ShotState.InFlight;
+            g.Text(name.Slice(0, ShotList.Label(row.Name, name)), 0f, y, active ? Hi : Ink, HudType.Body);
+            if (active) g.Text(target.Slice(0, ShotList.Label(row.Target, target)), targetX, y, Ink, HudType.Body);
+            ScopeTone tone = row.Lost || row.State == ShotState.Defeated ? Amber : row.State == ShotState.Hit ? Hi : Ink;
+            g.Text(Status(row), stateX, y, tone, HudType.Body);
+            if (row.Seconds < 0) continue;
+            ReadOnlySpan<char> time = row.Seconds > 999 ? ">999S" : ScopeStr.Cat("", row.Seconds, MfdStrings.Scope.S);
+            g.Text(time, right, y, Hi, HudType.Value, ScopeAlign.Right);
         }
     }
 
-    private float TtiOf(int id)
+    private static string Status(in ShotList.Row row) => row.State switch
     {
-        for (int i = 0; i < d.MissileCount; i++) if (d.Missiles[i].Id == id) return d.Missiles[i].TtiS;
-        return float.NaN;
-    }
-
-    private static void Glyph(ScopeCanvas g, float x, float y, ShotState st, bool fly, ScopeTone flyTone)
-    {
-        if (fly) { g.Chevron(x, y + 1f, 0f, 5f, flyTone, true); return; }
-        if (st == ShotState.Hit) g.Diamond(x, y, 4.5f, Hi, true);
-        else if (st == ShotState.Defeated) { g.Diamond(x, y, 4.5f, Amber, false); g.Line(x - 3f, y + 3f, x + 3f, y - 3f, Amber); }
-        else g.Diamond(x, y, 4.5f, Dim, false);
-    }
+        ShotState.Hit => MfdStrings.Scope.Hit,
+        ShotState.Defeated => MfdStrings.Scope.Defeated,
+        ShotState.Miss => MfdStrings.Scope.Miss,
+        _ => row.Lost ? "LOST" : row.Phase ?? "IN FLT"
+    };
 }

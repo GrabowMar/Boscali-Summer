@@ -20,6 +20,8 @@ internal sealed class NightjarCockpit : MonoBehaviour
 {
     internal static readonly Vector3 Station = new Vector3(0f, .900f, 5.640f);
     [SerializeField] private Aircraft aircraft;
+    [SerializeField] private LandingGear noseGear;
+    private NightjarTaxiDisplay taxi;
     [SerializeField] private Cockpit nativeCockpit;
     [SerializeField] internal Sprite StoresProfile;
     private TacScreen profileScreen;
@@ -56,6 +58,9 @@ internal sealed class NightjarCockpit : MonoBehaviour
             throw new InvalidDataException("Missing the Nightjar stores-display profile.");
         int layer = original.gameObject.layer;
         Transform root = aircraft.transform;
+        // Cache on the template, before the game detaches the gear assembly.
+        foreach (LandingGear leg in root.GetComponentsInChildren<LandingGear>(true))
+            if (leg.steering) { noseGear = leg; break; }
         Transform warnings = null;
         foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
             if (t.name == "warningLights") { warnings = t; break; }
@@ -363,6 +368,11 @@ internal sealed class NightjarCockpit : MonoBehaviour
         outline.overrideSprite = StoresProfile;
     }
 
+    // Include a stopped aircraft with weight on the nose wheel.
+    internal bool IsTaxiing(float speedLimit = 20f) =>
+        aircraft.gearState == LandingGear.GearState.LockedExtended && noseGear != null &&
+        noseGear.isActiveAndEnabled && noseGear.WeightOnWheel(.01f) && Mathf.Abs(noseGear.groundSpeed) < speedLimit;
+
     private void LateUpdate()
     {
         if (Deck == null) return;
@@ -376,6 +386,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
             foreach (MeshRenderer section in forwardNose) if (section != null) section.enabled = seated;
         }
         UpdateStoresProfile(seated);
+        if (!seated) StopTaxiView();
         if (!seated) return;
         if (camera.mainCamera != null)
         {
@@ -395,6 +406,13 @@ internal sealed class NightjarCockpit : MonoBehaviour
             telemetry = PortDisplay.GetComponent<NightjarCockpitDisplays>();
             telemetryBound = true;
         }
+        // Use two speed thresholds to avoid toggling during the takeoff roll.
+        if (telemetry != null && telemetry.Powered && IsTaxiing(taxi == null ? 20f : 25f))
+        {
+            taxi ??= new NightjarTaxiDisplay(MainDisplay);
+            taxi.Tick(aircraft.transform, telemetry.DisplayBrightness);
+        }
+        else StopTaxiView();
         if (telemetry != null)
         {
             if (ReserveNeedle != null)
@@ -411,8 +429,15 @@ internal sealed class NightjarCockpit : MonoBehaviour
         }
     }
 
+    private void StopTaxiView()
+    {
+        taxi?.Release();
+        taxi = null;
+    }
+
     private void OnDisable()
     {
+        StopTaxiView();
         UpdateStoresProfile(false);
         if (Deck != null) Deck.gameObject.SetActive(false);
         if (exteriorNose != null)
@@ -423,6 +448,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
 
     internal void Release()
     {
+        StopTaxiView();
         StoresProfile = null;
         if (ownedMeshes != null)
             foreach (Mesh mesh in ownedMeshes) if (mesh != null) Object.Destroy(mesh);

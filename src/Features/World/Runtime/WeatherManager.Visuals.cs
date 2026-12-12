@@ -9,6 +9,11 @@ internal sealed partial class WeatherManager
 {
     private static readonly int CloudHazeId = Shader.PropertyToID("_CloudHaze");
 
+#if !PUBLIC_RELEASE
+    // Let the performance scenario measure an identical frame without the cloud pass.
+    internal bool SuppressCloudsForProbe { get; set; }
+#endif
+
     private void LateUpdate()
     {
         bool hasMissionClock = MissionTimeSource.TryNow(out float weatherTime);
@@ -37,6 +42,9 @@ internal sealed partial class WeatherManager
         else heatHaze.Restore();
         sunShafts.Tick(LevelInfo.i, renderView, liveWeather && settings.SunShaftsEnabled.Value && !SkyYielded, viewTransmission, atmosHaze);
         bool wantClouds = liveWeather && !SkyYielded;
+#if !PUBLIC_RELEASE
+        wantClouds &= !SuppressCloudsForProbe;
+#endif
         if (wantClouds)
         {
             float cloudFlash = lightning.FlashNow;

@@ -20,6 +20,13 @@ internal static class Sv78Visuals
     private static GameObject bodyPrefab;
     private static bool loaded;
     private static readonly Dictionary<string, Texture2D> bundleTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Material> bundleMaterials = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] BundleTextureProperties =
+    {
+        "_BaseMap", "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap",
+        "_Basecolor", "_Normal", "_Metallic", "_AO", "_BasecolorDmg", "_NormalDmg", "_Livery"
+    };
 
     internal static bool HasBundlePrefab
     {
@@ -36,6 +43,7 @@ internal static class Sv78Visuals
         bodyPrefab = null;
         loaded = false;
         bundleTextures.Clear();
+        bundleMaterials.Clear();
         Sv78Materials.Release();
     }
 
@@ -46,6 +54,25 @@ internal static class Sv78Visuals
         if (bundleTextures.TryGetValue(name, out Texture2D tex) && tex != null) return tex;
         string stem = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
         return bundleTextures.TryGetValue(stem, out tex) && tex != null ? tex : null;
+    }
+
+    internal static Material FindBundleMaterial(string name)
+    {
+        EnsureLoaded();
+        if (string.IsNullOrEmpty(name)) return null;
+        return bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
+    }
+
+    private static void IndexMaterialTextures(Material mat)
+    {
+        if (mat == null) return;
+        for (int i = 0; i < BundleTextureProperties.Length; i++)
+        {
+            string prop = BundleTextureProperties[i];
+            if (!mat.HasTexture(prop)) continue;
+            if (mat.GetTexture(prop) is Texture2D tex && !bundleTextures.ContainsKey(tex.name))
+                bundleTextures[tex.name] = tex;
+        }
     }
 
     private static void EnsureLoaded()
@@ -62,13 +89,29 @@ internal static class Sv78Visuals
         {
             if (go == null) continue;
             AssetStore.UseGameShaders(go);
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || r.sharedMaterials == null) continue;
+                for (int i = 0; i < r.sharedMaterials.Length; i++)
+                    IndexMaterialTextures(r.sharedMaterials[i]);
+            }
             if (string.Equals(go.name, PrefabAsset, StringComparison.Ordinal)) bodyPrefab = go;
         }
         foreach (Texture2D tex in bundle.LoadAllAssets<Texture2D>())
             if (tex != null && !bundleTextures.ContainsKey(tex.name)) bundleTextures[tex.name] = tex;
+        foreach (Material mat in bundle.LoadAllAssets<Material>())
+        {
+            if (mat == null) continue;
+            AssetStore.UseGameShader(mat);
+            IndexMaterialTextures(mat);
+            if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
+        }
 
         if (bodyPrefab == null) bodyPrefab = bundle.LoadAsset<GameObject>(PrefabAsset);
         if (bodyPrefab != null) AssetStore.UseGameShaders(bodyPrefab);
+        Debug.Log("[SV78] Bundle loaded: prefab=" + (bodyPrefab != null) +
+                  ", textures=" + bundleTextures.Count +
+                  ", materials=" + bundleMaterials.Count);
     }
 
     internal static Dictionary<string, Transform> InstallModel(Aircraft aircraft)
@@ -90,6 +133,9 @@ internal static class Sv78Visuals
         art.name = "Sv78Art";
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         art.transform.localScale = Vector3.one;
+        // Remove bundle root LODGroup so per-part AeroPart LODGroups never register duplicate renderers!
+        foreach (LODGroup lod in art.GetComponentsInChildren<LODGroup>(true))
+            if (lod != null) Object.DestroyImmediate(lod);
 
         foreach (Transform t in art.GetComponentsInChildren<Transform>(true))
         {
@@ -167,7 +213,6 @@ internal static class Sv78Materials
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
     private static Material fssArmorMaterial;
-    private static Material xvsInteriorDomeMaterial;
     private static Material jetPlumeMaterial;
 
     internal static void Release()
@@ -180,7 +225,6 @@ internal static class Sv78Materials
         }
         liveryTextures = null;
         if (fssArmorMaterial != null) { Object.Destroy(fssArmorMaterial); fssArmorMaterial = null; }
-        if (xvsInteriorDomeMaterial != null) { Object.Destroy(xvsInteriorDomeMaterial); xvsInteriorDomeMaterial = null; }
         if (jetPlumeMaterial != null) { Object.Destroy(jetPlumeMaterial); jetPlumeMaterial = null; }
     }
 
@@ -251,37 +295,78 @@ internal static class Sv78Materials
         swapper.Configure(skinList.ToArray());
     }
 
+    private static Texture ResolveAuthoredTexture(string texName, Material fallbackMat, string fallbackProp)
+    {
+        Texture2D found = Sv78Visuals.FindBundleTexture(texName);
+        if (found != null) return found;
+        if (fallbackMat != null && fallbackMat.HasProperty(fallbackProp))
+            return fallbackMat.GetTexture(fallbackProp);
+        return null;
+    }
+
+    internal static void ResetSkinScalars(Material mat)
+    {
+        if (mat == null) return;
+        if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
+        if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
+        if (mat.HasProperty(EmissionColorId)) mat.SetColor(EmissionColorId, Color.black);
+        if (mat.HasProperty(GlossinessId)) mat.SetFloat(GlossinessId, 0f);
+        if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 0f);
+        if (mat.HasProperty("_GlossyReflections")) mat.SetFloat("_GlossyReflections", 0f);
+        if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+        if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.5f);
+        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1f);
+        if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 1f);
+        if (mat.HasProperty("_HitPoints")) mat.SetFloat("_HitPoints", 100f);
+    }
+
     private static void EnsureLiveryMaterials(Aircraft aircraft, Material bundleSkin)
     {
         if (liveryMaterials != null && liveryMaterials[0] != null) return;
 
         Material donor = Sv78Visuals.FindDonorAircraftSkin(aircraft);
-        Texture baseTex = Sv78Visuals.FindBundleTexture("SV78_Skin_Basecolor");
-        if (baseTex == null && bundleSkin.HasProperty("_BaseMap")) baseTex = bundleSkin.GetTexture("_BaseMap");
-        Texture normalTex = Sv78Visuals.FindBundleTexture("SV78_Skin_Normal");
-        Texture metalTex = Sv78Visuals.FindBundleTexture("SV78_Skin_Metallic");
-        Texture aoTex = Sv78Visuals.FindBundleTexture("SV78_Skin_AO");
-        Texture dmgBase = Sv78Visuals.FindBundleTexture("SV78_Skin_BasecolorDmg");
+        Material authoredSkin = Sv78Visuals.FindBundleMaterial("SV78_Skin");
+        if (authoredSkin == null && bundleSkin != null && bundleSkin != donor) authoredSkin = bundleSkin;
+        Material bdfMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_BDF");
+        Material palaMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_PALA");
+        Material halMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_Halyard");
+        Material dmgMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_Dmg");
+
+        Texture baseTex = ResolveAuthoredTexture("SV78_Skin_Basecolor", authoredSkin, "_BaseMap");
+        if (baseTex == null) baseTex = ResolveAuthoredTexture("SV78_Skin_Basecolor", authoredSkin, "_Basecolor");
+        Texture normalTex = ResolveAuthoredTexture("SV78_Skin_Normal", authoredSkin, "_BumpMap");
+        Texture metalTex = ResolveAuthoredTexture("SV78_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
+        Texture aoTex = ResolveAuthoredTexture("SV78_Skin_AO", authoredSkin, "_OcclusionMap");
+        Texture dmgBase = ResolveAuthoredTexture("SV78_Skin_BasecolorDmg", dmgMat, "_BaseMap");
         if (dmgBase == null) dmgBase = baseTex;
-        Texture dmgNorm = Sv78Visuals.FindBundleTexture("SV78_Skin_NormalDmg");
+        Texture dmgNorm = ResolveAuthoredTexture("SV78_Skin_NormalDmg", dmgMat, "_BumpMap");
         if (dmgNorm == null) dmgNorm = normalTex;
+
+        if (baseTex == null || normalTex == null || metalTex == null || aoTex == null)
+        {
+            Debug.LogWarning("[SV78] Authored skin texture(s) missing: base=" + (baseTex != null) +
+                             ", normal=" + (normalTex != null) +
+                             ", metal=" + (metalTex != null) +
+                             ", ao=" + (aoTex != null));
+        }
 
         liveryTextures = new Texture2D[4];
         liveryTextures[(int)Sv78LiveryKind.Columbian] = baseTex as Texture2D;
-        Texture2D bdfTex = Sv78Visuals.FindBundleTexture("SV78_Skin_BDF_Basecolor");
+        Texture2D bdfTex = ResolveAuthoredTexture("SV78_Skin_BDF_Basecolor", bdfMat, "_BaseMap") as Texture2D;
         liveryTextures[(int)Sv78LiveryKind.Bdf] = bdfTex != null ? bdfTex : baseTex as Texture2D;
-        Texture2D palaTex = Sv78Visuals.FindBundleTexture("SV78_Skin_PALA_Basecolor");
+        Texture2D palaTex = ResolveAuthoredTexture("SV78_Skin_PALA_Basecolor", palaMat, "_BaseMap") as Texture2D;
         liveryTextures[(int)Sv78LiveryKind.Pala] = palaTex != null ? palaTex : baseTex as Texture2D;
-        Texture2D halTex = Sv78Visuals.FindBundleTexture("SV78_Skin_Halyard_Basecolor");
+        Texture2D halTex = ResolveAuthoredTexture("SV78_Skin_Halyard_Basecolor", halMat, "_BaseMap") as Texture2D;
         liveryTextures[(int)Sv78LiveryKind.Halyard] = halTex != null ? halTex : baseTex as Texture2D;
 
         liveryMaterials = new Material[4];
         string[] names = { "SV78_Skin_Columbian", "SV78_Skin_BDF", "SV78_Skin_PALA", "SV78_Skin_Halyard" };
         for (int i = 0; i < 4; i++)
         {
-            Material mat = donor != null
-                ? new Material(donor) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset }
-                : new Material(bundleSkin) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset };
+            Material template = donor != null ? donor : (authoredSkin != null ? authoredSkin : bundleSkin);
+            Material mat = template != null
+                ? new Material(template) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset }
+                : new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset };
 
             Texture tex = liveryTextures[i] != null ? liveryTextures[i] : baseTex;
             if (donor != null)
@@ -292,12 +377,13 @@ internal static class Sv78Materials
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
                 if (dmgBase != null) mat.SetTexture("_BasecolorDmg", dmgBase);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
-                mat.SetFloat("_HitPoints", 100f);
-                if (mat.HasProperty(GlossinessId)) mat.SetFloat(GlossinessId, 0f);
+                ResetSkinScalars(mat);
             }
             else if (tex != null && mat.HasProperty("_BaseMap"))
             {
                 mat.SetTexture("_BaseMap", tex);
+                if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
+                if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
             }
             liveryMaterials[i] = mat;
         }
@@ -326,38 +412,12 @@ internal static class Sv78Materials
             Assign(nodes, "Canopy_Frame", fssArmorMaterial);
             Assign(nodes, "BS_SV78_CabinWindows_L", fssArmorMaterial);
             Assign(nodes, "BS_SV78_CabinWindows_R", fssArmorMaterial);
-            Assign(nodes, "BS_SV78_DoorWindow_L", fssArmorMaterial);
-            Assign(nodes, "BS_SV78_DoorWindow_R", fssArmorMaterial);
             Assign(nodes, "BS_SV78_DAIRCM_Top", fssArmorMaterial);
             Assign(nodes, "BS_SV78_DAIRCM_Bot", fssArmorMaterial);
             Assign(nodes, "BS_SV78_DAS_Ports", fssArmorMaterial);
         }
 
-        // 2) Inside-only Clean Outside-View XVS Optical Screen Dome (`cockpitLayer` ONLY, driven by Sv78XvsBootSequence!)
-        if (xvsInteriorDomeMaterial == null && lit != null)
-        {
-            var mat = new Material(lit) { name = "SV78_XVS_InteriorDome", hideFlags = HideFlags.DontUnloadUnusedAsset };
-            var tint = new Color(0.04f, 0.10f, 0.14f, 0.03f);
-            mat.SetColor(BaseColorId, tint);
-            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, tint);
-            mat.SetFloat("_Metallic", 0.02f);
-            mat.SetFloat(SmoothnessId, 0.92f);
-            mat.SetFloat("_Surface", 1f);
-            mat.SetFloat("_Blend", 0f);
-            mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-            mat.SetInt(ZWriteId, 0);
-            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetOverrideTag("RenderType", "Transparent");
-            mat.renderQueue = 3050;
-            xvsInteriorDomeMaterial = mat;
-        }
-        if (xvsInteriorDomeMaterial != null)
-        {
-            Assign(nodes, "Canopy_Int", xvsInteriorDomeMaterial);
-            Assign(nodes, "Canopy_InternalView", xvsInteriorDomeMaterial);
-        }
+        // Keep the bundled XVS shader. Sv78XvsBootSequence controls transmission per aircraft.
 
         // 3) Twin Cooled Turbofan Slot Exhaust Plumes (additive URP/Lit, NO normal map)
         foreach (string pName in new[] { "BS_SV78_JetPlume_L", "BS_SV78_JetPlume_R" })
@@ -423,8 +483,8 @@ internal sealed class Sv78PartMaterials : MonoBehaviour
             Material m = r.material;
             if (m != null)
             {
+                Sv78Materials.ResetSkinScalars(m);
                 if (m.HasProperty("_HitPoints")) m.SetFloat("_HitPoints", part.hitPoints);
-                if (m.HasProperty(Sv78Materials.GlossinessId)) m.SetFloat(Sv78Materials.GlossinessId, 0f);
                 owned.Add(m);
             }
         }
@@ -524,6 +584,8 @@ internal sealed class Sv78LiverySwapper : MonoBehaviour
 internal sealed class Sv78Animator : MonoBehaviour
 {
     private const float HoistStowAngleDeg = 85f;
+    private const float HoistLeadM = 0.14f; // modelled steel lead from the hook pivot into the drum
+    private const float HookClearanceM = 0.12f; // hook extends 0.103 m below its pivot
 
     private static readonly int BaseColorId = ShaderIds.BaseColor;
     private static readonly int EmissionColorId = ShaderIds.EmissionColor;
@@ -558,6 +620,8 @@ internal sealed class Sv78Animator : MonoBehaviour
     [SerializeField] private Renderer[] bladeRenderers;
 
     [SerializeField] private Renderer[] rotorBlurs;
+    private readonly float[] visualRpm = new float[2];
+    private readonly float[] visualPhase = new float[2];
     [SerializeField] private Transform[] jetPlumes;
     [SerializeField] private Renderer[] jetPlumeRenderers;
     [SerializeField] private Vector3[] jetPlumeRestScale;
@@ -573,7 +637,6 @@ internal sealed class Sv78Animator : MonoBehaviour
     [SerializeField] private Vector3[] hoistBoomAxes;
     [SerializeField] private Transform[] hoistHooks;
     [SerializeField] private Vector3[] hoistHookRestLocal;
-    [SerializeField] private Transform[] hoistDropPoints;
     [SerializeField] private LineRenderer[] hoistCables;
 
     [SerializeField] private Transform[] fastRopeBars;
@@ -587,16 +650,36 @@ internal sealed class Sv78Animator : MonoBehaviour
     [SerializeField] private Vector3 turretYawAxis;
     [SerializeField] private Vector3 turretPitchAxis;
 
+    // Faceted stealth 30 mm chin chaingun turret visuals synced with live Station 0 Turret/Gun
+    [SerializeField] private Transform gunYaw;
+    [SerializeField] private Transform gunPitch;
+    [SerializeField] private Transform gunBarrel;
+    [SerializeField] private Quaternion gunYawRest;
+    [SerializeField] private Quaternion gunPitchRest;
+    [SerializeField] private Vector3 gunYawAxis;
+    [SerializeField] private Vector3 gunPitchAxis;
+    [SerializeField] private Vector3 gunBarrelRestPos;
+    [SerializeField] private Vector3 gunBarrelAftDir;
+    private Turret liveChinTurret;
+    private Gun liveChinGun;
+    private int lastChinAmmo = -1;
+    private float chinRecoil;
+    private float nextChinSearch;
+
     // Toggleable SOLDIERS vs CARGO vs FERRY cabin loadout preset visual groups
     [SerializeField] private GameObject cabinSeatsDeployed;
     [SerializeField] private GameObject cabinSeatsFolded;
     [SerializeField] private GameObject cabinSoldiers;
     [SerializeField] private GameObject cabinCargoPallet;
+    [SerializeField] private bool usingBasegameSoldiers;
+    [SerializeField] private Light cabinDomeLight;
     private float nextPresetPoll;
     private int appliedPresetCode = -1;
 
     private MaterialPropertyBlock blurBlock;
     private MaterialPropertyBlock plumeBlock;
+    private global::Cockpit flightDeck;
+    private readonly ControlInputs displayedLevers = new ControlInputs();
 
     private void Awake()
     {
@@ -605,6 +688,7 @@ internal sealed class Sv78Animator : MonoBehaviour
         if (ops == null) ops = GetComponent<Sv78DoorAndHoistOps>();
         if (damage == null) damage = GetComponent<Sv78Damage>();
         if (engine == null) engine = GetComponentInChildren<Turbofan>(true);
+        flightDeck = GetComponentInChildren<global::Cockpit>(true);
         blurBlock = new MaterialPropertyBlock();
         plumeBlock = new MaterialPropertyBlock();
     }
@@ -725,7 +809,6 @@ internal sealed class Sv78Animator : MonoBehaviour
         hoistBoomAxes = new Vector3[2];
         hoistHooks = new[] { Opt("BS_SV78_HoistHook_L"), Opt("BS_SV78_HoistHook_R") };
         hoistHookRestLocal = new Vector3[2];
-        hoistDropPoints = new[] { Opt("HoistDropPoint_L"), Opt("HoistDropPoint_R") };
         hoistCables = new LineRenderer[2];
         fastRopeBars = new[] { Opt("BS_SV78_FastRopeBar_L"), Opt("BS_SV78_FastRopeBar_R") };
         fastRopeRest = new Quaternion[2];
@@ -762,21 +845,125 @@ internal sealed class Sv78Animator : MonoBehaviour
         if (turretYaw != null) { turretYawRest = turretYaw.localRotation; turretYawAxis = LocalAxis(turretYaw.parent, transform.up); }
         if (turretPitch != null) { turretPitchRest = turretPitch.localRotation; turretPitchAxis = LocalAxis(turretPitch.parent, transform.right); }
 
+        gunYaw = Opt("BS_SV78_GunTurret_Yaw");
+        gunPitch = Opt("BS_SV78_GunTurret_Pitch");
+        gunBarrel = Opt("BS_SV78_GunBarrel");
+        if (gunYaw != null) { gunYawRest = gunYaw.localRotation; gunYawAxis = LocalAxis(gunYaw.parent, transform.up); }
+        if (gunPitch != null) { gunPitchRest = gunPitch.localRotation; gunPitchAxis = LocalAxis(gunPitch.parent, transform.right); }
+        if (gunBarrel != null)
+        {
+            gunBarrelRestPos = gunBarrel.localPosition;
+            gunBarrelAftDir = LocalAxis(gunBarrel.parent, -transform.forward);
+        }
+
         cabinSeatsDeployed = Opt("Int_JumpSeats") != null ? Opt("Int_JumpSeats").gameObject : null;
         cabinSeatsFolded = Opt("Int_JumpSeats_Folded") != null ? Opt("Int_JumpSeats_Folded").gameObject : null;
         cabinSoldiers = Opt("Int_CabinSoldiers") != null ? Opt("Int_CabinSoldiers").gameObject : null;
         cabinCargoPallet = Opt("Int_CabinCargo") != null ? Opt("Int_CabinCargo").gameObject : null;
+        usingBasegameSoldiers = TryInstallBasegameSoldiers(aircraft, cabinSoldiers);
+        if (usingBasegameSoldiers && cabinSeatsDeployed != null) cabinSeatsDeployed.SetActive(false);
         if (cabinSeatsFolded != null) cabinSeatsFolded.SetActive(false);
         if (cabinCargoPallet != null) cabinCargoPallet.SetActive(false);
+
+        Transform centerCabin = Opt("BS_SV78_Fuselage_Center");
+        if (centerCabin != null && cabinDomeLight == null)
+        {
+            var lightGo = new GameObject("Sv78CabinDomeLight");
+            lightGo.transform.SetParent(centerCabin, false);
+            // Keep the pool of light inside the opening, just below the lintel.
+            if (sideDoors[0] != null && sideDoors[1] != null &&
+                sideDoors[0].TryGetComponent(out MeshFilter port) && port.sharedMesh != null &&
+                sideDoors[1].TryGetComponent(out MeshFilter starboard) && starboard.sharedMesh != null)
+            {
+                Vector3 left = port.transform.TransformPoint(port.sharedMesh.bounds.center);
+                Vector3 right = starboard.transform.TransformPoint(starboard.sharedMesh.bounds.center);
+                lightGo.transform.position = (left + right) * .5f + aircraft.transform.up * .39f;
+            }
+            else lightGo.transform.position = aircraft.transform.TransformPoint(new Vector3(0f, -.58f, .45f));
+            Light l = lightGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.range = 1.94f;
+            l.color = new Color(1.0f, 0.87f, 0.68f);
+            l.enabled = false;
+            l.shadows = LightShadows.None;
+            l.cullingMask = ~(1 << 21); // Illuminate cabin & basegame soldiers without bleeding into cockpit-only layer
+            cabinDomeLight = l;
+        }
 
         blurBlock = new MaterialPropertyBlock();
         plumeBlock = new MaterialPropertyBlock();
     }
 
+    /// <summary>
+    /// Replaces SV-78's procedural soldier placeholder mesh with Nuclear Option's real basegame 8-soldier
+    /// rear troop bay model (`utilityHelo1_troops_R` from `Troopsx8_UtilityHelo1_R`, 2x4 inward-facing seated
+    /// soldiers with native `soldier1` &amp; `aircraft_structure` materials), scaled and planted squarely on
+    /// SV-78's cabin floor (`Z_FLOOR`) right behind the sliding plug doors with zero exterior hull clipping.
+    /// </summary>
+    private static bool TryInstallBasegameSoldiers(Aircraft ac, GameObject soldierAnchor)
+    {
+        if (ac == null || soldierAnchor == null || Encyclopedia.WeaponLookup == null) return false;
+        WeaponMount donor = null;
+        if (!Encyclopedia.WeaponLookup.TryGetValue("Troopsx8_UtilityHelo1_R", out donor) || donor == null || donor.prefab == null)
+            Encyclopedia.WeaponLookup.TryGetValue("Troopsx8_UtilityHelo1_F", out donor);
+        if (donor == null || donor.prefab == null) return false;
+
+        MeshFilter srcFilter = null;
+        MeshRenderer srcRenderer = null;
+        foreach (MeshFilter mf in donor.prefab.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf == null || mf.sharedMesh == null) continue;
+            if (mf.name.IndexOf("soldier", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                mf.sharedMesh.name.IndexOf("troop", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                srcFilter = mf;
+                srcRenderer = mf.GetComponent<MeshRenderer>();
+                break;
+            }
+        }
+        if (srcFilter == null || srcRenderer == null || srcFilter.sharedMesh == null ||
+            srcRenderer.sharedMaterials == null || srcRenderer.sharedMaterials.Length == 0)
+            return false;
+
+        // Hide the procedural Blender placeholder mesh cleanly while reusing `Int_CabinSoldiers` as the preset toggle parent
+        foreach (Renderer r in soldierAnchor.GetComponents<Renderer>())
+            if (r != null) r.enabled = false;
+
+        Bounds b = srcFilter.sharedMesh.bounds;
+        // Uniform 0.85x scale fits 2x4 seated basegame soldiers cleanly inside SV-78's 1.95m x 1.78m x 2.29m cabin
+        // (X = +-0.842m clear of outer +-1.035m stealth hull by 19cm, helmets 17cm clear of ceiling, boots on Z_FLOOR!)
+        const float soldierScale = 0.85f;
+        Vector3 floorBayWorld = ac.transform.TransformPoint(new Vector3(0f, -2.046f, -0.07f));
+        Vector3 floorBayLocal = soldierAnchor.transform.InverseTransformPoint(floorBayWorld);
+        Vector3 meshOffset = new Vector3(
+            floorBayLocal.x - b.center.x * soldierScale,
+            floorBayLocal.y - b.min.y * soldierScale,
+            floorBayLocal.z - b.center.z * soldierScale);
+
+        var host = new GameObject("Int_CabinSoldiers_Basegame");
+        host.layer = soldierAnchor.layer;
+        host.transform.SetParent(soldierAnchor.transform, false);
+        host.transform.localPosition = meshOffset;
+        host.transform.localRotation = Quaternion.identity;
+        host.transform.localScale = Vector3.one * soldierScale;
+        host.AddComponent<MeshFilter>().sharedMesh = srcFilter.sharedMesh;
+        MeshRenderer mr = host.AddComponent<MeshRenderer>();
+        mr.sharedMaterials = srcRenderer.sharedMaterials;
+        Debug.Log("[SV78] Installed basegame soldier model '" + srcFilter.sharedMesh.name +
+                  "' (" + srcFilter.sharedMesh.vertexCount + " verts) into cabin at scale " + soldierScale);
+        return true;
+    }
+
+    private void Start()
+    {
+        if (prop != null) UpdateStopFoldRotors();
+        UpdateCabinPresetVisuals();
+    }
+
     private static LineRenderer SetupHoistCable(Transform hook)
     {
         LineRenderer lr = hook.gameObject.AddComponent<LineRenderer>();
-        lr.useWorldSpace = true;
+        lr.useWorldSpace = false;
         lr.positionCount = 2;
         lr.startWidth = 0.018f;
         lr.endWidth = 0.018f;
@@ -800,6 +987,34 @@ internal sealed class Sv78Animator : MonoBehaviour
         return local.sqrMagnitude > 1e-6f ? local.normalized : Vector3.right;
     }
 
+    // Run before Cockpit.Update so both cyclics, the throttle and the hands share one
+    // pose. The aircraft's inputs already include hover stabilization and FBW trim.
+    private void Update()
+    {
+        if (flightDeck == null || aircraft == null) return;
+        if (!flightDeck.isActiveAndEnabled || aircraft.disabled || prop == null ||
+            !prop.HasPlayerCommand || !GameManager.IsLocalAircraft(aircraft))
+        {
+            RestoreCockpitInputs();
+            return;
+        }
+
+        Vector3 request = prop.PilotLevers;
+        float blend = flightDeck.inputs == displayedLevers ? 1f - Mathf.Exp(-35f * Time.deltaTime) : 1f;
+        displayedLevers.pitch = Mathf.Lerp(displayedLevers.pitch, request.x, blend);
+        displayedLevers.roll = Mathf.Lerp(displayedLevers.roll, request.y, blend);
+        displayedLevers.throttle = Mathf.Lerp(displayedLevers.throttle, request.z, blend);
+        flightDeck.inputs = displayedLevers;
+    }
+
+    private void OnDisable() => RestoreCockpitInputs();
+
+    private void RestoreCockpitInputs()
+    {
+        if (flightDeck != null && aircraft != null && flightDeck.inputs == displayedLevers)
+            flightDeck.inputs = aircraft.GetInputs();
+    }
+
     private void LateUpdate()
     {
         if (aircraft == null || prop == null) return;
@@ -807,24 +1022,63 @@ internal sealed class Sv78Animator : MonoBehaviour
         UpdateJetPlumes();
         UpdateDoorsAndHoists();
         UpdateEoirTurret();
+        UpdateChinGunTurret();
         if (Time.unscaledTime >= nextPresetPoll)
         {
-            nextPresetPoll = Time.unscaledTime + 0.5f;
+            nextPresetPoll = Time.unscaledTime + 0.35f;
             UpdateCabinPresetVisuals();
+        }
+    }
+
+    private void UpdateChinGunTurret()
+    {
+        if (gunYaw == null || gunPitch == null) return;
+        if (liveChinTurret == null && Time.unscaledTime >= nextChinSearch)
+        {
+            nextChinSearch = Time.unscaledTime + 0.5f;
+            liveChinTurret = Sv78TransportStores.FindChinTurret(aircraft);
+            liveChinGun = liveChinTurret != null ? liveChinTurret.GetComponentInChildren<Gun>(true) : null;
+            if (liveChinGun != null) lastChinAmmo = liveChinGun.ammo;
+        }
+
+        if (liveChinTurret != null)
+        {
+            Transform elev = liveChinTurret.elevationTransform != null ? liveChinTurret.elevationTransform : liveChinTurret.transform;
+            Vector3 localAim = transform.InverseTransformDirection(elev.forward);
+            float yawDeg = Mathf.Clamp(Mathf.Atan2(localAim.x, localAim.z) * Mathf.Rad2Deg, -110f, 110f);
+            float pitchDeg = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -60f, 8f);
+            gunYaw.localRotation = Quaternion.AngleAxis(yawDeg, gunYawAxis) * gunYawRest;
+            gunPitch.localRotation = Quaternion.AngleAxis(pitchDeg, gunPitchAxis) * gunPitchRest;
+
+            if (liveChinGun != null && gunBarrel != null)
+            {
+                if (lastChinAmmo >= 0 && liveChinGun.ammo < lastChinAmmo)
+                    chinRecoil = 0.045f;
+                lastChinAmmo = liveChinGun.ammo;
+                chinRecoil = Mathf.MoveTowards(chinRecoil, 0f, 0.45f * Time.deltaTime);
+                gunBarrel.localPosition = gunBarrelRestPos + gunBarrelAftDir * chinRecoil;
+            }
+        }
+        else
+        {
+            gunYaw.localRotation = gunYawRest;
+            gunPitch.localRotation = gunPitchRest;
+            if (gunBarrel != null) gunBarrel.localPosition = gunBarrelRestPos;
         }
     }
 
     /// <summary>
     /// Automatically switches between SOLDIERS PRESET (8 armed SOF operators on deployed benches),
     /// CARGO PRESET (benches folded flat against cabin walls + strapped 463L stealth supply pallet),
-    /// and FERRY / CLEAN preset based on live cabin WeaponStation loadout and remaining ammo!
+    /// and FERRY / CLEAN preset based on live cabin WeaponStation / Loadout state (works in-flight AND in Hangar preview!).
     /// </summary>
     private void UpdateCabinPresetVisuals()
     {
         if (aircraft == null || (cabinSoldiers == null && cabinCargoPallet == null)) return;
         // code: 0 = Ferry/Empty folded, 1 = Troops empty (seats down), 2 = Troops aboard (seats + 8 soldiers), 3 = Cargo pallet aboard
         int code = 0;
-        if (aircraft.weaponStations != null)
+        bool resolvedFromStations = false;
+        if (aircraft.weaponStations != null && aircraft.weaponStations.Count > 0)
         {
             for (int i = 0; i < aircraft.weaponStations.Count; i++)
             {
@@ -835,21 +1089,48 @@ internal sealed class Sv78Animator : MonoBehaviour
                 if (kind == CargoKind.Troops || kind == CargoKind.Paratroopers)
                 {
                     code = ammo > 0 ? 2 : 1;
+                    resolvedFromStations = true;
                     break;
                 }
                 if (kind == CargoKind.Cargo && ammo > 0)
                 {
                     code = 3;
+                    resolvedFromStations = true;
                     break;
                 }
             }
         }
+
+        // Hangar preview fallback: read selected WeaponMount from hardpointSets or aircraft.loadout
+        if (!resolvedFromStations)
+        {
+            void CheckMount(WeaponMount m)
+            {
+                if (m == null) return;
+                if (m.Troops || m.jsonKey == Sv78TransportStores.SofTeamKey || m.jsonKey == Sv78TransportStores.Halo8Key)
+                    code = 2;
+                else if (m.Cargo || m.jsonKey == Sv78TransportStores.SupplyKey)
+                    code = 3;
+            }
+            if (aircraft.weaponManager != null && aircraft.weaponManager.hardpointSets != null)
+            {
+                for (int i = 0; i < aircraft.weaponManager.hardpointSets.Length && code == 0; i++)
+                    CheckMount(aircraft.weaponManager.hardpointSets[i]?.weaponMount);
+            }
+            if (code == 0 && aircraft.loadout != null && aircraft.loadout.weapons != null)
+            {
+                for (int i = 0; i < aircraft.loadout.weapons.Count && code == 0; i++)
+                    CheckMount(aircraft.loadout.weapons[i]);
+            }
+        }
+
         if (code == appliedPresetCode) return;
         appliedPresetCode = code;
 
-        bool seatsDown = code == 1 || code == 2;
+        bool basegameTroopsVisible = usingBasegameSoldiers && code == 2;
+        bool seatsDown = (code == 1 || code == 2) && !basegameTroopsVisible;
         if (cabinSeatsDeployed != null) cabinSeatsDeployed.SetActive(seatsDown);
-        if (cabinSeatsFolded != null) cabinSeatsFolded.SetActive(!seatsDown);
+        if (cabinSeatsFolded != null) cabinSeatsFolded.SetActive(!seatsDown && !basegameTroopsVisible);
         if (cabinSoldiers != null) cabinSoldiers.SetActive(code == 2);
         if (cabinCargoPallet != null) cabinCargoPallet.SetActive(code == 3);
     }
@@ -860,30 +1141,38 @@ internal sealed class Sv78Animator : MonoBehaviour
         float featherDelta = prop.FeatherDeg - 90f; // Rest pose is feathered (90 deg)!
         float fold = prop.FoldDeg;
         float stow = prop.StowDeg;
-        float rpm = prop.RotorRpmRatio;
         float phaseFromIndex = prop.RotorPhaseDeg - Sv78StopFoldState.BladeIndexOffsetDeg;
-
-        bool showBlur = rpm > 0.30f && fold < 4f;
-        bool hideBlades = rpm > 0.45f && fold < 4f;
-        float blurAlpha = Mathf.Lerp(0.45f, 0.92f, Mathf.InverseLerp(0.30f, 1f, rpm));
+        float dt = Time.deltaTime;
 
         for (int s = 0; s < 2; s++)
         {
             float sideSign = s == 0 ? -1f : 1f;
             bool detached = damage != null && damage.IsNacelleDetached(s);
+            bool driven = !detached && !aircraft.disabled && aircraft.Ignition;
+            // The flight model retains nominal hover RPM when parked. Animate the
+            // starter and coast-down separately, then follow the indexed fold exactly.
+            float rpm = visualRpm[s] = driven
+                ? Mathf.Min(prop.RotorRpmRatio, visualRpm[s] + Sv78StopFoldState.RpmSpoolPerSec * dt)
+                : Mathf.MoveTowards(visualRpm[s], 0f, Sv78StopFoldState.RpmBrakePerSec * dt);
+            bool hideBlades = rpm > 0.45f;
+            visualPhase[s] = driven && (hideBlades || rpm >= prop.RotorRpmRatio)
+                ? phaseFromIndex
+                : Mathf.Repeat(visualPhase[s] + rpm * Sv78StopFoldState.NominalSpinDegPerSec * dt, 360f);
 
             if (!detached && pylons[s] != null)
                 pylons[s].localRotation = Quaternion.AngleAxis(-tilt, pylonAxes[s]) * pylonRest[s];
 
             if (hubs[s] != null)
-                hubs[s].localRotation = Quaternion.AngleAxis(-sideSign * phaseFromIndex, hubAxes[s]) * hubRest[s];
+                hubs[s].localRotation = Quaternion.AngleAxis(-sideSign * visualPhase[s], hubAxes[s]) * hubRest[s];
 
             if (rotorBlurs[s] != null)
             {
-                bool blurOn = showBlur && !detached;
+                bool blurOn = rpm > 0.30f;
                 if (rotorBlurs[s].enabled != blurOn) rotorBlurs[s].enabled = blurOn;
                 if (blurOn && blurBlock != null)
                 {
+                    float blurAlpha = Mathf.Lerp(0.45f, 0.92f, Mathf.InverseLerp(0.30f, 1f, rpm))
+                                      * Mathf.InverseLerp(0.30f, 0.45f, rpm);
                     rotorBlurs[s].GetPropertyBlock(blurBlock);
                     blurBlock.SetColor(BaseColorId, new Color(1f, 1f, 1f, blurAlpha));
                     rotorBlurs[s].SetPropertyBlock(blurBlock);
@@ -891,23 +1180,24 @@ internal sealed class Sv78Animator : MonoBehaviour
             }
             if (spinnerBeacons[s] != null)
             {
-                bool beaconOn = !detached && !aircraft.disabled && aircraft.Ignition;
+                bool beaconOn = driven;
                 if (spinnerBeacons[s].enabled != beaconOn) spinnerBeacons[s].enabled = beaconOn;
             }
 
             for (int b = 0; b < 4; b++)
             {
                 int slot = s * 4 + b;
+                Renderer br = bladeRenderers[slot];
+                if (br != null && br.enabled == hideBlades)
+                    br.enabled = !hideBlades;
+                if (detached) continue;
+
                 if (cuffs[slot] != null)
                     cuffs[slot].localRotation = Quaternion.AngleAxis(sideSign * featherDelta, cuffFeatherAxes[slot]) * cuffRest[slot];
                 if (foldHinges[slot] != null)
                     foldHinges[slot].localRotation = Quaternion.AngleAxis(fold, foldHingeAxes[slot]) * foldHingeRest[slot];
                 if (blades[slot] != null)
                     blades[slot].localRotation = Quaternion.AngleAxis(sideSign * stow, bladeStowAxes[slot]) * bladeRest[slot];
-
-                Renderer br = bladeRenderers[slot];
-                if (br != null && br.enabled == hideBlades)
-                    br.enabled = !hideBlades;
             }
         }
     }
@@ -944,6 +1234,18 @@ internal sealed class Sv78Animator : MonoBehaviour
     {
         if (ops == null) return;
         float doorAmt = ops.DoorAmount;
+        // The loadout preview calls OpenCanopies on its non-networked copy. Use
+        // that animation for the cabin doors without issuing a flight command.
+        bool preview = !aircraft.networked && aircraft.canopies is { Length: > 0 } && aircraft.canopies[0] != null;
+        if (preview)
+            doorAmt = Mathf.Clamp01(aircraft.canopies[0].openAmount);
+
+        if (cabinDomeLight != null)
+        {
+            bool lit = doorAmt > .001f && (preview || aircraft.Ignition) && !aircraft.disabled;
+            if (cabinDomeLight.enabled != lit) cabinDomeLight.enabled = lit;
+            if (lit) cabinDomeLight.intensity = Mathf.SmoothStep(0f, 1.35f, doorAmt);
+        }
         float pop = Sv78LinkageMath.DoorPopOutM * Mathf.Clamp01(doorAmt / 0.16f);
         float slide = Sv78LinkageMath.DoorSlideAftM * Mathf.Clamp01((doorAmt - 0.12f) / 0.88f);
 
@@ -963,28 +1265,40 @@ internal sealed class Sv78Animator : MonoBehaviour
             if (hoistBooms[s] != null)
                 hoistBooms[s].localRotation = Quaternion.AngleAxis(sideSign * HoistStowAngleDeg * (1f - boomAmt), hoistBoomAxes[s]) * hoistBoomRest[s];
 
-            if (hoistHooks[s] != null)
-            {
-                float drop = cableAmt * Sv78DoorAndHoistOps.MaxHoistCableM;
-                Vector3 dropVec = hoistHooks[s].parent != null
-                    ? hoistHooks[s].parent.InverseTransformVector(-transform.up * drop)
-                    : Vector3.down * drop;
-                hoistHooks[s].localPosition = hoistHookRestLocal[s] + dropVec;
-
-                LineRenderer lr = hoistCables[s];
-                if (lr != null)
-                {
-                    bool show = cableAmt > 0.02f;
-                    if (lr.enabled != show) lr.enabled = show;
-                    if (show)
-                    {
-                        Vector3 top = hoistDropPoints[s] != null ? hoistDropPoints[s].position : hoistHooks[s].position + transform.up * drop;
-                        lr.SetPosition(0, top);
-                        lr.SetPosition(1, hoistHooks[s].position);
-                    }
-                }
-            }
+            UpdateHoistHook(s, cableAmt * Sv78DoorAndHoistOps.MaxHoistCableM);
         }
+    }
+
+    private void UpdateHoistHook(int side, float drop)
+    {
+        Transform hook = hoistHooks[side];
+        if (hook == null || hook.parent == null) return;
+        LineRenderer line = hoistCables[side];
+        if (drop <= 0f)
+        {
+            hook.SetLocalPositionAndRotation(hoistHookRestLocal[side], Quaternion.identity);
+            if (line != null && line.enabled) line.enabled = false;
+            return;
+        }
+
+        // The hook is parented to the rotating boom. Use its actual drum centre
+        // and ease from the stowed angle to gravity as the first cable pays out.
+        Transform boom = hook.parent;
+        Vector3 top = boom.TransformPoint(hoistHookRestLocal[side] + Vector3.up * HoistLeadM);
+        Vector3 up = Vector3.Slerp(boom.up, Vector3.up, Mathf.Clamp01(drop / 0.25f));
+        float length = Mathf.Min(HoistLeadM + drop, top.GlobalY() - HookClearanceM);
+        int mask = (int)PhysicsLayers.StaticsMask | (int)PhysicsLayers.ShipsMask;
+        if (length > HoistLeadM && Physics.Raycast(top, -up, out RaycastHit hit,
+                length + HookClearanceM, mask, QueryTriggerInteraction.Ignore))
+            length = hit.distance - HookClearanceM;
+        length = Mathf.Max(HoistLeadM, length);
+        hook.SetPositionAndRotation(top - up * length, Quaternion.FromToRotation(boom.up, up) * boom.rotation);
+
+        if (line == null) return;
+        line.enabled = length > HoistLeadM;
+        if (!line.enabled) return;
+        line.SetPosition(0, Vector3.up * length);
+        line.SetPosition(1, Vector3.up * HoistLeadM);
     }
 
     private void UpdateEoirTurret()
@@ -1005,103 +1319,174 @@ internal sealed class Sv78Animator : MonoBehaviour
     }
 }
 
+[DefaultExecutionOrder(-50)]
 internal sealed class Sv78GearRig : MonoBehaviour
 {
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private LandingGear[] gears;
-    [SerializeField] private UnitPart[] gearParts;
-    [SerializeField] private Transform[] hinges;
-    [SerializeField] private Quaternion[] hingeBaseRot;
-    [SerializeField] private Transform[] unsprungs;
-    [SerializeField] private Transform[] wheels;
-    [SerializeField] private Quaternion[] wheelBaseRot;
-    [SerializeField] private Transform[] upperScissors;
-    [SerializeField] private Transform[] lowerScissors;
-    [SerializeField] private Transform[] upperPivots;
-    [SerializeField] private Transform[] lowerPivots;
-    [SerializeField] private float[] scissorLens;
+    internal const float MaxSteerDeg = 52f;
+    private const float WheelbaseM = 5.096f;
+    private const float StowedMainOffset = 1.14f;
 
-    internal void Configure(
-        Aircraft owner, LandingGear[] gearList, Transform[] hingeList, Transform[] unsprungList, Dictionary<string, Transform> nodes)
+    [SerializeField] private LandingGear gear;
+    [SerializeField] private Transform mount, brace, upper, lower;
+    [SerializeField] private Vector3 mountRest, braceTip, upperArm, lowerArm, hingeAxis;
+    [SerializeField] private Quaternion upperRest, lowerRest;
+    [SerializeField] private float tuckDistance, braceLength;
+    [SerializeField] private Light landingBeam;
+    [SerializeField] private Renderer landingLens;
+    [SerializeField] private Renderer[] legRenderers;
+    [SerializeField] private int side;
+    private bool hidden;
+    private bool resumeAfterSelfContact;
+
+    internal void Configure(LandingGear leg, int sideSign, string suffix, Dictionary<string, Transform> nodes)
     {
-        aircraft = owner;
-        gears = gearList;
-        int n = gears.Length;
-        hinges = hingeList;
-        hingeBaseRot = new Quaternion[n];
-        unsprungs = unsprungList;
-        gearParts = new UnitPart[n];
-        wheels = new Transform[n];
-        wheelBaseRot = new Quaternion[n];
-        upperScissors = new Transform[n];
-        lowerScissors = new Transform[n];
-        upperPivots = new Transform[n];
-        lowerPivots = new Transform[n];
-        scissorLens = new float[n];
-
-        for (int i = 0; i < n; i++)
+        gear = leg;
+        side = sideSign;
+        mount = transform.parent;
+        mountRest = mount.localPosition;
+        hingeAxis = transform.InverseTransformDirection(leg.transform.right);
+        float track = Mathf.Abs(mount.parent.InverseTransformPoint(leg.axle.position).x);
+        tuckDistance = Mathf.Max(0f, track - StowedMainOffset);
+        if (nodes.TryGetValue("GearDragBrace_" + suffix, out Transform arm) && arm != null)
         {
-            hingeBaseRot[i] = hinges[i] != null ? hinges[i].localRotation : Quaternion.identity;
-            LandingGear g = gears[i];
-            if (g == null) continue;
-            gearParts[i] = g.attachedPart;
-            string side = g.steering ? "F" : (i == 1 ? "L" : "R");
-            if (nodes.TryGetValue("Wheel_" + side, out Transform w) && w != null)
-            {
-                wheels[i] = w;
-                wheelBaseRot[i] = w.localRotation;
-            }
-
-            nodes.TryGetValue("GearTorqueUpper_" + side, out Transform upper);
-            nodes.TryGetValue("GearTorqueLower_" + side, out Transform lower);
-            upperScissors[i] = upper;
-            lowerScissors[i] = lower;
-            if (upper != null && lower != null && hinges[i] != null && unsprungs[i] != null)
-            {
-                upperPivots[i] = CreateAnchor("Sv78ScissorUp_" + side, hinges[i], upper.position);
-                lowerPivots[i] = CreateAnchor("Sv78ScissorLo_" + side, unsprungs[i], lower.position);
-                upper.SetParent(upperPivots[i], true);
-                lower.SetParent(lowerPivots[i], true);
-                scissorLens[i] = Mathf.Max(0.14f, Vector3.Distance(upper.position, lower.position) * 0.65f);
-            }
+            // Both clevis pins must stay seated as the leg swings forward and translates
+            // across the bay. Scale only the span along a frame running from pin to pin.
+            Vector3 tip = leg.transform.InverseTransformPoint(leg.axle.position) * (side == 0 ? 0.42f : 0.44f);
+            tip.x = -side * 0.006f;
+            braceTip = transform.InverseTransformPoint(leg.transform.TransformPoint(tip));
+            brace = new GameObject("Sv78DragPin_" + suffix) { layer = arm.gameObject.layer }.transform;
+            brace.SetParent(mount, false);
+            brace.position = arm.position;
+            Vector3 span = transform.localPosition + transform.localRotation * braceTip - brace.localPosition;
+            braceLength = span.magnitude;
+            brace.localRotation = Quaternion.LookRotation(span, hingeAxis);
+            arm.SetParent(brace, true);
         }
+
+        nodes.TryGetValue("GearTorqueUpper_" + suffix, out upper);
+        nodes.TryGetValue("GearTorqueLower_" + suffix, out lower);
+        if (upper != null && lower != null)
+        {
+            upper.SetParent(transform, true);
+            lower.SetParent(leg.unsprung.transform, true);
+            // The authored clevis pins sit at different distances from the common knuckle.
+            // Retain the actual rest vectors instead of assuming that each mesh points along +Z.
+            Quaternion inverse = Quaternion.Inverse(transform.rotation);
+            Vector3 halfSpan = inverse * (lower.position - upper.position) * 0.5f;
+            Vector3 offset = inverse * -leg.transform.forward * (side == 0 ? 0.092f : 0.105f);
+            upperArm = offset + halfSpan;
+            lowerArm = offset - halfSpan;
+            upperRest = inverse * upper.rotation;
+            lowerRest = inverse * lower.rotation;
+        }
+
+        var visible = new List<Renderer>();
+        foreach (Renderer r in GetComponentsInChildren<MeshRenderer>(true))
+            if (r.enabled) visible.Add(r);
+        if (arm != null && arm.TryGetComponent(out Renderer braceRenderer))
+            visible.Add(braceRenderer);
+        legRenderers = visible.ToArray();
+        if (isActiveAndEnabled) gear.onGearBreak += OnBreak;
     }
 
-    private static Transform CreateAnchor(string name, Transform parent, Vector3 worldPos)
+    internal void BindLandingLight(Renderer lens, Light beam)
     {
-        var go = new GameObject(name) { layer = parent.gameObject.layer };
-        go.transform.SetParent(parent, false);
-        go.transform.position = worldPos;
-        return go.transform;
+        landingLens = lens;
+        landingBeam = beam;
+    }
+
+    internal void IgnoreSelfContact()
+    {
+        // The native caller disables itself immediately after BreakWheel returns,
+        // even when we suppressed a contact with our own airframe.
+        gear.contactCollider = null;
+        gear.compressionDistance = 0f;
+        resumeAfterSelfContact = true;
+    }
+
+    private void OnEnable()
+    {
+        if (gear != null) gear.onGearBreak += OnBreak;
+    }
+
+    private void OnDisable()
+    {
+        if (gear != null) gear.onGearBreak -= OnBreak;
+    }
+
+    private void OnBreak(LandingGear leg)
+    {
+        if (brace != null) brace.SetParent(transform, true);
+        if (landingBeam != null) landingBeam.enabled = false;
+        SetHidden(false);
+        enabled = false;
+    }
+
+    private void FixedUpdate()
+    {
+        if (gear == null) return;
+        if (resumeAfterSelfContact)
+        {
+            resumeAfterSelfContact = false;
+            Aircraft aircraft = gear.aircraft;
+            if (aircraft != null && !(aircraft.remoteSim && aircraft.NetId != 0) &&
+                aircraft.gearState != LandingGear.GearState.LockedRetracted &&
+                gear.attachedPart != null && !gear.attachedPart.IsDetached())
+                gear.enabled = true;
+        }
+        if (side != 0 || !gear.enabled) return;
+        // The native wheel retains its last ground speed in flight. Centre the fork while
+        // unloaded so a yaw command during a hover landing cannot plant it sideways.
+        if (!gear.WeightOnWheel(0.01f))
+        {
+            gear.steeringLock = 0f;
+            return;
+        }
+        // Limit taxi turns to approximately 0.5 g.
+        float speed = gear.groundSpeed;
+        float limit = Mathf.Atan2(4.9f * WheelbaseM, speed * speed) * Mathf.Rad2Deg;
+        gear.steeringLock = Mathf.Min(MaxSteerDeg, limit) * (1f - Mathf.Clamp01(gear.foldAmount * 5f));
     }
 
     private void LateUpdate()
     {
-        if (aircraft == null || gears == null) return;
-        for (int i = 0; i < gears.Length; i++)
+        if (gear == null) return;
+        bool stowed = gear.aircraft != null && gear.aircraft.gearState == LandingGear.GearState.LockedRetracted;
+        if (hidden && stowed) return;
+        float fold = Mathf.Clamp01(gear.foldAmount);
+        if (side != 0)
         {
-            if (gears[i] == null || hinges[i] == null || unsprungs[i] == null) continue;
-            if (gearParts[i] != null && gearParts[i].IsDetached()) continue;
-
-            // Main wheels (i == 1, 2) twist 90 deg flat into the slim sponson fairings as gear retracts!
-            if (i > 0 && wheels[i] != null)
-            {
-                float fold = Mathf.Clamp01(Quaternion.Angle(hinges[i].localRotation, hingeBaseRot[i]) / 88f);
-                float sideSign = i == 1 ? -1f : 1f;
-                wheels[i].localRotation = Quaternion.AngleAxis(sideSign * 90f * fold, Vector3.forward) * wheelBaseRot[i];
-            }
-
-            if (upperScissors[i] != null && lowerScissors[i] != null && upperPivots[i] != null && lowerPivots[i] != null)
-            {
-                Sv78Vec3 u = new Sv78Vec3(upperPivots[i].position.x, upperPivots[i].position.y, upperPivots[i].position.z);
-                Sv78Vec3 l = new Sv78Vec3(lowerPivots[i].position.x, lowerPivots[i].position.y, lowerPivots[i].position.z);
-                Vector3 aftV = -hinges[i].forward;
-                Sv78Vec3 elb = Sv78LinkageMath.SolveScissorElbow(u, l, new Sv78Vec3(aftV.x, aftV.y, aftV.z), scissorLens[i]);
-                Vector3 elbowWorld = new Vector3(elb.X, elb.Y, elb.Z);
-                upperScissors[i].LookAt(elbowWorld, hinges[i].right);
-                lowerScissors[i].LookAt(elbowWorld, unsprungs[i].right);
-            }
+            // Slide along the bay rails only after the tyre clears the inner door.
+            float tuck = Mathf.SmoothStep(0f, tuckDistance, Mathf.InverseLerp(0.80f, 1f, fold));
+            mount.localPosition = mountRest - Vector3.right * (side * tuck);
         }
+        if (brace != null && braceLength > 0.001f)
+        {
+            Vector3 reach = transform.localPosition + transform.localRotation * braceTip - brace.localPosition;
+            brace.localRotation = Quaternion.LookRotation(reach, hingeAxis);
+            brace.localScale = new Vector3(1f, 1f, reach.magnitude / braceLength);
+        }
+
+        if (landingBeam != null) landingBeam.enabled = !stowed && fold < 0.02f;
+        if (landingLens != null) landingLens.forceRenderingOff = stowed || fold >= 0.02f;
+        SetHidden(stowed);
+        if (hidden || upper == null || lower == null) return;
+        // Local space avoids jitter from subtracting world positions far from origin.
+        Transform unsprung = lower.parent;
+        Vector3 span = unsprung.localPosition + unsprung.localRotation * lower.localPosition - upper.localPosition;
+        Sv78Vec3 elbow = Sv78LinkageMath.SolveScissorElbow(default, new Sv78Vec3(span.x, span.y, span.z),
+            new Sv78Vec3(hingeAxis.x, hingeAxis.y, hingeAxis.z), upperArm.magnitude, lowerArm.magnitude);
+        Vector3 target = new Vector3(elbow.X, elbow.Y, elbow.Z);
+        upper.localRotation = Quaternion.FromToRotation(upperArm, target) * upperRest;
+        lower.localRotation = Quaternion.Inverse(unsprung.localRotation) * Quaternion.FromToRotation(lowerArm, target - span) * lowerRest;
+    }
+
+    private void SetHidden(bool stowed)
+    {
+        if (hidden == stowed) return;
+        hidden = stowed;
+        foreach (Renderer r in legRenderers)
+            if (r != null) r.forceRenderingOff = hidden;
     }
 }
 
@@ -1138,8 +1523,9 @@ internal static class Sv78Lights
         if (noseGear != null && nodes.TryGetValue("Gear_F", out Transform gearF) && gearF != null)
         {
             var lamp = new GameObject("Sv78LandingLight").transform;
-            lamp.SetParent(gearF, false);
-            lamp.localPosition = new Vector3(0f, -0.22f, 0.06f);
+            lamp.SetParent(noseGear.gearHinge, false);
+            // Starboard lens of the twin lamp bar authored in build_mechanisms.
+            lamp.localPosition = new Vector3(0.045f, -0.1573f, 0.079f);
             lamp.rotation = aircraft.transform.rotation;
             records.Add(Bind(aircraft, lamp, landing, "Landing", Color.white, noseGear));
         }
@@ -1165,7 +1551,7 @@ internal static class Sv78Lights
         go.transform.rotation = gear == null
             ? Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward)
             : Quaternion.LookRotation(aircraft.transform.forward - aircraft.transform.up * 0.08f, aircraft.transform.up);
-        go.transform.localScale = Vector3.one * (gear == null ? 0.022f : 0.036f);
+        go.transform.localScale = Vector3.one * (gear == null ? 0.022f : 0.0165f);
         go.AddComponent<MeshFilter>().sharedMesh = Lens();
         MeshRenderer lens = go.AddComponent<MeshRenderer>();
         if (donor.renderer != null) lens.sharedMaterial = donor.renderer.sharedMaterial;
@@ -1175,7 +1561,13 @@ internal static class Sv78Lights
         var point = new GameObject("Sv78NavGlow_" + suffix);
         point.transform.SetParent(anchor, false);
         Light light = point.AddComponent<Light>();
-        light.type = LightType.Point;
+        light.type = gear == null ? LightType.Point : LightType.Spot;
+        if (gear != null)
+        {
+            point.transform.rotation = go.transform.rotation;
+            light.spotAngle = 38f;
+            if (gear.gearHinge.TryGetComponent(out Sv78GearRig rig)) rig.BindLandingLight(lens, light);
+        }
         light.color = color;
         light.intensity = gear == null ? 0.45f : 1.6f;
         light.range = gear == null ? 1.6f : 42f;

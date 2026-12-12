@@ -56,18 +56,6 @@ internal sealed partial class SettingsMfdPanel
             return;
         }
 
-        var banner = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall));
-        void RefreshBanner()
-        {
-            bool isHost = HostAuthority();
-            banner.Set(isHost
-                ? MfdStrings.Settings.HostAuthorityChangesApplyLiveToThe
-                : MfdStrings.Settings.ClientReadOnlyShowingLiveServerRules,
-                isHost ? AvState.Ready : AvState.Info);
-        }
-        RefreshBanner();
-        flow.Ticker.Add(page, AvTickRate.Slow, RefreshBanner);
-
         for (int i = 1; i < tables.Count; i++)
         {
             HostSettingsTable t = tables[i];
@@ -82,19 +70,17 @@ internal sealed partial class SettingsMfdPanel
             for (int i = 0; i < tables.Count; i++) tables[i].Refresh();
         });
 
+        string previousCaption = null;
         for (int t = 0; t < tables.Count; t++)
         {
             HostSettingsTable table = tables[t];
-            AvSection section = flow.Section(ServerSectionIcon(table.Section), MfdStrings.SectionCaption(table.Section), null);
-            bool host = !HostAuthority();
-            void Caption()
+            string caption = MfdStrings.SectionCaption(table.Section);
+            // Separate host tables can publish consecutive groups under the same heading.
+            if (t == 0 || !string.Equals(caption, previousCaption, StringComparison.OrdinalIgnoreCase))
             {
-                if (host == HostAuthority()) return;
-                host = HostAuthority();
-                section.SetCaption(host ? MfdStrings.Settings.Live : MfdStrings.Settings.LockedHostOnly);
+                previousCaption = caption;
+                flow.Section(ServerSectionIcon(table.Section), caption);
             }
-            Caption();
-            flow.Ticker.Add(page, AvTickRate.Slow, Caption);
 
             SetToggleGrid toggles = null;
             SetRingRow dials = null;
@@ -153,6 +139,7 @@ internal sealed partial class SettingsMfdPanel
             init = true; lastAvail = avail; lastDec = dec; lastInc = inc; lastText = text;
             stepper.Minus.Interactable = dec;
             stepper.Plus.Interactable = inc;
+            AvTip.Set(stepper.Rect, avail ? row.Help : RowReason(row));
             stepper.Refresh();
         }
         Refresh();
@@ -174,6 +161,7 @@ internal sealed partial class SettingsMfdPanel
         void Refresh()
         {
             cell.Interactable = RowInteractive(row);
+            AvTip.Set(cell.Rect, cell.Interactable ? row.Help : RowReason(row));
             cell.Refresh();
         }
         Refresh();

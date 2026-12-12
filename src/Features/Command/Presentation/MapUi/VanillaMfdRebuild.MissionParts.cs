@@ -58,13 +58,13 @@ internal static partial class VanillaMfdRebuild
 
         private float Arrange(float width, bool place)
         {
-            const float inset = 12f;
+            const float inset = 16f;
             float side = hasIllustration && width >= 216f ? Mathf.Min(150f, width * .32f) : 0f;
-            float textWidth = Mathf.Max(1f, width - inset - Mathf.Max(side * .88f, inset));
+            float textWidth = Mathf.Max(1f, width - 2f * inset - side);
             float titleHeight = AvText.Height(title, textWidth);
             float metaHeight = meta.text.Length == 0 ? 0f : AvText.Height(meta, textWidth);
             float textHeight = titleHeight + (metaHeight > 0f ? 5f + metaHeight : 0f);
-            float height = Mathf.Max(side > 0f ? 76f : 0f, textHeight + inset * 2f);
+            float height = Mathf.Max(side > 0f ? 88f : 0f, textHeight + inset * 2f);
             if (place && (lastWidth != width || lastTitleHeight != titleHeight || lastMetaHeight != metaHeight || lastSide != side))
             {
                 lastWidth = width;
@@ -88,7 +88,7 @@ internal static partial class VanillaMfdRebuild
         public override void Restyle()
         {
             AvBind.Color(title, AvInk.Ink);
-            AvBind.Color(meta, AvInk.Dim);
+            AvBind.Color(meta, GlassKit.Select());
             AvBind.Color(illustration, MfdPlates.Tint());
         }
     }
@@ -121,9 +121,11 @@ internal static partial class VanillaMfdRebuild
                 nodes[i] = AvFrame.Add(Rect, "Node" + i, default);
                 nodes[i].Radius = 0f;
                 nodes[i].Stroke = 1f;
-                names[i] = AvText.Make(Rect, "Name" + i, AvTextRole.Micro, MfdMissionOverview.StageName(i), TextAlignmentOptions.Top, true);
+                names[i] = AvText.Make(Rect, "Name" + i, AvTextRole.Prose, MfdMissionOverview.StageName(i), TextAlignmentOptions.Top, true);
                 thresholds[i] = AvText.Make(Rect, "Threshold" + i, AvTextRole.DataStrong, "—", TextAlignmentOptions.Top);
                 words[i] = AvText.Make(Rect, "Word" + i, AvTextRole.Label, "—", TextAlignmentOptions.Top);
+                AvText.Fit(thresholds[i], false);
+                AvText.Fit(words[i], false);
                 states[i] = AvState.Inert;
             }
             Restyle();
@@ -173,7 +175,7 @@ internal static partial class VanillaMfdRebuild
 
         public override void Restyle()
         {
-            frame.Paint(GlassKit.Card(), Color.clear);
+            frame.Paint(GlassKit.Sunken(), Color.clear);
             Color hairline = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
             AvState leading = AvState.Ready;
             for (int i = 0; i < 3; i++)
@@ -185,7 +187,7 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < 3; i++)
             {
                 bool reached = states[i] != AvState.Inert;
-                nodes[i].Paint(reached ? StateFill(states[i]) : hairline,
+                nodes[i].Paint(reached ? StateFill(states[i]) : GlassKit.Sunken(),
                     reached ? StateFill(states[i]) : GlassKit.Frame());
                 names[i].color = reached ? AvInk.Ink : dim;
                 thresholds[i].color = reached ? AvInk.Ink : dim;
@@ -196,7 +198,7 @@ internal static partial class VanillaMfdRebuild
 
     private sealed class ChecklistRow : AvPart
     {
-        private const float PadX = 12f, PadY = 8f, IconW = 26f, BarH = 3f;
+            private const float PadX = 12f, PadY = 10f, IconW = 26f, BarH = 4f;
         private readonly AvRowChrome chrome;
         private readonly TMP_Text icon, title, sub, value;
         private readonly AvGaugeGraphic bar;

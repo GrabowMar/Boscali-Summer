@@ -73,7 +73,7 @@ internal static class WarSupplyLogic
 
         float minAttackLinkFlow = 1f;
         bool foundAttackLink = false;
-        int targetId = off.PathZoneIds.Length > 0 ? off.PathZoneIds[0] : 0;
+        int targetId = WarGeneralAi.GetCurrentTargetZoneId(model, off);
         if (front != null && targetId != 0)
         {
             for (int i = 0; i < front.LinkIds.Length; i++)

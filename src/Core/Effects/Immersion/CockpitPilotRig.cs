@@ -136,12 +136,14 @@ internal sealed class CockpitPilotRig
     private Camera camera;
     private Transform frame, neck, headEnd, rightUpper, rightLower, rightHand, leftUpper, leftLower, leftHand;
     private Transform leftFoot, rightFoot, stick, throttle;
+    private Transform pedalFrame;
+    private Vector3 kneeRest, ankleRest, stickElbow;
     private Vector3 stickGrip, throttleGrip;
     private Quaternion stickRotation, throttleRotation;
     private int count;
     private float lean, pitchLean, headPitch, headYaw, pedals;
     private float rightArmLength, leftArmLength, stickRestFit, throttleRestFit;
-    private bool bodyVisible, hooked, stickOnRight = true;
+    private bool bodyVisible, hooked, sideStickSeat, stickOnRight = true;
     internal SkinnedMeshRenderer Renderer { get; private set; }
     internal SkinnedMeshRenderer BodyRenderer => firstPerson != null ? firstPerson : Renderer;
     internal Transform Head { get; private set; }
@@ -211,7 +213,9 @@ internal sealed class CockpitPilotRig
         BorrowMaterial(native, material);
         Renderer.sharedMaterial = material;
         Mesh closeMesh = PilotAssets.GetFirstPersonMesh();
-        if (headEnd != null && Bone("helmetCamPoint") != null && CompatibleMesh(source.sharedMesh, closeMesh, bones))
+        // A fixed cockpit eye (Groza) can live outside the pilot hierarchy.
+        // The skin contract is the skeleton and its bind poses.
+        if (headEnd != null && CompatibleMesh(source.sharedMesh, closeMesh, bones))
         {
             var node = new GameObject("FirstPersonBody");
             node.layer = 3;
@@ -352,6 +356,43 @@ internal sealed class CockpitPilotRig
 
     internal void SetFrame(Transform value) { if (value != null) frame = value; }
 
+    internal void FitSeat(Transform seatEye, bool sideStick, Vector3 elbow = default, bool shadedSuit = false)
+    {
+        if (seatEye == null) return;
+        sideStickSeat = sideStick;
+        stickElbow = elbow;
+        // A sealed flight deck blocks direct sun glints. Only the local close-up
+        // suit owns this material, separate from the kneeboard and exterior crew.
+        if (shadedSuit && bodyMaterial != null)
+            bodyMaterial.SetFloat(ShaderIds.SpecularHighlights, 0f);
+        // The KR-37 and Groza mount the eye well ahead of the donor's seat.
+        // Bring the visual shoulders under the fixed eye, leaving the camera,
+        // native pilot and ejection seat untouched.
+        if (leftUpper != null && rightUpper != null)
+        {
+            Vector3 shoulders = (leftUpper.position + rightUpper.position) * .5f;
+            float depth = Vector3.Dot(seatEye.position - shoulders, frame.forward);
+            if (depth > .20f) root.transform.position += frame.forward * Mathf.Min(.30f, depth - .045f);
+        }
+        if (!sideStick) return;
+        // The donor's helmet eye sits about 6 cm above the SV-78 eye mount.
+        // Lower only the visual copy. Track the mount rather than the moving
+        // free-look camera so turning one's head cannot move the shoulders.
+        Transform helmet = Bone("helmetCamPoint");
+        if (helmet == null && (leftUpper == null || rightUpper == null)) return;
+        Vector3 eye = helmet != null ? helmet.position : (leftUpper.position + rightUpper.position) * .5f + frame.up * .25f;
+        float height = Vector3.Dot(eye - seatEye.position, frame.up);
+        root.transform.position -= frame.up * Mathf.Clamp(height, 0f, .08f);
+    }
+
+    internal void FitPedals(Transform seat, float lateralOffset, Vector3 knee, Vector3 ankle)
+    {
+        pedalFrame = seat;
+        kneeRest = knee;
+        ankleRest = ankle;
+        root.transform.position += seat.right * lateralOffset;
+    }
+
     internal void SetCompanion(Renderer renderer) { companion = renderer; }
 
     internal void SetControlHandedness(bool rightHandStick)
@@ -363,87 +404,93 @@ internal sealed class CockpitPilotRig
         CopySeatedPose();
     }
 
-    internal void FitControlReach(bool joystick, float maximumDistance)
-    {
-        float nativeLength = joystick == stickOnRight ? rightArmLength : leftArmLength;
-        if (!float.IsFinite(maximumDistance) || nativeLength <= .001f) return;
-
-        float fit = Mathf.Clamp(maximumDistance + .015f - nativeLength - GripReachAllowance - GripShoulderAllowance, 0f, GripRestAllowance);
-        if (joystick) stickRestFit = fit; else throttleRestFit = fit;
-    }
-
     private static float ArmLength(Transform upper, Transform lower, Transform hand) => upper != null && lower != null && hand != null
         ? Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, hand.position) : 0f;
 
+    // Centres of the handles in mesh space, below the trim switches. Match the
+    // exported geometry as well as the name so a replacement mesh falls back safely.
     internal static Vector3 GripPoint(Mesh mesh)
     {
         Bounds bounds = mesh.bounds;
+        int vertices = mesh.vertexCount;
+        bool Match(int count, float top) => vertices == count && Mathf.Abs(bounds.max.y - top) < .001f;
+        return mesh.name switch
+        {
+            "CAS1_joystick" or "smallFighter1_joystick" when Match(1348, .200973f) => new(-.014f, .101f, .010f),
+            "attackhelo1_joystick" when Match(1484, .307792f) => new(-.011f, .208f, .014f),
+            "VTOLTrainer1_joystick" when Match(1346, .267964f) => new(-.011f, .168f, -.034f),
+            "trainer_joystick" when Match(1348, .215518f) => new(-.014f, .116f, .014f),
+            "fighter1_joystick" when Match(1348, .206429f) => new(-.0515f, .1064f, .0152f),
+            "Multirole1_joystick" when Match(1348, .192156f) => new(-.0446f, .0922f, .0151f),
+            "COIN_joystick" when Match(1484, .410671f) => new(-.0114f, .3107f, .0137f),
+            "utilityHelo1_joystick" when Match(1467, .868872f) => new(-.011583f, .768872f, -.138844f),
+            "quadVTOL1_joystick" when Match(1436, .825218f) => new(-.015220f, .725218f, -.005443f),
+            "sfb_joystick" when Match(1439, .801356f) => new(-.016259f, .701356f, -.136622f),
+            "EW1_joystick" when Match(1439, .708771f) => new(-.016666f, .608771f, -.136622f),
+            "fastBomber1_joystick" when Match(1485, .568991f) => new(-.016666f, .468991f, -.131265f),
 
-        if (mesh.name == "utilityHelo1_joystick" && mesh.vertexCount == 1467 && Mathf.Abs(bounds.max.y - .8688719f) < .001f)
-            return new Vector3(-.011583f, .768872f, -.138844f);
-        if (mesh.name == "quadVTOL1_joystick" && mesh.vertexCount == 1436 && Mathf.Abs(bounds.max.y - .8252178f) < .001f)
-            return new Vector3(-.015220f, .725218f, -.005443f);
-        if (mesh.name == "sfb_joystick" && mesh.vertexCount == 1439 && Mathf.Abs(bounds.max.y - .8013563f) < .001f)
-            return new Vector3(-.01625866f, .7013563f, -.1366216f);
-        if (mesh.name == "EW1_joystick" && mesh.vertexCount == 1439 && Mathf.Abs(bounds.max.y - .7087711f) < .001f)
-            return new Vector3(-.01666565f, .6087711f, -.1366215f);
-        if (mesh.name == "fastBomber1_joystick" && mesh.vertexCount == 1485 && Mathf.Abs(bounds.max.y - .5689913f) < .001f)
-            return new Vector3(-.01666571f, .4689913f, -.1312654f);
-        if (mesh.name == "BS_Skylark_StickUpright" && mesh.vertexCount == 1348 && Mathf.Abs(bounds.max.y - .2311184f) < .001f)
-            return new Vector3(0f, .125f, .012f);
-        if (mesh.name == "Nightjar cockpit Stick")
-            return new Vector3(.282f, -.401f, .312f);
-        if (mesh.name == "sfb_throttle" && mesh.vertexCount == 300 && Mathf.Abs(bounds.max.y - .2599013f) < .001f)
-            return new Vector3(.00003283f, .2099013f, -.2090676f);
-        if (mesh.name == "EW1_throttle" && mesh.vertexCount == 321 && Mathf.Abs(bounds.max.y - .1328866f) < .001f)
-            return new Vector3(0, .08288665f, -.2308236f);
-        if (mesh.name == "fastBomber1_throttle" && mesh.vertexCount == 440 && Mathf.Abs(bounds.max.y - .2641369f) < .001f)
-            return new Vector3(0, .2141369f, -.2165338f);
-        Vector3 point = bounds.center;
-        point.y = Mathf.Lerp(bounds.center.y, bounds.max.y, .8f);
-        return point;
+            "CAS1_throttle" when Match(643, 1.909237f) => new(.058f, 1.872f, .289f),
+            "smallFighter1_throttle" when Match(643, .293640f) => new(.094f, .254f, .026f),
+            "fighter1_throttle" when Match(643, 1.095681f) => new(.036f, 1.068f, -.064f),
+            "Multirole1_throttle" when Match(643, .396508f) => new(.067f, .359f, -.038f),
+            "COIN_throttle" when Match(643, .102585f) => new(.056f, .070f, .013f),
+            "attackhelo1_throttle" when Match(643, 1.084173f) => new(.512f, 1.041f, .139f),
+            "utilityHelo1_collective" when Match(830, .321787f) => new(0f, .289f, .570f),
+            "quadVTOL1_throttle" when Match(643, 1.996111f) => new(.067f, 1.932f, -.194f),
+            "VTOLTrainer1_throttle" when Match(643, .176398f) => new(.035f, .128f, .009f),
+            "trainer_throttle" when Match(643, 1.117888f) => new(.040f, 1.072f, .053f),
+            // These throttles are split. The nearer lever sits to port of the gap.
+            "sfb_throttle" when Match(300, .259901f) => new(-.087f, .230f, -.209f),
+            "EW1_throttle" when Match(321, .132887f) => new(-.024f, .103f, -.230f),
+            "fastBomber1_throttle" when Match(440, .264137f) => new(-.012f, .234f, -.217f),
+
+            "BS_Skylark_StickUpright" when Match(1348, .231118f) => new(0f, .125f, .012f),
+            "BS_Skylark_StickUpright" when Match(1685, .220217f) => new(-.011f, .090f, .013f),
+            "BS_Skylark_Throttle_T0" when Match(1942, .091904f) => new(-.081f, -.004f, .268f),
+            "Nightjar cockpit Stick" => new(.282f, -.401f, .312f),
+            "Nightjar cockpit Throttle" => new(-.322f, -.410f, .235f),
+            "KR37_Stick_110" or "KR37_Stick_WSO_111" when Match(680, .320f) => new(0f, .255f, -.030f),
+            "KR37_Throttle_113" when Match(1076, .179345f) => new(-.048f, .155f, .034f),
+            _ => new(bounds.center.x, Mathf.Lerp(bounds.center.y, bounds.max.y, .8f), bounds.center.z)
+        };
     }
 
-    internal static bool TryFindGrip(Transform lever, Transform hand, Transform shoulder, bool rightHand, bool joystick,
-        out Vector3 localGrip, out Quaternion localRotation, out float wristDistance)
+    // Hand-local metres from the wrist to the centre of the curled glove.
+    // The hand's +Y points along the fingers and +Z towards the thumb.
+    internal static Vector3 PalmOffset(bool stick, bool right) => stick
+        ? new Vector3(right ? .003f : -.003f, .106f, -.008f)
+        : new Vector3(right ? .012f : -.012f, .112f, -.008f);
+
+    internal void BindGrip(bool joystick, Transform pivot, Vector3 wrist, Quaternion rotation, float reach)
     {
-        localGrip = Vector3.zero;
-        localRotation = Quaternion.identity;
-
-        wristDistance = float.PositiveInfinity;
-        if (lever == null || hand == null || hand.parent == null || shoulder == null) return false;
-        float maxReach = Vector3.Distance(shoulder.position, hand.parent.position) + Vector3.Distance(hand.parent.position, hand.position);
-        bool found = false;
-
-        MeshFilter[] meshes = lever.GetComponentsInChildren<MeshFilter>(true);
-        for (int i = 0; i < meshes.Length && i < 16; i++)
+        float nativeLength = joystick == stickOnRight ? rightArmLength : leftArmLength;
+        if (!float.IsFinite(reach) || nativeLength <= .001f ||
+            reach > nativeLength + GripRestAllowance + GripReachAllowance + GripShoulderAllowance) return;
+        // Reserve travel for the entire throw plus breathing, not just the input on entry.
+        float fit = Mathf.Clamp(reach + .015f - nativeLength - GripReachAllowance - GripShoulderAllowance, 0f, GripRestAllowance);
+        if (joystick)
         {
-            MeshFilter filter = meshes[i];
-            if (filter == null || filter.sharedMesh == null) continue;
-            Vector3 point = GripPoint(filter.sharedMesh);
-
-            Transform handle = filter.transform;
-            Vector3 palm = handle.TransformPoint(point);
-            Quaternion rotation;
-            if (joystick) rotation = Quaternion.LookRotation(rightHand ? -handle.right : handle.right, handle.forward);
-            else
-            {
-                Vector3 fingers = (palm - shoulder.position).normalized;
-                Vector3 thumb = Vector3.ProjectOnPlane(handle.up, fingers);
-                if (thumb.sqrMagnitude < .000001f) thumb = Vector3.ProjectOnPlane(handle.right, fingers);
-                if (fingers.sqrMagnitude < .000001f || thumb.sqrMagnitude < .000001f) continue;
-                rotation = Quaternion.LookRotation(rightHand ? Vector3.Cross(fingers, thumb.normalized) : Vector3.Cross(thumb.normalized, fingers), fingers);
-            }
-
-            Vector3 palmOffset = rotation * new Vector3(0, .085f, .02f);
-            Vector3 world = palm - palmOffset;
-            float distance = (world - hand.position).sqrMagnitude;
-            if (distance >= wristDistance || Vector3.Distance(shoulder.position, world) > maxReach + GripRestAllowance + GripReachAllowance + GripShoulderAllowance) continue;
-            localGrip = lever.InverseTransformPoint(world);
-            localRotation = Quaternion.Inverse(lever.rotation) * rotation;
-            wristDistance = distance; found = true;
+            stick = pivot; stickGrip = wrist; stickRotation = rotation; stickRestFit = fit;
         }
-        return found;
+        else
+        {
+            throttle = pivot; throttleGrip = wrist; throttleRotation = rotation; throttleRestFit = fit;
+        }
+    }
+
+    internal void PoseFingers()
+    {
+        if (firstPerson == null) return;
+        float stickCurl = StickBound ? 100f : 0f;
+        float throttleCurl = ThrottleBound ? 60f : 0f;
+        SetCurl("Grip_L", stickOnRight ? throttleCurl : stickCurl);
+        SetCurl("Grip_R", stickOnRight ? stickCurl : throttleCurl);
+
+        void SetCurl(string name, float weight)
+        {
+            int channel = firstPerson.sharedMesh.GetBlendShapeIndex(name);
+            if (channel >= 0) firstPerson.SetBlendShapeWeight(channel, weight);
+        }
     }
 
     internal void CopySeatedPose()
@@ -455,8 +502,37 @@ internal sealed class CockpitPilotRig
             copy.SetLocalPositionAndRotation(source.localPosition, source.localRotation);
             copy.localScale = source.localScale;
         }
+        if (stick == null) stickRestFit = 0f;
+        if (throttle == null) throttleRestFit = 0f;
         FitArm(rightUpper, rightLower, rightHand, stickOnRight ? stickRestFit : throttleRestFit);
         FitArm(leftUpper, leftLower, leftHand, stickOnRight ? throttleRestFit : stickRestFit);
+        if (pedalFrame != null)
+        {
+            FitLeg(leftFoot, -1f);
+            FitLeg(rightFoot, 1f);
+        }
+    }
+
+    // Aim the visual bones at mirrored seat-relative targets without stretching
+    // either leg. PressPedal adds rudder travel to this neutral pose afterwards.
+    private void FitLeg(Transform foot, float side)
+    {
+        if (foot == null || foot.parent == null || foot.parent.parent == null) return;
+        Transform shin = foot.parent, thigh = shin.parent;
+        Vector3 knee = kneeRest, ankle = ankleRest;
+        knee.x *= side;
+        ankle.x *= side;
+        Vector3 kneeTarget = pedalFrame.position + pedalFrame.rotation * knee;
+        Vector3 ankleTarget = pedalFrame.position + pedalFrame.rotation * ankle;
+        // The donor's +Y foot axis follows the toes. Keep its heel pitch but
+        // square the sole with the pedal instead of splaying into the liner.
+        Vector3 toe = Vector3.ProjectOnPlane(foot.up, pedalFrame.up);
+        Quaternion sole = Quaternion.FromToRotation(toe, pedalFrame.forward) * foot.rotation;
+        Quaternion lower = shin.rotation;
+        Vector3 calf = foot.position - shin.position;
+        thigh.rotation = Quaternion.FromToRotation(shin.position - thigh.position, kneeTarget - thigh.position) * thigh.rotation;
+        shin.rotation = Quaternion.FromToRotation(calf, ankleTarget - shin.position) * lower;
+        foot.rotation = sole;
     }
 
     private static void FitArm(Transform upper, Transform lower, Transform hand, float extra)
@@ -467,32 +543,6 @@ internal sealed class CockpitPilotRig
         float scale = 1f + extra / length;
         lower.localPosition *= scale;
         hand.localPosition *= scale;
-    }
-
-    internal void SetControls(Transform stickTransform, Transform throttleTransform)
-    {
-        stick = stickTransform; throttle = throttleTransform;
-        if (stick == null) stickRestFit = 0f;
-        if (throttle == null) throttleRestFit = 0f;
-        if (stick != null && StickHand != null)
-        { stickGrip = stick.InverseTransformPoint(StickHand.position); stickRotation = Quaternion.Inverse(stick.rotation) * StickHand.rotation; }
-        if (throttle != null && ThrottleHand != null)
-        { throttleGrip = throttle.InverseTransformPoint(ThrottleHand.position); throttleRotation = Quaternion.Inverse(throttle.rotation) * ThrottleHand.rotation; }
-    }
-
-    internal void AttachControls(Transform stickTransform, Vector3 stickLocalGrip, Quaternion stickLocalRotation,
-        Transform throttleTransform, Vector3 throttleLocalGrip, Quaternion throttleLocalRotation)
-    {
-        if (!StickBound && stickTransform != null && StickHand != null)
-        {
-            stick = stickTransform; stickGrip = stickLocalGrip;
-            stickRotation = stickLocalRotation;
-        }
-        if (!ThrottleBound && throttleTransform != null && ThrottleHand != null)
-        {
-            throttle = throttleTransform; throttleGrip = throttleLocalGrip;
-            throttleRotation = throttleLocalRotation;
-        }
     }
 
     internal void Pose(float yaw, Vector3 forceG, float chestLift01, Quaternion lookLocal, float dt, bool motion, bool comfort)
@@ -507,6 +557,7 @@ internal sealed class CockpitPilotRig
         if (!float.IsFinite(wantedYaw)) wantedYaw = 0f;
         headPitch = Mathf.Lerp(headPitch, wantedPitch, blend);
         headYaw = Mathf.Lerp(headYaw, wantedYaw, blend);
+        float glance = motion && !comfort ? Mathf.Sign(headYaw) * Mathf.SmoothStep(0f, 3f, (Mathf.Abs(headYaw) - 25f) / 50f) : 0f;
         if (motion)
         {
             lean = Mathf.Lerp(lean, PilotPoseMath.TorsoDegrees(forceG.x, comfort), blend);
@@ -514,34 +565,56 @@ internal sealed class CockpitPilotRig
             pitchLean = Mathf.Lerp(pitchLean, Mathf.Clamp(PilotPoseMath.TorsoDegrees(forceG.z, comfort) + brace,
                 comfort ? -.5f : -2f, comfort ? .5f : 2f), blend);
             Vector2 torso = Vector2.ClampMagnitude(new Vector2(pitchLean, lean), comfort ? .5f : 2f);
-            Chest.rotation = FrameRotation(Quaternion.Euler(torso.x, 0, torso.y)) * Chest.rotation;
+            // Share a long glance with the shoulders and take that angle back
+            // out of the neck rotation below.
+            Chest.rotation = FrameRotation(Quaternion.Euler(torso.x, glance, torso.y)) * Chest.rotation;
             float breath = PilotPoseMath.BreathMetres(chestLift01, comfort);
             Chest.position += frame.up * breath;
             pedals = Mathf.Lerp(pedals, PilotPoseMath.Input(yaw), blend);
-            if (leftFoot != null) leftFoot.rotation = FrameRotation(Quaternion.Euler(pedals * 8f, 0, 0)) * leftFoot.rotation;
-            if (rightFoot != null) rightFoot.rotation = FrameRotation(Quaternion.Euler(-pedals * 8f, 0, 0)) * rightFoot.rotation;
+            float travel = pedals * (comfort ? .25f : 1f);
+            PressPedal(leftFoot, travel);
+            PressPedal(rightFoot, -travel);
         }
         else { lean = pitchLean = pedals = 0f; }
 
+        // Keep the side-stick elbow low, slightly aft and inboard. The generic
+        // wrist-roll search can otherwise swing it up across a side window.
+        Vector3 stickPole = sideStickSeat
+            ? -frame.up - frame.forward * .15f + frame.right * (stickOnRight ? -.12f : .12f)
+            : Vector3.zero;
+        if (sideStickSeat && stickElbow != Vector3.zero) stickPole = frame.TransformDirection(stickElbow);
         if (StickBound) SolveArm(stickOnRight ? rightUpper : leftUpper, stickOnRight ? rightLower : leftLower,
-            StickHand, stick.TransformPoint(stickGrip), stick.rotation * stickRotation, Vector3.zero);
+            StickHand, stick.TransformPoint(stickGrip), stick.rotation * stickRotation, stickPole, stickRestFit);
         if (ThrottleBound) SolveArm(stickOnRight ? leftUpper : rightUpper, stickOnRight ? leftLower : rightLower,
-            ThrottleHand, throttle.TransformPoint(throttleGrip), throttle.rotation * throttleRotation, -frame.up);
-        neck.rotation = FrameRotation(Quaternion.Euler(headPitch * .15f, headYaw * .15f, 0)) * neck.rotation;
+            ThrottleHand, throttle.TransformPoint(throttleGrip), throttle.rotation * throttleRotation, -frame.up, throttleRestFit);
+        float neckYaw = headYaw * .15f - glance;
+        neck.rotation = FrameRotation(Quaternion.Euler(headPitch * .15f, neckYaw, 0)) * neck.rotation;
         Head.rotation = FrameRotation(Quaternion.Euler(headPitch * .85f, headYaw * .85f, 0)) * Head.rotation;
         UpdateHeadMask();
     }
 
     private Quaternion FrameRotation(Quaternion rotation) => frame.rotation * rotation * Quaternion.Inverse(frame.rotation);
 
-    private static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Quaternion gripRotation, Vector3 elbowDown)
+    private void PressPedal(Transform foot, float travel)
+    {
+        if (foot == null || Mathf.Abs(travel) < .001f) return;
+        // Share the eight degrees of pedal movement between the shin and ankle.
+        Transform shin = foot.parent;
+        if (shin != null) shin.rotation = Quaternion.AngleAxis(3f * travel, frame.right) * shin.rotation;
+        foot.rotation = Quaternion.AngleAxis(5f * travel, frame.right) * foot.rotation;
+    }
+
+    private static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Quaternion gripRotation, Vector3 elbowDown, float restFit)
     {
         if (upper == null || lower == null || hand == null) return;
         Vector3 origin = upper.position, elbow = lower.position, end = hand.position;
         float a = Vector3.Distance(origin, elbow), b = Vector3.Distance(elbow, end);
         Vector3 reach = target - origin;
         float distance = reach.magnitude;
-        if (a <= .001f || b <= .001f || distance <= .001f || distance > a + b + GripReachAllowance + GripShoulderAllowance ||
+        // Articulated controls can move on several axes beyond their initial
+        // position. Use the remaining fit budget before giving up contact.
+        float remaining = GripRestAllowance - restFit;
+        if (a <= .001f || b <= .001f || distance <= .001f || distance > a + b + remaining + GripReachAllowance + GripShoulderAllowance ||
             distance < Mathf.Abs(a - b) - GripReachAllowance || !float.IsFinite(distance)) return;
 
         float shoulderReach = Mathf.Clamp(distance - (a + b + GripReachAllowance) + .001f, 0f, GripShoulderAllowance);
@@ -707,9 +780,9 @@ internal sealed class CockpitPilotRig
         count = 0; root = null; material = null; camera = null; frame = null; nativeAnimator = null; nativeRenderer = null;
         Head = Chest = neck = headEnd = rightUpper = rightLower = rightHand = leftUpper = leftLower = leftHand = null;
         bodyMaterial = null; firstPerson = null; companion = null;
-        leftFoot = rightFoot = stick = throttle = null; Renderer = null;
+        leftFoot = rightFoot = stick = throttle = pedalFrame = null; Renderer = null;
         lean = pitchLean = headPitch = headYaw = pedals = 0f;
-        bodyVisible = false; stickOnRight = true; properties.Clear();
+        bodyVisible = sideStickSeat = false; stickOnRight = true; properties.Clear();
         rightArmLength = leftArmLength = stickRestFit = throttleRestFit = 0f;
     }
 }

@@ -92,11 +92,7 @@ internal sealed class MissionModule : FeatureModule
 
         void OnProfileChanged()
         {
-            if (!MissionProfile.AllowsModule("ares"))
-            {
-                AresCheats.ResetAll();
-                if (AresHost.Active != null) AresHost.Active.ResetForScene();
-            }
+            if (AresHost.Active != null) AresHost.Active.RefreshAccess();
             if (GameAccess.IsServer())
             {
                 if (!MissionProfile.AllowsModule("spooktober") &&
@@ -305,8 +301,7 @@ internal sealed class MissionModule : FeatureModule
         if (!AresEnabled) return;
 
         AresHost host = ctx.AddSceneService<AresHost>(79);
-        host.Configure(ctx.Registry, ctx.Logger);
-        ctx.OnTeardown(AresCheats.ResetAll);
-        if (!Application.isBatchMode) ctx.AddMiscTab(new AresTabs(host, ctx.Registry));
+        host.Configure(ctx.Logger, Application.isBatchMode ? null : new AresTabs(host, ctx.Registry));
+        ctx.OnTeardown(() => { if (host != null) host.enabled = false; });
     }
 }

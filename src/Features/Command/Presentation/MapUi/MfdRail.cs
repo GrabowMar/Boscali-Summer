@@ -18,9 +18,9 @@ internal static class MfdRail
     public const string RailName = "NOAvionics.Rail";
     private const float PadX = 7f;
     private const float KeyGap = 2f;
-    private const float KeyHeight = 38f;
-    private const float HeaderHeight = 24f;
-    private const float FooterHeight = 82f;
+    private const float KeyHeight = 44f;
+    private const float HeaderHeight = 32f;
+    private const float FooterHeight = 92f;
     private const float CompactFooterHeight = 42f;
     private const int MaxHeaders = 5;
 
@@ -121,7 +121,8 @@ internal static class MfdRail
 
             plate = AvFrame.Add(rail, "Plate", default);
             plate.Radius = 0f;
-            plate.Stroke = 1f;
+            plate.Stroke = 0f;
+            plate.Shade = 0f;
             plate.Bracket = 0f;
             plate.Shadow = 0f;
             plate.raycastTarget = true;
@@ -133,6 +134,7 @@ internal static class MfdRail
             for (int i = 0; i < MaxHeaders; i++)
             {
                 TMP_Text h = AvText.Make(navigation.Content, "Group " + i, AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
+                h.characterSpacing = 2.5f;
                 AvText.Fit(h, false);
                 h.raycastTarget = false;
                 h.gameObject.SetActive(false);
@@ -198,7 +200,7 @@ internal static class MfdRail
         AvText.Fit(localText, false);
         localText.raycastTarget = false;
 
-        netHostText = AvText.Make(footerRoot, "Host", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
+        netHostText = AvText.Make(footerRoot, "Host", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(netHostText, false);
         netHostText.raycastTarget = false;
 
@@ -206,7 +208,7 @@ internal static class MfdRail
         foldBtn.Rect.name = "FoldButton";
         foldBtn.Bracket = 0f;
         foldBtn.SingleLine();
-        foldBtn.SetLabelRole(AvTextRole.ProseSmall);
+        foldBtn.SetLabelRole(AvTextRole.Prose);
         foldCaption = AvText.Make(foldBtn.Rect, "Compact action", AvTextRole.Micro, "", TextAlignmentOptions.Center);
         foldCaption.raycastTarget = false;
     }
@@ -402,7 +404,10 @@ internal static class MfdRail
         for (int i = 0; i < keys.Count; i++)
             if (i == 0 || keys[i].Entry.Group != keys[i - 1].Entry.Group) groupCount++;
 
-        float headH = HeaderHeight;
+        // Keep all pages reachable without scrolling on short displays. Spend surplus height on
+        // roomier hits first, then open out the group headings. A collapsed rail needs only dividers.
+        float headH = laidCompact ? 10f : Mathf.Clamp(
+            Mathf.Floor((viewportH - 4f - keys.Count * (KeyHeight + KeyGap)) / Mathf.Max(1, groupCount)), 21f, HeaderHeight);
         float headersH = groupCount * headH;
         float keyH = Mathf.Clamp(Mathf.Floor((viewportH - headersH - 4f) / Mathf.Max(1, keys.Count)) - KeyGap, 30f, KeyHeight);
         float contentH = 4f + headersH + keys.Count * (keyH + KeyGap);
@@ -427,16 +432,16 @@ internal static class MfdRail
                     TMP_Text caption = headers[group];
                     Image rule = foldedDividers[group++];
                     AvBind.Active(caption.gameObject, !laidCompact);
-                    float ruleX = PadX + 4f;
+                    float ruleX = PadX + 8f;
                     if (!laidCompact)
                     {
                         AvText.Set(caption, MfdRailCatalog.GroupName(key.Entry.Group));
-                        float captionW = Mathf.Min(keyW - 8f, AvText.Width(caption) + 2f);
+                        float captionW = Mathf.Min(keyW - 16f, AvText.Width(caption) + 2f);
                         MfdChromeLay.Place(caption.rectTransform, new Rect(ruleX, -y, captionW, headH));
-                        ruleX += captionW + 7f;
+                        ruleX += captionW + 10f;
                     }
                     AvBind.Active(rule.gameObject, !laidCompact || i > 0);
-                    MfdChromeLay.Place(rule.rectTransform, new Rect(ruleX, -y - Mathf.Floor(headH * .5f), Mathf.Max(0f, PadX + keyW - ruleX), 1f));
+                    MfdChromeLay.Place(rule.rectTransform, new Rect(ruleX, -y - Mathf.Floor(headH * .5f), Mathf.Max(0f, PadX + keyW - ruleX - 8f), 1f));
                 }
                 y += headH;
             }
@@ -465,8 +470,9 @@ internal static class MfdRail
         AvBind.Active(netHostText.gameObject, !laidCompact);
         foldBtn.SetIcon(laidFolded ? AvIcon.ChevronRight : AvIcon.ChevronLeft);
         foldBtn.Label = laidCompact ? "" : MfdStrings.Rail.FoldConsole;
+        AvTip.Set(foldBtn.Rect, laidFolded ? "Restore the panel and event log." : "Fold the panel and give the map more room.");
         AvBind.Active(foldCaption.gameObject, laidCompact);
-        float buttonH = laidCompact ? 35f : 30f;
+        float buttonH = laidCompact ? 35f : 32f;
         MfdChromeLay.Place(foldBtn.Rect, new Rect(0f, -(footerH - buttonH - 2f), w, buttonH));
         if (laidCompact)
         {
@@ -485,9 +491,9 @@ internal static class MfdRail
             return;
         }
         float clockW = Mathf.Floor(w * .46f);
-        MfdChromeLay.Place(clockText.rectTransform, new Rect(4f, -4f, clockW - 4f, 25f));
-        MfdChromeLay.Place(localText.rectTransform, new Rect(clockW, -4f, w - clockW - 4f, 25f));
-        MfdChromeLay.Place(netHostText.rectTransform, new Rect(4f, -27f, w - 8f, 18f));
+        MfdChromeLay.Place(clockText.rectTransform, new Rect(8f, -5f, clockW - 8f, 25f));
+        MfdChromeLay.Place(localText.rectTransform, new Rect(clockW, -5f, w - clockW - 8f, 25f));
+        MfdChromeLay.Place(netHostText.rectTransform, new Rect(8f, -28f, w - 16f, 20f));
     }
 
     private static void Restyle()
@@ -496,17 +502,18 @@ internal static class MfdRail
         lastStyleGen = AvStyleHost.FuiGeneration;
         lastFxGen = AvFxDriver.Revision;
 
-        MfdChromeLay.PaintSurface(plate);
+        plate.Paint(Role("surface-inert", AvTheme.SurfaceInert).WithAlpha(.98f), Color.clear);
+        plate.SetTopSpecular(Role("hairline", AvTheme.Hairline));
         navigation.Restyle();
         Color rule = Role("hairline", AvTheme.Hairline);
         Color secondary = Role("ink-dim", AvTheme.Dim);
         for (int i = 0; i < MaxHeaders; i++)
         {
             headers[i].color = secondary;
-            foldedDividers[i].color = rule;
+            foldedDividers[i].color = rule.WithAlpha(.65f);
         }
         footerRule.color = rule;
-        clockText.color = Role("ink", AvTheme.TextPrimary);
+        clockText.color = Role("select", AvTheme.Accent);
         localText.color = secondary;
         netHostText.color = secondary;
         foldCaption.color = Role("ink", AvTheme.TextPrimary);
@@ -571,7 +578,7 @@ internal static class MfdRail
 
 internal sealed class MfdRailKey
 {
-    private const float IconSize = 18f;
+    private const float IconSize = 20f;
 
     public readonly MfdRailEntry Entry;
     public readonly Button Source;
@@ -602,18 +609,38 @@ internal sealed class MfdRailKey
         Screen = screen;
 
         Rect = AvLay.Child(parent, "Key " + entry.Code);
+        AvTip.Set(Rect, entry.Code switch
+        {
+            "WMC" => "Wing orders, formations and assignments.",
+            "PILOT" => "Pilot records and flight details.",
+            "STR" => "Theater command, fronts and priorities.",
+            "MIS" => "Available jobs, briefing and objectives.",
+            "OPS" => "Operations, support and bases.",
+            "FAC" => "Faction finances, politics and production.",
+            "COM" => "Team calls and messages.",
+            "MAP" => "Map tools, layers and airfields.",
+            "TGT" => "Contacts, groups and display filters.",
+            "DRN" => "Drone assignments and status.",
+            "SET" => "Pilot preferences and server settings.",
+            "ENV" => "Weather, winds and visibility.",
+            "RAD" => "Radio channels and broadcasts.",
+            "HUD" => "Choose which markers appear on your display.",
+            "MISC" => "Additional options and features.",
+            _ => entry.Name
+        });
         frame = AvFrame.Add(Rect, "Frame", default);
         AvLay.Fill(frame.rectTransform);
         frame.Radius = 3f;
         frame.TacticalCut = 0f;
-        frame.Stroke = 1f;
+        frame.Stroke = 0f;
+        frame.Shade = 0f;
         frame.Bracket = 0f;
         frame.Shadow = 0f;
 
         icon = AvIcons.Make(Rect, entry.Glyph, IconSize, Color.white);
         icon.raycastTarget = false;
 
-        name = AvText.Make(Rect, "Name", AvTextRole.Head, entry.HasName ? entry.Name : entry.Code, TextAlignmentOptions.MidlineLeft);
+        name = AvText.Make(Rect, "Name", AvTextRole.Title, entry.HasName ? entry.Name : entry.Code, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(name, false);
         name.raycastTarget = false;
 
@@ -621,7 +648,7 @@ internal sealed class MfdRailKey
         badgePill.Radius = 3f;
         badgePill.Stroke = 0f;
         badgePill.raycastTarget = false;
-        badgeText = AvText.Make(badgePill.rectTransform, "Text", AvTextRole.Micro, "", TextAlignmentOptions.Center);
+        badgeText = AvText.Make(badgePill.rectTransform, "Text", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
         badgeText.fontStyle = FontStyles.Normal;
         badgeText.characterSpacing = 0f;
         badgeText.raycastTarget = false;
@@ -700,21 +727,25 @@ internal sealed class MfdRailKey
         MfdChromeLay.Place(Rect, slot);
 
         AvBind.Active(name.gameObject, !isFolded);
-        AvBind.Active(icon.gameObject, true);
-        AvText.Size(icon, isFolded ? 14f : IconSize);
+        float iconSize = isFolded ? 15f : namesOnly ? 18f : IconSize;
+        AvText.Size(icon, iconSize);
+        bool showIcon = !isFolded || Entry.Code.Length * 7f <= w - 24f;
+        AvBind.Active(icon.gameObject, showIcon);
+        code.alignment = isFolded ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineRight;
         if (isFolded)
         {
-            MfdChromeLay.Place(icon.rectTransform, new Rect(6f, -(h - 14f) * .5f, 14f, 14f));
-            MfdChromeLay.Place(code.rectTransform, new Rect(22f, 0f, Mathf.Max(1f, w - 24f), h));
-            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 8f, -3f, 5f, 5f));
+            MfdChromeLay.Place(icon.rectTransform, new Rect(6f, -(h - iconSize) * .5f, iconSize, iconSize));
+            float start = showIcon ? 22f : 3f;
+            MfdChromeLay.Place(code.rectTransform, new Rect(start, 0f, Mathf.Max(1f, w - start - 2f), h));
+            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 7f, -2f, 6f, 6f));
         }
         else
         {
-            float idWidth = namesOnly ? (Entry.Code == "OPS" || Entry.Code == "COM" ? 22f : 0f) : 34f;
-            MfdChromeLay.Place(icon.rectTransform, new Rect(9f, -(h - IconSize) * .5f, IconSize, IconSize));
-            MfdChromeLay.Place(name.rectTransform, new Rect(34f, 0f, Mathf.Max(1f, w - 39f - idWidth), h));
-            MfdChromeLay.Place(code.rectTransform, new Rect(w - idWidth - 4f, 0f, idWidth, h));
-            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 29f, -(h - 18f) * .5f, 23f, 18f));
+            float idWidth = Entry.Code == "OPS" || Entry.Code == "COM" ? 24f : 0f;
+            float nameX = namesOnly ? 32f : 38f;
+            MfdChromeLay.Place(icon.rectTransform, new Rect(8f, -(h - iconSize) * .5f, iconSize, iconSize));
+            MfdChromeLay.Place(name.rectTransform, new Rect(nameX, 0f, Mathf.Max(1f, w - nameX - 12f - idWidth), h));
+            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 30f, -(h - 20f) * .5f, 24f, 20f));
         }
         AvLay.Fill(badgeText.rectTransform);
         SyncBadgeVisibility();
@@ -722,7 +753,7 @@ internal sealed class MfdRailKey
 
     private void SyncBadgeVisibility()
     {
-        AvBind.Active(code.gameObject, folded || (!namesOnly && badgeCount == 0 && Entry.Code != Entry.Name));
+        AvBind.Active(code.gameObject, folded);
         AvBind.Active(badgePill.gameObject, badgeCount > 0);
         AvBind.Active(badgeText.gameObject, !folded);
     }
@@ -733,20 +764,19 @@ internal sealed class MfdRailKey
         Color dim = MfdRail.Role("ink-dim", AvTheme.Dim);
         Color muted = MfdRail.Role("ink-muted", AvTheme.Disabled);
         Color accent = MfdRail.Role("select", AvTheme.Accent);
-        Color surface = MfdRail.Role("surface", AvTheme.Surface);
         Color raised = MfdRail.Role("surface-raised", AvTheme.SurfaceRaised);
-        Color edge = MfdRail.Role("hairline", AvTheme.Hairline);
         bool selected = available && Latched;
-        Color fill = selected ? Color.Lerp(raised, accent, pressed ? .28f : .16f)
-            : pressed && available ? raised : hover && available ? surface : Color.clear;
-        frame.Paint(fill, selected ? Color.Lerp(edge, accent, .42f) : hover && available ? edge : Color.clear);
+        bool focused = available && (hover || pressed);
+        Color fill = selected ? Color.Lerp(raised, accent, pressed ? .28f : hover ? .18f : .10f)
+            : focused ? raised.WithAlpha(pressed ? 1f : .65f) : Color.clear;
+        frame.Paint(fill, Color.clear);
         frame.SetLeftBar(selected ? 3f : 0f, accent);
-        name.color = available ? ink : muted;
-        icon.color = selected ? accent : available ? dim : muted;
-        code.color = selected ? accent : available ? dim : muted;
+        name.color = !available ? muted : selected || focused ? ink : Color.Lerp(ink, dim, .2f);
+        icon.color = selected || focused ? accent : available ? dim : muted;
+        code.color = selected ? accent : !available ? muted : folded || focused ? ink : dim;
         if (badgeCount == 0) return;
         Color badgeTone = badgeWarning ? MfdRail.Role("caution", AvTheme.Warning) : accent;
-        badgePill.Paint(folded ? badgeTone : Color.Lerp(raised, badgeTone, .24f), Color.clear);
-        badgeText.color = ink;
+        badgePill.Paint(folded ? badgeTone : badgeTone.WithAlpha(.16f), Color.clear);
+        badgeText.color = badgeTone;
     }
 }

@@ -35,6 +35,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     [SerializeField] private Transform[] rcsThrusters;
     [SerializeField] private Transform wingOutL;
     [SerializeField] private Transform wingOutR;
+    [SerializeField] private Transform[] foldPivotsL;
+    [SerializeField] private Transform[] foldPivotsR;
     [SerializeField] private ControlSurface aileronL;
     [SerializeField] private ControlSurface aileronR;
     [SerializeField] private float foldSignL = 1f;
@@ -190,10 +192,20 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private void ApplyWingFoldVisual()
     {
         float deg = wingFoldFraction * Kr37Domain.WingFoldAngleDeg;
-        if (wingOutL != null)
-            wingOutL.localRotation = wingOutRestL * Quaternion.Euler(0f, 0f, foldSignL * deg);
-        if (wingOutR != null)
-            wingOutR.localRotation = wingOutRestR * Quaternion.Euler(0f, 0f, foldSignR * deg);
+        RotateAttachedPivots(foldPivotsL, wingOutRestL * Quaternion.Euler(0f, 0f, foldSignL * deg));
+        RotateAttachedPivots(foldPivotsR, wingOutRestR * Quaternion.Euler(0f, 0f, foldSignR * deg));
+    }
+
+    private static void RotateAttachedPivots(Transform[] pivots, Quaternion rotation)
+    {
+        // All three pivots start in the same frame under aircraft-aligned bodies.
+        // Debris retains the fold angle it had when its own part separated.
+        foreach (Transform pivot in pivots)
+        {
+            if (pivot == null || pivot.parent == null ||
+                !pivot.parent.TryGetComponent(out AeroPart owner) || owner.IsDetached()) continue;
+            pivot.localRotation = rotation;
+        }
     }
 
     internal static bool IsKr37Swivel(SwivelDuctSystem swivel) =>
@@ -444,7 +456,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
         if (!aircraft.LocalSim || liftFanThrusts == null || liftFanThrusts.Length == 0 || aircraft.rb == null) return;
 
-        // Balance total rear vertical nozzle moment cleanly across the 4 lift fans (17.01*3.69 == 16.72*3.76).
+        // Use the assembled nozzle and fan locations, including the center section extension.
         Vector3 worldCom = aircraft.transform.TransformPoint(centerOfMassLocal);
         float rearMomentX = 0f;
         if (nozzleThrustTransforms != null && nozzleThrustTransforms.Length > 0 && activeEngines > 0)
@@ -694,14 +706,25 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         AeroPart ailR = ResolveAeroPart(nodes, "BS_KR37_Aileron_R", aircraft);
         prop.aileronL = ailL != null ? ailL.GetComponent<ControlSurface>() : null;
         prop.aileronR = ailR != null ? ailR.GetComponent<ControlSurface>() : null;
-        prop.foldSignL = ComputeUpwardFoldSign(prop.wingOutL, FindNodeOrNull(nodes, "BS_KR37_WingtipRod_L"), root, fallbackSign: 1f);
-        prop.foldSignR = ComputeUpwardFoldSign(prop.wingOutR, FindNodeOrNull(nodes, "BS_KR37_WingtipRod_R"), root, fallbackSign: -1f);
+        Transform tipL = FindNodeOrNull(nodes, "BS_KR37_WingtipRod_L");
+        Transform tipR = FindNodeOrNull(nodes, "BS_KR37_WingtipRod_R");
+        prop.foldPivotsL = FoldPivots(prop.wingOutL, prop.aileronL, tipL);
+        prop.foldPivotsR = FoldPivots(prop.wingOutR, prop.aileronR, tipR);
+        prop.foldSignL = ComputeUpwardFoldSign(prop.wingOutL, tipL, root, fallbackSign: 1f);
+        prop.foldSignR = ComputeUpwardFoldSign(prop.wingOutR, tipR, root, fallbackSign: -1f);
 
         if (parameters != null)
         {
             parameters.verticalLanding = true;
             parameters.shortLandingSpeed = 52f;
         }
+    }
+
+    private static Transform[] FoldPivots(Transform wing, ControlSurface aileron, Transform tip)
+    {
+        if (wing == null) return Array.Empty<Transform>();
+        Transform hinge = aileron != null && aileron.visibleMesh != null ? aileron.visibleMesh.transform : null;
+        return new[] { wing, hinge != null ? hinge.parent : null, tip != null ? tip.parent : null };
     }
 
     private static float ComputeUpwardFoldSign(Transform wingOut, Transform wingtip, Transform root, float fallbackSign)

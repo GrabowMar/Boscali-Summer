@@ -304,6 +304,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         SendHome(m, gameTime);
         rec.HasActiveAction = true;
         rec.ActiveUntilGameTime = m.UntilGameTime;
+        rec.ActiveFrom = gameTime;
         rec.Stage = (byte)MissionStage.OnStation;
         staticOps.MarkDirtyAndSync();
 
@@ -349,7 +350,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
                 StepLase(m);
                 break;
             case WarOpsActionId.Sabotage:
-                if (!m.SabotageApplied)
+                if (m.Def.Mode == 0 && !m.SabotageApplied)
                 {
                     m.SabotageApplied = true;
                     ExecuteSabotageStrike(m);
@@ -375,7 +376,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         }
 
         UnlaseTarget(m);
-        Unit best = FindHighestValueEnemyUnit(m, preferRadarOrSam: true);
+        Unit best = FindHighestValueEnemyUnit(m, preferRadarOrSam: m.Def.Mode == 0);
         if (best == null) return;
 
         m.LasedTarget = best;
@@ -408,6 +409,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == m.OwnerHq) continue;
             if (u is Aircraft || u is Missile || u is PilotDismounted) continue;
             if (ops.SideOf(u.NetworkHQ) == m.Side) continue;
+            if (m.Def.Mode == 1 && (!(u is GroundVehicle) || MathF.Abs(u.speed) < 1.5f)) continue;
 
             GlobalPosition gp = u.GlobalPosition();
             float dx = gp.x - m.TargetX;
@@ -469,6 +471,8 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             if (dx * dx + dz * dz > r2) continue;
 
             float score = u.definition != null ? u.definition.value : 1f;
+            if (m.ActionId == WarOpsActionId.Lase && m.Def.Mode == 1 && u is GroundVehicle && MathF.Abs(u.speed) >= 1.5f)
+                score += 1000f;
             if (preferRadarOrSam && u.definition is VehicleDefinition vd &&
                 (vd.vehicleType == VehicleType.R_SAM || vd.vehicleType == VehicleType.IR_SAM || vd.vehicleType == VehicleType.RDR))
                 score += 500f;

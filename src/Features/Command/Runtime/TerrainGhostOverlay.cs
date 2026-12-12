@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using NuclearOption.UIStyleSystem;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Features.Command.Domain;
@@ -19,7 +18,6 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
     private const int Queue = 3500;
 
     private const string None = "none", MainCamera = "main", CockpitView = "cockpit";
-    private static readonly GhostTint FallbackInk = new GhostTint(56, 222, 82);
 
     internal static TerrainGhostOverlay Live { get; private set; }
 
@@ -35,7 +33,7 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
     private float fade, paintedStrength, nextColours;
     private float planeX, planeY, planeZ;
     private bool seenPlane;
-    private int glowing;
+    private int glowing, coastVertices, coastSegments;
     private float rebuildMs;
     private Camera cockpitCamera;
     private string drawnOn = None;
@@ -91,14 +89,17 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
         Camera target = camera;
         int layer = 0;
         Camera cockpit = CockpitOverlay(cameras, out int cockpitLayer);
-        if (cockpit != null)
+        // Let the cockpit camera composite the instruments over the world mesh.
+        // Retain the compressed projection for cameras that exclude the world layer.
+        bool overlayOnly = cockpit != null && (camera.cullingMask & 1) == 0;
+        if (overlayOnly)
         {
             GhostCockpitMath.Scales(cockpit.fieldOfView, camera.fieldOfView, cockpit.farClipPlane, out float lateral, out float depth);
             model = cockpit.cameraToWorldMatrix * Matrix4x4.Scale(new Vector3(lateral, lateral, depth)) * camera.worldToCameraMatrix * model;
             target = cockpit;
             layer = cockpitLayer;
         }
-        drawnOn = cockpit != null ? CockpitView : MainCamera;
+        drawnOn = overlayOnly ? CockpitView : MainCamera;
         Graphics.DrawMesh(mesh, model, material, layer, target, 0, null,
             ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
     }
@@ -145,14 +146,18 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
         material.SetInt("_Cull", (int)CullMode.Off);
         material.SetInt("_ZWrite", 0);
         material.SetInt("_ZTest", (int)CompareFunction.Always);
-        vertices = new GhostVertex[TerrainGhostGrid.VertexCount];
+        vertices = new GhostVertex[TerrainGhostGrid.VertexCount + GhostCoast.MaxVertices];
         mesh = new Mesh { name = "BoscaliTerrainGhost", hideFlags = HideFlags.HideAndDontSave };
         mesh.MarkDynamic();
         mesh.SetVertexBufferParams(vertices.Length,
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
-        mesh.SetVertexBufferData(vertices, 0, 0, vertices.Length);
-        mesh.SetIndices(TerrainGhostGrid.BuildIndices(), MeshTopology.Lines, 0, false);
+        // The fixed grid and an optional prefix of coast pairs share one draw.
+        int[] indices = TerrainGhostGrid.BuildIndices();
+        System.Array.Resize(ref indices, TerrainGhostGrid.IndexCount + GhostCoast.MaxVertices);
+        for (int i = 0; i < GhostCoast.MaxVertices; i++)
+            indices[TerrainGhostGrid.IndexCount + i] = TerrainGhostGrid.VertexCount + i;
+        mesh.SetIndices(indices, MeshTopology.Lines, 0, false);
 
         mesh.bounds = new Bounds(Vector3.zero, new Vector3(2f * TerrainGhostGrid.Radius, 30000f, 2f * TerrainGhostGrid.Radius));
         return true;
@@ -164,15 +169,23 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
         if (moved)
         {
             TerrainGhostGrid.FillHeights(field, cx, cz, vertices);
+            coastVertices = GhostCoast.Build(field, cx, cz, vertices);
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, TerrainGhostGrid.IndexCount + coastVertices, MeshTopology.Lines)
+            {
+                vertexCount = TerrainGhostGrid.VertexCount + coastVertices,
+                bounds = mesh.bounds
+            }, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices);
             cellX = cx;
             cellZ = cz;
             placed = true;
         }
-        ColorTheme theme = ThemeManager.Active != null ? ThemeManager.Active.ColorTheme : null;
-        GhostTint ink = theme != null ? Tint(theme.AllClear) : FallbackInk;
+        VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
+        GhostTint ink = Tint(palette.AllClear);
         glowing = TerrainGhostGrid.FillColours(cellX, cellZ, planeX, planeY, planeZ, strength,
-            ink, ink, field.SeaLevel, vertices);
-        mesh.SetVertexBufferData(vertices, 0, 0, vertices.Length, 0,
+            ink, Tint(palette.Warning), field.SeaLevel, vertices);
+        coastSegments = GhostCoast.Colour(vertices, coastVertices, planeX - TerrainGhostGrid.Anchor(cellX),
+            planeY, planeZ - TerrainGhostGrid.Anchor(cellZ), strength, ink);
+        mesh.SetVertexBufferData(vertices, 0, 0, TerrainGhostGrid.VertexCount + coastVertices, 0,
             MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers);
         paintedStrength = strength;
         nextColours = Time.unscaledTime + ColourInterval;
@@ -201,6 +214,7 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
             { "lastRebuildMs", rebuildMs },
             { "fade", fade },
             { "cautionVertices", glowing },
+            { "coastSegments", drawnOn != None && (StrengthOverride ?? settings?.TerrainGhost.Value ?? 0f) > 0f ? coastSegments : 0 },
             { "camera", drawnOn },
             { "cockpitCamera", cockpitCamera != null },
         };
@@ -219,7 +233,7 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
         drawnOn = None;
         placed = seenPlane = false;
         fade = paintedStrength = nextColours = nextField = rebuildMs = 0f;
-        glowing = 0;
+        glowing = coastVertices = coastSegments = 0;
         StrengthOverride = null;
     }
 

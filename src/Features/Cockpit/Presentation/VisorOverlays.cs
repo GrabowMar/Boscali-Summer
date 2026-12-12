@@ -399,7 +399,7 @@ internal sealed class VisorGlitchExempt : MonoBehaviour { }
 
 internal sealed class VisorRim
 {
-    private const float TextAlpha = 1f, TextPt = HudType.Label, TextY = 1073f, TextInset = 34f;
+    private const float TextAlpha = 1f, TextPt = HudType.Label, TextY = HudZones.RefHeight - HudZones.Margin - TextPt * 0.5f, TextInset = 34f;
 
     private RectTransform canvasRoot, root;
 

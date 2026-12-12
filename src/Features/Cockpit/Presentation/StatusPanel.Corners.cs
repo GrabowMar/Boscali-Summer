@@ -158,12 +158,17 @@ internal sealed partial class StatusPanel
         ShiftCorner(cueLayer);
         ShiftCorner(routeLayer);
         ShiftCorner(cornerLayer);
-        if (cornerShade != null) cornerShade.offsetMin = cornerShade.offsetMax = swayShift;
+        if (cornerShade != null) cornerShade.anchoredPosition = swayShift;
     }
 
     private void ShiftCorner(CornerLayer layer)
     {
-        if (layer != null && layer.Root != null) layer.Root.offsetMin = layer.Root.offsetMax = swayShift;
+        if (layer == null || layer.Root == null) return;
+        // The map frame follows the native map plate even on ultrawide displays.
+        Vector2 offset = swayShift;
+        if (layer != cornerLayer) offset.x += instrumentInset;
+        // CornerRoot stretches with zero sizeDelta. Moving both edges separately briefly resizes every child.
+        layer.Root.anchoredPosition = offset;
     }
 
     private bool CanvasBox(RectTransform native, out float l, out float t, out float r, out float b)
@@ -197,13 +202,13 @@ internal sealed partial class StatusPanel
         mapFurniture = map ? CornerLayout.Map(ml, mt, mr, mb, canvasH, k) : default;
         mapNorth = map ? CornerLayout.North(mapFurniture, screenCorners.MapTurnDeg) : default;
 
-        feedLive = feed && LogInCharge(true) && PaintEventLog(l * k, t * k);
+        feedLive = feed && logCharge && PaintEventLog(l * k, t * k);
         if (!feedLive) LeftHudStack.LogBottom = 0f;
         if (!feedLive && logLayer != null) AvLay.Show(logLayer.Root, false);
 
+        if (!map) { AvLay.Show(cornerLayer.Root, false); return; }
         ScopeCanvas g = BeginCornerLayer(cornerLayer, allow.Furniture, out _, out _);
-        AvLay.Show(cornerLayer.Root, map);
-        if (map && allow.Furniture) DrawMapFurniture(g, mapFurniture, mapNorth);
+        if (allow.Furniture) DrawMapNorth(g, mapNorth);
         g.End();
         cornerLayer.Surface.Vector.Commit();
     }
@@ -233,7 +238,7 @@ internal sealed partial class StatusPanel
         }
         if (!EnsureCornerTree()) return;
         const float feather = 12f;
-        PlaceBoxAt(leftShadow.rectTransform, new BoardRect(LeftHudStack.Left - feather, top - feather,
+        PlaceBoxAt(leftShadow.rectTransform, new BoardRect(LeftHudStack.Left + instrumentInset / baseUnit - feather, top - feather,
             HudZones.ColumnWidth(canvasRect.rect.width / baseUnit) + feather * 2f, bottom - top + feather * 2f), baseUnit);
         AvBind.Color(leftShadow, new Color(ShadeColor.r, ShadeColor.g, ShadeColor.b, alpha));
         AvLay.Show(leftShadow, true);
@@ -256,11 +261,12 @@ internal sealed partial class StatusPanel
         AvLay.Show(cornerShade, true);
     }
 
-    private static void DrawMapFurniture(ScopeCanvas g, in CornerFurniture f, in CornerLayout.MapNorth north)
+    private static void DrawMapNorth(ScopeCanvas g, in CornerLayout.MapNorth north)
     {
-        g.CaptionShelf(f.ShelfX, f.ShelfY, f.ShelfW, MfdStrings.Scope.TacMap);
         if (!north.Present) return;
         g.Line(north.X, north.Y, north.InX, north.InY, Dim);
+        if (north.InX == north.X) g.Fill(north.X - 3f, north.Y, 6f, 1f, Ink);
+        else g.Fill(north.X, north.Y - 3f, 1f, 6f, Ink);
         g.Text(MfdStrings.Scope.N, north.LabelX, north.LabelY, Dim, 12f, ScopeAlign.Center, true);
     }
 
@@ -328,7 +334,6 @@ internal sealed partial class StatusPanel
         ScopeCanvas g = BeginCornerLayer(logLayer, logPlan.Furniture, out _, out _);
         if (logPlan.Present)
         {
-            g.CaptionShelf(logPlan.Left, logPlan.Top, logPlan.Width, MfdStrings.Scope.DlEvtLog);
             for (int i = 0; i < logCount; i++) DrawEventRow(g, logPlan, logRows[i], logPlan.RowY(i), clock);
         }
         g.End();
@@ -336,13 +341,15 @@ internal sealed partial class StatusPanel
         return true;
     }
 
-    private static ScopeTone ClassTone(EventClass c)
+    private static ScopeTone ClassTone(EventLine line)
     {
-        switch (c)
+        // Peripheral activity should not compete with a cockpit caution. Keep the event
+        // word and team swatch, and reserve warm accents for the player's own events.
+        switch (line.Class)
         {
-            case EventClass.Crash: return Red;
+            case EventClass.Crash: return line.Own ? Red : Ink;
             case EventClass.Kill:
-            case EventClass.Demo: return Amber;
+            case EventClass.Demo: return line.Own ? Amber : Ink;
             case EventClass.Intcp:
             case EventClass.Capt:
             case EventClass.Comm: return Ink;
@@ -365,8 +372,8 @@ internal sealed partial class StatusPanel
             Reveal(g, row.Stamp, p.StampX, cy, Dim, alpha, ref budget, HudType.Label, false);
         }
 
-        ScopeTone classTone = ClassTone(line.Class);
-        g.ToneTick(p.Left + 3f, cy - 6f, classTone, alpha);
+        ScopeTone classTone = ClassTone(line);
+        g.ToneTick(p.Left + 3f, cy - 5f, classTone, alpha, 2f, 10f);
         Reveal(g, word, p.ClassX, cy, classTone, alpha, ref budget, HudType.Label, true);
         float x = p.LineX;
         foreach (EventSpan span in line.Spans)
@@ -378,7 +385,7 @@ internal sealed partial class StatusPanel
                 x += EventLogLayout.LineAdvance;
                 budget--;
             }
-            ScopeTone tone = bright || span.Own ? Hi : span.Role == EventRole.Verb ? Dim : Ink;
+            ScopeTone tone = span.Own || (bright && span.Role == EventRole.Name) ? Hi : span.Role == EventRole.Verb ? Dim : Ink;
             x = Reveal(g, span.Text, x, cy, tone, alpha, ref budget, HudType.Body, false);
         }
         if (line.Truncated && budget > 0) Reveal(g, "+", x + EventLogLayout.LineAdvance, cy, Dim, alpha, ref budget, HudType.Body, false);
@@ -391,8 +398,7 @@ internal sealed partial class StatusPanel
         if (take <= 0 || alpha <= 0f) return x;
         budget -= take;
         ReadOnlySpan<char> shown = s.AsSpan(0, take);
-        g.Text(shown, x, cy, tone, size, ScopeAlign.Left, bold, alpha);
-        return x + ScopeCanvas.TextW(shown, size);
+        return x + g.Text(shown, x, cy, tone, size, ScopeAlign.Left, bold, alpha);
     }
 
     private void StandDownLog()

@@ -14,7 +14,6 @@ internal sealed class DroneMfdPanel : MfdPage
     private const int MaxRosterRows = 6;
     private readonly Dictionary<int, Unit> rosterTracks = new Dictionary<int, Unit>();
     private AvSection rosterSection, feedSection, remoteSection;
-    private VanillaMfdRebuild.InlineChip headerChip;
     private AvMetric[] tiles;
     private DroneRosterPart roster;
     private AirframeStatusCard airframeCard;
@@ -75,14 +74,16 @@ internal sealed class DroneMfdPanel : MfdPage
 
     protected override void Compose(AvConsole console)
     {
-        headerChip = new VanillaMfdRebuild.InlineChip(console.Root, MfdStrings.Drones.Value0Airborne);
-        console.HeaderRight(headerChip, 140f);
         tiles = console.Metrics(MfdStrings.Drones.Airborne, MfdStrings.Drones.Bays, MfdStrings.Drones.Link);
+        AvTip.Set(tiles[0].Rect, "Available drones include those shared by your team.");
+        AvTip.Set(tiles[1].Rect, "Drone capacity on your current aircraft.");
+        AvTip.Set(tiles[2].Rect, "Shows whether you are connected to a drone or flying it remotely.");
         for (int i = 0; i < tiles.Length; i++) tiles[i].Set("—", "", 0f, AvState.Inert);
 
         AvFlow page = console.Page(0);
         rosterSection = page.Section(AvIcon.ListDetails, MfdStrings.Drones.Airborne);
         roster = page.Add(new DroneRosterPart(page.Content, Link, page.RequestRelayout));
+        AvTip.Set(roster.Rect, "Select a drone to view its camera.");
         airframeCard = page.Add(new AirframeStatusCard(page.Content));
 
         feedSection = page.Section(AvIcon.Camera, MfdStrings.Drones.Sensor);
@@ -95,9 +96,13 @@ internal sealed class DroneMfdPanel : MfdPage
         look = opticsBar.LookButton;
         zoom = opticsBar.ZoomButton;
         hudSwitch = opticsBar.HudSwitch;
+        AvTip.Set(look.Rect, "Cycle camera views.");
+        AvTip.Set(zoom.Rect, "Cycle magnification.");
+        AvTip.Set(hudSwitch.Rect, "Show or hide this feed on your HUD.");
 
         actionBar = page.Add(new ActionBarPart(page.Content, Locate, Pilot));
         locate = actionBar.LocateButton;
+        AvTip.Set(locate.Rect, "Center the map on this drone.");
         pilot = actionBar.PilotButton;
 
         remoteSection = page.Section(AvIcon.Pilot, MfdStrings.Drones.RemoteFlight);
@@ -110,6 +115,7 @@ internal sealed class DroneMfdPanel : MfdPage
         weapon = remote.Controls[0];
         target = remote.Controls[1];
         chase = remote.Controls[2];
+        AvTip.Set(chase.Rect, "Switch between the drone camera and chase view.");
 
         shareCard = page.Add(new ShareRowCard(page.Content, Share));
 
@@ -162,9 +168,6 @@ internal sealed class DroneMfdPanel : MfdPage
         bool hasTactical = AircraftCapabilityState.Drones.HasTacticalDrones;
         bool airframeHasDrones = hasBay || hasTactical || AircraftCapabilityState.Drones.Ready > 0;
 
-        headerChip.Set(linkable == 0 ? MfdStrings.Drones.NoDrones : MfdStrings.Drones.AirborneFormat(AvNum.Fixed(linkable, 0)),
-            linkable > 0 ? AvState.Ready : AvState.Inert);
-
         if (tiles != null && tiles.Length >= 3)
         {
             tiles[0].Set(AvNum.Fixed(linkable, 0), "", linkable > 0 ? 1f : 0f, linkable > 0 ? AvState.Ready : AvState.Inert);
@@ -195,6 +198,7 @@ internal sealed class DroneMfdPanel : MfdPage
         locate.Interactable = linked && selTrack != null;
         string blocked = piloting || !linked ? null : AircraftCapabilityState.Drones.PilotBlock(selected);
         pilot.Interactable = piloting || (linked && blocked == null);
+        if (linked || piloting) AvTip.Set(pilot.Rect, piloting ? "Return to your aircraft." : blocked ?? "Take over the linked drone.");
         pilot.Label = piloting ? MfdStrings.Drones.ReturnToAircraft : MfdStrings.Drones.TakeControl;
 
         remoteSection.SetShown(piloting);
@@ -230,7 +234,6 @@ internal sealed class DroneMfdPanel : MfdPage
             feedSection.SetCaption(MfdStrings.Drones.NoSelection);
         }
 
-        rosterSection.SetCaption(linkable == 0 ? MfdStrings.Drones.NoneLower : MfdStrings.Drones.Linked(AvNum.Fixed(linkable, 0)));
         rosterTracks.Clear();
         for (int i = 0; i < linkable; i++) rosterTracks[i] = AircraftCapabilityState.Drones.Track(i);
         roster.Bind(linkable, selected, lastSelection != selected);
@@ -566,6 +569,7 @@ internal sealed class DroneMfdPanel : MfdPage
     {
         private readonly AvFrame frame;
         private readonly RawImage picture;
+        private readonly Image topBand, bottomBand;
         private readonly TMP_Text idle, topLeft, topRight, bottomLeft, bottomRight;
         private readonly Image[] reticle = new Image[10];
 
@@ -579,6 +583,9 @@ internal sealed class DroneMfdPanel : MfdPage
             picture.rectTransform.SetParent(Rect, false);
             picture.raycastTarget = false;
             AvLay.Fill(picture.rectTransform);
+            // Back the corner readouts independently of the light level in the camera feed.
+            topBand = AvLay.Solid(Rect, "TopBand", Color.clear);
+            bottomBand = AvLay.Solid(Rect, "BottomBand", Color.clear);
             for (int i = 0; i < reticle.Length; i++)
             {
                 reticle[i] = AvLay.Solid(Rect, "Reticle " + i, Color.white);
@@ -590,7 +597,10 @@ internal sealed class DroneMfdPanel : MfdPage
             topRight = AvText.Make(Rect, "TR", AvTextRole.DataSmall, "", TextAlignmentOptions.TopRight);
             bottomLeft = AvText.Make(Rect, "BL", AvTextRole.DataSmall, "", TextAlignmentOptions.BottomLeft);
             bottomRight = AvText.Make(Rect, "BR", AvTextRole.DataSmall, "", TextAlignmentOptions.BottomRight);
-            topLeft.raycastTarget = topRight.raycastTarget = bottomLeft.raycastTarget = bottomRight.raycastTarget = false;
+            AvText.Fit(topLeft, false);
+            AvText.Fit(topRight, false);
+            AvText.Fit(bottomLeft, false);
+            AvText.Fit(bottomRight, false);
             Restyle();
         }
 
@@ -639,11 +649,15 @@ internal sealed class DroneMfdPanel : MfdPage
             AvLay.Place(reticle[8].rectTransform, cx - 10f, cy, 20f, 1f);
             AvLay.Place(reticle[9].rectTransform, cx, cy - 10f, 1f, 20f);
 
-            float half = Mathf.Max(60f, s.W * 0.5f - pad);
-            AvLay.Place(topLeft, pad, pad + 3f, half, 18f);
-            AvLay.Place(topRight, s.W - pad - half, pad + 3f, half, 18f);
-            AvLay.Place(bottomLeft, pad, s.H - pad - 21f, half, 18f);
-            AvLay.Place(bottomRight, s.W - pad - half, s.H - pad - 21f, half, 18f);
+            const float inset = 24f;
+            float usable = Mathf.Max(0f, s.W - 2f * inset - 8f);
+            float opticsWidth = usable * .39f;
+            AvLay.Place(topBand.rectTransform, 0f, 0f, s.W, 34f);
+            AvLay.Place(bottomBand.rectTransform, 0f, s.H - 34f, s.W, 34f);
+            AvLay.Place(topLeft, inset, pad + 2f, opticsWidth, 18f);
+            AvLay.Place(topRight, inset + opticsWidth + 8f, pad + 2f, usable - opticsWidth, 18f);
+            AvLay.Place(bottomLeft, inset, s.H - pad - 20f, usable - opticsWidth, 18f);
+            AvLay.Place(bottomRight, s.W - inset - opticsWidth, s.H - pad - 20f, opticsWidth, 18f);
         }
 
         public override void Restyle()
@@ -653,7 +667,8 @@ internal sealed class DroneMfdPanel : MfdPage
             AvTextures.AttachBacking(Rect, "PhosphorScope", AvTextures.PhosphorScope, scopeTint);
             frame.rectTransform.SetAsFirstSibling();
             idle.color = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
-            Color hudInk = AvStyleHost.FuiInk("ink", AvInk.Ink).WithAlpha(0.85f);
+            topBand.color = bottomBand.color = AvInk.Ground.WithAlpha(.88f);
+            Color hudInk = AvInk.Ink;
             topLeft.color = topRight.color = bottomLeft.color = hudInk;
             Color retCol = VanillaMfdRebuild.GlassKit.Select().WithAlpha(0.45f);
             for (int i = 0; i < reticle.Length; i++) reticle[i].color = retCol;
@@ -662,9 +677,9 @@ internal sealed class DroneMfdPanel : MfdPage
 
     private sealed class AirframeStatusCard : AvPart
     {
-        private const float PadX = 12f, PadY = 10f, IconSize = 18f, TextGap = 10f;
+        private const float PadX = 18f, PadY = 14f, IconSize = 24f, TextGap = 12f;
         private readonly AvFrame frame;
-        private readonly TMP_Text icon, headline, detail;
+        private readonly TMP_Text icon, headline;
         private readonly MfdPlateArt radioArt;
         private int mode = -1;
         private int styledGen = -1;
@@ -680,10 +695,8 @@ internal sealed class DroneMfdPanel : MfdPage
             MfdPlates.Apply(radioArt, MfdPlate.Signals);
 
             icon = AvIcons.Make(Rect, AvIcon.Plane, IconSize, Color.white);
-            headline = AvText.Make(Rect, "Headline", AvTextRole.Head, MfdStrings.Drones.NoDroneBaysFittedOnCurrentAirframe, TextAlignmentOptions.MidlineLeft);
+            headline = AvText.Make(Rect, "Headline", AvTextRole.Title, MfdStrings.Drones.NoDroneBaysFittedOnCurrentAirframe, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(headline, true);
-            detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall,
-                MfdStrings.Drones.TeamSharedAirborneDronesStillAppearHere, TextAlignmentOptions.TopLeft, true);
 
             Restyle();
         }
@@ -698,33 +711,32 @@ internal sealed class DroneMfdPanel : MfdPage
             {
                 AvIcons.Set(icon, AvIcon.Drone, IconSize);
                 AvText.Set(headline, MfdStrings.Drones.SelectADroneTrack);
-                AvText.Set(detail, MfdStrings.Drones.PickAnAirborneOrSharedDroneAbove);
+                AvTip.Set(Rect, MfdStrings.Drones.PickAnAirborneOrSharedDroneAbove);
             }
             else if (nextMode == 1)
             {
                 AvIcons.Set(icon, AvIcon.Drone, IconSize);
                 AvText.Set(headline, MfdStrings.Drones.DroneBaysReady0Airborne);
-                AvText.Set(detail, MfdStrings.Drones.LaunchDronesFromYourWingBaysOr);
+                AvTip.Set(Rect, MfdStrings.Drones.LaunchDronesFromYourWingBaysOr);
             }
             else
             {
                 AvIcons.Set(icon, AvIcon.Plane, IconSize);
                 AvText.Set(headline, MfdStrings.Drones.NoDroneBaysFittedOnCurrentAirframe);
-                AvText.Set(detail, MfdStrings.Drones.TeamSharedAirborneDronesStillAppearHere);
+                AvTip.Set(Rect, MfdStrings.Drones.TeamSharedAirborneDronesStillAppearHere);
             }
             styledGen = -1;
             Restyle();
             Changed();
         }
 
-        private float ArtWidth(float width) => width >= 320f && AvConsoleLook.Art && radioArt.texture != null ? 84f : 0f;
+        private float ArtWidth(float width) => width >= 380f && AvConsoleLook.Art && radioArt.texture != null ? 88f : 0f;
 
         public override float Measure(float width)
         {
             float tx = PadX + IconSize + TextGap;
             float textW = Mathf.Max(80f, width - tx - PadX - ArtWidth(width));
-            float h = AvText.Height(headline, textW) + 5f + AvText.Height(detail, textW);
-            return Mathf.Max(84f, h + 2f * PadY);
+            return Mathf.Max(ArtWidth(width) + 8f, Mathf.Max(68f, AvText.Height(headline, textW) + 2f * PadY));
         }
 
         public override void Place(AvSlot s)
@@ -736,12 +748,9 @@ internal sealed class DroneMfdPanel : MfdPage
             if (radioArt.enabled) AvLay.Place(radioArt.rectTransform, s.W - artWidth, (s.H - artWidth) * .5f, artWidth, artWidth);
             float textW = Mathf.Max(80f, s.W - tx - PadX - artWidth);
             float titleH = Mathf.Max(20f, AvText.Height(headline, textW));
-            float dh = AvText.Height(detail, textW);
-            float contentH = titleH + 5f + dh;
-            float top = (s.H - contentH) * 0.5f;
-            AvLay.Place(icon.rectTransform, PadX, top + (18f - IconSize) * 0.5f, IconSize, IconSize);
+            float top = (s.H - titleH) * 0.5f;
+            AvLay.Place(icon.rectTransform, PadX, top + (titleH - IconSize) * 0.5f, IconSize, IconSize);
             AvLay.Place(headline.rectTransform, tx, top, textW, titleH);
-            AvLay.Place(detail.rectTransform, tx, top + titleH + 5f, textW, dh);
         }
 
         public override void Restyle()
@@ -755,9 +764,9 @@ internal sealed class DroneMfdPanel : MfdPage
             Color iconCol = mode == 2 ? AvInk.State(AvState.Ready)
                 : mode == 1 ? AvInk.State(AvState.Info)
                 : AvInk.Muted;
+            frame.SetLeftBar(3f, iconCol);
             icon.color = iconCol;
             headline.color = AvStyleHost.FuiInk("ink", AvInk.Ink);
-            detail.color = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
         }
     }
 

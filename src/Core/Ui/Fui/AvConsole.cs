@@ -25,12 +25,15 @@ public static class AvConsoleLook
 
 public sealed class AvConsole
 {
-    private const float HeaderPadX = 16f, ScrollBottomInset = 12f;
+    internal const float HeaderH = 46f;
+    private const float HeaderPadX = 12f, ScrollBottomInset = 12f;
     private readonly float width;
     private float height;
     private readonly AvFrame frame;
-    private readonly Image headerBack, headerRule, idPlate;
+    private readonly Image headerBack, headerRule;
+    private readonly AvFrame idPlate;
     private readonly TMP_Text idText, titleText;
+    private TMP_Text idIcon;
     private readonly RectTransform live, bodyRect, viewport;
     private readonly CanvasGroup opacity;
     private readonly AvScrollView scrollView;
@@ -98,8 +101,15 @@ public sealed class AvConsole
         if (glassCoat != null) glassCoat.rectTransform.SetAsLastSibling();
         headerBack = AvLay.Solid(Root, "Header", Color.clear);
         headerRule = AvLay.Solid(Root, "HeaderRule", Color.clear);
-        idPlate = AvLay.Solid(Root, "IdPlate", Color.clear);
-        idText = AvText.Make(Root, "Id", AvTextRole.DataStrong, id, TextAlignmentOptions.Center);
+        AvSurfaceGradient.ApplyHeader(headerBack);
+        idPlate = AvFrame.Add(Root, "IdPlate", default);
+        idPlate.TacticalCut = 5f;
+        idPlate.Shade = idPlate.Stroke = 0f;
+        // Nested views such as SET.SERVER keep their parent key on the rail and header.
+        int separator = this.id.IndexOf('.');
+        string key = separator > 0 ? this.id.Substring(0, separator) : this.id;
+        idText = AvText.Make(Root, "Id", AvTextRole.DataStrong, key, TextAlignmentOptions.Center);
+        AvText.Size(idText, 14f);
         AvText.Fit(idText, false);
         titleText = AvText.Make(Root, "Title", AvTextRole.Headline, (title ?? "").ToUpperInvariant());
         AvText.Fit(titleText, false);
@@ -177,20 +187,32 @@ public sealed class AvConsole
         string title = !string.IsNullOrEmpty(pageTitle) ? pageTitle : KeyName?.Invoke(id) ?? name;
         AvText.Set(titleText, title);
         float available = Mathf.Max(1f, width - 2f * HeaderPadX - ReservedHeaderRightWidth());
-        bool showId = available >= 170f && id.Length > 0 && id.Length <= 5 && !string.Equals(id, title, StringComparison.OrdinalIgnoreCase);
-        idPlate.enabled = idText.enabled = showId;
-        float offset = 0f;
-        if (showId)
+        // Avoid repeating a short title when it already matches the panel code.
+        string key = idText.text;
+        bool showId = available >= 170f && key.Length > 0 && key.Length <= 5;
+        bool repeated = string.Equals(key, title, StringComparison.OrdinalIgnoreCase);
+        if (showId && repeated && idIcon == null && KeyGlyph != null && AvIcons.Available)
         {
-            float plateWidth = Mathf.Clamp(AvText.Width(idText) + 12f, 34f, 64f);
-            AvLay.Place(idPlate.rectTransform, HeaderPadX, 9f, plateWidth, 22f);
-            AvLay.Place(idText.rectTransform, HeaderPadX + 3f, 9f, plateWidth - 6f, 22f);
-            offset = plateWidth + 9f;
+            AvIcon glyph = KeyGlyph(key);
+            if (glyph != AvIcon.None) idIcon = AvIcons.Make(Root, glyph, 19f, idText.color);
         }
-        AvLay.Place(titleText.rectTransform, HeaderPadX + offset, 4f, Mathf.Max(1f, available - offset), 32f);
+        bool useIcon = showId && repeated && idIcon != null;
+        if (idIcon != null) idIcon.enabled = useIcon;
+        idText.enabled = showId && !repeated;
+        idPlate.enabled = useIcon || idText.enabled;
+        float offset = 0f;
+        if (idPlate.enabled)
+        {
+            float plateWidth = useIcon ? 44f : Mathf.Clamp(AvText.Width(idText) + 18f, 44f, 68f);
+            AvLay.Place(idPlate.rectTransform, HeaderPadX, 10f, plateWidth, HeaderH - 20f);
+            AvLay.Place(useIcon ? idIcon : idText, HeaderPadX + 4f, 10f, plateWidth - 8f, HeaderH - 20f);
+            offset = plateWidth + 10f;
+        }
+        AvLay.Place(titleText.rectTransform, HeaderPadX + offset, 0f, Mathf.Max(1f, available - offset), HeaderH);
     }
 
     public static Func<string, string> KeyName;
+    internal static Func<string, AvIcon> KeyGlyph;
     public static Func<string, bool> PressKey;
 
     private static readonly Dictionary<string, AvConsole> byId = new Dictionary<string, AvConsole>(16);
@@ -318,6 +340,8 @@ public sealed class AvConsole
     }
 
 
+    public void SetTabTip(int index, string text) => tabs?.SetTip(index, text);
+
     public void SetPage(int index)
     {
         index = Mathf.Clamp(index, 0, PageCount - 1);
@@ -336,6 +360,7 @@ public sealed class AvConsole
         ShowTitle();
         if (changed)
         {
+            AvTip.Dismiss();
             if (pageBand != null) Layout();
             PageChanged?.Invoke(index);
         }
@@ -370,13 +395,12 @@ public sealed class AvConsole
         if (CurrentPage < 0) return;
         float viewH = ScrollViewportHeight(flows[CurrentPage]);
         scrollView.Place(width, viewH);
-        bool cleanGround = AvStyleHost.Theme == AvThemeId.Tactical || AvConsoleLook.DockedInRail;
         float room = viewH - flows[CurrentPage].ContentHeight - 20f;
-        bool showGrid = !cleanGround && room >= 44f && AvConsoleLook.Grid;
+        bool showGrid = room >= 88f && AvConsoleLook.Grid;
         RectTransform band = graticule.rectTransform;
         if (band.gameObject.activeSelf != showGrid) band.gameObject.SetActive(showGrid);
         if (!showGrid) return;
-        float h = Mathf.Min(room, 104f);
+        float h = Mathf.Min(room, 320f);
         AvLay.Place(band, AvGridTokens.Pad, viewH - h - 8f, width - 2f * AvGridTokens.Pad, h);
     }
 
@@ -392,12 +416,12 @@ public sealed class AvConsole
     private void Layout()
     {
         float pad = AvGridTokens.Pad, inner = width - 2f * pad;
-        const float headerH = 40f;
+        const float headerH = HeaderH;
         AvLay.Place(headerBack.rectTransform, 0f, 0f, width, headerH);
         ShowTitle();
         headerRule.enabled = true;
         AvLay.Place(headerRule.rectTransform, 0f, headerH - 1f, width, 1f);
-        float y = headerH + 4f;
+        float y = headerH + 6f;
 
         AvLay.Place(live, 0f, 0f, width, height);
         if (headerRight != null && headerRight.Shown)
@@ -407,7 +431,7 @@ public sealed class AvConsole
             headerRight.Place(new AvSlot(width - HeaderPadX - hrW, (headerH - hrH) * 0.5f, hrW, hrH));
         }
 
-        if (headerBand != null)
+        if (headerBand != null && headerBand.Shown)
         {
             float bandH = headerBand.Measure(inner);
             headerBand.Place(new AvSlot(pad, y, inner, bandH));
@@ -422,10 +446,10 @@ public sealed class AvConsole
             tabs.Rect.gameObject.SetActive(showTabs);
             if (showTabs)
             {
-                float tabW = width - 2f * HeaderPadX;
+                float tabW = inner;
                 float th = tabs.Measure(tabW);
-                tabs.Place(new AvSlot(HeaderPadX, y, tabW, th));
-                y += th + 4f;
+                tabs.Place(new AvSlot(pad, y, tabW, th));
+                y += th + 6f;
             }
         }
 
@@ -461,10 +485,10 @@ public sealed class AvConsole
         }
         else if (metrics.Length > 0)
         {
-            float mw = AvFlowMath.ColumnWidth(inner, metrics.Length, 6f);
+            float mw = AvFlowMath.ColumnWidth(inner, metrics.Length, 2f);
             float mh = metrics[0].Measure(mw);
-            for (int i = 0; i < metrics.Length; i++) metrics[i].Place(new AvSlot(pad + i * (mw + 6f), y, mw, mh));
-            y += mh + 6f;
+            for (int i = 0; i < metrics.Length; i++) metrics[i].Place(new AvSlot(pad + i * (mw + 2f), y, mw, mh));
+            y += mh + 1f;
         }
 
         float footerH = Footer.Measure(width);
@@ -545,11 +569,12 @@ public sealed class AvConsole
         frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
         headerBack.color = AvStyleHost.FuiFill("header", AvTheme.Surface);
         headerRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        idPlate.color = AvStyleHost.FuiFill("id-plate", AvTheme.SurfaceRaised);
+        idPlate.Paint(AvStyleHost.FuiFill("id-plate", select), Color.clear);
         idText.color = AvStyleHost.FuiInk("id-plate", select);
+        if (idIcon != null) idIcon.color = idText.color;
         titleText.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
         Color grid = AvStyleHost.FuiFill("console-ground", AvTheme.Hairline.WithAlpha(0.3f));
-        graticule.color = grid.WithAlpha(AvBundle.OverlayAlpha(grid.a));
+        graticule.color = grid.WithAlpha(Mathf.Min(.045f, AvBundle.OverlayAlpha(grid.a)));
         bool fxOn = AvFxDriver.Tier != AvFxTier.Off;
         if (glassCoat != null)
         {

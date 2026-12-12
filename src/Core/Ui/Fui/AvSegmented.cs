@@ -43,14 +43,21 @@ public sealed class AvSegmented : AvPart
     public static AvSegmented IconStrip(RectTransform parent, AvIcon[] icons, Func<int> getter, Action<int> set, float glyphSize = 14.5f) =>
         new AvSegmented(parent, "", new string[icons.Length], getter, set, icons, glyphSize);
 
-    private bool Stacked(float width)
+    private float GroupWidth(float width, out bool stacked)
     {
-        float widest = 0f;
+        stacked = false;
+        if (label.text.Length == 0) return width;
+        float widest = 30f;
         foreach (AvControl option in options) widest = Mathf.Max(widest, option.PreferredWidth);
-        return label.text.Length > 0 && AvText.Width(label) + 8f + options.Length * widest + Mathf.Max(0, options.Length - 1) * 2f + 2f * WellPad > width;
-    }
+        float required = Mathf.Ceil(options.Length * widest + Mathf.Max(0, options.Length - 1) * 2f + 2f * WellPad);
+        float available = width - AvText.Width(label) - 8f;
+        stacked = required > available;
+        if (stacked) return width;
 
-    private float GroupWidth(float width) => label.text.Length == 0 || Stacked(width) ? width : Mathf.Min(width * 0.68f, options.Length * 90f + 2f * WellPad);
+        // Reserve a complete line of choices before allocating any extra room to the label.
+        float standard = Mathf.Min(width * .68f, options.Length * 90f + 2f * WellPad);
+        return Mathf.Clamp(standard, required, available);
+    }
 
     private int Columns(float groupWidth)
     {
@@ -71,16 +78,15 @@ public sealed class AvSegmented : AvPart
 
     public override float Measure(float width)
     {
-        float group = GroupWidth(width), controls = ControlsHeight(group);
-        if (Stacked(width)) return AvText.Height(label, width) + 4f + controls;
+        float group = GroupWidth(width, out bool stacked), controls = ControlsHeight(group);
+        if (stacked) return AvText.Height(label, width) + 4f + controls;
         return Mathf.Max(controls, label.text.Length == 0 ? 0f : AvText.Height(label, width - group - 8f) + 8f);
     }
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        bool stacked = Stacked(s.W);
-        float gw = GroupWidth(s.W), innerW = Mathf.Max(0f, gw - 2f * WellPad);
+        float gw = GroupWidth(s.W, out bool stacked), innerW = Mathf.Max(0f, gw - 2f * WellPad);
         int columns = Columns(gw), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
         float ow = AvFlowMath.ColumnWidth(innerW, columns, 2f), height = ControlsHeight(gw);
         float labelH = stacked ? AvText.Height(label, s.W) : s.H, y = stacked ? labelH + 4f : (s.H - height) * 0.5f;

@@ -109,6 +109,30 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         bool hasOwn = svc != null && svc.TryGetOwnBase(out own);
         bool fobTab = tab == OpsSitesPanel.TabFob;
         WarOpsFamily family = fobTab ? default : OpsSitesPanel.TabFamily[tab];
+        if (tab == OpsSitesPanel.TabCyber)
+        {
+            WarSnapshotView snapshot = WarState.Snapshot;
+            for (int i = 0; i < snapshot.Links.Count && i < 128; i++)
+            {
+                WarLinkView link = snapshot.Links[i];
+                if (!WarMapRoute.TryZone(in snapshot, link.ZoneA, out WarZoneView a) || a.Owner != side ||
+                    !WarMapRoute.TryZone(in snapshot, link.ZoneB, out WarZoneView b) || b.Owner != side ||
+                    !Project(projected, factor, a.X, a.Z, out float ax0, out float ay0) ||
+                    !Project(projected, factor, b.X, b.Z, out float bx0, out float by0)) continue;
+                AvStrokes.Line(buf, ax0, ay0, bx0, by0, 1.2f * px, (link.IsContested ? Mission : Site).WithAlpha(.45f));
+            }
+        }
+        if (tab == OpsSitesPanel.TabSpace && svc != null)
+        {
+            var launches = svc.Launches;
+            for (int i = 0; i < launches.Count; i++)
+            {
+                var launch = launches[i];
+                if (launch.Side == side && launch.Start <= gameTime && gameTime < launch.End &&
+                    Project(projected, factor, launch.X, launch.Z, out float x, out float y))
+                    Launch(buf, x, y, px, Mathf.InverseLerp(launch.Start, launch.End, gameTime));
+            }
+        }
 
         // FOBs under everything else: the player's own on every tab, the rest on the FOB tab only.
         if (svc != null)
@@ -161,9 +185,34 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
             float reach = Reach(s.Kind);
             if (reach > 0f) Ring(buf, s.X, s.Z, reach, projected, factor, 1.1f * px, Friendly.WithAlpha(0.30f), 56);
-            if (s.ActiveUntil > gameTime && (s.TargetX != 0f || s.TargetZ != 0f) && Project(projected, factor, s.TargetX, s.TargetZ, out float tx, out float ty))
+            if (s.ActiveUntil > gameTime && s.ActiveAction == WarOpsActionId.AsatLaunch)
             {
-                AvStrokes.DashedLine(buf, cx, cy, tx, ty, 7f * px, 5f * px, 1.6f * px, Mission);
+                float t = (gameTime - s.ActiveFrom) / SpaceOpsHandler.AsatAscentDurationS;
+                if (t < 1f) Launch(buf, cx, cy, px, Mathf.Clamp01(t));
+            }
+            else if (s.ActiveUntil > gameTime && Project(projected, factor, s.TargetX, s.TargetZ, out float tx, out float ty))
+            {
+                if (s.ActiveAction == WarOpsActionId.TungstenRod)
+                {
+                    if (s.Stage == 1)
+                    {
+                        float y = ty + Mathf.Clamp01(1f - (gameTime - s.ActiveFrom) / OpsOrders.DropSeconds) * 90f * px;
+                        AvStrokes.Line(buf, tx, y, tx, y + 16f * px, 2.8f * px, Aim);
+                    }
+                }
+                else if (s.Kind == WarOpsSiteKind.Artillery && s.Stage != 1 && s.ActiveAction != WarOpsActionId.SmokeEmp)
+                {
+                    float progress = Mathf.InverseLerp(s.ActiveFrom, s.ActiveUntil, gameTime);
+                    float x0 = cx, y0 = cy;
+                    for (int k = 1; k <= 18; k++)
+                    {
+                        float t = k / 18f, x1 = Mathf.Lerp(cx, tx, t), y1 = Mathf.Lerp(cy, ty, t) + 128f * t * (1f - t) * px;
+                        bool head = Mathf.Abs(t - progress) < .055f;
+                        AvStrokes.Line(buf, x0, y0, x1, y1, (head ? 3f : 1.4f) * px, head ? Aim : Mission);
+                        x0 = x1; y0 = y1;
+                    }
+                }
+                else AvStrokes.DashedLine(buf, cx, cy, tx, ty, 7f * px, 5f * px, 1.6f * px, Mission);
                 AvStrokes.DashedRing(buf, tx, ty, 9f * px, 8, 0.5f, 1.5f * px, Mission);
             }
             // A branch whose trucks are still driving in is drawn faint until they park.
@@ -183,11 +232,50 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AvStrokes.Cross(buf, gx, gy, 4f * px, 1.2f * px, Aim);
     }
 
+    // The projected chart replaces the flat overlay. Export just the positions it may draw,
+    // never the host's raw base records, truck identities or the opponent's build state.
+    internal static void ReadPlot(byte side, SupportMapPlot plot)
+    {
+        OpsService svc = OpsService.Active;
+        if (svc == null || side == 0 || side != WarState.LocalSide) return;
+        float now = WarState.GameTime;
+        int tab = OpsSitesPanel.ActiveTab;
+        if (tab > OpsSitesPanel.TabFob && OpsSitesPanel.HasTarget)
+            plot.Target = new WarPoint(OpsSitesPanel.TargetX, OpsSitesPanel.TargetZ);
+        bool own = svc.TryGetOwnBase(out OpsBaseWire home);
+        var launches = svc.Launches;
+        for (int i = 0; i < launches.Count; i++)
+        {
+            var launch = launches[i];
+            if (launch.Side == side && launch.Start <= now && launch.End > now)
+                plot.Launch = (new WarPoint(launch.X, launch.Z), launch.Start, launch.End);
+        }
+        if (!own) return;
+        plot.Home = new WarPoint(home.X, home.Z);
+        int kind = (int)OpsSitesPanel.ArmedSite;
+        if (tab > OpsSitesPanel.TabFob && OpsSitesPanel.ArmedRangeM > 0f && (uint)kind < (uint)home.SiteIds.Length)
+        {
+            plot.ArmedSiteId = home.SiteIds[kind];
+            plot.ArmedRange = OpsSitesPanel.ArmedRangeM;
+        }
+        for (int i = 0; i < home.Modules.Length; i++)
+        {
+            OpsModuleWire m = home.Modules[i];
+            if (m.State != OpsService.ModuleEnRoute || m.TruckId == 0u ||
+                !UnitRegistry.TryGetUnit(new PersistentID { Id = m.TruckId }, out Unit truck) ||
+                truck == null || truck.disabled) continue;
+            GlobalPosition at = truck.GlobalPosition();
+            plot.Trucks.Add(new WarPoint(at.x, at.z));
+        }
+    }
+
     internal static bool ReadOrbit(byte side, float time, out WarPoint start, out WarPoint end, out WarPoint overhead, out float footprint)
     {
         Vector2 span = TheaterFrame.Resolve();
-        OpsOrbit.TrackFor(side, OpsOrbit.PassIndex(side, time), span.x, span.y, out float ax, out float az, out float bx, out float bz);
         bool above = OpsOrbit.GroundPoint(side, time, span.x, span.y, out float x, out float z);
+        // Between passes, show the next approach instead of a track the satellite has already left.
+        int pass = OpsOrbit.PassIndex(side, time) + (above ? 0 : 1);
+        OpsOrbit.TrackFor(side, pass, span.x, span.y, out float ax, out float az, out float bx, out float bz);
         start = new WarPoint(ax, az); end = new WarPoint(bx, bz); overhead = new WarPoint(x, z);
         footprint = OpsOrbit.FootprintM;
         return above;
@@ -314,6 +402,18 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         Ring(buf, sx, sz, OpsOrbit.FootprintM, projected, factor, 1.3f * px, col.WithAlpha(0.55f), 48);
         AvStrokes.Cross(buf, cx, cy, 6.5f * px, 2.6f * px, Casing);
         AvStrokes.Cross(buf, cx, cy, 6.5f * px, 1.5f * px, col);
+        float raised = cy + 48f * px;
+        AvStrokes.DashedLine(buf, cx, cy, cx, raised, 4f * px, 3f * px, 1.3f * px, col);
+        Box(buf, cx, raised, 4f * px, 2f * px, col);
+        for (int sign = -1; sign <= 1; sign += 2)
+            AvStrokes.Line(buf, cx + sign * 6f * px, raised, cx + sign * 15f * px, raised, 6f * px, col);
+    }
+
+    private static void Launch(AvQuadBuffer buf, float x, float y, float px, float progress)
+    {
+        float head = y + (14f + 88f * progress) * px;
+        AvStrokes.Line(buf, x, y, x, head, 1.6f * px, Mission);
+        AvStrokes.Chevron(buf, x, head, 7f * px, 90f, 2.5f * px, Aim);
     }
 
     private static void DrawAsset(AvQuadBuffer buf, WarOpsSiteKind kind, float cx, float cy, float px, Rgba col)

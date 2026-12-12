@@ -18,7 +18,7 @@ internal static partial class VanillaMfdRebuild
 {
     // FAC MFD: ECONOMY (treasury, production stock, donations, convoys), POLITICS (mandate, cabinet, doctrine),
     // WAR EFFORT (value, losses, order of battle, airbases and players). The header picks own faction or the opposition.
-    private sealed class FactionPresenter : Presenter
+    private sealed partial class FactionPresenter : Presenter
     {
         private enum InfoMode { Airbases, Players }
 
@@ -99,21 +99,28 @@ internal static partial class VanillaMfdRebuild
             (AvIcon.BuildingFactory, "Economy"),
             (AvIcon.Flag, "Politics"),
             (AvIcon.Swords, "War effort"),
+            (AvIcon.BuildingFactory, "Production"),
         };
 
         protected override void BuildContent()
         {
+            Console.SetTabTip(0, "View funds, convoys and reserve stock.");
+            Console.SetTabTip(1, "Review morale, cabinet decisions and doctrine.");
+            Console.SetTabTip(2, "Compare active units and losses by type.");
+            Console.SetTabTip(3, "Manage factory assignments and inspect resource use.");
             factionSelector = new FactionSelectorPart(Console.Root, SelectFaction);
             Console.HeaderRight(factionSelector, 176f);
 
             BuildEconomyPage(CreatePage());
             BuildPoliticsPage(CreatePage());
             BuildWarEffortPage(CreatePage());
+            BuildProductionPage(CreatePage());
             SelectDefinitions(0);
         }
 
         protected override void OnPageChanged(int index)
         {
+            if (selectedPage == PageProduction && index != PageProduction) LeaveProduction();
             selectedPage = index;
             slowNext = 0f;
             RequestRefresh();
@@ -126,10 +133,16 @@ internal static partial class VanillaMfdRebuild
             FactionHQ hq = selected == null ? null : selected.factionHQ;
             if (hq != observedHq)
             {
+                LeaveProduction();
                 observedHq = hq;
                 definitionsDirty = true;
                 slowNext = 0f;
                 infoGrid.ResetPage();
+            }
+            if (selectedPage == PageProduction)
+            {
+                RefreshProduction(hq);
+                return;
             }
             if (hq == null)
             {
@@ -152,6 +165,8 @@ internal static partial class VanillaMfdRebuild
         private void ApplyNoHq()
         {
             emptyApplied = true;
+            economyTheater.SetShown(false);
+            economyLinks.SetShown(false);
             RefreshSupply(null);
             for (int i = 0; i < 4; i++) economyStats.Set(i, "—", AvState.Inert);
             stock.Clear();
@@ -177,7 +192,7 @@ internal static partial class VanillaMfdRebuild
             RefreshSegments();
         }
 
-        protected override string AmbientStatus() => "";
+        protected override string AmbientStatus() => selectedPage == PageProduction ? productionStatus : "";
 
         private void RefreshFactionSelector()
         {
@@ -196,6 +211,8 @@ internal static partial class VanillaMfdRebuild
         {
             if (faction == selectedFaction || (faction == 1 && otherSource == null)) return;
             selectedFaction = faction;
+            LeaveProduction();
+            slowNext = 0f;
             Refresh(force: true);
         }
 
@@ -219,8 +236,14 @@ internal static partial class VanillaMfdRebuild
         private void BuildEconomyPage(AvFlow page)
         {
             economyStats = page.Add(new TreasuryLedger(page.Content));
+            economyTheater = page.Add(new AvRow(page.Content) { Dense = true });
+            economyLinks = page.Buttons(
+                new AvControl.Spec("OPEN STR", OpenTheater, AvButtonStyle.Quiet, AvIcon.Territory),
+                new AvControl.Spec("PRODUCTION", () => Console.ShowPage("Production"), AvButtonStyle.Default, AvIcon.BuildingFactory));
 
             supplyHub = StrViewHub.Active;
+            AvTip.Set(economyLinks.Controls[0].Rect, "Open theater command and choose a main effort.");
+            AvTip.Set(economyLinks.Controls[1].Rect, "View resource use and factory assignments.");
             offNote = page.Add(new AvNote(page.Content, ""));
 
             donateSection = page.Section(AvIcon.Coins, MfdStrings.Faction.TreasuryTransfer, "");
@@ -242,6 +265,7 @@ internal static partial class VanillaMfdRebuild
         private void RefreshEconomy(FactionHQ hq, bool slow)
         {
             RefreshSupply(hq);
+            RefreshEconomyLinks();
             float funds = hq.factionFunds;
             economyStats.Set(0, AvNum.Money(funds), funds < 0f ? AvState.Caution : AvState.Ready);
             if (!slow) return;
@@ -405,11 +429,13 @@ internal static partial class VanillaMfdRebuild
                 for (int i = 0; i < CabinetChoices; i++) cabinetChoices[i].SetShown(false);
                 if (!show) return;
                 cabinetSection.SetCaption(MfdStrings.Faction.QuietUpper);
-                cabinetNote.Set(MfdStrings.Faction.NoDecisionBeforeTheCabinet, AvState.Inert);
+                cabinetNote.SetShown(false);
+                AvTip.Set(cabinetSection.Rect, MfdStrings.Faction.NoDecisionBeforeTheCabinet);
                 return;
             }
 
             bool waiting = card.ChosenIndex < 0;
+            AvTip.Set(cabinetSection.Rect, null);
             string clock = AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, card.ExpiresAt - WarState.GameTime)));
             cabinetSerial = card.Serial;
             cabinetSection.SetCaption(waiting ? MfdStrings.Faction.Decide(clock) : MfdStrings.Faction.Decided);
@@ -471,7 +497,7 @@ internal static partial class VanillaMfdRebuild
             factionHeader = page.Add(new FactionHeaderPart(page.Content));
             effortStats = page.Add(new FactionEffortKpiDeck(page.Content));
 
-            page.Section(AvIcon.Stack2, MfdStrings.Faction.OrderOfBattle, MfdStrings.Faction.LiveLost);
+            page.Section(AvIcon.Stack2, MfdStrings.Faction.OrderOfBattle);
             AvIcon[] classIcons = { AvIcon.BuildingFactory, AvIcon.Tank, AvIcon.Ship, AvIcon.Plane };
             var classSpecs = new AvControl.Spec[ClassLabels.Length];
             for (int i = 0; i < classSpecs.Length; i++)
@@ -575,8 +601,8 @@ internal static partial class VanillaMfdRebuild
                 sortStats = stats;
                 shownDefinitions.Sort(definitionOrder ??= CompareDefinitions);
             }
-            definitionSummary.Set(ClassLabels[definitionGroup] + " · " +
-                (stats == null ? "STATISTICS UNAVAILABLE" : MfdStrings.Faction.TypesLiveLost(shownDefinitions.Count, live, lost)));
+            definitionSummary.Set(stats == null ? "STATISTICS UNAVAILABLE" :
+                MfdStrings.Faction.TypesLiveLost(shownDefinitions.Count, live, lost));
             definitionTable.SetItems(shownDefinitions);
         }
 
@@ -730,7 +756,7 @@ internal static partial class VanillaMfdRebuild
                 flag.preserveAspect = true;
                 flag.enabled = false;
                 icon = AvIcons.Make(Rect, AvIcon.Flame, 16f, Color.white);
-                Headline = new AvNote(Rect, AvTextRole.Head, true);
+                Headline = new AvNote(Rect, AvTextRole.Title, true);
                 Effect = new AvNote(Rect, AvTextRole.Prose);
                 Bar = new AvHazardBar(Rect, MfdStrings.Faction.Morale);
                 Restyle();
@@ -784,7 +810,7 @@ internal static partial class VanillaMfdRebuild
                 Color ink = state == AvState.Inert ? GlassKit.Hairline() : AvInk.State(state);
                 frame.SetLeftBar(state == AvState.Inert ? 0f : 3f, ink);
                 frame.Paint(GlassKit.Card(), Color.clear);
-                icon.color = state == AvState.Inert ? AvInk.Dim.WithAlpha(0.35f) : ink.WithAlpha(0.75f);
+                icon.color = state == AvState.Inert ? AvInk.Dim : ink;
                 Headline?.Restyle(); Effect?.Restyle(); Bar?.Restyle();
             }
         }
@@ -805,7 +831,7 @@ internal static partial class VanillaMfdRebuild
                 frame.Radius = 0f;
                 AvLay.Fill(frame.rectTransform);
                 divider = AvLay.Solid(Rect, "Column rule", Color.clear);
-                string[] titles = { MfdStrings.Faction.Funds, MfdStrings.Faction.Factories, MfdStrings.Faction.Warheads, MfdStrings.Faction.Stock };
+                string[] titles = { MfdStrings.Faction.Funds, "INDUSTRIAL ZONES", MfdStrings.Faction.Warheads, MfdStrings.Faction.Stock };
                 for (int i = 0; i < titles.Length; i++)
                 {
                     labels[i] = AvText.Make(Rect, "Label " + i, i == 0 ? AvTextRole.Label : AvTextRole.ProseSmall, titles[i]);
@@ -851,7 +877,7 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 frame.Paint(GlassKit.Card(), Color.clear);
-                divider.color = GlassKit.Hairline();
+                divider.color = GlassKit.Hairline().WithAlpha(.65f);
                 for (int i = 0; i < labels.Length; i++)
                 {
                     labels[i].color = AvInk.Dim;
@@ -862,7 +888,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class FactionHeaderPart : AvPart
         {
-            private const float PadX = 12f, PadY = 8f, LogoSize = 26f, TextX = 34f;
+            private const float PadX = 14f, PadY = 12f, LogoSize = 38f, TextX = 50f;
             private readonly AvFrame frame;
             private readonly TMP_Text name, subtitle;
             private AvSlot lastSlot;
@@ -877,8 +903,8 @@ internal static partial class VanillaMfdRebuild
                 Logo = AvLay.Solid(Rect, "Logo", Color.white);
                 Logo.preserveAspect = true;
                 Logo.enabled = false;
-                name = AvText.Make(Rect, "Name", AvTextRole.Head, MfdStrings.Faction.SyncingFaction, TextAlignmentOptions.TopLeft, true);
-                subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.Micro, MfdStrings.Faction.LiveTheaterOrderOfBattle,
+                name = AvText.Make(Rect, "Name", AvTextRole.Headline, MfdStrings.Faction.SyncingFaction, TextAlignmentOptions.TopLeft, true);
+                subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.ProseSmall, MfdStrings.Faction.LiveTheaterOrderOfBattle,
                     TextAlignmentOptions.TopLeft, true);
                 Restyle();
             }
@@ -926,7 +952,7 @@ internal static partial class VanillaMfdRebuild
             {
                 Color accent = ownSide ? GlassKit.FriendlyBlue() : AvInk.State(AvState.Danger);
                 frame.SetLeftBar(3f, accent);
-                frame.Paint(GlassKit.Card(), Color.clear);
+                frame.Paint(Color.Lerp(GlassKit.Card(), accent, .05f), Color.clear);
                 name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
                 subtitle.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
             }
@@ -984,7 +1010,7 @@ internal static partial class VanillaMfdRebuild
             }
 
 
-            public override float Measure(float width) => 68f;
+            public override float Measure(float width) => 80f;
 
             public override void Place(AvSlot s)
             {
@@ -997,9 +1023,9 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Place(frames[i].rectTransform, x, 0f, colW, s.H);
                     AvLay.Place(keys[i].rectTransform, ix, PadY, Mathf.Max(0f, iw - 22f), 14f);
                     AvLay.Place(icons[i].rectTransform, x + colW - PadX - 18f, PadY - 1f, 18f, 18f);
-                    AvLay.Place(vals[i].rectTransform, ix, PadY + 13f, iw, 26f);
-                    AvLay.Place(units[i].rectTransform, ix, PadY + 38f, iw, 15f);
-                    AvLay.Place((RectTransform)bars[i].transform, ix, s.H - 5f, iw, 2f);
+                    AvLay.Place(vals[i].rectTransform, ix, PadY + 18f, iw, 26f);
+                    AvLay.Place(units[i].rectTransform, ix, PadY + 44f, iw, 16f);
+                    AvLay.Place((RectTransform)bars[i].transform, ix, s.H - 8f, iw, 3f);
                 }
             }
 
@@ -1016,7 +1042,7 @@ internal static partial class VanillaMfdRebuild
                 Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
                 frames[i].Stroke = edge.a > 0f ? 1f : 0f;
                 frames[i].Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
-                keys[i].color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
+                keys[i].color = AvStyleHost.FuiInk("metric-key", AvTheme.Dim);
                 vals[i].color = st == AvState.Caution || st == AvState.Danger
                     ? AvInk.State(st)
                     : AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
@@ -1026,8 +1052,8 @@ internal static partial class VanillaMfdRebuild
                 icons[i].color = st == AvState.Caution || st == AvState.Danger
                     ? AvInk.State(st).WithAlpha(0.65f)
                     : st == AvState.Inert
-                        ? AvStyleHost.FuiInk("ink-dim", AvTheme.Dim).WithAlpha(0.35f)
-                        : select.WithAlpha(0.45f);
+                        ? AvInk.Dim
+                        : select.WithAlpha(.75f);
                 bars[i].Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
                 bars[i].FillColor = bars[i].FillEnd = AvStyleHost.FuiFill("metric-fill", st, AvTheme.Accent);
                 bars[i].SetVerticesDirty();
@@ -1058,7 +1084,7 @@ internal static partial class VanillaMfdRebuild
                     btns[i] = AvFrame.Add(Rect, "Option" + i, default);
                     btns[i].Radius = 0f; btns[i].Stroke = 0f;
                     shapes[i] = App6Graphic.Make(btns[i].rectTransform, "Shape", i == 0 ? App6Kind.Friendly : App6Kind.Hostile);
-                    labels[i] = AvText.Make(btns[i].rectTransform, "Label", AvTextRole.Label, i == 0 ? MfdStrings.Faction.Bdf : MfdStrings.Faction.Pala, TextAlignmentOptions.MidlineLeft);
+                    labels[i] = AvText.Make(btns[i].rectTransform, "Label", AvTextRole.Head, i == 0 ? MfdStrings.Faction.Bdf : MfdStrings.Faction.Pala, TextAlignmentOptions.MidlineLeft);
                     AvText.Fit(labels[i], false);
                     hits[i] = AvHit.On(btns[i]);
                     hits[i].Hover = h => { hover[idx] = h; Restyle(); };
@@ -1103,10 +1129,10 @@ internal static partial class VanillaMfdRebuild
                 {
                     bool on = selected == i;
                     bool enabled = i == 0 || otherEnabled;
-                    btns[i].Paint(on ? GlassKit.Slot() : hover[i] && enabled ? GlassKit.Raised() : Color.clear, Color.clear);
+                    btns[i].Paint(on ? Color.Lerp(GlassKit.Raised(), cy, .1f) : hover[i] && enabled ? GlassKit.Raised() : Color.clear, Color.clear);
                     btns[i].SetBottomBar(on ? 2f : 0f, on ? cy : Color.clear);
                     shapes[i].color = enabled ? App6Graphic.ColorFor(i == 0 ? App6Kind.Friendly : App6Kind.Hostile) : AvInk.Muted;
-                    labels[i].color = !enabled ? AvInk.Muted : on ? AvInk.Ink : AvInk.Dim;
+                    labels[i].color = !enabled ? AvInk.Muted : on ? cy : hover[i] ? AvInk.Ink : AvInk.Dim;
                 }
             }
         }
@@ -1124,7 +1150,7 @@ internal static partial class VanillaMfdRebuild
                 frame = AvFrame.Add(Rect, "Frame", default);
                 frame.Radius = 0f; frame.Stroke = 0f;
                 AvLay.Fill(frame.rectTransform);
-                eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Micro, MfdStrings.Faction.Allocation, TextAlignmentOptions.MidlineLeft);
+                eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Label, MfdStrings.Faction.Allocation, TextAlignmentOptions.MidlineLeft);
                 amount = AvText.Make(Rect, "Amount", AvTextRole.Display, "0", TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(eyebrow, false);
                 AvText.Fit(amount, false);
@@ -1133,6 +1159,7 @@ internal static partial class VanillaMfdRebuild
                 {
                     int idx = i;
                     buttons[i] = AvControl.Make(Rect, new AvControl.Spec(labels[i], () => onPick?.Invoke(idx)));
+                    AvTip.Set(buttons[i].Rect, "Transfer this share of your allocation to the faction treasury.");
                     buttons[i].SingleLine();
                     buttons[i].SetLabelInsets(4f, 0f, 4f, 0f);
                 }
@@ -1165,7 +1192,7 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 frame.Paint(GlassKit.Card(), Color.clear);
-                eyebrow.color = AvInk.Muted;
+                eyebrow.color = AvInk.Dim;
                 amount.color = AvInk.Ink;
                 foreach (AvControl b in buttons) b.Restyle();
             }
@@ -1173,7 +1200,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class ConvoyDeckPart : AvPart
         {
-            private const float RowH = 52f, LineH = 14f, PadX = 12f, RightPad = 10f, PlateSize = 24f, PlateGap = 10f, CostW = 42f, StatusW = 74f, BtnW = 64f, BtnH = 26f;
+            private const float RowH = 52f, PadX = 12f, RightPad = 10f, PlateSize = 28f, PlateGap = 10f, StatusW = 74f, BtnW = 64f, BtnH = 32f;
 
             private sealed class RowSlot
             {
@@ -1188,7 +1215,6 @@ internal static partial class VanillaMfdRebuild
             private readonly AvFrame frame;
             private readonly RowSlot[] rows = new RowSlot[StrViewModel.MaxConvoys];
             private int shownCount;
-            private float lastHeight;
 
             public ConvoyDeckPart(RectTransform parent, Action<int> onBuy)
             {
@@ -1203,18 +1229,17 @@ internal static partial class VanillaMfdRebuild
                     r.IconPlate = AvFrame.Add(r.Rect, "IconPlate", default);
                     r.IconPlate.Radius = 0f; r.IconPlate.Stroke = 1f; r.IconPlate.Bracket = 0f;
                     r.IconPlate.raycastTarget = false;
-                    r.Icon = AvIcons.Make(r.Rect, AvIcon.Truck, 14f, Color.white);
+                    r.Icon = AvIcons.Make(r.Rect, AvIcon.Truck, 18f, Color.white);
                     r.Title = AvText.Make(r.Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
                     r.Detail = AvText.Make(r.Rect, "Detail", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
                     r.Cost = AvText.Make(r.Rect, "Cost", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
-                    r.Status = AvText.Make(r.Rect, "Status", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
+                    r.Status = AvText.Make(r.Rect, "Status", AvTextRole.Label, "", TextAlignmentOptions.MidlineRight);
                     AvText.Fit(r.Title, false);
-                    AvText.Fit(r.Detail, true);
                     AvText.Fit(r.Cost, false);
                     AvText.Fit(r.Status, false);
-                    r.Title.overflowMode = r.Detail.overflowMode = r.Status.overflowMode = TextOverflowModes.Ellipsis;
                     r.Buy = AvControl.Make(r.Rect, new AvControl.Spec(MfdStrings.Faction.Buy, () => onBuy?.Invoke(idx), AvButtonStyle.Default, AvIcon.Plus));
                     r.Buy.SingleLine();
+                    AvTip.Set(r.Buy.Rect, "Spend faction funds on this convoy.");
                     if (r.Buy.Glyph != null)
                     {
                         r.Buy.Glyph.rectTransform.anchoredPosition = new Vector2(6f, 0f);
@@ -1230,7 +1255,7 @@ internal static partial class VanillaMfdRebuild
             public void Bind(StrSupplyView s, StrViewModel vm)
             {
                 int nextCount = Mathf.Min(rows.Length, s.RowCount);
-                bool countChanged = nextCount != shownCount;
+                bool layoutChanged = nextCount != shownCount;
                 shownCount = nextCount;
                 for (int i = 0; i < rows.Length; i++)
                 {
@@ -1239,26 +1264,25 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Show(row.Rect, show);
                     if (!show) continue;
                     StrSupplyRow r = s.Rows[i];
-                    AvIcons.Set(row.Icon, ConvoyIconOf(r.Name), 14f);
+                    AvIcons.Set(row.Icon, ConvoyIconOf(r.Name), 18f);
                     AvText.Set(row.Title, r.Name);
-                    AvText.Set(row.Detail, r.Detail);
+                    layoutChanged |= AvText.Set(row.Detail, r.Detail);
                     AvText.Set(row.Cost, r.CostText);
+                    layoutChanged |= string.IsNullOrEmpty(row.Status.text) != string.IsNullOrEmpty(r.StateText);
                     AvText.Set(row.Status, r.StateText);
                     row.Ready = r.Ready;
                     row.Rule.enabled = i < shownCount - 1;
                     StrAct gate = StrGate.Check(vm, StrActionKind.BuyConvoy, StrItemId.None, i);
                     row.Buy.Interactable = gate.Allowed;
-                    }
+                }
                 Restyle();
-                float total = Measure(Rect.rect.width);
-                if (countChanged || !Mathf.Approximately(total, lastHeight)) Changed();
-                lastHeight = total;
+                if (layoutChanged) Changed();
             }
 
-            private static float TextW(float width) => Mathf.Max(60f, width - (PadX + PlateSize + PlateGap) - CostW - StatusW - BtnW - RightPad - 24f);
+            private static float TextW(float width) => Mathf.Max(60f, width - (PadX + PlateSize + PlateGap) - StatusW - BtnW - RightPad - 20f);
 
-            // A long composition wraps onto a second line, so it reads whole instead of ending in an ellipsis.
-            private float HeightOf(int i, float textW) => AvText.Height(rows[i].Detail, textW) > 1.5f * LineH ? RowH + LineH : RowH;
+            private float HeightOf(int i, float textW) =>
+                Mathf.Max(RowH, 36f + AvText.Height(rows[i].Detail, textW));
 
             public override float Measure(float width)
             {
@@ -1272,8 +1296,7 @@ internal static partial class VanillaMfdRebuild
                 base.Place(s);
                 float textX = PadX + PlateSize + PlateGap;
                 float textW = TextW(s.W);
-                float costX = textX + textW + 8f;
-                float statusX = costX + CostW + 8f;
+                float statusX = textX + textW + 8f;
                 float btnX = s.W - RightPad - BtnW;
                 float y = 0f;
                 for (int i = 0; i < shownCount; i++)
@@ -1285,8 +1308,9 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Place(r.Icon.rectTransform, PadX, (h - PlateSize) * 0.5f, PlateSize, PlateSize);
                     AvLay.Place(r.Title.rectTransform, textX, 8f, textW, 18f);
                     AvLay.Place(r.Detail.rectTransform, textX, 27f, textW, h - 36f);
-                    AvLay.Place(r.Cost.rectTransform, costX, 0f, CostW, h);
-                    AvLay.Place(r.Status.rectTransform, statusX, 0f, StatusW, h);
+                    bool hasStatus = !string.IsNullOrEmpty(r.Status.text);
+                    AvLay.Place(r.Cost.rectTransform, statusX, (h - (hasStatus ? 36f : 20f)) * .5f, StatusW, 20f);
+                    AvLay.Place(r.Status.rectTransform, statusX, h * .5f + 2f, StatusW, 16f);
                     AvLay.Place(r.Buy.Rect, btnX, (h - BtnH) * 0.5f, BtnW, BtnH);
                     AvLay.Place(r.Rule.rectTransform, 0f, h - 1f, s.W, 1f);
                     y += h;
@@ -1296,13 +1320,12 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 frame.Paint(GlassKit.Card(), Color.clear);
-                Color hairline = GlassKit.Hairline();
+                Color hairline = GlassKit.Hairline().WithAlpha(.55f);
                 Color sunken = GlassKit.Sunken();
-                Color plateEdge = AvInk.Frame.WithAlpha(0.45f);
                 for (int i = 0; i < rows.Length; i++)
                 {
                     RowSlot r = rows[i];
-                    r.IconPlate.Paint(sunken, plateEdge);
+                    r.IconPlate.Paint(sunken, Color.clear);
                     r.Icon.color = r.Ready ? AvInk.State(AvState.Info) : AvInk.Dim;
                     r.Title.color = AvInk.Ink;
                     r.Detail.color = AvInk.Dim;

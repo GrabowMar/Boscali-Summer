@@ -40,7 +40,7 @@ internal sealed class ThirdPersonHudCluster
 
     public float CardAspectDeg = float.NaN;
 
-    private bool builtActive, flightShown;
+    private bool builtActive, flightShown, hiddenClean;
     private AvVector symbols;
     private int lastSymbols;
     private float lastScale = 1f;
@@ -48,6 +48,7 @@ internal sealed class ThirdPersonHudCluster
     private struct Box
     {
         public RectTransform Root;
+        public Image Shade;
         public TextMeshProUGUI Caption;
 
         public TextMeshProUGUI CaptionRight;
@@ -85,6 +86,8 @@ internal sealed class ThirdPersonHudCluster
     }
 
     public bool FlightShown => builtActive && flightShown;
+    public bool FlightVisible => FlightShown && root != null && root.gameObject.activeInHierarchy &&
+        (HudLayer.Over == null || HudLayer.Over.Group == null || HudLayer.Over.Group.alpha > 0.01f);
 
     private float symW, symH;
     private Color symInk;
@@ -161,6 +164,7 @@ internal sealed class ThirdPersonHudCluster
 
         rootObject.SetActive(false);
         builtActive = false;
+        hiddenClean = false;
         flightShown = true;
     }
 
@@ -183,12 +187,17 @@ internal sealed class ThirdPersonHudCluster
         rect.pivot = new Vector2(0.5f, 0.5f);
 
         bool hasSub = caption != null;
+        // Keep a soft patch of contrast directly behind the numbers over bright cloud.
+        Image shade = HudSprites.Child(rect, "Shade", HudSprites.Feather, sliced: true);
+        shade.pixelsPerUnitMultiplier = 1.6f;
+        shade.rectTransform.offsetMin = new Vector2(-19f, hasSub ? -34f : -16f);
+        shade.rectTransform.offsetMax = new Vector2(19f, 16f);
         TextMeshProUGUI captionText = null, captionRight = null;
         if (hasSub)
         {
-            captionText = Label(rect, "Caption", TextAlignmentOptions.TopLeft, HudType.Label,
+            captionText = Label(rect, "Caption", TextAlignmentOptions.TopLeft, HudType.Body,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(7f, -19f), new Vector2(-7f, -4f));
-            captionText.characterSpacing = HudType.Tracking(HudStep.Label);
+            captionText.characterSpacing = HudType.Tracking(HudStep.Body);
             captionText.text = caption;
             captionText.fontStyle = FontStyles.Bold;
             captionRight = Label(rect, "CaptionRight", TextAlignmentOptions.TopRight, HudType.Label,
@@ -199,7 +208,7 @@ internal sealed class ThirdPersonHudCluster
             new Vector2(0f, hasSub ? 0.3f : 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, hasSub ? -17f : 0f));
         value.fontStyle = FontStyles.Bold;
 
-        TextMeshProUGUI sub = Label(rect, "SubLine", TextAlignmentOptions.Center, HudType.Label,
+        TextMeshProUGUI sub = Label(rect, "SubLine", TextAlignmentOptions.Center, HudType.Body,
             Vector2.zero, new Vector2(1f, 0.34f), new Vector2(0f, 3f), Vector2.zero);
         sub.gameObject.SetActive(hasSub);
 
@@ -208,10 +217,14 @@ internal sealed class ThirdPersonHudCluster
         TextMeshProUGUI barLabel = null;
         if (withBar)
         {
-            var trackObject = new GameObject(name + "Track", typeof(RectTransform));
+            var trackObject = new GameObject(name + "Track", typeof(RectTransform), typeof(Image));
             track = (RectTransform)trackObject.transform;
             track.SetParent(root, false);
             track.pivot = new Vector2(0.5f, 0.5f);
+            Image rail = trackObject.GetComponent<Image>();
+            rail.raycastTarget = false;
+            rail.sprite = AvSprites.White;
+            rail.color = new Color(HudInk.TextEdge.R, HudInk.TextEdge.G, HudInk.TextEdge.B, 0.55f);
 
             bar = HudSprites.Child(track, "Bar", AvSprites.White, sliced: false);
             ((RectTransform)bar.transform).offsetMin = new Vector2(1.5f, 0f);
@@ -222,14 +235,16 @@ internal sealed class ThirdPersonHudCluster
             bar.fillOrigin = 0;
             bar.fillAmount = 0f;
 
-            barLabel = Label(track, "BarLabel", TextAlignmentOptions.Top, HudType.Label,
+            barLabel = Label(track, "BarLabel", TextAlignmentOptions.Top, HudType.Value,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(-ThirdPersonHudLayout.BarLabelHalfWidth, -ThirdPersonHudLayout.BarLabelDrop), new Vector2(ThirdPersonHudLayout.BarLabelHalfWidth, -2f));
+            barLabel.fontStyle = FontStyles.Bold;
+            barLabel.characterSpacing = HudType.Tracking(HudStep.Value);
         }
 
         return new Box
         {
-            Root = rect, Caption = captionText, CaptionRight = captionRight, Value = value, SubLine = sub,
+            Root = rect, Shade = shade, Caption = captionText, CaptionRight = captionRight, Value = value, SubLine = sub,
             Track = track, Bar = bar, BarLabel = barLabel,
             LastValue = float.NaN, LastSub = float.NaN, LastCaption = float.NaN, LastRight = float.NaN, LastBar = float.NaN
         };
@@ -302,6 +317,7 @@ internal sealed class ThirdPersonHudCluster
             builtActive = shown;
         }
         if (!shown) { MissileFeedCamera.CardOnScreen = true; return; }
+        hiddenClean = false;
         if (active != flightShown)
         {
             flightShown = active;
@@ -318,7 +334,8 @@ internal sealed class ThirdPersonHudCluster
             root.localScale = new Vector3(scale, scale, 1f);
             lastScale = scale;
         }
-        float screenW = canvasRoot.rect.width / scale;
+        float inset = HudFraming.Inset(canvasRoot.rect.width, canvasRoot.rect.height, TacBoardState.Span);
+        float screenW = (canvasRoot.rect.width - 2f * inset) / scale;
         float screenH = canvasRoot.rect.height / scale;
         if (screenW <= 0f || screenH <= 0f) return;
         avoid = new RectF(Board.CenterX / scale, Board.CenterY / scale, Board.Width / scale, Board.Height / scale);
@@ -347,10 +364,11 @@ internal sealed class ThirdPersonHudCluster
             Style(spd, ink, spdLit);
             Style(alt, ink, altLit);
             Style(hdg, ink, null);
-            Fill(ref spd, Mathf.Clamp01(f.Throttle), ink, "THR ");
+            // Keep the same left/right convention when the player leaves the cockpit.
+            Fill(ref alt, Mathf.Clamp01(f.Throttle), ink, "THR ");
             string legend = FuelText.Legend(f.FuelBingo, f.FuelJoker, fuelTone);
             if (!ReferenceEquals(legend, fuelLegend)) { fuelLegend = legend; fuelLegendSpaced = legend + " "; }
-            Fill(ref alt, Mathf.Clamp01(f.Fuel), fuelColor, fuelLegendSpaced);
+            Fill(ref spd, Mathf.Clamp01(f.Fuel), fuelColor, fuelLegendSpaced);
 
             WriteSpeedCaption(overG);
             WriteSpeed(f.SpeedMps, units);
@@ -383,22 +401,29 @@ internal sealed class ThirdPersonHudCluster
 
     private static void Style(Box box, Color ink, Color? lit)
     {
+        Color shade = HudSprites.BackdropColor;
+        shade.a *= 0.65f;
+        bool showShade = shade.a > 0.001f;
+        if (box.Shade.enabled != showShade) box.Shade.enabled = showShade;
+        if (showShade) AvBind.Color(box.Shade, shade);
         AvBind.Color(box.Value, VanillaHudStyle.InkHi);
-        if (box.Caption != null) AvBind.Color(box.Caption, lit ?? VanillaHudStyle.InkDim);
+        if (box.Caption != null) AvBind.Color(box.Caption, lit ?? ink);
         if (box.CaptionRight != null) AvBind.Color(box.CaptionRight, ink);
         AvBind.Color(box.SubLine, ink);
     }
 
     private void Fill(ref Box box, float amount, Color color, string prefix)
     {
-        if (box.Bar.fillAmount != amount) box.Bar.fillAmount = amount;
         AvBind.Color(box.Bar, color);
-        AvBind.Color(box.BarLabel, color);
+        AvBind.Color(box.BarLabel, color == VanillaHudStyle.Ink ? VanillaHudStyle.InkHi : color);
 
         float key = Mathf.Round(amount * 100f);
         if (box.LastBar == key && ReferenceEquals(box.LastBarPrefix, prefix)) return;
+        // A 56 px bar needs no more precision than its percentage. Keep their updates together.
+        box.Bar.fillAmount = key * 0.01f;
         int len = AvNumFormat.Append(buf, 0, prefix);
         len = AvNumFormat.Write(buf, len, key, 0);
+        buf[len++] = '%';
         box.BarLabel.SetText(buf, 0, len);
         box.LastBar = key;
         box.LastBarPrefix = prefix;
@@ -424,7 +449,9 @@ internal sealed class ThirdPersonHudCluster
             CaptionRule(b, altRect, ink.ToRgba());
             Scale(b, ThirdPersonHudLayout.SideBar(spdRect, outwardIsLeft: true), ink.ToRgba());
             Scale(b, ThirdPersonHudLayout.SideBar(altRect, outwardIsLeft: false), ink.ToRgba());
-            BankAndSlip(b, ThirdPersonHudLayout.HeadingBox(screenW, screenH, avoid), bankDeg, slipDeg, ink.ToRgba());
+            RectF heading = ThirdPersonHudLayout.HeadingBox(screenW, screenH, avoid);
+            BankAndSlip(b, heading, bankDeg, slipDeg, HudInk.TextEdge.WithAlpha(0.52f), 1f);
+            BankAndSlip(b, heading, bankDeg, slipDeg, ink.ToRgba(), 0f);
         }
         if (targetCard.Height > 0f)
         {
@@ -468,26 +495,27 @@ internal sealed class ThirdPersonHudCluster
 
     private static readonly float[] BankTicks = { -45f, -30f, -20f, -10f, 0f, 10f, 20f, 30f, 45f };
 
-    private static void BankAndSlip(AvQuadBuffer b, RectF hdg, float bankDeg, float slipDeg, Rgba ink)
+    private static void BankAndSlip(AvQuadBuffer b, RectF hdg, float bankDeg, float slipDeg, Rgba ink, float extra)
     {
         const float R = 64f, MaxBank = 45f, BallTravel = 22f, SlipFull = 10f;
         float cx = hdg.CenterX, top = hdg.Bottom - 12f, cy = top - R;
-        Rgba dim = ink.WithAlpha(0.7f);
-        AvStrokes.Arc(b, cx, cy, R, 90f - MaxBank, 90f + MaxBank, 24, 1.5f, dim);
+        Rgba dim = ink.WithAlpha(ink.A * 0.8f);
+        float width = HudStroke.Standard + extra;
+        AvStrokes.Arc(b, cx, cy, R, 90f - MaxBank, 90f + MaxBank, 24, width, dim);
         foreach (float tick in BankTicks)
         {
             float a = (90f - tick) * Mathf.Deg2Rad, len = tick == 0f || Mathf.Abs(tick) == 45f ? 10f : 6f;
-            AvStrokes.Line(b, cx + Mathf.Cos(a) * R, cy + Mathf.Sin(a) * R, cx + Mathf.Cos(a) * (R + len), cy + Mathf.Sin(a) * (R + len), 1.5f, dim);
+            AvStrokes.Line(b, cx + Mathf.Cos(a) * R, cy + Mathf.Sin(a) * R, cx + Mathf.Cos(a) * (R + len), cy + Mathf.Sin(a) * (R + len), width, dim);
         }
         float p = (90f - Mathf.Clamp(bankDeg, -50f, 50f)) * Mathf.Deg2Rad;
         float px = cx + Mathf.Cos(p) * (R - 2f), py = cy + Mathf.Sin(p) * (R - 2f);
-        AvStrokes.Chevron(b, px, py, 9f, p * Mathf.Rad2Deg, 2f, ink);
+        AvStrokes.Chevron(b, px, py, 9f, p * Mathf.Rad2Deg, HudStroke.Heavy + extra, ink);
 
         float tubeY = top - R * (1f - Mathf.Cos(MaxBank * Mathf.Deg2Rad)) - 12f, ballX = cx - Mathf.Clamp(slipDeg / SlipFull, -1f, 1f) * BallTravel;
-        AvStrokes.Line(b, cx - BallTravel - 6f, tubeY, cx + BallTravel + 6f, tubeY, 1.5f, dim);
-        AvStrokes.Line(b, cx - 7f, tubeY - 6f, cx - 7f, tubeY + 6f, 1.5f, dim);
-        AvStrokes.Line(b, cx + 7f, tubeY - 6f, cx + 7f, tubeY + 6f, 1.5f, dim);
-        AvStrokes.Ring(b, ballX, tubeY, 2.2f, 10, 4.4f, ink);
+        AvStrokes.Line(b, cx - BallTravel - 6f, tubeY, cx + BallTravel + 6f, tubeY, width, dim);
+        AvStrokes.Line(b, cx - 7f, tubeY - 6f, cx - 7f, tubeY + 6f, width, dim);
+        AvStrokes.Line(b, cx + 7f, tubeY - 6f, cx + 7f, tubeY + 6f, width, dim);
+        AvStrokes.Ring(b, ballX, tubeY, 2.2f + extra * 0.25f, 10, 4.4f + extra * 0.5f, ink);
     }
 
     private static int Code(Color c)
@@ -501,13 +529,13 @@ internal sealed class ThirdPersonHudCluster
 
     private static void Scale(AvQuadBuffer b, RectF r, Rgba c)
     {
-        Rgba dim = c.WithAlpha(HudInk.LineLow);
-        AvStrokes.Fill(b, r.CenterX - 1.5f, r.Bottom, 3f, r.Height, dim);
+        Rgba dim = c.WithAlpha(HudInk.LineMid);
         for (int i = 0; i <= 4; i++)
         {
             float y = r.Bottom + r.Height * i / 4f;
-            float arm = i == 0 || i == 4 ? 5f : 3f;
-            AvStrokes.Line(b, r.CenterX - arm, y, r.CenterX + arm, y, 1f, dim);
+            float arm = i == 0 || i == 4 ? 6f : 4f;
+            AvStrokes.Line(b, r.CenterX - arm, y, r.CenterX - 1.5f, y, 1.5f, dim);
+            AvStrokes.Line(b, r.CenterX + 1.5f, y, r.CenterX + arm, y, 1.5f, dim);
         }
     }
 
@@ -780,15 +808,19 @@ internal sealed class ThirdPersonHudCluster
     public void Hide()
     {
         FeedTop = float.NaN;
+        MissileFeedCamera.CardOnScreen = true;
+        // The cockpit calls Hide on every frame without a feed. Release retained
+        // textures once, even if Present already disabled the root.
+        if (hiddenClean) return;
         if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
         if (card.Root != null && card.Root.gameObject.activeSelf) card.Root.gameObject.SetActive(false);
         if (missile.Root != null && missile.Root.gameObject.activeSelf) missile.Root.gameObject.SetActive(false);
         builtActive = false;
         card.Active = false;
         missile.Active = false;
-        MissileFeedCamera.CardOnScreen = true;
         if (card.Feed != null) card.Feed.texture = null;
         if (missile.Feed != null) missile.Feed.texture = null;
+        hiddenClean = true;
     }
 
     public void Destroy()

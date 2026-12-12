@@ -135,7 +135,7 @@ internal sealed partial class StatusPanel
         float airW = Whole(ScopeLayout.AirframeW * unit), airH = Whole(ScopeLayout.AirframeH * unit), fromRight = HudZones.Margin * baseUnit, fromBottom = ThirdPersonHudLayout.SafeMargin * baseUnit;
         if (float.IsFinite(FeedTop)) fromBottom = Mathf.Max(fromBottom, FeedTop + screenH * 0.5f);
         float rootLeft = dock.rect.xMin + root.anchoredPosition.x - root.sizeDelta.x, rootTop = dock.rect.yMin + root.anchoredPosition.y;
-        float airLeft = screenRight - fromRight - airW, airTop = screenTop - screenH + fromBottom + airH;
+        float airLeft = screenRight - instrumentInset - fromRight - airW, airTop = screenTop - screenH + fromBottom + airH;
         BoardRect slot = new BoardRect((airLeft - rootLeft) / unit, (rootTop - airTop) / unit, ScopeLayout.AirframeW, ScopeLayout.AirframeH);
         float hp = Whole((slot.H + PageGrow * 2f) * unit);
         AvLay.Show(airframe.Rect, true);
@@ -160,7 +160,7 @@ internal sealed partial class StatusPanel
         g.Begin(pal, unit, hp, pixel, HudType.BoardBoost);
         g.Origin(PageGrow, PageGrow);
         g.Raise(0f);
-        if (g.Furniture || flag != null) g.PageShelf(0f, 0f, slot.W, MfdStrings.Scope.Airframe, flag, tone, HudType.Label, true, alpha);
+        if (flag != null) g.PageShelf(0f, 0f, slot.W, default, flag, tone, HudType.Label, true, alpha);
         if (warn || caution) g.Brackets(0f, topPad, slot.W, slot.H - topPad, 8f, tone, 0.85f, HudStroke.Hairline);
         g.End();
         airframe.Vector.Commit();

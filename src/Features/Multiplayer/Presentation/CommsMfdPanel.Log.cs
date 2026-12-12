@@ -71,11 +71,12 @@ internal sealed partial class CommsMfdPanel
             AvGridTokens.Gap, MakeFeedRow, BindFeedRow, "Traffic"));
         feedStack.SetShown(false);
 
-        page.Section(AvIcon.MapPin, MfdStrings.Comms.MapLabel, MfdStrings.Comms.TypeRightClickTheMap);
+        page.Section(AvIcon.MapPin, MfdStrings.Comms.MapLabel, string.Empty);
         var composeCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
         AvFlow cf = composeCard.Flow;
         composeField = new AvField(cf.Content, MfdStrings.Comms.MapLabelTypePlace, CommsText.MaxLabel, SubmitComposeLabel);
         AvControl pinBtn = AvControl.Make(cf.Content, new AvControl.Spec(MfdStrings.Comms.PinLabel, SubmitComposeLabel, AvButtonStyle.Primary, AvIcon.MapPin));
+        AvTip.Set(pinBtn.Rect, "Enter a label, then right-click the map to place it.");
         cf.Add(new ComposeRowPart(cf.Content, composeField, pinBtn));
     }
 
@@ -156,7 +157,7 @@ internal sealed partial class CommsMfdPanel
             feedStack.SetCount(visibleFeed.Count);
             feedStack.SetShown(visibleFeed.Count > 0);
             feedEmpty.SetShown(visibleFeed.Count == 0);
-            feedSection.SetCaption(visibleFeed.Count == 0 ? MfdStrings.Comms.NoTraffic : MfdStrings.Comms.Entries(AvNum.Fixed(visibleFeed.Count, 0)));
+            feedSection.SetCaption(visibleFeed.Count == 0 ? string.Empty : MfdStrings.Comms.Entries(AvNum.Fixed(visibleFeed.Count, 0)));
         }
 
         int others = state.Seen.Count - (state.Seen.ContainsKey(comms.LocalId) ? 1 : 0);
@@ -195,7 +196,9 @@ internal sealed partial class CommsMfdPanel
         Array.Clear(playerIds, 0, playerIds.Length);
         roster.SetCount(others);
         roster.SetShown(others > 0);
-        rosterEmpty.SetShown(others == 0);
+        bool showConnection = !comms.Online || comms.HostSilent;
+        playersSection.SetShown(others > 0 || showConnection);
+        rosterEmpty.SetShown(others == 0 && showConnection);
         string stations = others == 0 ? string.Empty : MfdStrings.Comms.StationCount(AvNum.Fixed(others, 0), others == 1);
         playersSection.SetCaption(others > 0 && muted > 0
             ? MfdStrings.Comms.StationsWithMuted(stations, AvNum.Fixed(muted, 0)) : stations);
@@ -220,7 +223,7 @@ internal sealed partial class CommsMfdPanel
 
     private sealed class StationRow : AvPart
     {
-        private const float RowH = 44f, PadL = 12f, PadR = 10f, BtnW = 68f, BtnH = 26f;
+        private const float RowH = 50f, PadL = 12f, PadR = 10f, BtnW = 78f, BtnH = 30f;
         private readonly AvFrame back, sideFrame;
         private readonly Image divider;
         private readonly TMP_Text callsign, sub;
@@ -238,7 +241,7 @@ internal sealed partial class CommsMfdPanel
             AvLay.Fill(back.rectTransform);
 
             sideFrame = AvLay.Framed(Rect, "SideFrame", default, Color.clear, Color.clear, 1.5f);
-            sideFrame.Fill = false;
+            sideFrame.Fill = true;
             sideFrame.Radius = 0f;
 
             callsign = AvText.Make(Rect, "Name", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
@@ -273,8 +276,8 @@ internal sealed partial class CommsMfdPanel
             AvLay.Place(sideFrame.rectTransform, PadL, (s.H - 9f) * 0.5f, 13f, 9f);
             float tx = PadL + 13f + 12f;
             float tw = Mathf.Max(20f, s.W - tx - BtnW - PadR - 8f);
-            AvLay.Place(callsign.rectTransform, tx, 6f, tw, 18f);
-            AvLay.Place(sub.rectTransform, tx, 24f, tw, 15f);
+            AvLay.Place(callsign.rectTransform, tx, 7f, tw, 19f);
+            AvLay.Place(sub.rectTransform, tx, 27f, tw, 16f);
             AvLay.Place(MuteButton.Rect, s.W - PadR - BtnW, (s.H - BtnH) * 0.5f, BtnW, BtnH);
             AvLay.Place(divider.rectTransform, 0f, s.H - 1f, s.W, 1f);
         }
@@ -292,7 +295,7 @@ internal sealed partial class CommsMfdPanel
 
             back.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
             Color sideColor = isMuted ? AvInk.Muted : AvStyleHost.FuiColor("info", AvTheme.RailInfo);
-            sideFrame.Paint(Color.clear, sideColor);
+            sideFrame.Paint(sideColor.WithAlpha(.09f), sideColor);
             callsign.color = isMuted ? AvInk.Muted : AvInk.Ink;
             sub.color = isMuted ? AvInk.Muted : AvInk.Dim;
             divider.color = AvInk.Hairline;
@@ -346,7 +349,8 @@ internal sealed partial class CommsMfdPanel
             if (gen == styledGen) return;
             styledGen = gen;
             Color info = AvInk.State(AvState.Info);
-            frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), AvInk.Hairline.WithAlpha(0.45f));
+            frame.Paint(AvInk.Surface, Color.clear);
+            frame.SetLeftBar(2f, info);
 
             icon.color = info;
             readout.color = info;

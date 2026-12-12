@@ -296,6 +296,23 @@ internal static class ScopeStr
 
     public static string SpeedUnitSp(AvUnits units) => SpeedUnitsSp[units == AvUnits.Imperial ? 1 : 0];
 
+    public static ReadOnlySpan<char> Elapsed(int seconds)
+    {
+        int n = Put(0, MfdStrings.Scope.T);
+        if (seconds >= 3600)
+        {
+            n = PutInt(n, seconds / 3600);
+            Scratch[n++] = ':';
+        }
+        int minutes = seconds / 60 % 60;
+        if (minutes < 10) Scratch[n++] = '0';
+        n = PutInt(n, minutes);
+        Scratch[n++] = ':';
+        if (seconds % 60 < 10) Scratch[n++] = '0';
+        n = PutInt(n, seconds % 60);
+        return new ReadOnlySpan<char>(Scratch, 0, n);
+    }
+
     public static string Int(int n)
     {
         if ((uint)n >= Ints.Length) return n.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -449,7 +466,7 @@ internal sealed class ScopeTransition
 
     public bool Running => Wipe < 1f || Math.Abs(Height - to) > 0.01f;
 
-    public void Update(int pageKey, float targetHeight, float now)
+    public void Update(int pageKey, float targetHeight, float now, bool resizeInPlace = false)
     {
         if (pageKey != key)
         {
@@ -458,7 +475,12 @@ internal sealed class ScopeTransition
             at = key == int.MinValue ? float.NegativeInfinity : now;
             key = pageKey;
         }
-        else if (targetHeight != to) { from = Height; to = targetHeight; at = now; }
+        else if (targetHeight != to)
+        {
+            // A row-count change must not restart the page entrance wipe.
+            if (resizeInPlace) from = to = targetHeight;
+            else { from = Height; to = targetHeight; at = now; }
+        }
         float p = at == float.NegativeInfinity ? 1f : Math.Max(0f, Math.Min(1f, (now - at) / ScopeLayout.WipeSeconds));
         Wipe = p;
         float e = p * p * (3f - 2f * p);
@@ -720,7 +742,7 @@ internal static class GaugeRow
 
 internal struct CornerFurniture
 {
-    public float X0, Y0, X1, Y1, Arm, ShelfX, ShelfY, ShelfW;
+    public float X0, Y0, X1, Y1, Arm;
     public bool Both;
 
     public readonly bool Present => Arm >= 2f && Y1 > Y0;
@@ -728,22 +750,16 @@ internal struct CornerFurniture
 
 internal static class CornerLayout
 {
-    public const float MapInsetX = 4f, MapInsetTop = 6f, MapInsetBottom = 12f, MapArm = 18f, MapShelfInset = 6f, MapShelfRise = 14f, MapShelfW = 104f;
+    public const float MapInsetX = 4f, MapInsetTop = 6f, MapInsetBottom = 12f, MapArm = 18f;
 
     public const float NorthTick = 8f, NorthGap = 3f, NorthClear = 8f;
 
-    private const float ShelfLine = 6f;
-
     public static CornerFurniture Map(float l, float t, float r, float b, float screenBottom, float k)
     {
-        var f = new CornerFurniture
+        return new CornerFurniture
         {
             X0 = (l + MapInsetX) * k, Y0 = (t + MapInsetTop) * k, X1 = (r - MapInsetX) * k, Y1 = (Math.Min(b, screenBottom) - MapInsetBottom) * k, Arm = MathF.Round(MapArm * k), Both = true,
         };
-        f.ShelfX = f.X0 + MapShelfInset;
-        f.ShelfW = MapShelfW;
-        f.ShelfY = f.Y1 - MapShelfRise - ShelfLine;
-        return f;
     }
 
     public struct MapNorth
@@ -778,9 +794,7 @@ internal static class CornerLayout
         {
             n.Side = dy > 0f ? 2 : 0;
             n.Y = n.Side == 2 ? f.Y1 : f.Y0;
-            float lo = f.X0 + arm, hi = f.X1 - arm;
-            if (n.Side == 2) lo = Math.Max(lo, f.ShelfX + f.ShelfW + NorthClear + 8f);
-            n.X = Math.Min(Math.Max(cx + dx * ty, lo), Math.Max(lo, hi));
+            n.X = Math.Min(Math.Max(cx + dx * ty, f.X0 + arm), f.X1 - arm);
             float inward = n.Side == 2 ? -1f : 1f;
             n.InX = n.X; n.InY = n.Y + inward * NorthTick;
             n.LabelX = n.X; n.LabelY = n.Y + inward * (NorthTick + NorthGap + 6f);

@@ -30,6 +30,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
     private static readonly int PropMottle = Shader.PropertyToID("_Mottle");
     private static readonly int PropLobeAmp = Shader.PropertyToID("_LobeAmp");
     private static readonly int PropGroundY = Shader.PropertyToID("_GroundY");
+    private static readonly int PropColumn = Shader.PropertyToID("_Column");
     private static readonly int PropAlpha = Shader.PropertyToID("_Alpha");
 
     private static readonly int PropColorLit = Shader.PropertyToID("_ColorLit");
@@ -595,6 +596,14 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 
         stemMat = CreateMaterial("Sa74_Stem", torusShader, false, out stemIsCustom, new Color(0.48f, 0.42f, 0.36f, 1f), fbmTex, cauliTex);
         pedestalMat = CreateMaterial("Sa74_Pedestal", torusShader, true, out pedestalIsCustom, new Color(0.42f, 0.36f, 0.30f, 0.85f), fbmTex, cauliTex);
+        if (stemIsCustom && pedestalIsCustom && stemMat.HasProperty(PropColumn))
+        {
+            // Only the cap needs to occlude itself. The foot must blend with the ground and the column behind it.
+            stemMat.SetFloat(PropColumn, 1f);
+            pedestalMat.SetFloat(PropColumn, 2f);
+            stemMat.SetFloat(ShaderIds.ZWrite, 0f);
+            pedestalMat.SetFloat(ShaderIds.ZWrite, 0f);
+        }
         machWallMat = CreateMaterial("Sa74_MachWall", shockShader, true, out machIsCustom, new Color(1.1f, 1.08f, 1.04f, 0.65f), fbmTex, null);
         waterColumnMat = CreateMaterial("Sa74_WaterCol", torusShader, true, out waterColIsCustom, new Color(0.88f, 0.94f, 0.98f, 0.9f), fbmTex, cauliTex);
         waterSurgeMat = CreateMaterial("Sa74_WaterSurge", shockShader, true, out waterSurgeIsCustom, new Color(0.95f, 1.0f, 1.06f, 0.75f), fbmTex, null);

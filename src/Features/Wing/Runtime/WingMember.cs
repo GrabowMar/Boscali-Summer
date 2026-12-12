@@ -76,6 +76,7 @@ internal sealed class WingMember
     public int StationRevision, StationSlot;
     public float NearFloorY = float.NaN;
     public float NoFbwSeconds;
+    public float SkywellClearUntil, SkywellLane;
     public bool Released;
 
     public readonly DamageWatch Damage = new DamageWatch();

@@ -10,13 +10,13 @@ namespace BoscaliSummer.Core.Ui;
 
 internal sealed class SetToggleBar : AvPart
 {
-    private const float H = 40f, IconSize = 13f, TrackW = 34f, TrackH = 18f, KnobW = 14f, KnobH = 12f, KnobPad = 3f;
+    private const float H = 36f, IconSize = 14f, TrackW = 34f, TrackH = 18f, KnobSize = 12f, KnobPad = 3f;
+    private const float Inset = 6f, TitleX = Inset + IconSize + 6f;
     private readonly AvFrame hitFrame, pill, knob;
     private readonly Image divider;
     private readonly TMP_Text icon, title;
     private readonly Func<bool> get;
     private bool on, hover, interactable = true, showDivider = true;
-    private float width;
 
     private int styledKey = -1, styledGen = -1;
 
@@ -31,14 +31,14 @@ internal sealed class SetToggleBar : AvPart
 
         icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: true), IconSize, Color.white);
 
-        title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(title, false);
+        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText, TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(title, true);
 
         pill = AvLay.Framed(Rect, "Track", default, Color.clear, Color.clear, 1f);
         pill.Radius = 0f;
         pill.Recessed = true;
 
-        knob = AvLay.Framed(Rect, "Knob", default, Color.clear, Color.clear, 1f);
+        knob = AvLay.Framed(pill.rectTransform, "Knob", default, Color.clear, Color.clear, 0f);
         knob.Radius = 0f;
 
         divider = AvLay.Solid(Rect, "Divider", Color.clear);
@@ -80,21 +80,18 @@ internal sealed class SetToggleBar : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        width = s.W;
-        float trackX = Mathf.Max(0f, s.W - TrackW);
-        AvLay.Place(icon.rectTransform, 2f, (s.H - IconSize) * 0.5f, IconSize, IconSize);
-        AvLay.Place(title.rectTransform, 20f, 0f, Mathf.Max(0f, trackX - 28f), s.H);
+        float trackX = Mathf.Max(0f, s.W - Inset - TrackW);
+        AvLay.Place(icon.rectTransform, Inset, (s.H - IconSize) * 0.5f, IconSize, IconSize);
+        AvLay.Place(title.rectTransform, TitleX, 0f, Mathf.Max(0f, trackX - TitleX - Inset), s.H);
         AvLay.Place(pill.rectTransform, trackX, (s.H - TrackH) * 0.5f, TrackW, TrackH);
-        AvLay.Place(divider.rectTransform, 0f, s.H - 1f, s.W, 1f);
+        AvLay.Place(divider.rectTransform, Inset, s.H - 1f, s.W - 2f * Inset, 1f);
         PlaceKnob();
     }
 
     private void PlaceKnob()
     {
-        if (width <= 0f) return;
-        float trackX = Mathf.Max(0f, width - TrackW);
-        float kx = trackX + (on ? TrackW - KnobPad - KnobW : KnobPad);
-        AvLay.Place(knob.rectTransform, kx, (H - KnobH) * 0.5f, KnobW, KnobH);
+        float kx = on ? TrackW - KnobPad - KnobSize : KnobPad;
+        AvLay.Place(knob.rectTransform, kx, KnobPad, KnobSize, KnobSize);
     }
 
     public override void Restyle()
@@ -112,21 +109,22 @@ internal sealed class SetToggleBar : AvPart
         Color muted = AvInk.Muted;
         Color hair = AvInk.Hairline;
 
-        hitFrame.Paint(hover && interactable ? s3.WithAlpha(0.35f) : Color.clear, Color.clear);
-        title.color = interactable ? ink : muted;
-        bool lit = on && interactable;
-        icon.color = !interactable ? muted : lit ? cy.WithAlpha(0.88f) : AvInk.Dim.WithAlpha(0.75f);
-        pill.Paint(lit ? cy.WithAlpha(0.18f) : s0, lit ? cy.WithAlpha(0.55f) : hair);
-        knob.Paint(lit ? Color.Lerp(s3, cy, 0.28f) : s3, lit ? cy.WithAlpha(0.65f) : hair);
-        knob.SetLeftBar(2f, lit ? cy : muted.WithAlpha(0.65f));
-        divider.color = hair;
+        bool hot = hover && interactable;
+        hitFrame.Paint(hot ? s3 : Color.clear, Color.clear);
+        title.color = !interactable ? muted : on || hot ? ink : AvInk.Dim;
+        icon.color = !interactable ? muted : on ? cy : AvInk.Dim;
+        Color active = interactable ? cy : muted;
+        pill.Paint(on ? Color.Lerp(s0, active, .22f) : s0, hot ? ink : on ? active.WithAlpha(.55f) : hair);
+        knob.Paint(on ? active : hot ? ink : muted, Color.clear);
+        divider.color = hair.WithAlpha(hair.a * .55f);
         divider.enabled = showDivider;
     }
 }
 
 internal sealed class SetToggleGrid : AvPart
 {
-    private const float ColGap = 24f;
+    private const float ColGap = 12f;
+    private int Columns(float width) => items.Count > 1 && width >= 404f ? 2 : 1;
     private readonly List<SetToggleBar> items = new List<SetToggleBar>(8);
 
     public SetToggleGrid(RectTransform parent) { Rect = AvLay.Child(parent, "ToggleGrid"); }
@@ -144,20 +142,22 @@ internal sealed class SetToggleGrid : AvPart
         int count = 0;
         for (int i = 0; i < items.Count; i++) if (items[i].Shown) count++;
         if (count == 0) return 0f;
-        int rows = (count + 1) / 2;
+        int cols = Columns(width);
+        int rows = (count + cols - 1) / cols;
         return rows * items[0].Measure(width);
     }
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        float colW = AvFlowMath.ColumnWidth(s.W, 2, ColGap);
+        int cols = Columns(s.W);
+        float colW = AvFlowMath.ColumnWidth(s.W, cols, ColGap);
         int idx = 0;
         for (int i = 0; i < items.Count; i++)
         {
             if (!items[i].Shown) continue;
-            int col = idx % 2;
-            int row = idx / 2;
+            int col = idx % cols;
+            int row = idx / cols;
             float h = items[i].Measure(colW);
             items[i].Place(new AvSlot(col * (colW + ColGap), row * h, colW, h));
             idx++;
@@ -172,7 +172,8 @@ internal sealed class SetToggleGrid : AvPart
 
 internal sealed class SetSliderRow : AvPart
 {
-    private const float H = 40f, IconSize = 13f, LabelW = 140f, ValueW = 48f, TrackH = 4f, ThumbW = 6f, ThumbH = 16f, HaloPad = 2f;
+    private const float H = 36f, IconSize = 14f, LabelW = 152f, ValueW = 68f, TrackH = 4f, ThumbW = 6f, ThumbH = 16f, HaloPad = 2f;
+    private const float Inset = 6f, TitleX = Inset + IconSize + 6f;
     private readonly AvFrame trackBack, trackFill, thumbHalo, thumb, hitFrame;
     private readonly AvVector tickMarks;
     private readonly TMP_Text icon, title, valueText;
@@ -193,8 +194,9 @@ internal sealed class SetSliderRow : AvPart
         Rect = AvLay.Child(parent, "Slider " + titleText);
 
         icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: false), IconSize, Color.white);
-        title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(title, false);
+        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText, TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(title, true);
+        title.raycastTarget = true;
 
         hitFrame = AvLay.Framed(Rect, "Hit", default, Color.clear, Color.clear, 0f);
         hitFrame.raycastTarget = true;
@@ -215,7 +217,8 @@ internal sealed class SetSliderRow : AvPart
         thumb.Radius = 0f;
 
         valueText = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
-        AvText.Fit(valueText, false);
+        AvText.Fit(valueText, true);
+        valueText.raycastTarget = true;
 
         SliderDrag drag = hitFrame.gameObject.AddComponent<SliderDrag>();
         drag.Init(trackBack.rectTransform,
@@ -235,6 +238,7 @@ internal sealed class SetSliderRow : AvPart
 
     public void Bind(string text, float level01, bool isAvailable, string help)
     {
+        AvTip.Set(Rect, help);
         AvText.Set(valueText, text);
         float next = Mathf.Clamp01(float.IsNaN(level01) ? 0f : level01);
         if (!Mathf.Approximately(level, next))
@@ -257,12 +261,12 @@ internal sealed class SetSliderRow : AvPart
         placedH = s.H;
         float lw = Mathf.Min(LabelW, s.W * 0.38f);
         trackX = lw + 10f;
-        trackW = Mathf.Max(40f, s.W - trackX - ValueW - 10f);
-        AvLay.Place(icon.rectTransform, 2f, (s.H - IconSize) * 0.5f, IconSize, IconSize);
-        AvLay.Place(title.rectTransform, 20f, 0f, Mathf.Max(20f, lw - 20f), s.H);
+        trackW = Mathf.Max(40f, s.W - trackX - ValueW - 10f - Inset);
+        AvLay.Place(icon.rectTransform, Inset, (s.H - IconSize) * 0.5f, IconSize, IconSize);
+        AvLay.Place(title.rectTransform, TitleX, 0f, Mathf.Max(20f, lw - TitleX), s.H);
         AvLay.Place(hitFrame.rectTransform, trackX - 6f, 0f, trackW + 12f, s.H);
         AvLay.Place(trackBack.rectTransform, trackX, (s.H - TrackH) * 0.5f - 2f, trackW, TrackH);
-        AvLay.Place(valueText.rectTransform, s.W - ValueW, 0f, ValueW, s.H);
+        AvLay.Place(valueText.rectTransform, s.W - ValueW - Inset, 0f, ValueW, s.H);
         PlaceThumb();
         DrawTicks();
     }
@@ -300,11 +304,11 @@ internal sealed class SetSliderRow : AvPart
         float yTop = trackBottom - 2f;
         Rgba majorCol = (available ? AvInk.Dim.WithAlpha(0.55f) : AvInk.Muted.WithAlpha(0.35f)).ToRgba();
         Rgba minorCol = (available ? AvInk.Hairline.WithAlpha(0.70f) : AvInk.Muted.WithAlpha(0.25f)).ToRgba();
-        const int steps = 8;
+        const int steps = 10;
         for (int i = 0; i <= steps; i++)
         {
             float tx = trackX + trackW * (i / (float)steps);
-            bool major = (i & 1) == 0;
+            bool major = i % 5 == 0;
             float th = major ? 5f : 3f;
             AvStrokes.Line(b, tx, yTop, tx, yTop - th, major ? 1.1f : 0.9f, major ? majorCol : minorCol);
         }
@@ -325,12 +329,12 @@ internal sealed class SetSliderRow : AvPart
         Color ink = AvInk.Ink;
         Color muted = AvInk.Muted;
 
-        icon.color = available ? (hover ? cy : AvInk.Dim.WithAlpha(0.80f)) : muted;
+        icon.color = available ? (hover ? cy : AvInk.Dim) : muted;
         title.color = available ? ink : muted;
-        valueText.color = available ? ink : muted;
+        valueText.color = available ? (hover ? cy : ink) : muted;
         trackBack.Paint(s4.WithAlpha(1f), Color.clear);
         trackFill.Paint(available ? cy : muted, Color.clear);
-        thumbHalo.Paint(s1.WithAlpha(1f), Color.clear);
+        thumbHalo.Paint(available && hover ? Color.Lerp(s1, cy, .27f) : s1.WithAlpha(1f), Color.clear);
         thumb.Paint(available ? (hover ? cy : ink) : muted, available ? s1.WithAlpha(0.8f) : Color.clear);
         DrawTicks();
     }

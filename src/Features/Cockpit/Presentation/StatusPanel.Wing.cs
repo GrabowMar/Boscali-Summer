@@ -164,22 +164,11 @@ internal sealed partial class StatusPanel
     private static void PaintFrame(ScopeCanvas g, in BoardGeometry geo, in BoardRect bar)
     {
         if (!bar.Present) return;
-        float left = float.NaN, right = 0f, y = bar.Y, rule = y + ScopeLayout.RuleY;
         for (int k = 0; k < CellBlocks.Length; k++)
         {
             BoardRect c = geo.Block(CellBlocks[k]);
-            if (!c.Present || c.Y != y) continue;
-            if (float.IsNaN(left)) left = c.X;
-            else
-            {
-                float tx = right + ScopeLayout.CellGap / 2f;
-                g.Line(tx, y + 2f, tx, y + ScopeLayout.BarH - 6f, Dim, 0.6f);
-            }
-            right = c.Right;
+            if (c.Present && c.Y == bar.Y) g.SectionRule(c.X, c.Y + ScopeLayout.RuleY, c.W);
         }
-        if (float.IsNaN(left)) return;
-        right = bar.Right;
-        g.Line(left, rule, right, rule, Dim, 1f);
     }
 
     private void PaintShelf(ScopeCanvas g, in BoardRect r, int group, ref int index, bool flashOn)
@@ -222,7 +211,7 @@ internal sealed partial class StatusPanel
         bool lit = booting ? LampTest.Lit(index, bootAge) : lamp.State != LampState.Dark || changed;
         ScopeTone tone = lit ? Hi : Faint;
         float gx = x + 6f, wx = x + 16f;
-        string word = lamp.Legend;
+        ReadOnlySpan<char> word = lamp.Legend;
         switch (slot)
         {
             case HudLamps.Fuel:
@@ -240,7 +229,7 @@ internal sealed partial class StatusPanel
                 break;
             case HudLamps.Nvg:
                 g.Ring(gx - 3.5f, cy, 3f, tone); g.Ring(gx + 3.5f, cy, 3f, tone);
-                if (word.StartsWith("NVG ")) word = word.Substring(4);
+                if (word.StartsWith("NVG ".AsSpan())) word = word.Slice(4);
                 break;
             case HudLamps.Hovr:
                 g.Line(gx, cy - 6f, gx, cy + 6f, tone);

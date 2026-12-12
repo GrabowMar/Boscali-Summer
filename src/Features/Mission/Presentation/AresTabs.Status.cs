@@ -1,0 +1,97 @@
+using System;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Mission.Runtime;
+
+namespace BoscaliSummer.Features.Mission.Presentation;
+
+internal sealed partial class AresTabs
+{
+    private static readonly (string Name, Func<AresTabs, bool> Enabled)[] Aids =
+    {
+        (MfdStrings.Extras.GodMode, _ => AresCheats.God),
+        (MfdStrings.Extras.InfiniteFuel, _ => AresCheats.Fuel),
+        (MfdStrings.Extras.InfiniteAmmo, _ => AresCheats.Ammo),
+        (MfdStrings.Extras.InfiniteFlares, _ => AresCheats.Flares),
+        (MfdStrings.Extras.NoBlackout, _ => AresCheats.NoBlackout),
+        (MfdStrings.Extras.OneHitKills, _ => AresCheats.OneHit),
+        (MfdStrings.Extras.BoostX2, _ => AresCheats.Boost),
+        (MfdStrings.Extras.LowGravity, _ => AresCheats.LowGravity),
+        (MfdStrings.Extras.RevealAll, _ => AresCheats.Reveal),
+        (MfdStrings.Extras.TimeStop, _ => AresCheats.TimeStop),
+        (MfdStrings.Extras.BulletTime, _ => AresCheats.BulletTime),
+        (MfdStrings.Extras.BypassReqs, tabs => tabs.settings.Diagnostics.BypassRequirements.Value),
+        (MfdStrings.Extras.NoOpsCooldown, tabs => tabs.settings.Diagnostics.DisableOpsCooldowns.Value)
+    };
+
+    private static string DescribeAids(int mask)
+    {
+        if (mask == 0) return "";
+        int count = 0;
+        string names = "";
+        for (int i = 0; i < Aids.Length; i++)
+        {
+            if ((mask & (1 << i)) == 0) continue;
+            if (++count == 1) names = Aids[i].Name;
+            else if (count == 2) names += ", " + Aids[i].Name;
+        }
+        return count + (count == 1 ? " cheat" : " cheats") + " · " + names + (count > 2 ? " +" + (count - 2) : "");
+    }
+
+    // Keep Cancel above the scroll viewport, including when a host switches ARES tabs.
+    private void BuildStatus(int firstPage, AvFlow flow, AvConsole console)
+    {
+        var band = new AvRow(console.Root) { Dense = true };
+        band.SetShown(false);
+        AvControl cancel = band.AddTrailing(Button("Cancel", host.CancelPick, AvIcon.X, AvButtonStyle.Quiet));
+        AvTip.Set(cancel.Rect, "Cancel the active action (Esc).");
+        console.HeaderBand(band);
+
+        int lastMask = -1;
+        string lastTool = null, aids = "";
+        void Refresh()
+        {
+            int tab = console.CurrentPage - firstPage;
+            if (tab < 0 || tab >= Count)
+            {
+                if (!band.Shown) return;
+                band.SetShown(false);
+                console.Relayout();
+                return;
+            }
+
+            bool armed = host.Armed || host.ConfirmingClear;
+            string tool = host.ConfirmingClear ? "CLEAR ALL" : host.PickLabel;
+            string message = host.Result;
+            if (message.Length == 0 && armed)
+                message = host.ConfirmingClear ? "Confirm clear or cancel." : host.Placing ? Helps[0] : Helps[1];
+            int mask = 0;
+            for (int i = 0; i < Aids.Length; i++)
+                if (Aids[i].Enabled(this)) mask |= 1 << i;
+            bool changed = mask != lastMask;
+            if (changed) aids = DescribeAids(mask);
+            lastMask = mask;
+            bool showAids = message.Length == 0;
+            console.Footer.Set(showAids ? aids : message,
+                armed || (showAids && mask != 0) ? AvState.Caution : showAids ? AvState.Inert : AvState.Info);
+            if (!armed)
+            {
+                if (band.Shown)
+                {
+                    band.SetShown(false);
+                    console.Relayout();
+                }
+                return;
+            }
+            if (band.Shown && !changed && tool == lastTool) return;
+            lastTool = tool;
+            band.SetShown(true);
+            band.Armed = true;
+            band.Set(tool, aids, "ARMED", AvState.Caution);
+            console.Relayout();
+        }
+        console.PageChanged += _ => Refresh();
+        flow.Ticker.Add(-1, AvTickRate.Fast, Refresh);
+    }
+
+}

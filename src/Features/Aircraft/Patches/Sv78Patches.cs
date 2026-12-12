@@ -41,8 +41,11 @@ internal static class Sv78AeroInitializePatch
         try
         {
             if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Sv78PatchHelpers.IsSv78(ac)) return;
-            if (__instance.name == "fuselage_R" || __instance.name == "cockpit_F" || __instance.name == "wing1_L" || __instance.name == "wing1_R")
+            if (__instance == ac.GetComponent<AeroPart>() || __instance.name == "cockpit_F" ||
+                __instance.name == "wing1_L" || __instance.name == "wing1_R")
+            {
                 __instance.structuralThreshold = Mathf.Max(__instance.structuralThreshold, 28f);
+            }
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Sv78AeroInitializePatch), ex); }
     }
@@ -52,20 +55,19 @@ internal static class Sv78AeroInitializePatch
 internal static class Sv78FlightCommandPatch
 {
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterFilter;
-    private static bool Prepare() => TargetMethod() != null;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft?.FieldType == typeof(Aircraft);
 
     [HarmonyPrefix]
-    private static void Prefix(ControlsFilter __instance, Vector3 rawInputs, out Sv78Propulsion __state)
+    private static void Prefix(Aircraft ___aircraft, Vector3 __1, out Sv78Propulsion __state)
     {
         __state = null;
         try
         {
-            if (__instance == null || GameRefs.AircraftRefs.ControlsFilterAircraft == null) return;
-            if (!(GameRefs.AircraftRefs.ControlsFilterAircraft.GetValue(__instance) is Aircraft ac) || !Sv78PatchHelpers.IsSv78(ac)) return;
-            if (ac.TryGetComponent(out Sv78Propulsion prop))
+            if (!Sv78PatchHelpers.IsSv78(___aircraft) || !GameManager.IsLocalAircraft(___aircraft)) return;
+            if (___aircraft.TryGetComponent(out Sv78Propulsion prop))
             {
                 __state = prop;
-                prop.CaptureCommand(rawInputs);
+                prop.CaptureCommand(__1);
             }
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Sv78FlightCommandPatch), ex); }
@@ -86,16 +88,16 @@ internal static class Sv78FlightCommandPatch
 internal static class Sv78ModeButtonPatch
 {
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterToggleAutoHover;
-    private static bool Prepare() => TargetMethod() != null;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft?.FieldType == typeof(Aircraft);
 
     [HarmonyPrefix]
-    private static bool Prefix(ControlsFilter __instance)
+    private static bool Prefix(Aircraft ___aircraft)
     {
         try
         {
-            if (__instance == null || GameRefs.AircraftRefs.ControlsFilterAircraft == null) return true;
-            if (!(GameRefs.AircraftRefs.ControlsFilterAircraft.GetValue(__instance) is Aircraft ac) || !Sv78PatchHelpers.IsSv78(ac)) return true;
-            if (ac.TryGetComponent(out Sv78Propulsion prop))
+            if (!Sv78PatchHelpers.IsSv78(___aircraft) || !GameManager.IsLocalAircraft(___aircraft)) return true;
+            if (___aircraft.IsAutoHoverEnabled()) return true;
+            if (___aircraft.TryGetComponent(out Sv78Propulsion prop))
             {
                 prop.ToggleHoverOrCruise();
                 return false;
@@ -107,21 +109,51 @@ internal static class Sv78ModeButtonPatch
 }
 
 [HarmonyPatch]
+internal static class Sv78GearSelfContactPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.LandingGearBreakWheel;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(LandingGear __instance)
+    {
+        try
+        {
+            Aircraft ac = __instance != null ? __instance.aircraft : null;
+            if (!Sv78PatchHelpers.IsSv78(ac)) return true;
+            Collider contact = __instance.contactCollider;
+            Rigidbody body = contact != null ? contact.attachedRigidbody : null;
+            UnitPart part = body != null ? body.GetComponentInParent<UnitPart>() : null;
+            if (part != null && part.parentUnit == ac && !part.IsDetached() &&
+                __instance.attachedPart != null && !__instance.attachedPart.IsDetached() &&
+                __instance.gearHinge != null && __instance.gearHinge.TryGetComponent(out Sv78GearRig rig))
+            {
+                rig.IgnoreSelfContact();
+                return false;
+            }
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sv78GearSelfContactPatch), ex); }
+        return true;
+    }
+}
+
+[HarmonyPatch]
 internal static class Sv78LiveryPatch
 {
     private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitPartSetLivery;
     private static bool Prepare() => TargetMethod() != null;
 
-    [HarmonyPostfix]
-    private static void Postfix(UnitPart __instance)
+    [HarmonyPrefix]
+    private static bool Prefix(UnitPart __instance)
     {
         try
         {
-            if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Sv78PatchHelpers.IsSv78(ac)) return;
+            if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Sv78PatchHelpers.IsSv78(ac)) return true;
             if (ac.TryGetComponent(out Sv78LiverySwapper swapper))
                 swapper.Apply((Sv78LiveryKind)Mathf.Clamp(ac.NetworkLiveryKey.Index, 0, (int)Sv78LiveryKind.Halyard));
+            return false;
         }
-        catch (Exception ex) { PatchGuard.Report(nameof(Sv78LiveryPatch), ex); }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sv78LiveryPatch), ex); return true; }
     }
 }
 
@@ -131,12 +163,15 @@ internal static class Sv78NozzleGaugePatch
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.NozzleGaugeInitialize;
     private static bool Prepare() => TargetMethod() != null;
 
-    [HarmonyPostfix]
-    private static void Postfix(NozzleGauge __instance, Aircraft aircraft)
+    // Must run BEFORE NozzleGauge.Initialize searches aircraft.partLookup for sourceName (prevents null INozzleGauge NRE every frame!).
+    [HarmonyPrefix]
+    private static void Prefix(NozzleGauge __instance, Aircraft aircraft, ref string ___sourceName, ref float ___inputRange)
     {
         try
         {
             if (__instance == null || !Sv78PatchHelpers.IsSv78(aircraft)) return;
+            ___sourceName = Sv78Template.Key;
+            ___inputRange = -90f;
             if (__instance.TryGetComponent(out Sv78TacticalVector tv))
                 tv.Bind(aircraft);
         }
@@ -148,14 +183,14 @@ internal static class Sv78NozzleGaugePatch
 internal static class Sv78NozzleCaptionPatch
 {
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.NozzleGaugeRefresh;
-    private static bool Prepare() => TargetMethod() != null;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.NozzleGaugeSourceName?.FieldType == typeof(string);
 
     [HarmonyPostfix]
-    private static void Postfix(NozzleGauge __instance)
+    private static void Postfix(NozzleGauge __instance, string ___sourceName)
     {
         try
         {
-            if (__instance == null) return;
+            if (__instance == null || ___sourceName != Sv78Template.Key) return;
             if (__instance.TryGetComponent(out Sv78TacticalVector tv))
                 tv.RefreshCaption();
         }

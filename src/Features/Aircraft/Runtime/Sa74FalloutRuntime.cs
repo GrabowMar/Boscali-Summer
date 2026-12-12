@@ -372,18 +372,22 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         CreateGeiger();
     }
 
-    // The fallout the observer stands in: how hard it falls where they are (the global ramp, heavier in the downwind plume and near
-    // the burst), which way the wind and the sun lie, and how much the fire and the ash have changed the light.
-    private void Snowfall(Camera camera, LevelInfo level, float plume, float nearestDistance, Light sun)
+    private void UpdateAsh(Camera camera, LevelInfo level, float intensity, float localFire, Light sun)
     {
-        if (ashFall == null || camera == null || Datum.origin == null) return;
+        if (camera == null || Datum.origin == null) intensity = 0f;
+        NuclearAftermath.LocalFallout = intensity;
+        if (ashFall == null) return;
+        if (intensity < .005f)
+        {
+            ashFall.Hide();
+            return;
+        }
 
         Vector3 wind = level != null ? level.windVelocity : Vector3.zero;
         float ambient = level != null ? Mathf.Clamp01(level.GetAmbientLight() * 2.5f) : 1f;
         Vector3 toSun = sun != null ? -sun.transform.forward : Vector3.up;
         float sunVisible = sun != null && sun.enabled ? Mathf.Clamp01(toSun.y * 4f + .15f) * (1f - .7f * darkBlend) : 0f;
-        float intensity = Sa74Ash.Intensity(falloutBlend, plume, nearestDistance < float.MaxValue ? nearestDistance : ShockRadius);
-        var input = new Sa74AshInput(wind, intensity, fireBlend, darkBlend, ambient, toSun, sunVisible);
+        var input = new Sa74AshInput(wind, intensity, localFire, darkBlend, ambient, toSun, sunVisible);
         ashFall.Tick(camera, in input);
     }
 
@@ -515,6 +519,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
         Vector3 observerGlobal = camera != null ? camera.transform.position.ToGlobalPosition().AsVector3() : Vector3.zero;
         float nearest = float.MaxValue, illumination = 0f, ember = 0f, actinicMix = 0f, maxPlume = 0f;
+        float localFall = 0f, localFire = 0f, oldest = 0f;
         Vector3 source = Vector3.zero, emberSource = Vector3.zero;
         Site bestFlashSite = null;
         float bestFlashPulse = 0f;
@@ -524,6 +529,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         {
             Site site = Sites[i];
             float age = Mathf.Max(0f, Time.time - site.Started);
+            oldest = Mathf.Max(oldest, age);
             float pulse = Sa74Flash.DoubleFlash(age, site.YieldKilotons);
             float ion = Sa74Flash.IonHalo(age);
             if (pulse > bestFlashPulse && age < 25f)
@@ -554,9 +560,16 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             flashExposure = Mathf.Max(flashExposure, Sa74Flash.ExposureStops(age, site.YieldKilotons, distance,
                 Vector3.Dot(camera.transform.forward, toward / Mathf.Max(distance, 1f))));
 
-            float plume = Sa74Plume.Exposure01(observerGlobal.x - site.Position.x, observerGlobal.z - site.Position.z,
-                site.WindDirX, site.WindDirZ, site.YieldKilotons, age);
+            float dx = observerGlobal.x - site.Position.x, dz = observerGlobal.z - site.Position.z;
+            float plume = Sa74Plume.Exposure01(dx, dz, site.WindDirX, site.WindDirZ, site.YieldKilotons, age);
             maxPlume = Mathf.Max(maxPlume, plume);
+            if (observerGlobal.y < -1f) continue;
+            float rangeXZ = Mathf.Sqrt(dx * dx + dz * dz);
+            float height = observerGlobal.y - site.Position.y + site.GroundClearance;
+            float fall = Sa74Ash.LocalFall(age, plume, rangeXZ, height);
+            localFall = Mathf.Max(localFall, site.IsWaterBurst ? .25f * fall : fall);
+            if (!site.IsWaterBurst)
+                localFire = Mathf.Max(localFire, fire * fall * (1f - Scalar.SmoothStep(3000f, 13000f, rangeXZ)));
         }
 
         if (bestFlashSite != null && bestFlashPulse > 0.005f)
@@ -571,8 +584,6 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         float veil = Mathf.Clamp01(flashExposure / 6f); // 1 = display pegged white
 
         winterBlend = WinterStrength();
-        float oldest = 0f;
-        for (int i = 0; i < Sites.Count; i++) oldest = Mathf.Max(oldest, Time.time - Sites[i].Started);
         falloutBlend = Sa74Flash.Fallout(oldest);
         darkBlend = Mathf.Max(.55f * falloutBlend, winterBlend);
         wastelandLevel = Mathf.Max(Mathf.SmoothStep(0f, 1f, (oldest - 12f) / 40f), darkBlend);
@@ -585,7 +596,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         nightBlend = sunNow != null ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.08f, .15f, -sunNow.transform.forward.y)) : 0f;
         look = Sa74Look.Evaluate(darkBlend, fireBlend, nightBlend);
         AftermathHaze(levelNow);
-        Snowfall(camera, levelNow, maxPlume, nearest, sunNow);
+        UpdateAsh(camera, levelNow, localFall, localFire, sunNow);
         terrain.UpdateScars();
 
         if (grade != null)
@@ -775,7 +786,8 @@ internal sealed class Sa74FalloutTerrain
         internal GameObject Host;
         internal Mesh Mesh;
         internal Material Material;
-        internal bool IsCustomShader;
+        internal bool IsCustomShader, Water;
+        internal float NextUpdate;
     }
 
     private readonly List<Patch> patches = new List<Patch>();
@@ -784,6 +796,9 @@ internal sealed class Sa74FalloutTerrain
     private int strikes;
 
     internal static void SampleSurface(Vector3 center, out float surfaceY, out bool isWater)
+        => SampleSurface(center, null, out surfaceY, out isWater);
+
+    private static void SampleSurface(Vector3 center, Terrain[] terrains, out float surfaceY, out bool isWater)
     {
         float sea = Datum.LocalSeaY;
         surfaceY = sea;
@@ -803,7 +818,7 @@ internal sealed class Sa74FalloutTerrain
 
         if (float.IsNegativeInfinity(bestLand))
         {
-            foreach (Terrain t in Terrain.activeTerrains)
+            foreach (Terrain t in terrains ?? Terrain.activeTerrains)
             {
                 if (t == null || t.terrainData == null) continue;
                 Vector3 local = center - t.transform.position;
@@ -1005,12 +1020,20 @@ internal sealed class Sa74FalloutTerrain
         int cols = ScarAngularSegs + 1;
         int rows = ScarRadialRings + 1;
         var verts = new Vector3[cols * rows];
-        var norms = new Vector3[cols * rows];
+        var coverage = new Color32[cols * rows];
         var uvs = new Vector2[cols * rows];
         var tris = new int[ScarAngularSegs * ScarRadialRings * 6];
         float sea = Datum.LocalSeaY;
 
+        // Terrain.activeTerrains returns an array. Reuse it across the whole grid, including misses over the sea.
+        var terrains = isWater ? null : Terrain.activeTerrains;
         var rawTerrainHeights = isWater ? null : new float[cols * rows];
+        var directions = new Vector2[ScarAngularSegs];
+        for (int a = 0; a < directions.Length; a++)
+        {
+            float angle = a * (2f * Mathf.PI / ScarAngularSegs);
+            directions[a] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        }
         for (int rIdx = 0; rIdx <= ScarRadialRings; rIdx++)
         {
             float t = (float)rIdx / ScarRadialRings;
@@ -1019,47 +1042,52 @@ internal sealed class Sa74FalloutTerrain
             float rMeters = rNorm * scarRadius;
             for (int aIdx = 0; aIdx <= ScarAngularSegs; aIdx++)
             {
-                float angle = (float)aIdx / ScarAngularSegs * Mathf.PI * 2f;
-                float cosA = Mathf.Cos(angle), sinA = Mathf.Sin(angle);
+                int idx = aIdx * rows + rIdx;
+                // All spokes meet at the same centre. The closing spoke duplicates the first exactly.
+                if (aIdx == ScarAngularSegs || (rIdx == 0 && aIdx > 0))
+                {
+                    verts[idx] = verts[rIdx];
+                    coverage[idx] = coverage[rIdx];
+                    uvs[idx] = uvs[rIdx];
+                    if (!isWater) rawTerrainHeights[idx] = rawTerrainHeights[rIdx];
+                    continue;
+                }
+                float cosA = directions[aIdx].x, sinA = directions[aIdx].y;
                 float dx = rMeters * cosA;
                 float dz = rMeters * sinA;
-                float vy;
+                float vy, cover = 1f;
                 if (isWater)
                 {
                     vy = sea - groundCenter.y + 0.8f + rNorm * 1.4f;
                 }
                 else
                 {
-                    SampleSurface(new Vector3(groundCenter.x + dx, groundCenter.y, groundCenter.z + dz), out float sampledY, out bool ptWater);
+                    SampleSurface(new Vector3(groundCenter.x + dx, groundCenter.y, groundCenter.z + dz), terrains, out float sampledY, out bool ptWater);
                     float terrainY = ptWater ? sea : sampledY;
-                    rawTerrainHeights[aIdx * rows + rIdx] = terrainY;
-                    vy = (terrainY - groundCenter.y) + 2.2f + rNorm * 3.5f;
+                    rawTerrainHeights[idx] = terrainY;
+                    cover = ptWater ? 0f : Scalar.SmoothStep(0f, 4f, terrainY - sea);
+                    vy = terrainY - groundCenter.y + .55f + rNorm * 1.5f;
                 }
-                int idx = aIdx * rows + rIdx;
                 verts[idx] = new Vector3(dx, vy, dz);
-                norms[idx] = Vector3.up;
+                coverage[idx] = new Color32(255, 255, 255, (byte)(cover * 255f));
                 uvs[idx] = new Vector2(0.5f + 0.5f * rNorm * cosA, 0.5f + 0.5f * rNorm * sinA);
             }
         }
 
         if (rawTerrainHeights != null)
         {
-            // Slope-aware clearance lift across neighboring grid samples prevents hilly ridges between rings from poking through.
+            // Lift only at local dips. A planar slope already fits the mesh and needs no extra clearance.
             for (int aIdx = 0; aIdx <= ScarAngularSegs; aIdx++)
             {
                 int aPrev = aIdx > 0 ? aIdx - 1 : ScarAngularSegs - 1;
                 int aNext = aIdx < ScarAngularSegs ? aIdx + 1 : 1;
-                for (int rIdx = 0; rIdx <= ScarRadialRings; rIdx++)
+                for (int rIdx = 1; rIdx < ScarRadialRings; rIdx++)
                 {
                     int idx = aIdx * rows + rIdx;
                     float h = rawTerrainHeights[idx];
-                    float maxNeighbor = h;
-                    if (rIdx > 0) maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aIdx * rows + (rIdx - 1)]);
-                    if (rIdx < ScarRadialRings) maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aIdx * rows + (rIdx + 1)]);
-                    maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aPrev * rows + rIdx]);
-                    maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aNext * rows + rIdx]);
-                    float ridgeDelta = Mathf.Max(0f, maxNeighbor - h);
-                    float slopeLift = Mathf.Clamp(ridgeDelta * 0.48f, 0f, 18f);
+                    float radial = (rawTerrainHeights[idx - 1] + rawTerrainHeights[idx + 1]) * .5f;
+                    float lateral = (rawTerrainHeights[aPrev * rows + rIdx] + rawTerrainHeights[aNext * rows + rIdx]) * .5f;
+                    float slopeLift = Mathf.Clamp((Mathf.Max(radial, lateral) - h) * .35f, 0f, 5f);
                     Vector3 v = verts[idx];
                     v.y += slopeLift;
                     verts[idx] = v;
@@ -1085,7 +1113,7 @@ internal sealed class Sa74FalloutTerrain
         {
             name = "Sa74_GroundScar_" + site.Id,
             vertices = verts,
-            normals = norms,
+            colors32 = coverage,
             uv = uvs,
             triangles = tris,
             hideFlags = HideFlags.HideAndDontSave
@@ -1107,7 +1135,7 @@ internal sealed class Sa74FalloutTerrain
         rnd.receiveShadows = false;
         rnd.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
 
-        var entry = new ScarVisual { Site = site, Host = host, Mesh = mesh, Material = mat, IsCustomShader = isCustom };
+        var entry = new ScarVisual { Site = site, Host = host, Mesh = mesh, Material = mat, IsCustomShader = isCustom, Water = isWater };
         scars.Add(entry);
         ApplyScarEntryProps(entry);
     }
@@ -1160,11 +1188,19 @@ internal sealed class Sa74FalloutTerrain
 
     private static void ApplyScarEntryProps(ScarVisual entry)
     {
-        if (entry == null || entry.Material == null || entry.Site == null || !entry.IsCustomShader) return;
+        if (entry == null || Time.time < entry.NextUpdate || entry.Material == null || entry.Site == null || !entry.IsCustomShader) return;
         float age = Mathf.Max(0f, Time.time - entry.Site.Started);
         float opacity = Scalar.SmoothStep(0.35f, 2.5f, age);
-        if (entry.Site.IsWaterBurst) opacity *= 1f - Scalar.SmoothStep(180f, 900f, age);
-        float ember = entry.Site.IsWaterBurst ? 0f : Sa74Firestorm.EmberGlow(age);
+        if (entry.Water) opacity *= 1f - Scalar.SmoothStep(180f, 900f, age);
+        float ember = entry.Water ? 0f : Sa74Firestorm.EmberGlow(age);
+        // Once the fade-in finishes only slow ripples and the ember pulse change.
+        entry.NextUpdate = Time.time + (age < 2.5f ? 0f : .05f);
+        if (entry.Water && age >= 900f)
+        {
+            entry.Host.SetActive(false);
+            entry.NextUpdate = float.PositiveInfinity;
+            return;
+        }
         entry.Material.SetFloat(PropAge, age);
         entry.Material.SetFloat(PropEmberGlow, ember);
         entry.Material.SetFloat(PropOpacity, opacity);

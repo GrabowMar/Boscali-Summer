@@ -50,13 +50,16 @@ internal sealed partial class StrMfdPanel
         cabinetAlert = Live(TabIntel, page.Add(new AvRow(page.Content)));
         AvControl decide = cabinetAlert.AddTrailing(new AvControl.Spec(MfdStrings.Theater.Decide, () => AvConsole.Open("FAC", "POLITICS"), AvButtonStyle.Primary, AvIcon.ArrowRight, iconRight: true));
         decide.SingleLine();
+        AvTip.Set(decide.Rect, "Open the cabinet decision in Faction.");
 
         eventBanner = Live(TabIntel, page.Add(new StrCardBanner(page.Content)));
+        AvTip.Set(eventBanner.Rect, "The timer shows how long this event will affect the theater.");
 
         Live(TabIntel, page.Add(new StrBalanceHeader(page.Content)));
         for (int i = 0; i < BalanceKeys.Length; i++)
         {
             balanceRows[i] = Live(TabIntel, page.Add(new StrBalanceBarRow(page.Content, BalanceKeys[i], BalanceIcons[i])));
+            AvTip.Set(balanceRows[i].Rect, "Your faction is on the left. The opposing faction is on the right.");
         }
 
         enemyFrontsSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, MfdStrings.Theater.EnemyFronts, string.Empty, AvIcon.Flag)));
@@ -180,7 +183,7 @@ internal sealed partial class StrMfdPanel
         float share = !known ? 0.5f : sum > 0f ? ours / sum : 0.5f;
         bool trailing = known && ours + 0.0001f < theirs;
         // shortcut: no "▼" prefix, it is missing from the NOA font atlases and drew an empty box; the amber tint and the bar carry the state, restore it once the glyph is baked in.
-        balanceRows[row].Bind(oursText, known ? theirsText : "--", share, trailing);
+        balanceRows[row].Bind(oursText, known ? theirsText : "--", share, trailing, known && sum > 0f);
     }
 
     private void FocusEnemyFront(int frontId)
@@ -235,20 +238,18 @@ internal sealed partial class StrMfdPanel
             title.color = AvInk.Ink;
             usMark.color = StrUiKit.FriendlyBlue();
             usText.color = AvInk.Dim;
-            themMark.color = AvInk.State(AvState.Danger);
+            themMark.color = AvInk.Hostile;
             themText.color = AvInk.Dim;
         }
     }
 
-    // 12-segment horizontal comparison bar (blue Us left, red Them right, 2px dark center 50% tick).
+    // Ten equal divisions make the two proportions easy to estimate in tenths.
     private sealed class StrSplitBarGraphic : MaskableGraphic
     {
-        private const int Segments = 12;
-        private const float Gap = 1.5f;
+        private const int Segments = 10;
+        private const float Gap = 2f;
         public float Share01 = 0.5f;
-        public Color FriendlyColor = Color.cyan;
-        public Color EnemyColor = Color.red;
-        public Color TickColor = Color.black;
+        public Color FriendlyColor, EnemyColor, TickColor;
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
@@ -280,7 +281,7 @@ internal sealed partial class StrMfdPanel
         private readonly TMP_Text icon, label, usVal, themVal;
         private readonly StrSplitBarGraphic bar;
         private readonly AvFrame hitFrame;
-        private bool trailing;
+        private bool trailing, hasData;
 
         public StrBalanceBarRow(RectTransform parent, string nameText, AvIcon rowIcon)
         {
@@ -304,15 +305,19 @@ internal sealed partial class StrMfdPanel
         }
 
 
-        public void Bind(string usText, string themText, float share01, bool isTrailing)
+        public void Bind(string usText, string themText, float share01, bool isTrailing, bool hasComparison)
         {
             AvText.Set(usVal, usText);
             AvText.Set(themVal, themText);
-            bar.Share01 = share01;
-            bar.SetVerticesDirty();
-            if (trailing != isTrailing)
+            if (!Mathf.Approximately(bar.Share01, share01))
+            {
+                bar.Share01 = share01;
+                bar.SetVerticesDirty();
+            }
+            if (trailing != isTrailing || hasData != hasComparison)
             {
                 trailing = isTrailing;
+                hasData = hasComparison;
                 Restyle();
             }
         }
@@ -330,7 +335,7 @@ internal sealed partial class StrMfdPanel
             AvLay.Place(icon.rectTransform, 0f, (s.H - 13f) * 0.5f, 13f, 13f);
             AvLay.Place(label.rectTransform, iconW, 0f, labelW, s.H);
             AvLay.Place(usVal.rectTransform, x1, 0f, valW, s.H);
-            AvLay.Place(bar.rectTransform, x2, (s.H - 5f) * 0.5f, barW, 5f);
+            AvLay.Place(bar.rectTransform, x2, (s.H - 6f) * 0.5f, barW, 6f);
             AvLay.Place(themVal.rectTransform, x3, 0f, valW, s.H);
         }
 
@@ -340,18 +345,18 @@ internal sealed partial class StrMfdPanel
             label.color = AvInk.Ink;
             usVal.color = trailing ? AvInk.State(AvState.Caution) : AvInk.Ink;
             themVal.color = AvInk.Ink;
-            bar.FriendlyColor = StrUiKit.FriendlyBlue();
-            bar.EnemyColor = AvInk.State(AvState.Danger);
+            // Unknown counts and 0 vs 0 have no ratio. Leave the scale visible but empty.
+            bar.FriendlyColor = hasData ? StrUiKit.FriendlyBlue() : AvInk.Hairline;
+            bar.EnemyColor = hasData ? AvInk.Hostile : AvInk.Hairline;
             bar.TickColor = AvInk.Ground;
             bar.SetVerticesDirty();
         }
     }
 
-    // Dense 30px hairline table for Enemy fronts (# | Front | Status | Tempo | Force).
     private sealed class StrEnemyFrontTableDeck : AvPart
     {
         private const int MaxRows = 6;
-        private const float HeadH = 20f, RowH = 30f;
+        private const float HeadH = 20f, RowH = 34f;
 
         private readonly Action<int> onFocus;
         private readonly TMP_Text[] headers = new TMP_Text[5];
@@ -410,6 +415,7 @@ internal sealed partial class StrMfdPanel
                 r.Hit = AvHit.On(r.Back);
                 r.Hit.Hover = h => { r.Hover = h; PaintRow(r); };
                 r.Hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && r.FrontId != 0) onFocus?.Invoke(r.FrontId); };
+                AvTip.Set(r.Rect, "Locate this front on the map.");
                 rows[i] = r;
             }
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
@@ -493,8 +499,8 @@ internal sealed partial class StrMfdPanel
                 AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
                 AvLay.Place(r.Num.rectTransform, x0, 0f, wNum, RowH);
                 AvLay.Place(r.Name.rectTransform, x1, 0f, wName, RowH);
-                AvLay.Place(r.Status.rectTransform, x2, 0f, r.Staging ? 56f : wSt, RowH);
-                AvLay.Place((RectTransform)r.Bar.transform, x2 + 60f, (RowH - 4f) * 0.5f, 34f, 4f);
+                AvLay.Place(r.Status.rectTransform, x2, 0f, wSt, RowH);
+                AvLay.Place(r.Bar.rectTransform, x2, RowH - 6f, wSt - 8f, 3f);
                 AvLay.Place(r.Tempo.rectTransform, x3, 0f, wTempo, RowH);
                 AvLay.Place(r.Force.rectTransform, x4, 0f, wForce, RowH);
             }
@@ -502,7 +508,7 @@ internal sealed partial class StrMfdPanel
 
         public override void Restyle()
         {
-            for (int i = 0; i < 5; i++) headers[i].color = AvInk.Muted;
+            for (int i = 0; i < 5; i++) headers[i].color = AvInk.Dim;
             headRule.color = AvInk.Hairline;
             emptyNote.Restyle();
             for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
@@ -511,14 +517,14 @@ internal sealed partial class StrMfdPanel
         private static void PaintRow(RowSlot r)
         {
             r.Back.Paint(r.Hover ? AvInk.Surface : Color.clear, Color.clear);
-            r.Hairline.color = AvInk.Hairline;
+            r.Hairline.color = AvInk.Hairline.WithAlpha(0.5f);
             r.Num.color = AvInk.Dim;
             r.Name.color = AvInk.Ink;
             Color danger = AvInk.State(AvState.Danger);
             r.Status.color = r.Staging ? danger : AvInk.Dim;
             r.Tempo.color = AvInk.Dim;
             r.Force.color = AvInk.Dim;
-            r.Bar.Track = StrUiKit.RaisedSlot();
+            r.Bar.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
             r.Bar.FillColor = r.Bar.FillEnd = danger;
             r.Bar.SetVerticesDirty();
         }
@@ -667,7 +673,7 @@ internal sealed partial class StrMfdPanel
 
         public override void Restyle()
         {
-            for (int i = 0; i < 3; i++) headers[i].color = AvInk.Muted;
+            for (int i = 0; i < 3; i++) headers[i].color = AvInk.Dim;
             headRule.color = AvInk.Hairline;
             emptyNote.Restyle();
             prevBtn.Restyle();
@@ -678,7 +684,7 @@ internal sealed partial class StrMfdPanel
 
         private static void PaintRow(ModSlot r)
         {
-            r.Hairline.color = AvInk.Hairline;
+            r.Hairline.color = AvInk.Hairline.WithAlpha(0.5f);
             r.Name.color = AvInk.Ink;
             r.Effect.color = r.Positive ? AvInk.State(AvState.Ready) : AvInk.State(AvState.Danger);
             r.Left.color = r.Perm ? AvInk.Muted : AvInk.Ink;
@@ -766,7 +772,7 @@ internal sealed partial class StrMfdPanel
 
 
                 frames[i].Paint(surface, Color.clear);
-                keys[i].color = AvInk.Muted;
+                keys[i].color = AvInk.Dim;
                 icons[i].color = i == 2 && !docActive ? AvInk.Dim.WithAlpha(0.35f) : select.WithAlpha(0.45f);
                 vals[i].color = i == 2 && !docActive ? AvInk.Dim : AvInk.Ink;
                 subs[i].color = AvInk.Dim;

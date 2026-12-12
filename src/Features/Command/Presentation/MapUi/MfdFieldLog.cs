@@ -11,15 +11,15 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-// Unified tactical feed tucked directly below the docked console: 4 pooled 28px slots, zero-alloc fill.
+// Four pooled rows below the docked console. Each message has room for a second line.
 internal static class MfdFieldLog
 {
     private const float CollapsedH = 36f;
     private const float OpenH = 168f;
     private const float HeadH = 40f;
-    private const float RowH = 28f;
+    private const float RowH = 30f;
     private const float PadX = 12f;
-    private const float SegWidth = 162f;
+    private const float SegWidth = 198f;
     private const float SegHeight = 28f;
     private const int RowCount = 4;
 
@@ -48,8 +48,7 @@ internal static class MfdFieldLog
     }
 
     private static RectTransform root, headerRoot, collapsedRoot;
-    private static AvFrame back, badgePill, segWell, collapsedBadge;
-    private static Image timelineRule;
+    private static AvFrame back, headerBand, badgePill, segWell, collapsedBadge;
     private static TMP_Text titleIcon, titleLabel, badgeText;
     private static TMP_Text collapsedIcon, collapsedStamp, collapsedMessage, collapsedBadgeText;
     private static AvControl foldBtn, collapsedFoldBtn;
@@ -83,7 +82,9 @@ internal static class MfdFieldLog
         if (!wasActive) root.gameObject.SetActive(true);
         AvBind.SiblingLast(root);
 
-        float w = columns.Log.width;
+        float scale = Mathf.Max(1f, columns.PanelScale);
+        root.localScale = new Vector3(scale, scale, 1f);
+        float w = columns.Log.width / scale;
         if (Mathf.Abs(w - width) > 0.5f)
         {
             width = w;
@@ -164,7 +165,6 @@ internal static class MfdFieldLog
             bool showBadge = matched > 0;
             if (collapsedBadge != null) collapsedBadge.gameObject.SetActive(showBadge);
             if (showBadge) AvText.Set(collapsedBadgeText, AvNum.Fixed(matched, 0));
-            if (timelineRule != null) timelineRule.gameObject.SetActive(false);
             return;
         }
 
@@ -210,18 +210,6 @@ internal static class MfdFieldLog
         for (int i = shown; i < RowCount; i++)
             rows[i].Rect.gameObject.SetActive(false);
 
-        if (timelineRule != null)
-        {
-            bool showLine = shown >= 2;
-            timelineRule.gameObject.SetActive(showLine);
-            if (showLine)
-            {
-                float lineTop = 44f + 6f;
-                float lineH = Mathf.Max(4f, (shown - 1) * RowH + (RowH - 12f));
-                MfdChromeLay.Place(timelineRule.rectTransform, new Rect(PadX + 40f, -lineTop, 1f, lineH));
-            }
-        }
-
         bool showOpenBadge = matched > 0;
         if (badgePill != null) badgePill.gameObject.SetActive(showOpenBadge);
         if (showOpenBadge) AvText.Set(badgeText, AvNum.Fixed(matched, 0));
@@ -263,7 +251,7 @@ internal static class MfdFieldLog
 
         back = AvFrame.Add(root, "Back", default);
         back.Radius = 0f;
-        back.Stroke = 1f;
+        back.Stroke = 0f;
         back.Bracket = 0f;
         back.Shadow = 0f;
         back.raycastTarget = true;
@@ -286,10 +274,13 @@ internal static class MfdFieldLog
     {
         headerRoot = AvLay.Child(root, "Header");
 
-        titleIcon = AvIcons.Make(headerRoot, AvIcon.Broadcast, 14f, Color.white);
+        headerBand = AvFrame.Add(headerRoot, "Band", default);
+        headerBand.Stroke = 0f;
+        AvLay.Fill(headerBand.rectTransform);
+        titleIcon = AvIcons.Make(headerRoot, AvIcon.Broadcast, 18f, Color.white);
         titleIcon.raycastTarget = false;
 
-        titleLabel = AvText.Make(headerRoot, "Title", AvTextRole.Head, MfdStrings.Map.EventLog, TextAlignmentOptions.MidlineLeft);
+        titleLabel = AvText.Make(headerRoot, "Title", AvTextRole.Title, MfdStrings.Map.EventLog, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(titleLabel, false);
         titleLabel.raycastTarget = false;
 
@@ -298,7 +289,6 @@ internal static class MfdFieldLog
         badgePill.Stroke = 0f;
         badgePill.raycastTarget = false;
         badgeText = AvText.Make(badgePill.rectTransform, "Text", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
-        AvText.Size(badgeText, AvTypeScale.Floor);
         badgeText.raycastTarget = false;
         AvText.Fit(badgeText, false);
         badgePill.gameObject.SetActive(false);
@@ -318,7 +308,7 @@ internal static class MfdFieldLog
             btnFrame.Bracket = 0f;
             AvLay.Fill(btnFrame.rectTransform);
 
-            TMP_Text label = AvText.Make(btnRt, "Filter", AvTextRole.ProseSmall, Filters[i], TextAlignmentOptions.Center);
+            TMP_Text label = AvText.Make(btnRt, "Filter", AvTextRole.Prose, Filters[i], TextAlignmentOptions.Center);
             label.raycastTarget = false;
             AvText.Fit(label, false);
             AvLay.Fill(label.rectTransform);
@@ -349,7 +339,7 @@ internal static class MfdFieldLog
         collapsedStamp.raycastTarget = false;
 
         collapsedMessage = AvText.Make(collapsedRoot, "Message", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(collapsedMessage, false);
+        AvText.Fit(collapsedMessage, true);
         collapsedMessage.overflowMode = TextOverflowModes.Ellipsis;
         collapsedMessage.raycastTarget = false;
 
@@ -358,7 +348,6 @@ internal static class MfdFieldLog
         collapsedBadge.Stroke = 0f;
         collapsedBadge.raycastTarget = false;
         collapsedBadgeText = AvText.Make(collapsedBadge.rectTransform, "Text", AvTextRole.DataSmall, "0", TextAlignmentOptions.Center);
-        AvText.Size(collapsedBadgeText, AvTypeScale.Floor);
         collapsedBadgeText.raycastTarget = false;
         AvText.Fit(collapsedBadgeText, false);
 
@@ -369,10 +358,6 @@ internal static class MfdFieldLog
 
     private static void BuildRows()
     {
-        timelineRule = AvLay.Solid(root, "Timeline", Color.clear);
-        timelineRule.raycastTarget = false;
-        timelineRule.gameObject.SetActive(false);
-
         for (int i = 0; i < RowCount; i++)
         {
             RectTransform rowRt = AvLay.Child(root, "Row " + i);
@@ -380,21 +365,21 @@ internal static class MfdFieldLog
             AvText.Fit(stamp, false);
             stamp.raycastTarget = false;
 
-            TMP_Text icon = AvIcons.Make(rowRt, AvIcon.Burst, 13f, Color.white);
-            icon.raycastTarget = false;
-
             AvFrame tagPill = AvFrame.Add(rowRt, "TagPill", default);
             tagPill.Radius = 0f;
             tagPill.Stroke = 0f;
             tagPill.Bracket = 0f;
             tagPill.raycastTarget = false;
+            tagPill.Shade = 0f;
 
-            TMP_Text tag = AvText.Make(rowRt, "Tag", AvTextRole.Micro, "", TextAlignmentOptions.Center);
+            TMP_Text icon = AvIcons.Make(rowRt, AvIcon.Burst, 13f, Color.white);
+            icon.raycastTarget = false;
+            TMP_Text tag = AvText.Make(rowRt, "Tag", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(tag, false);
             tag.raycastTarget = false;
 
             TMP_Text msg = AvText.Make(rowRt, "Msg", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(msg, false);
+            AvText.Fit(msg, true);
             msg.overflowMode = TextOverflowModes.Ellipsis;
             msg.raycastTarget = false;
 
@@ -434,17 +419,16 @@ internal static class MfdFieldLog
             float msgW = Mathf.Max(20f, w - 34f - 6f - badgeW - 8f - msgX);
             MfdChromeLay.Place(collapsedMessage.rectTransform, new Rect(msgX, 0f, msgW, CollapsedH));
             for (int i = 0; i < RowCount; i++) rows[i].Rect.gameObject.SetActive(false);
-            if (timelineRule != null) timelineRule.gameObject.SetActive(false);
         }
         else
         {
             MfdChromeLay.Place(headerRoot, new Rect(0f, 0f, w, HeadH));
-            MfdChromeLay.Place(titleIcon.rectTransform, new Rect(PadX, -(HeadH - 14f) * 0.5f, 14f, 14f));
+            MfdChromeLay.Place(titleIcon.rectTransform, new Rect(PadX, -(HeadH - 18f) * 0.5f, 18f, 18f));
             float foldX = w - 34f;
             MfdChromeLay.Place(foldBtn.Rect, new Rect(foldX, -7f, 26f, 26f));
-            float segW = Mathf.Min(SegWidth, Mathf.Max(76f, w * .41f));
+            float segW = Mathf.Min(SegWidth, Mathf.Max(120f, w * .44f));
             float segX = foldX - 6f - segW;
-            float titleX = PadX + 20f;
+            float titleX = PadX + 24f;
             float titleW = Mathf.Clamp(AvText.Width(titleLabel) + 2f, 32f, Mathf.Max(32f, segX - titleX - 34f));
             MfdChromeLay.Place(titleLabel.rectTransform, new Rect(titleX, 0f, titleW, HeadH));
             MfdChromeLay.Place(badgePill.rectTransform, new Rect(titleX + titleW + 5f, -11f, 26f, 18f));
@@ -455,16 +439,20 @@ internal static class MfdFieldLog
             for (int i = 0; i < filterButtons.Length; i++)
                 MfdChromeLay.Place(filterButtons[i].Rect, new Rect(2f + i * (segItemW + 2f), -2f, segItemW, SegHeight - 4f));
 
-            float rowY = 44f;
+            float rowY = HeadH + 4f;
+            bool compact = w < 380f;
+            float tagX = PadX + 44f;
+            float tagW = compact ? 22f : 72f;
             for (int i = 0; i < RowCount; i++)
             {
                 RowSlot slot = rows[i];
                 MfdChromeLay.Place(slot.Rect, new Rect(0f, -(rowY + i * RowH), w, RowH));
                 MfdChromeLay.Place(slot.Stamp.rectTransform, new Rect(PadX, 0f, 36f, RowH));
-                MfdChromeLay.Place(slot.Icon.rectTransform, new Rect(PadX + 46f, -(RowH - 13f) * 0.5f, 13f, 13f));
-                MfdChromeLay.Place(slot.TagPill.rectTransform, new Rect(PadX + 64f, -(RowH - 18f) * 0.5f, 54f, 18f));
-                MfdChromeLay.Place(slot.Tag.rectTransform, new Rect(PadX + 64f, 0f, 54f, RowH));
-                float msgX = PadX + 128f;
+                MfdChromeLay.Place(slot.TagPill.rectTransform, new Rect(tagX, -(RowH - 20f) * .5f, tagW, 20f));
+                MfdChromeLay.Place(slot.Icon.rectTransform, new Rect(tagX + 5f, -(RowH - 14f) * .5f, 14f, 14f));
+                AvBind.Active(slot.Tag.gameObject, !compact);
+                MfdChromeLay.Place(slot.Tag.rectTransform, new Rect(tagX + 23f, 0f, 45f, RowH));
+                float msgX = tagX + tagW + 10f;
                 MfdChromeLay.Place(slot.Message.rectTransform, new Rect(msgX, 0f, Mathf.Max(20f, w - PadX - msgX), RowH));
             }
         }
@@ -477,29 +465,31 @@ internal static class MfdFieldLog
         lastFxGen = AvFxDriver.Revision;
 
         MfdChromeLay.PaintSurface(back);
-        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
+        Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(1f);
-        Color neutralBadge = AvStyleHost.FuiColor("inert", AvTheme.SurfaceRaised).WithAlpha(1f);
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color neutralBadge = select.WithAlpha(.12f);
+        headerBand.Paint(AvInk.Surface, Color.clear);
 
-        if (titleIcon != null) titleIcon.color = AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.85f);
+        if (titleIcon != null) titleIcon.color = select;
         titleLabel.color = ink;
         badgePill.Paint(neutralBadge, Color.clear);
-        badgeText.color = ink;
+        badgeText.color = select;
         segWell.Paint(sunken, Color.clear);
 
         for (int i = 0; i < filterButtons.Length; i++) PaintSeg(filterButtons[i]);
         if (foldBtn != null) foldBtn.Restyle();
 
-        collapsedStamp.color = muted;
+        collapsedStamp.color = dim;
         collapsedBadge.Paint(neutralBadge, Color.clear);
-        collapsedBadgeText.color = ink;
+        collapsedBadgeText.color = select;
         if (collapsedFoldBtn != null) collapsedFoldBtn.Restyle();
 
         for (int i = 0; i < RowCount; i++)
             if (rows[i].Rect.gameObject.activeSelf) PaintRow(rows[i]);
 
-        if (timelineRule != null) timelineRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.75f);
+        if (folded) Fill();
     }
 
     private static void PaintRow(RowSlot slot)
@@ -508,21 +498,10 @@ internal static class MfdFieldLog
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color toneColor = ToneColor(slot.Tone);
         bool toned = slot.Tone != AvState.Inert;
-        // Same quiet chip as the Theater pills: faint fill, thin tinted outline, so a run of red rows is not a column of red blocks.
-        Color pillFill = toned
-            ? toneColor.WithAlpha(0.08f)
-            : AvStyleHost.FuiColor("inert", AvTheme.SurfaceRaised).WithAlpha(0.35f);
-
         slot.Stamp.color = dim;
-        slot.Icon.color = toneColor;
+        slot.Icon.color = toned ? toneColor : dim;
         slot.Tag.color = toned ? toneColor : dim;
-        float stroke = toned ? 1f : 0f;
-        if (slot.TagPill.Stroke != stroke)
-        {
-            slot.TagPill.Stroke = stroke;
-            slot.TagPill.SetVerticesDirty();
-        }
-        slot.TagPill.Paint(pillFill, toned ? toneColor.WithAlpha(0.5f) : Color.clear);
+        slot.TagPill.Paint(toned ? toneColor.WithAlpha(.12f) : AvInk.Raised.WithAlpha(.65f), Color.clear);
         slot.Message.color = slot.Important ? ink : dim;
     }
 
@@ -539,7 +518,7 @@ internal static class MfdFieldLog
         {
             seg.Frame.Paint(Color.Lerp(raised, select, 0.14f), Color.clear);
             seg.Frame.SetBottomBar(2f, select);
-            seg.Label.color = Color.Lerp(Color.white, select, 0.28f);
+            seg.Label.color = select;
         }
         else
         {
@@ -589,8 +568,7 @@ internal static class MfdFieldLog
             Object.Destroy(root.gameObject);
         }
         root = headerRoot = collapsedRoot = null;
-        back = badgePill = segWell = collapsedBadge = null;
-        timelineRule = null;
+        back = headerBand = badgePill = segWell = collapsedBadge = null;
         titleIcon = titleLabel = badgeText = null;
         collapsedIcon = collapsedStamp = collapsedMessage = collapsedBadgeText = null;
         foldBtn = collapsedFoldBtn = null;

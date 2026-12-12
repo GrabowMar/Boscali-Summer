@@ -25,7 +25,7 @@ internal static class Kr37Domain
     public const float FuelInternalKg = 9800f;
     public const float VtoMtowKg = 28100f;
     public const float StoMtowKg = 42000f;
-    public const float ValPresetFuelRatio = 0.225f;
+    public const float ValPresetFuelRatio = 0.17f; // Keep the twelve-cell VAL preset within its vertical takeoff limit.
 
     public const float RadarSize = 0.05f;
     public const float ValueCredits = 170f;
@@ -35,16 +35,17 @@ internal static class Kr37Domain
     public const float SpawnOffsetY = 2.33f * AirframeScale;
 
     // Propulsion & hover balance figures
-    public const float HoverCgStationX = 11.39f;
+    public const float CenterSectionExtensionM = 2.70f;
+    public const float HoverCgStationX = 11.39f + CenterSectionExtensionM / 2f;
     public const float LiftFanThrustKn = 41.7f;
     public const int LiftFanCount = 4;
     public const float LiftJetTotalForceTf = 17.01f;
-    public const float LiftJetCentroidArmM = 3.69f;
+    public const float LiftJetCentroidArmM = 3.69f + CenterSectionExtensionM / 2f;
     public const float RearJetDryThrustKn = 86.0f;
     public const float RearJetReheatThrustKn = 142.0f;
     public const float NozzleDuctEfficiency = 0.95f;
     public const float RearNozzleVerticalForceTf = 16.72f;
-    public const float RearNozzleCentroidArmM = 3.76f;
+    public const float RearNozzleCentroidArmM = 3.76f + CenterSectionExtensionM / 2f;
     public const float HoverAfterburnerLockoutMaxAxis = 0.3f;
 
     // Kinematics & weapon envelope limits
@@ -61,7 +62,7 @@ internal static class Kr37Domain
     public const float Krd9WarheadKg = 20f;
     public const float Krd9CruiseSpeedMs = 110f;
     public const float Krd9DashSpeedMs = 140f;
-    public const int DorsalCellCount = 8;
+    public const int DorsalCellCount = 12;
     public const int ExternalStationCount = 10;
     public const int CannonAmmoRounds = 500;
 
@@ -208,15 +209,9 @@ internal static class Kr37Domain
     public static readonly TankSpec[] FuelTankGroups =
     {
         new TankSpec("Tank_T1_Dorsal", 1600f, 7.60f),
-        new TankSpec("Tank_T2_Center", 3400f, 12.15f),
-        new TankSpec("Tank_T3_Wing", 2600f, 11.45f),
-        new TankSpec("Tank_T4_Booms", 2200f, 17.00f),
-    };
-
-    public static readonly string[] DorsalHardpointNames =
-    {
-        "Hardpoint_D1", "Hardpoint_D2", "Hardpoint_D3", "Hardpoint_D4",
-        "Hardpoint_D5", "Hardpoint_D6", "Hardpoint_D7", "Hardpoint_D8",
+        new TankSpec("Tank_T2_Center", 3400f, 12.15f + CenterSectionExtensionM / 2f),
+        new TankSpec("Tank_T3_Wing", 2600f, 11.45f + CenterSectionExtensionM / 2f),
+        new TankSpec("Tank_T4_Booms", 2200f, 17.00f + CenterSectionExtensionM),
     };
 
     public static readonly string[] ExternalHardpointNames =
@@ -323,22 +318,56 @@ internal static class Kr37Domain
     }
 
     // Landing gear. The legs hang fully extended in the model and stroke about 0.10-0.12 m at GearTuneMassKg.
-    // At authoring scale the CG is 1.01 m ahead of the bogies on an 8.60 m wheelbase, and the suspension ray starts
+    // At authoring scale the CG is 1.01 m ahead of the bogies on a 9.95 m wheelbase, and the suspension ray starts
     // 0.45 m above the axle. FoldDegrees turns the mount about X (+ swings the leg aft, - forward); FoldLift/FoldShift
-    // move the mount up/forward while folding so the level main bogie stows inside its well.
+    // move the mount up/forward while folding. The front axle ends at station 4.31 m,
+    // 0.37 m above the door line, keeping its 0.33 m tyres inside the clamshell.
     public const float GearTuneMassKg = 30000f;
-    public const float GearWheelbaseM = 8.60f * AirframeScale;
+    public const float GearWheelbaseM = (8.60f + CenterSectionExtensionM / 2f) * AirframeScale;
     public const float NoseGearLoadShare = (1.01f * AirframeScale) / GearWheelbaseM;
     internal static readonly GearSpec NoseGear =
-        new GearSpec(0.33f, NoseGearLoadShare, 0.78f, 346000f, 28000f, 0.60f, 0.08f, 90f, 0f, 0f);
+        new GearSpec(0.33f, NoseGearLoadShare, 0.78f, 346000f, 28000f, 0.60f, 0.08f, 90f, 0.13f, 0.42f);
     internal static readonly GearSpec MainGear =
         new GearSpec(0.475f, 0.5f * (1f - NoseGearLoadShare), 0.925f, 1080000f, 96000f, 0.70f, 0.25f, -90f, 0.56f, -0.20f);
 
-    // Keep a full-deflection taxi turn under 0.5 g: the aircraft can roll onto a wingtip before the tyres lose grip.
+    // Tight turns at walking pace. Limit the requested lateral acceleration as speed builds to keep
+    // weight on the inside bogie, including when the pilot holds full rudder during takeoff.
+    public const float NoseSteerMaxDeg = 50f;
     public static float NoseSteerLockDeg(float groundSpeed, float maxLockDeg) =>
         Math.Min(maxLockDeg,
-            (float)(Math.Atan(0.5 * 9.81 * GearWheelbaseM / Math.Max(groundSpeed * groundSpeed, 1e-3)) * (180.0 / Math.PI)));
+            (float)(Math.Atan2(0.38 * 9.81 * GearWheelbaseM, groundSpeed * groundSpeed) * (180.0 / Math.PI)));
+
+    // Both tail rollers normally clear the runway. A light initial rate lets the pilot rotate
+    // through first contact. The bump stop takes up the remaining clearance below the boom.
+    public const float TailWheelFoldDeg = 143f;
+    public const float TailWheelTravelM = 0.25f;
+
+    public static float TailWheelLoadN(float strokeM, float closingSpeedMs)
+    {
+        if (strokeM <= 0f) return 0f;
+        float compression = Math.Min(strokeM, TailWheelTravelM);
+        float spring = 115000f * compression + 450000f * Math.Max(0f, compression - 0.12f);
+        float damping = 16500f * closingSpeedMs;
+        return Math.Clamp(spring + damping, 0f, 90000f);
+    }
+
+    // Project the rotating arm onto the contact normal. The axle follows an arc, so a
+    // vertical mesh offset would pull it out of the fork as the suspension compresses.
+    public static float TailArmAngleDeg(float heightM, float leverM, float strokeM)
+    {
+        if (strokeM <= 0f || leverM <= 0f) return 0f;
+        double length = Math.Sqrt(heightM * heightM + leverM * leverM);
+        double target = (heightM + Math.Min(strokeM, TailWheelTravelM)) / length;
+        return (float)((Math.Asin(Math.Clamp(target, -1.0, 1.0)) - Math.Atan2(heightM, leverM)) * (180.0 / Math.PI));
+    }
 
     public static bool FitsVtoMtow(float totalMassKg) => totalMassKg <= VtoMtowKg;
     public static bool FitsStoMtow(float totalMassKg) => totalMassKg <= StoMtowKg;
+
+    // The KR-37 follows the KR-67 Ifrit: every hangar that lists it lists the KR-37 too, and faction supply is copied
+    // from it. Darkreach and Tarantula bays took the KR-37 before it followed the Ifrit, so they keep it.
+    public const string IfritKey = "Multirole1";
+    private static readonly string[] HangarHostKeys = { IfritKey, "Darkreach", "QuadVTOL1" };
+
+    public static bool IsHangarHostKey(string jsonKey) => jsonKey != null && Array.IndexOf(HangarHostKeys, jsonKey) >= 0;
 }

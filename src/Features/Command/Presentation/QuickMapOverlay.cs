@@ -16,10 +16,27 @@ internal sealed class QuickMapOverlay
     private const float Margin = 2f;
     private const float TelemetryInterval = 0.1f;
 
+    internal readonly struct Navigation
+    {
+        public readonly float ViewHeading, HalfFov;
+        public readonly string Fix;
+        public readonly Vector2 Offset;
+
+        public Navigation(float viewHeading, float halfFov, string fix, Vector2 offset)
+        {
+            ViewHeading = viewHeading;
+            HalfFov = halfFov;
+            Fix = fix;
+            Offset = offset;
+        }
+    }
+
     private RectTransform root;
     private CanvasGroup group;
     private AvVector chromeVector;
     private AvVector ringsVector;
+    private AvVector navigationVector;
+    private TMP_Text fixLabel;
     private TMP_Text topLeft, topRight, bottomLeft, bottomRight, northLabel;
     private readonly TMP_Text[] ringLabels = new TMP_Text[MaxRings];
 
@@ -66,6 +83,7 @@ internal sealed class QuickMapOverlay
 
         RectTransform ringsCenter = CenterOrigin(maskRect, "RingsCenter");
         ringsVector = AvVector.Create(ringsCenter, "Rings", VectorCapacity, HudGlow.Stroke, HudGlow.Alpha);
+        navigationVector = AvVector.Create(ringsCenter, "Navigation", 36, HudGlow.Stroke, HudGlow.Alpha);
 
         RectTransform chromeCenter = CenterOrigin(root, "ChromeCenter");
         chromeVector = AvVector.Create(chromeCenter, "Chrome", 240, HudGlow.Stroke, HudGlow.Alpha);
@@ -93,12 +111,17 @@ internal sealed class QuickMapOverlay
             ringLabels[i].gameObject.SetActive(false);
         }
 
+        fixLabel = MakeText(root, "NavigationFix", font, mat, TextAlignmentOptions.Center, HudType.Label, bold: true);
+        Anchor(fixLabel.rectTransform, .5f, .5f, Vector2.zero, new Vector2(44f, 18f));
+        fixLabel.gameObject.SetActive(false);
+
         go.SetActive(false);
         return true;
     }
 
     public void Present(RectTransform mapRoot, float alpha, float sidePx, float appliedScale, float displayFactor,
-        bool northUp, bool imperial, float headingDeg, string grid, string nearestBase, float baseDistM, int baseBearingDeg)
+        bool northUp, bool imperial, float headingDeg, string grid, string nearestBase, float baseDistM, int baseBearingDeg,
+        in Navigation navigation)
     {
         if (alpha <= 0.01f) { Hide(); return; }
         if (!Ensure(mapRoot)) return;
@@ -125,13 +148,14 @@ internal sealed class QuickMapOverlay
         int inkArgb = (ink32.a << 24) | (ink32.r << 16) | (ink32.g << 8) | ink32.b;
 
         float turnDeg = northUp ? 0f : headingDeg;
-        bool meshDirty = Mathf.Abs(sidePx - lastSide) > 0.5f
+        bool layoutDirty = Mathf.Abs(sidePx - lastSide) > 0.5f
             || Mathf.Abs(pxPerRing - lastRingPx) > 0.5f
             || ringCount != lastRings
             || northUp != lastNorthUp
-            || float.IsNaN(lastTurnDeg) || Mathf.Abs(Mathf.DeltaAngle(turnDeg, lastTurnDeg)) > 0.25f
-            || (northUp && (float.IsNaN(lastHdgDeg) || Mathf.Abs(Mathf.DeltaAngle(headingDeg, lastHdgDeg)) > 0.4f))
             || inkArgb != lastInkArgb;
+        bool meshDirty = layoutDirty
+            || float.IsNaN(lastTurnDeg) || Mathf.Abs(Mathf.DeltaAngle(turnDeg, lastTurnDeg)) > 0.25f
+            || (northUp && (float.IsNaN(lastHdgDeg) || Mathf.Abs(Mathf.DeltaAngle(headingDeg, lastHdgDeg)) > 0.4f));
 
         if (meshDirty)
         {
@@ -144,11 +168,12 @@ internal sealed class QuickMapOverlay
             lastInkArgb = inkArgb;
             PaintVectors(sidePx, pxPerRing, ringCount, northUp, turnDeg, headingDeg, ink, inkHi);
         }
-        if (meshDirty || ringLabelsDirty)
+        if (layoutDirty || ringLabelsDirty)
         {
             lastImperial = imperial;
             PlaceLabels(sidePx, pxPerRing, ringCount, northUp, ringStepM, imperial, inkHi, ink);
         }
+        PaintNavigation(navigation, sidePx, displayFactor * appliedScale, northUp, turnDeg, ink, inkHi);
 
         float now = Time.unscaledTime;
         if (telemetryDirty || now >= nextTelemetryUpdate)
@@ -157,6 +182,68 @@ internal sealed class QuickMapOverlay
             lastTelemetryScale = appliedScale;
             UpdateTelemetry(northUp, ringStepM, imperial, appliedScale, headingDeg, grid, nearestBase, baseDistM, baseBearingDeg, ink, inkHi, inkDim);
         }
+    }
+
+    // The pilot's heading stays on the long lubber line. The short sector independently
+    // follows the camera, so looking to either side does not rotate the flight reference.
+    private void PaintNavigation(in Navigation nav, float side, float scale, bool northUp, float turn, Color ink, Color hi)
+    {
+        AvQuadBuffer b = navigationVector.Buffer;
+        b.Clear();
+        float ownY = northUp ? 0f : -side * QuickMapMath.DecenterShare;
+        if (nav.HalfFov > 0f && nav.HalfFov < 90f && side >= 240f)
+        {
+            float radius = Mathf.Min(side * .10f, 76f);
+            float axis = 90f + turn - nav.ViewHeading;
+            Rgba mid = ink.ToRgba().WithAlpha(HudInk.LineMid);
+            AvStrokes.Arc(b, 0f, ownY, radius, axis - nav.HalfFov, axis + nav.HalfFov, 18, HudStroke.Hairline, mid);
+            for (int i = -1; i <= 1; i++)
+            {
+                float ray = (axis + i * nav.HalfFov) * Mathf.Deg2Rad;
+                float dx = Mathf.Cos(ray), dy = Mathf.Sin(ray);
+                float start = i == 0 ? radius - 4f : 14f;
+                float end = i == 0 ? radius + 4f : radius;
+                AvStrokes.Line(b, dx * start, ownY + dy * start, dx * end, ownY + dy * end,
+                    i == 0 ? HudStroke.Heavy : HudStroke.Hairline, i == 0 ? hi.ToRgba() : mid);
+            }
+        }
+
+        // In-frame airfields already have their own icon. Only a departing field needs a cue.
+        bool visible = false;
+        if (nav.Fix != null && QuickMapMath.TryNavigationCue(side, scale, northUp, turn, nav.Offset.x, nav.Offset.y,
+                out float x, out float y, out bool pinned) && (pinned || nav.Fix != "RTB"))
+        {
+            visible = true;
+            if (pinned)
+            {
+                float bearing = Mathf.Atan2(y - ownY, x) * Mathf.Rad2Deg;
+                AvStrokes.Chevron(b, x, y, 11f, bearing, HudStroke.Heavy, hi.ToRgba());
+            }
+            else AvStrokes.Diamond(b, x, y, 7f, HudStroke.Standard, hi.ToRgba());
+
+            float labelX = Mathf.Clamp(x, 70f - side * .5f, side * .5f - 70f);
+            float labelY = y + (y < ownY ? -18f : 18f);
+            if (Mathf.Abs(labelY) > side * .5f - 54f || RingOverlap(labelX, labelY))
+                labelY = 2f * y - labelY;
+            Vector2 at = new Vector2(labelX, labelY);
+            if (fixLabel.rectTransform.anchoredPosition != at) fixLabel.rectTransform.anchoredPosition = at;
+            if (fixLabel.color != hi) fixLabel.color = hi;
+            if (fixLabel.text != nav.Fix) fixLabel.text = nav.Fix;
+        }
+        if (visible != fixLabel.gameObject.activeSelf) fixLabel.gameObject.SetActive(visible);
+        navigationVector.Commit();
+    }
+
+    private bool RingOverlap(float x, float y)
+    {
+        for (int i = 0; i < ringLabels.Length; i++)
+        {
+            TMP_Text label = ringLabels[i];
+            if (!label.gameObject.activeSelf) continue;
+            Vector2 p = label.rectTransform.anchoredPosition;
+            if (Mathf.Abs(p.y - y) < 18f && Mathf.Abs(p.x - x) < 58f) return true;
+        }
+        return false;
     }
 
     private void PaintVectors(float sidePx, float pxPerRing, int ringCount, bool northUp, float turnDeg, float headingDeg, Color ink, Color inkHi)
@@ -314,6 +401,8 @@ internal sealed class QuickMapOverlay
         group = null;
         chromeVector = null;
         ringsVector = null;
+        navigationVector = null;
+        fixLabel = null;
         topLeft = topRight = bottomLeft = bottomRight = northLabel = null;
         for (int i = 0; i < ringLabels.Length; i++) ringLabels[i] = null;
         lastSide = lastRingPx = -1f;

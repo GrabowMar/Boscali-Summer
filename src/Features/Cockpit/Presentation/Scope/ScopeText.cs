@@ -12,16 +12,20 @@ internal enum ScopeAlign : byte { Left, Center, Right }
 internal sealed class ScopeText
 {
     public const float DesignAdvance = 0.65f;
+    // TMP character spacing is in hundredths of an em. Budget the extra air
+    // inside the existing advance so labels and tabular digits stay aligned.
+    private const float Tracking = 1.5f;
 
     private sealed class Slot
     {
         public TextMeshProUGUI Text;
         public char[] Chars = new char[32];
-        public int Length;
+        public int Length, Decimals;
         public float Size = -1f, Spacing = float.NaN;
         public Color Color;
         public TextAlignmentOptions Alignment = (TextAlignmentOptions)(-1);
-        public bool Bold, Rich;
+        public bool Bold, Rich, Active = true;
+        public Vector2 Position = new Vector2(float.NaN, float.NaN), Bounds;
     }
 
     private readonly RectTransform parent;
@@ -38,54 +42,75 @@ internal sealed class ScopeText
         this.parent = parent;
         this.font = font;
         this.material = material;
-        pool = new AvPool<Slot>(() => new Slot { Text = NewLabel() }, (s, on) => AvBind.Active(s.Text, on), initialCapacity: 16, maxCapacity: 256);
+        pool = new AvPool<Slot>(() => new Slot { Text = NewLabel() }, SetActive, initialCapacity: 16, maxCapacity: 256);
+    }
+
+    private static void SetActive(Slot slot, bool on)
+    {
+        if (slot.Active == on) return;
+        slot.Text.gameObject.SetActive(on);
+        slot.Active = on;
     }
 
     public void Begin() => pool.BeginFrame();
 
     public void End() => pool.EndFrame();
 
-    public void Draw(ReadOnlySpan<char> text, float x, float yMid, float size, ScopeAlign align, Color color, bool bold)
+    // Return the decimal count for ScopeCanvas's width calculation, including
+    // when an invisible word still needs to advance the following column.
+    public int Draw(ReadOnlySpan<char> text, float x, float yMid, float size, ScopeAlign align, Color color, bool bold)
     {
-        if (text.Length == 0 || color.a <= 0.001f) return;
+        if (text.IsEmpty) return 0;
+        if (color.a <= 0.001f) return PageInk.Decimals(text);
         Measure();
         Slot s = pool.Rent();
-        if (s == null) return;
+        if (s == null) return PageInk.Decimals(text);
 
         float fontSize = size * DesignAdvance / advance;
         if (s.Size != fontSize) { s.Text.fontSize = fontSize; s.Size = fontSize; }
-        float spacing = bold ? boldSpacing : 0f;
+        float spacing = Tracking + (bold ? boldSpacing : 0f);
         if (s.Bold != bold || float.IsNaN(s.Spacing)) { s.Text.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal; s.Bold = bold; }
         if (s.Spacing != spacing) { s.Text.characterSpacing = spacing; s.Spacing = spacing; }
-        TextAlignmentOptions alignment = align == ScopeAlign.Left ? TextAlignmentOptions.MidlineLeft : align == ScopeAlign.Right ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.Midline;
+        // A shared font baseline keeps changing digits, punctuation and units
+        // steady. Midline alignment moves each word to its own ink bounds.
+        TextAlignmentOptions alignment = align == ScopeAlign.Left ? TextAlignmentOptions.Left : align == ScopeAlign.Right ? TextAlignmentOptions.Right : TextAlignmentOptions.Center;
         if (s.Alignment != alignment) { s.Text.alignment = alignment; s.Alignment = alignment; }
         if (s.Color != color)
         {
             s.Text.color = color;
             s.Color = color;
-            Material glow = VanillaHudStyle.Glow(material, color);
-            if (glow != null && s.Text.fontSharedMaterial != glow) s.Text.fontSharedMaterial = glow;
         }
 
-        bool rich = PageInk.Decimals(text) > 0 && text.IndexOf('<') < 0;
-        if (s.Rich != rich) { s.Text.richText = rich; s.Rich = rich; s.Length = -1; }
-        ReadOnlySpan<char> shown = rich ? Mark(text) : text;
-        if (s.Length != shown.Length || !shown.SequenceEqual(new ReadOnlySpan<char>(s.Chars, 0, s.Length)))
+        // Compare the unformatted value. A steady reading needs no decimal markup or TMP update.
+        if (s.Length != text.Length || !text.SequenceEqual(new ReadOnlySpan<char>(s.Chars, 0, s.Length)))
         {
-            if (s.Chars.Length < shown.Length) s.Chars = new char[Math.Max(shown.Length, s.Chars.Length * 2)];
-            shown.CopyTo(s.Chars);
-            s.Length = shown.Length;
-            s.Text.SetCharArray(s.Chars, 0, s.Length);
+            if (s.Chars.Length < text.Length) s.Chars = new char[Math.Max(text.Length, s.Chars.Length * 2)];
+            text.CopyTo(s.Chars);
+            s.Length = text.Length;
+            s.Decimals = PageInk.Decimals(text);
+            bool rich = s.Decimals > 0 && text.IndexOf('<') < 0;
+            if (s.Rich != rich) { s.Text.richText = rich; s.Rich = rich; }
+            if (rich)
+            {
+                int length = Mark(text, s.Decimals);
+                s.Text.SetCharArray(marked, 0, length);
+            }
+            else s.Text.SetCharArray(s.Chars, 0, s.Length);
         }
 
         float w = text.Length * DesignAdvance * size * 1.1f + 6f, h = size * 1.5f;
         float left = align == ScopeAlign.Left ? x : align == ScopeAlign.Right ? x - w : x - w * 0.5f, top = yMid - h * 0.5f;
-        AvBind.Place(s.Text.rectTransform, left, top, w, h);
+        // The pool owns these transforms. Their anchor and pivot are fixed in NewLabel.
+        var position = new Vector2(left, -top);
+        var bounds = new Vector2(w, h);
+        if (s.Position != position) s.Text.rectTransform.anchoredPosition = s.Position = position;
+        if (s.Bounds != bounds) s.Text.rectTransform.sizeDelta = s.Bounds = bounds;
+        return s.Decimals;
     }
 
-    private ReadOnlySpan<char> Mark(ReadOnlySpan<char> s)
+    private int Mark(ReadOnlySpan<char> s, int decimals)
     {
-        int need = s.Length + PageInk.Decimals(s) * (dotLead.Length + dotTrail.Length);
+        int need = s.Length + decimals * (dotLead.Length + dotTrail.Length);
         if (marked.Length < need) marked = new char[need * 2];
         int n = 0;
         for (int i = 0; i < s.Length; i++)
@@ -95,7 +120,7 @@ internal sealed class ScopeText
             marked[n++] = '.';
             dotTrail.CopyTo(marked, n); n += dotTrail.Length;
         }
-        return new ReadOnlySpan<char>(marked, 0, n);
+        return n;
     }
 
     private char[] Space(float designEm) =>
@@ -106,7 +131,7 @@ internal sealed class ScopeText
         if (advance > 0f) return;
         TMP_FontAsset face = font != null ? font : AvType.Face(AvFace.Mono);
         FontMetrics m = AvLabelPool.MeasureFont(face);
-        advance = m.Advance;
+        advance = m.Advance + Tracking * 0.01f;
         boldSpacing = m.BoldSpacing;
 
         float lead = (DesignAdvance - PageInk.DotAdvance) * 0.5f - PageInk.DotShift, trail = DesignAdvance - PageInk.DotAdvance - lead;

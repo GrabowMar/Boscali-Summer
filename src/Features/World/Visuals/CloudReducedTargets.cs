@@ -1,0 +1,213 @@
+using System;
+using UnityEngine;
+using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Features.World.Domain;
+
+namespace BoscaliSummer.Features.World.Visuals;
+
+// What one frame of the reduced-resolution march needs the resolve to blend: the camera's own movement and whether last
+// frame's image may be reused at all. The numbers a shader would otherwise have to guess.
+internal struct CloudResolveInputs
+{
+    public bool HistoryUsable, Temporal;
+    public int HistoryFrames;
+    public Matrix4x4 PreviousViewProjection;
+    public Vector3 CameraDelta;
+    public float JitterPhase;
+}
+
+// The reduced-resolution cloud image: the march (colour, and beside it the scene depth it stopped at and where the cloud
+// starts, both log-encoded into a half-precision pair), the resolved image the composite and the sun read, and with the
+// temporal blend last frame's resolved image and depth info. All of it is owned by the render-target pool's sky budget, so
+// an allocation can still be refused: Ensure then retries a little smaller and, if the pool stays full, backs off instead
+// of trying every frame.
+internal sealed class CloudReducedTargets : IDisposable
+{
+    internal static readonly int CoverId = Shader.PropertyToID("_BoscaliCloudCover");
+    internal static readonly int CoverFrameId = Shader.PropertyToID("_BoscaliCloudCoverFrame");
+    internal static readonly int LayerDepthId = Shader.PropertyToID("_BoscaliCloudLayerDepth");
+    internal static readonly int JitterId = Shader.PropertyToID("_CloudFrame");
+    private static readonly int SizeId = Shader.PropertyToID("_CloudReducedSize");
+    private static readonly int FreshId = Shader.PropertyToID("_CloudFreshTex");
+    private static readonly int FreshInfoId = Shader.PropertyToID("_CloudFreshInfo");
+    private static readonly int HistoryId = Shader.PropertyToID("_CloudHistoryTex");
+    private static readonly int HistoryInfoId = Shader.PropertyToID("_CloudHistoryInfo");
+    private static readonly int ResolveId = Shader.PropertyToID("_CloudResolve");
+    private static readonly int PreviousViewProjectionId = Shader.PropertyToID("_CloudPrevViewProj");
+    private static readonly int CameraDeltaId = Shader.PropertyToID("_CloudCamDelta");
+
+    // Blend tuning, handed to the resolve as one vector: still-camera weight of the new frame, moving-camera weight, and how
+    // many standard deviations of the new frame's neighbourhood the history may stray before it is clipped back.
+    internal static Vector3 Blend = new Vector3(0.08f, 0.5f, 1.25f);
+
+    private const float RetrySeconds = 0.5f;
+
+    private readonly RenderTargetIdentifier[] marchTargets = new RenderTargetIdentifier[2];
+    private RenderTexture fresh, freshInfo, resolved, history, historyInfo;
+    private int requestedWidth, requestedHeight;
+    private bool requestedTemporal, refused, needsClear;
+    private long refusedPoolBytes;
+    private float retryAt;
+    private float jitter;
+
+    internal int Width { get; private set; }
+    internal int Height { get; private set; }
+    internal long TargetBytes { get; private set; }
+
+    // Counts every (re)allocation: a new set of targets holds nothing worth blending.
+    internal int Generation { get; private set; }
+
+    internal static bool Supported =>
+        SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) &&
+        SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGHalf);
+
+    // The targets are there, whole, and suit this request: the size the plan gives (so a screen that plans the same size needs
+    // no new ones) and, with the temporal blend, a history. A history kept from before costs nothing to leave in place when the
+    // blend is switched off, and switching it back on then needs no new targets.
+    internal bool Fits(int fullWidth, int fullHeight, bool temporal)
+    {
+        CloudReducedSize plan = CloudReducedPlan.Plan(fullWidth, fullHeight, Quality());
+        return requestedWidth == plan.Width && requestedHeight == plan.Height && (!temporal || history != null) && Alive();
+    }
+
+    internal bool Usable => Alive();
+
+    internal bool Ensure(int fullWidth, int fullHeight, bool temporal)
+    {
+        float quality = Quality();
+        CloudReducedSize wanted = CloudReducedPlan.Plan(fullWidth, fullHeight, quality);
+        if (Fits(fullWidth, fullHeight, temporal)) return true;
+        bool same = requestedWidth == wanted.Width && requestedHeight == wanted.Height && requestedTemporal == temporal;
+        if (refused && same && refusedPoolBytes == FxRtPool.SkyBytes && Time.unscaledTime < retryAt) return false;
+
+        Release();
+        if (!Supported) { MarkRefused(); return false; }
+        requestedWidth = wanted.Width; requestedHeight = wanted.Height; requestedTemporal = temporal;
+        for (int attempt = 0; attempt < CloudReducedPlan.MaxAttempts; attempt++)
+        {
+            CloudReducedSize size = CloudReducedPlan.Plan(fullWidth, fullHeight, quality, attempt);
+            Width = size.Width; Height = size.Height;
+            fresh = Target(Width, Height, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds Fresh");
+            freshInfo = Target(Width, Height, RenderTextureFormat.RGHalf, FilterMode.Point, "Boscali Clouds Info");
+            resolved = Target(Width, Height, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds");
+            bool ok = Acquire(fresh) && Acquire(freshInfo) && Acquire(resolved);
+            if (ok && temporal)
+            {
+                history = Target(Width, Height, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds History");
+                historyInfo = Target(Width, Height, RenderTextureFormat.RGHalf, FilterMode.Point, "Boscali Clouds History Info");
+                ok = Acquire(history) && Acquire(historyInfo);
+            }
+            if (ok)
+            {
+                TargetBytes = CloudReducedPlan.Bytes(size, temporal);
+                refused = false;
+                needsClear = true;
+                Generation++;
+                return true;
+            }
+            Release();
+        }
+        MarkRefused();
+        return false;
+    }
+
+    internal void Record(CommandBuffer cmd, Material march, int marchPass, Material composite, int resolvePass,
+        in CloudResolveInputs inputs)
+    {
+        var size = new Vector4(Width, Height, 1f / Width, 1f / Height);
+        march.SetVector(SizeId, size);
+        composite.SetVector(SizeId, size);
+        composite.SetTexture(FreshId, fresh);
+        composite.SetTexture(FreshInfoId, freshInfo);
+        composite.SetTexture(HistoryId, history != null ? history : fresh);
+        composite.SetTexture(HistoryInfoId, historyInfo != null ? historyInfo : freshInfo);
+        bool blend = inputs.Temporal && inputs.HistoryUsable && history != null;
+        composite.SetVector(ResolveId, new Vector4(blend ? 1f : 0f, CloudBlend.NewFrameWeight(Blend.x, inputs.HistoryFrames),
+            CloudBlend.NewFrameWeight(Blend.y, inputs.HistoryFrames), Blend.z));
+        composite.SetVector(CameraDeltaId, inputs.CameraDelta);
+        cmd.SetGlobalMatrix(PreviousViewProjectionId, inputs.PreviousViewProjection);
+
+        if (needsClear)
+        {
+            ClearTarget(cmd, history); ClearTarget(cmd, historyInfo);
+            ClearTarget(cmd, resolved); ClearTarget(cmd, freshInfo);
+            needsClear = false;
+        }
+        cmd.SetGlobalFloat(JitterId, inputs.JitterPhase);
+        cmd.SetGlobalTexture(CoverId, resolved);
+        cmd.SetGlobalTexture(LayerDepthId, freshInfo);
+        cmd.SetGlobalFloat(CoverFrameId, 1f);
+
+        marchTargets[0] = fresh;
+        marchTargets[1] = freshInfo;
+        cmd.SetRenderTarget(marchTargets, marchTargets[0]);
+        cmd.SetViewport(new Rect(0f, 0f, Width, Height));
+        cmd.DrawProcedural(Matrix4x4.identity, march, marchPass, MeshTopology.Triangles, 3);
+        cmd.SetRenderTarget(resolved);
+        cmd.SetViewport(new Rect(0f, 0f, Width, Height));
+        cmd.DrawProcedural(Matrix4x4.identity, composite, resolvePass, MeshTopology.Triangles, 3);
+
+        if (history != null)
+        {
+            (resolved, history) = (history, resolved);
+            (freshInfo, historyInfo) = (historyInfo, freshInfo);
+        }
+    }
+
+    // Where the next frame's march starts along its rays; see CloudJitter.
+    internal float NextJitter(bool temporal) => jitter = CloudJitter.Next(jitter, temporal);
+
+    private static float Quality() =>
+        Mathf.Clamp(FxBus.Scales.RenderTargets, CloudReducedPlan.MinQuality, CloudReducedPlan.MaxQuality);
+
+    private bool Alive() =>
+        fresh != null && fresh.IsCreated() && freshInfo.IsCreated() && resolved.IsCreated() &&
+        (history == null || (history.IsCreated() && historyInfo.IsCreated()));
+
+    private void MarkRefused()
+    {
+        refused = true;
+        refusedPoolBytes = FxRtPool.SkyBytes;
+        retryAt = Time.unscaledTime + RetrySeconds;
+    }
+
+    private static bool Acquire(RenderTexture target) => target.Create() && FxRtPool.Own(target, true);
+
+    private static void ClearTarget(CommandBuffer cmd, RenderTexture target)
+    {
+        if (target == null) return;
+        cmd.SetRenderTarget(target);
+        cmd.ClearRenderTarget(false, true, Color.clear);
+    }
+
+    private static RenderTexture Target(int w, int h, RenderTextureFormat format, FilterMode filter, string name) =>
+        new RenderTexture(w, h, 0, format, RenderTextureReadWrite.Linear)
+        { name = name, filterMode = filter, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+
+    private void Release()
+    {
+        Free(ref fresh); Free(ref freshInfo); Free(ref resolved); Free(ref history); Free(ref historyInfo);
+        Width = Height = 0;
+        TargetBytes = 0;
+        needsClear = false;
+    }
+
+    private static void Free(ref RenderTexture texture)
+    {
+        if (texture == null) return;
+        FxRtPool.Disown(texture);
+        texture.Release();
+        UnityEngine.Object.Destroy(texture);
+        texture = null;
+    }
+
+    public void Dispose()
+    {
+        Release();
+        refused = false;
+        retryAt = 0f;
+        requestedWidth = requestedHeight = 0;
+        jitter = 0f;
+    }
+}

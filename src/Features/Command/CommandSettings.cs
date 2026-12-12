@@ -34,6 +34,7 @@ internal sealed class CommandSettings
     public ConfigEntry<bool> MapLeftDragBox { get; }
     public ConfigEntry<bool> MapClickAdds { get; }
     public ConfigEntry<bool> MapCursor { get; }
+    public ConfigEntry<bool> ExpandSelection { get; }
     public ConfigEntry<MapBoxSide> MapBoxSide { get; }
     public ConfigEntry<bool> MapRightDragTurns { get; }
     public ConfigEntry<bool> MapDoubleClickZoom { get; }
@@ -144,6 +145,10 @@ internal sealed class CommandSettings
             SettingsTab.Map, "CONTACTS & MOUSE");
         // Keep the configuration key readable for existing profiles.
         MapMinis3D = s.Toggle("MapMinis3D", true, "Legacy relief miniature preference, retained for older profiles.");
+        ExpandSelection = s.ClientToggle("ExpandSelection", true,
+            "Hold the left mouse button still on the expanded map to grow a radius in metres. Release to add visible contacts. Drag or press Esc to cancel.",
+            MfdStrings.Settings.ExpandSelection, "Hold LMB still on the map to grow a circle. Release to add contacts. Drag or press Esc to cancel.",
+            SettingsTab.Map, "CONTACTS & MOUSE");
         MapCursor = s.ClientToggle("MapCursor", true,
             "A themed cursor in missions. On the expanded map it shows what the mouse would do: select or drop a contact, box add or drop, pan, turn, place an armed tool, or move the selection. Off keeps the system arrow.",
             MfdStrings.Settings.TacticalCursor, "A themed cursor; on the map it shows what a click would do: select, drop, box, pan, turn, place or move. OFF: the system arrow.",
@@ -192,14 +197,14 @@ internal sealed class CommandSettings
             MfdStrings.Settings.QuickMapNorthUp, "Start quick map North-Up instead of Heading-Up (can also toggle with N while held).",
             SettingsTab.Map, "QUICK MAP");
         QuickMapOverlays = s.ClientToggle("QuickMapOverlays", true,
-            "Show airbases and the tactical frontline/control overlay on the quick map.",
-            MfdStrings.Settings.QuickMapOverlays, "Show airbases and the tactical frontline/control overlay on the quick map.",
+            "Show airbases, front lines, camera view and navigation cues on the quick map.",
+            MfdStrings.Settings.QuickMapOverlays, "Show airbases, front lines and the camera sector. Follow your landing zone (LZ), range mark (MRK) or return field (RTB).",
             SettingsTab.Map, "QUICK MAP");
 
         TerrainGhost = s.ClientLevel("TerrainGhost", 0f,
-            "Visor terrain ghost: a very faint wire relief of the real ground around and below your aircraft, drawn over the cockpit view in the HUD's green. Ground that can hit you glows brighter in the same green. 0 turns it off, 1 is clearly visible. Needs a map with baked terrain. Applies now; no restart.",
+            "Draw terrain and shorelines in the visor palette. Ground near or above your altitude uses the caution color. Set to 0 to hide the grid. Requires a map with baked terrain.",
             0f, 1f, 0.05f, MfdStrings.Settings.TerrainGhost,
-            "Show a faint wireframe of nearby terrain. Set to 0% to hide it.",
+            "Trace terrain and coasts. High ground uses the caution color. Set to 0% to hide the grid.",
             SettingsTab.Hud, "TERRAIN", v => AvNum.Percent(v));
 
         ConfigEntry<int> quietDefaults = s.Entry("QuietVisorDefaults", 0,

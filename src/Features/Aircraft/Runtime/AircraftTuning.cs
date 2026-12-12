@@ -24,13 +24,8 @@ internal struct TuningReadout
         _ => Fuel0 > 0f,
     };
 
-    public bool Affects(TuningPart part)
-    {
-        if (part == null) return false;
-        for (int i = 0; i < part.Channels.Length; i++)
-            if (Has(part.Channels[i])) return true;
-        return false;
-    }
+    // The first channel is the benefit. A fuel penalty alone cannot make a part compatible.
+    public bool Affects(TuningPart part) => part != null && part.Channels.Length > 0 && Has(part.Channels[0]);
 }
 
 // Ace Combat style aircraft parts. Every effect scales a field the owning client simulates (engines,
@@ -83,6 +78,12 @@ internal static class AircraftTuning
     public static void Clear(AircraftDefinition definition)
     {
         if (definition != null && !string.IsNullOrEmpty(definition.jsonKey)) Save(definition.jsonKey, new List<string>());
+    }
+
+    public static void Restore(AircraftDefinition definition, IReadOnlyList<string> ids)
+    {
+        if (Allowed && definition != null && !string.IsNullOrEmpty(definition.jsonKey))
+            Save(definition.jsonKey, new List<string>(ids));
     }
 
     private static void Save(string key, List<string> ids)

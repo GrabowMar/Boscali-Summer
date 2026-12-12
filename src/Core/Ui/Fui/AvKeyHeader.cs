@@ -7,7 +7,7 @@ namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvKeyHeader : AvPart
 {
-    private const float ButtonW = 30f, ButtonGap = 3f;
+    private const float ButtonW = 32f, ButtonGap = 4f;
     private readonly TMP_Text icon, title, caption;
     private readonly Image rule, cap;
     private readonly AvControl[] buttons;
@@ -15,12 +15,22 @@ public sealed class AvKeyHeader : AvPart
 
     public AvControl this[int index] => buttons[index];
 
+    public void SetButtonShown(int index, bool shown)
+    {
+        GameObject key = buttons[index].gameObject;
+        if (key.activeSelf == shown) return;
+        key.SetActive(shown);
+        Arrange();
+        Changed();
+    }
+
     public AvKeyHeader(RectTransform parent, AvIcon glyph, string titleText, params AvControl.Spec[] specs)
     {
         Rect = AvLay.Child(parent, "Header " + titleText);
-        icon = AvIcons.Make(Rect, glyph, 14f, Color.white);
+        icon = AvIcons.Make(Rect, glyph, 16f, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft, true);
         caption = AvText.Make(Rect, "Caption", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
+        AvText.Fit(caption, false);
         rule = AvLay.Solid(Rect, "Rule", Color.clear);
         cap = AvLay.Solid(Rect, "Cap", Color.clear);
         buttons = new AvControl[specs.Length];
@@ -44,16 +54,23 @@ public sealed class AvKeyHeader : AvPart
         Changed();
     }
 
+    private float ButtonSpace()
+    {
+        int count = 0;
+        foreach (AvControl key in buttons) if (key.gameObject.activeSelf) count++;
+        return count == 0 ? 0f : count * (ButtonW + ButtonGap) - ButtonGap;
+    }
+
     private float TitleWidth(float width)
     {
-        float strip = buttons.Length == 0 ? 0f : buttons.Length * (ButtonW + ButtonGap) - ButtonGap;
+        float strip = ButtonSpace();
         float left = width - strip;
         float captionW = Mathf.Min(AvText.Width(caption) + 2f, Mathf.Max(0f, left - 90f));
-        return Mathf.Max(30f, left - (buttons.Length == 0 ? 0f : 8f) - captionW - 30f);
+        return Mathf.Max(30f, left - (strip == 0f ? 0f : 8f) - captionW - 30f);
     }
 
     private bool TitleRow(float width) => AvText.Width(title) > TitleWidth(width);
-    private float TitleHeight(float width) => Mathf.Max(22f, AvText.Height(title, width - 22f));
+    private float TitleHeight(float width) => Mathf.Max(22f, AvText.Height(title, width - 24f));
 
     public override float Measure(float width) => TitleRow(width) ? TitleHeight(width) + 28f : 28f;
 
@@ -69,16 +86,21 @@ public sealed class AvKeyHeader : AvPart
     {
         if (placedW < 0f) return;
         float w = placedW;
-        float strip = buttons.Length == 0 ? 0f : buttons.Length * (ButtonW + ButtonGap) - ButtonGap;
+        float strip = ButtonSpace();
         float left = w - strip;
         bool titleRow = TitleRow(w);
         float keyY = titleRow ? TitleHeight(w) : 0f;
-        for (int i = 0; i < buttons.Length; i++)
-            AvLay.Place(buttons[i].Rect, left + i * (ButtonW + ButtonGap), keyY + 1f, ButtonW, 25f);
+        float keyX = left;
+        foreach (AvControl button in buttons)
+        {
+            if (!button.gameObject.activeSelf) continue;
+            AvLay.Place(button.Rect, keyX, keyY + 1f, ButtonW, 25f);
+            keyX += ButtonW + ButtonGap;
+        }
         float captionW = Mathf.Min(AvText.Width(caption) + 2f, Mathf.Max(0f, left - 90f));
-        float captionX = left - (buttons.Length == 0 ? 0f : 8f) - captionW;
-        AvLay.Place(icon.rectTransform, 0f, 6f, 14f, 14f);
-        AvLay.Place(title.rectTransform, 20f, 0f, titleRow ? w - 20f : TitleWidth(w), titleRow ? keyY : 26f);
+        float captionX = left - (strip == 0f ? 0f : 8f) - captionW;
+        AvLay.Place(icon.rectTransform, 1f, 5f, 16f, 16f);
+        AvLay.Place(title.rectTransform, 24f, 0f, titleRow ? w - 24f : TitleWidth(w), titleRow ? keyY : 26f);
         AvLay.Place(caption.rectTransform, captionX, keyY, captionW, 26f);
         AvLay.Place(rule.rectTransform, 0f, placedH - 1f, w, 1f);
         AvLay.Place(cap.rectTransform, 0f, placedH - 2f, 28f, 2f);

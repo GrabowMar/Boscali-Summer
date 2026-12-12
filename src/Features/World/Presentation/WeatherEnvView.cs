@@ -55,15 +55,14 @@ internal sealed class WeatherEnvView
     private EnvStormRiskBar stormBar;
     private EnvProfile profile;
     private EnvOutlookStrip outlook;
-    private AvNote outlookHeldNote;
     private EnvKvTile sunTile, moonTile, windTile;
     private EnvBaroGauge densityGauge;
     private AvRow viewAirRow;
 
     private const string OutlookAtPosHelp =
-        "Outlook at position: sky over where you are now across upcoming intervals.";
+        "Forecast over your current position. Times are minutes from now.";
     private const string OutlookMovingHelp =
-        "Outlook: sky over the theater across upcoming intervals.";
+        "Forecast across the theater. Times are minutes from now.";
 
     private string tileNext;
     private long viewKey = long.MinValue, tileKey = long.MinValue;
@@ -107,9 +106,6 @@ internal sealed class WeatherEnvView
         nextTile = Track(p.Add(new AvKeyValueRow(p.Content, MfdStrings.Weather.NextChange, withMeter: true, height: 36f)));
         outlook = Track(p.Add(new EnvOutlookStrip(p.Content, 5)));
 
-        outlookHeldNote = p.Add(new AvNote(p.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
-        outlookHeldNote.SetShown(false);
-
         profileHead = Track(p.Section(AvIcon.Cloud, MfdStrings.Weather.CloudProfile, string.Empty));
         profile = Track(p.Add(new EnvProfile(p.Content)));
 
@@ -121,6 +117,13 @@ internal sealed class WeatherEnvView
 
         viewAirRow = Track(p.Add(new AvRow(p.Content)));
 
+        AvTip.Set(card.Rect, "Flight category reflects visibility and cloud ceiling. Active weather hazards appear here.");
+        AvTip.Set(visTile.Rect, "Horizontal visibility in kilometers.");
+        AvTip.Set(windTile.Rect, "Wind speed in knots and the direction it comes from.");
+        AvTip.Set(rainTile.Rect, "Current precipitation intensity. The outlook shows the chance of precipitation later.");
+        AvTip.Set(stormBar.Rect, "Estimated risk from precipitation, turbulence and upcoming storms.");
+        AvTip.Set(densityGauge.Rect, "Air density as a percentage of standard sea-level density.");
+
         emptyRow = p.Add(new AvRow(p.Content));
         emptyRow.Set(MfdStrings.Weather.NoMissionLoaded, "", "", AvState.Inert);
         emptyRow.SetShown(false);
@@ -131,11 +134,7 @@ internal sealed class WeatherEnvView
         if (d == null) return;
         SetEmpty(!d.HasMission);
         Console.Footer.Set(d.Footer, d.FooterState);
-        if (!d.HasMission)
-        {
-            outlookHeldNote.SetShown(false);
-            return;
-        }
+        if (!d.HasMission) return;
         ApplyWeather(d);
         ApplySky(d);
     }
@@ -198,8 +197,8 @@ internal sealed class WeatherEnvView
         int stormKeyVal = (d.Regime == WeatherRegimeType.Storm ? -2 : stormAt) * 200 + pct;
         if (Moved(ref stormKey, ref stormSeen, stormKeyVal))
         {
-            AvState riskState = pct >= 65 || d.Regime == WeatherRegimeType.Storm ? AvState.Danger
-                : pct >= 30 || stormAt >= 0 ? AvState.Caution : AvState.Ready;
+            AvState riskState = pct >= EnvStormRiskBar.High || d.Regime == WeatherRegimeType.Storm ? AvState.Danger
+                : pct >= EnvStormRiskBar.Moderate || stormAt >= 0 ? AvState.Caution : AvState.Ready;
             string word = riskState == AvState.Danger ? "High" : riskState == AvState.Caution ? "Moderate" : "Low";
             stormHead.SetCaption(word + " · " + pct + "%");
             stormBar.Set(pct, riskState);
@@ -214,6 +213,7 @@ internal sealed class WeatherEnvView
                 Mathf.RoundToInt(d.CameraAlt / 5f), d.HasCamera, (int)statusState, d.Code)))
         {
             profileHead.SetCaption(status);
+            AvTip.Set(profile.Rect, d.Name + " · Cloud base and top relative to your camera altitude.");
             profile.Set(new EnvProfileData
             {
                 Base = d.Deck, Top = d.Top, CameraAlt = d.CameraAlt, HasCamera = d.HasCamera,
@@ -236,8 +236,9 @@ internal sealed class WeatherEnvView
                 bool coldWet = d.ViewTemperature < 0f && Mathf.Max(d.ViewRain, d.ViewMoisture) > 0.02f;
                 string fall = WeatherClimate.Snow(d.ViewTemperature) >= 0.5f ? MfdStrings.Weather.Snow : MfdStrings.Weather.RainLabel;
                 string air = wet ? fall : coldWet ? "Cold moisture" : cloud ? "In cloud" : "Clear air";
-                viewAirRow.Set(MfdStrings.Weather.AirAtCamera(air),
-                    MfdStrings.Weather.CloudMoisture(AvNum.Percent(d.ViewCloud), fall, AvNum.Percent(d.ViewRain), AvNum.Percent(d.ViewMoisture)),
+                AvTip.Set(viewAirRow.Rect, MfdStrings.Weather.CloudMoisture(AvNum.Percent(d.ViewCloud), fall,
+                    AvNum.Percent(d.ViewRain), AvNum.Percent(d.ViewMoisture)));
+                viewAirRow.Set(MfdStrings.Weather.AirAtCamera(air), string.Empty,
                     MfdStrings.Weather.C(AvNum.Fixed(d.ViewTemperature, 0)), coldWet ? AvState.Caution : AvState.Info);
             }
         }
@@ -251,26 +252,21 @@ internal sealed class WeatherEnvView
                 slPct < 55 ? AvState.Caution : AvState.Ready);
         }
 
-        bool hasForecast = rows != null && rows.Length > 0;
+        bool hasForecast = !d.ForecastHeld && rows != null && rows.Length > 0;
+        outlookHead.SetShown(!d.ForecastHeld);
+        AvTip.Set(outlook.Rect, d.AtPosition ? OutlookAtPosHelp : OutlookMovingHelp);
         outlook.SetShown(hasForecast);
-        outlookHeldNote.SetShown(!hasForecast && d.ForecastHeld);
+        // The footer already explains a weather hold. A stopped clock has no transition to meter.
+        nextTile.SetShown(!d.ForecastHeld);
         if (!hasForecast)
         {
-            if (d.ForecastHeld)
-            {
-                outlookHead.SetCaption(MfdStrings.Weather.OutlookHeld);
-                outlookHeldNote.Set(MfdStrings.Weather.OutlookHeldWeatherTapePausedAtCurrent, AvState.Caution);
-            }
-            else
-            {
-                outlookHead.SetCaption(MfdStrings.Weather.Unavailable);
-            }
+            outlookHead.SetCaption(MfdStrings.Weather.Unavailable);
             return;
         }
 
-        outlookHead.SetCaption(string.Empty);
+        outlookHead.SetCaption(d.Snow ? MfdStrings.Weather.ChanceOfSnow : MfdStrings.Weather.ChanceOfRain);
         int cellCount = Mathf.Min(5, rows.Length);
-        int nextOutlookKey = HashCode.Combine(cellCount, d.Snow, d.WindFrom, Mathf.RoundToInt(d.WindKts));
+        int nextOutlookKey = HashCode.Combine(cellCount, d.Snow);
         for (int i = 0; i < cellCount; i++)
         {
             EnvForecastRow r = rows[i];
@@ -280,13 +276,12 @@ internal sealed class WeatherEnvView
         }
         if (Moved(ref outlookKey, ref outlookSeen, nextOutlookKey))
         {
-            string windCol = AvNum.Fixed(d.WindFrom, 0).PadLeft(3, '0') + "/" + AvNum.Fixed(d.WindKts, 0).PadLeft(2, '0');
             for (int i = 0; i < cellCount; i++)
             {
                 EnvForecastRow r = rows[i];
                 AvState st = r.Regime == WeatherRegimeType.Storm ? AvState.Danger
                     : r.Rain > 0.2f ? AvState.Caution : RegimeState(r.Regime);
-                outlook.Set(i, OffsetLabel(i, r.OffsetMinutes), i == 0, r.Regime, RegimeWord(r.Regime, d.Snow), windCol, r.Rain, st, true, d.Snow);
+                outlook.Set(i, OffsetLabel(i, r.OffsetMinutes), i == 0, r.Regime, RegimeWord(r.Regime, d.Snow), r.Rain, st, true, d.Snow);
             }
         }
     }
@@ -327,12 +322,14 @@ internal sealed class WeatherEnvView
             string sunSub = d.PolarDay || d.PolarNight ? solar
                 : d.SunElevation > 0f ? MfdStrings.Weather.Sunset : MfdStrings.Weather.Sunrise;
             sunTile.Set(sunMain, "", sunSub, 0f, lightState);
+            AvTip.Set(sunTile.Rect, string.IsNullOrEmpty(events) ? solar : events);
         }
 
         if (Moved(ref moonKey, ref moonSeen, HashCode.Combine(d.MoonPhase, Mathf.RoundToInt(d.MoonLit * 100f), d.MoonWaxing, d.Moonless)))
         {
             string moonSub = d.Moonless ? MfdStrings.Weather.NewMoon : d.MoonWaxing ? MfdStrings.Weather.Waxing : MfdStrings.Weather.Waning;
             moonTile.Set(AvNum.Fixed(d.MoonLit * 100f, 0), "%", moonSub, d.MoonLit, AvState.Info);
+            AvTip.Set(moonTile.Rect, d.MoonPhase);
         }
 
         if (Moved(ref windKey, ref windSeen, HashCode.Combine(Mathf.RoundToInt(d.WindKts), d.WindFrom, Mathf.RoundToInt(d.Turbulence * 100f), (int)windState)))

@@ -16,6 +16,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
 {
     private const int Size = 512;
     private const int ProfileHeight = 320;
+    private const int ClockWidth = 160, ClockHeight = 48;
     private const int HistorySeconds = 60;
     internal const int DigitWidth = 64;
     internal const int DigitHeight = 96;
@@ -39,6 +40,10 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private Aircraft aircraft;
     private Texture2D profile, drive;
     private Material profileGlass, driveGlass, generatorLens, faceplateMaterial;
+    private Texture2D clock;
+    private Material clockGlass;
+    private Color32[] clockPixels;
+    private int shownMinute = -1;
     private readonly Light[] panelFloods = new Light[2];
     private readonly Light[] windowSpill = new Light[2];
     private readonly Light[] consoleFills = new Light[2];
@@ -82,6 +87,12 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             Transform collar = deck.Find("CollarDisplay");
             if (collar != null && collar.TryGetComponent(out MeshRenderer attitudeFace))
                 display.standby = new NightjarStandbyHorizon(attitudeFace, lit, display.glyphs);
+            Transform chrono = deck.Find("ChronoDisplay");
+            if (chrono != null && chrono.TryGetComponent(out MeshRenderer clockFace))
+            {
+                FitGlass(clockFace, lit, "Mission clock", out display.clock, out display.clockGlass, ClockHeight, ClockWidth);
+                display.clockPixels = new Color32[ClockWidth * ClockHeight];
+            }
             string[] names = { "AnnunBus", "AnnunPack", "AnnunBurn" };
             for (int i = 0; i < names.Length; i++)
             {
@@ -190,6 +201,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private void PanelLighting(bool online)
     {
         LevelInfo level = LevelInfo.i;
+        if (clock != null && online && level != null) PlotClock(level.NetworktimeOfDay);
         float ambient = level != null ? level.GetAmbientLight() : 1f;
         float daylight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.014f, .20f, ambient));
         float brightness = online ? Mathf.Lerp(.20f, 1f, daylight) : 0f;
@@ -199,6 +211,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             Color ink = Color.white * brightness;
             profileGlass.SetColor("_EmissionColor", ink);
             driveGlass.SetColor("_EmissionColor", ink);
+            if (clockGlass != null) clockGlass.SetColor("_EmissionColor", new Color(.82f, .08f, .04f) * (2.4f * brightness));
             standby?.SetBrightness(ink);
             if (faceplateMaterial != null && faceplateMaterial.HasProperty("_EmissionColor"))
                 faceplateMaterial.SetColor("_EmissionColor", Color.white * (online ? Mathf.Lerp(.45f, .12f, daylight) : 0f));
@@ -343,6 +356,41 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         }
     }
 
+    // The overhead four-digit clock follows mission time, including jumps and midnight.
+    private void PlotClock(float hours)
+    {
+        int minute = Mathf.FloorToInt(Mathf.Repeat(hours, 24f) * 60f) % 1440;
+        if (minute == shownMinute) return;
+        shownMinute = minute;
+        Array.Clear(clockPixels, 0, clockPixels.Length);
+        ClockDigit(10, minute / 600);
+        ClockDigit(43, minute / 60 % 10);
+        ClockDigit(92, minute % 60 / 10);
+        ClockDigit(125, minute % 10);
+        FillRect(clockPixels, 77, 14, 82, 19, White, ClockWidth);
+        FillRect(clockPixels, 77, 28, 82, 33, White, ClockWidth);
+        Upload(clock, clockPixels);
+    }
+
+    // Segments start at the top, then run clockwise, with the center bar last.
+    private static readonly byte[] ClockSegments = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
+
+    private void ClockDigit(int x, int digit)
+    {
+        byte mask = ClockSegments[digit];
+        void Segment(int bit, int left, int top, int right, int bottom)
+        {
+            if ((mask & bit) != 0) FillRect(clockPixels, x + left, top, x + right, bottom, White, ClockWidth);
+        }
+        Segment(1, 3, 3, 21, 7);
+        Segment(2, 20, 8, 24, 21);
+        Segment(4, 20, 26, 24, 39);
+        Segment(8, 3, 40, 21, 44);
+        Segment(16, 0, 26, 4, 39);
+        Segment(32, 0, 8, 4, 21);
+        Segment(64, 3, 22, 21, 25);
+    }
+
     private void PlotProfile()
     {
         int second = Mathf.FloorToInt(Time.time);
@@ -361,9 +409,9 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         var green = NightjarInstrumentInk.Green;
         PlotDuctBar(92, LeftRpmPercent);
         PlotDuctBar(214, RightRpmPercent);
-        NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 52, km.ToString(format, CultureInfo.InvariantCulture), 26, ink, Size);
+        NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 43, km.ToString(format, CultureInfo.InvariantCulture), 26, ink, Size);
         string rateText = Mathf.RoundToInt(VerticalSpeed).ToString("+0;-0;0", CultureInfo.InvariantCulture);
-        NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 120, rateText, 22, green, Size);
+        NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 114, rateText, 22, green, Size);
         // Show the last minute at one-second intervals. Keep a minimum scale
         // for level flight and expand symmetrically for a rapid climb or descent.
         float range = 50f;
@@ -376,7 +424,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             float rate = history[(newest - age + history.Length) % history.Length];
             int y = 220 - Mathf.RoundToInt(46f * rate / range);
             if (age == 0) previousY = y;
-            NightjarInstrumentInk.Line(profilePixels, previousX, previousY, x, y, green, 2, Size);
+            NightjarInstrumentInk.Line(profilePixels, previousX, previousY, x, y, green, 3, Size);
             previousX = x;
             previousY = y;
         }
@@ -393,7 +441,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             NightjarInstrumentInk.FillRect(profilePixels, 94, yTop, 94 + width, yTop + 10, barColor, Size);
         }
         string value = rpm < 0 ? "--" : rpm.ToString("00", CultureInfo.InvariantCulture);
-        NightjarInstrumentInk.Number(profilePixels, glyphs, 222, yTop - 4, value, 16, White, Size);
+        NightjarInstrumentInk.Number(profilePixels, glyphs, 222, yTop - 6, value, value.Length == 3 ? 10 : 15, White, Size);
     }
 
     private void PlotDrive()
@@ -428,13 +476,14 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         string value = rpm < 0 ? "--" : rpm.ToString(CultureInfo.InvariantCulture);
         NightjarInstrumentInk.Number(drivePixels, glyphs, x - value.Length * 9, 184, value, 18, White, Size);
         if (rpm >= 0)
-            NightjarInstrumentInk.Needle(drivePixels, x, 154, 46, -130f + 2.6f * rpm, NightjarInstrumentInk.Cyan, Size, 3);
+            NightjarInstrumentInk.Needle(drivePixels, x, 154, 46, -130f + 2.6f * rpm, NightjarInstrumentInk.Cyan, Size, 4);
     }
 
-    private static void Upload(Texture2D target, Color32[] pixels)
+    internal static void Upload(Texture2D target, Color32[] pixels)
     {
         target.SetPixels32(pixels);
-        target.Apply(false, false);
+        // From the pilot eye the trilinear sampler normally reads below mip zero.
+        target.Apply(true, false);
     }
 
     private void OnDestroy()
@@ -446,6 +495,8 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         foreach (Light fill in consoleFills) if (fill != null) Destroy(fill.gameObject);
         if (footwellBounce != null) Destroy(footwellBounce.gameObject);
         standby?.Release();
+        Destroy(clockGlass);
+        Destroy(clock);
         Destroy(profileGlass);
         Destroy(driveGlass);
         Destroy(generatorLens);
@@ -460,9 +511,9 @@ internal static class NightjarInstrumentInk
 {
     internal static readonly Color32 White = new Color32(230, 238, 242, 255);
     internal static readonly Color32 Green = new Color32(64, 240, 136, 255);
-    internal static readonly Color32 Cyan = new Color32(74, 232, 230, 255);
+    internal static readonly Color32 Cyan = new Color32(118, 229, 250, 255);
     internal static readonly Color32 Dim = new Color32(111, 134, 145, 255);
-    internal static readonly Color32 Amber = new Color32(255, 159, 56, 255);
+    internal static readonly Color32 Amber = new Color32(255, 173, 72, 255);
     internal static readonly Color32 Black = new Color32(4, 7, 10, 255);
 
     internal static void Line(Color32[] page, int x0, int y0, int x1, int y1, Color32 ink, int weight = 1, int pageWidth = 256)
@@ -471,8 +522,14 @@ internal static class NightjarInstrumentInk
         int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy;
         while (true)
         {
+            // Stamp across the minor axis so upright needles stay as legible as horizontal ones.
             for (int j = 0; j < weight; j++)
-                if ((uint)x0 < pageWidth && (uint)(y0 + j) < height) page[(height - 1 - y0 - j) * pageWidth + x0] = ink;
+            {
+                int offset = j - weight / 2;
+                int x = dx >= -dy ? x0 : x0 + offset;
+                int y = dx >= -dy ? y0 + offset : y0;
+                if ((uint)x < pageWidth && (uint)y < height) page[(height - 1 - y) * pageWidth + x] = ink;
+            }
             if (x0 == x1 && y0 == y1) break;
             int step = 2 * err;
             if (step > -dy) { err -= dy; x0 += sx; }
@@ -585,9 +642,8 @@ internal sealed class NightjarStandbyHorizon
         Array.Copy(overlay, pixels, pixels.Length);
         PaintAttitude(up);
         DrawBankPointer(up);
-        Number(pixels, digits, 107, 1, heading.ToString("000", CultureInfo.InvariantCulture), 14, White);
-        texture.SetPixels32(pixels);
-        texture.Apply(false, false);
+        Number(pixels, digits, 104, -2, heading.ToString("000", CultureInfo.InvariantCulture), 16, White);
+        Upload(texture, pixels);
     }
 
     internal void SetBrightness(Color ink) => glass.SetColor("_EmissionColor", ink);

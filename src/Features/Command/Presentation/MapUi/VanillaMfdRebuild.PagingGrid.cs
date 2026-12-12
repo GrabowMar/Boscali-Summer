@@ -75,12 +75,12 @@ internal static partial class VanillaMfdRebuild
                 cells[i] = AvCell.Toggle(Rect, "", "", () => IsSelected(slot), _ => Click(slot), onWord, offWord, tile: tile);
                 AvLay.Show(cells[i].Rect, false);
             }
-            empty = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, MfdStrings.Navigation.NoEntries, TextAlignmentOptions.Center, true);
+            empty = AvText.Make(Rect, "Empty", AvTextRole.Prose, MfdStrings.Navigation.NoEntries, TextAlignmentOptions.Center, true);
             if (pagerEnabled)
             {
                 prev = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Navigation.Prev, () => Go(page - 1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
                 next = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Navigation.Next, () => Go(page + 1), AvButtonStyle.Quiet, AvIcon.ChevronRight, true));
-                pageLabel = AvText.Make(Rect, "Range", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
+                pageLabel = AvText.Make(Rect, "Range", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
             }
         }
 
@@ -230,7 +230,7 @@ internal static partial class VanillaMfdRebuild
 
         public override float Measure(float width)
         {
-            if (count == 0) return Mathf.Max(rowHeight, AvText.Height(empty, width) + 4f);
+            if (count == 0) return Mathf.Max(rowHeight, AvText.Height(empty, width) + 16f);
             float h = 0f, column = AvFlowMath.ColumnWidth(width, columns, AvGridTokens.Gap);
             for (int row = 0; row < ShownRows(); row++)
                 h += (row > 0 ? AvGridTokens.Gap : 0f) + MeasuredRowHeight(row, column);

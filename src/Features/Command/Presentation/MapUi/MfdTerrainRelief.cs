@@ -167,6 +167,7 @@ internal static partial class MfdTerrainRelief
     private static bool fieldInGround, fieldVisible;
     private static Material waterMaterial;
     private static Texture2D styleTexture;
+    internal static Texture2D SatelliteImage => ready && owner != null && owner == SceneSingleton<DynamicMap>.i ? styleTexture : null;
     private static Camera camera;
     private static RenderTexture texture;
     private static RawImage view;

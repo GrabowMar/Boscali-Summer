@@ -68,6 +68,8 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     protected override void Clear()
     {
+        CommandOverlayState.StrFrontPicked -= PickFrontPin;
+        CommandOverlayState.StrPlanning = false;
         if (registeredRoot != null)
         {
             MapControlRects.Unregister(registeredRoot);
@@ -122,7 +124,11 @@ internal sealed partial class StrMfdPanel : MfdPage
         registeredRoot = console.Root;
         MapControlRects.Register(registeredRoot);
         console.PageChanged += OnPageChanged;
+        CommandOverlayState.StrFrontPicked += PickFrontPin;
         console.SetEyebrow(MfdStrings.Theater.War);
+        console.SetTabTip(TabCommand, "Review fronts, orders and available pilot tasks.");
+        console.SetTabTip(TabChain, "See who commands each front and review the current doctrine.");
+        console.SetTabTip(TabIntel, "Compare both sides and check the effects of current events.");
 
         seatButton = AvControl.Make(console.Root, new AvControl.Spec(MfdStrings.Theater.TakeSeat, OnSeatToggleClicked, AvButtonStyle.Quiet));
         seatButton.SingleLine();
@@ -161,6 +167,8 @@ internal sealed partial class StrMfdPanel : MfdPage
     protected override void Tick()
     {
         bool visible = Visible;
+        CommandOverlayState.StrPlanning = visible && Console != null && Console.CurrentPage == TabCommand &&
+            WarState.Available && WarState.LocalSide != 0;
         if (!visible)
         {
             if (!wasVisible) return;
@@ -200,6 +208,13 @@ internal sealed partial class StrMfdPanel : MfdPage
         bool warUp = WarState.Available;
         byte side = warUp ? WarState.LocalSide : (byte)0;
         int currentPage = Console.CurrentPage;
+        CommandOverlayState.StrPlanning = Visible && currentPage == TabCommand && warUp && side != 0;
+        if (lastSide != side || currentPage != TabCommand)
+        {
+            DisarmTargetPicker();
+            ClearDraft();
+            if (lastSide != side) selectedFrontId = 0;
+        }
         lastSide = side;
         lastWarRev = warUp ? WarState.Revision : -1;
         lastPreviewRev = WarState.PreviewRevision;
@@ -222,10 +237,13 @@ internal sealed partial class StrMfdPanel : MfdPage
         StrGeneralSeatModel.CollectSideFronts(in snap, side, scratch.Fronts);
         StrGeneralSeatModel.CollectSideRegiments(in snap, side, scratch.Regiments);
         if (FindFront(selectedFrontId).Id == 0)
+        {
+            ClearDraft();
             selectedFrontId = StrGeneralSeatModel.PickDefaultFrontId(in snap, side, selectedFrontId);
+        }
+        if (!seated && (hasStaged || mode != OrderMode.None)) ClearDraft();
         CommandOverlayState.SetSelectedFrontId(selectedFrontId);
 
-        if (currentPage != TabCommand) DisarmTargetPicker();
         if (currentPage == TabChain) RenderChainPage(in snap, seat, side);
         else if (currentPage == TabIntel) RenderIntelPage(in snap, side);
         else RenderCommandPage(in snap, seat, side, seated);
@@ -241,6 +259,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         seatButton.Label = MfdStrings.Theater.TakeSeat;
         seatButton.Interactable = false;
         seatButton.SetStyle(AvButtonStyle.Quiet);
+        AvTip.Set(seatButton.Rect, warUp ? MfdStrings.Theater.JoinAFactionToCommand : MfdStrings.Theater.TheaterInactive);
         ShowLive(false, warUp ? MfdStrings.Theater.JoinAFactionToCommandItsWar : MfdStrings.Theater.TheaterWarNotActive);
         Console.Footer.Set(warUp ? MfdStrings.Theater.JoinAFactionToCommand : MfdStrings.Theater.TheaterInactive, AvState.Inert);
     }
@@ -249,16 +268,18 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         if (!seat.HasPlayerSeat)
         {
-            seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert);
             seatButton.Label = MfdStrings.Theater.TakeSeat;
+            seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert);
+            AvTip.Set(seatButton.Rect, "Take command to set standing orders. Staff manages delegated fronts while you fly.");
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Cue = AvUiCue.Engage;
             seatButton.Interactable = true;
         }
         else if (seated)
         {
-            seatBand.Set(MfdStrings.Theater.YouHaveCommand, AvState.Ready);
             seatButton.Label = MfdStrings.Theater.Release;
+            seatBand.Set(MfdStrings.Theater.YouHaveCommand, AvState.Ready);
+            AvTip.Set(seatButton.Rect, "Return command to the staff.");
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Cue = AvUiCue.Release;
             seatButton.Interactable = true;
@@ -266,8 +287,9 @@ internal sealed partial class StrMfdPanel : MfdPage
         else
         {
             string holder = string.IsNullOrWhiteSpace(seat.HolderName) ? MfdStrings.Theater.Commander : StrUiKit.MixedTitle(seat.HolderName);
-            seatBand.Set(MfdStrings.Theater.CommandsFormat(holder), AvState.Caution);
             seatButton.Label = MfdStrings.Theater.Held;
+            seatBand.Set(MfdStrings.Theater.CommandsFormat(holder), AvState.Caution);
+            AvTip.Set(seatButton.Rect, MfdStrings.Theater.SeatHeldByOrdersLocked(holder));
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Interactable = false;
         }
@@ -323,6 +345,12 @@ internal sealed partial class StrMfdPanel : MfdPage
         Refresh();
     }
 
+    private void PickFrontPin(int frontId)
+    {
+        if (!Visible || MapPicker.IsBusy || FindFront(frontId).Id == 0) return;
+        SelectFront(frontId);
+    }
+
     private void SelectFront(int frontId)
     {
         if (frontId == 0) return;
@@ -330,8 +358,8 @@ internal sealed partial class StrMfdPanel : MfdPage
         {
             selectedFrontId = frontId;
             CommandOverlayState.SetSelectedFrontId(selectedFrontId);
-            ClearStaged();
-            selectedRegimentId = 0;
+            DisarmTargetPicker();
+            ClearDraft();
         }
         AvUiSound.Play(AvUiCue.Press);
         Refresh();
@@ -370,7 +398,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         byte side = WarState.LocalSide;
         if (side == 0) return;
 
-        bool picking = mode == OrderMode.Offensive;
+        bool picking = mode == OrderMode.Offensive && MapPicker.IsOwner(PickOwner);
         if (picking && MapTool.CancelPressed()) { CancelOrder(); return; }
 
         if (MapPicker.IsBusy && !MapPicker.IsOwner(PickOwner))
@@ -379,7 +407,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             return;
         }
 
-        if (picking && MapPicker.IsOwner(PickOwner))
+        if (picking)
         {
             if (Input.GetMouseButtonDown(MapTool.Button))
             {
@@ -432,7 +460,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private void EnsureTargetPicker()
     {
         if (!MapPicker.IsOwner(PickOwner))
-            MapPicker.TryArm(PickOwner, MapPicker.GestureRight, "OFFENSIVE TARGET · CLICK A ZONE ON THE MAP");
+            MapPicker.TryArm(PickOwner, MapPicker.GestureRight, "SECURE AND HOLD · SELECT AN OBJECTIVE ON THE MAP");
     }
 
     private void DisarmTargetPicker()

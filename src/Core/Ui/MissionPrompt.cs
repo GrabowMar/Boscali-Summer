@@ -39,7 +39,7 @@ namespace BoscaliSummer.Core.Ui
             ("air-survival", MfdStrings.Mission.AirStations, MfdStrings.Mission.AiAirSurvivalStations, MfdStrings.Mission.AiAircraftSurviveSmarterAndHoldCombat, AvIcon.Runway),
             ("player-spawn-priority", MfdStrings.Mission.SpawnPriority, MfdStrings.Mission.PlayersGetHangarsFirst, MfdStrings.Mission.HumanPlayersGetHangarSlotsAheadOf, AvIcon.Plane),
             ("vanguard", MfdStrings.Mission.Vanguard, MfdStrings.Mission.ExtraWeaponsAndGliders, MfdStrings.Mission.ExtraWeaponsDronesAndGlidersDecoysLasers, AvIcon.Rocket),
-            ("weather", MfdStrings.Mission.Weather, MfdStrings.Mission.DynamicWeatherAndClouds, MfdStrings.Mission.LivingWeatherFrontsDriftAcrossTheMap, AvIcon.CloudRain),
+            ("weather", MfdStrings.Mission.Weather, MfdStrings.Mission.WeatherAndClouds, MfdStrings.Mission.StaticWeatherRainStormsCloudLayers, AvIcon.CloudRain),
             ("events", MfdStrings.Mission.Events, MfdStrings.Mission.WorldEventsModifiers, MfdStrings.Mission.WorldEventsThatShakeUpTheMission, AvIcon.Bolt),
             ("spooktober", MfdStrings.Mission.Spooktober, MfdStrings.Mission.SeasonalHauntings, MfdStrings.Mission.TheSeasonalEventAMenuOfHaunted, AvIcon.Skull),
             ("ares", MfdStrings.Mission.Ares, MfdStrings.Mission.GameMasterTools, MfdStrings.Mission.HostOnlyCheatsOnMiscSpawnUnits, AvIcon.Crown),
@@ -86,13 +86,24 @@ namespace BoscaliSummer.Core.Ui
         private AvNote infoBody, infoEffect;
         private bool applyingProfile, pendingRebuild, profileDirty;
 
-        internal ModuleMetadata[] Offered = Array.Empty<ModuleMetadata>();
+        private ModuleMetadata[] installed = Array.Empty<ModuleMetadata>();
+        private ModuleMetadata[] clientSystems = Array.Empty<ModuleMetadata>();
+        private bool showingHostSystems;
+        internal ModuleMetadata[] Offered
+        {
+            get => showingHostSystems ? installed : clientSystems;
+            set
+            {
+                installed = value;
+                clientSystems = Array.FindAll(value, module => module.Id != "ares");
+            }
+        }
 
         internal ClientSettingsBoard Board;
 
         private void Update()
         {
-            if (pendingRebuild)
+            if (pendingRebuild || (window != null && showingHostSystems != GameAccess.IsServer()))
             {
                 pendingRebuild = false;
                 bool wasSystems = systemsPage;
@@ -116,8 +127,10 @@ namespace BoscaliSummer.Core.Ui
 
         private void Open(string name)
         {
-            bool canReuse = parkedWindow != null && parkedWindow.Root != null && !profileDirty &&
+            bool host = GameAccess.IsServer();
+            bool canReuse = showingHostSystems == host && parkedWindow != null && parkedWindow.Root != null && !profileDirty &&
                 parkedMission == name && parkedMenu == nativeMenu;
+            showingHostSystems = host;
             if (canReuse)
             {
                 window = parkedWindow;
@@ -193,6 +206,7 @@ namespace BoscaliSummer.Core.Ui
                 AvCellGrid grid = body.Grid(Columns);
                 foreach (string id in Categories[c].ids)
                 {
+                    if (id == "ares" && !showingHostSystems) continue;
                     int l = Array.FindIndex(Labels, label => label.id == id);
                     AddCell(grid, id, Labels[l].title, Labels[l].sub, Labels[l].info, Labels[l].icon);
                 }

@@ -13,7 +13,7 @@ internal sealed partial class CommsMfdPanel
 {
     private sealed class CommsAudienceCard : AvPart
     {
-        private const float BarH = 44f, PadX = 10f, SegH = 36f, IconSz = 13f;
+        private const float BarH = 48f, PadX = 12f, SegH = 40f, IconSz = 16f;
         private readonly AvFrame frame, teamBtn, allBtn;
         private readonly Image teamBar, allBar;
         private readonly TMP_Text eyebrow, teamIcon, teamText, allIcon, allText;
@@ -52,6 +52,8 @@ internal sealed partial class CommsMfdPanel
             allHit = AvHit.On(allBtn);
             allHit.Hover = h => { hoverAll = h; Restyle(); };
             allHit.Click = e => { if (e.button == PointerEventData.InputButton.Left && allowAll) onSelect?.Invoke(true); };
+            AvTip.Set(teamBtn.rectTransform, "Send calls to your team only.");
+            AvTip.Set(allBtn.rectTransform, "Send calls to everyone in the session.");
 
             Restyle();
         }
@@ -62,7 +64,15 @@ internal sealed partial class CommsMfdPanel
             isAll = allSelected;
             allowAll = canAll;
             allHit.Interactable = canAll;
+            AvTip.Set(allBtn.rectTransform, canAll ? "Send calls to everyone in the session." : "The host has disabled the public channel.");
             Restyle();
+        }
+
+        private static void PlaceChannel(TMP_Text icon, TMP_Text label, float width, float height)
+        {
+            float left = Mathf.Max(4f, (width - IconSz - 6f - AvText.Width(label)) * .5f);
+            AvLay.Place(icon, left, (height - IconSz) * .5f, IconSz, IconSz);
+            AvLay.Place(label, left + IconSz + 6f, 0f, Mathf.Max(1f, width - left - IconSz - 9f), height);
         }
 
         public override float Measure(float width) => BarH;
@@ -78,10 +88,8 @@ internal sealed partial class CommsMfdPanel
             float bh = SegH - 4f;
             AvLay.Place(teamBtn.rectTransform, sx + 2f, sy + 2f, bw, bh);
             AvLay.Place(allBtn.rectTransform, sx + 4f + bw, sy + 2f, bw, bh);
-            AvLay.Place(teamIcon.rectTransform, 10f, (bh - IconSz) * 0.5f, IconSz, IconSz);
-            AvLay.Place(teamText.rectTransform, 27f, 0f, Mathf.Max(16f, bw - 31f), bh);
-            AvLay.Place(allIcon.rectTransform, 14f, (bh - IconSz) * 0.5f, IconSz, IconSz);
-            AvLay.Place(allText.rectTransform, 31f, 0f, Mathf.Max(16f, bw - 35f), bh);
+            PlaceChannel(teamIcon, teamText, bw, bh);
+            PlaceChannel(allIcon, allText, bw, bh);
             AvLay.Place(teamBar.rectTransform, 0f, bh - 2f, bw, 2f);
             AvLay.Place(allBar.rectTransform, 0f, bh - 2f, bw, 2f);
         }
@@ -126,7 +134,7 @@ internal sealed partial class CommsMfdPanel
 
     private sealed class CommsBrevityGrid : AvPart
     {
-        private const float CellH = 42f, Gap = 4f, IconSize = 15f, PinSize = 12f;
+        private const float CellH = 68f, Gap = 4f, IconSize = 21f, PinSize = 13f;
 
         private static readonly AvIcon[] BrevityIcons =
         {
@@ -181,15 +189,17 @@ internal sealed partial class CommsMfdPanel
                 };
                 t.Frame = AvLay.Framed(t.Rect, "Frame", default, Color.clear, Color.clear, 0f);
                 t.Frame.Radius = 0f;
+                t.Frame.Shade = .06f;
                 AvLay.Fill(t.Frame.rectTransform);
                 AvIcon iconKind = i < BrevityIcons.Length ? BrevityIcons[i] : AvIcon.Message2;
                 t.Icon = AvIcons.Make(t.Rect, iconKind, IconSize, Color.white);
-                t.Call = AvText.Make(t.Rect, "Call", AvTextRole.Prose, MfdStrings.Comms.CallLabel(b.Code), TextAlignmentOptions.MidlineLeft);
+                t.Call = AvText.Make(t.Rect, "Call", AvTextRole.Head, MfdStrings.Comms.CallLabel(b.Code), TextAlignmentOptions.Center);
                 AvText.Fit(t.Call, true);
                 if (t.HasPin)
                     t.Pin = AvIcons.Make(t.Rect, AvIcon.MapPin, PinSize, Color.white);
 
                 t.Hit = AvHit.On(t.Frame);
+                AvTip.Set(t.Rect, b.MarksPosition ? b.Meaning + " Shares your position." : b.Meaning);
                 t.Hit.Hover = h => { t.Hover = h; PaintTile(t); };
                 t.Hit.Press = p => { t.Pressed = p; PaintTile(t); };
                 t.Hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) onCall?.Invoke(callIndex); };
@@ -199,7 +209,7 @@ internal sealed partial class CommsMfdPanel
         }
 
         private static int Columns(float width) => width >= 440f ? 4 : width >= 220f ? 2 : 1;
-        private static float GroupHeight(int columns) => 21f + (4 / columns) * (CellH + Gap);
+        private static float GroupHeight(int columns) => 25f + (4 / columns) * (CellH + Gap);
 
         public override float Measure(float width)
         {
@@ -213,24 +223,23 @@ internal sealed partial class CommsMfdPanel
             float colW = AvFlowMath.ColumnWidth(s.W, columns, Gap);
             float groupH = GroupHeight(columns);
             for (int i = 0; i < groupLabels.Length; i++)
-                AvLay.Place(groupLabels[i], 0f, i * groupH, s.W, 18f);
+                AvLay.Place(groupLabels[i], 0f, i * groupH + 3f, s.W, 19f);
             for (int i = 0; i < tiles.Length; i++)
             {
                 int col = i % columns;
                 int row = (i % 4) / columns;
                 Tile t = tiles[i];
-                AvLay.Place(t.Rect, col * (colW + Gap), (i / 4) * groupH + 21f + row * (CellH + Gap), colW, CellH);
-                AvLay.Place(t.Icon.rectTransform, 10f, (CellH - IconSize) * 0.5f, IconSize, IconSize);
-                float textW = Mathf.Max(20f, colW - 36f - (t.HasPin ? PinSize + 4f : 0f));
-                AvLay.Place(t.Call.rectTransform, 29f, 0f, textW, CellH);
+                AvLay.Place(t.Rect, col * (colW + Gap), (i / 4) * groupH + 25f + row * (CellH + Gap), colW, CellH);
+                AvLay.Place(t.Icon.rectTransform, (colW - IconSize) * .5f, 9f, IconSize, IconSize);
+                AvLay.Place(t.Call.rectTransform, 5f, 31f, Mathf.Max(1f, colW - 10f), CellH - 36f);
                 if (t.Pin != null)
-                    AvLay.Place(t.Pin.rectTransform, colW - 7f - PinSize, (CellH - PinSize) * 0.5f, PinSize, PinSize);
+                    AvLay.Place(t.Pin.rectTransform, colW - 7f - PinSize, 7f, PinSize, PinSize);
             }
         }
 
         public override void Restyle()
         {
-            foreach (TMP_Text group in groupLabels) group.color = AvInk.Dim;
+            foreach (TMP_Text group in groupLabels) group.color = AvInk.Muted;
             for (int i = 0; i < tiles.Length; i++) PaintTile(tiles[i]);
         }
 
@@ -263,12 +272,12 @@ internal sealed partial class CommsMfdPanel
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
             Color fill = t.Pressed ? s2 : t.Hover ? s4.WithAlpha(1f) : s3;
             t.Frame.Paint(fill, Color.clear);
-            t.Frame.SetBottomBar(1f, AvInk.Hairline.WithAlpha(.55f));
+            t.Frame.SetBottomBar(t.Hover || t.Pressed ? 3f : 0f, SemanticTint(t));
 
             Color semanticColor = SemanticTint(t);
             t.Icon.color = semanticColor.WithAlpha(Mathf.Max(0.90f, semanticColor.a));
             t.Call.color = AvInk.Ink;
-            if (t.Pin != null) t.Pin.color = AvInk.Muted;
+            if (t.Pin != null) t.Pin.color = t.Hover ? AvInk.Ink : AvInk.Muted;
         }
     }
 
@@ -479,7 +488,7 @@ internal sealed partial class CommsMfdPanel
         public override float Measure(float width)
         {
             bool hasSub = !string.IsNullOrEmpty(detail.text);
-            if (!hasSub) return 38f;
+            if (!hasSub) return 46f;
             float textW = Mathf.Max(80f, width - 2f * PadX - DotSize - TextGap);
             float h = 18f + 2f + AvText.Height(detail, textW);
             return Mathf.Max(54f, h + 2f * PadY);

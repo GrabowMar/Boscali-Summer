@@ -119,7 +119,7 @@ internal static class Kr37Visuals
         for (int i = 0; i < BundleTextureProperties.Length; i++)
         {
             string prop = BundleTextureProperties[i];
-            if (!mat.HasProperty(prop)) continue;
+            if (!mat.HasTexture(prop)) continue;
             if (mat.GetTexture(prop) is Texture2D tex && !bundleTextures.ContainsKey(tex.name))
                 bundleTextures[tex.name] = tex;
         }
@@ -310,6 +310,17 @@ internal static class Kr37Visuals
         return null;
     }
 
+    internal static Texture2D GetDistressedPaint(Kr37LiveryKind kind)
+    {
+        string key = kind switch
+        {
+            Kr37LiveryKind.PalaMatteBlack => "KR37_Skin_PALA_BasecolorDmg",
+            Kr37LiveryKind.FactoryTwoTone => "KR37_Skin_Factory_BasecolorDmg",
+            _ => "KR37_Skin_BasecolorDmg",
+        };
+        return FindBundleTexture(key);
+    }
+
     internal static Material BuildKrd9SkinMaterial(Aircraft donorAircraft)
     {
         EnsureLoaded();
@@ -456,9 +467,13 @@ internal static class Kr37Visuals
 [DefaultExecutionOrder(100)]
 internal sealed class Kr37PartMaterials : MonoBehaviour
 {
+    private const float ExposedSkinHP = 55f;
     [SerializeField] private Renderer[] renderers;
     private readonly List<Material> owned = new List<Material>();
     private UnitPart part;
+    private Texture2D cleanPaint;
+    private Texture2D distressedPaint;
+    private bool exposed;
 
     internal void Configure(Renderer[] value) => renderers = value;
 
@@ -470,6 +485,9 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
         damage.renderers = new List<Renderer>(renderers);
         damage.indices = new byte[renderers.Length];
         RebuildOwnedMaterials();
+        part.onApplyDamage += OnDamage;
+        part.onPartDetached += OnSeparation;
+        enabled = false;
     }
 
     internal void RebuildOwnedMaterials()
@@ -489,13 +507,30 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
         }
     }
 
-    internal void ApplyLiveryTexture(Texture2D tex)
+    internal void ApplyLiveryTexture(Texture2D tex, Texture2D distressed)
     {
         if (tex == null) return;
+        cleanPaint = tex;
+        distressedPaint = distressed;
+        ApplyFinish();
+    }
+
+    // The native shader fades damage under the opaque livery. Once a panel is
+    // badly damaged, put that livery's distressed paint into both paint inputs.
+    // The normal damage response and aircraft HP remain native.
+    private void ApplyFinish()
+    {
+        if (part == null || cleanPaint == null) return;
+        exposed = part.hitPoints <= ExposedSkinHP || part.IsDetached();
+        Texture2D tex = exposed && distressedPaint != null ? distressedPaint : cleanPaint;
+        Texture2D normal = Kr37Visuals.FindBundleTexture(exposed ? "KR37_Skin_NormalDmg" : "KR37_Skin_Normal");
         for (int i = 0; i < owned.Count; i++)
         {
             Material m = owned[i];
             if (m == null) continue;
+            if (m.HasProperty(ShaderIds.HitPoints)) m.SetFloat(ShaderIds.HitPoints, part.hitPoints);
+            if (normal != null && m.HasProperty("_Normal")) m.SetTexture("_Normal", normal);
+            if (distressedPaint != null && m.HasProperty("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", distressedPaint);
             if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", tex);
             if (m.HasProperty(ShaderIds.Livery)) m.SetTexture(ShaderIds.Livery, tex);
             if (m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, tex);
@@ -506,6 +541,28 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
         }
     }
 
+    private void OnDamage(UnitPart.OnApplyDamage hit)
+    {
+        if (!exposed && hit.hitPoints <= ExposedSkinHP) ApplyFinish();
+        enabled = !hit.detached && hit.hitPoints < 100f;
+    }
+
+    private void OnSeparation(UnitPart detached)
+    {
+        if (!exposed) ApplyFinish();
+        enabled = false;
+    }
+
+    // Repair restores HP without firing onApplyDamage. Only damaged, attached
+    // sections need to observe it. The pristine plane has no per-part updates.
+    private void LateUpdate()
+    {
+        if (part == null || part.IsDetached()) { enabled = false; return; }
+        if (part.hitPoints < 100f) return;
+        ApplyFinish();
+        enabled = false;
+    }
+
     private void ReleaseOwned()
     {
         for (int i = 0; i < owned.Count; i++)
@@ -513,7 +570,15 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
         owned.Clear();
     }
 
-    private void OnDestroy() => ReleaseOwned();
+    private void OnDestroy()
+    {
+        if (part != null)
+        {
+            part.onApplyDamage -= OnDamage;
+            part.onPartDetached -= OnSeparation;
+        }
+        ReleaseOwned();
+    }
 }
 
 internal sealed class Kr37LiverySwapper : MonoBehaviour
@@ -588,8 +653,9 @@ internal sealed class Kr37LiverySwapper : MonoBehaviour
         Texture2D tex = Kr37Visuals.GetLiveryTexture(kind);
         if (tex != null && partMaterials != null && partMaterials.Length > 0)
         {
+            Texture2D distressed = Kr37Visuals.GetDistressedPaint(kind);
             for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex);
+                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex, distressed);
             return;
         }
 

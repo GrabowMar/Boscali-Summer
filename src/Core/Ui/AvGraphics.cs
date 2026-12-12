@@ -133,12 +133,12 @@ public sealed class AvFrame : MaskableGraphic
     private static void LeftWash(VertexHelper vh, float x0, float y0, float x1, float y1, Color c)
     {
         const int Steps = 6;
-        const float Peak = 0.13f;
-        float prev = Peak;
+        float peak = 0.045f * c.a;
+        float prev = peak;
         for (int i = 1; i <= Steps; i++)
         {
             float t = i / (float)Steps;
-            float a = Peak * (1f - t) * (1f - t);
+            float a = peak * (1f - t) * (1f - t);
             HorizontalQuad(vh, Mathf.Lerp(x0, x1, (i - 1) / (float)Steps), y0, Mathf.Lerp(x0, x1, t), y1, c.WithAlpha(prev), c.WithAlpha(a));
             prev = a;
         }
@@ -174,7 +174,7 @@ public sealed class AvFrame : MaskableGraphic
             if (x1 > fx0)
             {
                 AvMesh.Quad(vh, fx0, fy0, x1, fy1, LeftBarColor);
-                float xWash1 = Mathf.Min(fx1, fx0 + Mathf.Min(r.width * 0.36f, 110f));
+                float xWash1 = Mathf.Min(fx1, fx0 + Mathf.Min(r.width * 0.24f, 32f));
                 if (xWash1 > x1)
                     LeftWash(vh, x1, fy0, xWash1, fy1, LeftBarColor);
             }
@@ -261,7 +261,7 @@ public sealed class AvFrame : MaskableGraphic
                 }
                 EmitConvexFan(vh, bar, n, new Vector3(0.5f * (ix0 + xRight), r.center.y), LeftBarColor);
                 float xWashStart = Mathf.Max(xRight, ix0 + blIn);
-                float xWashEnd = Mathf.Min(ix1 - trIn, ix0 + Mathf.Min(r.width * 0.36f, 110f));
+                float xWashEnd = Mathf.Min(ix1 - trIn, ix0 + Mathf.Min(r.width * 0.24f, 32f));
                 if (xWashEnd > xWashStart)
                     LeftWash(vh, xWashStart, iy0, xWashEnd, iy1, LeftBarColor);
             }

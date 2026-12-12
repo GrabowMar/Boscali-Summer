@@ -89,6 +89,40 @@ internal static class WingTuning
     public const int XpPerRank = 120;
 }
 
+internal static class SkywellRendezvous
+{
+    public static Vec3 Depart(Vec3 tanker, Vec3 receiver, Vec3 track, Vec3 slot, float lane)
+    {
+        Vec3 right = Vec3.Cross(Vec3.Up, track);
+        float side = Vec3.Dot(slot - receiver, right);
+        float ahead = Vec3.Dot(tanker - receiver, track);
+        float clearance = Math.Abs(lane);
+        if (Math.Abs(side) > 1f) lane = side > 0f ? clearance : -clearance;
+        // Ease out at the lead's speed. Cross back behind it only after opening a full lane.
+        float clear = Scalar.SmoothStep(0.55f * clearance, 0.9f * clearance, Math.Abs(Vec3.Dot(tanker - receiver, right)));
+        float astern = Scalar.SmoothStep(0f, clearance, -ahead);
+        Vec3 outboard = receiver + right * lane + Vec3.Up * 20f;
+        float along = ahead + (-clearance - ahead) * clear;
+        Vec3 pass = outboard + track * along;
+        return pass + (slot - pass) * astern;
+    }
+
+    // Work in the receiver's horizontal track frame. ServiceOffset points from the
+    // tanker to the receiver, so invert it to find the tanker's actual station.
+    public static Vec3 Station(Vec3 tanker, Vec3 receiver, Vec3 track, Vec3 serviceOffset, float passLane)
+    {
+        Vec3 right = Vec3.Cross(Vec3.Up, track);
+        float ahead = Vec3.Dot(tanker - receiver, track);
+        float forward = -serviceOffset.Z;
+        float merge = Scalar.SmoothStep(forward * 0.6f, forward * 0.9f, ahead);
+        // A tanker in trail must open lateral separation before it accelerates past the lead.
+        if (ahead < 0f && Math.Abs(Vec3.Dot(tanker - receiver, right)) < Math.Abs(passLane) * 0.7f)
+            forward = Math.Min(ahead, -Math.Abs(passLane));
+        return receiver + track * forward - Vec3.Up * serviceOffset.Y +
+            right * (passLane * (1f - merge) - serviceOffset.X);
+    }
+}
+
 internal static class MemberLoss
 {
     public static TransitionReason Of(bool released, bool home, bool disabled, bool dead, bool ejected) =>

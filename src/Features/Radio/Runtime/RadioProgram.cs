@@ -276,7 +276,9 @@ internal sealed class RadioProgram : IDisposable
         incomingSource.volume = 0f;
         incomingSource.Play();
         if (paused) incomingSource.Pause();
-        pendingCoroutine = runner.StartCoroutine(CrossFadeToIncoming(paused));
+        // A zero-length fade completes before StartCoroutine returns.
+        Coroutine fade = runner.StartCoroutine(CrossFadeToIncoming(paused));
+        if (State == Transport.Loading) pendingCoroutine = fade;
     }
 
     private IEnumerator CrossFadeToIncoming(bool paused)

@@ -25,8 +25,6 @@ internal sealed class SystemsPage : ScopePageBase
 
     private float gaugeAt = float.NegativeInfinity;
     private bool gaugeLive;
-    private int clockShown = -1;
-    private string clockWords = "";
 
     public override ScopePage Id => ScopePage.Systems;
 
@@ -128,16 +126,11 @@ internal sealed class SystemsPage : ScopePageBase
             g.Line(cx, r1, cx + mx, r1 + my, Ink);
             timeEnd += g.Text(ScopeStr.Cat(h < 10 ? "0" : "", h, m < 10 ? ":0" : ":", m, null), tx, r1, Ink, HudType.Value);
         }
-        if (d.ClockS >= 0f)
+        if (d.ClockS >= 0f && d.ClockS < int.MaxValue)
         {
-            int s = (int)d.ClockS;
-            if (s != clockShown) { clockShown = s; clockWords = (s / 3600) + ":" + (s / 60 % 60).ToString("00") + ":" + (s % 60).ToString("00"); }
-            float tw = ScopeCanvas.TextW(MfdStrings.Scope.T, HudType.Label), left = right - tw - ScopeCanvas.TextW(clockWords, HudType.Label);
-            if (left >= timeEnd + 6f)
-            {
-                g.Text(MfdStrings.Scope.T, left, r1, Dim, HudType.Label);
-                g.Text(clockWords, left + tw, r1, Ink, HudType.Label);
-            }
+            ReadOnlySpan<char> elapsed = ScopeStr.Elapsed((int)d.ClockS);
+            if (right - ScopeCanvas.TextW(elapsed) >= timeEnd + 6f)
+                g.Text(elapsed, right, r1, Ink, HudType.Label, ScopeAlign.Right);
         }
 
         if (!d.HasWind) g.Text("--", tx, r2, Dim, HudType.Label);

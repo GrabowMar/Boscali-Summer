@@ -68,7 +68,7 @@ internal sealed partial class WingService
         Radius = m.Profile.MaxRadius, NearFloorY = m.NearFloorY, HasNearFloor = !float.IsNaN(m.NearFloorY),
         OwnFloorY = m.OwnFloor.Value, HasOwnFloor = !float.IsNaN(m.OwnFloor.Value),
         Role = (FormationRole)(byte)m.Brain.Roles.Current, Id = m.Id, MissingSample = m.SampledAt != frameTime, Grounded = m.OnGround,
-        Away = m.Engaged || m.Recovery != null || m.Settle != null || m.Brain.Mind.Current == BehaviourId.Defend || m.Brain.Mind.Current == BehaviourId.React,
+        Away = m == skywell || m.Engaged || m.Recovery != null || m.Settle != null || m.Brain.Mind.Current == BehaviourId.Defend || m.Brain.Mind.Current == BehaviourId.React,
         Rank = CollisionRank(m),
     };
 
@@ -140,6 +140,7 @@ internal sealed partial class WingService
                 for (int e = 1; e < wings.Length; e++) wings[e]?.ResetLeader();
             }
             Prune(); TrackLeader(); CaptureMembers(time, dt);
+            CheckSkywell();
             try { SampleMembers(); } catch (Exception e) { StepFailed(WingStep.Condition, e); }
             StepPlanner(dt);
             if (Members.Count == 0) { failedFrames = 0; return; }
@@ -208,6 +209,7 @@ internal sealed partial class WingService
             if (m.NoFbwSeconds >= NoFbwReleaseSeconds) { Release(m, "no fly-by-wire (too slow or on the ground)"); return; }
             if (m.Recovery == null && !m.HasPendingRecovery) CheckBingo(m, dt);
             SenseThreat(m);
+            if (FlySkywell(m, frame, dt)) return;
             ControlOutput o = m.Brain.Step(frame, m.Last, m.Profile, missionTime, dt, Events);
             ControlWriter.Fly(m.Aircraft, o, m.Profile.Class);
             Trigger(m.Aircraft, m.Brain.Mind.Current == BehaviourId.Defend && m.Brain.LastDefence.Countermeasures);

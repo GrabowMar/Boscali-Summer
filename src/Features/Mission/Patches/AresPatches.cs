@@ -63,7 +63,7 @@ internal static class AresGForceDamagePatch
     {
         try
         {
-            return !(AresCheats.Active && AresCheats.God && __instance != null &&
+            return !(AresCheats.God && AresCheats.Active && __instance != null &&
                      __instance.aircraft != null && GameManager.IsLocalAircraft(__instance.aircraft));
         }
         catch (Exception e) { PatchGuard.Report("Mission.AresGForceDamage", e); return true; }
@@ -77,7 +77,7 @@ internal static class AresWaterDamagePatch
     {
         try
         {
-            return !(AresCheats.Active && AresCheats.God && __instance != null &&
+            return !(AresCheats.God && AresCheats.Active && __instance != null &&
                      __instance.aircraft != null && GameManager.IsLocalAircraft(__instance.aircraft));
         }
         catch (Exception e) { PatchGuard.Report("Mission.AresWaterDamage", e); return true; }
@@ -91,7 +91,7 @@ internal static class AresBlackoutPatch
     {
         try
         {
-            if (!AresCheats.Active || !AresCheats.NoBlackout) return true;
+            if (!AresCheats.NoBlackout || !AresCheats.Active) return true;
             __result = 1f;
             return false;
         }
@@ -106,7 +106,7 @@ internal static class AresFuelPatch
     {
         try
         {
-            if (AresCheats.Active && AresCheats.Fuel && __instance != null && GameManager.IsLocalAircraft(__instance))
+            if (AresCheats.Fuel && AresCheats.Active && __instance != null && GameManager.IsLocalAircraft(__instance))
                 fuelDrawn = 0f;
         }
         catch (Exception e) { PatchGuard.Report("Mission.AresFuel", e); }

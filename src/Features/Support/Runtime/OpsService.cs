@@ -44,6 +44,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private readonly List<OpsSiteRecord> domainSites = new List<OpsSiteRecord>(16);
     private readonly List<WarOpsSiteView> viewCache = new List<WarOpsSiteView>(16);
     private readonly List<OpsJamWire> activeJams = new List<OpsJamWire>(8);
+    private readonly List<OpsLaunchWire> launches = new List<OpsLaunchWire>(4);
+    internal IReadOnlyList<OpsLaunchWire> Launches => launches;
     private readonly List<WarOpsActionChoice> choiceScratch = new List<WarOpsActionChoice>(4);
     private readonly Dictionary<long, float> detectNextAllowed = new Dictionary<long, float>(64);
     private readonly List<long> detectPruneList = new List<long>(32);
@@ -137,6 +139,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         domainSites.Clear();
         viewCache.Clear();
         activeJams.Clear();
+        launches.Clear();
         choiceScratch.Clear();
         serverBases.Clear();
         baseCache.Clear();
@@ -191,15 +194,18 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         if (GameAccess.IsServer()) return;
         viewCache.Clear();
         activeJams.Clear();
+        launches.Clear();
         baseCache.Clear();
         baseViews.Clear();
         baseViewsRevision = -1;
         opsRevision++;
     }
 
-    internal void ApplyRemoteSnapshot(int rev, WarOpsSiteView[] sites, OpsJamWire[] jams, OpsBaseWire[] bases)
+    internal void ApplyRemoteSnapshot(int rev, WarOpsSiteView[] sites, OpsJamWire[] jams, OpsBaseWire[] bases, OpsLaunchWire[] ascents)
     {
         if (GameAccess.IsServer()) return;
+        launches.Clear();
+        if (ascents != null) launches.AddRange(ascents);
         baseCache.Clear();
         if (bases != null) baseCache.AddRange(bases);
         viewCache.Clear();
@@ -506,6 +512,13 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         {
             ServerSite ss = serverSites[i];
             OpsSiteRecord r = ss.Record;
+            // An orbit is public. Omit the other side's sweep, sector and cooldown.
+            if (r.Kind == WarOpsSiteKind.Satellite && r.Side != peerSide)
+            {
+                if (r.Alive && peerSide != 0)
+                    list.Add(new WarOpsSiteView(r.Id, r.Side, r.Kind, r.Family, 0, r.X, r.Z, 1f, true, string.Empty));
+                continue;
+            }
             if (r.Side != peerSide && !(r.Alive && r.HasActiveAction) && !IsTrackedBy(peerHq, ss))
                 continue;
             if (Listed(r)) list.Add(r.ToView());
@@ -540,6 +553,24 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
     internal OpsJamWire[] ExportActiveJams() =>
         activeJams.Count > 0 ? activeJams.ToArray() : Array.Empty<OpsJamWire>();
+
+    // The staging point belongs to the launching faction's picture only.
+    internal OpsLaunchWire[] ExportLaunches(byte side)
+    {
+        for (int i = 0; i < launches.Count; i++)
+            if (launches[i].Side == side) return new[] { launches[i] };
+        return Array.Empty<OpsLaunchWire>();
+    }
+
+    internal void SetLaunch(byte side, float x = 0f, float z = 0f, float duration = 0f)
+    {
+        if (!GameAccess.IsServer()) return;
+        for (int i = launches.Count - 1; i >= 0; i--)
+            if (launches[i].Side == side) launches.RemoveAt(i);
+        if (duration > 0f)
+            launches.Add(new OpsLaunchWire { Side = side, X = x, Z = z, Start = WarState.GameTime, End = WarState.GameTime + duration });
+        dirtyFlag = true;
+    }
 
     private IReadOnlyList<WarOpsActionChoice> GetOpsActionsAt(
         byte side, int zoneId, int linkId, int unitId, float x, float z)
@@ -578,7 +609,11 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     }
 
     private WarOpsResult CallOpsAction(
-        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z)
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) =>
+        RequestAction(side, actionId, zoneId, linkId, unitId, x, z, 0);
+
+    internal WarOpsResult RequestAction(
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, byte mode)
     {
         if (!IsEnabled || !WarState.Available)
             return new WarOpsResult(false, "OPS offline");
@@ -589,25 +624,26 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         if (!GameAccess.IsServer())
         {
-            bool sent = net != null && net.SendCallRequest(resolvedSide, actionId, zoneId, linkId, unitId, x, z);
+            bool sent = net != null && net.SendCallRequest(resolvedSide, actionId, zoneId, linkId, unitId, x, z, mode);
             return new WarOpsResult(sent, sent ? "OPS request sent — awaiting host" : "Not connected to host");
         }
 
-        return ExecuteActionServer(resolvedSide, LocalOwner(), actionId, zoneId, linkId, unitId, x, z, isAi: false);
+        return ExecuteActionServer(resolvedSide, LocalOwner(), actionId, zoneId, linkId, unitId, x, z, isAi: false, mode);
     }
 
     internal WarOpsResult ExecuteActionFromNet(
-        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) =>
-        ExecuteActionServer(side, owner, actionId, zoneId, linkId, unitId, x, z, isAi: false);
+        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, byte mode = 0) =>
+        ExecuteActionServer(side, owner, actionId, zoneId, linkId, unitId, x, z, isAi: false, mode);
 
     /// <summary>Runs an OPS action through <paramref name="owner"/>'s FOB (0 = the side's AI command) and the side's satellite.</summary>
     private WarOpsResult ExecuteActionServer(
-        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, bool isAi)
+        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, bool isAi, byte mode = 0)
     {
-        if (!GameAccess.IsServer() || !WarState.Available)
+        if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available)
             return new WarOpsResult(false, "OPS server not ready");
-        if (!OpsDefinitions.TryGetAction(actionId, out OpsActionDef def) || !def.Enabled)
+        if (!OpsOrders.Valid(actionId, mode) || !OpsDefinitions.TryGetAction(actionId, out OpsActionDef def) || !def.Enabled)
             return new WarOpsResult(false, "OPS action unavailable");
+        def = OpsOrders.Configure(def, mode);
 
         ResolveTarget(zoneId, x, z, out int rZoneId, out float tx, out float tz, out string targetName, out _);
         if (rZoneId == 0)
@@ -623,6 +659,18 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         OpsAuthority authority = fob != null ? fob.Authority : ResolveAuthority(owner);
         if (!authority.Clears(def.Family, def.MinTier))
             return new WarOpsResult(false, $"{def.Label} unavailable — {authority.LockReason(def.Family, def.MinTier)}");
+        if (actionId == WarOpsActionId.TungstenRod)
+        {
+            if (isAi || !WarState.TryGetZone(zoneId, out WarZoneView sector) || !OpsOrders.Hostile(side, sector))
+                return new WarOpsResult(false, "Select a hostile sector for release");
+            if (mode == 1 && authority.Space < 4)
+                return new WarOpsResult(false, "Starfall requires Space 4");
+            if (unitId <= 0 || !TryGetSite(unitId, out OpsSiteRecord sat, out _) ||
+                sat.Kind != WarOpsSiteKind.Satellite || sat.Side != side || !sat.Alive)
+                return new WarOpsResult(false, "Link the satellite before release");
+            tx = sector.X;
+            tz = sector.Z;
+        }
         def = authority.Apply(def);
 
         List<OpsSiteRecord> own = SitesOf(side, fob != null ? fob.Id : 0);
@@ -637,6 +685,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         float targetRadiusM = WarState.TryGetZone(rZoneId, out WarZoneView zv) && zv.RadiusM > 0f
             ? MathF.Max(zv.RadiusM, JamMinRadiusM) : JamMinRadiusM;
+        targetRadiusM = OpsOrders.Radius(def, targetRadiusM);
 
         ServerSite ss = FindServerSite(site.Id);
         if (ss != null && ss.Base != null && Sorties(site.Kind))
@@ -688,6 +737,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         float until = MathF.Max(gameTime + def.DurationS, site.ActiveUntilGameTime);
         site.HasActiveAction = true;
         site.ActiveAction = def.ActionId;
+        site.Mode = def.Mode;
+        site.ActiveFrom = gameTime;
+        site.FreezeReadiness = actionId == WarOpsActionId.TungstenRod && authority.Space >= 5;
         site.ActiveActionLabel = def.Label;
         site.ActiveUntilGameTime = until;
         site.CooldownUntilGameTime = gameTime + def.CooldownS * (fob != null ? OpsDoctrine.CooldownFactor(DoctrineState(fob)) : 1f);
@@ -1130,6 +1182,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
                 Health01 = v.Health01,
                 Alive = v.Alive,
                 HasActiveAction = v.ActiveUntil > 0f,
+                ActiveAction = v.ActiveAction,
+                Mode = v.Mode,
+                ActiveFrom = v.ActiveFrom,
                 ActiveActionLabel = v.ActiveActionLabel,
                 ActiveUntilGameTime = v.ActiveUntil,
                 CooldownUntilGameTime = v.CooldownUntil,

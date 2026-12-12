@@ -28,6 +28,7 @@ internal static class VanillaHudStyle
 
     internal struct Palette
     {
+        public Color NativeInk;
         public Color AllClear;
         public Color Warning;
         public Color Alert;
@@ -56,10 +57,10 @@ internal static class VanillaHudStyle
         foreach (Material m in glows.Values) if (m != null) m.shader = shader;
     }
 
-    private static readonly Dictionary<long, Material> glows = new Dictionary<long, Material>();
-    private static readonly Dictionary<Material, Material> sourceOf = new Dictionary<Material, Material>();
+    private static readonly Dictionary<Material, Material> glows = new Dictionary<Material, Material>();
+    private static readonly HashSet<Material> styled = new HashSet<Material>();
 
-    internal const float HaloAlpha = HudGlow.Alpha, HaloDilate = HudGlow.TextDilate, HaloSoftness = HudGlow.TextSoftness, FaceDilate = -0.06f;
+    internal const float HaloAlpha = 0.42f, HaloDilate = HudGlow.TextDilate, HaloSoftness = HudGlow.TextSoftness, FaceDilate = -0.045f;
     internal const float EdgeDefault = 0.16f, EdgeMax = 0.25f, EdgeFaceBack = 1.1f;
     private static readonly Color EdgeColour = new Color(HudInk.TextEdge.R, HudInk.TextEdge.G, HudInk.TextEdge.B, HudInk.TextEdge.A);
     internal static float Edge { get; private set; } = EdgeDefault;
@@ -76,36 +77,41 @@ internal static class VanillaHudStyle
     {
         bool on = Edge > 0.001f;
         if (on) m.EnableKeyword(ShaderUtilities.Keyword_Outline); else m.DisableKeyword(ShaderUtilities.Keyword_Outline);
+        if (on) m.EnableKeyword(ShaderUtilities.Keyword_Underlay); else m.DisableKeyword(ShaderUtilities.Keyword_Underlay);
+        float weight = Mathf.Min(1f, Edge / EdgeDefault);
+        m.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(EdgeColour.r, EdgeColour.g, EdgeColour.b, HaloAlpha * weight));
+        m.SetFloat(ShaderUtilities.ID_UnderlayDilate, HaloDilate * weight);
         m.SetColor(ShaderUtilities.ID_OutlineColor, EdgeColour);
         m.SetFloat(ShaderUtilities.ID_OutlineWidth, on ? Edge : 0f);
         m.SetFloat(ShaderUtilities.ID_FaceDilate, FaceDilate + (on ? Edge * EdgeFaceBack : 0f));
         ShaderUtilities.UpdateShaderRatios(m);
     }
 
-    internal static Material Glow(Material native) => Glow(native, Ink);
-
-    internal static Material Glow(Material native, Color tint)
+    // The face colour comes from vertex tint. One neutral keyline per source material keeps
+    // adjacent labels in the same batch, including when a value changes to amber or red.
+    internal static Material Glow(Material native)
     {
         if (native == null) return null;
-        if (sourceOf.TryGetValue(native, out Material source)) native = source;
-        Color32 c = tint;
-        long key = ((long)native.GetInstanceID() << 16) ^ ((c.r >> 4) << 8 | (c.g >> 4) << 4 | (c.b >> 4));
-        if (glows.TryGetValue(key, out Material m) && m != null) return m;
-        if (glows.Count >= 64 && tint != Ink) return Glow(native);
+        if (styled.Contains(native)) return native;
+        if (glows.TryGetValue(native, out Material m) && m != null) return m;
         m = new Material(native) { name = native.name + " (Boscali AR glow)", hideFlags = HideFlags.HideAndDontSave };
 
         Shader sdf = AvBundle.Shader(GlitchTextShader);
         if (sdf == null) sdf = Shader.Find("TextMeshPro/Distance Field");
         if (sdf != null) m.shader = sdf;
-        m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
-        m.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(c.r / 255f, c.g / 255f, c.b / 255f, HaloAlpha));
+        // The native additive font has a 1.5x HDR face. Normal blending needs a neutral
+        // face so the same vertex tint matches the vector gauges instead of clipping.
+        if (m.HasProperty(ShaderUtilities.ID_FaceColor))
+        {
+            Color face = m.GetColor(ShaderUtilities.ID_FaceColor);
+            m.SetColor(ShaderUtilities.ID_FaceColor, new Color(1f, 1f, 1f, face.a));
+        }
         m.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0f);
         m.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, 0f);
-        m.SetFloat(ShaderUtilities.ID_UnderlayDilate, HaloDilate);
         m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, HaloSoftness);
         ApplyEdge(m);
-        glows[key] = m;
-        sourceOf[m] = native;
+        glows[native] = m;
+        styled.Add(m);
         return m;
     }
 
@@ -125,6 +131,8 @@ internal static class VanillaHudStyle
 
     private static int coloursFrame = -1;
     private static Palette colours;
+    private static Color baseCaution, baseAlert;
+    private static bool paletteReady;
 
     private static Palette ReadColours()
     {
@@ -133,24 +141,28 @@ internal static class VanillaHudStyle
             ThemeGroup group = ThemeManager.Active;
             if (group == null) group = ThemeManager.Vanilla;
             ColorTheme theme = group != null ? group.ColorTheme : null;
-            if (theme != null)
-                return new Palette
-                {
-                    AllClear = Washed(theme.AllClear),
-                    Warning = ToColor(HudInk.Caution(ToRgba(theme.Warning))),
-                    Alert = ToColor(HudInk.Warning(ToRgba(theme.Alert)))
-                };
+            if (theme != null) return ResolvePalette(theme.AllClear, theme.Warning, theme.Alert);
         }
         catch (Exception ex)
         {
             ModLog.WarnOnce("VanillaHudStyle.ReadColours", ex);
         }
 
+        return ResolvePalette(VanillaGreen, VanillaYellow, VanillaRed);
+    }
+
+    private static Palette ResolvePalette(Color ink, Color caution, Color alert)
+    {
+        if (paletteReady && ink == colours.NativeInk && caution == baseCaution && alert == baseAlert) return colours;
+        baseCaution = caution;
+        baseAlert = alert;
+        paletteReady = true;
         return new Palette
         {
-            AllClear = Washed(VanillaGreen),
-            Warning = ToColor(HudInk.Caution(ToRgba(VanillaYellow))),
-            Alert = ToColor(HudInk.Warning(ToRgba(VanillaRed)))
+            NativeInk = ink,
+            AllClear = Washed(ink),
+            Warning = ToColor(HudInk.Caution(ToRgba(caution))),
+            Alert = ToColor(HudInk.Warning(ToRgba(alert)))
         };
     }
 
@@ -166,6 +178,8 @@ internal static class VanillaHudStyle
 
     public static void Invalidate()
     {
+        coloursFrame = -1;
+        paletteReady = false;
         cockpitReady = false;
         cockpit = default;
         nextAttempt = 0f;

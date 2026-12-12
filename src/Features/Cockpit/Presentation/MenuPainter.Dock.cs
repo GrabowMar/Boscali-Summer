@@ -36,7 +36,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             dockA = slide; dockX = -side * 20f * (1f - slide);
             listA = slide * swap; listX = dockX + side * 12f * (1f - swap);
             MenuRect R = Shift(d.Rect, dockX);
-            Fill(R, A(P.Panel, dockA));
+            Fill(R, P.Panel.WithAlpha(dockA));
             Frame(R, 1f, A(P.Line, dockA));
             CornerTicks(R, A(P.InkHi, dockA));
             PaintHeader(d, R, cat);

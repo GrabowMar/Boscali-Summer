@@ -29,6 +29,7 @@ internal static class MfdMapInteractions
 
     private static GlobalPosition? cursor;
     private static RectTransform markGlyph;
+    private static RectTransform zoneGlyph;
     private static RectTransform banner;
     private static TMP_Text bannerWhat;
     private static string bannerPrompt;
@@ -76,7 +77,8 @@ internal static class MfdMapInteractions
     }
 
     internal static bool BlockIconClick() => DynamicMap.mapMaximized &&
-        ((boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) || boxReleaseFrame == Time.frameCount);
+        (SelectionArea.BlockClick || (boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) ||
+         boxReleaseFrame == Time.frameCount);
 
     internal static bool HandleUnitClick(UnitMapIcon icon, bool pointerEvent = false, Vector2? screenPoint = null)
     {
@@ -141,15 +143,15 @@ internal static class MfdMapInteractions
         if (MfdTerrainRelief.IsDrawing)
         {
             AvBind.Active(markGlyph, false);
+            AvBind.Active(zoneGlyph, false);
             AvBind.Active(banner, false);
-            MapCursorCue.Hide();
         }
         else
         {
             DrawMark(map);
+            DrawZone(map);
             DroneMapTracks.Draw(map);
             DrawBanner(map);
-            MapCursorCue.Tick(map);
         }
         MapSelectionDeck.Tick(map);
         MfdFieldLog.Tick(map);
@@ -165,6 +167,8 @@ internal static class MfdMapInteractions
         if (BoxBlocked()) CancelBox();
         if (MapTool.CancelPressed())
         {
+            SelectionArea.Cancel();
+            MapCursorCue.Hide();
             CancelBox();
             HideMenu();
             rightPress = false;
@@ -191,6 +195,7 @@ internal static class MfdMapInteractions
             if (open) ShowMenu(map, point, Input.mousePosition);
         }
 
+        bool doubleClick = false;
         if (Input.GetMouseButtonDown(0))
         {
             if (!ContainsMenu(Input.mousePosition)) HideMenu();
@@ -209,6 +214,7 @@ internal static class MfdMapInteractions
                     MapTool.IsClick(flatClickScreen, clickPos))
                 {
                     flatClickTime = -1f;
+                    doubleClick = true;
                     MapFocus.To(dblGround.x, dblGround.z, true);
                     Echo(MfdStrings.Map.AreaFramed);
                 }
@@ -220,6 +226,10 @@ internal static class MfdMapInteractions
                 else flatClickTime = -1f;
             }
         }
+        SelectionArea.Tick(map, doubleClick);
+        if (!MfdTerrainRelief.IsDrawing || SelectionArea.Tracking) MapCursorCue.Tick(map);
+        else MapCursorCue.Hide();
+
         if (!boxPress) return;
         if (MapUiPointer.OverControls() || !map.TryGetCursorCoordinates(out _))
         {
@@ -232,7 +242,7 @@ internal static class MfdMapInteractions
         {
             if (boxDragged)
             {
-                SelectBox(map, new Rect(Mathf.Min(boxStart.x, current.x),
+                SelectRegion(map, new Rect(Mathf.Min(boxStart.x, current.x),
                     Mathf.Min(boxStart.y, current.y), Mathf.Abs(current.x - boxStart.x),
                     Mathf.Abs(current.y - boxStart.y)), boxMode);
                 boxReleaseFrame = Time.frameCount;
@@ -242,7 +252,7 @@ internal static class MfdMapInteractions
         else if (boxDragged) DrawBox(map.maximizedMapCanvas, boxStart, current, boxMode);
     }
 
-    private static void SelectBox(DynamicMap map, Rect region, MapBoxMode mode)
+    internal static void SelectRegion(DynamicMap map, Rect region, MapBoxMode mode, SelectionGesture? area = null)
     {
         candidates.Clear();
         if (map.mapIcons == null) return;
@@ -253,8 +263,15 @@ internal static class MfdMapInteractions
         {
             if (!Pickable(map.mapIcons[i], localAircraft, out UnitMapIcon icon)) continue;
             if (!MapClickRules.BoxTakes(side, icon.unit.NetworkHQ != null, icon.unit.NetworkHQ == map.HQ)) continue;
+            if (area.HasValue)
+            {
+                // The native icon already carries the last reported point at the map's display scale.
+                Vector3 shown = icon.globalPosition;
+                if (icon.iconImage.color.a < .02f ||
+                    !area.Value.Contains(shown.x / map.mapDisplayFactor, shown.z / map.mapDisplayFactor)) continue;
+            }
             Vector2 screen = IconScreen(icon);
-            if (!region.Contains(screen) ||
+            if ((!area.HasValue && !region.Contains(screen)) ||
                 !MapUiPointer.Contains(map.mapBackground.rectTransform, screen)) continue;
             if (candidates.Count < MaximumSelected) candidates.Add(icon.unit);
         }
@@ -579,6 +596,36 @@ internal static class MfdMapInteractions
         }
         AvBind.Active(markGlyph, true);
         markGlyph.localPosition = new Vector3(local.x, local.y, 0f);
+    }
+
+    // The comms layer draws the zone when it is on the map; otherwise the zone would leave no mark at all.
+    private static void DrawZone(DynamicMap map)
+    {
+        RectTransform viewport = map.mapBackground.rectTransform;
+        bool commsDraws = CommsState.PlotScreen.Available && CommsState.PlotScreen.ShowOnMap;
+        RectTransform sheet = !commsDraws && TryZone(out _) ? MfdTerrainRelief.MapImageRect(map.mapImage) : null;
+        Vector2 point = default;
+        Vector3 local = default;
+        bool shown = false;
+        if (sheet != null && TryZone(out GlobalPosition zone) && map.mapDisplayFactor > 0f && FlatPoint(zone, map.mapDisplayFactor, out point))
+            shown = viewport.rect.Contains(local = viewport.InverseTransformPoint(sheet.TransformPoint(point)));
+        if (!shown)
+        {
+            AvBind.Active(zoneGlyph, false);
+            return;
+        }
+        if (zoneGlyph == null || zoneGlyph.parent != viewport)
+        {
+            if (zoneGlyph != null) Object.Destroy(zoneGlyph.gameObject);
+            TMP_Text glyph = AvIcons.Make(viewport, AvIcon.Parachute, 22f, AvTheme.Friendly);
+            glyph.name = "NOAvionics.MapLandingZone";
+            glyph.raycastTarget = false;
+            zoneGlyph = glyph.rectTransform;
+            AvLay.Nest(zoneGlyph, false);
+            zoneGlyph.sizeDelta = new Vector2(26f, 26f);
+        }
+        AvBind.Active(zoneGlyph, true);
+        zoneGlyph.localPosition = new Vector3(local.x, local.y, 0f);
     }
 
     private static bool FlatPoint(GlobalPosition world, float factor, out Vector2 point)
@@ -1001,6 +1048,7 @@ internal static class MfdMapInteractions
 
     internal static void Restore()
     {
+        SelectionArea.Reset();
         CancelBox();
         HideMenu();
         MapPicker.Disarm(MarkOwner);
@@ -1013,6 +1061,8 @@ internal static class MfdMapInteractions
         AvBind.Active(banner, false);
         if (markGlyph != null) Object.Destroy(markGlyph.gameObject);
         markGlyph = null;
+        if (zoneGlyph != null) Object.Destroy(zoneGlyph.gameObject);
+        zoneGlyph = null;
         cachedIconCanvas = null;
         rows.Clear();
         wingRows.Clear();

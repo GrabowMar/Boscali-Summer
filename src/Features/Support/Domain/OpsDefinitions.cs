@@ -22,13 +22,14 @@ internal readonly struct OpsActionDef
     public readonly bool Enabled;
     /// <summary>Camp tier (trucks parked) the action needs.</summary>
     public readonly byte MinTier;
+    public readonly byte Mode;
 
     public bool ImplementedInM5 => Enabled;
 
     /// <summary>The same mission with its Pool cost, duration, cooldown and reach scaled (a player's authorization mastery).</summary>
     public OpsActionDef Scaled(float costFactor, float durationFactor, float cooldownFactor, float rangeFactor) => new OpsActionDef(
         ActionId, Family, RequiredSite, Label, Cost * costFactor, DurationS * durationFactor, CooldownS * cooldownFactor,
-        RangeM * rangeFactor, EffectStat, EffectOp, EffectFactor, EffectTag, EffectNote, MinTier, Enabled);
+        RangeM * rangeFactor, EffectStat, EffectOp, EffectFactor, EffectTag, EffectNote, MinTier, Enabled, Mode);
 
     public OpsActionDef(
         WarOpsActionId actionId,
@@ -45,7 +46,8 @@ internal readonly struct OpsActionDef
         string effectTag,
         string effectNote,
         byte minTier = 1,
-        bool enabled = true)
+        bool enabled = true,
+        byte mode = 0)
     {
         ActionId = actionId;
         Family = family;
@@ -62,6 +64,7 @@ internal readonly struct OpsActionDef
         EffectNote = effectNote ?? string.Empty;
         Enabled = enabled;
         MinTier = minTier;
+        Mode = mode;
     }
 }
 
@@ -144,6 +147,10 @@ internal static class OpsDefinitions
             WarOpsActionId.WatchPost, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
             "WATCH POST", 10f, 90f, 60f, SofRangeM,
             EarlyWarningStat, WarEffectOp.Add, 1f, "sof_watch", "Team spots ground contacts", minTier: 1),
+        new OpsActionDef(
+            WarOpsActionId.TungstenRod, WarOpsFamily.Space, WarOpsSiteKind.LaunchPad,
+            "TUNGSTEN ROD", 60f, 35f, 120f, OpsOrbit.TaskRangeM,
+            "strength", WarEffectOp.Add, -0.35f, "orbital_rod", "Cut zone strength on impact", minTier: 3),
     };
 
     public static IReadOnlyList<OpsActionDef> AllActions => Actions;

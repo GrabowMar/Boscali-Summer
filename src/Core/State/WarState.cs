@@ -208,6 +208,7 @@ internal readonly struct WarFrontLineView
 
 internal readonly struct WarFrontView
 {
+    public readonly WarDirective Directive;
     public readonly int Id;
     public readonly int ComponentId;
     public readonly byte Side;
@@ -237,8 +238,10 @@ internal readonly struct WarFrontView
         string commanderName = "",
         WarCommanderTrait commanderTrait = WarCommanderTrait.None,
         bool hqAlive = true,
-        float frozenUntilGameTime = 0f)
+        float frozenUntilGameTime = 0f,
+        WarDirective directive = default)
     {
+        Directive = directive;
         Id = id;
         ComponentId = componentId;
         Side = side;
@@ -378,6 +381,36 @@ internal enum WarVerbKind : byte
     Offensive = 1,
     Reassign = 2,
     Aggressiveness = 3,
+    Directive = 4,
+}
+
+// Zero values are the staff's defaults for a newly opened front.
+internal enum WarIntent : byte { Auto, Hold, Withdraw, Advance, Secure }
+internal enum WarPriority : byte { Normal, Main, Economy }
+internal enum WarSupport : byte { Auto, Opening, Manual }
+
+internal struct WarDirective
+{
+    public WarIntent Intent;
+    public WarPriority Priority;
+    public WarSupport Support;
+    public int ObjectiveId;
+    public bool AirAssault;
+
+    public readonly bool IsValid =>
+        Intent <= WarIntent.Secure && Priority <= WarPriority.Economy && Support <= WarSupport.Manual &&
+        (Intent == WarIntent.Secure ? ObjectiveId > 0 : ObjectiveId == 0 && !AirAssault);
+
+    public readonly bool AllowsOffensive => Intent != WarIntent.Hold && Intent != WarIntent.Withdraw;
+
+    public readonly WarPosture Posture => Intent switch
+    {
+        WarIntent.Withdraw => WarPosture.FallBack,
+        WarIntent.Advance or WarIntent.Secure => WarPosture.Attack,
+        _ => WarPosture.Hold,
+    };
+
+    public readonly int PriorityRank => Priority == WarPriority.Main ? 0 : Priority == WarPriority.Economy ? 2 : 1;
 }
 
 internal enum WarSeatMode : byte
@@ -416,6 +449,7 @@ internal readonly struct WarSeatView
 
 internal struct WarOrder
 {
+    public WarDirective Directive;
     public byte Side;
     public WarVerbKind Verb;
     public int FrontId;
@@ -446,6 +480,7 @@ internal readonly struct WarContractView
     public readonly float ExpiresAt;
     public readonly WarContractStatus Status;
     public readonly string AcceptedByName;
+    public readonly ulong AcceptedByPlayerId;
 
     public WarContractView(
         int id,
@@ -464,7 +499,8 @@ internal readonly struct WarContractView
         float progress,
         float expiresAt,
         WarContractStatus status,
-        string acceptedByName)
+        string acceptedByName,
+        ulong acceptedByPlayerId = 0)
     {
         Id = id;
         Side = side;
@@ -483,6 +519,7 @@ internal readonly struct WarContractView
         ExpiresAt = expiresAt;
         Status = status;
         AcceptedByName = acceptedByName ?? string.Empty;
+        AcceptedByPlayerId = acceptedByPlayerId;
     }
 }
 
@@ -681,6 +718,7 @@ internal enum WarOpsActionId : byte
     Lase = 9,
     Sabotage = 10,
     WatchPost = 11,
+    TungstenRod = 12,
 }
 
 internal readonly struct WarOpsSiteView
@@ -695,6 +733,9 @@ internal readonly struct WarOpsSiteView
     public readonly float Health01;
     public readonly bool Alive;
     public readonly string ActiveActionLabel;
+    public readonly WarOpsActionId ActiveAction;
+    public readonly byte Mode;
+    public readonly float ActiveFrom;
     /// <summary>Game times (WarState.GameTime); 0 = none.</summary>
     public readonly float ActiveUntil;
     public readonly float CooldownUntil;
@@ -734,7 +775,10 @@ internal readonly struct WarOpsSiteView
         byte stage = 0,
         byte tier = 0,
         byte phase = 0,
-        float phaseUntil = 0f)
+        float phaseUntil = 0f,
+        WarOpsActionId activeAction = default,
+        byte mode = 0,
+        float activeFrom = 0f)
     {
         Id = id;
         Side = side;
@@ -746,6 +790,9 @@ internal readonly struct WarOpsSiteView
         Health01 = health01;
         Alive = alive;
         ActiveActionLabel = activeActionLabel ?? string.Empty;
+        ActiveAction = activeAction;
+        Mode = mode;
+        ActiveFrom = activeFrom;
         ActiveUntil = activeUntil;
         CooldownUntil = cooldownUntil;
         RebuildAt = rebuildAt;
@@ -944,8 +991,55 @@ internal readonly struct WarSnapshotView
     }
 }
 
+internal struct WarFactoryView
+{
+    public int Id;
+    public string Name, OutputKey, OutputLabel;
+    public float X, Z, Interval, Remaining;
+    public float NominalInterval, ProductionRate;
+    public bool Idle;
+    public int Stock;
+    public bool Aircraft;
+}
+
+internal struct WarProductView
+{
+    public string Key, Label;
+    public bool Aircraft;
+    public float MinInterval;
+    public int Stock;
+}
+
 internal static class WarState
 {
+    private static Func<bool> canProduce;
+    private static Action<byte, List<WarFactoryView>, List<WarProductView>> readFactories;
+    private static Func<string, int, int, WarOrderResult> adjustProduction;
+
+    public static bool FactoryOrdersEnabled => Available && canProduce != null && canProduce();
+
+    public static void BindFactories(Func<bool> enabled,
+        Action<byte, List<WarFactoryView>, List<WarProductView>> read,
+        Func<string, int, int, WarOrderResult> adjust)
+    {
+        canProduce = enabled;
+        readFactories = read;
+        adjustProduction = adjust;
+    }
+
+    public static void ReadFactories(byte side, List<WarFactoryView> lines, List<WarProductView> products)
+    {
+        lines.Clear();
+        products?.Clear();
+        if (side != 0 && side == LocalSide && FactoryOrdersEnabled)
+            readFactories?.Invoke(side, lines, products);
+    }
+
+    public static WarOrderResult AdjustProduction(string productKey, int expectedCount, int delta) =>
+        FactoryOrdersEnabled && adjustProduction != null
+            ? adjustProduction(productKey, expectedCount, delta)
+            : new WarOrderResult(false, "Factory orders unavailable");
+
     public delegate bool TryGetZoneHandler(int zoneId, out WarZoneView zone);
     public delegate bool TryGetPoolHandler(byte side, out WarPoolView pool);
 
@@ -1199,6 +1293,9 @@ internal static class WarState
 
     public static void UnbindSeatAndOrders()
     {
+        canProduce = null;
+        readFactories = null;
+        adjustProduction = null;
         localSide = null;
         getSeat = null;
         takeSeat = null;

@@ -60,6 +60,7 @@ internal sealed partial class StatusPanel
 
     private float unit = 1f, baseUnit = 1f;
     private float screenRight, screenTop, screenW, screenH;
+    private float instrumentInset;
     private float cornerX, cornerY;
     private bool underNative;
 
@@ -129,7 +130,8 @@ internal sealed partial class StatusPanel
         stores = MakeSurface(root, "Stores", StoresQuads, "scope.stores", mask: false, quiet: true);
         for (int i = 0; i < pageSurfaces.Length; i++) pageSurfaces[i] = BuildPageSurface(i);
         status = MakeSurface(root, "Status", StatusQuads, "scope.status", mask: true, quiet: true);
-        airframe = MakeSurface(root, "Airframe", FrameQuads, "scope.airframe", mask: true, quiet: true);
+        // The damaged airframe draws its title rule and all eight bracket strokes together.
+        airframe = MakeSurface(root, "Airframe", FrameQuads + 1, "scope.airframe", mask: true, quiet: true);
         AvLay.Nest(airframe.Rect, false);
         airframeArtRect = Pinned(airframe.Rect, "Art", true);
         nativeStatus = new NativeStatusDisplay();
@@ -206,11 +208,15 @@ internal sealed partial class StatusPanel
     private void MeasureScreen()
     {
         float scale = 1f;
-        screenRight = dock.rect.xMax;
-        screenTop = dock.rect.yMax;
-        screenW = dock.rect.width;
-        screenH = dock.rect.height;
-        if (canvasRect != null)
+        if (canvasRect == null)
+        {
+            Rect bounds = dock.rect;
+            screenRight = bounds.xMax;
+            screenTop = bounds.yMax;
+            screenW = bounds.width;
+            screenH = bounds.height;
+        }
+        else
         {
             canvasRect.GetWorldCorners(corners);
             Vector3 bottomLeft = dock.InverseTransformPoint(corners[0]), topRight = dock.InverseTransformPoint(corners[2]), bottomRight = dock.InverseTransformPoint(corners[3]);
@@ -221,6 +227,12 @@ internal sealed partial class StatusPanel
             scale = screenH / pixel / 1080f;
         }
         baseUnit = Mathf.Max(scale, ScopeLayout.MinScale) * pixel;
+        float inset = HudFraming.Inset(screenW, screenH, TacBoardState.Span);
+        if (inset != instrumentInset)
+        {
+            instrumentInset = inset;
+            PlaceCornerRoots();
+        }
         unit = baseUnit * Mathf.Clamp(Options.Scale, BoardOptions.ScaleMin, BoardOptions.ScaleMax);
 
         underNative = !allow.ShowStores || headerFault || (corner != null && corner.Uncovered(header.HasWeapon, header.HasCap));
@@ -229,6 +241,7 @@ internal sealed partial class StatusPanel
     private void PlaceBoard(in BoardGeometry geo, float holdHeight, out float fromTop)
     {
         ScopeLayout.Anchor(screenW, screenH, baseUnit, unit, 0f, 0f, geo.Width, holdHeight, out float fromRight, out fromTop);
+        fromRight += instrumentInset;
         boxFromRight = fromRight;
         cornerX = screenRight - fromRight;
         cornerY = screenTop - fromTop;
@@ -268,7 +281,7 @@ internal sealed partial class StatusPanel
         BoardBox = default;
         airframeDamage = default;
         airframeDamaged = false;
-        swayShift = rootBase = boardShift = boardTearShift = default;
+        swayShift = rootBase = boardShift = default;
         header.Clear();
         if (root != null) UnityEngine.Object.Destroy(root.gameObject);
         root = null;

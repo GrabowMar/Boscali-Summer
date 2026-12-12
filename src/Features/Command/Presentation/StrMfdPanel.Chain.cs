@@ -118,7 +118,8 @@ internal sealed partial class StrMfdPanel
 
         BindAppointRows(seat);
 
-        doctrineSection.SetSummary(docLabel);
+        bool canEnact = !seat.HasPlayerSeat || seated;
+        doctrineSection.SetSummary(canEnact ? docLabel : docLabel + " · commander only");
         for (int i = 0; i < DoctrineCount; i++)
         {
             WarDoctrine d = DoctrineOrder[i];
@@ -126,7 +127,10 @@ internal sealed partial class StrMfdPanel
             Sprite art = NationArt.Get(StrGeneralSeatModel.DoctrineArtKey(d));
             doctrineRows[i].Bind(art != null ? art.texture : null, isOn,
                 isOn ? StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(d)) + " is the doctrine in force."
-                     : "Enact " + StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(d)) + ": " + StrGeneralSeatModel.DoctrineEffect(d) + ".");
+                     : "Enact " + StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(d)) + " · " + StrGeneralSeatModel.DoctrineEffect(d) + ".");
+            doctrineRows[i].Button.Interactable = canEnact && !isOn;
+            AvTip.Set(doctrineRows[i].Button.Rect, isOn ? "This doctrine is already in force."
+                : canEnact ? "Apply this doctrine across the theater." : "Only the current commander can change doctrine.");
         }
 
         // shortcut: shows the first 6 fronts; switch to a paged AvTable if a map ever fields more.
@@ -186,6 +190,7 @@ internal sealed partial class StrMfdPanel
             appointButtons[i].Label = current ? MfdStrings.Theater.InCommand : MfdStrings.Theater.Appoint;
             appointButtons[i].SetStyle(current ? AvButtonStyle.Quiet : AvButtonStyle.Default);
             appointButtons[i].Interactable = !current;
+            AvTip.Set(appointButtons[i].Rect, current ? "Already in command." : "Transfer theater command to this candidate.");
         }
     }
 
@@ -302,16 +307,15 @@ internal sealed partial class StrMfdPanel
 
 
             frame.SetLeftBar(seatState == AvState.Inert ? 0f : 3f, accent);
-            frame.Paint(AvInk.Surface, seatState == AvState.Ready ? picked.WithAlpha(0.28f) : Color.clear);
+            frame.Paint(AvInk.Surface, Color.clear);
             avatar.Restyle();
-            eyebrow.color = seatState == AvState.Ready ? picked : AvInk.Muted;
+            eyebrow.color = seatState == AvState.Ready ? picked : AvInk.Dim;
             name.color = AvInk.Ink;
             summary.color = AvInk.Dim;
             pill.Restyle();
         }
     }
 
-    // Borderless s2 doctrine card with 3px Magenta left bar + corner reticles when active and ENACT/ACTIVE button.
     private sealed class StrDoctrineRow : AvPart
     {
         private readonly AvFrame frame, badgePlate;
@@ -334,7 +338,6 @@ internal sealed partial class StrMfdPanel
             badgePlate = AvFrame.Add(Rect, "BadgePlate", default);
             badgePlate.Radius = 0f;
             badgePlate.Stroke = 1f;
-            badgePlate.Bracket = 3f;
             badgePlate.raycastTarget = false;
             badgeIcon = AvIcons.Make(Rect, fallbackIcon, 15f, Color.white);
 
@@ -348,7 +351,7 @@ internal sealed partial class StrMfdPanel
             effect = AvText.Make(Rect, "Effect", AvTextRole.ProseSmall, effectText);
             AvText.Fit(title, false); AvText.Fit(effect, false);
 
-            Button = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Theater.Enact, onEnact, AvButtonStyle.Primary, AvIcon.Bolt));
+            Button = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Theater.Enact, onEnact, AvButtonStyle.Default, AvIcon.Bolt));
             Button.SingleLine();
             Restyle();
         }
@@ -362,7 +365,7 @@ internal sealed partial class StrMfdPanel
             badgeIcon.gameObject.SetActive(!hasTex);
             Button.Label = isOn ? MfdStrings.Theater.Active : MfdStrings.Theater.Enact;
             Button.SetIcon(isOn ? AvIcon.Check : AvIcon.Bolt);
-            Button.SetStyle(isOn ? AvButtonStyle.Quiet : AvButtonStyle.Primary);
+            Button.SetStyle(isOn ? AvButtonStyle.Quiet : AvButtonStyle.Default);
             Button.Latched = isOn;
             Button.Interactable = !isOn;
             Restyle();
@@ -391,12 +394,9 @@ internal sealed partial class StrMfdPanel
             Color picked = StrUiKit.PickedColor();
             Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
 
-            frame.SetBracket(active ? 4f : 0f, picked.WithAlpha(0.55f));
-            frame.Paint(active ? AvInk.Raised : AvInk.Surface, active ? picked.WithAlpha(0.32f) : Color.clear);
+            frame.Paint(active ? AvInk.Raised : AvInk.Surface, Color.clear);
             leftBar.color = active ? picked : Color.clear;
-            Color plateEdge = (active ? picked : select).WithAlpha(0.35f);
-
-            badgePlate.Paint(StrUiKit.SunkenSurface(), plateEdge);
+            badgePlate.Paint(StrUiKit.SunkenSurface(), Color.clear);
             badgeIcon.color = active ? picked : select.WithAlpha(0.8f);
             title.color = AvInk.Ink;
             effect.color = AvInk.Dim;
@@ -404,7 +404,6 @@ internal sealed partial class StrMfdPanel
         }
     }
 
-    // Hairline front commander row with circular initials, trait/front sub, HQ chip, focus icon button, and 3px Magenta selection bar.
     private sealed class StrCommanderRow : AvPart
     {
         private readonly AvFrame frame;
@@ -432,6 +431,8 @@ internal sealed partial class StrMfdPanel
 
             hqPill = new StrPill(Rect, "HqPill");
             focusBtn = AvControl.Make(Rect, new AvControl.Spec(string.Empty, onFocus, AvButtonStyle.Quiet, AvIcon.Focus2));
+            AvTip.Set(focusBtn.Rect, "Locate this headquarters on the map.");
+            AvTip.Set(Rect, "Select this commander’s front.");
 
             hit = AvHit.On(frame);
             hit.Hover = h => { hover = h; Restyle(); };
@@ -465,7 +466,7 @@ internal sealed partial class StrMfdPanel
             AvLay.Place(hairline.rectTransform, 0f, h - 1f, w, 1f);
             avatar.Place(10f, (h - 32f) * 0.5f, 32f);
             float btnW = 28f;
-            float pillW = Mathf.Min(92f, Mathf.Max(64f, hqPill.PreferredWidth));
+            float pillW = Mathf.Min(122f, Mathf.Max(64f, hqPill.PreferredWidth));
             float tx = 50f;
             float tw = Mathf.Max(0f, w - tx - pillW - btnW - 22f);
             AvLay.Place(name.rectTransform, tx, 7f, tw, 18f);
@@ -477,10 +478,9 @@ internal sealed partial class StrMfdPanel
         public override void Restyle()
         {
             Color picked = StrUiKit.PickedColor();
-            frame.SetBracket(selected ? 4f : 0f, picked.WithAlpha(0.55f));
             frame.Paint(selected ? AvInk.Raised : hover ? AvInk.Surface : Color.clear, Color.clear);
             leftBar.color = selected ? picked : Color.clear;
-            hairline.color = AvInk.Hairline;
+            hairline.color = AvInk.Hairline.WithAlpha(0.5f);
             avatar.Restyle();
             name.color = AvInk.Ink;
             sub.color = AvInk.Dim;

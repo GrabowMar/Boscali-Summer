@@ -18,14 +18,14 @@ public static class AvThemes
 
     // shortcut: fixed palette kept in code like CUSTOM, not packed into core-ui.bsa; move it to the kit's avionics.*.avss when the bundle is next repacked.
     public const string TacticalPalette =
-        "/* Tactical · A · High-contrast dark slate surfaces, cyan press, amber lock-on picked, semantic lights. */\n:root {\n" +
-        "  ground:          #10161A fa;\n  surface:         #1B242B fc;\n  surface-raised:  #2B3740 fc;\n" +
-        "  surface-inert:   #151D24 fa;\n  surface-sunken:  #0D1419 fc;\n  hairline:        #51606A 90;\n" +
-        "  frame:           #738B99 e0;\n  ink:             #F1F4F5;\n  ink-dim:         #C0CFD6;\n" +
-        "  ink-muted:       #9AADB7;\n  key:             #86D9E1;\n  select:          #86D9E1;\n" +
-        "  picked:          #FFB800;\n  ready:           #89D5AB;\n  caution:         #FFB300;\n" +
-        "  effort:          #FFB300;\n  danger:          #FF837D;\n  info:            #A0CCE8;\n" +
-        "  inert:           #34434F c4;\n  friendly:        friendly;\n  hostile:         hostile;\n}\n";
+        "/* Tactical · Ink navy, ice-blue focus, mint status. Reserve amber and red for exceptions. */\n:root {\n" +
+        "  ground:          #10121B fa;\n  surface:         #132537 fc;\n  surface-raised:  #233D53 fc;\n" +
+        "  surface-inert:   #0C1928 fa;\n  surface-sunken:  #07111E fc;\n  hairline:        #476781 90;\n" +
+        "  frame:           #7397B4 e0;\n  ink:             #F3F9FF;\n  ink-dim:         #C6DAEB;\n" +
+        "  ink-muted:       #9FB9CF;\n  key:             #65E4F6;\n  select:          #66D9F5;\n" +
+        "  picked:          #7CE5FF;\n  ready:           #72E2B6;\n  caution:         #FFC062;\n" +
+        "  effort:          #FFC062;\n  danger:          #FF857D;\n  info:            #97CEFF;\n" +
+        "  inert:           #35536A c4;\n  friendly:        friendly;\n  hostile:         hostile;\n}\n";
 
     public static string CustomPalette(float keyHue, float glassHue, float glassTint)
     {

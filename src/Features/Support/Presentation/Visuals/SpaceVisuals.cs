@@ -85,6 +85,16 @@ internal sealed class SpaceVisuals : MonoBehaviour
 
     private sealed class SkyOrbiter { public int SiteId; public byte Side; public Transform Root, Wings; public MeshRenderer Glint; public Vector3 Direction; }
     private sealed class KillFlash { public MeshRenderer Renderer; public Vector3 Dir; public float Born; }
+    private sealed class DropGlint
+    {
+        public int Site;
+        public float Start, Sample, Stamp;
+        public GlobalPosition Ground;
+        public MeshRenderer Light;
+        public bool Seen;
+    }
+
+    private readonly List<DropGlint> drops = new List<DropGlint>(4);
     private sealed class SweepPulse { public MeshRenderer Renderer; public float WorldX, WorldY, WorldZ, MaxRadius, Born; public bool IsMti; }
 
     private readonly List<SkyOrbiter> orbiters = new List<SkyOrbiter>(4);
@@ -154,6 +164,8 @@ internal sealed class SpaceVisuals : MonoBehaviour
     }
     internal void ResetForScene()
     {
+        for (int i = 0; i < drops.Count; i++) if (drops[i].Light != null) Destroy(drops[i].Light.gameObject);
+        drops.Clear();
         for (int i = 0; i < orbiters.Count; i++) if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject);
         for (int i = 0; i < flashes.Count; i++) if (flashes[i].Renderer != null) Destroy(flashes[i].Renderer.gameObject);
         for (int i = 0; i < sweepPulses.Count; i++) if (sweepPulses[i].Renderer != null) Destroy(sweepPulses[i].Renderer.gameObject);
@@ -197,9 +209,13 @@ internal sealed class SpaceVisuals : MonoBehaviour
         Vector3 toSun = level != null && level.sun != null ? -level.sun.transform.forward : Vector3.up;
 
         seenIds.Clear();
+        for (int i = 0; i < drops.Count; i++) drops[i].Seen = false;
         for (int i = 0; i < sites.Count; i++)
         {
             WarOpsSiteView site = sites[i];
+            if (site.ActiveAction == WarOpsActionId.TungstenRod && site.ActiveUntil > gameTime &&
+                site.Alive && gameTime - site.ActiveFrom <= OpsOrders.DropSeconds + 3f)
+                RenderDrop(cam, site, gameTime);
             if (site.Kind != WarOpsSiteKind.Satellite) continue;
             seenIds.Add(site.Id);
             bool wasAlive = lastSatAlive.TryGetValue(site.Id, out bool prev) && prev;
@@ -246,7 +262,54 @@ internal sealed class SpaceVisuals : MonoBehaviour
             if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject);
             orbiters.RemoveAt(i);
         }
+        for (int i = drops.Count - 1; i >= 0; i--)
+        {
+            if (drops[i].Seen) continue;
+            if (drops[i].Light != null) Destroy(drops[i].Light.gameObject);
+            drops.RemoveAt(i);
+        }
         UpdateKillFlashes(cam);
+    }
+
+    // A cosmetic sky streak and ground flash use the published mission phase, including on late join.
+    private void RenderDrop(Camera cam, in WarOpsSiteView site, float gameTime)
+    {
+        if (Datum.origin == null) return;
+        DropGlint drop = null;
+        for (int i = 0; i < drops.Count; i++)
+            if (drops[i].Site == site.Id && drops[i].Start == site.ActiveFrom) { drop = drops[i]; break; }
+        if (drop == null)
+        {
+            var p = new GlobalPosition(site.TargetX, 0f, site.TargetZ);
+            if (PathfindingAgent.RaycastTerrain(p, out RaycastHit hit)) p = hit.point.ToGlobalPosition();
+            drop = new DropGlint { Site = site.Id, Start = site.ActiveFrom, Ground = p,
+                Light = CreateQuadRenderer("BoscaliOrbitalGlint"), Sample = gameTime, Stamp = Time.time };
+            drops.Add(drop);
+        }
+        drop.Seen = true;
+        if (drop.Light == null) return;
+        if (drop.Sample != gameTime) { drop.Sample = gameTime; drop.Stamp = Time.time; }
+        float age = gameTime - drop.Start + Mathf.Clamp(Time.time - drop.Stamp, 0f, 1f);
+        Vector3 p0 = drop.Ground.ToLocalPosition();
+        Transform tr = drop.Light.transform;
+        if (site.Stage == 1)
+        {
+            float t = Mathf.Clamp01(age / OpsOrders.DropSeconds);
+            Vector3 head = p0 + Vector3.up * (22000f * (1f - t * t) + 35f);
+            Vector3 facing = Vector3.ProjectOnPlane(head - cam.transform.position, Vector3.up);
+            tr.SetPositionAndRotation(head, facing.sqrMagnitude > 1f ? Quaternion.LookRotation(facing) : cam.transform.rotation);
+            tr.localScale = new Vector3(85f, 300f + 1500f * t, 1f);
+            SetRendererColor(drop.Light, Color.Lerp(Color.white, Color.yellow, .45f * t));
+        }
+        else
+        {
+            float u = Mathf.Clamp01((age - OpsOrders.DropSeconds) / 3f);
+            tr.SetPositionAndRotation(p0 + Vector3.up * 50f, cam.transform.rotation);
+            tr.localScale = Vector3.one * Mathf.Lerp(180f, 950f, Mathf.Sqrt(u));
+            Color flash = Color.Lerp(Color.white, Color.yellow, u);
+            flash.a = (1f - u) * (1f - u);
+            SetRendererColor(drop.Light, flash);
+        }
     }
 
     private void UpdateGlint(MeshRenderer glint, int slot, float now, float dusk, bool hostile, bool activeSweep)

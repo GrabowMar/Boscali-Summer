@@ -8,7 +8,7 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvTabBar : AvPart
 {
     public const int MaxPerRow = 6;
-    public const float TabHeight = 31f;
+    public const float TabHeight = 34f;
     private readonly AvControl[] tabs;
     private readonly bool[] hidden;
     private readonly Image bottomRule;
@@ -41,6 +41,11 @@ public sealed class AvTabBar : AvPart
     }
 
     public int Selected { get; private set; }
+
+    public void SetTip(int index, string text)
+    {
+        if (index >= 0 && index < tabs.Length) AvTip.Set(tabs[index].Rect, text);
+    }
 
     public void Select(int index, bool notify = true)
     {
@@ -108,14 +113,24 @@ public sealed class AvTabBar : AvPart
         for (int row = 0, v = 0; row < rows; row++)
         {
             int inRow = Mathf.Min(perRow, count - row * perRow);
-            float total = 0f, x = 0f, avail = Mathf.Max(0f, s.W - (inRow - 1) * 4f);
+            float total = 0f, widest = 0f, x = 0f, avail = Mathf.Max(0f, s.W - (inRow - 1) * 4f);
             int start = v;
-            for (int n = 0; n < inRow; v++) if (!hidden[v]) { total += Mathf.Max(48f, tabs[v].PreferredWidth); n++; }
+            for (int n = 0; n < inRow; v++)
+            {
+                if (hidden[v]) continue;
+                float preferred = Mathf.Max(48f, tabs[v].PreferredWidth);
+                widest = Mathf.Max(widest, preferred);
+                total += preferred;
+                n++;
+            }
+            // Equal stations where possible. Give long translations their measured room first.
+            float spare = Mathf.Max(0f, avail - total) / inRow;
             int end = v;
             for (int i = start; i < end; i++)
             {
                 if (hidden[i]) continue;
-                float w = i == end - 1 ? Mathf.Max(0f, s.W - x) : Mathf.Floor(avail * Mathf.Max(48f, tabs[i].PreferredWidth) / total);
+                float share = widest * inRow <= avail ? avail / inRow : Mathf.Max(48f, tabs[i].PreferredWidth) + spare;
+                float w = i == end - 1 ? Mathf.Max(0f, s.W - x) : Mathf.Floor(share);
                 AvLay.Place(tabs[i].Rect, x, row * (TabHeight + 2f), w, TabHeight);
                 spots[i] = new Vector3(x, row * (TabHeight + 2f), w);
                 x += w + 4f;

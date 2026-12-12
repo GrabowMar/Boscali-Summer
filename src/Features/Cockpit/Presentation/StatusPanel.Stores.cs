@@ -125,11 +125,11 @@ internal sealed partial class StatusPanel
         bool stale = NativeTakeover.Stale(Time.unscaledTime, presentedAt);
         if (stale && root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
 
-        cornersSuppressed = !CockpitOverlayGate.NotSuppressed();
-        CornersFrame(root != null && hasBoard && !stale, false);
         CombatHUD hud = SceneSingleton<CombatHUD>.i;
         bool hudUp = hud != null && hud.iconLayer != null && hud.iconLayer.gameObject.activeInHierarchy, batch = Application.isBatchMode;
-        bool boardLive = Options.Enabled && root != null && hasBoard && !stale && root.gameObject.activeInHierarchy;
+        cornersSuppressed = !hudUp || !CockpitOverlayGate.NotSuppressed();
+        CornersFrame(root != null && hasBoard && !stale, false);
+        bool boardLive = Options.Enabled && !cornersSuppressed && root != null && hasBoard && !stale && root.gameObject.activeInHierarchy;
         bool airframeWant = boardLive && allow.ShowSystems && !underNative && hudUp && !batch;
         if (airframeWant && airframeArtRect != null && nativeStatus != null && nativeStatus.Sync(airframeArtRect, Palette(), airframeDamaged))
         {

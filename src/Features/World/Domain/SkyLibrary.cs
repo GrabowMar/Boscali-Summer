@@ -534,6 +534,6 @@ internal static class WeatherScenarios
         keyed = anchor
             ? keyed.WithAnchor(x + forwardX / length * ahead, z + forwardZ / length * ahead)
             : keyed.WithoutAnchor();
-        return keyed.Rebased(basis.Epoch, scenario == WeatherScenario.ResetAll);
+        return keyed.Rebased(basis.Epoch, false);
     }
 }

@@ -86,8 +86,7 @@ internal sealed class RadioLibrary
         ref int totalTracks)
     {
         var paths = new List<string>();
-        bool builtIn = Array.Exists(BuiltInStationRules.ImportFolderNames,
-            folder => string.Equals(folder, name, StringComparison.OrdinalIgnoreCase));
+        bool builtIn = BuiltInStationRules.IsBroadcastFolder(name);
         foreach (string candidate in StationFiles(directory, directory != root))
         {
             if (totalTracks + paths.Count >= MaximumTracks) break;
@@ -126,7 +125,7 @@ internal sealed class RadioLibrary
             tracks[i] = new RadioTrack(
                 CleanLabel(Path.GetFileNameWithoutExtension(paths[i])), paths[i], extension);
         }
-        channels.Add(new RadioChannel(name, tracks));
+        channels.Add(new RadioChannel(name, tracks, directory == root));
         totalTracks += tracks.Length;
     }
 
@@ -169,11 +168,7 @@ internal sealed class RadioLibrary
 
 internal sealed class VanillaSoundtrackCatalog
 {
-    public const int MaximumClips = 30;
-    private const int MaximumMapSources = 16;
-
-    public AudioClip AgrapolSeed { get; private set; }
-    public AudioClip MarisSeed { get; private set; }
+    public const int MaximumClips = 128;
     public AudioClip[] All { get; private set; }
 
     public static bool TryCreate(out VanillaSoundtrackCatalog catalog)
@@ -199,34 +194,30 @@ internal sealed class VanillaSoundtrackCatalog
 
         var clips = new List<AudioClip>();
         var clipIds = new HashSet<int>();
-        AudioClip agrapol = null;
-        AudioClip maris = null;
-
-        AddMapTracks(map, factions, clips, clipIds, ref agrapol, ref maris, true);
+        AddMapTracks(map, factions, clips, clipIds);
 
         try
         {
             MapSettingsManager manager = MapSettingsManager.i;
             MapSettingsManager.Map[] maps = manager != null ? manager.Maps : null;
-            for (int i = 0; maps != null && i < maps.Length && i < MaximumMapSources &&
-                clips.Count < MaximumClips; i++)
-                AddMapTracks(maps[i] != null ? maps[i].Prefab : null, factions, clips, clipIds,
-                    ref agrapol, ref maris, false);
+            for (int i = 0; maps != null && i < maps.Length && clips.Count < MaximumClips; i++)
+                AddMapTracks(maps[i] != null ? maps[i].Prefab : null, factions, clips, clipIds);
         }
         catch (Exception ex)
         {
             ModLog.WarnOnce("RadioLibrary.OtherMapTracks", ex);
         }
 
+        // Use music references only. The game's loaded audio also contains effects and speech.
+        MusicManager music = SoundManager.i != null ? SoundManager.i.Music : null;
+        if (music != null) AddUnique(clips, clipIds, music.menuMusic);
+        var encyclopedia = GameAccess.EncyclopediaOrNull;
+        if (encyclopedia != null && encyclopedia.aircraft != null)
+            foreach (var aircraft in encyclopedia.aircraft)
+                if (aircraft != null && aircraft.aircraftParameters != null)
+                    AddUnique(clips, clipIds, aircraft.aircraftParameters.takeoffMusic);
         if (clips.Count == 0) return false;
-        if (agrapol == null) agrapol = clips[0];
-        if (maris == null) maris = clips.Count > 1 ? clips[1] : clips[0];
-        catalog = new VanillaSoundtrackCatalog
-        {
-            AgrapolSeed = agrapol,
-            MarisSeed = maris,
-            All = clips.ToArray()
-        };
+        catalog = new VanillaSoundtrackCatalog { All = clips.ToArray() };
         return true;
     }
 
@@ -240,10 +231,7 @@ internal sealed class VanillaSoundtrackCatalog
         MapSettings map,
         List<Faction> factions,
         List<AudioClip> clips,
-        HashSet<int> clipIds,
-        ref AudioClip agrapol,
-        ref AudioClip maris,
-        bool selectStationSeeds)
+        HashSet<int> clipIds)
     {
         if (map == null) return;
         for (int i = 0; i < factions.Count && clips.Count < MaximumClips; i++)
@@ -252,20 +240,9 @@ internal sealed class VanillaSoundtrackCatalog
             if (faction == null) continue;
             try
             {
-                AudioClip start = map.GetStartMusic(faction);
-                AudioClip strategic = map.GetStrategicMusic(faction);
-                AudioClip tactical = map.GetTacticalMusic(faction);
-                AddUnique(clips, clipIds, start);
-                AddUnique(clips, clipIds, strategic);
-                AddUnique(clips, clipIds, tactical);
-
-                if (!selectStationSeeds) continue;
-                AudioClip seed = strategic != null ? strategic : tactical != null ? tactical : start;
-                string name = faction.factionName ?? string.Empty;
-                if (agrapol == null && name.Contains("Boscali", StringComparison.OrdinalIgnoreCase))
-                    agrapol = seed;
-                if (maris == null && name.Contains("Primeva", StringComparison.OrdinalIgnoreCase))
-                    maris = seed;
+                AddUnique(clips, clipIds, map.GetStartMusic(faction));
+                AddUnique(clips, clipIds, map.GetStrategicMusic(faction));
+                AddUnique(clips, clipIds, map.GetTacticalMusic(faction));
             }
             catch (Exception ex)
             {

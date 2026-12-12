@@ -302,23 +302,87 @@ internal sealed class NativeFlightArcs
         public float X, Y, Radius, AxisDeg;
     }
 
-    private FuelGauge fuel;
-    private ThrottleGauge throttle;
-    private readonly List<CanvasRenderer> fuelRenderers = new List<CanvasRenderer>(8), throttleRenderers = new List<CanvasRenderer>(12);
-    private float nextFind;
-    private bool hidden;
-
-    public bool Measure(RectTransform canvasRoot, out Arc fuelArc, out Arc throttleArc, out float detent, out string throttleText)
+    // Keep the game refreshing its own labels. Taking over a whole gauge also covers new
+    // TMP submeshes and bars rebuilt after a theme change.
+    private sealed class Gauge<T> where T : Component
     {
-        fuelArc = throttleArc = default;
+        private readonly List<T> candidates = new List<T>(2);
+        private FlightHud owner;
+        private T app;
+        private CanvasGroup group;
+        private bool added;
+        private float originalAlpha, retryAt;
+        public bool Hidden { get; private set; }
+
+        public T Find(FlightHud hud)
+        {
+            if (owner == hud && app != null && app.gameObject.activeInHierarchy) return app;
+            if (owner != hud || app != null) Dispose();
+            if (hud == null || Time.unscaledTime < retryAt) return null;
+            owner = hud;
+            retryAt = Time.unscaledTime + 0.25f;
+            hud.GetComponentsInChildren(false, candidates);
+            if (candidates.Count > 0) app = candidates[0];
+            candidates.Clear();
+            return app;
+        }
+
+        public void Hide(bool hide)
+        {
+            if (!hide || app == null)
+            {
+                if (Hidden && group != null && group.alpha == 0f) group.alpha = originalAlpha;
+                Hidden = false;
+                return;
+            }
+            if (group == null)
+            {
+                group = app.GetComponent<CanvasGroup>();
+                added = group == null;
+                if (added) group = app.gameObject.AddComponent<CanvasGroup>();
+                Hidden = false;
+            }
+            if (!Hidden || group.alpha != 0f)
+            {
+                originalAlpha = group.alpha;
+                group.alpha = 0f;
+            }
+            Hidden = true;
+        }
+
+        public void Dispose()
+        {
+            Hide(false);
+            if (added && group != null) UnityEngine.Object.Destroy(group);
+            group = null;
+            app = null;
+            owner = null;
+            retryAt = 0f;
+            added = false;
+        }
+    }
+
+    private readonly Gauge<FuelGauge> fuelGauge = new Gauge<FuelGauge>();
+    private readonly Gauge<ThrottleGauge> throttleGauge = new Gauge<ThrottleGauge>();
+    public bool FuelHidden => fuelGauge.Hidden;
+    public bool ThrottleHidden => throttleGauge.Hidden;
+
+    public bool MeasureFuel(RectTransform canvasRoot, out Arc arc)
+    {
+        arc = default;
+        FuelGauge fuel = fuelGauge.Find(SceneSingleton<FlightHud>.i);
+        return fuel != null && fuel.fuelReadingPivot != null && Up(fuel.fuelArc) &&
+            Circle(canvasRoot, fuel.fuelReadingPivot, fuel.fuelArc, FlightArcs.FuelNativeHalfDeg, out arc);
+    }
+
+    public bool MeasureThrottle(RectTransform canvasRoot, out Arc arc, out float detent, out string throttleText)
+    {
+        arc = default;
         detent = float.NaN;
         throttleText = null;
-        if (canvasRoot == null || !Find()) return false;
-        Transform fuelPivot = fuel.fuelReadingPivot, throttlePivot = throttle.throttleReadingPivot;
-        Image fuelImage = fuel.fuelArc, throttleImage = throttle.throttleArc;
-        if (fuelPivot == null || throttlePivot == null || !Up(fuelImage) || !Up(throttleImage)) return false;
-        if (!Circle(canvasRoot, fuelPivot, fuelImage, FlightArcs.FuelNativeHalfDeg, out fuelArc)) return false;
-        if (!Circle(canvasRoot, throttlePivot, throttleImage, FlightArcs.ThrottleNativeHalfDeg, out throttleArc)) return false;
+        ThrottleGauge throttle = throttleGauge.Find(SceneSingleton<FlightHud>.i);
+        if (throttle == null || throttle.throttleReadingPivot == null || !Up(throttle.throttleArc) ||
+            !Circle(canvasRoot, throttle.throttleReadingPivot, throttle.throttleArc, FlightArcs.ThrottleNativeHalfDeg, out arc)) return false;
         Transform boundary = throttle.throttleBoundaryPivot;
         if (boundary != null && throttle.afterburner) detent = FlightArcs.DetentFraction(boundary.localEulerAngles.z);
         TextMeshProUGUI reading = throttle.throttleReading;
@@ -341,66 +405,16 @@ internal sealed class NativeFlightArcs
         return true;
     }
 
-    private bool Find()
+    public void TakeOver(bool fuel, bool throttle)
     {
-        if (fuel != null && throttle != null && fuel.gameObject.activeInHierarchy && throttle.gameObject.activeInHierarchy) return true;
-        float now = Time.unscaledTime;
-        if (now < nextFind) return false;
-        nextFind = now + 2f;
-        Show();
-        fuel = null;
-        throttle = null;
-        fuelRenderers.Clear();
-        throttleRenderers.Clear();
-        FlightHud hud = SceneSingleton<FlightHud>.i;
-        if (hud == null) return false;
-        fuel = First<FuelGauge>(hud);
-        throttle = First<ThrottleGauge>(hud);
-        if (fuel == null || throttle == null) return false;
-        fuel.GetComponentsInChildren(true, fuelRenderers);
-        throttle.GetComponentsInChildren(true, throttleRenderers);
-        return true;
-    }
-
-    private static T First<T>(Component hud) where T : Component
-    {
-        foreach (T candidate in hud.GetComponentsInChildren<T>(true))
-            if (candidate.gameObject.activeInHierarchy) return candidate;
-        return null;
-    }
-
-    public void Hide()
-    {
-        Set(fuelRenderers, 0f);
-        Set(throttleRenderers, 0f);
-        hidden = true;
-    }
-
-    public void Show()
-    {
-        if (!hidden) return;
-        Set(fuelRenderers, 1f);
-        Set(throttleRenderers, 1f);
-        hidden = false;
-    }
-
-    private static void Set(List<CanvasRenderer> renderers, float alpha)
-    {
-        for (int i = 0; i < renderers.Count; i++)
-        {
-            CanvasRenderer r = renderers[i];
-            if (r != null && r.GetAlpha() != alpha) r.SetAlpha(alpha);
-        }
+        fuelGauge.Hide(fuel);
+        throttleGauge.Hide(throttle);
     }
 
     public void Dispose()
     {
-        Show();
-        fuel = null;
-        throttle = null;
-        fuelRenderers.Clear();
-        throttleRenderers.Clear();
-        nextFind = 0f;
+        fuelGauge.Dispose();
+        throttleGauge.Dispose();
     }
 }
 
@@ -416,6 +430,7 @@ internal sealed class NativeFlightNumberHider
     }
 
     private readonly List<Hidden> hidden = new List<Hidden>(Capacity);
+    private readonly List<HUDApp> flightApps = new List<HUDApp>(24);
 
     private bool active;
     private bool capacityWarned;
@@ -450,7 +465,8 @@ internal sealed class NativeFlightNumberHider
             Hide(hud.compass);
             Hide(hud.pitchCompassCenter);
 
-            foreach (HUDApp app in hud.GetComponentsInChildren<HUDApp>(true))
+            hud.GetComponentsInChildren(true, flightApps);
+            foreach (HUDApp app in flightApps)
             {
                 if (app is SpeedGauge speed)
                 {
@@ -467,6 +483,7 @@ internal sealed class NativeFlightNumberHider
                     Hide(app.gameObject);
                 }
             }
+            flightApps.Clear();
         }
 
         HeadMountedDisplay hmd = SceneSingleton<HeadMountedDisplay>.i;
@@ -515,6 +532,7 @@ internal sealed class NativeFlightNumberHider
         for (int i = 0; i < hidden.Count; i++)
             if (hidden[i].Added && hidden[i].Group != null) UnityEngine.Object.Destroy(hidden[i].Group);
         hidden.Clear();
+        flightApps.Clear();
         gate.Reset();
         capacityWarned = false;
         active = false;
@@ -546,9 +564,9 @@ internal sealed class NativeScreenCorners
     private bool[] groupOwned = System.Array.Empty<bool>();
     private float[] groupAlpha = System.Array.Empty<float>();
 
-    public bool Complete => feedBox != null && mapPlate != null;
+    public bool Complete => HasFeed && mapPlate != null;
 
-    public bool HasFeed => feedBox != null && (plate != null || boxPlate != null);
+    public bool HasFeed => darkener != null && feedBox != null && (plate != null || boxPlate != null);
 
     public bool FeedUp => HasFeed && darkener.gameObject.activeInHierarchy;
 
@@ -571,11 +589,12 @@ internal sealed class NativeScreenCorners
     public float FeedBottomPx()
     {
         if (!FeedUp) return 0f;
-        Canvas canvas = feedBox.GetComponentInParent<Canvas>();
+        Canvas canvas = darkener.canvas;
         Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
         feedBox.GetWorldCorners(worldCorners);
         float low = float.PositiveInfinity;
-        for (int i = 0; i < 4; i++) low = Mathf.Min(low, RectTransformUtility.WorldToScreenPoint(cam, worldCorners[i]).y);
+        for (int i = 0; i < 4; i++)
+            low = Mathf.Min(low, cam == null ? worldCorners[i].y : RectTransformUtility.WorldToScreenPoint(cam, worldCorners[i]).y);
         return Mathf.Max(0f, Screen.height - low);
     }
 
@@ -782,8 +801,7 @@ internal sealed class NativeStatusDisplay : IDisposable
         if (rect == null) return false;
 
         Image bg = display.aircraftBackground;
-        bool anyPart = HasAnyPartImage(display);
-        if (bg == null && !anyPart) return false;
+        if (bg == null && !HasAnyPartImage(display)) return false;
 
         bool reparented = false;
         if (rect.parent != slot)
@@ -803,8 +821,8 @@ internal sealed class NativeStatusDisplay : IDisposable
         float fitW = Mathf.Max(16f, slotRect.width - 2f);
         float fitH = Mathf.Max(16f, slotRect.height - 2f);
         RectTransform bgRect = bg != null ? bg.rectTransform : null;
-        float curBgW = bgRect != null ? bgRect.rect.width : rect.rect.width;
-        float curBgH = bgRect != null ? bgRect.rect.height : rect.rect.height;
+        Rect background = bgRect != null ? bgRect.rect : rect.rect;
+        float curBgW = background.width, curBgH = background.height;
         if (reparented || !hasBounds || cachedSlot != slot || cachedBg != bgRect
             || !Mathf.Approximately(cachedFitW, fitW) || !Mathf.Approximately(cachedFitH, fitH)
             || !Mathf.Approximately(cachedBgW, curBgW) || !Mathf.Approximately(cachedBgH, curBgH))
@@ -880,23 +898,19 @@ internal sealed class NativeStatusDisplay : IDisposable
             return true;
         StatusDisplay found = null;
         if (anchor != null) found = anchor.GetComponentInChildren<StatusDisplay>(true);
+        if (found == null && display != null) found = display;
+        if (found == null) return false;
+        bool retained = found == display && rect != null;
+        if (!retained) Release();
         lastAnchor = anchor;
         lastAnchorChildCount = anchor != null ? anchor.childCount : 0;
-        if (found == null && display != null) found = display;
-        if (found == null)
-        {
-            if (display != null) Release();
-            return false;
-        }
-        if (found == display && rect != null) return true;
+        if (retained) return true;
 
-        Release();
         display = found;
         rect = found.transform as RectTransform;
         if (rect == null)
         {
-            detachedParts.Clear();
-        display = null;
+            display = null;
             return false;
         }
 
@@ -952,7 +966,8 @@ internal sealed class NativeStatusDisplay : IDisposable
         {
             GameObject go = indicators[i];
             if (go == null) continue;
-            int idx = FindFailureIndex(go);
+            // The native list is usually stable. Fall back to identity matching if entries move or disappear.
+            int idx = i < failures.Count && failures[i].Go == go ? i : FindFailureIndex(go);
             if (idx < 0)
             {
                 CanvasGroup cg = go.GetComponent<CanvasGroup>();

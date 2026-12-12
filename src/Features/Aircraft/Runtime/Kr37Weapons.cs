@@ -583,7 +583,7 @@ internal static class Kr37Weapons
         HardpointSet gunSet = BuildKeelGun(aircraft, donorGun, nodes, Find);
         if (gunSet != null) sets.Add(gunSet);
 
-        // 2) 8 dorsal KRD-9 Kanyuk launcher cells (Hardpoint_D1..D8).
+        // 2) All three dorsal rows belong to one loadout set.
         HardpointSet dorsalSet = BuildDorsalBay(aircraft, nodes);
         if (dorsalSet != null) sets.Add(dorsalSet);
 
@@ -719,7 +719,7 @@ internal static class Kr37Weapons
         var hardpoints = new List<Hardpoint>(Kr37Domain.DorsalCellCount);
         for (int i = 0; i < Kr37Domain.DorsalCellCount; i++)
         {
-            string hpName = Kr37Domain.DorsalHardpointNames[i];
+            string hpName = "Hardpoint_D" + (i + 1);
             if (!nodes.TryGetValue(hpName, out Transform anchor) || anchor == null) continue;
             anchor.rotation = aircraft.transform.rotation;
 
@@ -757,7 +757,7 @@ internal static class Kr37Weapons
 
         return new HardpointSet
         {
-            name = "Dorsal KRD-9 Bay (D1-D8)",
+            name = $"Dorsal KRD-9 Bay (D1-D{hardpoints.Count})",
             precludingHardpointSets = new List<byte>(),
             SymmetryWithPrev = false,
             SymmetryName = "Dorsal VLS",

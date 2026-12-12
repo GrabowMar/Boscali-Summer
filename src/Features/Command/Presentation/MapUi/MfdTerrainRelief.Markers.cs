@@ -252,11 +252,14 @@ internal static partial class MfdTerrainRelief
         if (marker.transform.position != target.position) marker.transform.position = target.position;
     }
 
-    private static bool TryCursor(DynamicMap map, out GlobalPosition position)
+    private static bool TryCursor(DynamicMap map, out GlobalPosition position) =>
+        TryMapCursor(map, Input.mousePosition, out position);
+
+    internal static bool TryMapCursor(DynamicMap map, Vector2 screen, out GlobalPosition position)
     {
         position = default;
         if (!IsDrawing || map != owner) return false;
-        if (!ViewportPoint(Input.mousePosition, out float u, out float v)) return false;
+        if (!ViewportPoint(screen, out float u, out float v)) return false;
 
         if (!poseExact || !cursorSampleValid || cursorSampleViewport.x != u || cursorSampleViewport.y != v)
         {

@@ -371,6 +371,17 @@ internal static class OpsBaseLayout
         }
     }
 
+    /// <summary>The delivery bay before a truck arrives, or the stores left on a lost module's plot.</summary>
+    public static void Stores(in OpsPlot plot, bool lost, IOpsGround ground, List<OpsPiece> into)
+    {
+        ToBase(in plot, 10f, 1f, 0f, out float x, out float z, out float yaw);
+        Add(into, ground, OpsProp.Pallets, x, z, yaw);
+        ToBase(in plot, 10f, -1.5f, lost ? 18f : 0f, out x, out z, out yaw);
+        Add(into, ground, OpsProp.CratesS, x, z, yaw);
+        ToBase(in plot, 6f, 4f, 0f, out x, out z, out yaw);
+        Add(into, ground, lost ? OpsProp.Drums : OpsProp.LightPole, x, z, yaw);
+    }
+
     /// <summary>
     /// Fortifications round the whole base: from the logistics hub on, MG nests and HESCO either side of the
     /// exit; from the fortified FOB on, wire round every plot with a gate across each end of the lane, towers at
@@ -384,6 +395,11 @@ internal static class OpsBaseLayout
         Add(into, ground, OpsProp.MgNest, LaneHalf + 10f, 7f, 30f);
         Add(into, ground, OpsProp.Hesco3, -10.5f, 10.5f, 0f);
         Add(into, ground, OpsProp.Hesco3, 10.5f, 10.5f, 0f);
+        // The logistics yard grows on the apron between the front plots and the exit.
+        Add(into, ground, OpsProp.Pallets, -10f, 2f, 0f);
+        Add(into, ground, OpsProp.CratesS, -10f, 4f, 0f);
+        Add(into, ground, OpsProp.Drums, 10f, 3f, 15f);
+        Add(into, ground, OpsProp.LightPole, 10f, 7f, 0f);
         if (core < 3) return;
 
         const float seg = 6f;
@@ -413,6 +429,12 @@ internal static class OpsBaseLayout
         Add(into, ground, OpsProp.LightTower, 8.5f, zr - 4f, 180f);
         Add(into, ground, OpsProp.LightTower, -8.5f, zf + 4f, 0f);
         Add(into, ground, OpsProp.LightTower, 8.5f, zf + 4f, 0f);
+        // Earth banks break up the long wire runs. Leave room at the corners for the towers.
+        for (float z = zf - 12f; z > zr + 8f; z -= RowPitch)
+        {
+            Add(into, ground, OpsProp.Berm6, xl - 2f, z, 90f);
+            Add(into, ground, OpsProp.Berm6, xr + 2f, z, -90f);
+        }
     }
 
     /// <summary>Where the module's truck parks: at the roadside abreast of its plot, facing the front.</summary>

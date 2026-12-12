@@ -1,272 +1,254 @@
 using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
-// The two native-screen pieces the console layout copies: the airframe tile grid and the row of hardpoint dropdowns
-// (whose cells also lay out the TUNING parts).
 internal sealed partial class HangarConsole
 {
-    // Silhouette, code, airframes you own (R: reserved) and the faction's stock, tinted by state like the native tiles
-    // (ready: yours and here, caution: yours elsewhere, info: here to buy, muted: neither).
-    private sealed class AirframeTiles : AvPart
+    private enum Confirm { None, Replace, Delete }
+    private Confirm confirm;
+    private readonly AvControl[] slots = new AvControl[HangarPresets.Slots];
+    private readonly TMP_Text[] descriptions = new TMP_Text[HangarPresets.Slots];
+    private AvControl save, load, delete;
+    private AvField nameField;
+    private int selected;
+
+    private void BuildPresets(RectTransform root)
     {
-        private const float TileW = 66f, TileH = 58f;
-
-        private sealed class Tile
+        for (int i = 0; i < slots.Length; i++)
         {
-            public RectTransform Rect;
-            public AvFrame Frame;
-            public Image Icon;
-            public TMP_Text Code, Owned, Stock;
-            public AvState State = AvState.Inert;
-            public bool Hover;
+            int id = i;
+            slots[i] = Button(root, 0, i * 31, Inner, 28, "", () => SelectSlot(id));
+            slots[i].SetLabelInsets(8, 0, 238, 0);
+            TMP_Text label = slots[i].GetComponentInChildren<TMP_Text>();
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.richText = false;
+            descriptions[i] = Label(slots[i].Rect, 196, 0, 224, 28, AvTextRole.Prose, skin.Dim, TextAlignmentOptions.MidlineRight);
         }
+        nameField = new AvField(root, "Preset name", HangarPresets.NameLimit, null);
+        nameField.MatchMenu(skin);
+        AvLay.Place(nameField.Rect, 0, 160, 177, 32);
+        nameField.Rect.GetComponent<TMP_InputField>().richText = false;
+        save = Button(root, 182, 160, 84, 32, "Save", SaveSlot, AvButtonStyle.Primary);
+        load = Button(root, 271, 160, 73, 32, "Load", LoadSlot, AvButtonStyle.Primary);
+        delete = Button(root, 349, 160, 81, 32, "Delete", DeleteSlot, AvButtonStyle.Danger);
+    }
 
-        private readonly List<Tile> tiles = new List<Tile>(24);
-        private readonly Action<int> pick;
-        private int count, selected = -1;
+    private void SelectSlot(int index)
+    {
+        selected = index;
+        nameField.Text = presets.Get(Key, index)?.Name ?? "";
+        ClearMessage();
+        Refresh();
+    }
 
-        public AirframeTiles(RectTransform parent, Action<int> pick)
+    private void RefreshPresets()
+    {
+        int count = 0;
+        for (int i = 0; i < slots.Length; i++)
         {
-            Rect = AvLay.Child(parent, "AirframeTiles");
-            this.pick = pick;
-        }
-
-        public void SetCount(int n)
-        {
-            while (tiles.Count < n) tiles.Add(MakeTile(tiles.Count));
-            if (n == count) return;
-            count = n;
-            for (int i = 0; i < tiles.Count; i++) tiles[i].Rect.gameObject.SetActive(i < n);
-            Changed();
-        }
-
-        public int Selected
-        {
-            set
+            HangarPreset item = presets.Get(Key, i);
+            slots[i].Latched = i == selected;
+            slots[i].Label = "0" + (i + 1) + "  " + (item?.Name ?? "Empty");
+            string description = i == selected ? "Save current setup here" : "";
+            bool active = current.Matches(item, allowed);
+            if (item != null)
             {
-                if (selected == value) return;
-                selected = value;
-                Restyle();
+                count++;
+                int paint = FindPaint(item.Livery);
+                description = (active ? "Active  " : "") + (paint < 0 ? "-" : PaintName(paint)) +
+                              "  " + Percent(item.Fuel) + "  " + TuningRules.Cost(item.Parts) + " pts";
             }
+            descriptions[i].color = active ? skin.Ink : skin.Dim;
+            AvText.Set(descriptions[i], description);
         }
+        AvText.Set(title, "Saved setups");
+        AvText.Set(detail, count + " / " + HangarPresets.Slots + " saved");
+        HangarPreset saved = presets.Get(Key, selected);
+        load.Interactable = saved != null && !current.Matches(saved, allowed);
+        delete.Interactable = saved != null;
+        delete.Armed = confirm == Confirm.Delete;
+        save.Armed = confirm == Confirm.Replace;
+        save.Label = save.Armed ? "Replace?" : "Save";
+        delete.Label = delete.Armed ? "Delete?" : "Delete";
+    }
 
-        public void Bind(int i, Sprite icon, string code, string owned, string stock, AvState state, string help)
+    private void SaveSlot()
+    {
+        if (presets.Get(Key, selected) != null && confirm != Confirm.Replace)
         {
-            Tile t = tiles[i];
-            if (t.Icon.sprite != icon) t.Icon.sprite = icon;
-            t.Icon.enabled = icon != null;
-            AvText.Set(t.Code, code);
-            AvText.Set(t.Owned, owned);
-            AvText.Set(t.Stock, stock);
-            if (t.State == state) return;
-            t.State = state;
-            Paint(t, i == selected);
+            confirm = Confirm.Replace;
+            Message("Click Replace to overwrite slot " + (selected + 1), true);
+            return;
         }
-
-        private Tile MakeTile(int index)
+        HangarPreset item = Capture();
+        item.Name = string.IsNullOrWhiteSpace(nameField.Text) ? "Preset " + (selected + 1) : nameField.Text.Trim();
+        HangarPreset before = presets.Get(Key, selected);
+        presets.Set(Key, selected, item);
+        if (presets.Get(Key, selected) == before)
         {
-            var t = new Tile { Rect = AvLay.Child(Rect, "Tile" + index) };
-            t.Frame = AvFrame.Add(t.Rect, "Frame", AvChamfer.Diagonal(4f));
-            AvLay.Fill(t.Frame.rectTransform);
-            t.Frame.raycastTarget = true;
-            var go = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer));
-            go.transform.SetParent(t.Rect, false);
-            t.Icon = go.AddComponent<Image>();
-            t.Icon.preserveAspect = true;
-            t.Icon.raycastTarget = false;
-            t.Owned = AvText.Make(t.Rect, "Owned", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft);
-            t.Stock = AvText.Make(t.Rect, "Stock", AvTextRole.DataSmall, "", TextAlignmentOptions.TopRight);
-            t.Code = AvText.Make(t.Rect, "Code", AvTextRole.Micro, "", TextAlignmentOptions.Center);
-            AvText.Fit(t.Owned, false);
-            AvText.Fit(t.Stock, false);
-            AvText.Fit(t.Code, false);
-            AvLay.Place(t.Owned.rectTransform, 5f, 3f, TileW * .5f - 5f, 14f);
-            AvLay.Place(t.Stock.rectTransform, TileW * .5f, 3f, TileW * .5f - 5f, 14f);
-            AvLay.Place(t.Icon.rectTransform, 14f, 13f, TileW - 28f, 26f);
-            AvLay.Place(t.Code.rectTransform, 2f, TileH - 18f, TileW - 4f, 15f);
-            AvHit hit = AvHit.On(t.Frame);
-            hit.Hover = h => { t.Hover = h; Paint(t, index == selected); };
-            hit.Click = e => { if (e == null || e.button == PointerEventData.InputButton.Left) pick(index); };
-            Paint(t, false);
-            return t;
+            confirm = Confirm.None;
+            Message("Setup could not be saved", true);
+            return;
         }
+        SavedPresets.Value = presets.Format();
+        SelectSlot(selected);
+        Message("Saved to slot " + (selected + 1));
+    }
 
-        private static int Columns(float width) =>
-            Mathf.Max(1, Mathf.FloorToInt((width + AvGridTokens.Gap) / (TileW + AvGridTokens.Gap)));
+    private void LoadSlot() => Restore(presets.Get(Key, selected));
 
-        public override float Measure(float width)
+    private void DeleteSlot()
+    {
+        if (presets.Get(Key, selected) == null) return;
+        if (confirm != Confirm.Delete)
         {
-            if (count == 0) return 0f;
-            int columns = Columns(width), rows = (count + columns - 1) / columns;
-            return rows * TileH + (rows - 1) * AvGridTokens.Gap;
+            confirm = Confirm.Delete;
+            Message("Click Delete again to clear slot " + (selected + 1), true);
+            return;
         }
+        presets.Set(Key, selected, null);
+        SavedPresets.Value = presets.Format();
+        SelectSlot(selected);
+        Message("Slot cleared");
+    }
 
-        public override void Place(AvSlot s)
+    private readonly AvControl[] parts = new AvControl[TuningCatalog.Parts.Length];
+    private readonly TMP_Text[] effects = new TMP_Text[TuningCatalog.Parts.Length];
+    private readonly TMP_Text[] prices = new TMP_Text[TuningCatalog.Parts.Length];
+    private readonly Image[] budget = new Image[TuningCatalog.Budget];
+    private TMP_Text totals;
+    private AvControl stock;
+
+    private void BuildTuning(RectTransform root)
+    {
+        for (int i = 0; i < parts.Length; i++)
         {
-            base.Place(s);
-            int columns = Columns(s.W);
-            // Centred like the native grid, so a short last row still sits under the first.
-            float used = Mathf.Min(count, columns) * (TileW + AvGridTokens.Gap) - AvGridTokens.Gap, left = (s.W - used) * .5f;
-            for (int i = 0; i < count; i++)
-                AvLay.Place(tiles[i].Rect, left + i % columns * (TileW + AvGridTokens.Gap),
-                    i / columns * (TileH + AvGridTokens.Gap), TileW, TileH);
+            int index = i;
+            parts[i] = Button(root, 0, i * 31, Inner, 28, MenuCase(TuningCatalog.Parts[i].Name), () => TogglePart(index));
+            parts[i].SetLabelInsets(8, 0, 255, 0);
+            parts[i].GetComponentInChildren<TMP_Text>().alignment = TextAlignmentOptions.MidlineLeft;
+            effects[i] = Label(parts[i].Rect, 178, 0, 185, 28, AvTextRole.Prose, skin.Dim);
+            prices[i] = Label(parts[i].Rect, 366, 0, 56, 28, AvTextRole.Head, skin.Ink, TextAlignmentOptions.MidlineRight);
         }
+        for (int i = 0; i < budget.Length; i++)
+            budget[i] = AvLay.Rule(root, "Point", 72 * i, 187, 69, 3, skin.Rule);
+        totals = Label(root, 0, 194, 322, 30, AvTextRole.Prose, skin.Ink);
+        AvText.Fit(totals, true);
+        stock = Button(root, 329, 194, 101, 30, "Stock", StripParts);
+    }
 
-        public override void Restyle()
+    private static string MenuCase(string text) => text[0] + text.Substring(1).ToLowerInvariant().Replace("g-limiter", "G-limiter");
+
+    private void RefreshTuning()
+    {
+        var ids = AircraftTuning.Equipped(Definition);
+        int cost = TuningRules.Cost(ids);
+        AvText.Set(title, "Aircraft tuning");
+        AvText.Set(detail, allowed ? cost + " / " + TuningCatalog.Budget + " points" : "Session locked");
+        for (int i = 0; i < budget.Length; i++) budget[i].color = allowed && i < cost ? skin.Fill : skin.Rule;
+        for (int i = 0; i < parts.Length; i++)
         {
-            for (int i = 0; i < tiles.Count; i++) Paint(tiles[i], i == selected);
+            TuningPart part = TuningCatalog.Parts[i];
+            bool fitted = TuningRules.Contains(ids, part.Id);
+            bool applies = readout.Affects(part);
+            bool fits = TuningRules.CanEquip(ids, part.Id);
+            parts[i].Latched = allowed && fitted;
+            parts[i].Interactable = allowed && (fitted || (fits && applies));
+            string effect = "";
+            for (int n = 0; n < part.Channels.Length; n++)
+            {
+                if (!readout.Has(part.Channels[n])) continue;
+                if (effect.Length > 0) effect += "  ";
+                effect += MenuCase(TuningCatalog.Label(part.Channels[n])) + " " + TuningCatalog.Percent(part.Factors[n]);
+            }
+            AvText.Set(effects[i], applies ? effect : "Unavailable");
+            prices[i].color = parts[i].Interactable ? skin.Ink : skin.Muted;
+            AvText.Set(prices[i], !allowed ? "Locked" : fitted ? "On " + part.Cost : !applies ? "N/A" :
+                !fits ? "Need " + part.Cost : part.Cost + (part.Cost == 1 ? " pt" : " pts"));
         }
-
-        private static void Paint(Tile t, bool on)
+        stock.Interactable = allowed && cost > 0;
+        string changes = "";
+        for (int i = 0; i <= (int)TuningChannel.FuelCapacity; i++)
         {
-            AvStyle c = AvStyleHost.FuiStyle("cell", on ? "on" : t.Hover ? "hover" : null);
-            t.Frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-            Color ink = t.State == AvState.Inert ? AvInk.Muted : AvInk.State(t.State);
-            t.Icon.color = ink;
-            t.Owned.color = ink;
-            t.Stock.color = AvInk.Muted;
-            t.Code.color = on ? AvInk.Ink : t.State == AvState.Inert ? AvInk.Muted : AvInk.Dim;
+            var channel = (TuningChannel)i;
+            float m = TuningRules.Multiplier(ids, channel);
+            // Omit changes below the readout's precision when two effects cancel.
+            if (!readout.Has(channel) || Mathf.RoundToInt((m - 1f) * 100f) == 0) continue;
+            if (changes.Length > 0) changes += "  ";
+            changes += MenuCase(TuningCatalog.Label(channel)) + " " + TuningCatalog.Percent(m);
+        }
+        AvText.Set(totals, !allowed ? "Tuning disabled here. Saved parts are kept." :
+            changes.Length > 0 ? changes : "Select a part to fit it to this aircraft.");
+    }
+
+    private readonly AvControl[] levels = new AvControl[4];
+    private AvControl previous, nextPaint, less, more, standard;
+    private RectTransform liveryArrows, fuelSteps;
+    private const float ShortcutWidth = 276;
+
+    private void BuildShortcuts()
+    {
+        // Leave the native caption, dropdown, slider and mass readout in place.
+        liveryArrows = AvLay.Child(overlay, "Livery shortcuts");
+        AvLay.Place(liveryArrows, 0, 0, ShortcutWidth, 32);
+        previous = Button(liveryArrows, 2, 0, 42, 32, "<", () => StepLivery(-1), role: AvTextRole.Headline);
+        nextPaint = Button(liveryArrows, ShortcutWidth - 44, 0, 42, 32, ">", () => StepLivery(1), role: AvTextRole.Headline);
+        fuelSteps = Surface(overlay, "Fuel shortcuts", menu.infoPanel.parent.GetComponent<Image>());
+        AvLay.Place(fuelSteps, 0, 0, ShortcutWidth, 78);
+        less = Button(fuelSteps, 5, 5, 56, 32, "-5%", () => SetFuel(menu.fuelLevel.value - .05f), role: AvTextRole.Title);
+        standard = Button(fuelSteps, 65, 5, 146, 32, "Default fuel",
+            () => SetFuel(Definition.aircraftParameters.DefaultFuelLevel), role: AvTextRole.Title);
+        more = Button(fuelSteps, 215, 5, 56, 32, "+5%", () => SetFuel(menu.fuelLevel.value + .05f), role: AvTextRole.Title);
+        for (int i = 0; i < levels.Length; i++)
+        {
+            float level = (i + 1) * .25f;
+            levels[i] = Button(fuelSteps, 5 + i * 67.5f, 41, 63.5f, 32, Percent(level), () => SetFuel(level), role: AvTextRole.Title);
         }
     }
 
-    // A row of clickable cells, wrapping when narrow: a key over a value, a state rail, and for dropdowns a chevron.
-    // STORES: one per station the game shows (livery first), a click opens the store list above it as the native
-    // dropdowns do. TUNING: one per part, on when fitted.
-    private sealed class CellStrip : AvPart
+    private void PositionShortcuts()
     {
-        private const float CellH = 48f;
+        // The game can reflow these anchors on a preview swap or canvas resize. Keep the
+        // controls in our own layer so they never enter a stock layout group or dropdown.
+        DockAbove(liveryArrows, (RectTransform)selector.liveryDropdown.transform, PaintCount > 1, 1f);
+        DockAbove(fuelSteps, menu.infoPanel as RectTransform, menu.fuelLevel.gameObject.activeInHierarchy, 3f);
+    }
 
-        private sealed class Cell
+    private void DockAbove(RectTransform strip, RectTransform anchor, bool show, float gap)
+    {
+        show &= anchor != null && anchor.gameObject.activeInHierarchy && anchor.rect.width > 0;
+        AvLay.Show(strip, show);
+        if (!show) return;
+        Rect bounds = anchor.rect;
+        Vector3 left = overlay.InverseTransformPoint(anchor.TransformPoint(new Vector3(bounds.xMin, bounds.yMax)));
+        Vector3 right = overlay.InverseTransformPoint(anchor.TransformPoint(new Vector3(bounds.xMax, bounds.yMax)));
+        float scale = (right.x - left.x) / ShortcutWidth;
+        Vector2 position = new(left.x - overlay.rect.xMin, left.y - overlay.rect.yMax + (strip.rect.height + gap) * scale);
+        if (strip.anchoredPosition != position) strip.anchoredPosition = position;
+        if (!Mathf.Approximately(strip.localScale.x, scale)) strip.localScale = Vector3.one * scale;
+    }
+
+    private void RefreshShortcuts()
+    {
+        previous.Interactable = nextPaint.Interactable = selector.liveryDropdown.IsInteractable();
+        Slider slider = menu.fuelLevel;
+        float value = slider.value;
+        bool editable = slider.IsInteractable();
+        for (int i = 0; i < levels.Length; i++)
         {
-            public RectTransform Rect;
-            public AvFrame Frame;
-            public Image Rail;
-            public TMP_Text Key, Value, Chevron;
-            public AvHit Hit;
-            public AvState State = AvState.Inert;
-            public bool Hover, Enabled = true, On;
+            float level = (i + 1) * .25f;
+            levels[i].Interactable = editable && level >= slider.minValue && level <= slider.maxValue;
+            levels[i].Latched = Mathf.Approximately(value, level);
         }
-
-        private readonly List<Cell> cells = new List<Cell>(12);
-        private readonly Action<int> open;
-        private readonly bool chevrons;
-        private readonly float minCellW;
-        private int count, focus = -1;
-
-        public CellStrip(RectTransform parent, string name, Action<int> open, bool chevrons, float minCellW)
-        {
-            Rect = AvLay.Child(parent, name);
-            this.open = open;
-            this.chevrons = chevrons;
-            this.minCellW = minCellW;
-        }
-
-        public int Count => count;
-        public RectTransform CellRect(int i) => cells[i].Rect;
-
-        public void SetCount(int n)
-        {
-            while (cells.Count < n) cells.Add(MakeCell(cells.Count));
-            if (n == count) return;
-            count = n;
-            for (int i = 0; i < cells.Count; i++) cells[i].Rect.gameObject.SetActive(i < n);
-            Changed();
-        }
-
-        public int Focus
-        {
-            get => focus;
-            set
-            {
-                if (focus == value) return;
-                focus = value;
-                Restyle();
-            }
-        }
-
-        public void Bind(int i, string key, string value, AvState state, bool enabled, string help, bool on = false)
-        {
-            Cell c = cells[i];
-            AvText.Set(c.Key, key);
-            AvText.Set(c.Value, value);
-            if (c.State == state && c.Enabled == enabled && c.On == on) return;
-            c.State = state;
-            c.Enabled = enabled;
-            c.On = on;
-            c.Hit.Interactable = enabled;
-            Paint(c, on || i == focus);
-        }
-
-        private Cell MakeCell(int index)
-        {
-            var c = new Cell { Rect = AvLay.Child(Rect, "Cell" + index) };
-            c.Frame = AvFrame.Add(c.Rect, "Frame", AvChamfer.Diagonal(4f));
-            AvLay.Fill(c.Frame.rectTransform);
-            c.Frame.raycastTarget = true;
-            c.Rail = AvLay.Solid(c.Rect, "Rail", Color.clear);
-            c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Micro, "");
-            c.Value = AvText.Make(c.Rect, "Value", AvTextRole.Data, "");
-            AvText.Fit(c.Key, false);
-            AvText.Fit(c.Value, false);
-            c.Value.overflowMode = TextOverflowModes.Ellipsis;
-            c.Chevron = AvIcons.Make(c.Rect, AvIcon.ChevronUp, AvGridTokens.IconInline, Color.white);
-            c.Chevron.gameObject.SetActive(chevrons);
-            c.Hit = AvHit.On(c.Frame);
-            c.Hit.Hover = h => { c.Hover = h; Paint(c, c.On || index == focus); };
-            c.Hit.Click = e => { if (e == null || e.button == PointerEventData.InputButton.Left) open(index); };
-            Paint(c, false);
-            return c;
-        }
-
-        private int PerRow(float width) =>
-            Mathf.Clamp(Mathf.FloorToInt((width + AvGridTokens.Gap) / (minCellW + AvGridTokens.Gap)), 1, Mathf.Max(1, count));
-
-        public override float Measure(float width)
-        {
-            if (count == 0) return 0f;
-            int perRow = PerRow(width), rows = (count + perRow - 1) / perRow;
-            return rows * CellH + (rows - 1) * AvGridTokens.Gap;
-        }
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            if (count == 0) return;
-            int perRow = PerRow(s.W);
-            float w = AvFlowMath.ColumnWidth(s.W, perRow, AvGridTokens.Gap);
-            for (int i = 0; i < count; i++)
-            {
-                Cell c = cells[i];
-                AvLay.Place(c.Rect, i % perRow * (w + AvGridTokens.Gap), i / perRow * (CellH + AvGridTokens.Gap), w, CellH);
-                AvLay.Place(c.Rail.rectTransform, 0f, 3f, 2f, CellH - 6f);
-                AvLay.Place(c.Key.rectTransform, 10f, 5f, Mathf.Max(0f, w - 20f), 14f);
-                AvLay.Place(c.Value.rectTransform, 10f, 22f, Mathf.Max(0f, w - (chevrons ? 36f : 20f)), 20f);
-                AvLay.Place(c.Chevron.rectTransform, w - 24f, 23f, 16f, 18f);
-            }
-        }
-
-        public override void Restyle()
-        {
-            for (int i = 0; i < cells.Count; i++) Paint(cells[i], cells[i].On || i == focus);
-        }
-
-        private static void Paint(Cell c, bool on)
-        {
-            AvStyle s = AvStyleHost.FuiStyle("cell", !c.Enabled ? "disabled" : on ? "on" : c.Hover ? "hover" : null);
-            c.Frame.Paint(AvStyleHost.Resolve(s.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(s.Border, AvTheme.Hairline));
-            Color state = AvInk.State(c.State);
-            c.Rail.color = c.State == AvState.Inert ? Color.clear : state;
-            c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.RailInfo);
-            c.Value.color = !c.Enabled ? AvInk.Muted : c.State == AvState.Caution || c.State == AvState.Danger ? state : AvInk.Ink;
-            c.Chevron.color = !c.Enabled ? AvInk.Muted.WithAlpha(0f) : on ? AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, "on") : AvInk.Dim;
-        }
+        less.Interactable = editable && value > slider.minValue;
+        more.Interactable = editable && value < slider.maxValue;
+        standard.Interactable = editable && !Mathf.Approximately(value, Definition.aircraftParameters.DefaultFuelLevel);
     }
 }

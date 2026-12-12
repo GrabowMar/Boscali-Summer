@@ -94,7 +94,15 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
 
     private void OnDisable()
     {
-        if (Active == this) Active = null;
+        if (Active != this) return;
+        Active = null;
+        CommandOverlayState.IndustryVisible = false;
+    }
+
+    protected override void SetShown(bool visible)
+    {
+        base.SetShown(visible);
+        CommandOverlayState.IndustryVisible = visible && IndustryVisible;
     }
 
     protected override void Tick()

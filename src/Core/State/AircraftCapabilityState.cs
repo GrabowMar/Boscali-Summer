@@ -110,6 +110,28 @@ internal static class AircraftCapabilityState
 
     internal static class Skywell
     {
+        internal interface IWingService
+        {
+            bool Equipped(Aircraft tanker);
+            string RequestRearm(Aircraft tanker, Aircraft receiver);
+            bool Rearming(Aircraft tanker, Aircraft receiver);
+            void CancelRearm(Aircraft tanker, Aircraft receiver);
+            Vector3 ServiceOffset(Aircraft tanker);
+            float ServiceSpeed(Aircraft tanker);
+            bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity);
+        }
+
+        private static IWingService wing;
+        public static bool Equipped(Aircraft tanker) => wing != null && wing.Equipped(tanker);
+        public static string RequestRearm(Aircraft tanker, Aircraft receiver) =>
+            wing != null ? wing.RequestRearm(tanker, receiver) : "SKYWELL UNAVAILABLE";
+        public static bool Rearming(Aircraft tanker, Aircraft receiver) => wing != null && wing.Rearming(tanker, receiver);
+        public static void CancelRearm(Aircraft tanker, Aircraft receiver) => wing?.CancelRearm(tanker, receiver);
+        public static Vector3 ServiceOffset(Aircraft tanker) => wing != null ? wing.ServiceOffset(tanker) : Vector3.zero;
+        public static float ServiceSpeed(Aircraft tanker) => wing != null ? wing.ServiceSpeed(tanker) : 0f;
+        public static bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity) =>
+            wing != null && wing.FlyTender(tanker, position, velocity);
+
         private static Func<bool> carried;
         private static Func<bool> deployed;
         private static Func<string> stock;
@@ -138,6 +160,7 @@ internal static class AircraftCapabilityState
         public static void PrioritiseStation(int station) => prioritiseStation?.Invoke(station);
 
         public static void Bind(
+            IWingService wingService,
             Func<bool> onCarried,
             Func<bool> onDeployed,
             Func<string> onStock,
@@ -151,6 +174,7 @@ internal static class AircraftCapabilityState
             Func<int, string> onPitStationStatus,
             Action<int> onPrioritiseStation)
         {
+            wing = wingService;
             carried = onCarried;
             deployed = onDeployed;
             stock = onStock;
@@ -167,6 +191,7 @@ internal static class AircraftCapabilityState
 
         public static void Unbind()
         {
+            wing = null;
             carried = deployed = pitAvailable = null;
             stock = null;
             toggle = null;

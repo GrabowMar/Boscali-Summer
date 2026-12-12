@@ -3,11 +3,11 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>BoscaliSummer</AssemblyName>
     <RootNamespace>BoscaliSummer</RootNamespace>
-    <!-- Lettered player releases retain a numeric loader version and a NuGet-compatible package version. -->
-    <Version>0.2.17.3c</Version>
-    <AssemblyVersion>0.2.17.3</AssemblyVersion>
+    <Version>0.2.17.5</Version>
+    <AssemblyVersion>0.2.17.5</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
-    <PackageVersion>$(AssemblyVersion)-c</PackageVersion>
+    <PackageVersion>$(Version)</PackageVersion>
+    <DefineConstants Condition="'$(PublicRelease)' == 'true'">$(DefineConstants);PUBLIC_RELEASE</DefineConstants>
     <DebugType>portable</DebugType>
     <NoWarn>$(NoWarn);CS0436;MSB3277</NoWarn>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

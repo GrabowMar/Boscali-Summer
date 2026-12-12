@@ -289,6 +289,14 @@ internal static class ReliefNavigator
         }
     }
 
+    internal static void StepZoom(ReliefRig rig, float factor)
+    {
+        // A toolbar press supersedes a pending wheel or fit animation. Otherwise
+        // the next easing tick pulls the map back to the previous zoom.
+        zoomEasing = false;
+        rig.ZoomAt(rig.Zoom * factor, .5f, .5f, 0f);
+    }
+
     private static void ZoomTo(ReliefRig rig, float zoom, float vx, float vy, float height)
     {
         targetZoom = Mathf.Clamp(zoom, ReliefRig.MinZoom, rig.ZoomLimit);

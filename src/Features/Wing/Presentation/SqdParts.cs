@@ -189,6 +189,7 @@ internal sealed class SqdProofStrip : AvPart
             images[i].preserveAspect = true; images[i].raycastTarget = false; images[i].enabled = false;
             AvLay.Fill((RectTransform)go.transform, Inset);
             AvHit hit = AvHit.On(frames[i]);
+            AvTip.Set(frames[i].rectTransform, help);
             hit.Hover = h => { hover[index] = h; Restyle(); };
             hit.Click = e => onPick?.Invoke(index);
         }
@@ -213,21 +214,18 @@ internal sealed class SqdProofStrip : AvPart
     public override void Restyle()
     {
         Color fill = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-        Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
-        Color idleBracket = AvInk.Frame.WithAlpha(0.45f);
+        Color picked = AvInk.Select;
         for (int i = 0; i < frames.Length; i++)
         {
-            frames[i].Stroke = hover[i] ? 1f : 0f;
-            frames[i].SetBracket(hover[i] ? 4.5f : 3.5f, hover[i] ? picked : idleBracket);
-            frames[i].SetLeftBar(hover[i] ? 2f : 0f, hover[i] ? picked : Color.clear);
-            frames[i].Paint(fill, hover[i] ? picked : Color.clear);
+            frames[i].SetBottomBar(hover[i] ? 2f : 0f, picked);
+            frames[i].Paint(hover[i] ? AvInk.Raised : fill, Color.clear);
         }
     }
 }
 
 internal sealed class SqdStatRow : AvPart
 {
-    private const float PadX = 12f, PadY = 8f, IconSize = 16f;
+    private const float PadX = 9f, PadY = 6f, IconSize = 14f;
 
     private sealed class StatCell
     {
@@ -238,6 +236,7 @@ internal sealed class SqdStatRow : AvPart
         public AvState State = AvState.Ready;
     }
 
+    private readonly Image well;
     private readonly StatCell[] cells;
     private AvSlot lastSlot;
     private bool placed;
@@ -246,6 +245,8 @@ internal sealed class SqdStatRow : AvPart
     public SqdStatRow(RectTransform parent, params (string Key, AvIcon Icon)[] items)
     {
         Rect = AvLay.Child(parent, "StatRow");
+        well = AvLay.Solid(Rect, "Well", Color.clear);
+        AvLay.Fill(well.rectTransform);
         int n = items != null ? items.Length : 0;
         cells = new StatCell[n];
         for (int i = 0; i < n; i++)
@@ -255,7 +256,7 @@ internal sealed class SqdStatRow : AvPart
             c.Rail = AvLay.Solid(c.Rect, "Rail", Color.clear);
             c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, keyText);
             c.Icon = AvIcons.Make(c.Rect, items[i].Icon, IconSize, Color.white);
-            c.Value = AvText.Make(c.Rect, "Value", AvTextRole.DataStrong, "");
+            c.Value = AvText.Make(c.Rect, "Value", AvTextRole.Display, "");
             c.Unit = AvText.Make(c.Rect, "Unit", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(c.Key, false);
             AvText.Fit(c.Value, false);
@@ -292,7 +293,11 @@ internal sealed class SqdStatRow : AvPart
     }
 
 
-    private int Columns(float width) => Mathf.Clamp(Mathf.FloorToInt(width / 105f), 1, Mathf.Max(1, cells.Length));
+    private int Columns(float width)
+    {
+        int fit = Mathf.Clamp(Mathf.FloorToInt(width / 105f), 1, Mathf.Max(1, cells.Length));
+        return cells.Length == 4 && fit == 3 ? 2 : fit;
+    }
 
     public override float Measure(float width)
     {
@@ -332,7 +337,7 @@ internal sealed class SqdStatRow : AvPart
         }
         else
         {
-            AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, innerW, 26f);
+            AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, innerW, hasUnit ? 18f : 26f);
             c.Unit.alignment = TextAlignmentOptions.MidlineLeft;
             c.Unit.gameObject.SetActive(hasUnit);
             if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX, CellHeight - 19f, innerW, 16f);
@@ -341,6 +346,7 @@ internal sealed class SqdStatRow : AvPart
 
     public override void Restyle()
     {
+        well.color = AvStyleHost.FuiColor("surface-sunken", AvInk.Ground);
         for (int i = 0; i < cells.Length; i++) RestyleCell(cells[i]);
     }
 
@@ -363,7 +369,7 @@ internal sealed class SqdStatRow : AvPart
         Color fill = AvStyleHost.FuiFill("metric-fill", c.State, AvTheme.Accent);
         c.Gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
         c.Gauge.FillColor = fill;
-        c.Gauge.FillEnd = Color.Lerp(fill, Color.white, 0.25f);
+        c.Gauge.FillEnd = fill;
         c.Gauge.SetVerticesDirty();
     }
 }
@@ -406,13 +412,12 @@ internal sealed class SqdStudioStepper : AvPart
 
     public override void Restyle()
     {
-        Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        Color picked = AvInk.Select;
         Color surface = AvStyleHost.FuiColor("surface", AvTheme.Surface);
         Color raised = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
 
-        chrome.PaintCustom(hover ? Color.Lerp(surface, raised, 0.45f) : surface, hover ? picked.WithAlpha(0.35f) : Color.clear,
-            hover ? picked : picked.WithAlpha(0.6f));
-        badge.color = hover ? picked : picked.WithAlpha(0.8f);
+        chrome.PaintCustom(hover ? raised : surface, Color.clear, hover ? picked : Color.clear);
+        badge.color = hover ? picked : AvInk.Dim;
         stepper.Restyle();
     }
 }

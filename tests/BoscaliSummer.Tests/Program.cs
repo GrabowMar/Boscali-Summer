@@ -25,6 +25,7 @@ internal static class Program
         AnomalyDomainTests.Run();
         Sa74DomainTests.Run();
         Kr37DomainTests.Run();
+        CloudReducedTests.Run();
         return TestRunner.Summary();
     }
 }

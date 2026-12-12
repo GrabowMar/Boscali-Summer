@@ -11,7 +11,6 @@ internal sealed partial class AresHost
     {
         public Rigidbody[] Bodies;
         public bool[] Kinematic;
-        public bool ByTimeStop;
     }
 
     private readonly Dictionary<Unit, Frozen> frozen = new Dictionary<Unit, Frozen>();
@@ -42,13 +41,14 @@ internal sealed partial class AresHost
     {
         yield return new WaitForFixedUpdate();
         yield return new WaitForFixedUpdate();
+        if (!CanUse || spawner != NetworkSceneSingleton<Spawner>.i) yield break;
         position += 2f * Time.fixedDeltaTime * velocity;
         Aircraft mine = spawner == null ? null : SpawnAircraft(spawner, definition, position, rotation, hq,
             "ARES:pilot:" + Guid.NewGuid().ToString("N").Substring(0, 8), player, velocity, loadout, fuel);
         Say(mine != null ? "YOU HAVE CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "." : "The game refused the seat.");
     }
 
-    internal static bool RepairUnit(Unit unit)
+    private static bool RepairUnit(Unit unit)
     {
         if (unit is Building building)
         {
@@ -131,9 +131,9 @@ internal sealed partial class AresHost
         }
     }
 
-    internal static bool RearmUnit(Unit unit) => RearmUnit(unit, true);
+    private static bool RearmUnit(Unit unit) => RearmUnit(unit, true);
 
-    internal static bool RearmUnit(Unit unit, bool refuel)
+    private static bool RearmUnit(Unit unit, bool refuel)
     {
         bool any = false;
         if (unit.weaponStations != null && unit.weaponStations.Count > 0 && unit.NetworkHQ != null)
@@ -160,10 +160,10 @@ internal sealed partial class AresHost
         return true;
     }
 
-    private bool Freeze(Unit unit, bool byTimeStop)
+    private bool Freeze(Unit unit)
     {
         if (unit == null || unit.disabled || frozen.ContainsKey(unit) || unit is Building) return false;
-        var state = new Frozen { ByTimeStop = byTimeStop };
+        var state = new Frozen();
         if (unit is Aircraft aircraft)
         {
             if (aircraft.pilots != null)
@@ -204,7 +204,7 @@ internal sealed partial class AresHost
         return true;
     }
 
-    internal static bool Teleport(Unit unit, Vector3 to)
+    private static bool Teleport(Unit unit, Vector3 to)
     {
         if (unit == null || unit.disabled || unit is Building) return false;
         Transform root = unit.transform;

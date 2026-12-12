@@ -11,6 +11,7 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
     private const float Pad = 8f;
     private const float WindowWidth = AvTokens.PanelWidth + Pad * 2f;
     private const float WindowHeight = 820f;
+    private const float ConsoleHeight = WindowHeight - TitleHeight - Pad * 2f;
     private const int SortingOrder = 260;
 
     private readonly WindowInput input = new WindowInput();
@@ -45,7 +46,7 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
     {
         input.Tick();
         if (toggleKey == null || Application.isBatchMode) return;
-        if (MissionPrompt.Active != null)
+        if (MissionPrompt.Active != null || MiscTabRegistry.Tabs.Count == 0)
         {
             if (window != null && window.Visible) Close();
             return;
@@ -79,19 +80,21 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
 
     internal void Open()
     {
-        if (window != null && window.Visible) return;
+        if (MiscTabRegistry.Tabs.Count == 0 || (window != null && window.Visible)) return;
         EnsureWindow();
         if (window == null) return;
         if (console == null || builtRevision != MiscTabRegistry.Revision)
             RebuildConsole();
-        UpdateFooter();
+        UpdateCloseHint();
         window.Show();
+        MapControlRects.Register(window.Root);
         input.Take();
     }
 
     internal void Close()
     {
         if (window == null || !window.Visible) return;
+        MapControlRects.Unregister(window.Root);
         window.Hide();
         input.GiveBack();
     }
@@ -101,10 +104,10 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
         if (window != null) return;
         window = AvWindow.Build(transform, "misc-extras", MfdStrings.Extras.MiscExtras, WindowWidth, WindowHeight, SortingOrder);
         window.Closed += OnWindowClosed;
+        // The embedded console already provides a live footer for the selected page.
+        window.Footer.SetShown(false);
         consoleHost = AvLay.Child(window.Root, "MiscConsoleHost");
-        float consoleHeight = WindowHeight - TitleHeight - AvGridTokens.Footer - Pad * 2f;
-        AvLay.Place(consoleHost, Pad, TitleHeight + Pad, AvTokens.PanelWidth, consoleHeight);
-        UpdateFooter();
+        AvLay.Place(consoleHost, Pad, TitleHeight + Pad, AvTokens.PanelWidth, ConsoleHeight);
     }
 
     private void RebuildConsole()
@@ -114,20 +117,23 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
             Destroy(consoleHost.GetChild(i).gameObject);
         console = null;
 
-        float consoleHeight = WindowHeight - TitleHeight - AvGridTokens.Footer - Pad * 2f;
-        console = MiscConsoleBuilder.Build(consoleHost, "", consoleHeight, finish: true);
+        console = MiscConsoleBuilder.Build(consoleHost, "", ConsoleHeight, finish: true);
         builtRevision = MiscTabRegistry.Revision;
     }
 
-    private void UpdateFooter()
+    private void UpdateCloseHint()
     {
         if (window == null) return;
         KeyCode key = toggleKey != null ? toggleKey.Value : KeyCode.None;
         string closeHint = key != KeyCode.None ? "Press Esc or " + key + " to close." : "Press Esc to close.";
-        window.Footer.Set(MfdStrings.Extras.MiscExtrasFormat(closeHint));
+        window.SetTitle(MfdStrings.Extras.MiscExtrasFormat(closeHint));
     }
 
-    private void OnWindowClosed() => input.GiveBack();
+    private void OnWindowClosed()
+    {
+        MapControlRects.Unregister(window.Root);
+        input.GiveBack();
+    }
 
     private void DestroyWindow()
     {

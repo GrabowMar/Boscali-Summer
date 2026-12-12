@@ -282,8 +282,9 @@ public sealed class AvStyleSheet
         if (kind != AvColorRef.None && kind != AvColorRef.Fixed)
         {
             float alpha = 1f;
-            if (expanded.Length > 1 && TryAlpha(expanded[1], out float aliasAlpha)) alpha = aliasAlpha;
-            else if (parts.Length > from + 1 && TryAlpha(parts[from + 1], out float a)) alpha = a;
+            // Component opacity overrides the palette default, including explicit transparency.
+            if (parts.Length > from + 1 && TryAlpha(parts[from + 1], out float a)) alpha = a;
+            else if (expanded.Length > 1 && TryAlpha(expanded[1], out float aliasAlpha)) alpha = aliasAlpha;
             return new AvPaint(kind, alpha);
         }
 
@@ -295,11 +296,11 @@ public sealed class AvStyleSheet
             return AvPaint.None;
         }
 
-        if (expanded.Length > 1 && TryAlpha(expanded[1], out float ea))
-            return new AvPaint(rgb.WithAlpha(ea));
-
         if (parts.Length > from + 1 && TryAlpha(parts[from + 1], out float na))
             return new AvPaint(rgb.WithAlpha(na));
+
+        if (expanded.Length > 1 && TryAlpha(expanded[1], out float ea))
+            return new AvPaint(rgb.WithAlpha(ea));
 
         return new AvPaint(rgb);
     }

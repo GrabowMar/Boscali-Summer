@@ -96,6 +96,8 @@ internal static partial class VanillaMfdRebuild
             headerKeyBar = new ProfileKeyHeaderPart(Console.Root, CurrentQuickSlot, ApplyQuickSlot);
             Console.HeaderRight(headerKeyBar, 224f);
 
+            Console.SetTabTip(0, "Review contacts, saved groups and camera marks.");
+            Console.SetTabTip(1, "Choose which contacts and HUD markers appear.");
             BuildTargetsPage(CreatePage());
             BuildFilterPage(CreatePage());
             SyncFilterVisibility();
@@ -147,6 +149,7 @@ internal static partial class VanillaMfdRebuild
                 sentenceStamp = int.MinValue;
                 hasRenderedHeld = hasRenderedCand = hasRenderedFilter = false;
                 filterNote.Set(MfdStrings.Targets.WaitingForTheTargetFilters);
+                AvTip.Set(filterModeBar.Rect, null);
                 return;
             }
 
@@ -170,7 +173,8 @@ internal static partial class VanillaMfdRebuild
                 if (filterSubTab == 0)
                 {
                     RefreshFilter();
-                    filterNote.Set(FilterSentence());
+                    filterNote.Set("");
+                    AvTip.Set(filterModeBar.Rect, FilterSentence());
                 }
             }
 
@@ -218,6 +222,9 @@ internal static partial class VanillaMfdRebuild
             dropAll = grp[0];
             recallGroup = new[] { grp[1], grp[2], grp[3] };
             storeToggle = grp[4];
+            AvTip.Set(storeToggle.Rect, "Save the current selection in one of three groups.");
+            for (int i = 1; i <= 3; i++)
+                AvTip.Set(grp[i].Rect, "Recall the selection saved in group " + i + ".");
 
             storeBar = page.Buttons(
                 new AvControl.Spec(MfdStrings.Targets.Store1, () => StoreGroup(0), AvButtonStyle.Default, AvIcon.Plus),
@@ -237,6 +244,9 @@ internal static partial class VanillaMfdRebuild
             cameraCapture = actions[0];
             cameraClear = actions[1];
             cameraCall = actions[2];
+            AvTip.Set(cameraCapture.Rect, "Save the current camera location as a map mark.");
+            AvTip.Set(cameraClear.Rect, "Remove the saved camera mark.");
+            AvTip.Set(cameraCall.Rect, "Use the saved mark for the selected operation.");
         }
 
         private void ToggleStoreRow()
@@ -583,6 +593,10 @@ internal static partial class VanillaMfdRebuild
             updatePreset = actionBar.Controls[1];
             renamePreset = actionBar.Controls[2];
             deletePreset = actionBar.Controls[3];
+            AvTip.Set(saveAs.Rect, "Save the current filters under a new name.");
+            AvTip.Set(updatePreset.Rect, "Replace the selected saved profile with these filters.");
+            AvTip.Set(renamePreset.Rect, "Rename a saved profile.");
+            AvTip.Set(deletePreset.Rect, "Remove the selected saved profile.");
             filterParts.Add(actionBar);
 
             AvButtons keyBar = page.Buttons(
@@ -595,21 +609,21 @@ internal static partial class VanillaMfdRebuild
             // Not in filterParts: the tab sync would reopen the closed editor and draw its unplaced buttons as a ghost box over "Side". SetFilterSubTab already closes it.
             editorPart = page.Add(new PresetEditor(page, CommitEdit, CancelEdit));
 
-            sideSection = page.Section(AvIcon.Shield, MfdStrings.Targets.Side, MfdStrings.Targets.LitListed);
+            sideSection = page.Section(AvIcon.Shield, MfdStrings.Targets.Side);
             factionGrid = AddGrid(page, 2, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => FilterGlyph(selector == null ? null : selector.toggleFactionItems, i, i == 0 ? "FRIENDLY" : i == 1 ? "ENEMY" : ""),
                 onRightClick: i => Switch(selector.toggleFactionItems, i, only: true));
             filterParts.Add(sideSection);
             filterParts.Add(factionGrid);
 
-            typeSection = page.Section(AvIcon.LayersSubtract, MfdStrings.Targets.Type, MfdStrings.Targets.LitListed);
+            typeSection = page.Section(AvIcon.LayersSubtract, MfdStrings.Targets.Type);
             unitGrid = AddGrid(page, 5, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => FilterGlyph(selector == null ? null : selector.toggleUnitTypesItems, i, i >= 0 && i < UnitFallback.Length ? UnitFallback[i] : ""),
                 onRightClick: i => Switch(selector.toggleUnitTypesItems, i, only: true));
             filterParts.Add(typeSection);
             filterParts.Add(unitGrid);
 
-            vehicleSection = page.Section(AvIcon.Stack2, MfdStrings.Targets.GroundVehicles, MfdStrings.Targets.NarrowsGround);
+            vehicleSection = page.Section(AvIcon.Stack2, MfdStrings.Targets.GroundVehicles);
             vehicleGrid = AddGrid(page, 5, 2, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => VehicleGlyph(selector != null && selector.toggleVehicleTypesItems != null && i >= 0 && i < selector.toggleVehicleTypesItems.Count
                     ? NativeTargetLabel(selector.toggleVehicleTypesItems[i]) : "", i),
@@ -637,7 +651,11 @@ internal static partial class VanillaMfdRebuild
             resetFilters = extraBar.Controls[1];
             filterParts.Add(extraBar);
 
-            filterNote = page.Add(new AvNote(page.Content, MfdStrings.Targets.WaitingForTheTargetFilters));
+            AvTip.Set(factionGrid.Rect, "Highlighted sides appear in the list. Right-click a side to show it alone.");
+            AvTip.Set(unitGrid.Rect, "Highlighted types appear in the list. Right-click a type to show it alone.");
+            AvTip.Set(vehicleGrid.Rect, "Limit the ground list to the highlighted classes. Right-click to isolate one.");
+            AvTip.Set(resetFilters.Rect, "Reset all filters to show every contact.");
+            filterNote = page.Add(new AvNote(page.Content, MfdStrings.Targets.WaitingForTheTargetFilters) { CollapseEmpty = true });
             filterParts.Add(filterNote);
             targetFilterParts = filterParts.ToArray();
 
@@ -1234,9 +1252,43 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
+        // Both tables use the whole row as a hit target. The pointer wash should show
+        // that hit area without hiding the independent, persistent selection marker.
+        private abstract class ContactEntry : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
+        {
+            public AvFrame Frame;
+            public Image Rule;
+            public App6Graphic Shape;
+            public TMP_Text Name, Tag, Range;
+            public int Index;
+            public Action<int> OnClick;
+            private bool hovered, selected;
+
+            public void OnPointerClick(PointerEventData _) => OnClick?.Invoke(Index);
+            public void OnPointerEnter(PointerEventData _) { hovered = true; Highlight(selected); }
+            public void OnPointerExit(PointerEventData _) => ClearHover();
+            protected void OnDisable() => ClearHover();
+
+            private void ClearHover()
+            {
+                if (!hovered) return;
+                hovered = false;
+                if (Frame != null) Highlight(selected);
+            }
+
+            public void Highlight(bool picked)
+            {
+                selected = picked;
+                Color fill = picked ? GlassKit.Raised() : Color.clear;
+                if (hovered) fill = Color.Lerp(GlassKit.Raised(), picked ? GlassKit.Picked() : GlassKit.Select(), .10f);
+                Frame.Paint(fill, Color.clear);
+                Frame.SetLeftBar(picked ? 3f : 0f, GlassKit.Picked());
+            }
+        }
+
         private sealed class HeldTargetTable : AvPart
         {
-            private const float RowH = 32f, PagerH = 28f, EmptyH = 42f;
+            private const float RowH = 36f, PagerH = 32f, EmptyH = 48f;
             private readonly AvFrame frame;
             private readonly HeldRow[] rows = new HeldRow[HeldVisible];
             private readonly TMP_Text emptyIcon, emptyTitle, pageLabel;
@@ -1246,16 +1298,9 @@ internal static partial class VanillaMfdRebuild
             private readonly List<Unit> units = new List<Unit>(HeldVisible);
             private int pageIndex, totalCount;
 
-            private sealed class HeldRow : MonoBehaviour, IPointerClickHandler
+            private sealed class HeldRow : ContactEntry
             {
-                public AvFrame Frame;
-                public Image Rule;
-                public App6Graphic Shape;
-                public TMP_Text Name, Tag, Range, Drop;
-                public int Index;
-                public Action<int> OnClick;
-
-                public void OnPointerClick(PointerEventData _) => OnClick?.Invoke(Index);
+                public TMP_Text Drop;
             }
 
             public HeldTargetTable(RectTransform parent, Action<int> onDrop, Action relayout)
@@ -1283,11 +1328,13 @@ internal static partial class VanillaMfdRebuild
                     row.Frame = rowFrame;
                     row.Rule = AvLay.Solid(rowRect, "Rule", GlassKit.Hairline());
                     row.Shape = App6Graphic.Make(rowRect, "Shape", App6Kind.Hostile);
-                    row.Name = AvText.Make(rowRect, "Name", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-                    row.Tag = AvText.Make(rowRect, "Tag", AvTextRole.Micro, "", TextAlignmentOptions.Center);
+                    row.Name = AvText.Make(rowRect, "Name", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
+                    row.Tag = AvText.Make(rowRect, "Tag", AvTextRole.Label, "", TextAlignmentOptions.Center);
                     row.Range = AvText.Make(rowRect, "Range", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-                    row.Drop = AvText.Make(rowRect, "Drop", AvTextRole.DataStrong, "×", TextAlignmentOptions.Center);
-                    AvText.Fit(row.Name, false);
+                    row.Drop = AvText.Make(rowRect, "Drop", AvTextRole.Title, "×", TextAlignmentOptions.Center);
+                    AvText.Fit(row.Name, true);
+                    AvText.Fit(row.Tag, false);
+                    AvText.Fit(row.Range, false);
                     rows[i] = row;
                     AvLay.Show(rowRect, false);
                 }
@@ -1383,10 +1430,10 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Place(row.Rule.rectTransform, 10f, RowH - 1f, s.W - 20f, 1f);
                     row.Rule.gameObject.SetActive(i < units.Count - 1);
                     AvLay.Place(row.Shape.rectTransform, 10f, (RowH - 14f) * 0.5f, 16f, 14f);
-                    AvLay.Place(row.Name, 32f, 0f, Mathf.Max(60f, s.W - 156f), RowH);
-                    AvLay.Place(row.Tag, s.W - 120f, 0f, 34f, RowH);
-                    AvLay.Place(row.Range, s.W - 84f, 0f, 54f, RowH);
-                    AvLay.Place(row.Drop, s.W - 26f, 0f, 22f, RowH);
+                    AvLay.Place(row.Name, 34f, 0f, Mathf.Max(1f, s.W - 184f), RowH);
+                    AvLay.Place(row.Tag, s.W - 146f, 0f, 42f, RowH);
+                    AvLay.Place(row.Range, s.W - 100f, 0f, 64f, RowH);
+                    AvLay.Place(row.Drop, s.W - 32f, 0f, 28f, RowH);
                 }
                 if (totalCount > HeldVisible)
                 {
@@ -1405,9 +1452,10 @@ internal static partial class VanillaMfdRebuild
                 emptyIcon.color = AvInk.Muted;
                 emptyTitle.color = ink;
                 Color picked = GlassKit.Picked();
-                Color hair = GlassKit.Hairline();
+                Color hair = GlassKit.Hairline().WithAlpha(.55f);
                 for (int i = 0; i < HeldVisible; i++)
                 {
+                    rows[i].Highlight(false);
                     rows[i].Name.color = picked;
                     rows[i].Tag.color = sub;
                     rows[i].Range.color = ink;
@@ -1422,7 +1470,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class KnownContactsTable : AvPart
         {
-            private const float RowH = 32f, PagerH = 28f, EmptyH = 42f;
+            private const float RowH = 36f, PagerH = 32f, EmptyH = 48f;
             private readonly AvFrame frame;
             private readonly ContactRow[] rows = new ContactRow[ContactsVisible];
             private readonly TMP_Text emptyIcon, emptyTitle, pageLabel;
@@ -1432,17 +1480,10 @@ internal static partial class VanillaMfdRebuild
             private int pageIndex, totalCount, visibleCount;
             private bool emptyFlying = true, emptyInit;
 
-            private sealed class ContactRow : MonoBehaviour, IPointerClickHandler
+            private sealed class ContactRow : ContactEntry
             {
-                public AvFrame Frame;
-                public Image Rule;
-                public App6Graphic Shape;
-                public TMP_Text ClassIcon, Name, Tag, Range, Bearing, Action;
-                public int Index;
+                public TMP_Text ClassIcon, Bearing, Action;
                 public bool Picked;
-                public Action<int> OnClick;
-
-                public void OnPointerClick(PointerEventData _) => OnClick?.Invoke(Index);
             }
 
             public KnownContactsTable(RectTransform parent, Action<int> onPick, Action relayout)
@@ -1470,12 +1511,15 @@ internal static partial class VanillaMfdRebuild
                     row.Rule = AvLay.Solid(rowRect, "Rule", GlassKit.Hairline());
                     row.Shape = App6Graphic.Make(rowRect, "Shape", App6Kind.Hostile);
                     row.ClassIcon = AvIcons.Make(rowRect, AvIcon.Plane, 13f, Color.white);
-                    row.Name = AvText.Make(rowRect, "Name", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-                    row.Tag = AvText.Make(rowRect, "Tag", AvTextRole.Micro, "", TextAlignmentOptions.Center);
+                    row.Name = AvText.Make(rowRect, "Name", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
+                    row.Tag = AvText.Make(rowRect, "Tag", AvTextRole.Label, "", TextAlignmentOptions.Center);
                     row.Range = AvText.Make(rowRect, "Range", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
                     row.Bearing = AvText.Make(rowRect, "Bearing", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-                    row.Action = AvText.Make(rowRect, "Action", AvTextRole.DataStrong, "+", TextAlignmentOptions.Center);
-                    AvText.Fit(row.Name, false);
+                    row.Action = AvText.Make(rowRect, "Action", AvTextRole.Title, "+", TextAlignmentOptions.Center);
+                    AvText.Fit(row.Name, true);
+                    AvText.Fit(row.Tag, false);
+                    AvText.Fit(row.Range, false);
+                    AvText.Fit(row.Bearing, false);
                     rows[i] = row;
                     AvLay.Show(rowRect, false);
                 }
@@ -1521,7 +1565,6 @@ internal static partial class VanillaMfdRebuild
                 AvLay.Show(emptyTitle, empty);
 
                 Color picked = GlassKit.Picked();
-                Color raised = GlassKit.Raised();
                 Color ink = AvStyleHost.FuiInk("ink", AvInk.Ink);
                 Color select = GlassKit.Select();
 
@@ -1536,8 +1579,7 @@ internal static partial class VanillaMfdRebuild
                     row.Index = start + i;
                     row.Picked = isPicked;
                     row.OnClick = onPick;
-                    row.Frame.SetLeftBar(isPicked ? 3f : 0f, picked);
-                    row.Frame.Paint(isPicked ? raised : Color.clear, Color.clear);
+                    row.Highlight(isPicked);
                     App6Kind kind = UnitApp6Kind(c.Unit);
                     Color kindCol = App6Graphic.ColorFor(kind);
                     row.Shape.Kind = kind;
@@ -1587,11 +1629,13 @@ internal static partial class VanillaMfdRebuild
                     row.Rule.gameObject.SetActive(i < visibleCount - 1);
                     AvLay.Place(row.Shape.rectTransform, 10f, (RowH - 14f) * 0.5f, 16f, 14f);
                     AvLay.Place(row.ClassIcon.rectTransform, 30f, (RowH - 14f) * 0.5f, 14f, 14f);
-                    AvLay.Place(row.Name, 48f, 0f, Mathf.Max(60f, s.W - 212f), RowH);
-                    AvLay.Place(row.Tag, s.W - 160f, 0f, 34f, RowH);
-                    AvLay.Place(row.Range, s.W - 124f, 0f, 54f, RowH);
-                    AvLay.Place(row.Bearing, s.W - 68f, 0f, 38f, RowH);
-                    AvLay.Place(row.Action, s.W - 26f, 0f, 22f, RowH);
+                    bool compact = s.W < 368f;
+                    AvBind.Active(row.Tag, !compact);
+                    AvLay.Place(row.Name, 50f, 0f, Mathf.Max(1f, s.W - (compact ? 200f : 246f)), RowH);
+                    AvLay.Place(row.Tag, s.W - 192f, 0f, 42f, RowH);
+                    AvLay.Place(row.Range, s.W - 146f, 0f, 64f, RowH);
+                    AvLay.Place(row.Bearing, s.W - 76f, 0f, 40f, RowH);
+                    AvLay.Place(row.Action, s.W - 32f, 0f, 28f, RowH);
                 }
                 if (totalCount > ContactsVisible)
                 {
@@ -1611,13 +1655,11 @@ internal static partial class VanillaMfdRebuild
                 emptyIcon.color = stateCol;
                 emptyTitle.color = emptyFlying ? ink : sub;
                 Color picked = GlassKit.Picked();
-                Color raised = GlassKit.Raised();
                 Color select = GlassKit.Select();
-                Color hair = GlassKit.Hairline();
+                Color hair = GlassKit.Hairline().WithAlpha(.55f);
                 for (int i = 0; i < ContactsVisible; i++)
                 {
-                    rows[i].Frame.Paint(rows[i].Picked ? raised : Color.clear, Color.clear);
-                    rows[i].Frame.SetLeftBar(rows[i].Picked ? 3f : 0f, picked);
+                    rows[i].Highlight(rows[i].Picked);
                     rows[i].Name.color = rows[i].Picked ? picked : ink;
                     rows[i].Tag.color = sub;
                     rows[i].Range.color = ink;
@@ -1635,7 +1677,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class CameraReadoutPart : AvPart
         {
-            private const float TopH = 26f, RowH = 20f, ReticleSize = 54f;
+            private const float TopH = 28f, RowH = 24f, ReticleSize = 54f, Pad = 12f, TextX = Pad + ReticleSize + 10f;
             private readonly InlineChip chip;
             private readonly AvVector tgpVector;
             private readonly TMP_Text podIcon, age;
@@ -1658,6 +1700,8 @@ internal static partial class VanillaMfdRebuild
                 {
                     keys[i] = AvText.Make(Rect, "Key " + i, AvTextRole.ProseSmall, labels[i], TextAlignmentOptions.Left);
                     vals[i] = AvText.Make(Rect, "Val " + i, AvTextRole.DataStrong, "—", TextAlignmentOptions.Right);
+                    AvText.Fit(keys[i], false);
+                    AvText.Fit(vals[i], false);
                     if (i < 2) rules[i] = AvLay.Solid(Rect, "Rule " + i, GlassKit.Hairline());
                 }
                 Sync(false, false, false, default, 0, "None");
@@ -1668,13 +1712,14 @@ internal static partial class VanillaMfdRebuild
             {
                 chip.Set(!available ? MfdStrings.Targets.OfflineLabel : view ? MfdStrings.Targets.CameraLiveLabel : MfdStrings.Targets.NoView,
                     !available || !view ? AvState.Inert : AvState.Ready);
-                age.text = marked ? MfdStrings.Targets.SLeft(AvNum.Fixed(leftSec, 0)) : MfdStrings.Targets.NoMark;
+                AvText.Set(age, marked ? MfdStrings.Targets.SLeft(AvNum.Fixed(leftSec, 0)) : "");
                 if (!tgpInit || lastAvailable != available || lastView != view || lastMarked != marked)
                 {
                     tgpInit = true;
                     lastAvailable = available;
                     lastView = view;
                     lastMarked = marked;
+                    vals[0].color = marked ? GlassKit.Select() : AvInk.Dim;
                     DrawTgpReticle(force: true);
                 }
                 DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -1710,32 +1755,27 @@ internal static partial class VanillaMfdRebuild
                 placed = true;
                 ArrangeHeader(s);
 
-                const float pad = 12f;
-                float bodyTop = TopH + 2f;
-                float bodyH = RowH * (showArmed ? 3f : 2f);
-                AvLay.Place(podIcon.rectTransform, pad + (ReticleSize - 12f) * 0.5f, bodyTop + (bodyH - 12f) * 0.5f, 12f, 12f);
+                AvLay.Place(podIcon.rectTransform, Pad + (ReticleSize - 12f) * 0.5f, (s.H - 12f) * 0.5f, 12f, 12f);
 
-                float textX = pad + ReticleSize + 10f;
-                float textW = Mathf.Max(80f, s.W - textX - pad);
+                float textW = Mathf.Max(80f, s.W - TextX - Pad);
                 int visibleRows = showArmed ? 3 : 2;
                 for (int i = 0; i < visibleRows; i++)
                 {
                     float y = TopH + i * RowH;
-                    AvLay.Place(keys[i], textX, y, textW * 0.46f, RowH);
-                    AvLay.Place(vals[i], textX + textW * 0.40f, y, textW * 0.60f, RowH);
-                    if (i < visibleRows - 1) AvLay.Place(rules[i].rectTransform, textX, y + RowH - 1f, textW, 1f);
+                    AvLay.Place(keys[i], TextX, y, textW * 0.38f, RowH);
+                    AvLay.Place(vals[i], TextX + textW * 0.40f, y, textW * 0.60f, RowH);
+                    if (i < visibleRows - 1) AvLay.Place(rules[i].rectTransform, TextX, y + RowH - 1f, textW, 1f);
                 }
                 DrawTgpReticle(force: true);
             }
 
             private void ArrangeHeader(AvSlot s)
             {
-                const float pad = 12f;
-                float inner = s.W - pad * 2f;
-                float cw = Mathf.Clamp(chip.PreferredWidth() + 8f, 88f, inner * 0.40f);
-                chip.Place(new AvSlot(pad, 2f, cw, 22f));
-                float ageX = pad + cw + 8f;
-                AvLay.Place(age, ageX, 2f, Mathf.Max(40f, s.W - pad - ageX), 22f);
+                float inner = s.W - TextX - Pad;
+                float cw = Mathf.Clamp(chip.PreferredWidth() + 8f, 88f, Mathf.Max(88f, inner * .5f));
+                chip.Place(new AvSlot(TextX, 2f, cw, 22f));
+                float ageX = TextX + cw + 8f;
+                AvLay.Place(age, ageX, 2f, Mathf.Max(40f, s.W - Pad - ageX), 22f);
             }
 
             public override void Restyle()
@@ -1748,7 +1788,7 @@ internal static partial class VanillaMfdRebuild
                 for (int i = 0; i < 3; i++)
                 {
                     keys[i].color = sub;
-                    vals[i].color = i == 0 ? GlassKit.Select() : ink;
+                    vals[i].color = i == 0 ? (lastMarked ? GlassKit.Select() : AvInk.Dim) : ink;
                     if (i < 2) rules[i].color = hair;
                 }
                 DrawTgpReticle(force: true);
@@ -1768,8 +1808,8 @@ internal static partial class VanillaMfdRebuild
 
                 AvQuadBuffer b = tgpVector.Buffer;
                 b.Clear();
-                const float cx = 12f + ReticleSize * 0.5f;
-                const float cy = 32f;
+                const float cx = Pad + ReticleSize * 0.5f;
+                float cy = (placed ? lastSlot.H : Measure(0f)) * .5f;
                 Rgba retCol = accent.WithAlpha(lastMarked ? 0.85f : lastView ? 0.62f : 0.38f).ToRgba();
                 Rgba hairCol = GlassKit.Hairline().WithAlpha(0.55f).ToRgba();
 

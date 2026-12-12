@@ -82,6 +82,8 @@ internal sealed class SupportModule : FeatureModule
         {
             SupportMapMode.ReadOrbit = OpsMapLayer.ReadOrbit;
             ctx.OnTeardown(() => SupportMapMode.ReadOrbit = null);
+            SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot;
+            ctx.OnTeardown(() => SupportMapMode.ReadPlot = null);
             ctx.AddMfdPage(new OpsSitesPanel(enabled));
             ctx.AddSceneService<OpsMapLayer>(59);
             ctx.AddSceneService<OpsBaseVisual>(60);

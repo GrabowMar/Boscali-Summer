@@ -97,6 +97,10 @@ internal static partial class VanillaMfdRebuild
 
         protected override void BuildContent()
         {
+            Console.SetTabTip(0, "Review assignments and available jobs.");
+            Console.SetTabTip(1, "Read the mission briefing and check faction progress.");
+            Console.SetTabTip(2, "Check the rules and current match status.");
+            Console.SetTabTip(3, "Track the progress of each mission objective.");
             BuildJobsPage(CreatePage());
             BuildBriefPage(CreatePage());
             BuildModePage(CreatePage());
@@ -109,9 +113,7 @@ internal static partial class VanillaMfdRebuild
             Render();
         }
 
-        protected override string AmbientStatus() =>
-            selectedPage == PageMode ? (model.HasModeReport ? model.ModeReport.Ready ? model.ModeReport.Phase : MfdStrings.Mission.WaitingForHost : "") :
-            "";
+        protected override string AmbientStatus() => "";
 
         protected override void OnPageChanged(int index)
         {

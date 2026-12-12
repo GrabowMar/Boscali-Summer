@@ -9,8 +9,8 @@ namespace BoscaliSummer.Features.Theater.Presentation.War;
 internal sealed class WarPlanStrip
 {
     private const float StripHeight = 24f;
-    private const float DefaultTopOffset = -20f;
-    private const float FrameClearance = -18f;
+    // Leave the map toolbar its own row even when the map sits between two MFDs.
+    private const float FrameClearance = -56f;
     private const float TickerGap = 8f;
     private const float PillRadius = 0f;
     private const float PadLeft = 14f;
@@ -53,7 +53,7 @@ internal sealed class WarPlanStrip
     {
         bool hasPlan = !string.IsNullOrWhiteSpace(sentence);
         bool hasStatus = !string.IsNullOrWhiteSpace(poolText) || !string.IsNullOrWhiteSpace(doctrineText);
-        if (DynamicMap.mapMaximized || viewport == null || (!hasPlan && !hasStatus))
+        if (!DynamicMap.mapMaximized || viewport == null || (!hasPlan && !hasStatus))
         {
             Hide();
             return;
@@ -70,6 +70,7 @@ internal sealed class WarPlanStrip
         }
 
         float vpWidth = viewport.rect.width;
+        if (hasPlan && vpWidth < 640f) hasStatus = false;
         bool vpChanged = Mathf.Abs(vpWidth - lastViewportWidth) >= 1f;
         float topOffset = ResolveTopOffset(viewport);
 
@@ -142,7 +143,7 @@ internal sealed class WarPlanStrip
             bool textChanged = AvText.Set(label, sentence);
             if (textChanged || vpChanged || root.sizeDelta.x <= 1f)
             {
-                float maxWidth = Mathf.Clamp(vpWidth * 0.40f, 150f, 440f);
+                float maxWidth = Mathf.Clamp(vpWidth * (hasStatus ? 0.40f : 0.85f), 150f, 440f);
                 planW = Mathf.Clamp(AvText.Width(label) + PadLeft + PadRight, 130f, maxWidth);
             }
             else
@@ -272,7 +273,7 @@ internal sealed class WarPlanStrip
         tickerRect.GetWorldCorners(tickerCorners);
         Vector3 localBottom = viewport.InverseTransformPoint(tickerCorners[0]);
         float belowTicker = localBottom.y - viewport.rect.yMax - TickerGap;
-        return float.IsFinite(belowTicker) ? Mathf.Min(FrameClearance, belowTicker) : DefaultTopOffset;
+        return float.IsFinite(belowTicker) ? Mathf.Min(FrameClearance, belowTicker) : FrameClearance;
     }
 
     private void ApplyPalette(bool doctrineActive)
@@ -316,7 +317,7 @@ internal sealed class WarPlanStrip
         pill.anchorMin = new Vector2(0.5f, 1f);
         pill.anchorMax = new Vector2(0.5f, 1f);
         pill.pivot = new Vector2(0.5f, 1f);
-        pill.anchoredPosition = new Vector2(0f, DefaultTopOffset);
+        pill.anchoredPosition = new Vector2(0f, FrameClearance);
         pill.sizeDelta = new Vector2(initialWidth, StripHeight);
         pill.SetAsLastSibling();
 

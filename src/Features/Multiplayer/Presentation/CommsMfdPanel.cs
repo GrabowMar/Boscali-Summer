@@ -70,6 +70,8 @@ internal sealed partial class CommsMfdPanel : MfdPage
         console = con;
         con.SetEyebrow(MfdStrings.Comms.Map);
         chips = con.Chips(1);
+        con.SetTabTip(0, "Pick an audience, then send a quick call. Pin icons mark calls that share your position.");
+        con.SetTabTip(1, "Review recent calls and place a label on the map.");
         BuildCommsPage(con.Page(0));
         BuildLogPage(con.Page(1));
     }
@@ -87,7 +89,6 @@ internal sealed partial class CommsMfdPanel : MfdPage
             }
         }));
 
-        p.Section(AvIcon.Message2, MfdStrings.Comms.BrevityCalls, string.Empty);
         p.Add(new CommsBrevityGrid(p.Content, call => { if (comms != null) comms.Call(call); }));
 
         BuildNetPage(p);

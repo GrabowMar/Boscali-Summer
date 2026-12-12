@@ -1,17 +1,20 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Ai.Strategic;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
 // The lens is a second mesh beneath the contacts. Paths are clipped before entering the vertex buffer.
-internal sealed class SatelliteInk : MaskableGraphic
+internal sealed partial class SatelliteInk : MaskableGraphic
 {
     internal static readonly Color32 FrontInk = new Color32(222, 226, 218, 228);
     internal static readonly Color32 PressureInk = new Color32(221, 193, 145, 242);
     internal static readonly Color32 FriendlyBankInk = new Color32(145, 201, 224, 255);
     internal static readonly Color32 HostileBankInk = new Color32(229, 162, 148, 255);
+    internal static readonly Color32 LandingZoneInk = new Color32(150, 232, 168, 255);
+    private const float LandingZoneRadius = 12f;
     internal const int MaximumOwnershipMarks = 40;
     private const float BankSpacing = 53f, BankOffset = 4.2f, ToothHeight = 3.4f;
     private static readonly Color32 FrontCasing = new Color32(18, 27, 33, 161);
@@ -20,6 +23,7 @@ internal sealed class SatelliteInk : MaskableGraphic
 
     private struct Stroke { internal Vector2 A, B; internal Color32 Ink; internal float Width; }
     private readonly List<Stroke> strokes = new List<Stroke>(256);
+    private readonly WarMapPins planPins = new WarMapPins();
     private DynamicMap map;
     private Matrix4x4 toSurface;
     private Rect bounds;
@@ -54,13 +58,9 @@ internal sealed class SatelliteInk : MaskableGraphic
         return true;
     }
     internal int OpsSiteCount { get; private set; }
-    internal int OpsBaseCount { get; private set; }
     internal int OpsEffectCount { get; private set; }
     internal int OpsMissionCount { get; private set; }
     internal int DrawnOpsMask { get; private set; }
-    private const int MaximumBaseMarks = 24, BaseCorePips = 3;
-    private const float BaseGlyph = 7.6f, BaseFlag = 1.2f;
-    private readonly (Vector2 Point, WarOpsBaseView Base)[] baseMarks = new (Vector2, WarOpsBaseView)[MaximumBaseMarks];
     private readonly (Vector2 Anchor, Vector2 Point, WarOpsSiteView Site)[] opsMarks = new (Vector2, Vector2, WarOpsSiteView)[64];
     private readonly int[] cluster = new int[64];
     private readonly Vector2[] slots = new Vector2[64];
@@ -121,33 +121,47 @@ internal sealed class SatelliteInk : MaskableGraphic
         return true;
     }
 
+    protected override void OnDisable()
+    {
+        planPins.Hide();
+        base.OnDisable();
+    }
+
+    protected override void OnDestroy()
+    {
+        planPins.Dispose();
+        base.OnDestroy();
+    }
+
     internal void Refresh(DynamicMap owner, bool moved)
     {
+        planPins.Refresh(owner, rectTransform.parent as RectTransform, true, MapUiAccess.StrategicSide(owner),
+            SatelliteOverlay.Mode == SatelliteMode.Logistics);
         if (!moved && Time.unscaledTime < nextRead) { UpdateCone(); return; }
-        nextRead = Time.unscaledTime + .32f;
+        nextRead = Time.unscaledTime + (SatelliteOverlay.Mode == SatelliteMode.Ops ? .1f : .32f);
         map = owner;
         toSurface = rectTransform.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix;
         bounds = rectTransform.rect;
         pixel = 1f / Mathf.Max(.25f, canvas.rootCanvas.scaleFactor);
         strokes.Clear();
         FrontSegments = HotFrontSegments = OwnershipMarkCount = 0;
-        OpsSiteCount = OpsBaseCount = OpsEffectCount = OpsMissionCount = DrawnOpsMask = 0;
+        OpsSiteCount = OpsBaseCount = OpsEffectCount = OpsMissionCount = DrawnOpsMask = OpsLinkCount = OpsLaunchSeconds = 0;
+        AwaitingPass = false;
         MeasuredFront = false;
         signature = 2166136261;
         SatelliteOverlay.Hash(ref signature, (int)SatelliteOverlay.Mode);
+        Front();
+        StrategicPlans();
         switch (SatelliteOverlay.Mode)
         {
             case SatelliteMode.Tactical:
-                Front();
                 if (SatelliteOverlay.SensorsOn) ThreatMapOverlay.DrawSatellite(this);
                 if (SatelliteOverlay.RoadsOn) RoadMapOverlay.DrawSatellite(this);
                 break;
             case SatelliteMode.Logistics:
-                Front();
                 if (LogisticsMapOverlay.Active != null) LogisticsMapOverlay.Active.DrawSatellite(this, map);
                 break;
             case SatelliteMode.Ops:
-                Front();
                 Operations();
                 break;
         }
@@ -167,8 +181,24 @@ internal sealed class SatelliteInk : MaskableGraphic
         }
         if (SatelliteOverlay.Mode == SatelliteMode.Tactical && MfdMapInteractions.Mark is GlobalPosition mark && Project(mark.x, mark.z, out Vector2 markAt))
             Node(markAt, 6f, SatelliteOverlay.Gold);
+        if (LandingZoneState.Available && LandingZoneState.TryGetLocal(out GlobalPosition zone) && Project(zone.x, zone.z, out Vector2 zoneAt))
+            LandingZoneMark(zoneAt);
         if (signature != previous) { previous = signature; SetVerticesDirty(); }
         UpdateCone();
+    }
+
+    private void LandingZoneMark(Vector2 center)
+    {
+        const int steps = 20;
+        Vector2 a = center + Vector2.right * (LandingZoneRadius * pixel);
+        for (int i = 1; i <= steps; i++)
+        {
+            float angle = (2f * Mathf.PI / steps) * i;
+            Vector2 b = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (LandingZoneRadius * pixel);
+            Add(a, b, 1.7f, LandingZoneInk);
+            a = b;
+        }
+        Node(center, 4f, LandingZoneInk);
     }
 
     private void Front()
@@ -488,46 +518,103 @@ internal sealed class SatelliteInk : MaskableGraphic
         }
     }
 
+    // The projected chart replaces the flat map. Keep active commitments in its tactical
+    // lens, and show a draft in any lens while STR has an order under review.
+    private void StrategicPlans()
+    {
+        if (!WarState.Available || !CommandOverlayState.WarLayerEnabled) return;
+        byte side = MapUiAccess.StrategicSide(map);
+        if (side == 0) return;
+        WarOrderPreview preview = WarState.ActivePreview;
+        bool drafting = preview.Valid && preview.Verb is WarVerbKind.Directive or WarVerbKind.Offensive;
+        bool tactical = SatelliteOverlay.Mode == SatelliteMode.Tactical;
+        if (!drafting && !tactical && !CommandOverlayState.StrPlanning) return;
+
+        WarSnapshotView snapshot = WarState.Snapshot;
+        for (int i = 0; i < snapshot.Fronts.Count && strokes.Count < 850; i++)
+        {
+            WarFrontView f = snapshot.Fronts[i];
+            if (f.Side != side) continue;
+            bool draft = drafting && preview.FrontId == f.Id;
+            bool main = f.Directive.Priority == WarPriority.Main;
+            bool selected = CommandOverlayState.StrPlanning && CommandOverlayState.SelectedFrontId == f.Id;
+            if (!draft && !tactical && !selected) continue;
+            if (CommandOverlayState.WarLayerFronts && !selected && (draft || main) &&
+                WarMapRoute.TryZone(in snapshot, f.HqZoneId, out WarZoneView hq) && Project(hq.X, hq.Z, out Vector2 start))
+                Box(start, 10f, SatelliteOverlay.Gold);
+
+            if (!CommandOverlayState.WarLayerOperation) continue;
+            if (!selected && !draft && !main && f.Directive.Intent is not (WarIntent.Secure or WarIntent.Advance)) continue;
+            if (f.Directive.Intent == WarIntent.Secure &&
+                WarMapRoute.TryZone(in snapshot, f.Directive.ObjectiveId, out WarZoneView goal) && goal.Owner != side &&
+                Project(goal.X, goal.Z, out Vector2 destination))
+                Node(destination, 13f, main ? SatelliteOverlay.Gold : FriendlyBankInk);
+            for (int k = 0; k < snapshot.Offensives.Count; k++)
+            {
+                WarOffensiveView off = snapshot.Offensives[k];
+                if (off.Side != side || off.FrontId != f.Id || off.Phase is WarOffensivePhase.Cooldown or WarOffensivePhase.Exhausted) continue;
+                StrategicRoute(in snapshot, in f, off.PathZoneIds, false);
+                break;
+            }
+            if (draft) StrategicRoute(in snapshot, in f, preview.PathZoneIds, true);
+        }
+    }
+
+    private void StrategicRoute(in WarSnapshotView snapshot, in WarFrontView front, int[] path, bool draft)
+    {
+        if (!WarMapRoute.TryResolve(in snapshot, front.Id, front.Side, path, out WarMapRoute route) ||
+            !Project(route.Source.X, route.Source.Z, out Vector2 a)) return;
+        Color32 ink = draft ? SatelliteOverlay.Gold : FriendlyBankInk;
+        for (int i = route.Step; i < path.Length; i++)
+        {
+            if (!WarMapRoute.TryZone(in snapshot, path[i], out WarZoneView zone) || !Project(zone.X, zone.Z, out Vector2 b)) return;
+            if (draft && i == path.Length - 1) Node(b, 14f, ink);
+            Vector2 delta = b - a;
+            float length = delta.magnitude;
+            if (length > 24f * pixel)
+            {
+                Vector2 along = delta * (pixel / length), normal = new Vector2(-along.y, along.x);
+                Vector2 from = a + along * 10f, tip = b - along * 12f;
+                if (i == route.Step && !draft) Add(from, tip, 2f, ink);
+                else
+                {
+                    int count = Mathf.Clamp(Mathf.CeilToInt(length / (13f * pixel)), 1, 16);
+                    Vector2 stride = (tip - from) / count;
+                    for (int d = 0; d < count; d++) Add(from + d * stride, from + (d + .6f) * stride, 1.5f, ink);
+                }
+                Add(tip, tip - 7f * along + 4f * normal, 2f, ink);
+                Add(tip, tip - 7f * along - 4f * normal, 2f, ink);
+            }
+            a = b;
+            ink.a = 160;
+        }
+    }
+
     private void Operations()
     {
         byte side = MapUiAccess.StrategicSide(map);
-        if (!WarState.Available || side == 0) return;
-        // A FOB is not one of the four families, so switching every family off still leaves the bases on the chart.
-        DrawBases(side);
+        if (!WarState.Available || side == 0 || side != WarState.LocalSide) return;
+        plot.Clear();
+        SupportMapMode.ReadPlot?.Invoke(side, plot);
+        // A base belongs to every branch. Keep its flag and arriving trucks visible with all families hidden.
+        Bases(side);
         if (SatelliteOverlay.EffectiveOpsMask == 0) return;
         var sites = WarState.OpsSites;
         float now = WarState.GameTime;
-        for (int i = 0; i < sites.Count && i < 256 && OpsSiteCount < opsMarks.Length && strokes.Count < 900; i++)
+        float clock = ChartTime(now);
+        if (SatelliteOverlay.SupportsOps(WarOpsFamily.Cyber)) Network(side);
+        if (SatelliteOverlay.SupportsOps(WarOpsFamily.Space)) SpaceLayer(sites, side, now, clock);
+        for (int i = 0; i < sites.Count && i < 256 && OpsSiteCount < opsMarks.Length; i++)
         {
             WarOpsSiteView s = sites[i];
-            // Host snapshots contain the complete strategic model. The player sees their side's published assets.
-            if (s.Side != side || !s.Alive || !SatelliteOverlay.SupportsOps(s.Family)) continue;
-            Color32 family = FamilyInk(s.Family);
+            if (s.Side != side || !s.Alive || s.Kind == WarOpsSiteKind.Satellite || !SatelliteOverlay.SupportsOps(s.Family)) continue;
             int before = strokes.Count;
-            bool located = true;
-            float x = s.X, z = s.Z;
-            if (s.Kind == WarOpsSiteKind.Satellite)
+            bool projected = Project(s.X, s.Z, out Vector2 center);
+            if (plot.ArmedSiteId == s.Id && plot.ArmedRange > 0f)
+                Range(new Vector3(s.X, 0f, s.Z), plot.ArmedRange, SatelliteOverlay.Gold, true);
+            if (s.ActiveUntil > now && strokes.Count < 1850)
             {
-                var read = SupportMapMode.ReadOrbit;
-                if (read == null) continue;
-                located = read(side, now, out WarPoint start, out WarPoint end, out WarPoint at, out float footprint);
-                x = at.X; z = at.Z;
-                Color32 passInk = family; passInk.a = 150;
-                if (Project(start.X, start.Z, out Vector2 a) && Project(end.X, end.Z, out Vector2 b)) Add(a, b, 1.15f, passInk);
-                if (located)
-                {
-                    int count = strokes.Count;
-                    Range(new Vector3(x, 0f, z), footprint, passInk, true);
-                    if (strokes.Count > count) OpsEffectCount++;
-                }
-            }
-            bool projected = Project(x, z, out Vector2 center) && located;
-            if (s.ActiveUntil > now && (s.TargetX != 0f || s.TargetZ != 0f) && Project(s.TargetX, s.TargetZ, out Vector2 target))
-            {
-                int count = strokes.Count;
-                if (projected) Add(center, target, 1.15f, family);
-                if (InView(target)) Node(target, 4f, SatelliteOverlay.Gold);
-                if (strokes.Count > count) { OpsEffectCount++; OpsMissionCount++; }
+                Mission(in s, center, projected, clock);
             }
             if (projected && InView(center))
             {
@@ -537,68 +624,8 @@ internal sealed class SatelliteInk : MaskableGraphic
             if (strokes.Count > before) DrawnOpsMask |= 1 << (int)s.Family;
         }
         PlaceOpsSymbols();
-    }
-
-    // A FOB anchors every OPS branch, so the chart marks it: a flag in a bold square, one pip per standing core step, and a
-    // ring of its footprint while the base is the player's own. Gold means trucks are still driving in or the base is moving,
-    // so a FOB that was just ordered is on the map before its first truck arrives. The player's own base shows on every OPS tab;
-    // the side's other bases and the enemy's found ones only in the overview, where no single branch has the focus.
-    private void DrawBases(byte side)
-    {
-        IReadOnlyList<WarOpsBaseView> bases = WarState.OpsBases;
-        bool overview = !SatelliteOverlay.FocusedFamily.HasValue;
-        for (int i = 0; i < bases.Count && OpsBaseCount < MaximumBaseMarks && strokes.Count < 900; i++)
-        {
-            WarOpsBaseView b = bases[i];
-            if (!b.Own && (!overview || (b.Side != side && !b.Tracked))) continue;
-            if (!Project(b.X, b.Z, out Vector2 center) || !InView(center)) continue;
-            Color32 ink = BaseInk(in b, side);
-            if (b.Own && b.Phase != WarOpsBasePhase.Wrecked) DrawBaseFootprint(in b, center, ink);
-            DrawBaseGlyph(center, b.Core, ink);
-            baseMarks[OpsBaseCount++] = (center, b);
-        }
-    }
-
-    // The footprint is a true ground circle, so it is skipped while it would be a speck (a whole-theatre view).
-    private void DrawBaseFootprint(in WarOpsBaseView b, Vector2 center, Color32 ink)
-    {
-        if (!Project(b.X + WarOpsBaseView.FootprintM, b.Z, out Vector2 east) || !Project(b.X, b.Z + WarOpsBaseView.FootprintM, out Vector2 north)) return;
-        float radius = Mathf.Max((east - center).magnitude, (north - center).magnitude) / pixel;
-        if (radius >= 9f) Range(new Vector3(b.X, 0f, b.Z), WarOpsBaseView.FootprintM, ink, b.Phase != WarOpsBasePhase.Online);
-    }
-
-    private void DrawBaseGlyph(Vector2 center, byte core, Color32 ink)
-    {
-        float h = BaseGlyph * pixel;
-        Vector2 a = center + new Vector2(-h, -h), b = center + new Vector2(h, -h), c = center + new Vector2(h, h), d = center + new Vector2(-h, h);
-        Add(a, b, 2.4f, ink); Add(b, c, 2.4f, ink); Add(c, d, 2.4f, ink); Add(d, a, 2.4f, ink);
-        float f = BaseFlag * pixel;
-        Vector2 foot = center + new Vector2(-2.2f, -3.4f) * f, top = center + new Vector2(-2.2f, 3.6f) * f;
-        Vector2 tip = center + new Vector2(3.4f, 1.6f) * f, notch = center + new Vector2(-2.2f, -0.4f) * f;
-        Add(foot, top, 1.6f, ink); Add(top, tip, 1.4f, ink); Add(tip, notch, 1.4f, ink);
-        Vector2 half = Vector2.right * 1.4f * pixel;
-        for (int i = 0; i < BaseCorePips; i++)
-        {
-            Vector2 p = center + new Vector2((i - 1) * 4.6f, -(BaseGlyph + 4.6f)) * pixel;
-            if (i < core)
-            {
-                Add(p - half, p + half, 2.8f, ink);
-                continue;
-            }
-            Color32 faint = ink;
-            faint.a = (byte)(faint.a * .45f);
-            Add(p - half, p + half, 1.2f, faint);
-        }
-    }
-
-    private static Color32 BaseInk(in WarOpsBaseView b, byte side)
-    {
-        if (b.Side != side) return SatelliteOverlay.Hostile;
-        Color32 ink = SatelliteOverlay.Friendly;
-        if (b.Phase == WarOpsBasePhase.Wrecked) { ink = SatelliteOverlay.Neutral; ink.a = 150; }
-        else if (!b.Own) ink.a = 175;
-        else if (b.Phase != WarOpsBasePhase.Online) ink = SatelliteOverlay.Gold;
-        return ink;
+        if (plot.Target is WarPoint target && Project(target.X, target.Z, out Vector2 at))
+            Brackets(at, 13f, SatelliteOverlay.Gold);
     }
 
     private void PlaceOpsSymbols()
@@ -624,6 +651,8 @@ internal sealed class SatelliteInk : MaskableGraphic
                     sum += opsMarks[j].Anchor;
                 }
             if (count > 1) SpreadCluster(count, sum / count, gap);
+            else if (NearBase(sum, gap, out Vector2 baseAt))
+                opsMarks[i].Point = baseAt + Vector2.up * (baseAt.y + 2f * gap < bounds.yMax ? gap : -gap);
         }
         // All leaders sit under all symbols and stop short of the glyphs.
         for (int i = 0; i < OpsSiteCount; i++)
@@ -638,9 +667,14 @@ internal sealed class SatelliteInk : MaskableGraphic
         for (int i = 0; i < OpsSiteCount; i++)
         {
             var m = opsMarks[i];
+            if (m.Site.Kind == WarOpsSiteKind.Satellite)
+            {
+                Orbiter(m.Point, FamilyInk(WarOpsFamily.Space));
+                continue;
+            }
             Color32 color = FamilyInk(m.Site.Family);
             if (m.Site.Phase != WarOpsSiteView.PhaseReady) color.a = 165;
-            DrawFamily(m.Point, m.Site.Family, color);
+            DrawSite(m.Point, m.Site.Kind, color);
         }
     }
 
@@ -650,7 +684,7 @@ internal sealed class SatelliteInk : MaskableGraphic
         Vector2 extent = Vector2.zero;
         bool coincident = true;
         int cols = Mathf.CeilToInt(Mathf.Sqrt(count)), rows = (count + cols - 1) / cols;
-        float radius = Mathf.Max(14f * pixel, gap / (2f * Mathf.Sin(Mathf.PI / count)));
+        float radius = Mathf.Max(21f * pixel, gap / (2f * Mathf.Sin(Mathf.PI / count)));
         for (int i = 0; i < count; i++)
         {
             if ((opsMarks[cluster[i]].Anchor - center).sqrMagnitude > 4f * pixel * pixel) coincident = false;
@@ -695,21 +729,25 @@ internal sealed class SatelliteInk : MaskableGraphic
         _ => new Color32(181, 207, 165, 255)
     };
 
-    private void DrawFamily(Vector2 p, WarOpsFamily family, Color32 color)
+    private void DrawSite(Vector2 p, WarOpsSiteKind kind, Color32 color)
     {
         Vector2 x = Vector2.right * 5f * pixel, y = Vector2.up * 5f * pixel;
-        switch (family)
+        switch (kind)
         {
-            case WarOpsFamily.Fires:
+            case WarOpsSiteKind.Artillery:
                 Add(p - x - y, p + y, 2f, color); Add(p + y, p + x - y, 2f, color); Add(p - y, p, 2f, color);
                 break;
-            case WarOpsFamily.Space:
-                Node(p, 3.8f, color); Add(p - x * 1.6f, p - x * .6f, 3f, color); Add(p + x * .6f, p + x * 1.6f, 3f, color);
+            case WarOpsSiteKind.LaunchPad:
+                Add(p - x + y, p, 2f, color); Add(p, p + x + y, 2f, color);
+                Add(p, p - y, 2f, color); Add(p - y - x, p - y + x, 2f, color);
                 break;
-            case WarOpsFamily.Cyber:
+            case WarOpsSiteKind.EwTruck:
                 Node(p, 5f, color); Add(p, p + y * 1.5f, 1.6f, color);
                 break;
-            case WarOpsFamily.Sof:
+            case WarOpsSiteKind.DataCenter:
+                Box(p, 5f, color); Add(p - x, p + x, 1.5f, color);
+                break;
+            case WarOpsSiteKind.SofCamp:
                 Box(p, 4.3f, color); Add(p - x * .5f, p + x * .5f, 1.6f, color);
                 break;
         }
@@ -727,19 +765,6 @@ internal sealed class SatelliteInk : MaskableGraphic
             if (sq < distance) { closest = i; distance = sq; }
         }
         site = closest >= 0 ? opsMarks[closest].Site : default;
-        return closest >= 0;
-    }
-
-    internal bool InspectBase(Vector2 at, out WarOpsBaseView fob)
-    {
-        int closest = -1;
-        float distance = 144f * pixel * pixel;
-        for (int i = 0; i < OpsBaseCount; i++)
-        {
-            float sq = (at - baseMarks[i].Point).sqrMagnitude;
-            if (sq < distance) { closest = i; distance = sq; }
-        }
-        fob = closest >= 0 ? baseMarks[closest].Base : default;
         return closest >= 0;
     }
 
@@ -788,17 +813,25 @@ internal sealed class SatelliteInk : MaskableGraphic
 
     internal void Add(Vector2 a, Vector2 b, float width, Color32 color)
     {
-        if (strokes.Count >= 1400) return;
-        Vector2 delta = b-a;
-        float start = 0f, end = 1f;
-        if (!Clip(-delta.x, a.x-bounds.xMin, ref start, ref end) || !Clip(delta.x, bounds.xMax-a.x, ref start, ref end) ||
-            !Clip(-delta.y, a.y-bounds.yMin, ref start, ref end) || !Clip(delta.y, bounds.yMax-a.y, ref start, ref end)) return;
-        b = a + end * delta; a += start * delta;
+        // OPS reserves room for site glyphs after the live tracks. Even at 3200 cased lines this mesh uses <27k vertices.
+        if (strokes.Count >= (SatelliteOverlay.Mode == SatelliteMode.Ops ? 3200 : 1400)) return;
+        if (!ClipSegment(bounds, ref a, ref b)) return;
         float weight = width * pixel;
         strokes.Add(new Stroke { A = a, B = b, Width = weight, Ink = color });
         SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(a.x * 2f)); SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(a.y * 2f));
         SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(b.x * 2f)); SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(b.y * 2f));
         SatelliteOverlay.Hash(ref signature, color.GetHashCode()); SatelliteOverlay.Hash(ref signature, weight.GetHashCode());
+    }
+
+    internal static bool ClipSegment(Rect bounds, ref Vector2 a, ref Vector2 b)
+    {
+        Vector2 delta = b - a;
+        float start = 0f, end = 1f;
+        if (!Clip(-delta.x, a.x - bounds.xMin, ref start, ref end) || !Clip(delta.x, bounds.xMax - a.x, ref start, ref end) ||
+            !Clip(-delta.y, a.y - bounds.yMin, ref start, ref end) || !Clip(delta.y, bounds.yMax - a.y, ref start, ref end)) return false;
+        b = a + end * delta;
+        a += start * delta;
+        return true;
     }
 
     private static bool Clip(float p, float q, ref float start, ref float end)
@@ -839,7 +872,8 @@ internal sealed class SatelliteInk : MaskableGraphic
         for (int i = FrontSegments; i < strokes.Count; i++)
         {
             Stroke s = strokes[i];
-            SatelliteOverlay.Line(vh, s.A, s.B, s.Width + pixel * 1.65f, new Color32(12, 24, 28, 140));
+            byte halo = SatelliteOverlay.Mode == SatelliteMode.Ops ? (byte)(s.Ink.a * 140 / 255) : (byte)140;
+            SatelliteOverlay.Line(vh, s.A, s.B, s.Width + pixel * 1.65f, new Color32(12, 24, 28, halo));
             SatelliteOverlay.Line(vh, s.A, s.B, s.Width, s.Ink);
         }
         if (!coneOn) return;

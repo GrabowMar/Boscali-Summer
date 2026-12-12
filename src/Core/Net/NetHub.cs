@@ -102,7 +102,10 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         DetachAll();
+        // Mirage can flush queued snapshots as soon as the map finishes loading,
+        // before Update. Rebind now and check again next frame if the manager changes.
         nextPoll = 0f;
+        Poll();
     }
 
     private void Update()

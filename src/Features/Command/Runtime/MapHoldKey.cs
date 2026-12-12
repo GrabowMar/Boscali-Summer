@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
@@ -34,6 +35,7 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     private bool showingAirbases;
     private float nextBaseSample;
     private Airbase cachedBase;
+    private Airbase returnField;
     private string cachedBaseName = "", cachedGrid = "";
     private float cachedBaseDist = float.NaN;
     private int cachedBaseBearing;
@@ -54,6 +56,22 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     internal float LastRingStepMetres => overlay.LastRingStepMetres;
     internal string LastNearestBase => overlay.LastNearestBase;
     internal string LastGrid => overlay.LastGrid;
+
+    internal Airbase ReturnField(FactionHQ hq)
+    {
+        if (returnField == null || returnField.disabled || returnField.center == null ||
+            hq == null || returnField.CurrentHQ != hq)
+            returnField = null;
+        return returnField;
+    }
+
+    internal void PinReturnField(Airbase field)
+    {
+        returnField = field;
+        nextBaseSample = 0f;
+        cachedBase = null;
+        cachedBaseName = "";
+    }
 
     public void Configure(CommandSettings config)
     {
@@ -102,6 +120,13 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         }
 
         PresentFrame(grown, aircraft, want);
+    }
+
+    internal bool HandlesKeys()
+    {
+        if (this == null || !isActiveAndEnabled || settings == null) return false;
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        return map != null && (grown == null || grown == map) && Wanted(map, out _);
     }
 
     private bool Wanted(DynamicMap map, out Aircraft aircraft)
@@ -230,10 +255,25 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
 
         bool useNorth = ActiveNorthUp;
         float heading = aircraft != null ? aircraft.transform.eulerAngles.y : 0f;
-        Transform camT = SceneSingleton<CameraStateManager>.i != null ? SceneSingleton<CameraStateManager>.i.transform : null;
+        CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+        Transform camT = cameras != null ? cameras.transform : null;
+        Camera view = ShowOverlays && cameras != null ? cameras.mainCamera : null;
+        float viewHeading = heading;
+        float halfFov = 0f;
+        if (view != null && !view.orthographic)
+        {
+            Vector3 look = view.transform.forward;
+            if (look.x * look.x + look.z * look.z > .001f && view.aspect > 0f && view.fieldOfView > 0f)
+            {
+                viewHeading = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                halfFov = Camera.VerticalToHorizontalFieldOfView(view.fieldOfView, view.aspect) * .5f;
+            }
+        }
+        Vector3 origin = default;
         if (aircraft != null && map.mapImage != null && camT != null)
         {
-            Vector3 camWorld = camT.position.ToGlobalPosition().AsVector3() * map.mapDisplayFactor;
+            origin = camT.position.ToGlobalPosition().AsVector3();
+            Vector3 camWorld = origin * map.mapDisplayFactor;
             Vector3 fwd = aircraft.transform.forward;
             fwd.y = 0f;
             Vector3 fwdNorm = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
@@ -248,16 +288,39 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
             if (map.viewIndicator != null)
             {
                 map.viewIndicator.transform.localPosition = new Vector3(camWorld.x, camWorld.z, 0f);
-                map.viewIndicator.transform.eulerAngles = new Vector3(0f, 0f, rotZ - heading);
+                map.viewIndicator.transform.eulerAngles = new Vector3(0f, 0f, rotZ - viewHeading);
             }
         }
 
         SyncAirbaseVisibility(map, appliedScale);
         SampleTelemetry(map, aircraft);
 
+        string cue = null;
+        Vector2 offset = default;
+        if (ShowOverlays && aircraft != null && !aircraft.disabled && map.mapImage != null && camT != null)
+            cue = NavigationFix(origin, out offset);
+        var navigation = new QuickMapOverlay.Navigation(viewHeading, halfFov, cue, offset);
         bool imperial = PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial;
         overlay.Present(mapRect, eased, curSide, appliedScale, map.mapDisplayFactor,
-            useNorth, imperial, heading, cachedGrid, cachedBaseName, cachedBaseDist, cachedBaseBearing);
+            useNorth, imperial, heading, cachedGrid, cachedBaseName, cachedBaseDist, cachedBaseBearing, navigation);
+    }
+
+    // The local pilot's chosen fix takes precedence over the return field. Only a single
+    // reference is shown, so the flight chart never grows a second set of map contacts.
+    private string NavigationFix(Vector3 origin, out Vector2 offset)
+    {
+        GlobalPosition fix;
+        string label;
+        if (LandingZoneState.TryGetLocal(out fix)) label = "LZ";
+        else if (MfdMapInteractions.Mark is GlobalPosition mark) { fix = mark; label = "MRK"; }
+        else if (showingAirbases && cachedBase != null && cachedBase.center != null)
+        {
+            fix = cachedBase.center.GlobalPosition();
+            label = cachedBase == returnField ? "PIN" : "RTB";
+        }
+        else { offset = default; return null; }
+        offset = new Vector2(fix.x - origin.x, fix.z - origin.z);
+        return label;
     }
 
     private void SyncAirbaseVisibility(DynamicMap map, float appliedScale)
@@ -275,15 +338,25 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     private void SampleTelemetry(DynamicMap map, Aircraft aircraft)
     {
         float now = Time.unscaledTime;
-        if (aircraft == null) return;
+        if (aircraft == null || aircraft.disabled)
+        {
+            cachedBase = null;
+            cachedBaseName = cachedGrid = "";
+            cachedBaseDist = float.NaN;
+            return;
+        }
         if (now >= nextBaseSample)
         {
             nextBaseSample = now + BaseRefreshInterval;
             cachedGrid = map.gridLabels != null ? map.gridLabels.GetGridPosition(aircraft.GlobalPosition()) : "";
             if (aircraft.NetworkHQ != null)
             {
-                var query = new RunwayQuery { RunwayType = RunwayQueryType.Landing, MinSize = 0f, LandingSpeed = 0f, TailHook = false };
-                Airbase found = aircraft.NetworkHQ.GetNearestAirbase(aircraft.transform.position, query);
+                Airbase found = ReturnField(aircraft.NetworkHQ);
+                if (found == null)
+                {
+                    var query = new RunwayQuery { RunwayType = RunwayQueryType.Landing, MinSize = 0f, LandingSpeed = 0f, TailHook = false };
+                    found = aircraft.NetworkHQ.GetNearestAirbase(aircraft.transform.position, query);
+                }
                 if (found != cachedBase)
                 {
                     cachedBase = found;
@@ -291,7 +364,8 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
                 }
             }
         }
-        if (cachedBase != null && cachedBase.center != null)
+        if (cachedBase != null && !cachedBase.disabled && cachedBase.center != null &&
+            aircraft.NetworkHQ != null && cachedBase.CurrentHQ == aircraft.NetworkHQ)
         {
             Vector3 to = cachedBase.center.position - aircraft.transform.position;
             cachedBaseDist = new Vector2(to.x, to.z).magnitude;
@@ -299,6 +373,8 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         }
         else
         {
+            cachedBase = null;
+            cachedBaseName = "";
             cachedBaseDist = float.NaN;
             cachedBaseBearing = 0;
         }
@@ -351,6 +427,7 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         OverlaysOverride = null;
         zoom = QuickMapMath.DefaultZoom;
         zoomInitialized = false;
+        returnField = null;
         cachedBase = null;
         cachedBaseName = cachedGrid = "";
         overlay.Destroy();

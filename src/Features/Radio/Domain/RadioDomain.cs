@@ -40,6 +40,7 @@ internal static class RadioProgramming
 
     public static string ProgramName(string stationId, DateTime when)
     {
+        if (BuiltInStationRules.IsPlaylist(stationId)) return string.Empty;
         string[] shows = stationId == BuiltInStationRules.AgrapolId ? Republic
             : stationId == BuiltInStationRules.MarisId ? State
             : stationId == BuiltInStationRules.BaseId ? Mercenary : Local;
@@ -115,6 +116,12 @@ internal static class RadioDialAllocation
             case BuiltInStationRules.BaseId:
                 dial = RadioDial.Mw(780);
                 return true;
+            case BuiltInStationRules.BasegameId:
+                dial = RadioDial.Fm(94700);
+                return true;
+            case BuiltInStationRules.CustomId:
+                dial = RadioDial.Fm(106300);
+                return true;
             default:
                 dial = default;
                 return false;
@@ -165,18 +172,26 @@ internal static class BuiltInStationRules
     public const string AgrapolId = "agrapol-fm";
     public const string MarisId = "maris-network";
     public const string BaseId = "base-broadcast";
+    public const string BasegameId = "basegame-radio";
+    public const string CustomId = "custom-radio";
+    public const string RepublicName = "Boscali Republic Radio";
+    public const string StateName = "PALA State Radio";
+    public const string BaseName = "Base Broadcast";
+    public const string BasegameName = "Basegame Radio";
+    public const string CustomName = "Custom Radio";
 
     public static readonly string[] ImportFolderNames =
-        { "Boscali Republic Radio", "PALA State Radio", "Base Broadcast" };
+        { RepublicName, StateName, BaseName };
 
-    public static bool AcceptsLocalTracks(string stationId) => IsBuiltIn(stationId);
+    public static bool IsBroadcastFolder(string name) =>
+        Array.Exists(ImportFolderNames, folder => string.Equals(folder, name, StringComparison.OrdinalIgnoreCase));
 
-    public static bool IsBuiltIn(string stationId) =>
-        string.Equals(stationId, AgrapolId, StringComparison.Ordinal) ||
-        string.Equals(stationId, MarisId, StringComparison.Ordinal) ||
-        string.Equals(stationId, BaseId, StringComparison.Ordinal);
+    public static bool IsBroadcast(string id) => id == AgrapolId || id == MarisId || id == BaseId;
 
-    public static bool UsesVanillaTracks(int localTrackCount) => localTrackCount == 0;
+    public static bool IsPlaylist(string id) => id == BasegameId || id == CustomId;
+
+    public static int Step(int current, int count, int direction) =>
+        count <= 0 ? -1 : (current + Math.Sign(direction) + count) % count;
 }
 
 internal static class BreakPlan
@@ -218,11 +233,13 @@ internal sealed class RadioChannel
 {
     public string Name { get; }
     public RadioTrack[] Tracks { get; }
+    public bool IsLibraryRoot { get; }
 
-    public RadioChannel(string name, RadioTrack[] tracks)
+    public RadioChannel(string name, RadioTrack[] tracks, bool isLibraryRoot = false)
     {
         Name = name;
         Tracks = tracks;
+        IsLibraryRoot = isLibraryRoot;
     }
 }
 
@@ -230,17 +247,21 @@ internal sealed class RadioStationTrack
 {
     public string Title { get; }
     public string LocalPath { get; }
+    public string BroadcastFile { get; }
     public string Extension { get; }
     public AudioClip VanillaClip { get; }
-    public bool IsLocal => !string.IsNullOrEmpty(LocalPath);
 
-    private RadioStationTrack(string title, string localPath, string extension, AudioClip vanillaClip)
+    private RadioStationTrack(string title, string localPath, string extension, AudioClip vanillaClip, string broadcastFile = null)
     {
         Title = title;
         LocalPath = localPath;
         Extension = extension;
         VanillaClip = vanillaClip;
+        BroadcastFile = broadcastFile;
     }
+
+    public static RadioStationTrack Broadcast(string title, string file) =>
+        new RadioStationTrack(title, null, ".mp3", null, file);
 
     public static RadioStationTrack Local(RadioTrack track) =>
         new RadioStationTrack(track.Title, track.Path, track.Extension, null);

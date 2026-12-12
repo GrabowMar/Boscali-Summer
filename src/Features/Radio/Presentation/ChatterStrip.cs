@@ -16,7 +16,8 @@ internal sealed class ChatterStrip
 
     private float width = HudZones.WideLog;
     private float Width => width;
-    private const float Left = LeftHudStack.Left, Indent = LeftHudStack.Inset, ShelfHeight = 24f, RowGap = 8f, MaxHeight = HudZones.CommsHeight;
+    private float left = LeftHudStack.Left;
+    private const float Indent = LeftHudStack.Inset, ShelfHeight = 24f, RowGap = 8f, MaxHeight = HudZones.CommsHeight;
     private const float LingerSeconds = 4f, FadeSeconds = 0.7f, CharsPerSecond = 55f;
 
     private struct Row
@@ -352,6 +353,8 @@ internal sealed class ChatterStrip
             if (holder.anchoredPosition != targetPos) holder.anchoredPosition = targetPos;
         }
 
+        float nextLeft = LeftHudStack.Left + HudFraming.Inset(Screen.width, Screen.height, TacBoardState.Span) / ownScale;
+        if (left != nextLeft) { left = nextLeft; dirty = true; }
         float column = HudZones.ColumnWidth(Screen.width / (float)Mathf.Max(1, Screen.height) * 1080f);
         if (column != width) { width = column; Rewrap(); }
         float canvasHeight = Screen.height / Mathf.Max(0.1f, ScaleFactor);
@@ -389,9 +392,9 @@ internal sealed class ChatterStrip
 
         if (geometryDirty)
         {
-            PlaceHud(shelf.rectTransform, Left, y - 16f, 60f, 20f);
-            PlaceHud(channel.rectTransform, Left + Width - 148f, y - 16f, 148f, 20f);
-            SetBar(shelfLine, Left, y - 15f, Width, 1f, frame);
+            PlaceHud(shelf.rectTransform, left, y - 16f, 60f, 20f);
+            PlaceHud(channel.rectTransform, left + Width - 148f, y - 16f, 148f, 20f);
+            SetBar(shelfLine, left, y - 15f, Width, 1f, frame);
         }
 
         float cursor = y - ShelfHeight - 4f;
@@ -399,7 +402,7 @@ internal sealed class ChatterStrip
         {
             ref Row row = ref rows[i];
             cursor -= row.Height;
-            if (geometryDirty) PlaceHud(row.Text.rectTransform, Left + Indent, cursor, Width - Indent - 8f, row.Height);
+            if (geometryDirty) PlaceHud(row.Text.rectTransform, left + Indent, cursor, Width - Indent - 8f, row.Height);
             cursor -= RowGap;
 
             float now = Clock(row);
@@ -414,7 +417,7 @@ internal sealed class ChatterStrip
 
             Color tick = row.Channel == ChatterChannel.Enemy || row.Priority == ChatterPriority.Emergency ? VanillaHudStyle.Caution : i == used - 1 ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim;
             tick.a *= alpha;
-            if (geometryDirty) SetBar(ticks[i], Left + 3f, cursor + RowGap + row.Height - 13f, 3f, 12f, tick);
+            if (geometryDirty) SetBar(ticks[i], left + 3f, cursor + RowGap + row.Height - 13f, 3f, 12f, tick);
             else AvBind.Color(ticks[i], tick);
         }
         if (geometryDirty)
@@ -426,16 +429,16 @@ internal sealed class ChatterStrip
             cursor -= PromptHeight - RowGap;
             if (geometryDirty)
             {
-                PlaceHud(prompt.rectTransform, Left + Indent, cursor + 6f, barWidth, PromptHeight - 8f);
+                PlaceHud(prompt.rectTransform, left + Indent, cursor + 6f, barWidth, PromptHeight - 8f);
                 if (prompt.maxVisibleCharacters != 99999) prompt.maxVisibleCharacters = 99999;
                 if (!Mathf.Approximately(prompt.alpha, 1f)) prompt.alpha = 1f;
             }
             Color track = frame;
             track.a = promptFill > 0f ? HudInk.LineLow : 0f;
-            SetBar(promptTrack, Left + Indent, cursor + 2f, barWidth, 2f, track);
+            SetBar(promptTrack, left + Indent, cursor + 2f, barWidth, 2f, track);
             Color fill = promptFill > 0.33f ? VanillaHudStyle.Ink : VanillaHudStyle.Caution;
             fill.a = promptFill > 0f ? 0.9f : 0f;
-            SetBar(promptBar, Left + Indent, cursor + 2f, barWidth * promptFill, 2f, fill);
+            SetBar(promptBar, left + Indent, cursor + 2f, barWidth * promptFill, 2f, fill);
         }
         else if (geometryDirty)
         {

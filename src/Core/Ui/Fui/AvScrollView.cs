@@ -52,10 +52,10 @@ public sealed class AvScrollView
         var hit = bar.gameObject.AddComponent<Image>();
         hit.color = Color.clear;
         hit.raycastTarget = true;
-        track = Rail(bar, "Track", 1.5f, 8.5f);
+        track = Rail(bar, "Track", 2f, 7f);
         RectTransform area = AvLay.Child(bar, "Area"); AvLay.Fill(area);
         RectTransform handle = AvLay.Child(area, "Handle"); AvLay.Fill(handle);
-        thumb = Rail(handle, "Thumb", 3f, 7.5f);
+        thumb = Rail(handle, "Thumb", 4f, 6f);
         var sb = bar.gameObject.AddComponent<Scrollbar>();
         sb.direction = Scrollbar.Direction.BottomToTop;
         sb.handleRect = handle;

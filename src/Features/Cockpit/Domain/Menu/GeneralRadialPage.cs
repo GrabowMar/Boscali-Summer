@@ -34,6 +34,7 @@ internal static class GeneralRadialPage
         cat.Rows.Add(Reg(BuildSeatRow(w), bind));
         cat.Rows.Add(Reg(BuildFrontRow(w, bind), bind));
         cat.Rows.Add(Reg(BuildOrdersRow(w, bind, frontShort), bind));
+        cat.Rows.Add(Reg(BuildStaffRow(w, bind, frontShort), bind));
 
         if (w.WarSeated)
         {
@@ -62,12 +63,12 @@ internal static class GeneralRadialPage
                 "general/seat/release",
                 "cockpit-view",
                 "RELEASE SEAT",
-                "SEAT: YOU" + MenuText.Dot + "AI PAUSED",
-                "RETURN COMMAND TO AI GENERAL",
+                "STAFF ACTIVE",
+                "KEEP ORDERS AND RELEASE SEAT",
                 "SEAT RELEASED",
                 MenuTone.Active);
             rel.Pill = "YOU";
-            rel.PreviewNote = "RETURN COMMAND TO AI GENERAL";
+            rel.PreviewNote = "STANDING ORDERS STAY IN FORCE";
             return rel;
         }
 
@@ -185,6 +186,34 @@ internal static class GeneralRadialPage
         return orders;
     }
 
+    private static MenuRow BuildStaffRow(MenuWorld w, Func<MenuRow, Action> bind, string frontShort)
+    {
+        WarDirective plan = SelectedFront(w)?.Directive ?? default;
+        string blocked = SeatBlockReason(w) ?? (w.WarSelectedFrontId <= 0 ? "NO FRONT" : null);
+        var choices = new List<MenuRow>(MaxChoices)
+        {
+            MakeVerbAction("general/verb/staff/main", "ping-rally", "MAIN EFFORT", "FIRST FOR SUPPLY AND RESERVES",
+                plan.Priority == WarPriority.Main, blocked, false, bind),
+            MakeVerbAction("general/verb/staff/normal", "scope", "NORMAL", "STANDARD FRONT PRIORITY",
+                plan.Priority == WarPriority.Normal, blocked, false, bind),
+            MakeVerbAction("general/verb/staff/economy", "escort", "ECONOMY", "HOLD BACK GUARDS AND RESERVES",
+                plan.Priority == WarPriority.Economy, blocked, false, bind),
+            MakeVerbAction("general/verb/staff/ops", "map", "AI OPS", "NEXT · " + SupportText(NextSupport(plan.Support)),
+                false, blocked, false, bind),
+        };
+        MenuRow sub = MenuRow.Submenu("general/staff", "ping-rally", "STAFF",
+            frontShort + MenuText.Dot + plan.Priority.ToString().ToUpperInvariant(),
+            "PRIORITY AND OPS PERMISSION", frontShort, "STAFF", choices);
+        sub.PreviewNote = "AI OPS" + MenuText.Dot + SupportText(plan.Support);
+        return sub;
+    }
+
+    internal static WarSupport NextSupport(WarSupport value) =>
+        value == WarSupport.Auto ? WarSupport.Opening : value == WarSupport.Opening ? WarSupport.Manual : WarSupport.Auto;
+
+    private static string SupportText(WarSupport value) =>
+        value == WarSupport.Opening ? "BUILDUP ONLY" : value == WarSupport.Manual ? "MANUAL" : "AUTO";
+
     private static MenuRow BuildPostureSubmenu(MenuWorld w, Func<MenuRow, Action> bind, string frontShort)
     {
         WorldWarFront sel = SelectedFront(w);
@@ -195,11 +224,13 @@ internal static class GeneralRadialPage
         string seatBlock = SeatBlockReason(w);
         if (seatBlock == null && w.WarSelectedFrontId <= 0) seatBlock = "NO FRONT";
 
-        var choices = new List<MenuRow>(3)
+        WarIntent intent = sel?.Directive.Intent ?? WarIntent.Auto;
+        var choices = new List<MenuRow>(MaxChoices)
         {
-            MakeVerbAction("general/verb/posture/hold", "escort", "HOLD", holdPreview, w.WarSelectedPosture == WarPosture.Hold, seatBlock, false, bind),
-            MakeVerbAction("general/verb/posture/attack", "engage", "ATTACK", atkPreview, w.WarSelectedPosture == WarPosture.Attack, seatBlock, false, bind),
-            MakeVerbAction("general/verb/posture/fallback", "break-off", "FALL BACK", fbPreview, w.WarSelectedPosture == WarPosture.FallBack, seatBlock, false, bind),
+            MakeVerbAction("general/verb/posture/hold", "escort", "HOLD", holdPreview, intent == WarIntent.Hold, seatBlock, false, bind),
+            MakeVerbAction("general/verb/posture/attack", "engage", "ADVANCE", atkPreview, intent == WarIntent.Advance, seatBlock, false, bind),
+            MakeVerbAction("general/verb/posture/fallback", "break-off", "FALL BACK", fbPreview, intent == WarIntent.Withdraw, seatBlock, false, bind),
+            MakeVerbAction("general/verb/staff/delegate", "scope", "DELEGATE", "STAFF CHOOSES OBJECTIVES", intent == WarIntent.Auto, seatBlock, false, bind),
         };
 
         MenuRow sub = MenuRow.Submenu(
@@ -207,7 +238,7 @@ internal static class GeneralRadialPage
             "escort",
             "POSTURE",
             "NOW: " + PostureWord(w.WarSelectedPosture),
-            "HOLD, ATTACK, OR FALL BACK",
+            "SET INTENT OR DELEGATE",
             frontShort,
             "POSTURE",
             choices);

@@ -23,7 +23,11 @@ internal static class OrderExecutor
         int lanes = o.Source == OrderSource.Player && PlanRules.Holds(o.Kind) ? WingPlans.Instance?.Reaches(o.Scope) ?? 0 : 0;
         if (lanes != 0 && (o.Kind == OrderKind.EscortMe || o.Kind == OrderKind.EscortTarget))
             lanes &= WingPlans.Instance.Reaches(WingScope.OfElement(0));
+        WingService wing = WingService.Instance;
+        bool redirectsTanker = wing != null && wing.SkywellActive && PlanRules.Holds(o.Kind) &&
+            wing.SkywellInScope(Who(wing, o.Scope));
         OrderResult r = Apply(o);
+        if (r.Accepted && redirectsTanker) wing.StopSkywell();
         if (r.Accepted && lanes != 0) WingPlans.Instance.PlayerOrdered(lanes);
         return r;
     }
@@ -141,6 +145,8 @@ internal static class OrderExecutor
     {
         switch (o.Kind)
         {
+            case OrderKind.SkywellRearm: return w.OrderSkywell(who, false);
+            case OrderKind.SkywellCancel: return w.OrderSkywell(who, true);
             case OrderKind.Rtb: return Recover(w, RecoveryIntent.Rtb, "returning to base", who);
             case OrderKind.Ecm:
             {

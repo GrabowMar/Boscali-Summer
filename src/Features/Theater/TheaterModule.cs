@@ -48,6 +48,7 @@ internal sealed class TheaterModule : FeatureModule
 
     public override Type[] PatchTypes => new[]
     {
+        typeof(WarProductionCyclePatch),
         typeof(TrenchNestClientPatch),
         typeof(TrenchNestServerPatch),
         typeof(TrenchWorksDetectionPatch),

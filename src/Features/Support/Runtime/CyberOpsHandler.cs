@@ -11,6 +11,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     private struct ActiveZoneOp
     {
         public int SiteId;
+        public int ZoneId;
         public byte AttackerSide;
         public WarOpsActionId ActionId;
         public float X;
@@ -90,23 +91,25 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                     RadiusSq = ctx.TargetRadiusM * ctx.TargetRadiusM,
                     UntilGameTime = until,
                 });
-                causalSentence = $"Data center cyber-hit on {ctx.TargetName} — SAM net suppressed {(int)MathF.Round(ctx.Def.DurationS)}s";
+                if (ctx.Def.Mode == 1) Blackout(ctx, ctx.ZoneId, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM);
+                causalSentence = $"{ctx.TargetName} · {(ctx.Def.Mode == 1 ? "launch and data nets" : "launch net")} down for {(int)MathF.Round(ctx.Def.DurationS)}s";
                 return true;
 
             case WarOpsActionId.CommsBlackout:
-                OpsService.ApplyDefaultZoneEffect(ctx);
-                ApplyBlackoutToRegimentsInZone(ctx);
-                UpsertZoneOp(activeBlackouts, new ActiveZoneOp
+                string sectors = ctx.TargetName;
+                if (ctx.Def.Mode == 1)
                 {
-                    SiteId = ctx.Site.Id,
-                    AttackerSide = ctx.Side,
-                    ActionId = WarOpsActionId.CommsBlackout,
-                    X = ctx.TargetX,
-                    Z = ctx.TargetZ,
-                    RadiusSq = ctx.TargetRadiusM * ctx.TargetRadiusM,
-                    UntilGameTime = until,
-                });
-                causalSentence = $"Comms blackout over {ctx.TargetName} — C2 & datalink severed {(int)MathF.Round(ctx.Def.DurationS)}s";
+                    if (!WarState.TryGetZone(ctx.ZoneId, out WarZoneView origin) ||
+                        !OpsOrders.TryRelay(WarState.Snapshot, ctx.Side, origin, out WarZoneView relay))
+                    {
+                        causalSentence = "No hostile relay connected to this sector";
+                        return false;
+                    }
+                    Blackout(ctx, relay.Id, relay.X, relay.Z, MathF.Max(5000, relay.RadiusM));
+                    sectors += " + " + relay.Name;
+                }
+                Blackout(ctx, ctx.ZoneId, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM);
+                causalSentence = $"Comms blackout over {sectors} · {(int)MathF.Round(ctx.Def.DurationS)}s";
                 return true;
 
             default:
@@ -200,15 +203,26 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         lastHudText = string.Empty;
     }
 
-    private static void ApplyBlackoutToRegimentsInZone(in OpsActionContext ctx)
+    private static void Blackout(in OpsActionContext ctx, int zoneId, float x, float z, float radius)
     {
         WarSnapshotView snap = WarState.Snapshot;
         IReadOnlyList<WarRegimentView> regs = snap.Regiments;
         float until = ctx.GameTime + ctx.Def.DurationS;
+        WarState.AddOrUpdateEffect(new WarEffectSpec
+        {
+            SourceId = ctx.SourceId, TargetKind = WarEffectTargetKind.Zone, TargetId = zoneId,
+            Stat = OpsDefinitions.CommsBlackoutStat, Op = WarEffectOp.Freeze, UntilGameTime = until,
+            Label = OpsDefinitions.CommsBlackoutTag,
+        });
+        UpsertZoneOp(activeBlackouts, new ActiveZoneOp
+        {
+            SiteId = ctx.Site.Id, ZoneId = zoneId, AttackerSide = ctx.Side, ActionId = WarOpsActionId.CommsBlackout,
+            X = x, Z = z, RadiusSq = radius * radius, UntilGameTime = until,
+        });
         for (int i = 0; i < regs.Count; i++)
         {
             WarRegimentView r = regs[i];
-            if (r.Side == 0 || r.Side == ctx.Side || r.ZoneId != ctx.ZoneId) continue;
+            if (r.Side == 0 || r.Side == ctx.Side || r.ZoneId != zoneId) continue;
             WarState.AddOrUpdateEffect(new WarEffectSpec
             {
                 SourceId = ctx.SourceId,
@@ -260,7 +274,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     {
         for (int i = 0; i < list.Count; i++)
         {
-            if (list[i].SiteId == entry.SiteId)
+            if (list[i].SiteId == entry.SiteId && list[i].ZoneId == entry.ZoneId)
             {
                 list[i] = entry;
                 return;

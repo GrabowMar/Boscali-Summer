@@ -124,6 +124,11 @@ internal sealed class WmcPanel : MfdPage, IWingService
         WmcMotion.Attach(Root);
         console.SetEyebrow(MfdStrings.Wing.Sortie);
         console.SetTitle(MfdStrings.Wing.Title);
+        console.SetTabTip(WmcTabs.Orders, "View your wing and choose orders for the selection.");
+        console.SetTabTip(WmcTabs.Formation, "Preview formations and adjust spacing.");
+        console.SetTabTip(WmcTabs.Route, "Plan waypoints and review the flight path.");
+        console.SetTabTip(WmcTabs.Behaviour, "Adjust wing behavior or load a saved profile.");
+        console.SetTabTip(WmcTabs.Supply, "Browse aircraft, crew and equipment.");
         BuildHeaderControls(console);
         tactical = new WmcTactical(); form = new WmcForm(); route = new WmcRoute(); behaviour = new WmcBehaviour(); supply = new WmcSupply();
         band = tactical.BuildBand(console.Root);
@@ -147,14 +152,16 @@ internal sealed class WmcPanel : MfdPage, IWingService
         headerTelemetry = AvText.Make(console.Root, "Telemetry", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(headerTelemetry, false);
         headerTelemetry.overflowMode = TextOverflowModes.Ellipsis;
-        AvLay.Place(headerTelemetry.rectTransform, 108f, 11f, AvTokens.PanelWidth - 16f - 102f - 12f - 108f, 18f);
+        const float telemetryX = 124f, telemetryH = 20f, cameraW = 102f;
+        AvLay.Place(headerTelemetry.rectTransform, telemetryX, (AvConsole.HeaderH - telemetryH) * .5f,
+            AvTokens.PanelWidth - telemetryX - cameraW - 20f, telemetryH);
         headerTelemetry.color = AvInk.Dim;
         console.Ticker.Register(new AvRestyleHook(() =>
         {
             if (headerTelemetry != null) headerTelemetry.color = headerStale ? AvInk.State(AvState.Danger) : AvInk.Dim;
         }));
         fitBar = new WmcCameraBar(console.Root, () => fitStep, PressCamera);
-        console.HeaderRight(fitBar, 102f);
+        console.HeaderRight(fitBar, cameraW);
         SetFit(WmcMap.Following ? 2 : 0);
     }
 
@@ -406,6 +413,7 @@ internal sealed class WmcCameraBar : AvPart
         Rect = AvLay.Child(parent, "CameraBar");
         seg = AvSegmented.IconStrip(Rect, new[] { AvIcon.Maximize, AvIcon.World, AvIcon.CurrentLocation }, getter, set, 14.5f);
         string[] tips = { "Frame your aircraft and wing on the map.", "Show the whole map.", "Follow your aircraft on the map." };
+        for (int i = 0; i < tips.Length; i++) AvTip.Set(seg.Options[i].Rect, tips[i]);
     }
 
     public void Refresh() => seg.Refresh();

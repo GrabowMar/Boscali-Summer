@@ -66,6 +66,7 @@ internal static partial class VanillaMfdRebuild
 
             Track(page.Section(AvIcon.Focus2, MfdStrings.Display.HudMode, ""));
             modeStrip = Track(page.Add(AvSegmented.Strip(page.Content, ModeLabels, CurrentModeIndex, SelectMode)));
+            AvTip.Set(modeStrip.Rect, "Choose which HUD layout to display.");
 
             gateSection = Track(page.Section(AvIcon.Filter, MfdStrings.Display.Gates, ""));
             gateGrid = Track(page.Add(new GateTileGrid(page.Content, ToggleGate)));
@@ -77,6 +78,8 @@ internal static partial class VanillaMfdRebuild
                 new AvControl.Spec(MfdStrings.Display.Armor, () => SetTypes(false, Only(2, 3, 4)), AvButtonStyle.Default, AvIcon.Shield),
                 new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(false, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
             vehAll = vbar.Controls[0];
+            AvTip.Set(vbar.Controls[1].Rect, "Show only air defense vehicles.");
+            AvTip.Set(vbar.Controls[2].Rect, "Show only armored vehicles.");
             vehClear = vbar.Controls[3];
             vehPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(false, i), page.RequestRelayout)));
 
@@ -87,6 +90,8 @@ internal static partial class VanillaMfdRebuild
                 new AvControl.Spec(MfdStrings.Display.Military, () => SetTypes(true, Only(1, 2, 3, 4, 5, 6)), AvButtonStyle.Default, AvIcon.Shield),
                 new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(true, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
             bldAll = bbar.Controls[0];
+            AvTip.Set(bbar.Controls[1].Rect, "Apply the strike structure filter.");
+            AvTip.Set(bbar.Controls[2].Rect, "Hide civilian structures.");
             bldClear = bbar.Controls[3];
             bldPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(true, i), page.RequestRelayout)));
         }
@@ -145,11 +150,15 @@ internal static partial class VanillaMfdRebuild
 
             modeStrip.Refresh();
             gateGrid.Bind(o.listCategories);
-            int open = CountEnabled(o.listCategories, static gate => gate != null && gate.maximized);
-            if (lastGateCount != open || lastGateTotal != o.listCategories.Count)
+            // The native category list can also include entries with no tile on this panel.
+            int total = Mathf.Min(GateSpecs.Length, o.listCategories.Count);
+            int open = 0;
+            for (int i = 0; i < total; i++)
+                if (o.listCategories[i] != null && o.listCategories[i].maximized) open++;
+            if (lastGateCount != open || lastGateTotal != total)
             {
                 lastGateCount = open;
-                lastGateTotal = o.listCategories.Count;
+                lastGateTotal = total;
                 gateSection.SetCaption(open + "/" + lastGateTotal);
             }
             vehPills.Bind(o.listVehicleTypes, LabelFor);
@@ -226,9 +235,9 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class GateTileGrid : AvPart
         {
-            private const int Count = 6;
+            private static readonly int Count = GateSpecs.Length;
             private static int Columns(float width) => width >= 300f ? 2 : 1;
-            private const float TileH = 33f, Gap = 3f;
+            private const float TileH = 38f, Gap = 5f;
             private readonly AvFrame[] frames = new AvFrame[Count];
             private readonly TMP_Text[] icons = new TMP_Text[Count];
             private readonly TMP_Text[] titles = new TMP_Text[Count];
@@ -245,14 +254,15 @@ internal static partial class VanillaMfdRebuild
                 {
                     int idx = i;
                     RectTransform cell = AvLay.Child(Rect, "Gate " + i);
+                    AvTip.Set(cell, "Switch between a marker with details and the icon alone.");
                     AvFrame f = AvFrame.Add(cell, "Frame", default);
                     f.Radius = 0f; f.Stroke = 0f; f.Bracket = 0f;
                     AvLay.Fill(f.rectTransform);
                     frames[i] = f;
                     icons[i] = AvIcons.Make(cell, GateSpecs[i].Glyph, 18f, Color.white);
-                    titles[i] = AvText.Make(cell, "Title", AvTextRole.Prose, GateSpecs[i].Name);
-                    subs[i] = AvText.Make(cell, "Sub", AvTextRole.Micro, MfdStrings.Display.Icon);
-                    AvText.Fit(titles[i], false);
+                    titles[i] = AvText.Make(cell, "Title", AvTextRole.Head, GateSpecs[i].Name);
+                    subs[i] = AvText.Make(cell, "Sub", AvTextRole.Label, MfdStrings.Display.Icon);
+                    AvText.Fit(titles[i], true);
                     AvText.Fit(subs[i], false);
                     AvHit hit = AvHit.On(f);
                     hit.Hover = h => { hovered[idx] = h; PaintTile(idx); };
@@ -307,28 +317,8 @@ internal static partial class VanillaMfdRebuild
                 }
             }
 
-            private void PaintTile(int i)
-            {
-                bool on = lit[i];
-                Color select = GlassKit.Select();
-                Color fill = hovered[i] && interactable ? GlassKit.Raised() : GlassKit.Card();
-                Color border = hovered[i] && interactable ? GlassKit.Frame() : Color.clear;
-                frames[i].Stroke = hovered[i] && interactable ? 1f : 0f;
-                if (!interactable) fill = fill.WithAlpha(0.55f);
-                frames[i].Paint(fill, border);
-                frames[i].SetLeftBar(on ? 2f : 0f, interactable ? select : select.WithAlpha(0.55f));
-
-                Color baseBack = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
-                Rgba effBack = Color.Lerp(baseBack, fill, fill.a).ToRgba();
-                Color rawInk = on ? AvStyleHost.FuiInk("ink", AvInk.Ink) : AvStyleHost.FuiInk("row-sub", AvInk.Dim);
-                Color rawSub = on ? select : AvInk.Dim;
-                Color ink = AvTheme.Unity(AvThemes.Lift(rawInk.ToRgba(), effBack));
-                Color subCol = AvTheme.Unity(AvThemes.Lift(rawSub.ToRgba(), effBack));
-                if (!interactable) { ink = ink.WithAlpha(0.55f); subCol = subCol.WithAlpha(0.55f); }
-                icons[i].color = subCol;
-                titles[i].color = ink;
-                subs[i].color = subCol;
-            }
+            private void PaintTile(int i) =>
+                GlassKit.Toggle(frames[i], titles[i], icons[i], lit[i], hovered[i], interactable, subs[i]);
 
             public override void Restyle()
             {
@@ -339,7 +329,7 @@ internal static partial class VanillaMfdRebuild
         private sealed class PillToggleStrip : AvPart
         {
             private const int MaxPills = 24;
-            private const float PillH = 28f, Gap = 6f, PadX = 10f, IconSize = 14f, LabelStartX = PadX + IconSize + 5f;
+            private const float PillH = 32f, Gap = 5f, PadX = 10f, IconSize = 16f, LabelStartX = PadX + IconSize + 5f;
             private readonly Action<int> onToggle;
             private readonly Action relayout;
             private readonly PillItem[] pills = new PillItem[MaxPills];
@@ -371,9 +361,9 @@ internal static partial class VanillaMfdRebuild
                     AvFrame f = AvFrame.Add(r, "Frame", default);
                     f.Radius = 0f; f.Stroke = 1f; f.Bracket = 0f;
                     AvLay.Fill(f.rectTransform);
-                    TMP_Text icon = AvIcons.Make(r, AvIcon.Circle, 13f, AvInk.Muted);
-                    TMP_Text label = AvText.Make(r, "Label", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
-                    label.overflowMode = TextOverflowModes.Ellipsis;
+                    TMP_Text icon = AvIcons.Make(r, AvIcon.Circle, IconSize, AvInk.Muted);
+                    TMP_Text label = AvText.Make(r, "Label", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
+                    AvText.Fit(label, true);
                     PillItem item = new PillItem { Root = r, Frame = f, Icon = icon, Label = label };
                     AvHit hit = AvHit.On(f);
                     hit.Hover = h => { item.Hovered = h; PaintPill(item); };
@@ -432,7 +422,7 @@ internal static partial class VanillaMfdRebuild
                     if (item.Lit != lit)
                     {
                         item.Lit = lit;
-                        AvIcons.Set(item.Icon, lit ? AvIcon.Check : AvIcon.Circle, 13f);
+                        AvIcons.Set(item.Icon, lit ? AvIcon.Check : AvIcon.Circle, IconSize);
                     }
                     if (repaint) PaintPill(item);
                 }
@@ -447,15 +437,10 @@ internal static partial class VanillaMfdRebuild
             private int CountRows(float width)
             {
                 if (activeCount == 0) return 0;
-                int rows = 1;
-                float x = 0f;
-                for (int i = 0; i < activeCount; i++)
-                {
-                    float w = Mathf.Min(width, Mathf.Max(56f, pillWidths[i]));
-                    if (x > 0f && x + w > width) { rows++; x = 0f; }
-                    x += w + Gap;
-                }
-                return rows;
+                float widest = 56f;
+                for (int i = 0; i < activeCount; i++) widest = Mathf.Max(widest, pillWidths[i]);
+                int capacity = Mathf.Max(1, Mathf.FloorToInt((width + Gap) / (widest + Gap)));
+                return (activeCount + capacity - 1) / capacity;
             }
 
             public override float Measure(float width)
@@ -468,41 +453,23 @@ internal static partial class VanillaMfdRebuild
             public override void Place(AvSlot s)
             {
                 base.Place(s);
-                float x = 0f, y = 0f;
+                int rows = CountRows(s.W);
+                if (rows == 0) return;
+                // Balance both rows instead of leaving a single type stranded on its own.
+                int columns = (activeCount + rows - 1) / rows;
+                float w = AvFlowMath.ColumnWidth(s.W, columns, Gap);
                 for (int i = 0; i < activeCount; i++)
                 {
-                    float w = Mathf.Min(s.W, Mathf.Max(56f, pillWidths[i]));
-                    if (x > 0f && x + w > s.W) { x = 0f; y += PillH + Gap; }
+                    float x = (i % columns) * (w + Gap), y = (i / columns) * (PillH + Gap);
                     PillItem item = pills[i];
                     AvLay.Place(item.Root, x, y, w, PillH);
                     AvLay.Place(item.Icon, PadX, (PillH - IconSize) * 0.5f, IconSize, IconSize);
                     AvLay.Place(item.Label, LabelStartX, 0f, Mathf.Max(16f, w - LabelStartX - PadX), PillH);
-                    x += w + Gap;
                 }
             }
 
-            private void PaintPill(PillItem item)
-            {
-                Color cy = GlassKit.Select();
-                Color fill = item.Lit
-                    ? cy.WithAlpha(item.Hovered && interactable ? 0.16f : 0.06f)
-                    : item.Hovered && interactable ? GlassKit.Raised() : GlassKit.Card();
-                Color border = item.Lit
-                    ? cy.WithAlpha(0.25f)
-                    : GlassKit.Hairline();
-                if (!interactable) { fill = fill.WithAlpha(fill.a * 0.55f); border = border.WithAlpha(border.a * 0.55f); }
-                item.Frame.Paint(fill, border);
-
-                Color baseBack = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
-                Rgba effBack = Color.Lerp(baseBack, fill, fill.a).ToRgba();
-                Color rawInk = item.Lit ? AvStyleHost.FuiInk("ink", AvInk.Ink) : AvStyleHost.FuiInk("row-sub", AvInk.Dim);
-                Color rawIc = item.Lit ? cy : AvInk.Dim;
-                Color ink = AvTheme.Unity(AvThemes.Lift(rawInk.ToRgba(), effBack));
-                Color ic = AvTheme.Unity(AvThemes.Lift(rawIc.ToRgba(), effBack));
-                if (!interactable) { ink = ink.WithAlpha(0.55f); ic = ic.WithAlpha(0.55f); }
-                item.Label.color = ink;
-                item.Icon.color = ic;
-            }
+            private void PaintPill(PillItem item) =>
+                GlassKit.Toggle(item.Frame, item.Label, item.Icon, item.Lit, item.Hovered, interactable, rail: false);
 
             public override void Restyle()
             {

@@ -51,7 +51,7 @@ public sealed class AvCell : AvPart
             c.led.enabled = false;
         }
 
-        c.title = AvText.Make(c.Rect, "Title", AvTextRole.Prose, titleText, tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
+        c.title = AvText.Make(c.Rect, "Title", AvTextRole.Head, titleText, tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
         c.sub = AvText.Make(c.Rect, "Sub", AvTextRole.ProseSmall, subText ?? "", tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
         c.stateWord = AvText.Make(c.Rect, "State", AvTextRole.Label, "", TextAlignmentOptions.TopRight);
         AvText.Fit(c.stateWord, false);
@@ -231,6 +231,8 @@ public sealed class AvCell : AvPart
         Color ledColor = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
         if (!interactable) ledColor = ledColor.WithAlpha(.75f);
         led.Paint(ledColor, Color.clear);
+        frame.SetLeftBar(on && !tileMode ? 3f : 0f, ledColor);
+        frame.SetBottomBar(on && tileMode ? 2f : 0f, ledColor);
         if (HasGlyph) glyph.color = on ? ledColor : sub.color;
         if (HasSprite) spriteImg.color = interactable ? Color.white : new Color(1f, 1f, 1f, 0.55f);
     }

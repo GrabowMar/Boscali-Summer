@@ -24,7 +24,7 @@ internal static class OpsBaseTests
     {
         TestRunner.BeginSuite("11b. Support OPS Base (Doctrine & Layout)");
 
-        TestRunner.Run("OpsDoctrine: 3 core steps, 4 branches of 3, each branch module unlocks exactly one action", () =>
+        TestRunner.Run("OpsDoctrine: 3 core steps, 4 branches of 3, only the launch complex has two actions", () =>
         {
             for (int i = 0; i < OpsDoctrine.ModuleCount; i++)
             {
@@ -49,7 +49,10 @@ internal static class OpsBaseTests
                 OpsActionDef a = all[i];
                 OpsModuleDef m = OpsDoctrine.Def(OpsDoctrine.UnlockOf(a));
                 TestRunner.Assert(m.Family == a.Family && m.Level == a.MinTier, $"{a.ActionId} unlocks at {m.Module}");
-                TestRunner.Assert(unlocks.Add(m.Module), $"{m.Module} unlocks only {a.ActionId}");
+                if (a.ActionId == WarOpsActionId.TungstenRod)
+                    TestRunner.AssertEqual(OpsModule.LaunchComplex, m.Module, "extra action shares the launch complex");
+                else
+                    TestRunner.Assert(unlocks.Add(m.Module), $"unique module for {a.ActionId}");
             }
             TestRunner.AssertEqual(12, unlocks.Count, "all 12 branch modules unlock an action");
         });
@@ -359,12 +362,12 @@ internal static class OpsBaseTests
         TestRunner.Run("OPS copy: the chart summary counts FOBs first, trucks and ETAs read naturally, and the FOB line names base, state and progress", () =>
         {
             const string dot = " \u00b7 ";
-            TestRunner.AssertEqual("No operations in view", MfdStrings.ChartReadout.OpsSummary(0, 0, 0), "empty view");
-            TestRunner.AssertEqual("1 FOB", MfdStrings.ChartReadout.OpsSummary(1, 0, 0), "a base alone");
-            TestRunner.AssertEqual("2 FOBs", MfdStrings.ChartReadout.OpsSummary(2, 0, 0), "two bases");
-            TestRunner.AssertEqual("1 FOB" + dot + "5 sites" + dot + "0 missions", MfdStrings.ChartReadout.OpsSummary(1, 5, 0), "base and sites");
-            TestRunner.AssertEqual("1 site" + dot + "1 mission", MfdStrings.ChartReadout.OpsSummary(0, 1, 1), "no base in view");
-            TestRunner.AssertEqual("0 sites" + dot + "2 missions", MfdStrings.ChartReadout.OpsSummary(0, 0, 2), "a mission with no site in view");
+            TestRunner.AssertEqual("No operations in view", MfdStrings.ChartReadout.OpsSummary(0, 0, 0, 0, 0, false), "empty view");
+            TestRunner.AssertEqual("1 FOB", MfdStrings.ChartReadout.OpsSummary(1, 0, 0, 0, 0, false), "a base alone");
+            TestRunner.AssertEqual("2 FOBs", MfdStrings.ChartReadout.OpsSummary(2, 0, 0, 0, 0, false), "two bases");
+            TestRunner.AssertEqual("1 FOB" + dot + "5 sites" + dot + "0 missions", MfdStrings.ChartReadout.OpsSummary(1, 5, 0, 0, 0, false), "base and sites");
+            TestRunner.AssertEqual("1 site" + dot + "1 mission", MfdStrings.ChartReadout.OpsSummary(0, 1, 1, 0, 0, false), "no base in view");
+            TestRunner.AssertEqual("0 sites" + dot + "2 missions", MfdStrings.ChartReadout.OpsSummary(0, 0, 2, 0, 0, false), "a mission with no site in view");
 
             TestRunner.AssertEqual("1 truck inbound", MfdStrings.Operations.TrucksInbound(1), "one truck");
             TestRunner.AssertEqual("3 trucks inbound", MfdStrings.Operations.TrucksInbound(3), "three trucks");

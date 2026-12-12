@@ -1,93 +1,230 @@
 {
-  "captured_date": "2026-11-18",
+  "captured_date": "2026-12-12",
   "timezone": "Europe/Warsaw",
+  "game": "Nuclear Option 0.34.6",
+  "mod": "Boscali Summer development builds",
   "tool": "nomodkit sim run",
-  "mode": "scripted single-player development capture",
-  "game_version_target": "0.34.6",
-  "mod_builds": {
-    "note": "Development builds of the main working tree, not the 0.2.14 release package. Both include unreleased work (SA-74N thermonuclear remaster, prerendered cutscene videos, VS-4 Skylark Blueprinter loading). The 30503eb9 build adds the scenario-only ChatterAutomation.Quiet comms-strip hook used for the cockpit shots.",
-    "build_a": {
-      "version": "0.2.14-dev",
-      "dll_sha256": "21b287d23592c5c629cfb9a29bb6f64a3a548c070df78253b208551a4cfc306f"
+  "scope": "Scripted single-player captures. Aircraft, formation, equipment and effects are staged for photography. The campaign uses a sandbox copy of the prologue with a separate mission ID, campaign key and launch title. The four anomalies were captured separately.",
+  "layout": "Original 1920 × 1080 frames are shown in full, with captions outside the frame. Paired and four-frame layouts use 1280 × 720 per view. Published as WebP.",
+  "builds": {
+    "d34b211191dc": {
+      "dll_sha256": "d34b211191dc147da0466630ffab26cf90b3db7cf409be63749175140a85ae27"
     },
-    "build_b": {
-      "version": "0.2.15-dev",
-      "dll_sha256": "30503eb9f68f816df8eed9a2dd0ba23ae859644a7d2193e4e8b61365adab7d80"
+    "15ea5b2c8c59": {
+      "dll_sha256": "15ea5b2c8c5978988d5286fb850d4a7c4e6921b70dabe2ff9b990ca889dde357"
+    },
+    "2f3541043197": {
+      "dll_sha256": "2f35410431970162bfc3eeae54557242d51698ab32a0c748eed44a431102ea88"
     }
   },
-  "capture_result": "the contributing scenario sections completed with status ok; every published frame was visually inspected, and multi-frame shots were picked from several inspected candidates",
-  "staging": {
-    "readme-epic": "Free Flight, spectator camera with the mod's Cinematography rigs (chase and orbit) over AI-flown three-ships of FS-20 Vortex at golden hour; library skies pinned: 18 (altocumulus over cumulus) for the hero, 32 (sea of cloud) for the deck, 17 (isolated cumulonimbus) for the storm.",
-    "readme-flight": "Free Flight, player seated in an FS-20 Vortex with two scripted FS-20s ahead; pinned library skies, cockpit view with the TAC BOARD configured, the MET OFFICE console opened for its capture, and an inert VANGUARD showcase staged over the coast. The comms strip was held dark for the cockpit shots (scenario-only quiet hook).",
-    "readme-command": "Escalation, player orbiting at 9000 m over a running war with the STR board opened for its capture.",
-    "readme-ops": "Escalation, player orbiting at 9000 m; the SPACE front funded and built a launch pad and launched the DARKSTAR optical satellite (timescaled build), then the SPACE window was opened over the ops map console for the capture."
-  },
-  "image_processing": "None. Original PNG captures copied without editing.",
-  "limitations": "Short scripted single-player runs. Not a performance benchmark, gameplay acceptance test or multiplayer test. Development settings and support allocation are not representative of balanced gameplay. Terrain and aircraft include native Nuclear Option assets. The hero frame comes from a run whose later MET-console section failed on a stale set-piece press (since removed from the scenario); the hero section itself completed before the failure. The storm frame shows heavy overcast: the pinned sky's convection sat out of frame, so the caption says overcast, not a thunderhead. The weather console's METAR line reports the pinned sky instance's real layers, which include a high veil besides the card's nominal low cumulus (FEW049), so the METAR cloud base differs from the card's catalog code while the Sky Overhead readout agrees with the card.",
   "files": [
     {
-      "file": "hero.png",
-      "sha256": "ecf18dee8565f8fb3d8fc99a0498371e09ae9d02a249452dfa464c774d749557",
-      "width": 1920,
-      "height": 1080,
-      "run": "readme-epic (frame hero-front-2 of run 20261118-231207-0963)",
-      "build": "build_a"
+      "file": "aircraft.webp",
+      "width": 2568,
+      "height": 1636,
+      "sha256": "7ce16d9e75395a1156b2e7b766eef691cde2d6bca47f3378d6f92e887da94172",
+      "frames": [
+        {
+          "run": "20261212-125709-d436-sim-readme-flyby-hd",
+          "capture": "nightjar-over.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130234-ce9e-sim-readme-kr37",
+          "capture": "rosomakha-threequarter.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-125709-d436-sim-readme-flyby-hd",
+          "capture": "skylark-dusk.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-125832-c2b9-sim-readme-flyby-alt-hd",
+          "capture": "shearwater-gold.png",
+          "build": "d34b211191dc"
+        }
+      ]
     },
     {
-      "file": "storm.png",
-      "sha256": "1e6518b295cd7ee4eb37f4d96ef4339a147c5a505c7deaa75ecacb50b3fe3c11",
-      "width": 1920,
-      "height": 1080,
-      "run": "readme-epic (frame storm-orbit-2 of run 20261118-232005-0bdc)",
-      "build": "build_a"
+      "file": "anomalies.webp",
+      "width": 2568,
+      "height": 1636,
+      "sha256": "cc15e5252d0d3f880dd484981ac7f9e07f040d7454267155b8d89b3a3613f89b",
+      "frames": [
+        {
+          "run": "20261212-130026-793f-sim-readme-anomalies-hd",
+          "capture": "kaiju-1.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130026-793f-sim-readme-anomalies-hd",
+          "capture": "ace-2.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130026-793f-sim-readme-anomalies-hd",
+          "capture": "hell-2.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130026-793f-sim-readme-anomalies-hd",
+          "capture": "gigafly-1.png",
+          "build": "d34b211191dc"
+        }
+      ]
     },
     {
-      "file": "cockpit.png",
-      "sha256": "4fa591be347fcd4fa3d5b19e5c5548216c471d499bc2851805dca2e3072c4417",
-      "width": 1920,
-      "height": 1080,
-      "run": "readme-flight (run 20261118-234623-87ab)",
-      "build": "build_b"
+      "file": "campaign.webp",
+      "width": 2568,
+      "height": 814,
+      "sha256": "8c207a4d43a08509aa7550a46d16e0c033617636804c24af636976e4678d6a3e",
+      "frames": [
+        {
+          "run": "20261212-130318-96d9-sim-readme-patrol",
+          "capture": "ronin-78.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130318-96d9-sim-readme-patrol",
+          "capture": "ronin-83.png",
+          "build": "d34b211191dc"
+        }
+      ]
     },
     {
-      "file": "cloud-sea.png",
-      "sha256": "14ec255ce06e761ba9045247a214f00fe1a33b857549badff1c7acfd8d0c8889",
+      "file": "cover.webp",
       "width": 1920,
-      "height": 1080,
-      "run": "readme-epic (frame deck-orbit-2 of run 20261118-232005-0bdc)",
-      "build": "build_a"
+      "height": 1222,
+      "sha256": "dba5c02eaf9adbe311d5e47f1ff0afadada85ffd20254dec97fa8be287a31750",
+      "frames": [
+        {
+          "run": "20261212-130117-b7a2-sim-readme-storm",
+          "capture": "wing-46-3.png",
+          "build": "d34b211191dc"
+        }
+      ]
     },
     {
-      "file": "command.png",
-      "sha256": "d6a637df8e3cce423e453e59a2c9ce8bcd0047c4a3a8036425ab5cfe49c73f17",
+      "file": "hud.webp",
       "width": 1920,
-      "height": 1080,
-      "run": "readme-command (run 20261118-230958-9310)",
-      "build": "build_a"
+      "height": 1166,
+      "sha256": "f6a4cc92470bf9cf4f78ddfc4abf937956789a4240f331409b20f1478b859d2e",
+      "frames": [
+        {
+          "run": "20261212-115904-ed13-sim-hud-waypoint",
+          "capture": "nav-ahead.png",
+          "build": "15ea5b2c8c59"
+        }
+      ]
     },
     {
-      "file": "support-space.png",
-      "sha256": "801f1ff98b3c31658fbdc482a2dfc0cdba3b53b7ba096ef03a3cbc86dc93a768",
-      "width": 1920,
-      "height": 1080,
-      "run": "readme-ops (run 20261118-235148-0fc3)",
-      "build": "build_b"
+      "file": "maps.webp",
+      "width": 2568,
+      "height": 1636,
+      "sha256": "c1bb6adde0f296d7980e1a523882fd37872fe6bd3458578254e161e3d9a8184b",
+      "frames": [
+        {
+          "run": "20261212-130711-c14b-sim-readme-marisol",
+          "capture": "marisol-harbor.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130640-7efa-sim-readme-hvitsund",
+          "capture": "hvitsund-station.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130534-5c06-sim-readme-ashkara",
+          "capture": "ashkara-array.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130747-19e8-sim-readme-tassara",
+          "capture": "tassara-haddar.png",
+          "build": "d34b211191dc"
+        }
+      ]
     },
     {
-      "file": "weather-console.png",
-      "sha256": "f49884e009c81d2dcdcb2dfa00dc2075d0d35d86023950f04b248db7f5ef63df",
-      "width": 1920,
-      "height": 1080,
-      "run": "readme-flight (run 20261118-234623-87ab)",
-      "build": "build_b"
+      "file": "sa-74n.webp",
+      "width": 2568,
+      "height": 814,
+      "sha256": "68f928105a2e5b62f71d85675539300c20bb30f6c1e5ee5ffcc4e94ea86313bd",
+      "frames": [
+        {
+          "run": "20261212-130828-4824-sim-readme-vfx",
+          "capture": "v6-g015.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130828-4824-sim-readme-vfx",
+          "capture": "d-late600.png",
+          "build": "d34b211191dc"
+        }
+      ]
     },
     {
-      "file": "vanguard.png",
-      "sha256": "ed0e2945eb732ad6450b9821cbda3396e2598b0bc71014adafd9b927861cfe71",
+      "file": "theater.webp",
       "width": 1920,
-      "height": 1080,
-      "run": "readme-flight (run 20261118-233858-5c36)",
-      "build": "build_b"
+      "height": 1166,
+      "sha256": "dc9ffb961f5a50007a0b27ed2d5b800436dc9b3f9a9a21e05d3e441e2889fe3d",
+      "frames": [
+        {
+          "run": "20261212-112718-d2be-sim-mfd-gallery",
+          "capture": "mfd-str-00.png",
+          "build": "2f3541043197"
+        }
+      ]
+    },
+    {
+      "file": "vanguard.webp",
+      "width": 2568,
+      "height": 814,
+      "sha256": "6386c0cd90a45a68370cfa1e0c1ac7998851fa86ab52b417d23765dc47885176",
+      "frames": [
+        {
+          "run": "20261212-125709-d436-sim-readme-flyby-hd",
+          "capture": "groza-nose.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-125939-c86c-sim-readme-vanguard-hd",
+          "capture": "showcase-close.png",
+          "build": "d34b211191dc"
+        }
+      ]
+    },
+    {
+      "file": "weather.webp",
+      "width": 2568,
+      "height": 814,
+      "sha256": "a131e9bf211d6aa9d7543ed4c2e735d5db49f0b7fbb283e8f4e6479820693c3d",
+      "frames": [
+        {
+          "run": "20261212-130117-b7a2-sim-readme-storm",
+          "capture": "wing-44-1.png",
+          "build": "d34b211191dc"
+        },
+        {
+          "run": "20261212-130117-b7a2-sim-readme-storm",
+          "capture": "sky-42-5.png",
+          "build": "d34b211191dc"
+        }
+      ]
+    },
+    {
+      "file": "wing.webp",
+      "width": 1920,
+      "height": 1166,
+      "sha256": "fb5eda8fcff76a5b0fd1cd43b5c219ccda632fa8a3179d450c9901703e382253",
+      "frames": [
+        {
+          "run": "20261212-125958-5130-sim-readme-wing-hd",
+          "capture": "wing-1.png",
+          "build": "d34b211191dc"
+        }
+      ]
     }
   ]
 }

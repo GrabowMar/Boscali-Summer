@@ -152,6 +152,7 @@ internal static class GeneralRadialBridge
 
             var wf = new WorldWarFront
             {
+                Directive = fc.Front.Directive,
                 Id = fc.Front.Id,
                 Name = fc.Name,
                 Posture = fc.Front.Posture,
@@ -264,6 +265,34 @@ internal static class GeneralRadialBridge
         order = default;
         byte side = activeSide != 0 ? (byte)activeSide : WarState.LocalSide;
         if (side == 0) return false;
+
+        if (rowId.StartsWith("general/verb/staff/", StringComparison.Ordinal))
+        {
+            var fronts = WarState.Snapshot.Fronts;
+            for (int i = 0; i < fronts.Count; i++)
+            {
+                WarFrontView f = fronts[i];
+                if (f.Id != activeFrontId || f.Side != side) continue;
+                WarDirective plan = f.Directive;
+                switch (rowId)
+                {
+                    case "general/verb/staff/main": plan.Priority = WarPriority.Main; break;
+                    case "general/verb/staff/normal": plan.Priority = WarPriority.Normal; break;
+                    case "general/verb/staff/economy": plan.Priority = WarPriority.Economy; break;
+                    case "general/verb/staff/ops": plan.Support = GeneralRadialPage.NextSupport(plan.Support); break;
+                    case "general/verb/staff/delegate":
+                        plan.Intent = WarIntent.Auto;
+                        plan.ObjectiveId = 0;
+                        plan.AirAssault = false;
+                        break;
+                    default: return false;
+                }
+                order = new WarOrder { Side = side, Verb = WarVerbKind.Directive, FrontId = f.Id,
+                    Directive = plan, Aggressiveness = f.Aggressiveness };
+                return true;
+            }
+            return false;
+        }
 
         switch (rowId)
         {

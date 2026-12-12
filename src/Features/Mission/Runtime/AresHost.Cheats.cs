@@ -10,17 +10,17 @@ internal static class AresCheats
 
     public static bool God, Fuel, Ammo, Flares, NoBlackout, OneHit, Boost, LowGravity, Reveal, TimeStop, BulletTime;
 
-    public static bool Active => AresHost.Active != null && MissionProfile.AllowsModule("ares");
+    public static bool Active => AresHost.Active != null && AresHost.Active.CanUse;
 
     public static bool Protects(Unit unit) =>
-        Active && God && unit != null && GameManager.IsLocalAircraft(unit);
+        God && Active && unit != null && GameManager.IsLocalAircraft(unit);
 
     public static bool LocalDealer(PersistentID dealer) =>
         GameManager.GetLocalAircraft(out Aircraft me) && me != null && me.persistentID.Equals(dealer);
 
     public static void ApplyOneHit(PersistentID dealerId, ref float pierce, ref float blast, ref float fire, ref float impact)
     {
-        if (!Active || !OneHit || !LocalDealer(dealerId)) return;
+        if (!OneHit || !Active || !LocalDealer(dealerId)) return;
         pierce *= OneHitScale;
         blast *= OneHitScale;
         fire *= OneHitScale;
@@ -36,14 +36,15 @@ internal static class AresCheats
 internal sealed partial class AresHost
 {
     private const float LowGravityScale = 0.3f, BulletTimeScale = 0.35f;
-    private static readonly Vector3 NormalGravity = new Vector3(0f, -9.81f, 0f);
+    private Vector3 previousGravity;
 
     private float nextCheatTick, nextRevealTick;
 
     public string SetGodMode(bool on)
     {
+        if (!Host(out string refusal)) return Say(refusal);
         AresCheats.God = on;
-        if (on && GameAccess.IsServer() && LocalAircraft(out Aircraft me))
+        if (on && LocalAircraft(out Aircraft me))
         {
             RepairUnit(me);
             return Say("GOD MODE ON: aircraft repaired.");
@@ -53,13 +54,19 @@ internal sealed partial class AresHost
 
     public string SetLowGravity(bool on)
     {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (on != AresCheats.LowGravity)
+        {
+            if (on) previousGravity = Physics.gravity;
+            Physics.gravity = on ? previousGravity * LowGravityScale : previousGravity;
+        }
         AresCheats.LowGravity = on;
-        Physics.gravity = on ? NormalGravity * LowGravityScale : NormalGravity;
-        return Say(on ? "LOW GRAVITY: everything with physics on this machine falls at 30 %." : "Gravity is back.");
+        return Say(on ? "Host gravity set to 30%." : "Gravity restored.");
     }
 
     public string SetBulletTime(bool on)
     {
+        if (!Host(out string refusal)) return Say(refusal);
         if (on && GameManager.gameState != GameState.SinglePlayer) return Say("BULLET TIME is single player only.");
         AresCheats.BulletTime = on;
         TimeScaleManager.Scale = on ? BulletTimeScale : Speeds[SpeedIndex];
@@ -80,18 +87,25 @@ internal sealed partial class AresHost
             for (int i = 0; i < cheatUnitBuffer.Count; i++)
             {
                 Unit unit = cheatUnitBuffer[i];
-                if (unit != null && !GameManager.IsLocalAircraft(unit) && Freeze(unit, true)) n++;
+                if (unit != null && !GameManager.IsLocalAircraft(unit) && Freeze(unit)) n++;
             }
             cheatUnitBuffer.Clear();
             return Say("TIME STOP: " + n + " unit(s) frozen.");
         }
-        cheatUnitBuffer.Clear();
-        foreach (KeyValuePair<Unit, Frozen> entry in frozen)
-            if (entry.Value.ByTimeStop) cheatUnitBuffer.Add(entry.Key);
-        for (int i = 0; i < cheatUnitBuffer.Count; i++)
-            if (Thaw(cheatUnitBuffer[i])) n++;
-        cheatUnitBuffer.Clear();
+        n = ThawAll();
         return Say("TIME RUNS: " + n + " unit(s) thawed.");
+    }
+
+    private int ThawAll()
+    {
+        int restored = 0;
+        cheatUnitBuffer.Clear();
+        cheatUnitBuffer.AddRange(frozen.Keys);
+        foreach (Unit unit in cheatUnitBuffer)
+            if (Thaw(unit)) restored++;
+        cheatUnitBuffer.Clear();
+        frozen.Clear();
+        return restored;
     }
 
     public string RepairMe()
@@ -143,6 +157,7 @@ internal sealed partial class AresHost
 
     public string TeleportMe(GlobalPosition at)
     {
+        if (!Host(out string refusal)) return Say(refusal);
         if (!LocalAircraft(out Aircraft me)) return Say("You are not flying.");
         return Say(Teleport(me, at.ToLocalPosition()) ? "TELEPORTED." : "Could not move your aircraft.");
     }
@@ -157,12 +172,13 @@ internal sealed partial class AresHost
 
     private void ResetCheats()
     {
-        if (AresCheats.LowGravity) Physics.gravity = NormalGravity;
-        AresCheats.LowGravity = false;
+        if (AresCheats.LowGravity) Physics.gravity = previousGravity;
         if (AresCheats.BulletTime || SpeedIndex != 2) TimeScaleManager.Scale = 1f;
-        AresCheats.BulletTime = false;
-        AresCheats.TimeStop = false;
+        AresCheats.ResetAll();
         SpeedIndex = 2;
+        nextCheatTick = nextRevealTick = 0f;
+        if (frozen.Count > 0 && GameAccess.IsServer()) ThawAll();
+        else frozen.Clear();
     }
 
     private void TickCheats()
@@ -170,7 +186,6 @@ internal sealed partial class AresHost
         float now = Time.unscaledTime;
         if (now < nextCheatTick) return;
         nextCheatTick = now + 0.5f;
-        if (!GameAccess.IsServer()) return;
         if ((AresCheats.Ammo || AresCheats.Flares) && LocalAircraft(out Aircraft me) && !me.disabled)
         {
             if (AresCheats.Ammo) RearmUnit(me, false);

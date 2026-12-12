@@ -255,21 +255,9 @@ internal sealed class CombatAlerts
         if (rect.sizeDelta != s) rect.sizeDelta = s;
     }
 
-    private void InkRgb(TextMeshProUGUI text, Color c)
-    {
-        if (!AvBind.ColorRgb(text, c)) return;
-        Material glow = VanillaHudStyle.Glow(fontMaterial, new Color(c.r, c.g, c.b, 1f));
-        if (glow != null && text.fontSharedMaterial != glow) text.fontSharedMaterial = glow;
-    }
+    private static void InkRgb(TextMeshProUGUI text, Color c) => AvBind.ColorRgb(text, c);
 
-    private void Ink(TextMeshProUGUI text, Color c)
-    {
-        Color opaque = new Color(c.r, c.g, c.b, 1f);
-        if (text.color == opaque) return;
-        text.color = opaque;
-        Material glow = VanillaHudStyle.Glow(fontMaterial, opaque);
-        if (glow != null && text.fontSharedMaterial != glow) text.fontSharedMaterial = glow;
-    }
+    private static void Ink(TextMeshProUGUI text, Color c) => AvBind.Color(text, new Color(c.r, c.g, c.b, 1f));
 
     private string detailText = "";
 

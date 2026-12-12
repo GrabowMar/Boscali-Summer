@@ -123,6 +123,8 @@ internal static class NuclearAftermath
     public static float Z { get; private set; }
     public static float StartedAt { get; private set; }
     public static int Revision { get; private set; }
+    // Client-only exposure at the viewer (0..1). Changes every frame without revising the site.
+    public static float LocalFallout { get; set; }
 
     public static float Age(float now) => Active && Finite(now) ? now - StartedAt : 0f;
 
@@ -154,6 +156,7 @@ internal static class NuclearAftermath
         Site = 0;
         X = Y = Z = 0f;
         StartedAt = 0f;
+        LocalFallout = 0f;
     }
 
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

@@ -1,16 +1,19 @@
+using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Ai.Flight.Guidance;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Runtime;
 using TMPro;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal sealed class ArLayer
 {
-    private const int LabelMax = 12, SpinMax = 6, InboundMax = 6, BeaconRingSegments = 32;
+    private const int LabelMax = 13, SpinMax = 6, InboundMax = 6, BeaconRingSegments = 32;
     private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, Bold = HudStroke.Heavy, PillarM = 800f, InboundLeadS = 2f, BoxHalf = 14f;
 
     private sealed class LabelSlot
@@ -34,12 +37,17 @@ internal sealed class ArLayer
     private Aircraft aircraft;
     private AvUnits units = AvUnits.Metric;
 
-    private readonly Vector3[] ringPoints = new Vector3[BeaconRingSegments];
+    private static readonly Vector3[] UnitRing = BuildUnitRing();
 
     private Airbase home;
     private bool objectiveOn;
     private float objectiveX, objectiveZ, objectiveY;
     private int objectiveId;
+    private NavPoint waypoint;
+    private int waypointLeg, waypointSeconds;
+    private readonly char[] waypointText = new char[48];
+    private int waypointLength, waypointKey = -1;
+    private bool waypointLeft;
 
     private readonly List<Unit> lastTargets = new List<Unit>(16);
     private readonly Unit[] spinUnits = new Unit[SpinMax];
@@ -120,7 +128,28 @@ internal sealed class ArLayer
     {
         home = null;
         objectiveOn = false;
+        waypointLeg = 0;
         if (!showBeacons) return;
+        if (ModuleServices.TryGet(out PlayerAutopilot ap) && ap != null && ap.TryWaypoint(own, out waypoint))
+        {
+            Vector3 origin = own.transform.position.ToGlobalPosition().AsVector3();
+            float dx = waypoint.X - origin.x, dz = waypoint.Z - origin.z;
+            float waypointRange = Mathf.Sqrt(dx * dx + dz * dz);
+            if (waypointRange > 1f && float.IsFinite(waypointRange))
+            {
+                waypointLeg = ap.Nav.Index + 1;
+                if (!float.IsFinite(waypoint.Altitude)) waypoint.Altitude = origin.y;
+                Vector3 v = own.rb != null ? own.rb.velocity : Vector3.zero;
+                waypointSeconds = WaypointCue.Seconds(waypointRange, (dx * v.x + dz * v.z) / waypointRange);
+                int n = WaypointCue.Format(buf, waypointLeg, waypointRange, units, waypointSeconds);
+                if (waypointLength != n || !buf.AsSpan(0, n).SequenceEqual(waypointText.AsSpan(0, n)))
+                {
+                    System.Array.Copy(buf, waypointText, n);
+                    waypointLength = n;
+                    waypointKey--;
+                }
+            }
+        }
         DamageState d = frame.Damage;
         if (field != null && field.center != null && ArRules.HomeWanted(frame.Fuel.Joker, frame.Fuel.Bingo, d.Flags, d.EnginesOut, d.DetachedRatio))
             home = field;
@@ -217,29 +246,90 @@ internal sealed class ArLayer
     private void PaintBeacons(AvQuadBuffer b, VanillaHudStyle.Palette palette, Vector3 eye)
     {
         if (!showBeacons) return;
+        if (waypointLeg != 0) PaintWaypoint(b, palette.AllClear.ToRgba());
         if (home != null && home.center != null)
         {
             Vector3 at = home.center.position;
             float far = Vector3.Distance(eye, at);
             Rgba ink = HudInk.Range(palette.AllClear.ToRgba(), far);
-            Pillar(b, at, ink, far, diamond: true);
-            if (Project(at + Vector3.up * PillarHeight(far), out float x, out float y))
-                LabelDistance(x, y + 12f, 4_000_000, ink, "HOME ", Vector3.Distance(aircraft.transform.position, at));
+            if (Pillar(b, at, ink, far, true, out float x, out float y))
+                NavigationLabel(x, y, 4_000_000, ink, "HOME ", at);
         }
         if (objectiveOn)
         {
             Vector3 at = new GlobalPosition(objectiveX, objectiveY, objectiveZ).ToLocalPosition();
             float far = Vector3.Distance(eye, at);
             Rgba ink = HudInk.Range(palette.Warning.ToRgba(), far);
-            Pillar(b, at, ink, far, diamond: false);
-            if (Project(at + Vector3.up * PillarHeight(far), out float x, out float y))
-                LabelDistance(x, y + 12f, 5_000_000, ink, "OBJ ", Vector3.Distance(aircraft.transform.position, at));
+            if (Pillar(b, at, ink, far, false, out float x, out float y))
+                NavigationLabel(x, y, 5_000_000, ink, "OBJ ", at);
         }
+    }
+
+    private void PaintWaypoint(AvQuadBuffer b, Rgba ink)
+    {
+        Vector3 at = new GlobalPosition(waypoint.X, waypoint.Altitude, waypoint.Z).ToLocalPosition();
+        float half = Mathf.Min(108f, waypointLength * 4.65f + 9f);
+        bool visible = Project(at, out float x, out float y) && Mathf.Abs(x) < halfW - 20f && Mathf.Abs(y) < halfH - 28f;
+        float labelX, labelY;
+        if (visible)
+        {
+            // An open gate leaves the flight marker readable when the leg is straight ahead.
+            Rgba mark = ink.WithAlpha(Mathf.Max(.60f, HudFraming.NavigationOpacity(x, y)));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                AvStrokes.Line(b, x + side * 5f, y + 9f, x + side * 12f, y, Standard, mark);
+                AvStrokes.Line(b, x + side * 12f, y, x + side * 5f, y - 9f, Standard, mark);
+            }
+            labelX = Mathf.Clamp(x, -halfW + 112f, halfW - 112f);
+            labelY = y > halfH - 65f ? y - 42f : y + 18f;
+            if (Mathf.Abs(x) < 345f && Mathf.Abs(y) < 110f)
+            {
+                // Lift the label clear of the speed/altitude columns and the pitch ladder.
+                // Leave a dead zone so small heading corrections do not bounce the
+                // callout across the nose as the aircraft settles onto the route.
+                if (Mathf.Abs(x) > 48f) waypointLeft = x < 0f;
+                float side = waypointLeft ? -1f : 1f;
+                labelX = side * Mathf.Min(300f, halfW - 112f);
+                labelY = 132f;
+                float tip = labelX - side * half;
+                AvStrokes.Line(b, x + side * 14f, y + 8f, tip - side * 14f, labelY, Wire, ink.WithAlpha(.68f));
+                AvStrokes.Line(b, tip - side * 14f, labelY, tip, labelY, Standard, ink);
+            }
+        }
+        else
+        {
+            // Work in camera space even behind the near plane, where the projected x reverses.
+            Vector3 local = view.Cam.transform.InverseTransformPoint(at);
+            bool vertical = local.z > 0f && Mathf.Abs(local.y) > Mathf.Abs(local.x);
+            float side = local.x < 0f ? -1f : 1f;
+            float edge = Mathf.Min(halfW - 32f, 690f);
+            float angle = vertical ? (local.y < 0f ? -90f : 90f) : (side < 0f ? 180f : 0f);
+            float ax = vertical ? 0f : side * edge, ay = vertical ? Mathf.Sign(local.y) * 366f : 106f;
+            AvStrokes.Chevron(b, ax, ay, 9f, angle, Bold, ink);
+            labelX = vertical ? 0f : ax - side * (half + 15f);
+            labelY = vertical ? ay - Mathf.Sign(ay) * 28f - 12f : ay - 12f;
+        }
+        // A faint wash lifts the letters over clouds and falls away above the leader.
+        Rgba low = HudInk.TextEdge.WithAlpha(.33f), high = HudInk.TextEdge.WithAlpha(.09f);
+        b.Add(labelX - half, labelY, labelX + half, labelY, labelX + half, labelY + 24f, labelX - half, labelY + 24f,
+            low, low, high, high);
+        AvStrokes.Line(b, labelX - half, labelY, labelX + half, labelY, Wire, ink);
+        LabelSlot slot = NextLabel(labelX, labelY + 3f, HudInk.Hi(ink), HudType.Value);
+        if (slot == null || slot.Key == waypointKey) return;
+        slot.Key = waypointKey;
+        slot.Text.SetText(waypointText, 0, waypointLength);
+    }
+
+    private void NavigationLabel(float x, float y, int key, Rgba ink, string text, Vector3 at)
+    {
+        float line = y + 12f;
+        float alpha = HudFraming.NavigationOpacity(x, line);
+        LabelDistance(x, line, key, ink.WithAlpha(ink.A * alpha), text, Vector3.Distance(aircraft.transform.position, at));
     }
 
     private static float PillarHeight(float distance) => Mathf.Clamp(distance * 0.045f, PillarM, 6000f);
 
-    private void Pillar(AvQuadBuffer b, Vector3 foot, Rgba ink, float far, bool diamond)
+    private bool Pillar(AvQuadBuffer b, Vector3 foot, Rgba ink, float far, bool diamond, out float tx, out float ty)
     {
         Ring(b, foot, Mathf.Clamp(far * 0.008f, 35f, 300f), Wire, ink.WithAlpha(ink.A * HudInk.LineLow));
         float height = PillarHeight(far);
@@ -248,10 +338,11 @@ internal sealed class ArLayer
         for (int t = 1; t <= 3; t++)
             if (Project(foot + Vector3.up * (height * t / 4f), out float x, out float y))
                 AvStrokes.Line(b, x - 5f, y, x + 5f, y, Wire, ink.WithAlpha(ink.A * 0.7f));
-        if (!Project(top, out float tx, out float ty)) return;
+        if (!Project(top, out tx, out ty)) return false;
         AvStrokes.Diamond(b, tx, ty, 7f, Standard, ink);
         if (diamond) AvStrokes.Diamond(b, tx, ty, 2.5f, Bold, ink);
         else AvStrokes.Fill(b, tx - 1.5f, ty - 1.5f, 3f, 3f, ink);
+        return true;
     }
 
     private void PaintMissiles(AvQuadBuffer b, VanillaHudStyle.Palette palette, MissileTracker tracker, ThreatWatch threats)
@@ -405,14 +496,26 @@ internal sealed class ArLayer
         AvStrokes.DashedLine(b, p.x / k, p.y / k, q.x / k, q.y / k, 6f, 5f, 1.4f, ink);
     }
 
-    private void Ring(AvQuadBuffer b, Vector3 centre, float radius, float width, Rgba ink)
+    private static Vector3[] BuildUnitRing()
     {
+        var points = new Vector3[BeaconRingSegments];
         for (int i = 0; i < BeaconRingSegments; i++)
         {
             float a = i * Mathf.PI * 2f / BeaconRingSegments;
-            ringPoints[i] = centre + new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
+            points[i] = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
         }
-        for (int i = 0; i < BeaconRingSegments; i++) Seg(b, ringPoints[i], ringPoints[(i + 1) % BeaconRingSegments], width, ink);
+        return points;
+    }
+
+    private void Ring(AvQuadBuffer b, Vector3 centre, float radius, float width, Rgba ink)
+    {
+        Vector3 previous = centre + UnitRing[BeaconRingSegments - 1] * radius;
+        for (int i = 0; i < BeaconRingSegments; i++)
+        {
+            Vector3 next = centre + UnitRing[i] * radius;
+            Seg(b, previous, next, width, ink);
+            previous = next;
+        }
     }
 
     private void LabelMissile(float x, float y, int number, int seconds, Rgba ink)

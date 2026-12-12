@@ -33,6 +33,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         settings.DisplayLife.SettingChanged += OnChanged;
         settings.PanelGrid.SettingChanged += OnChanged;
         settings.PanelClock.SettingChanged += OnChanged;
+        settings.PanelHoverHelp.SettingChanged += OnChanged;
         settings.DeckOpacity.SettingChanged += OnChanged;
         settings.UiSoundVolume.SettingChanged += OnChanged;
 
@@ -45,6 +46,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        AvTip.Clear();
         AvType.ResetScene();
         cachedMissionSec = -1;
         cachedMissionText = "";
@@ -75,6 +77,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         AvDisplayGlass.ConfigureLife(settings.DisplayLife.Value);
         AvConsoleLook.Grid = settings.PanelGrid.Value;
         AvConsoleLook.Clock = settings.PanelClock.Value;
+        AvTip.Enabled = settings.PanelHoverHelp.Value;
         AvConsoleLook.Opacity = settings.DeckOpacity.Value;
         AvUiSound.Volume = settings.UiSoundVolume.Value;
         AvConsoleLook.Changed();
@@ -144,6 +147,9 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         settings.DisplayLife.SettingChanged -= OnChanged;
         settings.PanelGrid.SettingChanged -= OnChanged;
         settings.PanelClock.SettingChanged -= OnChanged;
+        settings.PanelHoverHelp.SettingChanged -= OnChanged;
+        AvTip.Clear();
+        AvTip.Enabled = true;
         settings.DeckOpacity.SettingChanged -= OnChanged;
         settings.UiSoundVolume.SettingChanged -= OnChanged;
     }

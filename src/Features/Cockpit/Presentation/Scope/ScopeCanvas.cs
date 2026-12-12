@@ -304,22 +304,25 @@ internal sealed partial class ScopeCanvas
         }
     }
 
-    public static float TextW(ReadOnlySpan<char> s, float size = 12f) => TextW0(s, HudType.Snap(size) * TextBoost);
+    public static float TextW(ReadOnlySpan<char> s, float size = 12f) => TextW0(s.Length, PageInk.Decimals(s), HudType.Snap(size) * TextBoost);
 
-    private static float TextW0(ReadOnlySpan<char> s, float size) => (s.Length * ScopeText.DesignAdvance - PageInk.Decimals(s) * (ScopeText.DesignAdvance - PageInk.DotAdvance)) * size;
+    private static float TextW0(int length, int decimals, float size) => (length * ScopeText.DesignAdvance - decimals * (ScopeText.DesignAdvance - PageInk.DotAdvance)) * size;
 
     public float Text(ReadOnlySpan<char> s, float x, float y, ScopeTone tone = Ink, float size = 12f, ScopeAlign align = ScopeAlign.Left, bool bold = false, float alpha = 1f)
     {
+        if (s.IsEmpty) return 0f;
         if (Open) PageText(s, x, y, size, ref tone, ref bold, ref alpha);
         HudStep step = HudType.StepOf(size);
-        bold = HudType.Bold(step, tone == Amber || tone == Red);
+        bold |= HudType.Bold(step, tone == Amber || tone == Red);
         float drawn = HudType.Of(step) * TextBoost;
         if (tone == Ink && alpha >= 0.5f && alpha < 0.95f) tone = Dim;
         alpha = HudInk.Text(alpha);
         Rgba c = pal.Of(tone, alpha);
 
-        text?.Draw(s, X(x), Y2(y) - drawn * u * LineNudge, drawn * u, align, new Color(c.R, c.G, c.B, c.A), bold);
-        return TextW0(s, drawn);
+        float pt = drawn * u;
+        int decimals = text == null ? PageInk.Decimals(s) :
+            text.Draw(s, Edge(X(x)), Edge(Y2(y) - pt * LineNudge), pt, align, new Color(c.R, c.G, c.B, c.A), bold);
+        return TextW0(s.Length, decimals, drawn);
     }
 
     private float Y2(float y) => (oy + y - lift) * u;
@@ -348,13 +351,35 @@ internal sealed partial class ScopeCanvas
 
     public const float RuleDy = 14f;
 
+    // A flat hairline and two cut marks share the three quads of one glowing line.
+    // Size the cuts in device pixels so they stay separate at small HUD scales.
+    public void SectionRule(float x, float y, float w)
+    {
+        if (!Furniture || w <= 0f) return;
+        float left = Edge(X(x)), right = Edge(X(x + w));
+        float stroke = Lw(HudStroke.Hairline), bottom = Snap(Y(y), stroke) - stroke * 0.5f;
+        float pitch = Math.Max(4f * pixel, Edge(5f * u));
+        bool cuts = right - left >= 6f * pitch;
+        float end = cuts ? right - 3f * pitch : right;
+        AvStrokes.Fill(q, left, bottom, end - left, stroke, C(Dim, 0.72f));
+        if (!cuts) return;
+        Rgba ink = C(Ink, 0.75f);
+        float rise = pitch * 0.5f;
+        for (int i = 0; i < 2; i++)
+        {
+            float tip = right - i * pitch, foot = tip - rise;
+            q.Add(foot - stroke, bottom - rise, foot, bottom - rise,
+                tip, bottom + rise, tip - stroke, bottom + rise, ink, ink, ink, ink);
+        }
+    }
+
     private void Shelf(float x, float y, float w, string caption, string flag, ScopeTone tone, float alpha)
     {
         if (!Furniture) return;
         float cy = y + 6f;
         ShelfWord(caption, x, cy, ScopeAlign.Left, tone, alpha, true);
         if (!string.IsNullOrEmpty(flag)) ShelfWord(flag, x + w, cy, ScopeAlign.Right, tone, alpha, false);
-        Line(x, y + RuleDy, x + w, y + RuleDy, tone, alpha);
+        SectionRule(x, y + RuleDy, w);
     }
 
     private void ShelfWord(string s, float x, float cy, ScopeAlign align, ScopeTone tone, float alpha, bool bold)
@@ -372,7 +397,7 @@ internal sealed partial class ScopeCanvas
         }
         if (!title.IsEmpty) Text(title, x, cy, Dim, 12f, ScopeAlign.Left, true);
         if (!headline.IsEmpty) Text(headline, x + w, cy, tone, size, ScopeAlign.Right, bold, alpha);
-        Line(x, y + RuleDy, x + w, y + RuleDy, Dim);
+        SectionRule(x, y + RuleDy, w);
     }
 
     public void Marker(float x, float cy, float size, ScopeTone tone, bool filled, float alpha = 1f)
@@ -441,7 +466,8 @@ internal sealed partial class ScopeCanvas
     private void PageText(ReadOnlySpan<char> s, float x, float y, float size, ref ScopeTone tone, ref bool bold, ref float alpha)
     {
         bool onChip = chipSet && x >= chipX - 6f && x <= chipX + chipW + 6f && y >= chipY - 6f && y <= chipY + chipH + 6f;
-        PageInk.Text(ref tone, ref bold, ref alpha, size, PageInk.HasDigit(s), onChip, chipTone);
+        bool digits = (tone == Dim || tone == Faint) && !bold && size <= HudType.Label && PageInk.HasDigit(s);
+        PageInk.Text(ref tone, ref bold, ref alpha, size, digits, onChip, chipTone);
     }
 }
 

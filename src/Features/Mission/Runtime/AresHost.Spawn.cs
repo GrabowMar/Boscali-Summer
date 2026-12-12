@@ -77,16 +77,21 @@ internal sealed partial class AresHost
     }
 
     public bool Placing => Armed && PickLabel == "PLACE";
+    private float confirmClearUntil;
+    public bool ConfirmingClear => Time.unscaledTime < confirmClearUntil;
 
     public string TogglePlace()
     {
+        if (!Host(out string refusal)) return Say(refusal);
         if (Placing)
         {
             Disarm();
             return Say("Placement stopped.");
         }
-        if (ItemCount == 0) return Say("Nothing to place in this list.");
-        return Arm("PLACE", "PLACING " + ItemName(Item) + ": right-click the map, right-drag to face.", true, (at, heading) => PlaceAt(at, heading));
+        if (Item < 0 || Item >= ItemCount) return Say("Select a unit or kit first.");
+        if (SideHq(Side) == null) return Say("Select an available side.");
+        return Arm("PLACE", ItemName(Item) + " · Right-click to place, right-drag to face. Esc stops placement.",
+            true, (at, heading) => PlaceAt(at, heading));
     }
 
     public string PlaceAt(GlobalPosition at, float heading)
@@ -129,6 +134,7 @@ internal sealed partial class AresHost
     private string Finish(List<Unit> batch, string what, string problem)
     {
         if (batch.Count == 0) return Say("Nothing spawned" + (problem != null ? ": " + problem : "."));
+        confirmClearUntil = 0f;
         foreach (Unit unit in batch) TrackForLocal(unit);
         batches.Add(batch);
         if (batches.Count > MaxBatches) batches.RemoveAt(0);
@@ -208,24 +214,38 @@ internal sealed partial class AresHost
     public string Undo()
     {
         if (!Host(out string refusal)) return Say(refusal);
-        if (batches.Count == 0) return Say("Nothing to undo.");
-        List<Unit> last = batches[batches.Count - 1];
-        batches.RemoveAt(batches.Count - 1);
-        int n = 0;
-        foreach (Unit unit in last)
-            if (unit != null) { Remove(unit); n++; }
-        return Say("UNDONE: " + n + " unit(s) removed.");
+        confirmClearUntil = 0f;
+        // A whole batch can have disappeared while the host was away from the map.
+        while (batches.Count > 0)
+        {
+            List<Unit> last = batches[batches.Count - 1];
+            batches.RemoveAt(batches.Count - 1);
+            int n = 0;
+            foreach (Unit unit in last)
+                if (unit != null) { Remove(unit); n++; }
+            if (n > 0) return Say("Undid last placement · " + n + (n == 1 ? " unit removed." : " units removed."));
+        }
+        return Say("Nothing to undo.");
     }
 
-    public string ClearAll()
+    public string RequestClear()
     {
         if (!Host(out string refusal)) return Say(refusal);
+        if (!ConfirmingClear)
+        {
+            int total = Spawned;
+            if (total == 0) return Say("Nothing to clear.");
+            Disarm();
+            confirmClearUntil = Time.unscaledTime + 4f;
+            return Say("Remove all " + total + " placed? Confirm within 4 seconds or press Esc.");
+        }
+        confirmClearUntil = 0f;
         int n = 0;
         foreach (List<Unit> batch in batches)
             foreach (Unit unit in batch)
                 if (unit != null) { Remove(unit); n++; }
         batches.Clear();
-        return Say("CLEARED: " + n + " ARES unit(s) removed.");
+        return Say("Cleared " + n + (n == 1 ? " ARES unit." : " ARES units."));
     }
 
     private static void TrackForLocal(Unit unit)

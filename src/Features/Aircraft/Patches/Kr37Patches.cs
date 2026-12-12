@@ -9,6 +9,32 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
+// The long airframe overlaps both doors of the small fighter shelter. Use the apron
+// beyond its exit, keeping the native hangar reservation, owner and network spawn.
+[HarmonyPatch(typeof(Spawner), nameof(Spawner.SpawnAircraft))]
+internal static class Kr37ShelterSpawnPatch
+{
+    [HarmonyPrefix]
+    private static void Prefix(GameObject prefab, Hangar spawningHangar, Quaternion rotation, ref GlobalPosition globalPosition)
+    {
+        try
+        {
+            AircraftDefinition definition = Kr37Template.Definition;
+            if (definition == null || prefab != definition.unitPrefab || spawningHangar == null ||
+                !spawningHangar.name.StartsWith("shelter", StringComparison.OrdinalIgnoreCase)) return;
+
+            // Clear the open door and the tail before the first physics step.
+            const float apronDistance = 42f;
+            Vector3 forward = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
+            globalPosition += forward * apronDistance;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37ShelterSpawnPatch), e);
+        }
+    }
+}
+
 [HarmonyPatch]
 internal static class Kr37AeroInitializePatch
 {

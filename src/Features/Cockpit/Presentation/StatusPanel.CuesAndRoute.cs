@@ -31,8 +31,8 @@ internal sealed partial class StatusPanel
 
     private TickerLine noticeLine;
     private bool noticeHas, noticeOn;
-    private string tickerWords, tickerCount, tickerSourceText;
-    private int tickerSourceCount, tickerSourcePhase;
+    private string tickerWords, tickerCount, tickerSourceText, tickerSourceDetail;
+    private int tickerSourceCount, tickerSourcePhase, tickerStep, tickerHash;
     private HudTone tickerSourceTone;
 
     private void CueFrame(bool tick)
@@ -107,13 +107,10 @@ internal sealed partial class StatusPanel
         ScopeCanvas g = BeginCornerLayer(cueLayer, furniture, out float canvasW, out _);
         float inkBottom = 0f, lit = 0f;
 
-        if (shown > 0 && furniture) g.CaptionShelf(CueLayout.Left, top, CueLayout.Width, CueWords.Of(cueShown[0].Class));
-        top += CueLayout.ShelfBlock;
-        for (int i = 0; i < CueLog.MaxShown; i++)
+        for (int i = 0; i < shown; i++)
         {
-            if (i >= shown) continue;
             float y = Mathf.Round(top + CueLayout.Offset(cueShown, i, clock));
-            DrawCue(g, cueShown[i], y, clock, furniture, out float alpha);
+            float alpha = DrawCue(g, cueShown[i], y, clock);
             if (alpha <= 0f) continue;
             inkBottom = Mathf.Max(inkBottom, y + CueLayout.Pitch - 3f);
             lit = Mathf.Max(lit, alpha);
@@ -122,7 +119,7 @@ internal sealed partial class StatusPanel
         {
             ZoneRect zone = HudZones.Ref(HudZone.Notice, canvasW * k);
             float noticeTop = Mathf.Round(HudZones.NoticeTop(Mathf.Max(inkBottom, LeftHudStack.CommsBottom)));
-            if (HudZones.NoticeFits(noticeTop, routeLive)) PaintNotice(g, zone.X, noticeTop, zone.W, furniture);
+            if (HudZones.NoticeFits(noticeTop, routeLive)) PaintNotice(g, zone.X, noticeTop, zone.W);
         }
         g.End();
         cueLayer.Surface.Vector.Commit();
@@ -131,21 +128,28 @@ internal sealed partial class StatusPanel
         cueLit = lit;
     }
 
-    private string TickerWords(in TickerLine line)
+    private void PrepareTicker(in TickerLine line)
     {
+        // The text can change on a feed refresh, or at a page boundary. Flash frames reuse the prepared page.
+        int step = (int)(line.Age / NoticeTicker.PhaseSeconds);
+        bool changed = tickerWords == null || tickerSourceText != line.Text || tickerSourceDetail != line.Detail || tickerSourceTone != line.Tone;
+        if (!changed && tickerStep == step && tickerSourceCount == line.Count) return;
+        tickerStep = step;
         int phase = NoticeTicker.Phase(line);
-        if (tickerWords == null || !ReferenceEquals(tickerSourceText, line.Text) || tickerSourceCount != line.Count ||
-            tickerSourcePhase != phase || tickerSourceTone != line.Tone)
+        if (changed || tickerSourcePhase != phase)
         {
             tickerSourceText = line.Text;
-            tickerSourceCount = line.Count;
+            tickerSourceDetail = line.Detail;
             tickerSourcePhase = phase;
             tickerSourceTone = line.Tone;
-
-            tickerWords = (line.Tone == HudTone.Warning ? "WARNING · " : "") + NoticeTicker.Words(line).ToUpperInvariant();
+            tickerWords = (line.Tone == HudTone.Warning ? "WARNING · " : "") + NoticeTicker.Words(line, phase).ToUpperInvariant();
+        }
+        if (tickerSourceCount != line.Count)
+        {
+            tickerSourceCount = line.Count;
             tickerCount = NoticeTicker.CountWord(line);
         }
-        return tickerWords;
+        tickerHash = unchecked((tickerWords.GetHashCode() * 31 + (tickerCount?.GetHashCode() ?? 0)) * 31 + (int)line.Tone);
     }
 
     private static bool NoticeFlashOn() => ((int)(Time.unscaledTime * FlashHz * 2f) & 1) == 0;
@@ -153,36 +157,33 @@ internal sealed partial class StatusPanel
     private int NoticeSignature()
     {
         if (!noticeOn) return 0;
-        TickerLine line = noticeLine;
-        string words = TickerWords(line);
-        bool pulse = line.Tone == HudTone.Warning || NoticeTicker.IsFresh(line);
-        return unchecked(((words.GetHashCode() * 31 + (tickerCount?.GetHashCode() ?? 0)) * 31 + (int)line.Tone) * 31 + (pulse ? (NoticeFlashOn() ? 2 : 1) : 0));
+        PrepareTicker(noticeLine);
+        bool pulse = noticeLine.Tone == HudTone.Warning || NoticeTicker.IsFresh(noticeLine);
+        return unchecked(tickerHash * 31 + (pulse ? (NoticeFlashOn() ? 2 : 1) : 0));
     }
 
-    private void PaintNotice(ScopeCanvas g, float x, float y, float w, bool furniture)
+    private void PaintNotice(ScopeCanvas g, float x, float y, float w)
     {
         TickerLine line = noticeLine;
         ScopeTone tone = SystemsMath.ToneOf(line.Tone);
         bool dip = line.Tone == HudTone.Warning && !NoticeFlashOn();
-        float cy = y + 6f, capW = furniture ? Mathf.Ceil(ScopeCanvas.TextW(MfdStrings.Scope.Notice, HudType.Label)) : 0f;
+        float cy = y + 6f;
         bool bold = line.Tone != HudTone.Info;
-        if (furniture) g.Text(MfdStrings.Scope.Notice, x, cy, Dim, HudType.Label, ScopeAlign.Left, true);
-        float tx = furniture ? x + capW + 15f : x + 12f, room = x + w - tx - 4f;
+        float tx = x + 12f, room = w - 16f;
         g.ToneTick(tx - 9f, cy - 6f, tone, dip ? 0.8f : 1f);
         if (tickerCount != null)
         {
-            string words = TickerWords(line);
-            float countW = ScopeCanvas.TextW(tickerCount, HudType.Label), wordsRoom = room - countW - 10f, wordsW = Mathf.Min(ScopeCanvas.TextW(words, HudType.Body), wordsRoom);
+            float countW = ScopeCanvas.TextW(tickerCount, HudType.Label), wordsRoom = room - countW - 10f, wordsW = Mathf.Min(ScopeCanvas.TextW(tickerWords, HudType.Body), wordsRoom);
             g.Text(tickerCount, tx + wordsW + 10f, cy, tone, HudType.Label, ScopeAlign.Left, true);
             room = wordsRoom;
         }
-        g.FitText(TickerWords(line), tx, cy, room, tone, HudType.Body, HudType.Label, ScopeAlign.Left, bold, dip ? 0.8f : 1f);
+        g.FitText(tickerWords, tx, cy, room, tone, HudType.Body, HudType.Label, ScopeAlign.Left, bold, dip ? 0.8f : 1f);
     }
 
-    private float DrawCue(ScopeCanvas g, Cue cue, float y, float clock, bool furniture, out float alpha)
+    private float DrawCue(ScopeCanvas g, Cue cue, float y, float clock)
     {
         float age = cue.Age(clock), life = cue.Life;
-        alpha = CueTimeline.Alpha(age, life);
+        float alpha = CueTimeline.Alpha(age, life);
         if (alpha <= 0f) return 0f;
         bool flash = CueTimeline.Flash(age);
         ScopeTone words = CueTimeline.ToneOf(cue.Severity), line = cue.Severity == CueSeverity.Normal ? Dim : words;
@@ -190,11 +191,10 @@ internal sealed partial class StatusPanel
         float size = cue.Severity == CueSeverity.Alert ? cue.Size : Math.Min(cue.Size, HudType.Body);
         bool bold = cue.Severity != CueSeverity.Normal;
         int length = CueDecode.Fill(cueChars, cue.Text, age, cue.Seed);
-        float textW = ScopeCanvas.TextW(cue.Text.AsSpan(0, length), size), x = CueLayout.Left, tx = x + CueLayout.TextInset, lift = furniture ? 0f : CueLayout.BareLift;
-        float row = y + CueLayout.MessageRow - lift, barTop = y + CueLayout.BracketTop - lift, barBottom = y + CueLayout.BracketBottom - lift;
+        if (length == 0) return 0f;
+        float textW = ScopeCanvas.TextW(cue.Text.AsSpan(0, length), size), x = CueLayout.Left, tx = x + CueLayout.TextInset;
+        float row = y + CueLayout.MessageRow, barTop = y + CueLayout.BracketTop, barBottom = y + CueLayout.BracketBottom;
         float hugL = tx - CueLayout.HugGap, hugR = tx + textW + CueLayout.HugGap, offset = CueTimeline.BracketOffset(age, life), lBar = hugL - offset, rBar = hugR + offset;
-        string word = CueWords.Of(cue.Class);
-        float shelfW = CueLayout.ShelfWidth(word.Length);
 
         if (age < CueTimeline.ShowSeconds || offset > 0f)
         {
@@ -207,7 +207,7 @@ internal sealed partial class StatusPanel
         }
         else g.ToneTick(x + 3f, row - 6f, line, alpha);
         g.Text(new ReadOnlySpan<char>(cueChars, 0, length), tx, row, words, size, ScopeAlign.Left, bold, alpha);
-        return Math.Max(hugR, furniture ? x + shelfW + 8f : 0f);
+        return alpha;
     }
 
     private void DestroyCues()
@@ -219,7 +219,8 @@ internal sealed partial class StatusPanel
         cueBottom = cueLit = 0f;
         cueCount = cueCharge = cueSig = 0;
         noticeHas = noticeOn = false;
-        tickerWords = tickerCount = tickerSourceText = null;
+        tickerWords = tickerCount = tickerSourceText = tickerSourceDetail = null;
+        tickerSourceCount = 0;
         seenCueCanvas = default;
     }
 }

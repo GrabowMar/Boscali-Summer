@@ -248,7 +248,7 @@ internal static class MfdStrings
         public const string Next = "Next ›";
         public const string NextTarget = "Next target";
         public const string NoActiveUplink = "NO ACTIVE UPLINK";
-        public const string NoDroneBaysFittedOnCurrentAirframe = "No drone bays fitted on current airframe";
+        public const string NoDroneBaysFittedOnCurrentAirframe = "No drone bays on this aircraft";
         public const string NoDrones = "No drones";
         public const string NoSelection = "no selection";
         public const string NoSignal = "No signal";
@@ -272,7 +272,7 @@ internal static class MfdStrings
         public const string SwitchWeapon = "Switch weapon";
         public const string TakeControl = "Take control";
         public const string Team = "Team";
-        public const string TeamSharedAirborneDronesStillAppearHere = "Team-shared airborne drones still appear here when teammates share a link.";
+        public const string TeamSharedAirborneDronesStillAppearHere = "Drones shared by your team will appear here.";
         public const string TeammatesSeeThisDroneInTheirList = "Teammates see this drone in their list";
         public const string Title = "Drones";
         public const string Value0Airborne = "0 airborne";
@@ -845,7 +845,6 @@ internal static class MfdStrings
         public const string CoreAlwaysOn = "CORE / ALWAYS ON";
         public const string CustomMix = "CUSTOM MIX";
         public const string Deploy = "DEPLOY";
-        public const string DynamicWeatherAndClouds = "Dynamic weather and clouds";
         public const string EnableAvailableSystems = "ENABLE AVAILABLE SYSTEMS";
         public const string EnlistmentClosed = "ENLISTMENT CLOSED";
         public const string EnlistmentOpen = "ENLISTMENT OPEN";
@@ -892,7 +891,6 @@ internal static class MfdStrings
         public const string LessArcadeSameRulesForBothSides = "Less arcade, same rules for both sides: fewer contacts on the shared picture, old contacts drift and fade, some missiles fail, armour pops smoke, ships fire decoys, SAM radars go dark.";
         public const string Live = "LIVE";
         public const string LivingFront = "LIVING FRONT";
-        public const string LivingWeatherFrontsDriftAcrossTheMap = "Living weather: fronts drift across the map with rain, storms, cloud layers and fog.";
         public const string Locate = "Locate";
         public const string Lock = "LOCK";
         public const string MapPingsPollsAndQuickTeamMessages = "Map pings, polls and quick team messages; brevity calls follow the caller.";
@@ -965,6 +963,7 @@ internal static class MfdStrings
         public const string Spooktober = "SPOOKTOBER";
         public const string Squad = "SQUAD";
         public const string SquadronAndAceHunts = "Squadron and ace hunts";
+        public const string StaticWeatherRainStormsCloudLayers = "Static weather: rain, storms, cloud layers and fog hold their place over the map.";
         public const string Str = "STR";
         public const string Strategic = "STRATEGIC";
         public const string SupportCallsAndFronts = "Support calls and fronts";
@@ -1010,6 +1009,7 @@ internal static class MfdStrings
         public const string WarRoom = "WAR ROOM";
         public const string WatchesFrameTimeAndTrimsCosmeticEffects = "Watches frame time and trims cosmetic effects when the game struggles.";
         public const string Weather = "WEATHER";
+        public const string WeatherAndClouds = "Weather and clouds";
         public const string WhatSNew = "WHAT'S NEW";
         public const string Wing = "WING";
         public const string WingmenOnYourOrders = "Wingmen on your orders";
@@ -1224,8 +1224,8 @@ internal static class MfdStrings
         public const string Busy = "BUSY";
         public const string Cancel = "CANCEL";
         public const string RightClickNewGroundForTheWholeBase = "Right-click new ground for the whole base";
-        public const string RightClickOpenLevelGroundInYourTerritory = "Right-click open, level ground in your territory";
-        public const string PlaceFobHint = "Press PLACE FOB, then right-click open ground on the map";
+        public const string RightClickOpenLevelGroundInYourTerritory = "Right-click level friendly ground at least 2.5 km from airfields";
+        public const string PlaceFobHint = "Select PLACE FOB, then right-click friendly ground 2.5 km or more from airfields";
         public const string PackedUpDrivingToNewGround = "Packed up, driving to new ground";
         public const string EveryModuleLost = "Every module was lost: rebuild them below";
         public const string RightClickAZoneOnTheMap = "Right-click a zone on the map";
@@ -1716,7 +1716,6 @@ internal static class MfdStrings
         public const string CanopyWind = "CANOPY WIND";
         public const string CentreAlerts = "Centre alerts";
         public const string ChaffKey = "CHAFF KEY";
-        public const string ChangingWeather = "CHANGING WEATHER";
         public const string CinematicBloom = "CINEMATIC BLOOM";
         public const string CinematicGrade = "CINEMATIC GRADE";
         public const string CityLights = "CITY LIGHTS";
@@ -1791,6 +1790,7 @@ internal static class MfdStrings
         public const string GroundForces = "GROUND FORCES";
         public const string GrowthInterval = "GROWTH INTERVAL";
         public const string GunAimAssist = "GUN AIM ASSIST";
+        public const string ExpandSelection = "MAP RADIUS SELECT";
         public const string HalfResClouds = "HALF-RES CLOUDS";
         public const string HandMotion = "HAND MOTION";
         public const string HeadMotion = "HEAD MOTION";
@@ -1978,7 +1978,6 @@ internal static class MfdStrings
         public const string VoiceWarnings = "VOICE WARNINGS";
         public const string Warmth = "WARMTH";
         public const string WeatherLink = "WEATHER LINK";
-        public const string WeatherPace = "WEATHER PACE";
         public const string White = "WHITE";
         public const string WindVariability = "WIND VARIABILITY";
         public const string WingOnly = "WING ONLY";
@@ -2365,6 +2364,8 @@ internal static class MfdStrings
         public const string NoActiveHazards = "No active hazards";
         public static string NextTransition(string value, string description) => value + "  ·  " + description;
         public const string RainDry = "Dry";
+        public const string ChanceOfRain = "Chance of rain";
+        public const string ChanceOfSnow = "Chance of snow";
         public const string SnowNow = "Snow";
         public const string HeavyRainNow = "Heavy rain";
         public const string ShowersNow = "Showers";
@@ -2414,8 +2415,7 @@ internal static class MfdStrings
         public const string NoSkyYet = "NO SKY YET";
         public const string Now = "Now";
         public const string Outlook = "Outlook";
-        public const string OutlookHeld = "OUTLOOK HELD";
-        public const string OutlookHeldWeatherTapePausedAtCurrent = "OUTLOOK HELD · Weather tape paused at current conditions.";
+        public const string OutlookHeld = "Current conditions held";
         public const string Overcast = "overcast";
         public const string OvercastLabel = "Overcast";
         public const string PolarDay = "polar day";
@@ -2753,20 +2753,12 @@ internal static class MfdStrings
 
         private static string Sites(int count) => count == 1 ? "1 site" : count + " sites";
 
-        public static string Site(string name, int tier, string state, string action)
+        public static string Site(string name, int tier, string state, string action, int seconds = 0)
         {
             string site = tier < 0 ? name : name + " T" + tier;
+            if (seconds > 0) state += " " + seconds + "s";
             return string.IsNullOrEmpty(action) ? site + " \u00b7 " + state :
                 site + " \u00b7 " + state + " \u00b7 " + action;
-        }
-
-        public static string OpsSummary(int bases, int sites, int missions)
-        {
-            if (bases == 0 && sites == 0 && missions == 0) return "No operations in view";
-            string fobs = bases == 0 ? null : bases == 1 ? "1 FOB" : bases + " FOBs";
-            if (sites == 0 && missions == 0) return fobs;
-            string rest = Sites(sites) + " \u00b7 " + (missions == 1 ? "1 mission" : missions + " missions");
-            return fobs == null ? rest : fobs + " \u00b7 " + rest;
         }
 
         public const string YourFob = "Your FOB";
@@ -2779,11 +2771,22 @@ internal static class MfdStrings
         public const string OpenGround = "Open ground";
 
         public static string Trucks(int count) => count == 1 ? "1 truck inbound" : count + " trucks inbound";
-
         public static string Eta(int seconds) => "ETA " + seconds / 60 + ":" + (seconds % 60).ToString("00");
 
         public static string Fob(string whose, string zone, string state, string progress) =>
-            string.IsNullOrEmpty(progress) ? whose + " \u00b7 " + zone + " \u00b7 " + state :
-                whose + " \u00b7 " + zone + " \u00b7 " + state + " \u00b7 " + progress;
+            whose + " \u00b7 " + zone + (string.IsNullOrEmpty(state) ? "" : " \u00b7 " + state) +
+            (string.IsNullOrEmpty(progress) ? "" : " \u00b7 " + progress);
+
+        public static string OpsSummary(int bases, int sites, int missions, int links, int launch, bool pending)
+        {
+            if (launch > 0) return "Satellite ascending \u00b7 Orbit in " + launch + "s";
+            if (bases + sites + missions + links == 0 && !pending) return "No operations in view";
+            string fobs = bases == 1 ? "1 FOB" : bases + " FOBs";
+            if (bases > 0 && sites + missions + links == 0 && !pending) return fobs;
+            string line = Sites(sites) + " \u00b7 " + (missions == 1 ? "1 mission" : missions + " missions");
+            if (bases > 0) line = fobs + " \u00b7 " + line;
+            if (links > 0) line += " \u00b7 " + (links == 1 ? "1 link" : links + " links");
+            return pending ? line + " \u00b7 Next pass dashed" : line;
+        }
     }
 }

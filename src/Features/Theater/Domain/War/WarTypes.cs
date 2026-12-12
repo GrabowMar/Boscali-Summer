@@ -90,6 +90,7 @@ internal sealed class Link
 
 internal sealed class Front
 {
+    public WarDirective Directive { get; set; }
     public int Id { get; }
     public byte Side { get; }
     public int ComponentId { get; }
@@ -319,7 +320,7 @@ internal sealed class WarContract
     }
 
     public WarContractView ToView() => new WarContractView(Id, Side, Kind, TargetZoneId, TargetFrontId, Title, Detail,
-        TargetName, X, Z, RadiusM, Money, Xp, Progress, ExpiresAt, Status, AcceptedByName);
+        TargetName, X, Z, RadiusM, Money, Xp, Progress, ExpiresAt, Status, AcceptedByName, AcceptedByPlayerId);
 }
 
 internal sealed class WarWorldEvent

@@ -76,20 +76,21 @@ internal static class SpookMenuPage
         {
             int index = i;
             Theme file = Monsters[i];
-            fileTabs.Add(new AvControl.Spec(file.FileLabel, () => SelectFile(index), AvButtonStyle.Toggle, file.Icon)).Latched = i == selectedFile;
+            AvControl tab = fileTabs.Add(new AvControl.Spec(file.FileLabel, () => SelectFile(index), AvButtonStyle.Toggle, file.Icon));
+            AvTip.Set(tab.Rect, file.MultiplayerOk ? "Kaiju defeats count for every pilot." : "Solo encounter. Requires an aircraft in flight.");
+            tab.Flat = true;
+            tab.Latched = i == selectedFile;
         }
 
         for (int i = 0; i < Monsters.Length; i++)
         {
             Theme theme = Monsters[i];
-            EvidenceCard card = null;
-            cards[i] = card = flow.Add(new EvidenceCard(flow.Content, theme,
+            cards[i] = flow.Add(new EvidenceCard(flow.Content, theme,
                 () =>
                 {
                     SpookAudio.Play(SpookAudio.Stamp);
                     string reply = SpookBosses.Spawn(theme.Boss);
-                    card.Say(reply);
-                    console.Say(reply, 3f);
+                    console.Say(reply, 6f);
                     refreshNow?.Invoke();
                 },
                 () =>
@@ -97,8 +98,7 @@ internal static class SpookMenuPage
                     if (SpookBosses.Active != theme.Boss && !(theme.Boss == SpookBoss.Kaiju && SpookBosses.KaijuBodyOut)) return;
                     SpookAudio.Play(SpookAudio.Stamp, .6f);
                     string reply = SpookBosses.Dismiss();
-                    card.Say(reply);
-                    console.Say(reply, 3f);
+                    console.Say(reply, 6f);
                     refreshNow?.Invoke();
                 }));
             cards[i].SetShown(i == selectedFile);
@@ -198,7 +198,6 @@ internal static class SpookMenuPage
         refreshNow = Slow;
         Slow();
         flow.Ticker.Add(page, AvTickRate.Slow, Slow);
-        console.RegisterMessage(page, flow, menu: true);
     }
 
     private static string ReadActiveTelemetry(SpookBoss boss)
@@ -222,10 +221,10 @@ internal static class SpookMenuPage
 
     private sealed class ContainmentLedgerCard : AvPart
     {
-        private const float PadX = 12f, PadY = 10f, IconSize = 16f, BtnW = 106f, BtnH = 28f, PipW = 28f, PipH = 5f, PipGap = 5f;
+        private const float PadX = 12f, PadY = 8f, IconSize = 18f, BtnW = 112f, BtnH = 32f, PipH = 4f, PipGap = 4f;
         private readonly AvFrame frame, iconBack;
         private readonly AvFrame[] pips = new AvFrame[Monsters.Length];
-        private readonly TMP_Text icon, title, sub;
+        private readonly TMP_Text icon, title;
         private int chain, beatenMask, styledGen = -1;
         private bool armed;
 
@@ -234,18 +233,16 @@ internal static class SpookMenuPage
         public ContainmentLedgerCard(RectTransform parent, Action onReset)
         {
             Rect = AvLay.Child(parent, "ContainmentLedger");
-            frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 1f);
+            frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
             frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
 
-            iconBack = AvLay.Framed(Rect, "IconBack", default, Color.clear, Color.clear, 1f);
+            iconBack = AvLay.Framed(Rect, "IconBack", default, Color.clear, Color.clear, 0f);
             iconBack.Radius = 0f;
             icon = AvIcons.Make(iconBack.rectTransform, AvIcon.Skull, IconSize, Color.white);
 
-            title = AvText.Make(Rect, "Title", AvTextRole.Head, MfdStrings.Extras.Contained04, TextAlignmentOptions.MidlineLeft);
+            title = AvText.Make(Rect, "Title", AvTextRole.Title, MfdStrings.Extras.Contained04, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(title, false);
-            sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, MfdStrings.Extras.NoContainmentsRecorded, TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(sub, false);
 
             for (int i = 0; i < pips.Length; i++)
             {
@@ -255,6 +252,7 @@ internal static class SpookMenuPage
 
             ResetButton = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.ResetRecord, onReset, AvButtonStyle.Quiet));
             ResetButton.SingleLine();
+            AvTip.Set(ResetButton.Rect, "Clear the defeat record for all four encounters.");
             Restyle();
         }
 
@@ -264,17 +262,17 @@ internal static class SpookMenuPage
             beatenMask = nextMask;
             armed = isArmed;
             AvText.Set(title, MfdStrings.Extras.Contained4(chain));
-            AvText.Set(sub, subText ?? "");
+            AvTip.Set(Rect, subText);
             styledGen = -1;
             Restyle();
         }
 
-        public override float Measure(float width) => PadY * 2f + 18f + 16f + 6f + PipH;
+        public override float Measure(float width) => PadY * 2f + BtnH;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            const float box = 28f;
+            const float box = 36f;
             AvLay.Place(iconBack.rectTransform, PadX, (s.H - box) * 0.5f, box, box);
             AvLay.Fill(icon.rectTransform);
 
@@ -282,11 +280,11 @@ internal static class SpookMenuPage
             float btnW = Mathf.Min(BtnW, s.W * 0.32f);
             float tw = Mathf.Max(60f, s.W - tx - btnW - PadX - 10f);
             AvLay.Place(title.rectTransform, tx, PadY, tw, 18f);
-            AvLay.Place(sub.rectTransform, tx, PadY + 18f, tw, 16f);
 
-            float pipY = PadY + 18f + 16f + 5f;
+            float pipY = PadY + 24f;
+            float pipW = AvFlowMath.ColumnWidth(tw, pips.Length, PipGap);
             for (int i = 0; i < pips.Length; i++)
-                AvLay.Place(pips[i].rectTransform, tx + i * (PipW + PipGap), pipY, PipW, PipH);
+                AvLay.Place(pips[i].rectTransform, tx + i * (pipW + PipGap), pipY, pipW, PipH);
 
             AvLay.Place(ResetButton.Rect, s.W - PadX - btnW, (s.H - BtnH) * 0.5f, btnW, BtnH);
         }
@@ -300,17 +298,15 @@ internal static class SpookMenuPage
             Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
             Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
-            Color hair = AvInk.Hairline;
             Color accent = armed ? AvInk.State(AvState.Danger)
                 : chain == 4 ? AvInk.State(AvState.Ready)
                 : chain > 0 ? AvInk.Select : AvInk.State(AvState.Info);
 
-            frame.Paint(s2, hair.WithAlpha(0.55f));
-            frame.SetBracket(3.5f, accent.WithAlpha(0.65f));
-            iconBack.Paint(s0, accent.WithAlpha(0.45f));
+            frame.Paint(s2, Color.clear);
+            iconBack.Paint(s0, Color.clear);
+            iconBack.SetBottomBar(2f, accent);
             icon.color = accent;
             title.color = AvInk.Ink;
-            sub.color = AvInk.Dim;
 
             for (int i = 0; i < pips.Length; i++)
             {
@@ -327,10 +323,9 @@ internal static class SpookMenuPage
         private readonly Theme theme;
         private readonly RawImage dossier;
         private readonly AvFrame actionBack, statusBarFrame, modeBadgeFrame;
-        private readonly TMP_Text status, modeBadgeText, record, telemetry, feedback, unavailable;
+        private readonly TMP_Text status, modeBadgeText, record, telemetry, unavailable;
         private readonly AvControl spawn, send;
         private readonly string statusOut, statusOffline, statusIdle;
-        private float feedbackUntil;
         private bool dossierLoaded, refreshed;
         private SpookBoss? shownActive;
         private bool shownBeaten, shownAvailable, shownHost, shownRemote, shownAirborne, shownKaijuBodyOut;
@@ -345,7 +340,7 @@ internal static class SpookMenuPage
             statusIdle = theme.Name + " · " + theme.Idle;
             Rect = AvLay.Child(parent, "Evidence " + theme.Name);
 
-            actionBack = AvLay.Framed(Rect, "LiveActions", default, Color.clear, Color.clear, 1f);
+            actionBack = AvLay.Framed(Rect, "LiveActions", default, Color.clear, Color.clear, 0f);
             actionBack.Radius = 0f;
             RectTransform art = AvLay.Child(Rect, "Dossier");
             dossier = art.gameObject.AddComponent<RawImage>();
@@ -353,16 +348,16 @@ internal static class SpookMenuPage
             dossier.enabled = false;
             AvBind.Active(dossier, false);
 
-            statusBarFrame = AvLay.Framed(Rect, "StatusBar", default, Color.clear, Color.clear, 1f);
+            statusBarFrame = AvLay.Framed(Rect, "StatusBar", default, Color.clear, Color.clear, 0f);
             statusBarFrame.Radius = 0f;
 
             unavailable = MakeText("AssetUnavailable", AvTextRole.Prose, "", wrap: true);
             unavailable.enabled = false;
-            status = MakeText("Status", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineLeft);
+            status = MakeText("Status", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
 
-            modeBadgeFrame = AvLay.Framed(Rect, "ModeBadge", default, Color.clear, Color.clear, 1f);
+            modeBadgeFrame = AvLay.Framed(Rect, "ModeBadge", default, Color.clear, Color.clear, 0f);
             modeBadgeFrame.Radius = 0f;
-            modeBadgeText = MakeText("ModeBadgeText", AvTextRole.Micro, theme.MultiplayerOk ? MfdStrings.Extras.MpOk : MfdStrings.Extras.SoloOnly, TextAlignmentOptions.Center);
+            modeBadgeText = MakeText("ModeBadgeText", AvTextRole.Label, theme.MultiplayerOk ? MfdStrings.Extras.MpOk : MfdStrings.Extras.SoloOnly, TextAlignmentOptions.Center);
 
             record = MakeText("Record", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
             telemetry = MakeText("Telemetry", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, wrap: true);
@@ -370,7 +365,7 @@ internal static class SpookMenuPage
 
             spawn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.Summon, summon, AvButtonStyle.Primary, theme.Icon));
             send = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.Banish, banish, AvButtonStyle.Danger, AvIcon.X));
-            feedback = MakeText("Feedback", AvTextRole.Prose, "", wrap: true);
+            AvTip.Set(send.Rect, "End the encounter without recording a defeat.");
 
             Restyle();
         }
@@ -401,7 +396,7 @@ internal static class SpookMenuPage
             TextAlignmentOptions align = TextAlignmentOptions.TopLeft, bool wrap = false)
         {
             TMP_Text t = AvText.Make(Rect, name, role, text, align, wrap);
-            if (t.fontSize < AvTypeScale.Floor) t.fontSize = AvTypeScale.Floor;
+            if (!wrap) AvText.Fit(t, false);
             t.raycastTarget = false;
             return t;
         }
@@ -424,13 +419,9 @@ internal static class SpookMenuPage
             return Mathf.Max(34f, Mathf.Max(spawn.PreferredHeight(w), send.PreferredHeight(w)));
         }
 
-        private float FeedbackHeight(float width) => string.IsNullOrEmpty(feedback.text)
-            ? 0f
-            : Gap + AvText.Height(feedback, width - 2f * Pad);
-
         public override float Measure(float width) =>
             2f * Pad + StatusBarHeight + 4f + RecordHeight + Gap + TelemetryHeight(width) +
-            ButtonHeight(width) + FeedbackHeight(width) + Gap + UnavailableHeight(width) + ImageHeight(width - 2f * Pad);
+            ButtonHeight(width) + Gap + UnavailableHeight(width) + ImageHeight(width - 2f * Pad);
 
         public override void Place(AvSlot s)
         {
@@ -445,7 +436,7 @@ internal static class SpookMenuPage
             AvLay.Place(modeBadgeText, Pad + inner - BadgeWidth - 6f, y + (StatusBarHeight - BadgeHeight) * .5f, BadgeWidth, BadgeHeight);
             y += StatusBarHeight + 4f;
 
-            AvLay.Place(record, Pad, y, inner, RecordHeight);
+            AvLay.Place(record, Pad + 10f, y, inner - 10f, RecordHeight);
             y += RecordHeight + Gap;
 
             float teleH = TelemetryHeight(w);
@@ -455,9 +446,7 @@ internal static class SpookMenuPage
             float bh = ButtonHeight(w), bw = (inner - Gap) * .5f;
             AvLay.Place(spawn.Rect, Pad, y, bw, bh);
             AvLay.Place(send.Rect, Pad + bw + Gap, y, bw, bh);
-            float response = FeedbackHeight(w);
-            AvLay.Place(feedback, Pad, y + bh + Gap, inner, Mathf.Max(0f, response - Gap));
-            y += bh + response + Gap;
+            y += bh + Gap;
             AvLay.Place(unavailable, Pad, y, inner, Mathf.Max(0f, UnavailableHeight(w) - Gap));
             AvLay.Place(dossier.rectTransform, Pad, y, inner, ImageHeight(inner));
         }
@@ -470,14 +459,12 @@ internal static class SpookMenuPage
                 styledGen = gen;
                 Color s1 = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
                 Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-                Color hair = AvInk.Hairline;
-                actionBack.Paint(s1, hair.WithAlpha(0.50f));
-                statusBarFrame.Paint(s2, hair.WithAlpha(0.65f));
-                Color badgeInk = AvInk.State(theme.MultiplayerOk ? AvState.Ready : AvState.Caution);
-                modeBadgeFrame.Paint(badgeInk.WithAlpha(0.12f), badgeInk.WithAlpha(0.45f));
+                actionBack.Paint(s1, Color.clear);
+                statusBarFrame.Paint(s2, Color.clear);
+                Color badgeInk = theme.MultiplayerOk ? AvInk.State(AvState.Ready) : AvInk.Dim;
+                modeBadgeFrame.Paint(Color.Lerp(s2, badgeInk, .14f), Color.clear);
                 AvBind.Color(modeBadgeText, badgeInk);
                 AvBind.Color(unavailable, AvInk.Dim);
-                AvBind.Color(feedback, AvInk.Ink);
             }
             ApplyStateColors();
             spawn.Restyle();
@@ -488,39 +475,29 @@ internal static class SpookMenuPage
         {
             bool out_ = shownActive == theme.Boss;
             Color accent = AvInk.State(theme.AccentState);
-            Color barCol = out_ ? AvInk.State(AvState.Caution) : shownAvailable ? accent : AvInk.Muted;
+            Color barCol = out_ ? AvInk.State(AvState.Caution) : shownAvailable ? AvInk.Select : AvInk.Muted;
             statusBarFrame.SetLeftBar(3f, barCol);
-            AvBind.Color(status, barCol);
+            AvBind.Color(status, !out_ && shownAvailable ? AvInk.Ink : barCol);
             AvBind.Color(record, shownBeaten ? AvInk.State(AvState.Ready) : AvInk.Dim);
             AvBind.Color(telemetry, out_ ? accent : AvInk.Dim);
-        }
-
-        public void Say(string reply)
-        {
-            AvText.Set(feedback, reply);
-            feedbackUntil = SpookConsole.Clock() + 6f;
-            Changed();
         }
 
         public void Refresh(SpookBoss? active, bool beaten, bool available, bool host, bool remoteClients, bool airborne,
             bool kaijuBodyOut, string liveTelemetry)
         {
-            if (SpookConsole.Clock() >= feedbackUntil && AvText.Set(feedback, "")) Changed();
-
             bool out_ = active == theme.Boss;
             bool soloBlocked = !theme.MultiplayerOk && remoteClients;
             bool groundedBlocked = !theme.MultiplayerOk && !airborne;
 
-            string sub = out_ && !string.IsNullOrEmpty(liveTelemetry) ? liveTelemetry
-                : !host ? "Host only · only the session host can summon."
+            string blocked = !host ? "Only the session host can summon."
                 : !available ? (theme.Boss == SpookBoss.Gigafly ? "Module offline · enable Gigafly airframe." : "Module offline · enable Kaiju module.")
-                : soloBlocked ? "Solo only · unavailable with remote pilots connected."
-                : groundedBlocked ? "Get airborne · spawn into an aircraft first."
-                : "";
+                : soloBlocked ? "Unavailable with remote pilots connected."
+                : groundedBlocked ? "Enter an aircraft first."
+                : null;
 
             if (refreshed && active == shownActive && beaten == shownBeaten && available == shownAvailable &&
                 host == shownHost && remoteClients == shownRemote && airborne == shownAirborne &&
-                kaijuBodyOut == shownKaijuBodyOut && sub == shownTelemetry) return;
+                kaijuBodyOut == shownKaijuBodyOut && liveTelemetry == shownTelemetry) return;
 
             refreshed = true;
             shownActive = active;
@@ -530,17 +507,20 @@ internal static class SpookMenuPage
             shownRemote = remoteClients;
             shownAirborne = airborne;
             shownKaijuBodyOut = kaijuBodyOut;
-            shownTelemetry = sub;
+            shownTelemetry = liveTelemetry;
 
             AvBind.Text(status, out_ ? statusOut : !available ? statusOffline : statusIdle);
             AvBind.Text(record, beaten ? MfdStrings.Extras.DefeatOnFile : MfdStrings.Extras.NoDefeatRecorded);
 
-            bool hasSub = !string.IsNullOrEmpty(sub);
-            telemetry.enabled = hasSub;
-            if (AvText.Set(telemetry, sub)) Changed();
+            bool hasTelemetry = out_ && !string.IsNullOrEmpty(liveTelemetry);
+            telemetry.enabled = hasTelemetry;
+            if (AvText.Set(telemetry, hasTelemetry ? liveTelemetry : "")) Changed();
             ApplyStateColors();
 
-            bool canSummon = host && available && !soloBlocked && !groundedBlocked;
+            bool canSummon = blocked == null;
+            AvTip.Set(spawn.Rect, !canSummon ? blocked
+                : active.HasValue ? "Replace the active encounter with " + theme.Name + "."
+                : "Start the " + theme.Name + " encounter.");
             spawn.Label = !host ? MfdStrings.Extras.HostOnlyLabel
                 : !available ? MfdStrings.Extras.ModuleOffline
                 : soloBlocked ? MfdStrings.Extras.SoloOnlyLabel

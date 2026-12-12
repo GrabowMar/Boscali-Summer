@@ -27,7 +27,8 @@ public sealed class AvFooter : AvPart
     private readonly TMP_Text[] status = new TMP_Text[AvAmbient.Lines];
     private AvState state;
     private bool telemetryVisible;
-    private float width = AvTokens.PanelWidth, height = 28f;
+    public float MinHeight { get; set; } = 30f;
+    private float width = AvTokens.PanelWidth, height = 30f;
     internal event Action SizeChanged;
 
     public AvFooter(RectTransform parent)
@@ -48,6 +49,7 @@ public sealed class AvFooter : AvPart
             status[i].enabled = false;
         }
         icon.enabled = false;
+        back.enabled = rule.enabled = false;
         Restyle();
     }
 
@@ -59,7 +61,11 @@ public sealed class AvFooter : AvPart
     public void Set(string value, AvState next = AvState.Inert)
     {
         bool changed = AvText.Set(text, value);
-        if (changed) icon.enabled = !string.IsNullOrEmpty(value);
+        if (changed)
+        {
+            icon.enabled = !string.IsNullOrEmpty(value);
+            back.enabled = rule.enabled = icon.enabled || telemetryVisible;
+        }
         if (next != state) { state = next; Restyle(); }
         if (changed && SizeChanged != null && Mathf.Abs(Measure(width) - height) >= .5f) SizeChanged();
     }
@@ -67,7 +73,7 @@ public sealed class AvFooter : AvPart
     public override float Measure(float w)
     {
         float message = string.IsNullOrEmpty(text.text) ? 18f : AvText.Height(text, MessageWidth(w));
-        return Mathf.Clamp(message + 8f, 26f, 56f) + (ShowTelemetry(w) ? StatusHeight : 0f);
+        return Mathf.Clamp(message + 10f, MinHeight, AvGridTokens.Footer) + (ShowTelemetry(w) ? StatusHeight : 0f);
     }
 
     public override void Place(AvSlot slot)
@@ -79,6 +85,7 @@ public sealed class AvFooter : AvPart
         if (telemetryVisible != telemetry)
         {
             telemetryVisible = telemetry;
+            back.enabled = rule.enabled = icon.enabled || telemetry;
             foreach (TMP_Text item in status) item.enabled = telemetry;
             if (telemetry) Tick();
         }
@@ -102,11 +109,11 @@ public sealed class AvFooter : AvPart
     {
         AvStyle style = AvStyleHost.FuiStyle("footer", state);
         back.color = AvStyleHost.Resolve(style.Background, AvTheme.SurfaceInert);
-        rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        rule.color = state == AvState.Caution || state == AvState.Danger ? AvInk.State(state) : AvInk.Hairline;
         text.color = AvStyleHost.Resolve(style.Color, AvInk.Dim);
         AvIcons.Set(icon, state == AvState.Danger ? AvIcon.AlertCircle :
             state == AvState.Caution ? AvIcon.AlertTriangle : AvIcon.InfoCircle, IconSize);
-        icon.color = state == AvState.Inert ? AvInk.Muted : AvInk.State(state);
+        icon.color = state == AvState.Inert ? AvInk.Select : AvInk.State(state);
         foreach (TMP_Text item in status) item.color = AvInk.Muted;
     }
 }

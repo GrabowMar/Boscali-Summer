@@ -110,7 +110,6 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private float publishedMissionTime = -1f;
 
     private bool isManualOverride;
-    private bool consoleAuto;
     private MetOfficeWindow console;
     private float? forcedRainIntensity;
     private readonly HashSet<string> warned = new HashSet<string>();
@@ -195,6 +194,9 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+#if !PUBLIC_RELEASE
+        SuppressCloudsForProbe = false;
+#endif
         environmentSnapshot = default;
         publishedMissionTime = -1f;
         environmentGeneration = environmentGeneration == int.MaxValue ? 1 : environmentGeneration + 1;
@@ -216,7 +218,6 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
         baselineCaptured = false;
         isManualOverride = false;
-        consoleAuto = false;
         forcedRainIntensity = null;
         CanopyGlassResolver.ResetForScene();
         canopySurfaces = null;
@@ -377,7 +378,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             missionSeed = unchecked((int)seed);
 
             byte climate = isManualOverride ? WeatherClimate.None : WeatherClimate.Id(WeatherClimate.Local);
-            WeatherKey fresh = NewFieldKey(missionTime, settings.TapeMoves.Value,
+            WeatherKey fresh = NewFieldKey(missionTime,
                 WeatherClimate.RemapClass(climate, (byte)StateTable.FromConditions(baselineConditions), seed), seed, climate);
             if (climate != WeatherClimate.None) fresh = fresh.WithSets((byte)(fresh.Sets | WeatherClimate.Sets(climate, seed)));
             fieldKey = PlaceOpening(fresh);
@@ -555,14 +556,14 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     private static WeatherKey PlaceOpening(WeatherKey key) => TapeCuts.Place(key);
 
-    private WeatherKey NewFieldKey(float epoch, bool dynamic, byte missionClass, uint seed, byte climate) =>
-        new WeatherKey(seed, epoch, dynamic, missionClass,
+    private WeatherKey NewFieldKey(float epoch, byte missionClass, uint seed, byte climate) =>
+        new WeatherKey(seed, epoch, dynamic: false, missionClass,
             sets: fieldKey?.Sets ?? 0, layoutSalt: fieldKey?.LayoutSalt ?? 0,
             hasAnchor: fieldKey != null && fieldKey.HasAnchor,
             anchorX: fieldKey?.AnchorX ?? 0f, anchorZ: fieldKey?.AnchorZ ?? 0f,
             openingBase: WeatherKey.QuantiseOpeningBase(baselineCloudHeight),
             headingDeg: WeatherKey.HeadingFromWind(baselineWindVelocity.x, baselineWindVelocity.z, baselineWindSpeed, seed),
-            systemSpeed: TapePace.Speed(settings.Pace.Value, baselineWindSpeed), climate: climate);
+            climate: climate);
 
     private void UpdateField(float missionTime)
     {
@@ -570,15 +571,6 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         if (!fieldReady || fieldKey == null || Time.unscaledTime < nextFieldUpdate) return;
         if (GameplayUI.GameIsPaused && field.IsBuilt) return;
         nextFieldUpdate = Time.unscaledTime + 1f;
-
-        bool wantDynamic = consoleAuto || settings.TapeMoves.Value;
-        float wantSpeed = TapePace.Speed(settings.Pace.Value, baselineWindSpeed);
-        if (GameAccess.IsServer() && !isManualOverride && TapeReconcile.Needed(fieldKey, wantDynamic, wantSpeed))
-        {
-            fieldKey = TapeSwitch.Held(fieldKey, fieldKey.Rebased(missionTime, wantDynamic, wantSpeed));
-            lastForecastSampleTime = -999f;
-            BroadcastSync(missionTime);
-        }
 
         LevelInfo level = LevelInfo.i;
         field.Build(fieldKey, missionTime, fieldSpan.x * 0.5f, fieldSpan.y * 0.5f,
@@ -768,14 +760,13 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         forcedRainIntensity = null;
 
         bool wasPinned = fieldKey.SkyPin < SkyLibrary.Count;
-        WeatherKey resumed = TapeSwitch.Held(fieldKey, fieldKey.Rebased(missionTime, consoleAuto || settings.TapeMoves.Value,
-            TapePace.Speed(settings.Pace.Value, baselineWindSpeed)));
+        WeatherKey resumed = TapeSwitch.Held(fieldKey, fieldKey.Rebased(missionTime, false));
         fieldKey = wasPinned ? PlaceOpening(resumed.WithSkyPin(WeatherKey.None)) : resumed;
         nextFieldUpdate = 0f;
         lastForecastSampleTime = -999f;
         BroadcastSync(missionTime);
 
-        NotifyPlayer("CHANGING WEATHER RESUMED", null);
+        NotifyPlayer("MISSION WEATHER", null);
     }
 
     internal bool CanCommand => GameAccess.IsServer();
@@ -784,7 +775,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     {
         if (!CanCommand || fieldKey == null || !MissionTimeSource.TryNow(out float now)) return false;
         if (sky != WeatherKey.None && sky >= SkyLibrary.Count) return false;
-        if (sky == WeatherKey.None) { ResumeChanging(); return true; }
+        if (sky == WeatherKey.None) { ClearManualOverride(); return true; }
         isManualOverride = true;
         fieldKey = PlaceOpening(fieldKey.Rebased(now, false).WithSkyPin(sky));
         RekeyAndSync(now);
@@ -792,18 +783,11 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal void ResumeChanging()
-    {
-        if (!CanCommand) return;
-        consoleAuto = true;
-        ClearManualOverride();
-    }
-
     internal bool ApplyScenario(WeatherScenario scenario)
     {
         if (!CanCommand || fieldKey == null || !MissionTimeSource.TryNow(out float now)) return false;
-        consoleAuto = scenario == WeatherScenario.ResetAll;
-        isManualOverride = !consoleAuto;
+        bool reset = scenario == WeatherScenario.ResetAll;
+        isManualOverride = !reset;
         forcedRainIntensity = null;
         CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
         Camera camera = cameraState != null ? cameraState.mainCamera : null;
@@ -819,7 +803,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         fieldKey = PlaceOpening(WeatherScenarios.Apply(scenario, fieldKey.Rebased(now, false),
             camera != null, x, z, forward.x, forward.z));
         RekeyAndSync(now);
-        NotifyPlayer(consoleAuto ? "MISSION WEATHER" : "SCENARIO " + scenario.ToString().ToUpperInvariant(), forcedRainIntensity);
+        NotifyPlayer(reset ? "MISSION WEATHER" : "SCENARIO " + scenario.ToString().ToUpperInvariant(), forcedRainIntensity);
         return true;
     }
 
@@ -868,7 +852,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     {
         string detail = forcedRain.HasValue
             ? $"RAIN: {Mathf.RoundToInt(forcedRain.Value * 100f)}%"
-            : (isManualOverride ? "HELD BY WEATHER CONSOLE" : "CHANGING WEATHER");
+            : (isManualOverride ? "HELD BY WEATHER CONSOLE" : "AUTO");
 
         logger?.LogInfo($"[WeatherConsole] {title} ({detail})");
         HudBus.Notice("weather", HudTone.Info, $"ENV: {title.ToUpperInvariant()}", detail);

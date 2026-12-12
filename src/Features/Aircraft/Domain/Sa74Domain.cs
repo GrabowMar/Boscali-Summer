@@ -403,9 +403,7 @@ internal static class Sa74Look
 // Fallout as an observer meets it. Pure, so the curves are tested; Sa74AshFall reads them every frame.
 internal static class Sa74Ash
 {
-    // 0..1: how hard it falls where the observer stands. `fallout` is Sa74Flash.Fallout(age), the ramp every observer shares;
-    // the downwind plume (Sa74Plume.Exposure01) and the ground near the burst carry the heavy fall, anywhere else it is a thin
-    // dusting that still never quite stops.
+    // Broad atmospheric loading. Only the part inside a site's footprint produces discrete flakes and visor noise.
     public static float Intensity(float fallout, float plume01, float distance)
     {
         if (!IsFinite(fallout) || !IsFinite(plume01) || !IsFinite(distance)) return 0f;
@@ -414,6 +412,21 @@ internal static class Sa74Ash
         float carry = System.Math.Max(Clamp01(plume01), near);
         return Clamp01(fallout) * (0.30f + 0.70f * carry);
     }
+
+    // Evaluate each site separately before taking the maximum. An old site cannot advance the clock of a fresh one.
+    public static float LocalFall(float age, float plume01, float horizontalRange, float heightAboveSite)
+    {
+        if (!IsFinite(age) || !IsFinite(heightAboveSite) || !IsFinite(plume01) || !IsFinite(horizontalRange)) return 0f;
+        float local = 1f - SmoothStep(4500f, 24500f, horizontalRange);
+        float footprint = System.Math.Max(local, Clamp01(plume01));
+        float layer = 1f - SmoothStep(2000f, 9500f, heightAboveSite);
+        float settling = 1f - SmoothStep(900f, 3600f, age);
+        return footprint * layer * settling * Intensity(Sa74Flash.Fallout(age), plume01, horizontalRange);
+    }
+
+    // The rendered tile changes only by whole periods. Individual flakes wrap at its invisible outer edge in the vertex shader.
+    public const float TileSize = 88f;
+    public static float TileOrigin(float global) => TileSize * (float)System.Math.Floor(global / TileSize + 0.5f);
 
     // Slow gusts: the fall surges and thins over tens of seconds, 0.8..1.
     public static float Gust(float seconds)

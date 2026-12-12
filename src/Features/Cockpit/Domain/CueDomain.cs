@@ -341,13 +341,11 @@ internal static class CueDecode
 
 internal static class CueLayout
 {
-    public const float Left = 12f, Width = 281f, Pitch = 24f, ShelfBlock = 16f;
+    public const float Left = 12f, Width = 281f, Pitch = 24f;
 
     public const float TextInset = 12f, HugGap = 8f, Arm = 5f;
 
-    public const float ShelfRow = 4f, MessageRow = 11f, UnderlineRow = 21f, BracketTop = 1f, BracketBottom = 21f, BareLift = 0f;
-
-    public static float ShelfWidth(int captionChars) => (float)Math.Ceiling(TextInset + captionChars * 12f * 0.65f + 4f + 40f - 0.001f);
+    public const float MessageRow = 11f, BracketTop = 1f, BracketBottom = 21f;
 
     public static float Offset(Cue[] shown, int place, float now)
     {

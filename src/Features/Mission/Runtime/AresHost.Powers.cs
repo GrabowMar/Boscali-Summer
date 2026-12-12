@@ -100,6 +100,7 @@ internal sealed partial class AresHost
     {
         for (int i = 0; i < BarrageRounds; i++)
         {
+            if (!CanUse || spawner != NetworkSceneSingleton<Spawner>.i) yield break;
             AresMath.Barrage(seed, i, BarrageRadius, out float x, out float z);
             var point = new Vector3(centre.x + x, 0f, centre.z + z);
             point.y = GroundY(point);
@@ -150,7 +151,9 @@ internal sealed partial class AresHost
 
     public string SetSpeed(int index)
     {
+        if (!Host(out string refusal)) return Say(refusal);
         if (GameManager.gameState != GameState.SinglePlayer) return Say("SPEED is single player only.");
+        AresCheats.BulletTime = false;
         SpeedIndex = Mathf.Clamp(index, 0, Speeds.Length - 1);
         TimeScaleManager.Scale = Speeds[SpeedIndex];
         return Say("SPEED: x" + Speeds[SpeedIndex].ToString("0.##") + ".");
@@ -163,11 +166,6 @@ internal sealed partial class AresHost
     {
         if (!Host(out string refusal)) return Say(refusal);
         if (SupportFrontState.CastHandler == null) return Say("The Support module is off.");
-        if (settings != null)
-        {
-            settings.Diagnostics.BypassRequirements.Value = true;
-            settings.Diagnostics.DisableOpsCooldowns.Value = true;
-        }
         string status = SupportFrontState.CastAt(OpsIds[Mathf.Clamp(OpsAction, 0, OpsIds.Length - 1)], at);
         return Say(OpsNames[OpsAction] + ": " + (string.IsNullOrEmpty(status) ? "requested." : status));
     }

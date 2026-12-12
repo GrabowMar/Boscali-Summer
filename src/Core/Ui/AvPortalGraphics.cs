@@ -155,7 +155,7 @@ public sealed class AvHazardGraphic : MaskableGraphic
 
 public sealed class AvGroundGraphic : MaskableGraphic
 {
-    private const float Pitch = 32f, Arm = 2.5f, Inset = 12f, Clear = 10f;
+    private const float Pitch = 40f, Arm = 1.5f, Inset = 12f, Clear = 10f;
     private float top;
 
     public float Top
@@ -177,8 +177,9 @@ public sealed class AvGroundGraphic : MaskableGraphic
             for (int i = 0; i <= cols && y0 - j * Pitch + 4f <= floor; i++)
             {
                 bool big = i % 4 == 0 && j % 4 == 0;
-                float a = big ? 4f : Arm, x = x0 + i * Pitch, y = y0 - j * Pitch;
+                float a = big ? 3f : Arm, x = x0 + i * Pitch, y = y0 - j * Pitch;
                 Color c = big ? major : minor;
+                c.a *= Mathf.Lerp(.18f, 1f, (j + 1f) / (rows + 1f));
                 AvMesh.Quad(vh, x - a, y - 0.5f, x + a, y + 0.5f, c);
                 AvMesh.Quad(vh, x - 0.5f, y - a, x + 0.5f, y + a, c);
             }

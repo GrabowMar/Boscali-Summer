@@ -109,6 +109,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public string Refusal => Now < refusalUntil ? refusal : null;
         public MenuCategory Category => Cat >= 0 ? model.Categories[Cat] : null;
+        public bool DigitsSelectRows => Open && Category != null && Category.Available && Items.Count > 0;
         private bool HoldLike => Mode == MenuMode.Hold && (cDown || Pending);
 
         public List<MenuRow> Items
@@ -448,7 +449,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             int w = WheelAim >= 0 ? WheelSlot(WheelAim) : SlotEmpty;
             if (w == SlotBack) { Back(false); AimSlot(-1); }
             else if (w == SlotMore) { wheelPage = (wheelPage + 1) % ((Items.Count + WheelPageRows - 1) / WheelPageRows); AimSlot(-1); }
-            else if (w >= 0 && Items[w].Kind == MenuKind.Submenu && !Items[w].IsBlocked) { Drill(Items[w]); wheelPage = 0; AimSlot(-1); }
+            else if (w >= 0 && Items[w].Kind == MenuKind.Submenu && !Items[w].IsBlocked) Drill(Items[w]);
             else if (w >= 0 && DwellRuns(Items[w])) { Exec(Items[w], ExecSource.Hold); padRan = true; }
             else return false;
             stickQuietUntil = Now + StickQuietSec;
@@ -508,6 +509,15 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (row.Children == null) return;
             Hold = null; subStack.Push(row); DockFocus = true; Offset = 0; Edge = 0;
             owner = Owner.None;
+            if (Wheel)
+            {
+                // A submenu starts on its first page, with no child armed by the parent's direction.
+                wheelPage = 0;
+                AimSlot(-1);
+                stickWait = true;
+                RefreshDock();
+                return;
+            }
             int sel = row.Children.FindIndex(c => c.Selected);
             SetFocus(sel >= 0 ? sel : 0, false);
             RefreshDock(); EnsureVisible();
@@ -643,9 +653,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         private void PressNumber(int n)
         {
             KeyOwns(); Hold = null;
-            MenuCategory c = Category;
-            bool dockUp = Open && c != null && c.Available && Items.Count > 0;
-            if (dockUp)
+            if (DigitsSelectRows)
             {
                 if (n == 0) { Back(false); return; }
                 List<MenuRow> list = Items;

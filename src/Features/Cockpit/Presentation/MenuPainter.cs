@@ -273,13 +273,13 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
                 }
                 else text.Draw(cat.Label, MenuFont.Plate, 15f * T, new MenuRect(plate.L + padX, plate.T, plate.R - padX, plate.B), align, labelColor);
 
+                if (c.DigitsSelectRows) continue;
                 MenuRect kc = l.KeyCap[i];
-                float opacity = dockUp ? (sel ? 0.65f : 0.20f) : 1f;
                 Rgba kcInk = sel ? P.InkHi : p.Ink2, kcLine = sel ? P.InkHi : p.Line.WithAlpha(1f);
-                if (!dockUp && deny > 0f) { kcInk = Mix(kcInk, P.Amber, deny); kcLine = Mix(kcLine, P.Amber, deny); }
-                if (opacity >= 1f) Fill(kc, p.PlateHi);
-                Frame(kc, 1f, P.Fade(kcLine, opacity));
-                text.Draw(cat.Key, MenuFont.Badge, 12.5f * T, kc, MenuTextPool.Align.Center, Col(P.Fade(kcInk, opacity)));
+                if (deny > 0f) { kcInk = Mix(kcInk, P.Amber, deny); kcLine = Mix(kcLine, P.Amber, deny); }
+                Fill(kc, p.PlateHi);
+                Frame(kc, 1f, kcLine);
+                text.Draw(cat.Key, MenuFont.Badge, 12.5f * T, kc, MenuTextPool.Align.Center, Col(kcInk));
             }
         }
 

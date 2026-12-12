@@ -38,6 +38,9 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     internal static int OpsBaseCount => CurrentOps ? active.ink.OpsBaseCount : 0;
     internal static int OpsEffectCount => CurrentOps ? active.ink.OpsEffectCount : 0;
     internal static int OpsMissionCount => CurrentOps ? active.ink.OpsMissionCount : 0;
+    internal static int OpsLinkCount => CurrentOps ? active.ink.OpsLinkCount : 0;
+    internal static int OpsLaunchSeconds => CurrentOps ? active.ink.OpsLaunchSeconds : 0;
+    internal static bool AwaitingPass => CurrentOps && active.ink.AwaitingPass;
     internal static int DrawnOpsMask => CurrentOps ? active.ink.DrawnOpsMask : 0;
     internal static bool TryInspectOps(out WarOpsSiteView site)
     {
@@ -53,6 +56,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             RectTransformUtility.ScreenPointToLocalPointInRectangle(active.ink.rectTransform, Input.mousePosition,
                 MapUiPointer.UiCamera(active.map.maximizedMapCanvas), out Vector2 at) && active.ink.InspectBase(at, out fob);
     }
+
     internal static int VisibleUnits => CurrentView ? active.unitCount : 0;
     internal static int Groups => CurrentView ? active.marks.Count : 0;
     internal static int SelectedGroups => CurrentView ? active.selectedCount : 0;

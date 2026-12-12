@@ -40,6 +40,8 @@ internal static class SettingsMaintenance
         new ConfigDefinition("Command", "TargetPresetSlots"),
         new ConfigDefinition("Loadout", "SavedTemplates"),
         new ConfigDefinition("Loadout", "Liveries"),
+        new ConfigDefinition("Hangar", "PlayerPresets"),
+        new ConfigDefinition("Hangar", "TuningSetups"),
         new ConfigDefinition("Squadron", "Emblem")
     };
 

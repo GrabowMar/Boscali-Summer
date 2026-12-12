@@ -1,0 +1,78 @@
+using System;
+using BoscaliSummer.Core.State;
+
+namespace BoscaliSummer.Features.Support.Domain;
+
+/// <summary>Mode zero is the default for AI and radial calls. The panel and the host price the same order
+/// before applying the owner's mastery, branch and faction modifiers. Peers never supply multipliers.</summary>
+internal static class OpsOrders
+{
+    public const float DropSeconds = 6f;
+    public const float ArmSeconds = 1.5f;
+
+    public static bool Valid(WarOpsActionId action, byte mode) =>
+        OpsDefinitions.TryGetAction(action, out _) && (mode == 0 || mode == 1 && action != WarOpsActionId.AsatLaunch);
+
+    public static OpsActionDef Configure(OpsActionDef stock, byte mode)
+    {
+        if (mode == 0) return stock;
+        if (!Valid(stock.ActionId, mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        OpsActionDef Alt(float cost, float duration, float cooldown, string note, float? factor = null) =>
+            new OpsActionDef(stock.ActionId, stock.Family, stock.RequiredSite, stock.Label,
+                cost, duration, cooldown, stock.RangeM, stock.EffectStat, stock.EffectOp, factor ?? stock.EffectFactor,
+                stock.EffectTag, note, stock.MinTier, stock.Enabled, mode);
+        return stock.ActionId switch
+        {
+            WarOpsActionId.ReconPass => Alt(9, 15, 30, "Single wide image, no refresh"),
+            WarOpsActionId.MoverTracking => Alt(24, 45, 70, "Follow the nearest moving convoy"),
+            WarOpsActionId.TungstenRod => Alt(45, 25, 85, "Starfall disrupts supply links", -0.15f),
+            WarOpsActionId.JamRadar => Alt(12, 18, 30, "Brief pulse with double coverage"),
+            WarOpsActionId.CommsBlackout => Alt(32, 20, 75, "Also cut a linked enemy sector"),
+            WarOpsActionId.AdNetDown => Alt(38, 18, 85, "Cut both launch and data services"),
+            WarOpsActionId.WatchPost => Alt(12, 120, 80, "Report moving patrols over a wider area"),
+            WarOpsActionId.Lase => Alt(12, 40, 45, "Prioritize moving ground vehicles"),
+            WarOpsActionId.Sabotage => Alt(18, 75, 80, "Cut supply routes only, spare the site", 0.30f),
+            WarOpsActionId.Barrage => Alt(12, 14, 30, "Four rounds with a shorter recovery", -0.10f),
+            WarOpsActionId.SmokeEmp => Alt(18, 50, 60, "Smaller, longer lasting screen"),
+            WarOpsActionId.PrecisionStrike => Alt(22, 10, 50, "Strike the sector marker instead of auto-selecting"),
+            _ => throw new ArgumentOutOfRangeException(nameof(stock)),
+        };
+    }
+
+    public static float Radius(in OpsActionDef def, float radius)
+    {
+        if (def.Mode == 0) return radius;
+        return def.ActionId switch
+        {
+            WarOpsActionId.JamRadar => radius * 2f,
+            WarOpsActionId.WatchPost => radius * 1.5f,
+            WarOpsActionId.SmokeEmp => radius * 0.5f,
+            _ => radius,
+        };
+    }
+
+    // The nearest connected enemy sector is the second node in a relay blackout. Stable id breaks distance ties.
+    public static bool TryRelay(in WarSnapshotView snap, byte side, in WarZoneView origin, out WarZoneView relay)
+    {
+        relay = default;
+        float best = float.MaxValue;
+        if (snap.Links == null || snap.Zones == null) return false;
+        for (int i = 0; i < snap.Links.Count; i++)
+        {
+            WarLinkView link = snap.Links[i];
+            int other = link.ZoneA == origin.Id ? link.ZoneB : link.ZoneB == origin.Id ? link.ZoneA : 0;
+            if (other == 0) continue;
+            for (int j = 0; j < snap.Zones.Count; j++)
+            {
+                WarZoneView z = snap.Zones[j];
+                if (z.Id != other || z.Owner == 0 || z.Owner == side) continue;
+                float x = z.X - origin.X, d = z.Z - origin.Z, distance = x * x + d * d;
+                if (distance < best || distance == best && other < relay.Id) { relay = z; best = distance; }
+                break;
+            }
+        }
+        return best < float.MaxValue;
+    }
+
+    public static bool Hostile(byte side, in WarZoneView z) => side != 0 && z.Owner != side && z.Owner != 0;
+}

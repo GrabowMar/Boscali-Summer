@@ -173,6 +173,14 @@ internal static class BoscaliMission
         string prior = Remembered().TryGetValue(mission, out string saved) ? saved : settings.Core.MissionDisabledModules.Value;
         foreach (string id in MissionProfile.Parse(prior))
             if (MissionProfile.RequiredOff(id)) optional.Add(id);
+        // The client has no ARES card. Preserve the host preference in the profile
+        // being written, even when the loaded mission has its own override.
+        if (!GameAccess.IsServer())
+        {
+            string destination = rememberMission ? prior : settings.Core.MissionDisabledModules.Value;
+            if (Array.IndexOf(MissionProfile.Parse(destination), "ares") >= 0) optional.Add("ares");
+            else optional.Remove("ares");
+        }
         string list = MissionProfile.Format(optional);
         if (rememberMission)
         {

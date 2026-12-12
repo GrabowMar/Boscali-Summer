@@ -309,8 +309,11 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
 
         if (questions.Open && !MapTool.Typing())
         {
-            if (chatterSettings.AnswerDown(true)) Acked(questions.Answer(Time.time, true), true);
-            else if (chatterSettings.AnswerDown(false)) Acked(questions.Answer(Time.time, false), false);
+            // N changes orientation on the held chart. Other radio shortcuts remain usable.
+            if (chatterSettings.AnswerDown(true) && !(settings.AnswerYes.Value.MainKey == KeyCode.N && MapTool.QuickMapOwnsInput))
+                Acked(questions.Answer(Time.time, true), true);
+            else if (chatterSettings.AnswerDown(false) && !(settings.AnswerNo.Value.MainKey == KeyCode.N && MapTool.QuickMapOwnsInput))
+                Acked(questions.Answer(Time.time, false), false);
         }
         questions.Tick(Time.time);
         bool open = questions.Open;

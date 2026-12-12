@@ -339,8 +339,8 @@ internal static class WarTheaterRules
             for (int i = 0; i < model.Offensives.Count && count < 4; i++)
             {
                 Offensive o = model.Offensives[i];
-                if (o.PathZoneIds.Length == 0) continue;
-                int tzId = o.PathZoneIds[0];
+                if (o.PathZoneIds.Length == 0 || o.Phase == WarOffensivePhase.Cooldown || o.Phase == WarOffensivePhase.Exhausted) continue;
+                int tzId = WarGeneralAi.GetCurrentTargetZoneId(model, o);
                 if (o.Side == side && model.TryGetZone(tzId, out Zone tz) && tz.Owner != side && !HasTagId(model, side, "sead:", tzId))
                 {
                     AddContract(model, side, WarContractKind.Sead, tzId, o.FrontId, 0, $"sead:{tzId}",

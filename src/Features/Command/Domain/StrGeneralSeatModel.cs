@@ -153,6 +153,10 @@ internal static class StrGeneralSeatModel
         }
         if (hasPreferred) return preferredFrontId;
 
+        for (int i = 0; i < snap.Fronts.Count; i++)
+            if (snap.Fronts[i].Side == side && snap.Fronts[i].Directive.Priority == WarPriority.Main)
+                return snap.Fronts[i].Id;
+
         if (snap.Offensives != null)
         {
             for (int i = 0; i < snap.Offensives.Count; i++)
@@ -199,8 +203,8 @@ internal static class StrGeneralSeatModel
         {
             WarFrontView f = snap.Fronts[i];
             if (f.Side != side || string.IsNullOrWhiteSpace(f.PlanSentence)) continue;
-            if (f.Id == activeFrontId) return f.PlanSentence;
-            int w = f.RegimentCount * 16 + f.LinkCount;
+            if (f.Directive.Priority == WarPriority.Main) return f.PlanSentence;
+            int w = f.Id == activeFrontId ? int.MaxValue : f.RegimentCount * 16 + f.LinkCount;
             if (w > bestWeight) { bestWeight = w; best = f.PlanSentence; }
         }
         return best;

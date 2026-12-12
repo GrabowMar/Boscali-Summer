@@ -143,7 +143,8 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         if (replying)
         {
             if (Input.GetKeyDown(KeyCode.Y) || Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1) || now >= replyUntil) Answered(true);
-            else if (Input.GetKeyDown(KeyCode.N) || Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) Answered(false);
+            else if ((Input.GetKeyDown(KeyCode.N) && !MapTool.QuickMapOwnsInput) ||
+                Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) Answered(false);
         }
         runner.TextSpeed = textSpeed != null ? textSpeed.Value : 1f;
         runner.Tick(now - startedAt);

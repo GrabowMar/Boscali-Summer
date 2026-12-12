@@ -423,9 +423,11 @@ internal sealed class NoticeTicker
         return pages <= 1 ? 0 : (int)(line.Age / PhaseSeconds) % pages;
     }
 
-    public static string Words(in TickerLine line)
+    public static string Words(in TickerLine line) => Words(line, Phase(line));
+
+    public static string Words(in TickerLine line, int phase)
     {
-        int budget = Budget(line.Tone), phase = Phase(line), textPages = PageCount(line.Text, budget);
+        int budget = Budget(line.Tone), textPages = PageCount(line.Text, budget);
         if (phase < textPages) return Page(line.Text, phase, budget);
         string head = line.Text ?? "";
         int cut = head.IndexOf(" - ", StringComparison.Ordinal);
@@ -435,9 +437,10 @@ internal sealed class NoticeTicker
 
     public static int PageCount(string s, int budget = PageChars)
     {
+        if (string.IsNullOrEmpty(s) || s.Length <= budget) return 1;
         int n = 0;
-        for (int at = 0; s != null && at < s.Length; at = Next(s, Cut(s, at, budget))) n++;
-        return Math.Max(1, n);
+        for (int at = 0; at < s.Length; at = Next(s, Cut(s, at, budget))) n++;
+        return n;
     }
 
     public static string Page(string s, int index, int budget = PageChars)
@@ -491,11 +494,14 @@ internal sealed class HudFeedStore
     private readonly Func<float> clock;
     private readonly List<Line> lines = new List<Line>(Capacity);
     private readonly NoticeTicker ticker = new NoticeTicker();
+    private Line current;
+    private float since;
     public HudFeedStore(Func<float> clock) { this.clock = clock; }
     public HudLineHandle Acquire(string owner, string channel, string key)
     {
         if (string.IsNullOrEmpty(owner) || string.IsNullOrEmpty(key)) return null;
-        foreach (Line line in lines) if (line.Owner == owner && line.Key == key) return new HudLineHandle(line.Set, line.Release);
+        foreach (Line line in lines)
+            if (line.Owner == owner && line.Channel == channel && line.Key == key) return new HudLineHandle(line.Set, line.Release);
         if (lines.Count == Capacity)
         {
             int stale = -1;
@@ -509,9 +515,50 @@ internal sealed class HudFeedStore
     public void Notice(string channel, HudTone tone, string text, string detail) =>
         ticker.Push(channel, tone, Clip(text, 160), Clip(detail, 240), clock());
     public void Reset()
-    { foreach (Line line in lines) line.Valid = false; lines.Clear(); ticker.Clear(); }
+    { foreach (Line line in lines) line.Valid = false; lines.Clear(); current = null; ticker.Clear(); }
 
     public bool Ticker(out TickerLine line) => ticker.Peek(clock(), out line);
+
+    // Fill an idle notice slot from live widgets. Keep each message steady across value
+    // refreshes, rotating equal-priority widgets only after the last page of detail.
+    public bool Status(ReadOnlySpan<GaugeSpec> visible, out TickerLine line)
+    {
+        float now = clock();
+        int start = current == null ? -1 : lines.IndexOf(current);
+        Line best = null;
+        bool keep = false;
+        for (int step = 1; step <= lines.Count; step++)
+        {
+            Line candidate = lines[(start + step) % lines.Count];
+            if (!candidate.Live(now) || OnBoard(candidate.Channel, visible)) continue;
+            if (candidate == current) keep = true;
+            if (best == null || candidate.Message.Tone > best.Message.Tone) best = candidate;
+        }
+        line = default;
+        if (best == null) { current = null; return false; }
+        if (keep && best != current && current.Message.Tone == best.Message.Tone)
+        {
+            int budget = NoticeTicker.Budget(current.Message.Tone);
+            int pages = NoticeTicker.PageCount(current.Message.Text, budget);
+            if (current.Message.Detail.Length > 0) pages += NoticeTicker.PageCount(current.Message.Detail, budget);
+            if (now - since < pages * NoticeTicker.PhaseSeconds) best = current;
+        }
+        if (best != current) { current = best; since = now; }
+        line = new TickerLine
+        {
+            Channel = current.Channel, Tone = current.Message.Tone, Text = current.Message.Text,
+            Detail = current.Message.Detail, Count = 1, Age = now - since
+        };
+        return true;
+    }
+
+    private static bool OnBoard(string channel, ReadOnlySpan<GaugeSpec> visible)
+    {
+        string id = channel == "vg.remora" ? "remora" : channel == "vg.skywell" ? "sky" : channel;
+        for (int i = 0; i < visible.Length; i++)
+            if (visible[i].Id == id) return true;
+        return false;
+    }
 
     private static string Clip(string value, int max) => string.IsNullOrEmpty(value) ? "" : value.Length <= max ? value : value.Substring(0, max - 1) + "…";
     private sealed class Line

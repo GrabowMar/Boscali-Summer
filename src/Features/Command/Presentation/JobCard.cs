@@ -21,7 +21,7 @@ internal sealed class JobCard : AvPart
     private int artTheme = -1;
     private float artAspect = 1f;
     private readonly Image headHit, rule, actionRule;
-    private readonly TMP_Text iconBadgeGlyph, briefAction, kindTag, title, money, disclosure, line, actionStatusIcon, actionStatus, next, detail;
+    private readonly TMP_Text iconBadgeGlyph, kindTag, title, money, disclosure, line, actionStatusIcon, actionStatus, next, detail;
     private readonly TMP_Text[] stepTags = new TMP_Text[MaxInlineSteps];
     private readonly TMP_Text[] stepBodies = new TMP_Text[MaxInlineSteps];
     private readonly AvState[] stepStates = new AvState[MaxInlineSteps];
@@ -64,8 +64,6 @@ internal sealed class JobCard : AvPart
         illustration.FadeRight = true;
         illustration.raycastTarget = false;
 
-        briefAction = AvText.Make(Rect, "Brief action", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
-        AvText.Fit(briefAction, false);
         kindTag = AvText.Make(Rect, "Kind", AvTextRole.Label, MfdStrings.Mission.Contract);
         AvText.Fit(kindTag, false);
 
@@ -95,6 +93,8 @@ internal sealed class JobCard : AvPart
         locate.SingleLine();
         act.SingleLine();
         release.SingleLine();
+        AvTip.Set(locate.Rect, "Center the map on this job.");
+        AvTip.Set(release.Rect, "Give up this assignment.");
 
         next = Label(Rect, "Next action", AvTextRole.Head);
         detail = Label(Rect, "Order detail", AvTextRole.ProseSmall);
@@ -128,13 +128,23 @@ internal sealed class JobCard : AvPart
                 hasIllustration = available;
             }
         }
-        layoutChanged |= AvText.Set(briefAction, Expanded ? MfdStrings.Mission.CloseBrief : MfdStrings.Mission.OpenBrief);
+        AvTip.Set(headHit.rectTransform, !Expandable ? null :
+            Expanded ? MfdStrings.Mission.CloseBrief : MfdStrings.Mission.OpenBrief);
         layoutChanged |= AvText.Set(kindTag, missionKind);
-        layoutChanged |= AvText.Set(title, Clean(job.Title));
+        string headline = Clean(job.Title);
+        string where = string.IsNullOrWhiteSpace(job.Detail) ? "" : Clean(job.Detail);
+        if (where.Length > 0)
+        {
+            // Some contracts append the same location already shown next to the distance.
+            if (headline.Length > where.Length + 3 && headline.EndsWith(" (" + where + ")", StringComparison.OrdinalIgnoreCase))
+                headline = headline.Substring(0, headline.Length - where.Length - 3);
+            else if (headline.EndsWith(" " + where, StringComparison.OrdinalIgnoreCase))
+                where = string.Empty;
+        }
+        layoutChanged |= AvText.Set(title, headline);
         string pay = FormatPay(job);
         layoutChanged |= AvText.Set(money, pay);
 
-        string where = string.IsNullOrWhiteSpace(job.Detail) ? "" : Clean(job.Detail);
         string meta = BuildMeta(job, km, where, contract);
         layoutChanged |= AvText.Set(line, meta);
         AvText.Set(actionStatus, BuildActionSummary(in job, contract));
@@ -259,9 +269,7 @@ internal sealed class JobCard : AvPart
     private float Arrange(float width, bool place)
     {
         float inner = Mathf.Max(1f, width - 2f * Pad), y = Pad;
-        bool showBriefLabel = Expandable && width >= 300f;
-        float briefWidth = showBriefLabel ? Mathf.Min(92f, AvText.Width(briefAction) + 3f) : 0f;
-        float iconSpace = Expandable ? 20f + briefWidth : 0f;
+        float iconSpace = Expandable ? 24f : 0f;
         float kindW = Mathf.Min(Mathf.Max(1f, inner - iconSpace - Gap), AvText.Width(kindTag) + 4f);
         const float kindH = 18f;
         float payWidth = Mathf.Min(inner * 0.32f, AvText.Width(money) + 4f);
@@ -287,8 +295,6 @@ internal sealed class JobCard : AvPart
                 AvLay.Place(iconBadgeGlyph.rectTransform, Pad, y, badgeSide, badgeSide);
             }
             AvLay.Place(kindTag.rectTransform, contentX, y, kindW, kindH);
-            AvLay.Show(briefAction, showBriefLabel);
-            if (showBriefLabel) AvLay.Place(briefAction, width - Pad - 16f - briefWidth, y, briefWidth, kindH);
             AvLay.Place(money, width - Pad - payWidth - (payWithTitle ? 0f : iconSpace),
                 payWithTitle ? titleTop : y + 1f, payWidth, payHeight);
             if (Expandable) AvLay.Place(disclosure, width - Pad - 14f, y + 2f, 14f, 14f);
@@ -424,13 +430,12 @@ internal sealed class JobCard : AvPart
         iconBadgeFrame.SetBracket(3f, badgeTint.WithAlpha(0.55f));
         iconBadgeFrame.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), badgeTint.WithAlpha(0.35f));
         iconBadgeGlyph.color = badgeTint;
-        briefAction.color = hovered || Expanded ? AvInk.Select : AvInk.Dim;
         kindTag.color = kindColor;
 
         Color hair = VanillaMfdRebuild.GlassKit.Hairline();
         actionRule.color = hair.WithAlpha(0.55f);
         rule.color = hair;
-        disclosure.color = Expanded ? VanillaMfdRebuild.GlassKit.Select() : AvInk.Dim;
+        disclosure.color = hovered || Expanded ? VanillaMfdRebuild.GlassKit.Select() : AvInk.Dim;
         title.color = AvInk.Ink;
         money.color = row.Pay > 0 ? AvInk.State(AvState.Ready) : AvInk.Dim;
         line.color = AvInk.Dim;
@@ -524,7 +529,7 @@ internal sealed class JobCard : AvPart
         if (contract != null && !string.IsNullOrWhiteSpace(contract.Status) && !contract.IsOffered)
             return Clean(contract.Status);
         if (!string.IsNullOrWhiteSpace(job.State)) return Clean(job.State);
-        return contract != null ? MfdStrings.Mission.OfferedTapCardToBrief : job.HasSite ? MfdStrings.Mission.ReadyLocateOrAccept : MfdStrings.Mission.Available;
+        return MfdStrings.Mission.Available;
     }
 
     private static Color KindColor(string kind)

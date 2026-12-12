@@ -177,7 +177,7 @@ internal sealed class WmcLabeledButtons : AvPart
     public override void Restyle()
     {
         if (keyIcon != null) AvBind.Color(keyIcon, AvInk.Dim);
-        AvBind.Color(key, AvInk.Muted);
+        AvBind.Color(key, AvInk.Dim);
         foreach (AvControl c in controls) c.Restyle();
     }
 }
@@ -217,6 +217,7 @@ internal sealed class WmcNameField : AvPart
         Rect = AvLay.Child(parent, "NameField " + (keyText ?? placeholder));
         if (keyText != null) key = WmcState.Text(Rect, "Key", AvTextRole.Label, TextAlignmentOptions.MidlineLeft, keyText);
         inner = new AvField(Rect, placeholder, limit, null);
+        AvTip.Set(inner.Rect, tip);
         input = inner.Rect.GetComponent<TMP_InputField>();
         input.richText = false; input.restoreOriginalTextOnEscape = true;
         if (multiline)
@@ -422,7 +423,6 @@ internal sealed class WmcStripBlock : AvPart
     private void Paint(Strip s)
     {
         Color tagColor = WmcState.Color(AvStates.Class(s.TagState));
-        s.Frame.SetBracket(s.State == AvState.Ready ? 3.5f : 0f, s.State == AvState.Ready ? tagColor.WithAlpha(0.55f) : Color.clear);
         s.Frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
         AvBind.Color(s.Rail, s.State == AvState.Inert ? Color.clear : tagColor);
         if (s.HasIcon) AvBind.Color(s.Icon, tagColor);
@@ -463,6 +463,7 @@ internal sealed class WmcStationBoard : AvPart
     private readonly AvControl prev, next;
     private readonly TMP_Text range;
     private readonly string[] states = new string[MaxStations], stationStore = new string[MaxStations];
+    private readonly string[] stationTips = new string[MaxStations];
     private readonly int[] pylons = new int[MaxStations], linkState = new int[MaxStations];
     private readonly bool[] mirrored = new bool[MaxStations], canClear = new bool[MaxStations], enabled = new bool[MaxStations];
     private readonly StationMapMath.Spot[] spots = new StationMapMath.Spot[MaxStations * 2];
@@ -524,7 +525,7 @@ internal sealed class WmcStationBoard : AvPart
         if (station < 0 || station >= MaxStations) return;
         stationStore[station] = store ?? ""; states[station] = stateClass; canClear[station] = clearable;
         enabled[station] = canPick; linkState[station] = link;
-        int slot = station - page * RowsPerPage;
+        stationTips[station] = tip;
     }
 
     public void Rebuild()
@@ -536,6 +537,7 @@ internal sealed class WmcStationBoard : AvPart
             if (r.Shown != on) { r.Shown = on; AvBind.Active(r.Root, on); }
             if (!on) continue;
             r.StoreFull = stationStore[st]; r.StateClass = states[st]; r.CanClear = canClear[st]; r.Enabled = enabled[st];
+            AvTip.Set(r.Root, stationTips[st]);
             AvBind.Text(r.Num, (st + 1).ToString()); AvBind.Text(r.Store, r.StoreFull);
             AvBind.Active(r.Clear, r.CanClear); r.Clear.Interactable = true;
             AvBind.Active(r.Link, linkState[st] != 0);
@@ -610,8 +612,8 @@ internal sealed class WmcStationBoard : AvPart
             int st = spots[i].Station; AvBind.Text(box.Label, (st + 1).ToString()); bool sel = st == selected;
             Color c = states[st] == "ready" ? WmcState.Color("ready") : states[st] == "caution" ? WmcState.Color("caution") : AvInk.Dim;
             box.Frame.Fill = true;
-            box.Frame.Paint(sel ? c.WithAlpha(0.35f) : AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), sel ? WmcState.Color("caution") : c);
-            box.Frame.Stroke = sel ? 1.6f : 0.9f; AvBind.Color(box.Label, c);
+            box.Frame.Paint(sel ? AvInk.Select.WithAlpha(0.20f) : AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), sel ? AvInk.Select : c);
+            box.Frame.Stroke = sel ? 1.6f : 0.9f; AvBind.Color(box.Label, sel ? AvInk.Ink : c);
             if (box.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = enabled[st];
         }
     }
@@ -622,12 +624,11 @@ internal sealed class WmcStationBoard : AvPart
     {
         AvState st = WmcState.Of(r.StateClass);
         int slot = Array.IndexOf(rows, r); bool sel = page * RowsPerPage + slot == selected;
-        Color picked = AvTheme.Picked;
+        Color picked = AvInk.Select;
         Color surface = AvStyleHost.FuiColor("surface", AvTheme.Surface);
         Color raised = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
         r.Frame.Paint(sel ? raised : r.Hover ? Color.Lerp(surface, raised, 0.7f) : surface, Color.clear);
-        r.Frame.SetBracket(sel ? 3.5f : 0f, sel ? picked.WithAlpha(0.65f) : Color.clear);
-        AvBind.Color(r.Rail, sel ? picked : WmcState.Color(AvStates.Class(st)));
+        AvBind.Color(r.Rail, sel ? picked : st == AvState.Caution || st == AvState.Danger ? AvInk.State(st) : Color.clear);
         AvBind.Color(r.Num, sel ? picked : AvInk.Dim);
         AvBind.Color(r.Store, !r.Enabled ? AvTheme.Disabled : AvInk.Ink);
         r.Clear.Restyle(); r.Link.Restyle();
@@ -698,6 +699,7 @@ internal sealed class WmcStorePicker : AvPart
     public void Bind(int slot, string name, string verdict, string level, bool selected, string tip)
     {
         Cell c = cells[slot]; c.NameFull = name; c.VerdictFull = verdict; c.Level = level ?? ""; c.Selected = selected;
+        AvTip.Set(c.Root, tip);
         FitCell(c); Paint(c);
     }
 
@@ -748,10 +750,8 @@ internal sealed class WmcStorePicker : AvPart
         Color surface = AvStyleHost.FuiColor("surface", AvTheme.Surface);
         Color raised = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
         Color accent = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        c.Frame.Stroke = c.Selected ? 1f : 0f;
-        c.Frame.SetBracket(c.Selected ? 3.5f : 0f, c.Selected ? accent.WithAlpha(0.65f) : Color.clear);
-        c.Frame.Paint(c.Selected ? raised : c.Hover ? Color.Lerp(surface, raised, 0.7f) : surface, c.Selected ? accent : Color.clear);
-        AvBind.Color(c.Rail, c.Selected ? accent : c.Level.Length > 0 ? WmcState.Level(c.Level) : AvTheme.RailInfo);
+        c.Frame.Paint(c.Selected ? raised : c.Hover ? Color.Lerp(surface, raised, 0.7f) : surface, Color.clear);
+        AvBind.Color(c.Rail, c.Selected ? accent : c.Level == "bad" || c.Level == "warn" ? WmcState.Level(c.Level) : Color.clear);
         AvBind.Color(c.Name, AvInk.Ink); AvBind.Color(c.Verdict, c.Level.Length > 0 ? WmcState.Level(c.Level) : AvInk.Dim);
     }
 

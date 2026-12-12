@@ -23,6 +23,7 @@ internal static class MfdLayout
     internal struct Columns
     {
         public Rect Panel;
+        public float PanelScale;
 
         public Rect Log;
 
@@ -61,6 +62,7 @@ internal static class MfdLayout
 
         Rect panel;
         Rect log;
+        float panelScale = 1f;
         if (folded)
         {
             panel = new Rect(rail.xMax + Gap, top - Edge, 0f, 0f);
@@ -70,8 +72,13 @@ internal static class MfdLayout
         {
             float mapReserve = Mathf.Min(385f, w * .41f);
             float maxPanel = Mathf.Max(1f, w - Edge * 2f - railWidth - Gap * 2f - mapReserve);
-            float pw = Mathf.Min(panelWidth, maxPanel);
-            float feedHeight = MfdFieldLog.Hidden ? 0f : MfdFieldLog.Height;
+            // Recover some of the type size lost to the cockpit canvas at 720p. Limit the
+            // extra width to leave at least half the screen for the chart on compact displays.
+            float space = w * .5f - Edge * 2f - railWidth - Gap * 2f;
+            float scaleLimit = Mathf.Clamp(space / Mathf.Max(1f, panelWidth), 1f, 1.25f);
+            panelScale = Mathf.Clamp(1f / Mathf.Max(.1f, pixelsPerUnit), 1f, scaleLimit);
+            float pw = Mathf.Min(panelWidth * panelScale, maxPanel);
+            float feedHeight = MfdFieldLog.Hidden ? 0f : MfdFieldLog.Height * panelScale;
             float panelHeight = feedHeight > 0f
                 ? Mathf.Max(0f, innerHeight - feedHeight - Gap)
                 : innerHeight;
@@ -97,6 +104,7 @@ internal static class MfdLayout
         return new Columns
         {
             Panel = panel,
+            PanelScale = panelScale,
             Log = log,
             Map = map,
             Controls = controls,

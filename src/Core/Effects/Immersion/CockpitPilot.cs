@@ -1,9 +1,43 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
+
+// Optional grip locators for side-by-side seats and articulated yokes.
+// All references are local to the aircraft prefab.
+internal sealed class CockpitSeatControls : MonoBehaviour
+{
+    [SerializeField] internal Pilot occupant;
+    [SerializeField] internal Transform stick, throttle;
+    [SerializeField] internal bool stickOnRight;
+    [SerializeField] internal Vector3 stickPalm, throttlePalm;
+    [SerializeField] internal Vector3 kneeRest, ankleRest;
+    [SerializeField] internal float seatOffset;
+    [SerializeField] internal Vector3 stickElbow;
+    [SerializeField] internal float stickGripYaw;
+    [SerializeField] internal bool shadedSuit;
+    [SerializeField] internal MeshRenderer[] cabinControls;
+    private int[] cabinLayers;
+
+    // A cabin drawn by the main camera has no depth in the cockpit pass.
+    // Let the moving handles occlude the fingers while the body is visible.
+    internal void ShowWithBody(bool visible)
+    {
+        if (cabinControls == null || visible == (cabinLayers != null)) return;
+        if (visible) cabinLayers = new int[cabinControls.Length];
+        for (int i = 0; i < cabinControls.Length; i++)
+        {
+            if (cabinControls[i] == null) continue;
+            GameObject part = cabinControls[i].gameObject;
+            if (visible) cabinLayers[i] = part.layer;
+            part.layer = visible ? PhysicsLayers.Cockpit : cabinLayers[i];
+        }
+        if (!visible) cabinLayers = null;
+    }
+
+    private void OnDisable() => ShowWithBody(false);
+}
 
 internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
 {
@@ -12,15 +46,15 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
     private readonly PilotReflection reflection = new PilotReflection();
     private readonly Kneeboard kneeboard = new Kneeboard();
     private Aircraft bound;
+    private Transform boundEye;
+    private CockpitSeatControls seat;
     private Transform cockpit;
     private ControlInputs inputs;
     private readonly List<SkinnedMeshRenderer> meshes = new List<SkinnedMeshRenderer>(8);
-    private readonly List<Transform> grips = new List<Transform>(32);
-    private Transform stick, throttle;
-    private Vector3 stickGrip, throttleGrip;
-    private Quaternion stickRotation, throttleRotation;
+    private readonly List<global::Cockpit> panels = new List<global::Cockpit>(2);
+    private readonly List<MeshFilter> handles = new List<MeshFilter>(8);
     private float nextResolveAt, retryAt;
-    private bool warned, active, gripResolved, pendingLight;
+    private bool warned, active, pendingLight;
     private float latestAmbient = 1f, latestChestLift = .5f;
     private Vector3 latestForce = Vector3.up;
 
@@ -67,14 +101,18 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
             reflection.Release();
             kneeboard.SetVisible(false);
             rig.SetBodyVisible(false);
+            if (seat != null) seat.ShowWithBody(false);
             if (aircraft != bound || !cockpitView) Release();
             return;
         }
-        if (aircraft != bound || !rig.Valid)
+        if (aircraft != bound || aircraft.cockpitViewPoint != boundEye || !rig.Valid)
         {
-            if (Time.unscaledTime >= retryAt && !Bind(aircraft, camera)) { retryAt = Time.unscaledTime + .5f; return; }
+            if (Time.unscaledTime < retryAt) return;
+            if (!Bind(aircraft, camera)) { retryAt = Time.unscaledTime + .5f; return; }
+            active = true;
         }
         rig.SetBodyVisible(wantBody);
+        if (seat != null) seat.ShowWithBody(wantBody);
         kneeboard.SetVisible(wantBody && kneeboard.Bound);
         kneeboard.SetLight(Mathf.Clamp(ambient, .06f, 1f));
         rig.SetLight(ambient);
@@ -108,7 +146,10 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
     private bool Bind(Aircraft aircraft, Camera camera)
     {
         Release();
-        Pilot candidate = aircraft.pilots != null && aircraft.pilots.Length > 0 ? aircraft.pilots[0] : null;
+        boundEye = aircraft.cockpitViewPoint;
+        seat = boundEye != null ? boundEye.GetComponent<CockpitSeatControls>() : null;
+        Pilot candidate = seat != null ? seat.occupant :
+            aircraft.pilots != null && aircraft.pilots.Length > 0 ? aircraft.pilots[0] : null;
         if (candidate == null) return false;
         if (!Resolve(candidate, out SkinnedMeshRenderer source, out Animator animator)) return false;
         Shader shader = PilotAssets.GetBody();
@@ -122,29 +163,128 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         inputs = aircraft.GetInputs();
         cockpit = aircraft.cockpit != null ? aircraft.cockpit.transform : aircraft.transform;
         rig.SetFrame(cockpit);
-        gripResolved = false; nextResolveAt = 0f;
+        if (seat != null) rig.FitSeat(boundEye, true, seat.stickElbow, seat.shadedSuit);
+        else rig.FitSeat(boundEye, false);
+        if (seat != null && seat.ankleRest != Vector3.zero)
+            rig.FitPedals(boundEye, seat.seatOffset, seat.kneeRest, seat.ankleRest);
+        nextResolveAt = 0f;
         ResolveGrips();
         AttachKneeboard();
         return true;
     }
 
+    // The cockpit animates these pivots in Update. A throttle's pivot can be metres
+    // from its handle, and an aircraft may have a second set at the adjacent seat.
+    private struct Control
+    {
+        internal Transform Pivot;
+        internal Vector3 Palm;
+        internal float Range;
+        internal bool Rotation, Motion;
+
+        internal readonly float MaximumReach(Vector3 wrist, Vector3 shoulder, bool stick)
+        {
+            float maximum = Vector3.Distance(shoulder, Pivot.TransformPoint(wrist));
+            if (Range == 0f || !float.IsFinite(Range)) return maximum;
+            Vector3 offset = Vector3.Scale(wrist, Pivot.localScale);
+            for (int i = 0; i < (stick ? 9 : 3); i++)
+            {
+                float travel = Range * i * .5f;
+                Quaternion turn = stick ? Quaternion.Euler((i / 3 - 1) * Range, 0, (i % 3 - 1) * Range)
+                    : Rotation ? Quaternion.Euler(travel, 0, 0) : Pivot.localRotation;
+                Vector3 point = (Motion ? Vector3.forward * travel : Pivot.localPosition) + turn * offset;
+                Vector3 world = Pivot.parent != null ? Pivot.parent.TransformPoint(point) : point;
+                maximum = Mathf.Max(maximum, Vector3.Distance(shoulder, world));
+            }
+            return maximum;
+        }
+    }
+
     private void ResolveGrips()
     {
-        if (cockpit == null || gripResolved && (stick == null || stick.gameObject != null) && (throttle == null || throttle.gameObject != null)) return;
-        if (Time.unscaledTime < nextResolveAt) return;
+        if (cockpit == null || (rig.StickBound && rig.ThrottleBound) || Time.unscaledTime < nextResolveAt) return;
         nextResolveAt = Time.unscaledTime + .5f;
-        gripResolved = true;
-        grips.Clear();
-        cockpit.GetComponentsInChildren(true, grips);
-        bool rightHandStick = DetectStickOnRight();
-        rig.SetControlHandedness(rightHandStick);
-        stick = BestGrip(grips, "stick", "cyclic", true, rightHandStick, out stickGrip, out stickRotation, out float stickReach);
-        throttle = BestGrip(grips, "throttle", "collective", false, !rightHandStick, out throttleGrip, out throttleRotation, out float throttleReach);
-        if (stickReach > 0f) rig.FitControlReach(true, stickReach);
-        if (throttleReach > 0f) rig.FitControlReach(false, throttleReach);
+        Control stick = default, throttle = default;
+        if (seat != null)
+        {
+            stick.Pivot = seat.stick;
+            stick.Palm = seat.stickPalm;
+            throttle.Pivot = seat.throttle;
+            throttle.Palm = seat.throttlePalm;
+        }
+        else
+        {
+            // In flight the physical cockpit can be detached from the aircraft hierarchy.
+            cockpit.GetComponentsInChildren(true, panels);
+            if (panels.Count == 0) bound.GetComponentsInChildren(true, panels);
+            foreach (global::Cockpit panel in panels)
+            {
+                if (panel == null || panel.aircraft != bound) continue;
+                if (panel.joysticks != null)
+                    foreach (var lever in panel.joysticks)
+                        if (lever != null) Consider(ref stick, lever.transform, lever.range, true, false);
+                if (panel.throttles != null)
+                    foreach (var lever in panel.throttles)
+                        if (lever != null) Consider(ref throttle, lever.transform, lever.range, lever.rotation, lever.motion);
+            }
+            panels.Clear();
+            handles.Clear();
+        }
+
+        // Test the actual handle against the seated pilot, never the aircraft centreline.
+        bool right = true;
+        if (seat != null) right = seat.stickOnRight;
+        else if (throttle.Pivot != null) right = LateralOffset(throttle) < .1f;
+        else if (stick.Pivot != null) right = LateralOffset(stick) >= -.15f;
+        if (rig.StickOnRight != right) kneeboard.Detach();
+        rig.SetControlHandedness(right);
+        BindGrip(stick, true, right);
+        BindGrip(throttle, false, !right);
+        rig.PoseFingers();
         rig.CopySeatedPose();
-        rig.AttachControls(stick, stickGrip, stickRotation, throttle, throttleGrip, throttleRotation);
-        grips.Clear();
+
+        float LateralOffset(Control control) =>
+            Vector3.Dot(control.Pivot.TransformPoint(control.Palm) - rig.Chest.position, cockpit.right);
+    }
+
+    private void Consider(ref Control closest, Transform pivot, float range, bool rotation, bool motion)
+    {
+        if (pivot == null) return;
+        // Prefer the handle over small child meshes such as trim wheels.
+        pivot.GetComponentsInChildren(true, handles);
+        MeshFilter handle = null;
+        float largest = 0;
+        foreach (MeshFilter filter in handles)
+        {
+            if (filter == null || filter.sharedMesh == null) continue;
+            float size = filter.transform.TransformVector(filter.sharedMesh.bounds.size).sqrMagnitude;
+            if (size <= largest) continue;
+            largest = size;
+            handle = filter;
+        }
+        if (handle == null) return;
+        Vector3 point = handle.transform.TransformPoint(CockpitPilotRig.GripPoint(handle.sharedMesh));
+        if (closest.Pivot != null && (point - rig.Chest.position).sqrMagnitude >=
+            (closest.Pivot.TransformPoint(closest.Palm) - rig.Chest.position).sqrMagnitude) return;
+        closest = new Control
+        {
+            Pivot = pivot, Palm = pivot.InverseTransformPoint(point), Range = range, Rotation = rotation, Motion = motion
+        };
+    }
+
+    private void BindGrip(Control control, bool stick, bool right)
+    {
+        if (control.Pivot == null || (stick ? rig.StickBound : rig.ThrottleBound)) return;
+        Transform shoulder = rig.Bone(right ? "upperarm_R" : "upperarm_L");
+        if (shoulder == null) return;
+        // Control axes come from the animated pivot. Imported child meshes may be Z-up.
+        Quaternion rotation = Quaternion.LookRotation(stick ? Vector3.up : right ? Vector3.left : Vector3.right, Vector3.forward);
+        if (stick && seat != null && seat.stickGripYaw != 0f)
+            rotation = Quaternion.AngleAxis(seat.stickGripYaw, Vector3.up) * rotation;
+        Vector3 offset = rotation * CockpitPilotRig.PalmOffset(stick, right);
+        Vector3 wrist = control.Palm - control.Pivot.InverseTransformVector(control.Pivot.rotation * offset);
+        float reach = control.MaximumReach(wrist, shoulder.position, stick);
+        rig.BindGrip(stick, control.Pivot, wrist, rotation, reach);
     }
 
     private void AttachKneeboard()
@@ -156,73 +296,6 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         if (thigh == null || shin == null || shader == null || cockpit == null) return;
         kneeboard.Bind(thigh, shin, cockpit.up, right, bound, shader);
         rig.SetCompanion(kneeboard.Renderer);
-    }
-
-    private bool DetectStickOnRight()
-    {
-        float sum = 0f;
-        for (int i = 0; i < grips.Count; i++)
-        {
-            Transform node = grips[i];
-            if (node == null || node.GetComponentInChildren<MeshRenderer>(true) == null) continue;
-            string name = node.name.ToLowerInvariant();
-            if (name.Contains("stick") || name.Contains("cyclic")) sum += cockpit.InverseTransformPoint(node.position).x;
-            else if (name.Contains("throttle") || name.Contains("collective")) sum -= cockpit.InverseTransformPoint(node.position).x;
-        }
-        return sum >= 0f;
-    }
-
-    private Transform BestGrip(List<Transform> nodes, string primary, string secondary, bool joystick, bool rightHand,
-        out Vector3 gripLocal, out Quaternion gripRotation, out float shoulderDistance)
-    {
-        gripLocal = Vector3.zero;
-        gripRotation = Quaternion.identity;
-        shoulderDistance = 0f;
-        Transform hand = rig.Bone(rightHand ? "hand_R" : "hand_L"), shoulder = rig.Bone(rightHand ? "upperarm_R" : "upperarm_L");
-        if (hand == null || shoulder == null) return null;
-        Transform best = null;
-        float bestDistance = float.PositiveInfinity;
-        for (int i = 0; i < nodes.Count; i++)
-        {
-            Transform node = nodes[i];
-            if (node == null || node.GetComponentInChildren<MeshRenderer>(true) == null) continue;
-            string name = node.name.ToLowerInvariant();
-            if (!name.Contains(primary) && !name.Contains(secondary)) continue;
-            float side = cockpit.InverseTransformPoint(node.position).x;
-            if ((rightHand && side < -.15f) || (!rightHand && side > .15f)) continue;
-            if (!CockpitPilotRig.TryFindGrip(node, hand, shoulder, rightHand, joystick,
-                out Vector3 candidateGrip, out Quaternion candidateRotation, out float candidateDistance)) continue;
-            if (candidateDistance < bestDistance)
-            {
-                bestDistance = candidateDistance;
-                best = node;
-                gripLocal = candidateGrip;
-                gripRotation = candidateRotation;
-            }
-        }
-        if (best == null) shoulderDistance = NearestLeverReach(nodes, primary, secondary, rightHand, shoulder.position);
-        return best;
-    }
-
-    private float NearestLeverReach(List<Transform> nodes, string primary, string secondary, bool rightHand, Vector3 shoulderPosition)
-    {
-        float nearest = float.PositiveInfinity;
-        for (int i = 0; i < nodes.Count; i++)
-        {
-            Transform node = nodes[i];
-            if (node == null) continue;
-            string name = node.name.ToLowerInvariant();
-            if (!name.Contains(primary) && !name.Contains(secondary)) continue;
-            float side = cockpit.InverseTransformPoint(node.position).x;
-            if ((rightHand && side < -.15f) || (!rightHand && side > .15f)) continue;
-            foreach (MeshFilter filter in node.GetComponentsInChildren<MeshFilter>(true))
-            {
-                if (filter == null || filter.sharedMesh == null) continue;
-                Vector3 palm = filter.transform.TransformPoint(CockpitPilotRig.GripPoint(filter.sharedMesh));
-                nearest = Mathf.Min(nearest, Vector3.Distance(shoulderPosition, palm));
-            }
-        }
-        return float.IsFinite(nearest) ? nearest : 0f;
     }
 
     private bool Resolve(Pilot candidate, out SkinnedMeshRenderer source, out Animator animator)
@@ -242,11 +315,12 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
 
     private void Release()
     {
+        if (seat != null) seat.ShowWithBody(false);
         reflection.Release();
         kneeboard.Release();
         rig.Release();
-        bound = null; cockpit = null; inputs = null; stick = throttle = null;
-        active = gripResolved = pendingLight = false;
+        bound = null; boundEye = null; seat = null; cockpit = null; inputs = null;
+        active = pendingLight = false;
     }
 
     public void DescribeFx(IDictionary<string, object> state)

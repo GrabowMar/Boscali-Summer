@@ -13,10 +13,9 @@ namespace BoscaliSummer.Features.Support.Visuals;
 /// <summary>
 /// Dresses every FOB this machine knows in its field kit. The props come from the shared procedural plan
 /// (<see cref="OpsBaseLayout"/>) run on the replicated plots and seed over this machine's own terrain, so every peer
-/// grows the same base without a single prop crossing the wire. A module's kit unpacks once its truck has parked and
-/// stays while the module stands, is out on a mission or lies wrecked (a rebuild only brings a new truck); the
-/// perimeter grows with the core track. When the base moves, the old kit folds away and the new one unpacks plot by
-/// plot as the trucks arrive.
+/// grows the same base without a single prop crossing the wire. Stores mark a delivery bay while the truck is
+/// inbound. The module unpacks when it parks, stays through sorties, and leaves scattered stores when lost.
+/// The perimeter grows with the core track. On a move, each plot reappears as its own truck arrives.
 /// </summary>
 internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 {
@@ -107,27 +106,19 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             d.Root = new GameObject("BoscaliSummer FOB #" + w.Id).transform;
             d.Root.SetParent(Datum.origin, false);
         }
-        pieces.Clear();
-        plots.Clear();
-        var ground = new OpsTerrain(w.X, w.Z, w.Heading);
-        // Host build order, so neighbouring plots settle their shared edges the same way on every peer.
-        for (int i = 0; i < w.Modules.Length; i++)
-        {
-            OpsModuleWire m = w.Modules[i];
-            plots.Add(m.Plot);
-            if (Shows(m.State, w.Moving)) OpsBaseLayout.Expand(m.Plot, w.Seed, ground, pieces);
-        }
-        OpsBaseLayout.Perimeter(plots, w.Doctrine.Core, ground, pieces);
+        Plan(w, plots, pieces);
 
         long pose = Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed);
         wanted.Clear();
         int fresh = 0;
+        // Clear out staged stores before the structures occupying their footprint rise.
+        float start = d.Props.Count == 0 ? now : now + FoldS;
         for (int i = 0; i < pieces.Count; i++)
         {
             OpsPiece p = pieces[i];
             long key = Key(pose, in p);
             if (!wanted.Add(key) || d.Props.ContainsKey(key)) continue;
-            Placed placed = Spawn(w, d.Root, in p, now + MathF.Min(fresh++ * StaggerS, MaxStaggerS));
+            Placed placed = Spawn(w, d.Root, in p, start + UnpackDelay(p.Prop) + MathF.Min(fresh++ * StaggerS, MaxStaggerS));
             if (placed == null) continue;
             d.Props.Add(key, placed);
             Track(placed);
@@ -146,9 +137,33 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         }
     }
 
-    // shortcut: a module rebuilt after the base moved shows its kit before its new truck arrives; upgrade if that reads wrong in play.
-    private static bool Shows(byte state, bool moving) =>
-        state == OpsService.ModuleStanding || state == OpsService.ModuleOut || state == OpsService.ModuleLost && !moving;
+    internal static void Plan(OpsBaseWire w, List<OpsPlot> plots, List<OpsPiece> pieces)
+    {
+        pieces.Clear();
+        plots.Clear();
+        var ground = new OpsTerrain(w.X, w.Z, w.Heading);
+        // Host build order, so neighbouring plots settle shared edges identically on every peer.
+        for (int i = 0; i < w.Modules.Length; i++)
+        {
+            OpsModuleWire m = w.Modules[i];
+            plots.Add(m.Plot);
+            if (m.State == OpsService.ModuleStanding || m.State == OpsService.ModuleOut)
+                OpsBaseLayout.Expand(m.Plot, w.Seed, ground, pieces);
+            else if (!w.Moving && (w.Doctrine.Core > 0 || m.State == OpsService.ModuleLost))
+                OpsBaseLayout.Stores(m.Plot, m.State == OpsService.ModuleLost, ground, pieces);
+        }
+        OpsBaseLayout.Perimeter(plots, w.Doctrine.Core, ground, pieces);
+    }
+
+    // Unload supplies, assemble shelters, then raise tall structures.
+    private static float UnpackDelay(OpsProp prop) => prop switch
+    {
+        OpsProp.TentS or OpsProp.TentM or OpsProp.TentMNet or OpsProp.TentL or OpsProp.TentLNet or
+            OpsProp.ShelterIso or OpsProp.TarpShade or OpsProp.NetSmall => 0.4f,
+        OpsProp.Watchtower or OpsProp.LightTower or OpsProp.MastLpda or OpsProp.MastWhips or
+            OpsProp.MastLattice or OpsProp.DishTripod or OpsProp.LightPole or OpsProp.Windsock => 0.9f,
+        _ => 0f,
+    };
 
     private Placed Spawn(OpsBaseWire w, Transform root, in OpsPiece p, float start)
     {
@@ -251,7 +266,8 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         for (int i = 0; i < w.Modules.Length; i++)
         {
             OpsModuleWire m = w.Modules[i];
-            h = Mix(Mix(Mix(Mix(Mix(Mix(h, m.Module), Shows(m.State, w.Moving) ? 1 : 0), m.PlotSide), m.PlotZ), m.PlotShift), m.PlotYaw);
+            byte state = m.State == OpsService.ModuleOut ? OpsService.ModuleStanding : m.State;
+            h = Mix(Mix(Mix(Mix(Mix(Mix(h, m.Module), state), m.PlotSide), m.PlotZ), m.PlotShift), m.PlotYaw);
         }
         return h;
     }

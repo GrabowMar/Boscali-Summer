@@ -6,6 +6,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Immersion;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
@@ -64,6 +65,22 @@ internal sealed class MegaplanePilotControls : MonoBehaviour
             animation.pilotGrip = pilotGrip;
             animation.copilotGrip = copilotGrip;
             animation.throttleGrip = throttleGrip;
+            // The visible yoke and power levers have their own moving grip
+            // locators. The donor's scaled control meshes are only proxies.
+            if (aircraft.cockpitViewPoint != null && aircraft.pilots != null && aircraft.pilots.Length > 0)
+            {
+                var seat = aircraft.cockpitViewPoint.gameObject.AddComponent<CockpitSeatControls>();
+                seat.occupant = aircraft.pilots[0];
+                seat.stick = pilotGrip;
+                seat.stickOnRight = false;
+                seat.throttle = throttleGrip;
+                // Move from the aft face to the shaft below the thumb switches.
+                seat.stickPalm = new Vector3(.001f, -.054f, .021f);
+                seat.throttlePalm = new Vector3(0f, -.028f, .026f);
+                var handles = new List<MeshRenderer>(pilotRoll.GetComponentsInChildren<MeshRenderer>(true));
+                handles.AddRange(throttleBank.GetComponentsInChildren<MeshRenderer>(true));
+                seat.cabinControls = handles.ToArray();
+            }
         }
         else if (nodes.TryGetValue("FlightDeck_StickGrip", out pilotGrip) &&
                  nodes.TryGetValue("FlightDeck_ThrottleGrip", out throttleGrip))

@@ -28,6 +28,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     private sealed class ActiveSweep
     {
         public int SiteId; public byte Side; public FactionHQ OwnerHq; public bool MoversOnly;
+        public GroundVehicle Lead;
         public float TargetX, TargetZ, RadiusM, UntilGameTime, NextRefreshNow;
     }
 
@@ -80,6 +81,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         TickOrbitalTracks();
         TickPendingPasses(now, gameTime);
         TickActiveSweeps(now, gameTime);
+        TickDrops(gameTime);
         TickAsatFlights(now, gameTime);
     }
 
@@ -112,8 +114,77 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             WarOpsActionId.ReconPass => ExecuteSweep(ctx, moversOnly: false, out causalSentence),
             WarOpsActionId.MoverTracking => ExecuteSweep(ctx, moversOnly: true, out causalSentence),
             WarOpsActionId.AsatLaunch => ExecuteAsatLaunch(ctx, out causalSentence),
+            WarOpsActionId.TungstenRod => BeginDrop(ctx, out causalSentence),
             _ => false,
         };
+    }
+
+    private bool BeginDrop(in OpsActionContext ctx, out string sentence)
+    {
+        Vector2 span = TheaterFrame.Resolve();
+        if (IsSpaceDenied(ctx.Side, ctx.GameTime) ||
+            !OpsOrbit.Covers(ctx.Side, ctx.GameTime, span.x, span.y, ctx.TargetX, ctx.TargetZ))
+        {
+            sentence = "Release window closed · wait for the next pass";
+            return false;
+        }
+        // The pad owns the paid action, leaving the imager free to track during the drop.
+        ctx.Site.Stage = 1;
+        ctx.Site.ActiveUntilGameTime = ctx.GameTime + OpsOrders.DropSeconds + ctx.Def.DurationS;
+        sentence = $"Rod released over {ctx.TargetName} · impact in {OpsOrders.DropSeconds:0}s";
+        return true;
+    }
+
+    private void TickDrops(float gameTime)
+    {
+        IReadOnlyList<OpsSiteRecord> sites = ops.DomainSites;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            OpsSiteRecord pad = sites[i];
+            if (!pad.Alive || !pad.HasActiveAction || pad.ActiveAction != WarOpsActionId.TungstenRod ||
+                pad.Stage != 1 || gameTime < pad.ActiveFrom + OpsOrders.DropSeconds) continue;
+            pad.Stage = 2;
+            if (!WarState.TryGetZone(pad.ActiveTargetZoneId, out WarZoneView zone) || !OpsOrders.Hostile(pad.Side, zone))
+            {
+                pad.HasActiveAction = false;
+                pad.ActiveActionLabel = string.Empty;
+                ops.BroadcastFeedback(pad.Side, 0, "Orbit", "Sector changed hands · impact cancelled", false, HudTone.Caution);
+                ops.MarkDirtyAndSync();
+                continue;
+            }
+            OpsDefinitions.TryGetAction(pad.ActiveAction, out OpsActionDef stock);
+            OpsActionDef def = OpsOrders.Configure(stock, pad.Mode);
+            void Apply(WarEffectTargetKind kind, int id, string stat, WarEffectOp op, float factor)
+            {
+                WarState.AddOrUpdateEffect(new WarEffectSpec
+                {
+                    SourceId = OpsService.SourceIdFor(pad), TargetKind = kind, TargetId = id,
+                    Stat = stat, Op = op, Factor = factor, Label = def.EffectTag, UntilGameTime = pad.ActiveUntilGameTime,
+                });
+            }
+            Apply(WarEffectTargetKind.Zone, zone.Id, def.EffectStat, def.EffectOp, def.EffectFactor);
+            WarSnapshotView snap = WarState.Snapshot;
+            if (pad.Mode == 1)
+            {
+                for (int j = 0; j < snap.Links.Count; j++)
+                {
+                    WarLinkView link = snap.Links[j];
+                    if (link.ZoneA == zone.Id || link.ZoneB == zone.Id)
+                        Apply(WarEffectTargetKind.Link, link.Id, "supply", WarEffectOp.Multiply, 0.4f);
+                }
+            }
+            else if (pad.FreezeReadiness)
+            {
+                for (int j = 0; j < snap.Regiments.Count; j++)
+                {
+                    WarRegimentView r = snap.Regiments[j];
+                    if (r.ZoneId == zone.Id && r.Side == zone.Owner)
+                        Apply(WarEffectTargetKind.Regiment, r.Id, "readiness", WarEffectOp.Freeze, 0f);
+                }
+            }
+            ops.BroadcastFeedback(pad.Side, zone.Id, "Orbit", $"Orbital impact · {zone.Name} · strength reduced", false);
+            ops.MarkDirtyAndSync();
+        }
     }
 
     private bool ExecuteSweep(in OpsActionContext ctx, bool moversOnly, out string causalSentence)
@@ -139,7 +210,10 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
 
     private string RunSweep(in OpsActionContext ctx, bool moversOnly)
     {
-        float radius = MathF.Max(ctx.TargetRadiusM, moversOnly ? 12000f : 9000f);
+        bool still = !moversOnly && ctx.Def.Mode == 1;
+        float radius = MathF.Max(ctx.TargetRadiusM, moversOnly ? 12000f : still ? 18000f : 9000f);
+        ctx.Site.Stage = 2;
+        ctx.Site.ActiveFrom = ctx.GameTime;
         int revealed = RevealUnits(ctx.OwnerHq, ctx.TargetX, ctx.TargetZ, radius, moversOnly, out int samCount);
         OpsService.ApplyDefaultZoneEffect(ctx);
         WarState.AddOrUpdateEffect(new WarEffectSpec
@@ -151,9 +225,10 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             Label = moversOnly ? "mover_strike" : "recon_odds",
         });
 
-        activeSweeps.Add(new ActiveSweep
+        if (!still) activeSweeps.Add(new ActiveSweep
         {
             SiteId = ctx.Site.Id, Side = ctx.Side, OwnerHq = ctx.OwnerHq, MoversOnly = moversOnly,
+            Lead = moversOnly && ctx.Def.Mode == 1 ? FindMover(ctx, radius) : null,
             TargetX = ctx.TargetX, TargetZ = ctx.TargetZ, RadiusM = radius,
             UntilGameTime = ctx.GameTime + ctx.Def.DurationS, NextRefreshNow = ctx.Now + SweepRefreshIntervalS,
         });
@@ -196,6 +271,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         if (!TrySpawnAsatRocket(ctx, enemySat.Side, out AsatFlight flight)) { causalSentence = "ASAT launch vehicle unavailable"; return false; }
 
         activeAsats.Add(flight);
+        ctx.Site.Stage = 1;
+        ctx.Site.ActiveUntilGameTime = ctx.GameTime + AsatAscentDurationS + ctx.Def.DurationS;
         if (ctx.Side != WarState.LocalSide && !Application.isBatchMode && HudBus.Bound)
             HudBus.Notice("support", HudTone.Warning, "HOSTILE ASAT LAUNCH — INTERCEPT ASCENDING ROCKET", null);
         causalSentence = $"ASAT interceptor launching from {OpsService.ResolveZoneName(ctx.Site.ZoneId)} ({(int)AsatAscentDurationS}s to orbit)";
@@ -246,6 +323,24 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         }
     }
 
+    private static GroundVehicle FindMover(in OpsActionContext ctx, float radius)
+    {
+        GroundVehicle lead = null;
+        List<Unit> all = UnitRegistry.allUnits;
+        float nearest = radius * radius;
+        for (int i = 0; all != null && i < all.Count; i++)
+        {
+            if (!(all[i] is GroundVehicle u) || u == null || u.disabled || u.NetworkHQ == null ||
+                u.NetworkHQ == ctx.OwnerHq || MathF.Abs(u.speed) < 1.5f) continue;
+            GlobalPosition p = u.GlobalPosition();
+            float dx = ctx.TargetX - p.x, dz = ctx.TargetZ - p.z, d = dx * dx + dz * dz;
+            if (d >= nearest) continue;
+            nearest = d;
+            lead = u;
+        }
+        return lead;
+    }
+
     private void TickActiveSweeps(float now, float gameTime)
     {
         for (int i = activeSweeps.Count - 1; i >= 0; i--)
@@ -255,6 +350,14 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             { activeSweeps.RemoveAt(i); continue; }
             if (now < s.NextRefreshNow) continue;
             s.NextRefreshNow = now + SweepRefreshIntervalS;
+            if (s.Lead != null && !s.Lead.disabled && s.Lead.NetworkHQ != s.OwnerHq &&
+                ops.TryGetSite(s.SiteId, out OpsSiteRecord sat, out _))
+            {
+                GlobalPosition p = s.Lead.GlobalPosition();
+                sat.ActiveTargetX = s.TargetX = p.x;
+                sat.ActiveTargetZ = s.TargetZ = p.z;
+                ops.MarkDirtyAndSync();
+            }
             RevealUnits(s.OwnerHq, s.TargetX, s.TargetZ, s.RadiusM, s.MoversOnly, out _);
         }
     }
@@ -267,6 +370,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             if (f.Rocket == null || f.Rocket.disabled)
             {
                 activeAsats.RemoveAt(i);
+                ResolveAscent(f, gameTime, false);
                 ops.BroadcastFeedback(f.AttackerSide, 0, "ASAT", "ASAT interceptor shot down before reaching orbit!", isAi: false, HudTone.Caution);
                 if (f.EnemySide == WarState.LocalSide && !Application.isBatchMode && HudBus.Bound)
                     HudBus.Notice("support", HudTone.Ready, "Hostile ASAT intercepted — satellite safe", null);
@@ -279,8 +383,19 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
 
             activeAsats.RemoveAt(i);
             SpaceAsatRocket.Remove(f.Rocket);
+            ResolveAscent(f, gameTime, true);
             KillSatellite(f.AttackerSide, f.EnemySide, f.SourceId, f.DenialDurationS, gameTime);
         }
+    }
+
+    private void ResolveAscent(AsatFlight flight, float gameTime, bool reachedOrbit)
+    {
+        if (!ops.TryGetSite(flight.PadSiteId, out OpsSiteRecord pad, out _) ||
+            !pad.Alive || !pad.HasActiveAction || pad.ActiveAction != WarOpsActionId.AsatLaunch) return;
+        pad.Stage = reachedOrbit ? (byte)2 : (byte)0;
+        pad.HasActiveAction = reachedOrbit;
+        pad.ActiveUntilGameTime = reachedOrbit ? gameTime + flight.DenialDurationS : 0f;
+        if (!reachedOrbit) pad.ActiveActionLabel = string.Empty;
     }
 
     /// <summary>Server: an air-launched ASAT-79 reached its kill altitude for this side.</summary>
@@ -335,6 +450,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             {
                 if (Time.time < orbitAt) continue;
                 orbitAtBySide.Remove(side);
+                ops.SetLaunch(side);
                 sidesInOrbit.Add(side);
                 if (station) ops.BroadcastFeedback(side, 0, "Satellite", "SA-74K payload in orbit — satellite link up", isAi: false, HudTone.Ready);
             }
@@ -353,6 +469,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         float toOrbit = Sa74ControlState.LaunchOrbital(silo, new GlobalPosition(0f, silo.y, 0f), side);
         if (toOrbit <= 0f) return false;
         orbitAtBySide[side] = Time.time + toOrbit;
+        ops.SetLaunch(side, silo.x, silo.z, toOrbit);
         ops.BroadcastFeedback(side, station.ZoneId, "Satellite", $"SA-74K satellite launch — orbit in {Mathf.CeilToInt(toOrbit)}s", isAi: false, HudTone.Info);
         ops.Logger?.LogInfo($"[Support.Space] SA-74K launch for side-{side} from ({silo.x:F0}, {silo.z:F0})");
         return true;

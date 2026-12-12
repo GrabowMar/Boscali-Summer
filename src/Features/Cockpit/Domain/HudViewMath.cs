@@ -61,16 +61,21 @@ internal static class ThirdPersonHudLayout
 
     private const float BarClear = BarGap + BarWidth;
 
+    // The native nozzle sits just outside the central flight instruments. Cap the rail
+    // relative to viewport height so a wide screen or large text can't push it underneath.
+    private static float BoxOffset(float width, float height) =>
+        Math.Min(BoxOffsetXFraction * width, Math.Max(BoxWidth, height / 3f - BoxWidth * 0.5f - BarClear));
+
     public static RectF SpeedBox(float width, float height, RectF board = default) =>
-        KeepClear(KeepClearOf(new RectF(-BoxOffsetXFraction * width, 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
+        KeepClear(KeepClearOf(new RectF(-BoxOffset(width, height), 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
 
     public static RectF AltitudeBox(float width, float height, RectF board = default) =>
-        KeepClear(KeepClearOf(new RectF(BoxOffsetXFraction * width, 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
+        KeepClear(KeepClearOf(new RectF(BoxOffset(width, height), 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
 
     public static RectF HeadingBox(float width, float height, RectF board = default) =>
         KeepClear(KeepClearOf(new RectF(0f, HdgOffsetYFraction * height, HdgWidth, HdgHeight), board, GuardMargin), AircraftFrame(width, height));
 
-    public const float BarLabelDrop = 18f, BarLabelHalfWidth = 35f;
+    public const float BarLabelDrop = 21f, BarLabelHalfWidth = 46f;
 
     public static RectF AltitudeBlock(float width, float height, RectF board = default)
     {
@@ -382,9 +387,7 @@ internal static class FlightArcs
 
     public const float ThrottleNativeSweepDeg = 26f;
 
-    public const float LitWidth = 2f, UnlitWidth = 1f, Feather = 1f, UnlitAlpha = 0.35f, StepDeg = 1f;
-
-    public const float InkLift = 0.35f;
+    public const float LitWidth = 1.85f, UnlitWidth = 1f, Feather = 0.65f, UnlitAlpha = 0.60f, StepDeg = 1f;
 
     public static float At(float fraction, bool reversed)
     {
@@ -406,6 +409,11 @@ internal static class FlightArcs
     public static int Quant(float fraction) => float.IsNaN(fraction) ? -1 : (int)Math.Round(Math.Max(0f, Math.Min(1f, fraction)) * Segments * 2f);
 
     public static int Percent(float fraction) => float.IsNaN(fraction) ? 0 : (int)Math.Round(Math.Max(0f, Math.Min(1f, fraction)) * 100f);
+
+    // Named regions have aircraft-specific meanings and percentages. Use raw input only
+    // while the native reading is empty, e.g. on the first frame after changing seats.
+    public static ReadOnlySpan<char> ThrottleText(string reading, int percent, char[] scratch) =>
+        string.IsNullOrWhiteSpace(reading) ? scratch.AsSpan(0, PercentText(scratch, 0, percent)) : reading.AsSpan();
 
     public static int PercentText(char[] to, int start, int percent)
     {

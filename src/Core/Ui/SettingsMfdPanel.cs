@@ -91,11 +91,8 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private static string AmbientStatus(bool server)
     {
-        if (server)
-            return HostAuthority()
-                ? MfdStrings.Settings.ServerHostControlsAreSavedAutomatically
-                : MfdStrings.Settings.LockedTheseAreTheHostSValues;
-        return MfdStrings.Settings.ThisPilotSavedOnThisMachineHost;
+        if (!server) return "Saved locally";
+        return HostAuthority() ? "Live · Auto-save" : MfdStrings.Settings.LockedHostOnly;
     }
 
     protected override RectTransform Build(RectTransform host, float height)
@@ -122,6 +119,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private AvConsole BuildConsole(RectTransform body, float height, bool server)
     {
         AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 1 : 6, AvTokens.PanelWidth, height);
+        c.SetTitle(MfdStrings.Settings.Title);
         c.SetEyebrow(MfdStrings.Settings.System);
 
         var mode = new ModeSwitch(c.Root, SwitchMode);
@@ -137,6 +135,12 @@ internal sealed partial class SettingsMfdPanel : MfdPage
                 (AvIcon.Eye, "Visuals"),
                 (AvIcon.Gauge, "Perf"),
                 (AvIcon.DeviceFloppy, "Saves"));
+            tabs.SetTip(CPanels, "Colour scheme, panel effects, hover help and sound.");
+            tabs.SetTip(CMap, "Map appearance and overlays.");
+            tabs.SetTip(CHud, "Flight display, visor, controls and key bindings.");
+            tabs.SetTip(CVisuals, "Customise individual visual effects.");
+            tabs.SetTip(CPerf, "Presets, performance and maintenance.");
+            tabs.SetTip(CSaves, "Manage single-player battle saves.");
             BuildPanelsPage(c.Page(CPanels), CPanels);
             BuildMapPage(c.Page(CMap), CMap);
             BuildHudPage(c.Page(CHud), CHud);
@@ -170,6 +174,11 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     {
         if (ui != null) AvUiSound.Volume = ui.UiSoundVolume.Value;
         mode.Set(serverMode, HostAuthority());
+        RefreshFooter(c, server);
+    }
+
+    private void RefreshFooter(AvConsole c, bool server)
+    {
         string echo = Time.unscaledTime < actionEchoUntil ? actionEcho : null;
         c.Footer.Set(echo ?? AmbientStatus(server), echo != null ? AvState.Info : AvState.Inert);
     }
@@ -178,6 +187,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     {
         actionEcho = text;
         actionEchoUntil = Time.unscaledTime + 1.6f;
+        if (con != null) RefreshFooter(con, serverMode);
     }
 
     private void ApplyPending()
@@ -218,6 +228,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         {
             bool avail = enabled == null || enabled();
             bar.Interactable = avail;
+            AvTip.Set(bar.Rect, avail ? help : reason?.Invoke() ?? help);
             bar.Refresh();
         }
         RefreshBar();
@@ -241,7 +252,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             if (init && avail == lastAvail && Mathf.Approximately(lvl, lastLevel) && text == lastText && why == lastWhy)
                 return;
             init = true; lastAvail = avail; lastLevel = lvl; lastText = text; lastWhy = why;
-            slider.Bind(text, lvl, avail, avail ? help + " Now " + text + "." : why);
+            slider.Bind(text, lvl, avail, why);
         }
         slider = new SetSliderRow(flow.Content, title,
             setNorm != null ? norm =>
@@ -336,6 +347,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             serverHit = AvHit.On(serverBtn);
             serverHit.Hover = h => { hoverServer = h; Restyle(); };
             serverHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(true); };
+            AvTip.Set(pilotBtn.rectTransform, "Personal settings are saved on this device.");
 
             Restyle();
         }
@@ -362,10 +374,17 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             AvLay.Place(serverBtn.rectTransform, 4f + bw, 2f, bw, bh);
             AvLay.Place(pilotBar.rectTransform, 0f, bh - 2f, bw, 2f);
             AvLay.Place(serverBar.rectTransform, 0f, bh - 2f, bw, 2f);
-            AvLay.Place(pilotGlyph.rectTransform, 7f, (bh - 13f) * 0.5f, 13f, 13f);
-            AvLay.Place(pilotText.rectTransform, 21f, 0f, Mathf.Max(10f, bw - 25f), bh);
-            AvLay.Place(serverGlyph.rectTransform, 8f, (bh - 13f) * 0.5f, 13f, 13f);
-            AvLay.Place(serverText.rectTransform, 22f, 0f, Mathf.Max(10f, bw - 26f), bh);
+            PlaceLabel(pilotGlyph, pilotText, bw, bh);
+            PlaceLabel(serverGlyph, serverText, bw, bh);
+        }
+
+        private static void PlaceLabel(TMP_Text glyph, TMP_Text caption, float width, float height)
+        {
+            const float icon = 13f, gap = 6f;
+            float labelW = Mathf.Min(AvText.Width(caption) + 2f, Mathf.Max(10f, width - icon - gap - 8f));
+            float x = Mathf.Floor((width - icon - gap - labelW) * .5f);
+            AvLay.Place(glyph, x, (height - icon) * .5f, icon, icon);
+            AvLay.Place(caption, x + icon + gap, 0f, labelW, height);
         }
 
         public override void Restyle()
@@ -375,6 +394,8 @@ internal sealed partial class SettingsMfdPanel : MfdPage
                 hoverPilot == styledHoverP && hoverServer == styledHoverS)
                 return;
             styledGen = gen;
+            AvTip.Set(serverBtn.rectTransform, host ? MfdStrings.Settings.HostAuthorityChangesApplyLiveToThe
+                : MfdStrings.Settings.ClientReadOnlyShowingLiveServerRules);
             styledServer = serverMode;
             styledHost = host;
             styledHoverP = hoverPilot;
@@ -382,22 +403,22 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
             Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
             Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-            Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
             Color ink = AvInk.Ink;
             Color dim = AvInk.Dim;
             Color cy = AvInk.Select;
+            Color selected = Color.Lerp(s3, cy, .12f);
 
             well.Paint(s0, Color.clear);
 
             bool pilotOn = !serverMode;
-            pilotBtn.Paint(pilotOn ? s4.WithAlpha(1f) : hoverPilot ? s3 : Color.clear, Color.clear);
+            pilotBtn.Paint(pilotOn ? selected : hoverPilot ? s3 : Color.clear, Color.clear);
             pilotBar.color = pilotOn ? cy : Color.clear;
-            pilotText.color = pilotOn ? ink : dim;
+            pilotText.color = pilotOn || hoverPilot ? ink : dim;
             pilotGlyph.color = pilotOn ? cy : dim;
 
-            serverBtn.Paint(serverMode ? s4.WithAlpha(1f) : hoverServer ? s3 : Color.clear, Color.clear);
+            serverBtn.Paint(serverMode ? selected : hoverServer ? s3 : Color.clear, Color.clear);
             serverBar.color = serverMode ? cy : Color.clear;
-            serverText.color = serverMode ? ink : dim;
+            serverText.color = serverMode || hoverServer ? ink : dim;
             serverGlyph.color = serverMode ? cy : dim;
         }
     }

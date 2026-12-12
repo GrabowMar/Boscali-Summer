@@ -47,6 +47,7 @@ internal struct WarFrontSnapshot
     public WarCommanderTrait CommanderTrait;
     public bool HqAlive;
     public float FrozenUntilGameTime;
+    public WarDirective Directive;
 }
 
 internal struct WarRegimentSnapshot

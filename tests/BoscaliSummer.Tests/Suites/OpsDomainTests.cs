@@ -11,10 +11,10 @@ internal static class OpsDomainTests
     {
         TestRunner.BeginSuite("11. Support OPS Domain (Definitions, Planner & AI)");
 
-        TestRunner.Run("OpsDefinitions enables all 12 WarOpsActionId entries across 4 families and 6 site kinds", () =>
+        TestRunner.Run("OpsDefinitions enables all 13 WarOpsActionId entries across 4 families and 6 site kinds", () =>
         {
             IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
-            TestRunner.AssertEqual(12, all.Count, "all 12 OPS actions defined");
+            TestRunner.AssertEqual(13, all.Count, "all 13 OPS actions defined");
 
             var seenActions = new HashSet<WarOpsActionId>();
             var seenFamilies = new HashSet<WarOpsFamily>();

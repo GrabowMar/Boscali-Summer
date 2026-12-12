@@ -20,12 +20,22 @@ internal struct WarSeatSnapshot
     public string HolderName;
 }
 
+// Only products missing from the authored mission need an explicit, unmodified cycle time.
+internal struct WarExtraProduct
+{
+    public byte Side;
+    public string Key;
+    public float Interval;
+}
+
 [NetworkMessage]
 internal struct WarSnapshotMessage
 {
     public byte Protocol;
     public WarModelSnapshot Snapshot;
     public WarSeatSnapshot[] Seats;
+    public int[] IdleFactories;
+    public WarExtraProduct[] ExtraProducts;
 }
 
 [NetworkMessage]
@@ -45,6 +55,7 @@ internal enum WarOrderAction : byte
     PickCabinetChoice = 5,
     AcceptContract = 6,
     CancelContract = 7,
+    AdjustProduction = 8,
 }
 
 [NetworkMessage]
@@ -65,8 +76,12 @@ internal struct WarOrderMessage
     public int CardSerial;
     public int ChoiceIndex;
     public int ContractId;
+    public int ExpectedCount;
+    public int FactoryChange;
+    public string ProductKey;
     public ulong TargetPlayerId;
     public int RequestId;
+    public WarDirective Directive;
 }
 
 [NetworkMessage]
@@ -80,7 +95,9 @@ internal struct WarOrderReplyMessage
 
 internal sealed class WarNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 4;
+    internal const byte ProtocolVersion = 6;
+    private const int MaxIdleFactories = 4096;
+    private const int MaxExtraProducts = 1024;
 
     private const float OrderIntervalSeconds = 0.25f;
     private const int MaxSeats = 16;
@@ -149,6 +166,8 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             Protocol = ProtocolVersion,
             Snapshot = owner.ExportSnapshot(),
             Seats = owner.ExportSeats(),
+            IdleFactories = owner.ExportIdleFactories(),
+            ExtraProducts = owner.ExportExtraProducts(),
         });
     }
 
@@ -164,6 +183,8 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             Protocol = ProtocolVersion,
             Snapshot = owner.ExportSnapshot(),
             Seats = owner.ExportSeats(),
+            IdleFactories = owner.ExportIdleFactories(),
+            ExtraProducts = owner.ExportExtraProducts(),
         }, authenticatedOnly: true, excludeLocalPlayer: true);
     }
 
@@ -200,7 +221,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (message.Protocol != ProtocolVersion || message.Snapshot == null) return;
-        owner.ApplyRemoteSnapshot(message.Snapshot, message.Seats);
+        owner.ApplyRemoteSnapshot(message.Snapshot, message.Seats, message.IdleFactories, message.ExtraProducts);
     }
 
     internal void ReceiveDelta(INetworkPlayer _, WarDeltaMessage message)
@@ -235,7 +256,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         NetworkManagerNuclearOption netMgr = GameAccess.NetworkManagerOrNull;
         NetworkServer server = netMgr != null ? netMgr.Server : null;
         bool senderIsHost = sender.IsHost || (server != null && ReferenceEquals(sender, server.LocalPlayer));
-        string senderName = player.GetDisplayName(PlayerNameContext.Other);
+        string senderName = NetText.Clip(player.GetDisplayName(PlayerNameContext.Other), MaxNameLength);
         WarOrderResult result = owner.ApplyNetworkOrder(senderId, senderName, senderIsHost, msg);
         SendReply(sender, msg.RequestId, result.Accepted, result.CausalSentence);
         if (result.Accepted)
@@ -270,6 +291,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             w.WritePackedInt32(0); w.WriteSingle(0f);
             for (int k = 0; k < 10; k++) w.WritePackedInt32(0);
             w.WriteString(string.Empty); w.WritePackedInt32(0);
+            w.WritePackedInt32(0); w.WritePackedInt32(0);
             return;
         }
         w.WritePackedInt32(s.Revision); w.WriteSingle(FiniteOrZero(s.GameTime));
@@ -278,6 +300,18 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         WritePools(w, s.Pools); WriteEffects(w, s.Effects); WriteSeats(w, message.Seats);
         WriteSides(w, s.Sides); WriteContracts(w, s.Contracts);
         WriteWorldEvent(w, s.WorldEvent); WriteFlares(w, s.Flares);
+        int count = Math.Min(message.IdleFactories?.Length ?? 0, MaxIdleFactories);
+        w.WritePackedInt32(count);
+        for (int i = 0; i < count; i++) w.WritePackedInt32(message.IdleFactories[i]);
+        int extra = Math.Min(message.ExtraProducts?.Length ?? 0, MaxExtraProducts);
+        w.WritePackedInt32(extra);
+        for (int i = 0; i < extra; i++)
+        {
+            WarExtraProduct p = message.ExtraProducts[i];
+            w.WriteByte(p.Side);
+            w.WriteString(p.Key);
+            w.WriteSingle(p.Interval);
+        }
     }
 
     internal static WarSnapshotMessage ReadSnapshot(NetworkReader r)
@@ -288,18 +322,36 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         int revision = r.ReadPackedInt32(); float gameTime = r.ReadSingle();
         if (!float.IsFinite(gameTime)) return drop;
         WarZoneSnapshot[] zones = ReadZones(r); WarLinkSnapshot[] links = ReadLinks(r);
-        WarFrontSnapshot[] fronts = ReadFronts(r); WarRegimentSnapshot[] regiments = ReadRegiments(r);
+        WarFrontSnapshot[] fronts = ReadFronts(r);
+        if (fronts == null) return drop;
+        WarRegimentSnapshot[] regiments = ReadRegiments(r);
         WarOffensiveSnapshot[] offensives = ReadOffensives(r); WarPoolSnapshot[] pools = ReadPools(r);
         WarEffectSnapshot[] effects = ReadEffects(r); WarSeatSnapshot[] seats = ReadSeats(r);
         WarSideSnapshot[] sides = ReadSides(r); WarContractSnapshot[] contracts = ReadContracts(r);
         bool worldOk = TryReadWorldEvent(r, out WarWorldEventSnapshot worldEvent);
         WarBattleFlare[] flares = ReadFlares(r);
-        if (zones == null || links == null || fronts == null || regiments == null || offensives == null ||
+        if (zones == null || links == null || regiments == null || offensives == null ||
             pools == null || effects == null || seats == null || sides == null || contracts == null || !worldOk || flares == null)
             return drop;
+        int idleCount = r.ReadPackedInt32();
+        if (idleCount < 0 || idleCount > MaxIdleFactories) return drop;
+        int[] idle = idleCount == 0 ? Array.Empty<int>() : new int[idleCount];
+        for (int i = 0; i < idleCount; i++) idle[i] = r.ReadPackedInt32();
+        int extraCount = r.ReadPackedInt32();
+        if (extraCount < 0 || extraCount > MaxExtraProducts) return drop;
+        var extra = extraCount == 0 ? Array.Empty<WarExtraProduct>() : new WarExtraProduct[extraCount];
+        for (int i = 0; i < extra.Length; i++)
+        {
+            byte side = r.ReadByte();
+            string key = r.ReadString();
+            float interval = r.ReadSingle();
+            if (side == 0 || string.IsNullOrWhiteSpace(key) || key.Length > 128 ||
+                !float.IsFinite(interval) || interval <= 0f) return drop;
+            extra[i] = new WarExtraProduct { Side = side, Key = key, Interval = interval };
+        }
         return new WarSnapshotMessage
         {
-            Protocol = protocol, Seats = seats,
+            Protocol = protocol, Seats = seats, IdleFactories = idle, ExtraProducts = extra,
             Snapshot = new WarModelSnapshot
             {
                 Revision = revision, GameTime = gameTime, Zones = zones, Links = links, Fronts = fronts,
@@ -426,6 +478,24 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         };
     }
 
+    private static void WriteDirective(NetworkWriter w, WarDirective d)
+    {
+        w.WriteByte((byte)d.Intent);
+        w.WriteByte((byte)d.Priority);
+        w.WriteByte((byte)d.Support);
+        w.WritePackedInt32(d.ObjectiveId);
+        w.WriteBooleanExtension(d.AirAssault);
+    }
+
+    private static WarDirective ReadDirective(NetworkReader r) => new()
+    {
+        Intent = (WarIntent)r.ReadByte(),
+        Priority = (WarPriority)r.ReadByte(),
+        Support = (WarSupport)r.ReadByte(),
+        ObjectiveId = r.ReadPackedInt32(),
+        AirAssault = r.ReadBooleanExtension(),
+    };
+
     internal static void WriteOrder(NetworkWriter w, WarOrderMessage m)
     {
         w.WriteByte(m.Protocol); w.WriteByte(m.Action); w.WriteByte(m.Side); w.WriteByte(m.Verb);
@@ -433,20 +503,35 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         w.WriteByte(m.Posture); w.WriteByte(m.Aggressiveness); w.WriteBooleanExtension(m.IsAirAssault);
         w.WriteByte(m.Doctrine); w.WritePackedInt32(m.CardSerial); w.WritePackedInt32(m.ChoiceIndex); w.WritePackedInt32(m.ContractId);
         w.WritePackedUInt64(m.TargetPlayerId); w.WritePackedInt32(m.RequestId);
+        WriteDirective(w, m.Directive);
+        if (m.Action == (byte)WarOrderAction.AdjustProduction)
+        {
+            w.WritePackedInt32(m.ExpectedCount);
+            w.WritePackedInt32(m.FactoryChange);
+            w.WriteString(m.ProductKey ?? string.Empty);
+        }
     }
 
     internal static WarOrderMessage ReadOrder(NetworkReader r)
     {
         byte protocol = r.ReadByte();
         if (protocol != ProtocolVersion) return new WarOrderMessage { Protocol = protocol };
-        return new WarOrderMessage
+        var order = new WarOrderMessage
         {
             Protocol = protocol, Action = r.ReadByte(), Side = r.ReadByte(), Verb = r.ReadByte(),
             FrontId = r.ReadPackedInt32(), ZoneId = r.ReadPackedInt32(), RegimentId = r.ReadPackedInt32(), TargetFrontId = r.ReadPackedInt32(),
             Posture = r.ReadByte(), Aggressiveness = r.ReadByte(), IsAirAssault = r.ReadBooleanExtension(),
             Doctrine = r.ReadByte(), CardSerial = r.ReadPackedInt32(), ChoiceIndex = r.ReadPackedInt32(), ContractId = r.ReadPackedInt32(),
             TargetPlayerId = r.ReadPackedUInt64(), RequestId = r.ReadPackedInt32(),
+            Directive = ReadDirective(r),
         };
+        if (order.Action == (byte)WarOrderAction.AdjustProduction)
+        {
+            order.ExpectedCount = r.ReadPackedInt32();
+            order.FactoryChange = r.ReadPackedInt32();
+            order.ProductKey = r.ReadString();
+        }
+        return order;
     }
 
     internal static void WriteOrderReply(NetworkWriter w, WarOrderReplyMessage m)
@@ -596,6 +681,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             w.WriteByte((byte)f.Aggressiveness); w.WriteString(NetText.Clip(f.PlanSentence, MaxSentenceLength));
             w.WriteString(NetText.Clip(f.CommanderName, MaxNameLength)); w.WriteByte((byte)f.CommanderTrait);
             w.WriteBooleanExtension(f.HqAlive); w.WriteSingle(FiniteOrZero(f.FrozenUntilGameTime));
+            WriteDirective(w, f.Directive);
         }
     }
 
@@ -612,13 +698,15 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             byte agg = r.ReadByte(); string sentence = NetText.Clip(r.ReadString(), MaxSentenceLength);
             string cmdName = NetText.Clip(r.ReadString(), MaxNameLength); byte trait = r.ReadByte();
             bool hqAlive = r.ReadBooleanExtension(); float frozenUntil = r.ReadSingle();
-            if (linkIds == null || regIds == null || !float.IsFinite(frozenUntil)) return null;
+            WarDirective directive = ReadDirective(r);
+            if (linkIds == null || regIds == null || !float.IsFinite(frozenUntil) || !directive.IsValid ||
+                posture > (byte)WarPosture.FallBack || agg > (byte)WarAggressiveness.Rush) return null;
             list[i] = new WarFrontSnapshot
             {
                 Id = id, Side = side, ComponentId = compId, LinkIds = linkIds, RegimentIds = regIds,
-                Posture = posture <= (byte)WarPosture.FallBack ? (WarPosture)posture : WarPosture.Hold,
+                Posture = (WarPosture)posture,
                 CommanderId = cmdId, HqZoneId = hqZone,
-                Aggressiveness = agg <= (byte)WarAggressiveness.Rush ? (WarAggressiveness)agg : WarAggressiveness.Balanced,
+                Aggressiveness = (WarAggressiveness)agg, Directive = directive,
                 PlanSentence = sentence, CommanderName = cmdName,
                 CommanderTrait = trait <= (byte)WarCommanderTrait.Quartermaster ? (WarCommanderTrait)trait : WarCommanderTrait.None,
                 HqAlive = hqAlive, FrozenUntilGameTime = frozenUntil,

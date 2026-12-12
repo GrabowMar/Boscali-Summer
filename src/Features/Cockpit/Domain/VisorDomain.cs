@@ -313,6 +313,8 @@ internal struct VisorFxInput
 
     public float Jam;
 
+    public float Fallout;
+
     public bool ShaderOn;
 
     public bool ReducedFlashes;
@@ -686,6 +688,15 @@ internal sealed class VisorFx
             floor = Math.Min(floor, 0.5f);
             if (!calm && Hash(slot * 7 + 3) < 0.1f) flick = Math.Min(flick, 0.8f);
             JamJitterDeg = (Hash(slot * 31 + 1) * 2f - 1f) * 1.6f * j;
+        }
+        else if (!calm && !emp && !hitOn && !BurstRunning && !Resyncing && i.Fallout > 0.04f)
+        {
+            // Faint scanlines and scattered dim cells on the visor only. Leave the jam warning,
+            // full-screen static and flight cues to actual interference.
+            float exposure = Clamp01(i.Fallout);
+            fine = 0.28f * exposure;
+            drop = 0.014f * exposure;
+            floor = 0.8f;
         }
 
         if (Resyncing)

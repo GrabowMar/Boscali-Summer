@@ -24,7 +24,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     private const float ThrottleDeadband = 0.07f;
     private const float HoverClimbSpeed = 16f;
     private const float HoverDescentSpeed = 10f;
-    private const float HoverVertGain = 2.6f;
+    private const float HoverVertGain = 1.8f;
     private const float HoverHorizGain = 2.8f;
     private const float HoverReserve = 0.94f;
     private const float HoverMinHorizAccel = 1.4f;
@@ -32,7 +32,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     private const float HoldLatchClimb = 0.65f;
     private const float HoldPosGain = 0.7f;
     private const float HoldPosMaxSpeed = 3f;
-    private const float HoldAltGain = 1.2f;
+    private const float HoldAltGain = 0.5f;
     private const float HoldAltMaxSpeed = 2f;
     private const float AxisLockFrom = 0.2f;
     private const float AxisLockTo = 0.4f;
@@ -70,21 +70,24 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     private Vector3 stick;
     private Vector3 rotorMix;
     private Vector2 attitudeTrim;
-    private Vector3 holdPoint;
+    private GlobalPosition holdPoint;
     private bool seeded;
     private bool holdingPlanar;
     private bool holdingAltitude;
+    private bool convertingForward;
     private float pilotThrottle;
     private float collectiveTrim;
     private float mixAuthority;
     private float collectiveCommand;
     private float holdAltitude;
     private float lastHoverStep;
+    private float hoverVectorDeg;
     private float remoteSwivelLimit = CruiseSwivelLimit;
     private float sentSwivelLimit = CruiseSwivelLimit;
     private float nextSwivelSync;
 
     internal Aircraft Owner => aircraft;
+    internal Vector3 PilotLevers { get; private set; }
     internal Sv78FlightRequestMode RequestMode { get; private set; } = Sv78FlightRequestMode.Auto;
     internal Sv78StopFoldPhase Phase => stopFold.Phase;
     internal float TiltDeg => stopFold.TiltDeg;
@@ -140,7 +143,21 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         }
         inputs = aircraft.GetInputs();
         CacheAeroParts();
+        // Pre-seed helipad VTOL hover pose immediately so frame 0 and Hangar previews start in 90 deg VTOL mode
+        stopFold.Reset(Sv78StopFoldPhase.VtolHover, Sv78StopFoldState.HoverTiltDeg);
+        if (propulsion != null)
+        {
+            propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
+            propulsion.angle = Sv78StopFoldState.HoverTiltDeg;
+            propulsion.swivelLimit = CruiseSwivelLimit;
+        }
+        if (inputs != null) inputs.customAxis1 = 0f;
         Sv78Net.Active.Add(this);
+    }
+
+    private void Start()
+    {
+        if (!seeded && aircraft != null) Seed();
     }
 
     private void OnDestroy() => Sv78Net.Active.Remove(this);
@@ -159,15 +176,13 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         appliedDragDelta = new float[aeroParts.Length];
         for (int i = 0; i < aeroParts.Length; i++)
             baseDrag[i] = aeroParts[i] != null ? aeroParts[i].dragArea : 0f;
-    }
 
-    internal void RefreshBaseDragSnapshot()
-    {
-        if (aeroParts == null) return;
-        for (int i = 0; i < aeroParts.Length; i++)
+        // LandingGear writes absolute drag to its parent throughout the gear cycle.
+        // Exclude those parts so unfolding never restores a delta the gear already erased.
+        foreach (LandingGear leg in GetComponentsInChildren<LandingGear>(true))
         {
-            if (aeroParts[i] == null) continue;
-            baseDrag[i] = Mathf.Max(0f, aeroParts[i].dragArea - appliedDragDelta[i]);
+            int index = Array.IndexOf(aeroParts, leg.attachedPart);
+            if (index >= 0) baseDrag[index] = 0f;
         }
     }
 
@@ -200,21 +215,58 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
     internal void CaptureCommand(Vector3 rawAxes)
     {
-        if (aircraft.pilots == null || aircraft.pilots.Length == 0) return;
-        PilotBaseState source = aircraft.pilots[0].currentState;
-        if (!(source is PilotPlayerState)) return;
+        if (aircraft.pilots == null || aircraft.pilots.Length == 0 || aircraft.pilots[0] == null ||
+            !(aircraft.pilots[0].currentState is PilotPlayerState player)) return;
 
-        commandSource = source;
+        commandSource = player;
         stick = new Vector3(Shape(rawAxes.z, StickDeadzone), Shape(rawAxes.y, StickDeadzone), Shape(rawAxes.x, StickDeadzone));
         stick.y *= Mathf.Abs(stick.y) * 0.5f + 0.5f;
-        float throttle = inputs.throttle;
-        if (source is PilotPlayerState player)
-        {
-            throttle = player.simulatedThrottle;
-            if (PlayerSettings.throttleUseNegative) throttle = 0.5f * (throttle + 1f);
-            if (aircraft.GetAircraftParameters().takeoffDistance == 0f && PlayerSettings.invertCollective) throttle = 1f - throttle;
-        }
+        float throttle = player.simulatedThrottle;
+        if (PlayerSettings.throttleUseNegative) throttle = 0.5f * (throttle + 1f);
+        if (player.collective && PlayerSettings.invertCollective) throttle = 1f - throttle;
         pilotThrottle = Mathf.Clamp01(throttle);
+        PilotLevers = new Vector3(Mathf.Clamp(rawAxes.x, -1f, 1f), Mathf.Clamp(rawAxes.z, -1f, 1f), pilotThrottle);
+
+        if (aircraft.disabled || !aircraft.Ignition || aircraft.IsAutoHoverEnabled()) return;
+        ControlsFilter filter = aircraft.GetControlsFilter();
+        if (filter == null || filter.flyByWire == null || !filter.flyByWire.Enabled) return;
+        if (stopFold.Phase == Sv78StopFoldPhase.VtolHover ||
+            (stopFold.Phase == Sv78StopFoldPhase.TiltTransition && stopFold.TiltDeg > 35f && aircraft.speed < 60f))
+        {
+            // While the rotors control attitude, native FBW sees a sustained rate error.
+            // Keep its integrators neutral so conversion cannot release a stored nose-down command.
+            filter.flyByWire.pitchAdjuster = 0f;
+            filter.flyByWire.i = 0f;
+            filter.flyByWire.rollTrim = 0f;
+        }
+        else if (convertingForward && aircraft.flightAssist && aircraft.rb != null &&
+                 pilotThrottle >= 0.5f && stick.z == 0f && transform.up.y > 0.7f)
+        {
+            // With the cyclic centered during conversion, arrest sink through the native
+            // pitch-rate controller. Pilot pitch input takes priority immediately.
+            float speed = Mathf.Max(1f, aircraft.speed);
+            float pitch = Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+            // Inverse dynamic-pressure trim curve, about 8° at 100 m/s and level at 200 m/s.
+            float trim = Mathf.Clamp(110000f / (speed * speed) - 2.8f, 0f, 11f);
+            float rateCommand = aircraft.rb.velocity.y * 0.035f + (pitch - trim) * 0.045f;
+            inputs.pitch = Mathf.Clamp(rateCommand, -0.45f, 0.45f) * Mathf.InverseLerp(155f, 105f, speed);
+        }
+    }
+
+    internal bool HasPlayerCommand =>
+        commandSource != null && aircraft.pilots != null && aircraft.pilots.Length > 0 &&
+        aircraft.pilots[0] != null && aircraft.pilots[0].currentState == commandSource;
+
+    private float ForwardSpeed()
+    {
+        // Measure horizontal travel along the hover heading even when cyclic pitches the
+        // nose down. In cruise, keep the full forward component through climbs and dives.
+        if (aircraft.rb == null) return aircraft.speed;
+        Vector3 velocity = aircraft.rb.velocity - SurfaceVelocity(aircraft.radarAlt);
+        Vector3 axis = transform.forward;
+        if (stopFold.Phase == Sv78StopFoldPhase.VtolHover || stopFold.Phase == Sv78StopFoldPhase.TiltTransition)
+            axis = Vector3.ProjectOnPlane(axis, Vector3.up).normalized;
+        return Mathf.Max(0f, Vector3.Dot(axis, velocity));
     }
 
     private void FixedUpdate()
@@ -235,30 +287,47 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
 
         bool local = GameManager.IsLocalAircraft(aircraft);
+        bool manual = local && HasPlayerCommand && !aircraft.IsAutoHoverEnabled();
+        if (!manual)
+        {
+            stick = Vector3.zero;
+            hoverVectorDeg = 0f;
+        }
         float dt = Time.fixedDeltaTime;
         bool gearDown = aircraft.gearDeployed || aircraft.gearState == LandingGear.GearState.LockedExtended;
+        float forwardSpeed = ForwardSpeed();
         Sv78StopFoldPhase targetPhase = Sv78AutoModeScheduler.ResolveTarget(
-            RequestMode, stopFold.Phase, aircraft.speed, aircraft.radarAlt, gearDown);
+            RequestMode, stopFold.Phase, forwardSpeed, aircraft.radarAlt, gearDown);
 
         float hoverTiltTarget = Sv78StopFoldState.HoverTiltDeg;
-        if (targetPhase == Sv78StopFoldPhase.VtolHover && stopFold.Phase == Sv78StopFoldPhase.VtolHover && local)
+        if (targetPhase == Sv78StopFoldPhase.VtolHover && stopFold.Phase == Sv78StopFoldPhase.VtolHover && manual)
             hoverTiltTarget = ComputeHoverTiltTarget();
-        else if (targetPhase == Sv78StopFoldPhase.VtolHover && aircraft.speed > 40f)
+        else if (targetPhase == Sv78StopFoldPhase.VtolHover && forwardSpeed > 40f)
             hoverTiltTarget = BrakeSwivelLimit;
         if (targetPhase == Sv78StopFoldPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Sv78StopFoldState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 32f, aircraft.speed)));
 
-        float transitionFloorDeg = Sv78AutoModeScheduler.ResolveTransitionTiltFloorDeg(aircraft.speed);
+        float transitionFloorDeg = ComputeTransitionTiltFloorDeg(forwardSpeed);
         bool quietHover = stealth != null && stealth.QuietRotor;
+        bool wasHovering = stopFold.Phase == Sv78StopFoldPhase.VtolHover;
         stopFold.Step(targetPhase, dt, hoverTiltTarget, transitionFloorDeg, quietHover);
+        if (!manual || targetPhase == Sv78StopFoldPhase.VtolHover || forwardSpeed >= 155f)
+            convertingForward = false;
+        else if (wasHovering && stopFold.Phase == Sv78StopFoldPhase.TiltTransition)
+            convertingForward = true;
 
         Vector3 compositeComWorld = ComputeCompositeCenterOfMass(out bool hasCom);
-        float liveCgZ = hasCom ? transform.InverseTransformPoint(compositeComWorld).z : 0f;
-        AlignNozzleToCg(rotorNozzleL, liveCgZ);
-        AlignNozzleToCg(rotorNozzleR, liveCgZ);
-        Quaternion tiltRot = Quaternion.AngleAxis(-stopFold.TiltDeg, Vector3.right);
-        if (rotorNozzleL != null) rotorNozzleL.localRotation = tiltRot;
-        if (rotorNozzleR != null) rotorNozzleR.localRotation = tiltRot;
+        Vector3 liveCgLocal = hasCom ? transform.InverseTransformPoint(compositeComWorld) : new Vector3(0f, -0.74f, 0f);
+        AlignNozzleToCg(rotorNozzleL, liveCgLocal.y, liveCgLocal.z, alignZ: true);
+        AlignNozzleToCg(rotorNozzleR, liveCgLocal.y, liveCgLocal.z, alignZ: true);
+        if (jetNozzleL != null) AlignNozzleToCg(jetNozzleL.transform, liveCgLocal.y, liveCgLocal.z, alignZ: false);
+        if (jetNozzleR != null) AlignNozzleToCg(jetNozzleR.transform, liveCgLocal.y, liveCgLocal.z, alignZ: false);
+        // Set nozzle orientations explicitly in aircraft frame so visual pylon tilt can never double-rotate thrust!
+        Quaternion tiltWorld = aircraft.transform.rotation * Quaternion.AngleAxis(-stopFold.TiltDeg, Vector3.right);
+        if (rotorNozzleL != null) rotorNozzleL.rotation = tiltWorld;
+        if (rotorNozzleR != null) rotorNozzleR.rotation = tiltWorld;
+        if (jetNozzleL != null) jetNozzleL.transform.rotation = aircraft.transform.rotation;
+        if (jetNozzleR != null) jetNozzleR.transform.rotation = aircraft.transform.rotation;
         ApplyPropulsionSharesAndDrag();
 
         propulsion.swivelLimit = Mathf.Max(CruiseSwivelLimit, stopFold.TiltDeg);
@@ -273,15 +342,13 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         }
         SyncSwivelLimit(propulsion.swivelLimit);
 
-        bool hasPlayer = aircraft.pilots != null && aircraft.pilots.Length > 0 &&
-                         commandSource != null && aircraft.pilots[0].currentState == commandSource;
         if (stopFold.Phase == Sv78StopFoldPhase.VtolHover && aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition)
         {
             Rigidbody body = aircraft.rb != null ? aircraft.rb : aircraft.CockpitRB();
             if (body != null)
             {
                 if (!hasCom) compositeComWorld = body.worldCenterOfMass;
-                if (!aircraft.IsAutoHoverEnabled() && hasPlayer)
+                if (manual)
                 {
                     Vector3 relVel = body.velocity - SurfaceVelocity(aircraft.radarAlt);
                     ApplyHoverFlight(body, compositeComWorld, relVel, aircraft.radarAlt, quietHover);
@@ -308,7 +375,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
                 }
                 else
                 {
-                    StabilizeTransitionFlight(body, compositeComWorld);
+                    StabilizeTransitionFlight(body, compositeComWorld, forwardSpeed, manual);
                 }
             }
         }
@@ -387,15 +454,14 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         if (!appliedAny && primaryBody != null) primaryBody.AddTorque(angularAccel, ForceMode.Acceleration);
     }
 
-    private void AlignNozzleToCg(Transform nozzle, float liveCgZ)
+    private void AlignNozzleToCg(Transform nozzle, float liveCgY, float liveCgZ, bool alignZ)
     {
         if (nozzle == null || aircraft == null) return;
         Vector3 acLocal = transform.InverseTransformPoint(nozzle.position);
-        if (Mathf.Abs(acLocal.z - liveCgZ) > 0.005f)
-        {
-            acLocal.z = liveCgZ;
-            nozzle.position = transform.TransformPoint(acLocal);
-        }
+        bool moved = false;
+        if (Mathf.Abs(acLocal.y - liveCgY) > 0.005f) { acLocal.y = liveCgY; moved = true; }
+        if (alignZ && Mathf.Abs(acLocal.z - liveCgZ) > 0.005f) { acLocal.z = liveCgZ; moved = true; }
+        if (moved) nozzle.position = transform.TransformPoint(acLocal);
     }
 
     private void StabilizeUncommandedHover(Rigidbody body, Vector3 compositeComWorld)
@@ -429,11 +495,11 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         ApplyCompositeTorque(body, compositeComWorld, (tiltAccel + up * yawAccel) * authority);
     }
 
-    private void StabilizeTransitionFlight(Rigidbody body, Vector3 compositeComWorld)
+    private void StabilizeTransitionFlight(Rigidbody body, Vector3 compositeComWorld, float forwardSpeed, bool manual)
     {
-        if (body == null || engine == null || aircraft.speed >= 82f || stopFold.TiltDeg < 14f) return;
-        float speedFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(58f, 82f, aircraft.speed));
-        float tiltAuth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(14f, 50f, stopFold.TiltDeg));
+        if (body == null || engine == null || forwardSpeed >= 82f) return;
+        float speedFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(58f, 82f, forwardSpeed));
+        float tiltAuth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 30f, stopFold.TiltDeg));
         float thrustAuth = Mathf.InverseLerp(0.05f, 0.40f, engine.GetThrustRatio());
         float authority = speedFade * tiltAuth * thrustAuth * (damage != null ? damage.HoverStability : 1f);
         if (authority <= 0.01f) return;
@@ -444,20 +510,49 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         heading.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, heading);
         float pitchDeg = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, -8f, 14f);
+        if (manual)
+        {
+            // Cyclic remains effective at low dynamic pressure. Carry a little incidence as
+            // the wing takes the load, then fade out and let native flight controls take over.
+            float incidence = 7f * Mathf.InverseLerp(22f, 58f, forwardSpeed);
+            pitchDeg = Mathf.Clamp(incidence - stick.z * 11f - body.velocity.y * 0.4f, -12f, 16f);
+        }
         Vector3 safeUp = Vector3.Cross((heading + Vector3.up * Mathf.Tan(pitchDeg * Mathf.Deg2Rad)).normalized, right).normalized;
+        if (manual)
+            safeUp = Quaternion.AngleAxis(-stick.x * 32f, heading) * safeUp;
         float currentYaw = Vector3.Dot(body.angularVelocity, up);
         Vector3 tiltOmega = body.angularVelocity - up * currentYaw;
         Vector3 tiltAccel = Vector3.ClampMagnitude(Vector3.Cross(up, safeUp) * 16f - tiltOmega * 6.0f, 22f);
+        if (manual)
+        {
+            float yawRate = Mathf.Lerp(HoverYawRate, 0.4f, Mathf.InverseLerp(0f, 60f, forwardSpeed));
+            tiltAccel += up * Mathf.Clamp((stick.y * yawRate - currentYaw) * 4f, -6f, 6f);
+        }
         ApplyCompositeTorque(body, compositeComWorld, tiltAccel * authority);
+    }
+
+    private float ComputeTransitionTiltFloorDeg(float speedMs)
+    {
+        // Only the rotor share can support weight as the wing gradually takes over.
+        float wingLiftFrac = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(26f, 78f, speedMs));
+        if (wingLiftFrac >= 0.999f) return 0f;
+        float mass = Mathf.Max(1f, aircraft.GetMass());
+        float unsupportedN = (1f - wingLiftFrac) * mass * Physics.gravity.magnitude;
+        float availN = (availableThrust != null ? availableThrust.Evaluate(speedMs) : Sv78Template.HoverMaxThrust)
+                     * (damage != null ? damage.RotorThrustCapacity : 1f)
+                     * (1f - stopFold.FanShare)
+                     * Mathf.Max(0.65f, engine != null ? engine.GetThrustRatio() : 1f);
+        float holdDeg = Mathf.Asin(Mathf.Clamp01(unsupportedN / Mathf.Max(1f, availN))) * Mathf.Rad2Deg;
+        return Mathf.Clamp(holdDeg, 0f, 68f);
     }
 
     private float ComputeHoverTiltTarget()
     {
         if (aircraft.radarAlt <= 0.35f)
-            return 90f - Mathf.Clamp01(stick.z) * 20f * Mathf.InverseLerp(12f, 6f, aircraft.speed);
+            return 90f - Mathf.Clamp01(stick.z) * 18f * Mathf.InverseLerp(6.5f, 3f, aircraft.speed);
         if (stick.z < -0.15f && aircraft.speed > 16f)
             return Mathf.Lerp(90f, BrakeSwivelLimit, Mathf.Clamp01(-stick.z));
-        return 90f;
+        return 90f - hoverVectorDeg;
     }
 
     private void ApplyHoverFlight(Rigidbody body, Vector3 compositeComWorld, Vector3 relativeVelocity, float altitude, bool quietHover)
@@ -473,9 +568,14 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         bool airborne = altitude > 0.35f;
         float dt = Time.fixedDeltaTime;
         if (Time.fixedTime - lastHoverStep > dt * 1.5f || !airborne)
+        {
             holdingPlanar = holdingAltitude = false;
+            collectiveTrim = 0f;
+            attitudeTrim = Vector2.zero;
+        }
         lastHoverStep = Time.fixedTime;
 
+        GlobalPosition position = body.position.ToGlobalPosition();
         Vector3 surfaceVelocity = body.velocity - relativeVelocity;
         Vector3 up = transform.up;
         Vector3 heading = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
@@ -486,6 +586,18 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         float g = Physics.gravity.magnitude;
         float mass = Mathf.Max(1f, aircraft.GetMass());
         float nominalThrust = (availableThrust != null ? availableThrust.Evaluate(aircraft.speed) : Sv78Template.HoverMaxThrust) * rotorCap;
+
+        if (!airborne && pilotThrottle <= 0.5f + ThrottleDeadband)
+        {
+            // Taxi with forward rotor tilt and nose-wheel steering. Trying to arrest
+            // horizontal motion here pitches the nose up and unloads the steering wheel.
+            hoverVectorDeg = 0f;
+            rotorMix = Vector3.zero;
+            mixAuthority = 1f;
+            collectiveCommand = pilotThrottle * Mathf.Min(0.65f, g * mass / Mathf.Max(1f, nominalThrust));
+            ApplyHoverMix();
+            return;
+        }
 
         var command = new Vector3(stick.x, 0f, stick.z);
         float sideAbs = Mathf.Abs(command.x);
@@ -501,12 +613,12 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         else if (airborne && !holdingPlanar && planarVelocity.magnitude < HoldLatchSpeed)
         {
             holdingPlanar = true;
-            holdPoint = body.position;
+            holdPoint = position;
         }
         if (holdingPlanar)
         {
             holdPoint += surfaceVelocity * dt;
-            desiredVelocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(holdPoint - body.position, Vector3.up) * HoldPosGain, HoldPosMaxSpeed);
+            desiredVelocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(holdPoint - position, Vector3.up) * HoldPosGain, HoldPosMaxSpeed);
         }
 
         Vector3 planarError = desiredVelocity - planarVelocity;
@@ -518,8 +630,26 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         Vector3 desiredThrust = (Vector3.up * g + horizontalAccel).normalized;
 
         float forwardAccel = airborne ? Vector3.Dot(heading, horizontalAccel) : 0f;
-        float vector = Mathf.Clamp(forwardAccel * 1.4f + Mathf.Abs(stick.y) * 3f, 0f, 14f);
-        Vector3 desiredUp = Quaternion.AngleAxis(-vector, right) * desiredThrust;
+        float vector = Mathf.Clamp(forwardAccel * 1.4f, 0f, 14f);
+        hoverVectorDeg = airborne ? vector : 0f;
+        // Compensate fuselage pitch only by the ACTUAL forward rotor tilt currently achieved so net thrust == desiredThrust!
+        float actualForwardTilt = Mathf.Clamp(90f - stopFold.TiltDeg, 0f, 16f);
+        Vector3 desiredUp = Quaternion.AngleAxis(-actualForwardTilt, right) * desiredThrust;
+
+        // A cruise-speed wing still carries the aircraft during conversion. Limit the
+        // nose-up flare until it unloads and use the presented rotor disks for braking.
+        float approachSpeed = Vector3.Dot(planarVelocity, heading);
+        float fastApproach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 65f, approachSpeed));
+        if (airborne && fastApproach > 0f)
+        {
+            float flareLimit = Mathf.Clamp(52000f / (approachSpeed * approachSpeed) - 3f - relativeVelocity.y * 0.3f, -6f, 10f);
+            float flare = Mathf.Atan2(-Vector3.Dot(desiredUp, heading), desiredUp.y) * Mathf.Rad2Deg;
+            desiredUp = Quaternion.AngleAxis(Mathf.Max(0f, flare - flareLimit) * fastApproach, right) * desiredUp;
+            hoverVectorDeg = Mathf.Lerp(hoverVectorDeg, CruiseSwivelLimit - BrakeSwivelLimit, fastApproach);
+            float diskDrag = 0.5f * aircraft.airDensity * approachSpeed * approachSpeed * 6f;
+            float brake = Mathf.Min(diskDrag, mass * 6f) * fastApproach * rotorCap;
+            body.AddForceAtPosition(-heading * brake, compositeComWorld);
+        }
 
         float authority = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(45f, 75f, stopFold.TiltDeg));
         if (authority <= 0f) return;
@@ -567,25 +697,25 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         else if (airborne && !holdingAltitude && Mathf.Abs(relativeVelocity.y) < HoldLatchClimb)
         {
             holdingAltitude = true;
-            holdAltitude = body.position.y;
+            holdAltitude = position.y;
         }
         if (holdingAltitude)
         {
             holdAltitude += surfaceVelocity.y * dt;
-            targetVertical = Mathf.Clamp((holdAltitude - body.position.y) * HoldAltGain, -HoldAltMaxSpeed, HoldAltMaxSpeed);
+            targetVertical = Mathf.Clamp((holdAltitude - position.y) * HoldAltGain, -HoldAltMaxSpeed, HoldAltMaxSpeed);
         }
 
         float verticalError = targetVertical - relativeVelocity.y;
         float nozzleTilt = (90f - stopFold.TiltDeg) * Mathf.Deg2Rad;
         float vertProj = Mathf.Max(0.45f, up.y * Mathf.Cos(nozzleTilt) + transform.forward.y * Mathf.Sin(nozzleTilt));
         float accelToCollective = mass / Mathf.Max(1f, nominalThrust * vertProj);
-        float demand = (g + Mathf.Clamp(verticalError * HoverVertGain, -9f, 10f)) * accelToCollective;
+        // The native fan spools over about a second. Damp excess thrust before the
+        // resulting climb has time to reverse the altitude error and start a bobble.
+        float excess = airborne && engine != null ? engine.GetThrustRatio() / accelToCollective - g : 0f;
+        float demand = (g + Mathf.Clamp(verticalError * HoverVertGain - excess, -9f, 10f)) * accelToCollective;
         if (airborne && demand + collectiveTrim > 0f && demand + collectiveTrim < 1f)
             collectiveTrim = Mathf.Clamp(collectiveTrim + verticalError * 0.055f * dt, -0.2f, 0.2f);
         float collective = Mathf.Clamp01(demand + collectiveTrim);
-        if (climbStick <= 0f)
-            collective = Mathf.Lerp(collective, pilotThrottle * Mathf.Min(0.65f, g * accelToCollective), Mathf.InverseLerp(0.35f, 0.05f, altitude));
-
         mixAuthority = authority;
         collectiveCommand = Mathf.Lerp(pilotThrottle, collective, authority);
         ApplyHoverMix();
@@ -594,11 +724,13 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     internal void ApplyHoverMix()
     {
         if (mixAuthority <= 0f || aircraft == null || aircraft.disabled || aircraft.IsAutoHoverEnabled() ||
-            commandSource == null || aircraft.pilots == null || aircraft.pilots.Length == 0 ||
-            aircraft.pilots[0].currentState != commandSource || inputs == null) return;
+            !HasPlayerCommand || inputs == null) return;
 
         inputs.pitch = Mathf.Lerp(inputs.pitch, rotorMix.x, mixAuthority);
-        inputs.yaw = Mathf.Lerp(inputs.yaw, rotorMix.y, mixAuthority);
+        // The nose wheel reads ControlInputs.yaw directly. Give it full rudder travel
+        // while on the ground, independent of the rotor yaw-rate controller.
+        if (aircraft.radarAlt > 0.35f)
+            inputs.yaw = Mathf.Lerp(inputs.yaw, rotorMix.y, mixAuthority);
         inputs.roll = Mathf.Lerp(inputs.roll, rotorMix.z, mixAuthority);
         inputs.throttle = collectiveCommand;
     }
@@ -686,7 +818,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
     private void Seed()
     {
-        bool fast = aircraft.speed > CruiseSeedSpeed && aircraft.radarAlt > HoverAlt;
+        bool fast = ForwardSpeed() > CruiseSeedSpeed && aircraft.radarAlt > HoverAlt;
         if (fast)
         {
             stopFold.Reset(Sv78StopFoldPhase.StopFoldJetCruise, 0f);
@@ -699,9 +831,12 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         }
         if (propulsion != null)
         {
+            propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
             propulsion.angle = stopFold.TiltDeg;
             propulsion.swivelLimit = Mathf.Max(CruiseSwivelLimit, stopFold.TiltDeg);
         }
+        if (inputs != null)
+            inputs.customAxis1 = 1f - Mathf.Clamp01(stopFold.TiltDeg / Mathf.Max(1f, propulsion != null ? propulsion.swivelLimit : CruiseSwivelLimit));
         if (!hinted && GameManager.IsLocalAircraft(aircraft))
         {
             hinted = true;

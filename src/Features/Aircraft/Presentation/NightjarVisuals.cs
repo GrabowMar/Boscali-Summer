@@ -934,7 +934,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
     [SerializeField] private Quaternion rest, fold, turn, camber, nativeWheelRest;
     [SerializeField] private Vector3 slideRest, up, spinAxis, steeringAxis;
     [SerializeField] private bool nose;
-    [SerializeField] private float pull, reach, hand;
+    [SerializeField] private float pull, hand;
 
     internal static void Install(Aircraft aircraft, Dictionary<string, (Vector3 Position, Vector3 Scale)> markers,
         Dictionary<string, Transform> nodes)
@@ -943,24 +943,22 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
         foreach (LandingGear gear in aircraft.GetComponentsInChildren<LandingGear>(true))
         {
             float x = root.InverseTransformPoint(gear.gearHinge.position).x;
-            string key = "NightjarGear_" + (Mathf.Abs(x) < .5f ? "F" : x < 0f ? "L" : "R") + "_";
+            bool isNose = Mathf.Abs(x) < .5f;
+            string key = "NightjarGear_" + (isNose ? "F" : x < 0f ? "L" : "R") + "_";
             if (!markers.TryGetValue(key + "pivot", out var pivot) || !markers.TryGetValue(key + "slide", out var end) ||
                 !markers.TryGetValue(key + "axle", out var axle) || !markers.TryGetValue(key + "wheel", out var wheel) ||
                 gear.wheels == null || gear.wheels.Length == 0)
                 throw new InvalidDataException("Missing Nightjar undercarriage for " + key);
-            bool main = Mathf.Abs(x) >= .5f;
-            if (main)
-            {
-                // Move the stock suspension, brakes and touchdown effects with the fitted wheel. The ray
-                // ends at the tyre tread and follows the oleo axis as the aircraft settles onto the mains.
-                Vector3 contact = wheel.Position - Vector3.up * gear.wheelRadius;
-                Vector3 up = (pivot.Position - end.Position).normalized;
-                Vector3 old = root.InverseTransformPoint(gear.castPoint.position);
-                gear.gearHinge.position += root.TransformVector(new Vector3(contact.x - old.x, 0f, contact.z - old.z));
-                gear.castPoint.position = root.TransformPoint(contact + up * gear.suspensionTravel);
-                gear.castPoint.rotation = Quaternion.FromToRotation(gear.castPoint.up, root.TransformDirection(up)) *
-                    gear.castPoint.rotation;
-            }
+            if (isNose) gear.wheelRadius = .325f; // Twin tyres in landing_gear.LEGS.
+            // The nose strut also slopes. Its contact must travel forward with the axle under load.
+            Vector3 contact = wheel.Position - Vector3.up * gear.wheelRadius;
+            Vector3 up = (pivot.Position - end.Position).normalized;
+            Vector3 old = root.InverseTransformPoint(gear.castPoint.position);
+            gear.gearHinge.position += root.TransformVector(new Vector3(contact.x - old.x, 0f, contact.z - old.z));
+            gear.castPoint.position = root.TransformPoint(contact + up * gear.suspensionTravel);
+            gear.castPoint.rotation = Quaternion.FromToRotation(gear.castPoint.up, root.TransformDirection(up)) *
+                gear.castPoint.rotation;
+
             Transform Node(string part, Transform parent, Vector3 position)
             {
                 Transform node = new GameObject(key + part).transform;
@@ -973,7 +971,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
             Transform trunnion = Node("pivot", gear.gearHinge.parent, pivot.Position);
             var leg = trunnion.gameObject.AddComponent<NightjarUndercarriage>();
             leg.gear = gear;
-            leg.nose = !main;
+            leg.nose = isNose;
             if (leg.nose)
             {
                 gear.steering = true;
@@ -1009,8 +1007,6 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
                 Vector3.Dot(square, level)) * Mathf.Rad2Deg, axis);
             leg.pull = down.magnitude - stow.magnitude;
             leg.up = -axis;
-            // The nose still uses its vertical donor ray. Main-gear travel is already along the oleo.
-            leg.reach = main ? 1f : 1f / Mathf.Max(.5f, (pivot.Position - end.Position).normalized.y);
         }
     }
 
@@ -1035,8 +1031,8 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
     private void FixedUpdate()
     {
         if (!nose || gear == null || !gear.enabled) return;
-        // Limit cornering to about 0.33 g on the Nightjar's 9.3 m wheelbase, with full travel at walking speed.
-        gear.steeringLock = Mathf.Min(58f, Mathf.Atan2(3.2f * 9.3f, gear.groundSpeed * gear.groundSpeed) * Mathf.Rad2Deg);
+        // Limit cornering to about 0.5 g (as on the KR-37) on the Nightjar's 9.3 m wheelbase, with full travel at walking speed.
+        gear.steeringLock = Mathf.Min(58f, Mathf.Atan2(4.9f * 9.3f, gear.groundSpeed * gear.groundSpeed) * Mathf.Rad2Deg);
     }
 
     private void LateUpdate()
@@ -1044,7 +1040,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
         if (gear == null) return;
         float t = Mathf.Clamp01(gear.foldAmount), swing = Smooth(.1f, .55f, t);
         transform.localRotation = rest * Quaternion.Slerp(Quaternion.identity, fold, Smooth(.2f, 1f, t));
-        float lift = Mathf.Clamp(gear.compressionDistance, 0f, gear.suspensionTravel) * reach;
+        float lift = Mathf.Clamp(gear.compressionDistance, 0f, gear.suspensionTravel);
         slide.localPosition = slideRest + up * (pull * Smooth(0f, .35f, t) + lift);
         // Nose steering centres before the leg starts turning into its well.
         float steer = hand * gear.steeringAngle * (1f - Smooth(0f, .1f, t));

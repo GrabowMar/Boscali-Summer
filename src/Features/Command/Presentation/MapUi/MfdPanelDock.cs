@@ -62,6 +62,7 @@ internal static class MfdPanelDock
     }
     private static readonly List<ConsoleSize> consoleSizes = new List<ConsoleSize>();
     private static float fullHeight, dockWidth;
+    private static float maxPageScale = 1f;
     private static int lastGlassGen = -1;
 
     public static RectTransform Ensure(Canvas canvas, MfdLayout.Columns columns)
@@ -95,6 +96,7 @@ internal static class MfdPanelDock
 
         fullHeight = columns.Panel.height;
         dockWidth = columns.Panel.width;
+        maxPageScale = Mathf.Max(1f, columns.PanelScale);
         dock.anchoredPosition = MfdLayout.TopLeftOf(columns.Panel);
         dock.localScale = Vector3.one;
         Resize(fullHeight, force: true);
@@ -309,7 +311,7 @@ internal static class MfdPanelDock
     // Pages author custom plots at a fixed width. Fit the complete surface in a narrow dock,
     // keeping the scroll viewport in the same logical coordinates as its controls.
     private static float PageScale(MFDScreen screen) =>
-        Mathf.Clamp(dockWidth / VisibleWidth(screen), .01f, 1f);
+        Mathf.Clamp(dockWidth / VisibleWidth(screen), .01f, maxPageScale);
 
     private static void FitConsoles(MFDScreen screen)
     {

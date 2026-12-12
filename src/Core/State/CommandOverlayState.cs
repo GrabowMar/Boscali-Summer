@@ -12,8 +12,30 @@ public static class SupportMapMode
     internal delegate bool OrbitReader(byte side, float time, out WarPoint start, out WarPoint end,
         out WarPoint overhead, out float footprint);
     internal static OrbitReader ReadOrbit;
+    internal static Action<byte, SupportMapPlot> ReadPlot;
+    // Borrow the full north-up colour raster. The command map owns its lifetime.
+    internal static Func<UnityEngine.Texture2D> SatelliteImage;
 
-    internal static void Clear() { TabChanged = null; ReadOrbit = null; }
+    internal static void Clear() { TabChanged = null; ReadOrbit = null; ReadPlot = null; SatelliteImage = null; }
+}
+
+/// <summary>Caller-owned drawing data. The support module filters these markers for the observing side.</summary>
+internal sealed class SupportMapPlot
+{
+    internal readonly List<WarPoint> Trucks = new(8);
+    internal WarPoint? Home, Target;
+    internal int ArmedSiteId;
+    internal float ArmedRange;
+    internal (WarPoint At, float Start, float End)? Launch;
+
+    internal void Clear()
+    {
+        Trucks.Clear();
+        Home = Target = null;
+        ArmedSiteId = 0;
+        ArmedRange = 0f;
+        Launch = null;
+    }
 }
 
 internal sealed class TacticalLogEntry
@@ -55,6 +77,24 @@ internal static class CommandOverlayState
     public static bool WarLayerOperation { get; private set; } = true;
     public static bool WarLayerSorties { get; private set; } = true;
     public static int SelectedFrontId { get; private set; }
+    public static bool StrPlanning { get; set; }
+    public static event Action<int> StrFrontPicked;
+    internal static bool ProductionVisible { get; set; }
+    internal static bool IndustryVisible { get; set; }
+    internal static bool ResourcesVisible { get; set; } = true;
+    internal static WarResource? ResourceFilter { get; set; }
+
+    public static void SelectStrFront(int id)
+    {
+        if (StrPlanning && id > 0) StrFrontPicked?.Invoke(id);
+    }
+
+    public static void ShowResources(bool visible, WarResource? filter = null)
+    {
+        ResourcesVisible = visible;
+        ResourceFilter = filter;
+        WarLayersChanged?.Invoke();
+    }
 
     public static void SetWarLayerEnabled(bool enabled)
     {
@@ -209,6 +249,9 @@ internal static class CommandOverlayState
 
     public static void ResetForScene()
     {
+        StrPlanning = ProductionVisible = IndustryVisible = false;
+        ResourcesVisible = true;
+        ResourceFilter = null;
         SupportMapMode.GestureArmed = false;
         WarLayerEnabled = true;
         WarLayerFronts = true;
@@ -219,6 +262,10 @@ internal static class CommandOverlayState
 
     public static void ClearBindings()
     {
+        StrPlanning = ProductionVisible = IndustryVisible = false;
+        ResourcesVisible = true;
+        ResourceFilter = null;
+        StrFrontPicked = null;
         SupportMapMode.Clear();
         AppearanceChanged = null;
         LayoutChanged = null;

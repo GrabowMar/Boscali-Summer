@@ -89,7 +89,7 @@ public sealed class AvAlert : AvPart
         base.Place(s);
         float tw = TextWidth(s.W);
         float th = AvText.Height(title, tw);
-        AvLay.Place(rail.rectTransform, 0f, 0f, 2f, s.H);
+        AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
         AvLay.Place(icon.rectTransform, PadX, PadY + 1f, IconSize, IconSize);
         AvLay.Place(title.rectTransform, TextX, PadY, tw, th);
         if (body.text.Length > 0)
@@ -107,7 +107,7 @@ public sealed class AvAlert : AvPart
         frame.Paint(AvStyleHost.Resolve(a.Background, c.WithAlpha(0.08f)), AvStyleHost.Resolve(a.Border, c.WithAlpha(0.45f)));
         rail.color = c;
         icon.color = c;
-        title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        title.color = c;
         body.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
         if (action != null) action.Restyle();
     }

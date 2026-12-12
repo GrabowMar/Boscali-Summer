@@ -1,372 +1,453 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using BepInEx.Configuration;
-using NuclearOption.MissionEditorScripts.Buttons;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
-// Avionics rebuild of the native aircraft selection / loadout menu, the same hijack as the MFD rebuilds: the native
-// menu keeps running underneath, faded out and click-through, and every control here reads native state and calls
-// the native method its own button would, so cost, rank, warhead and multiplayer rules stay the game's.
-// Laid out like the native screen so the airframe stays in view (user ruling 2026-12-07): HANGAR (pilot, airbase,
-// airframe tiles, requisition) top centre, FACTION top right, STORES / TUNING along the bottom with the hardpoint row
-// and weapon card, SORTIE readouts and FLY bottom right.
+// A single expandable toolbar inside the real selection menu. Its controls, dialogs, preview,
+// dropdowns and launch checks stay live, including aircraft-specific UI such as the Groza's.
 internal sealed partial class HangarConsole : MonoBehaviour
 {
-    private const float Margin = 16f, FactionHeight = 252f;
-    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-
     internal static ConfigEntry<bool> Enabled;
+    internal static ConfigEntry<string> SavedPresets;
     private static HangarConsole live;
 
     private AircraftSelectionMenu menu;
-    private RectTransform overlay;
-    private AvConsole hangar, factionPanel, sms, sortie;
-    private CanvasGroup mute;
-    private bool addedMute, wasInteractable, wasBlocking;
-    private float wasAlpha;
-    private readonly List<(CanvasGroup Group, bool Added, bool Ignored)> kept = new List<(CanvasGroup, bool, bool)>(2);
-
-    private AvStatRow pilot, faction, costs, weights;
-    private AvStepper airbase, fuel;
-    private AvSection airframesHead;
-    private AirframeTiles airframes;
-    private AvNote reserve;
-    private AvButtons acquire, donate, launch;
-    private AvRow escalation;
-    private string factionTitle;
+    private LoadoutSelector selector;
+    private Aircraft aircraft;
+    private AircraftDefinition Definition => aircraft != null ? aircraft.definition : null;
+    private string Key => Definition != null ? Definition.jsonKey : null;
+    private TuningReadout readout;
+    private HangarPresets presets;
+    private HangarPreset current, initial;
+    private bool pending, allowed, updating;
+    private int revision;
+    private readonly List<HangarPreset> undo = new(), redo = new();
+    private const int HistoryLimit = 12;
 
     public static void Attach(AircraftSelectionMenu menu)
     {
-        if (menu == null || Enabled == null || !Enabled.Value || Application.isBatchMode) return;
-        if (!(menu.transform.parent is RectTransform) || menu.GetComponent<HangarConsole>() != null) return;
-        menu.gameObject.AddComponent<HangarConsole>().Bind(menu);
+        if (menu == null || Application.isBatchMode || Enabled == null || menu.loadoutSelector == null ||
+            !(menu.transform is RectTransform) || menu.GetComponent<HangarConsole>() != null) return;
+        var tools = menu.gameObject.AddComponent<HangarConsole>();
+        try
+        {
+            tools.menu = menu;
+            tools.selector = menu.loadoutSelector;
+            tools.presets = HangarPresets.Parse(SavedPresets.Value);
+            tools.Build((RectTransform)menu.transform);
+            tools.selector.onLoadoutChange += tools.NativeChanged;
+            tools.selector.liveryDropdown.onValueChanged.AddListener(tools.NativePaint);
+            // A mission restart can open a new menu before the old one releases the shared feed.
+            if (live != null) live.RestoreLog();
+            live = tools;
+            tools.BeginPreview();
+        }
+        catch (Exception e)
+        {
+            tools.Close();
+            ModLog.WarnOnce("Hangar.Attach", e);
+        }
     }
 
-    // Every preview gets the fitted parts, console or not, so the native T/W readout shows them too.
     public static void OnPreviewSpawned(AircraftSelectionMenu menu)
     {
         if (menu == null || menu.previewAircraft == null) return;
-        TuningReadout fitted = Fit(menu.previewAircraft);
-        if (live != null && live.menu == menu) live.readout = fitted;
+        if (live != null && live.menu == menu) live.BeginPreview();
+        else Fit(menu.previewAircraft);
     }
 
     internal static void CloseAll()
     {
-        if (live == null) return;
-        live.Unmute();
-        Destroy(live);
+        if (live != null) live.Close();
+    }
+
+    private void Close()
+    {
+        if (live == this) live = null;
+        RestoreInventory();
+        if (overlay != null) overlay.gameObject.SetActive(false);
+        enabled = false;
+        Destroy(this);
+    }
+
+    private void OnDisable() => RestoreLog();
+
+    private void OnDestroy()
+    {
+        if (live == this) live = null;
+        RestoreInventory();
+        if (gridLayout != null) Destroy(gridLayout);
+        if (selector != null)
+        {
+            selector.onLoadoutChange -= NativeChanged;
+            if (selector.liveryDropdown != null) selector.liveryDropdown.onValueChanged.RemoveListener(NativePaint);
+        }
+        if (overlay != null) Destroy(overlay.gameObject);
     }
 
     private static TuningReadout Fit(Aircraft preview) =>
         AircraftTuning.Apply(preview, AircraftTuning.Allowed ? AircraftTuning.Equipped(preview.definition) : Array.Empty<string>());
 
-    private void Bind(AircraftSelectionMenu owner)
+    private void Refit(Aircraft preview)
     {
-        menu = owner;
-        live = this;
-        try
-        {
-            Build((RectTransform)menu.transform.parent);
-            Mute();
-            if (menu.previewAircraft != null) readout = Fit(menu.previewAircraft);
-            Refresh();
-        }
-        catch (Exception e)
-        {
-            ModLog.WarnOnce("Hangar.Attach", e);
-            Unmute();
-            Destroy(this);
-        }
+        allowed = AircraftTuning.Allowed;
+        revision = AircraftTuning.Revision;
+        readout = Fit(preview);
+        menu.AircraftSelectionMenu_OnChange();
     }
 
-    private void OnDestroy()
+    private void BeginPreview()
     {
-        if (live == this) live = null;
-        if (overlay != null) Destroy(overlay.gameObject);
+        aircraft = menu.previewAircraft;
+        undo.Clear();
+        redo.Clear();
+        pending = false;
+        if (aircraft == null) { UpdateVisibility(); return; }
+        groza = MegaplaneTemplate.Is(aircraft) ? MegaplanePresets.StripOf(selector) : null;
+        Refit(aircraft);
+        initial = current = Capture();
+        int slot = 0;
+        for (int i = 0; i < HangarPresets.Slots; i++)
+            if (current.Matches(presets.Get(Key, i))) { slot = i; break; }
+        SelectSlot(slot);
+        Layout();
+        UpdateVisibility();
     }
 
-    private void Mute()
+    private void NativePaint(int _) => NativeChanged();
+
+    // A native change can raise several events (paired dropdowns, refuelling). Observe the
+    // resulting selection after the controls settle and coalesce an entire slider drag.
+    private void NativeChanged()
     {
-        mute = menu.GetComponent<CanvasGroup>();
-        addedMute = mute == null;
-        if (addedMute) mute = menu.gameObject.AddComponent<CanvasGroup>();
-        wasAlpha = mute.alpha; wasInteractable = mute.interactable; wasBlocking = mute.blocksRaycasts;
-        mute.alpha = 0f; mute.interactable = false; mute.blocksRaycasts = false;
-        // The DONATE dialog and the no-free-hangar notice stay native, drawn over the consoles.
-        Keep(menu.contributePanel);
-        Keep(menu.noHangarsPanel);
+        if (!updating) pending = true;
     }
 
-    private void Keep(GameObject dialog)
-    {
-        if (dialog == null) return;
-        CanvasGroup group = dialog.GetComponent<CanvasGroup>();
-        bool added = group == null;
-        if (added) group = dialog.AddComponent<CanvasGroup>();
-        kept.Add((group, added, group.ignoreParentGroups));
-        group.ignoreParentGroups = true;
-    }
-
-    private void Unmute()
-    {
-        if (mute != null)
-        {
-            mute.alpha = wasAlpha; mute.interactable = wasInteractable; mute.blocksRaycasts = wasBlocking;
-            if (addedMute) Destroy(mute);
-        }
-        mute = null;
-        foreach ((CanvasGroup group, bool added, bool ignored) in kept)
-        {
-            if (group == null) continue;
-            group.ignoreParentGroups = ignored;
-            if (added) Destroy(group);
-        }
-        kept.Clear();
-    }
-
-    private void Build(RectTransform host)
-    {
-        overlay = AvLay.Child(host, "BS_HangarConsole");
-        AvLay.Fill(overlay);
-        overlay.SetSiblingIndex(menu.transform.GetSiblingIndex()); // under the menu, so its native dialogs draw on top
-        float w = overlay.rect.width, h = overlay.rect.height;
-        if (w < 640f || h < 480f) throw new InvalidOperationException("gameplay canvas " + w + "x" + h + " is too small");
-
-        // shortcut: sized once from the canvas when the menu opens; re-layout on resize if a resolution change mid-menu clips them
-        float head = Mathf.Clamp(w * 0.34f, 560f, 680f), side = Mathf.Clamp(w * 0.2f, 300f, 380f);
-        float top = Mathf.Clamp(h * 0.35f, 330f, 380f), bottom = Mathf.Clamp(h * 0.27f, 250f, 300f);
-        float headX = Mathf.Max(Margin, Mathf.Min((w - head) * 0.5f, w - 2f * Margin - side - head));
-        hangar = AvConsole.Build(overlay, "HGR", MfdStrings.Hangar.Title, 1, head, top);
-        AvLay.Place(hangar.Root, headX, Margin, head, top);
-        factionPanel = AvConsole.Build(overlay, "FCT", MfdStrings.Hangar.Faction, 1, side, FactionHeight);
-        AvLay.Place(factionPanel.Root, w - Margin - side, Margin, side, FactionHeight);
-        float stores = w - side - 3f * Margin;
-        sms = AvConsole.Build(overlay, "SMS", MfdStrings.Hangar.StoresManagement, 2, stores, bottom);
-        AvLay.Place(sms.Root, Margin, h - Margin - bottom, stores, bottom);
-        sortie = AvConsole.Build(overlay, "SRT", MfdStrings.Hangar.Sortie, 1, side, bottom);
-        AvLay.Place(sortie.Root, w - Margin - side, h - Margin - bottom, side, bottom);
-
-        BuildHangar(hangar.Page(0));
-        BuildFaction(factionPanel.Page(0));
-        BuildStores();
-        BuildSortie(sortie.Page(0));
-        hangar.Finish(); factionPanel.Finish(); sms.Finish(); sortie.Finish();
-
-        hangar.Ticker.Add(-1, AvTickRate.Slow, Tick);
-        sortie.Ticker.Add(-1, AvTickRate.Fast, TickSortie);
-    }
-
-    private void Tick()
-    {
-        if (Enabled == null || !Enabled.Value) { Unmute(); Destroy(this); return; }
-        Refresh();
-    }
-
-    private void TickSortie()
-    {
-        try { RefreshSortie(); }
-        catch (Exception e) { ModLog.WarnOnce("Hangar.Sortie", e); }
-    }
-
-    private void Refresh()
+    private void LateUpdate()
     {
         try
         {
-            RefreshHangar();
-            RefreshFaction();
-            RefreshStores();
-            RefreshTuning();
-            RefreshSortie();
+            if (Enabled == null) { Close(); return; }
+            UpdateVisibility();
+            if (!overlay.gameObject.activeSelf) return;
+            if ((pending && !Input.GetMouseButton(0)) || VariantChanged()) RecordChange();
+            if (revision != AircraftTuning.Revision || allowed != AircraftTuning.Allowed)
+            {
+                if (allowed != AircraftTuning.Allowed)
+                {
+                    undo.Clear();
+                    redo.Clear();
+                }
+                Refit(aircraft);
+                current = Capture();
+                Refresh();
+            }
+            if (host.rect.size != canvasSize || !Mathf.Approximately(inventoryWidth, InventoryWidth) ||
+                rosterSize != InventoryCount) Layout();
+            if (Time.unscaledTime >= nextFleetRefresh && !Input.GetMouseButton(0)) RefreshFleet();
+            PositionShortcuts();
+            if (messageUntil > 0f && Time.unscaledTime >= messageUntil)
+            {
+                ClearMessage();
+                Refresh();
+            }
+            UpdateStatus();
         }
         catch (Exception e)
         {
             ModLog.WarnOnce("Hangar.Refresh", e);
-            hangar.Footer.Set(MfdStrings.Hangar.NativeAdapterError(e.GetType().Name), AvState.Danger);
+            Close();
         }
     }
 
-    // Runs a native action the way its own button would, then shows the result.
-    private void Act(Action action, bool refresh = true)
+    private void UpdateVisibility()
     {
-        AvPopup.CloseAny();
-        try { action(); }
-        catch (Exception e) { ModLog.WarnOnce("Hangar.Action", e); }
-        if (refresh) Refresh();
-    }
-
-    private void BuildHangar(AvFlow page)
-    {
-        AircraftInventoryMenu inv = menu.aircraftInventoryMenu;
-        pilot = AvStatRow.AddTo(page, MfdStrings.Hangar.Pilot, MfdStrings.Hangar.Rank, MfdStrings.Hangar.Funds);
-        airbase = page.Add(new AvStepper(page.Content, MfdStrings.Hangar.Airbase, () => Text(menu.airbaseName),
-            () => Act(menu.GoToPreviousAirbase), () => Act(menu.GoToNextAirbase)) { ValueMax = 300f });
-
-        airframesHead = page.Section(AvIcon.Plane, MfdStrings.Hangar.Airframes);
-        airframes = page.Add(new AirframeTiles(page.Content, PickAirframe));
-        acquire = page.Buttons(
-            new AvControl.Spec(MfdStrings.Hangar.Requisition, () => Act(inv.RequestAirframe), AvButtonStyle.Default, AvIcon.Clipboard),
-            new AvControl.Spec(MfdStrings.Hangar.Purchase, () => Act(inv.BuyAirframe), AvButtonStyle.Default, AvIcon.Coins),
-            new AvControl.Spec(MfdStrings.Hangar.Sell, () => Act(inv.SellAirframe), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
-        reserve = page.Add(new AvNote(page.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
-    }
-
-    private void BuildFaction(AvFlow page)
-    {
-        escalation = page.Add(new AvRow(page.Content));
-        faction = AvStatRow.AddTo(page, MfdStrings.Hangar.Funds, MfdStrings.Hangar.Score, MfdStrings.Hangar.Warheads, MfdStrings.Hangar.AtBase);
-        donate = page.Buttons(new AvControl.Spec(MfdStrings.Hangar.DonateToFaction, () => Act(ToggleDonate), AvButtonStyle.Default, AvIcon.Coins));
-    }
-
-    private void BuildSortie(AvFlow page)
-    {
-        costs = AvStatRow.AddTo(page, MfdStrings.Hangar.Value, MfdStrings.Hangar.Payload, MfdStrings.Hangar.Rcs);
-        weights = AvStatRow.AddTo(page, MfdStrings.Hangar.Gross, MfdStrings.Hangar.TW);
-        fuel = page.Add(new AvStepper(page.Content, MfdStrings.Hangar.FuelLoad, FuelText, () => StepFuel(-0.1f), () => StepFuel(0.1f)));
-        launch = page.Buttons(
-            new AvControl.Spec(MfdStrings.Hangar.BackToMap, () => Act(menu.ReturnToMap, false), AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
-            new AvControl.Spec(MfdStrings.Hangar.Fly, () => Act(menu.FlyAircraft, false), AvButtonStyle.Primary, AvIcon.Plane));
-    }
-
-    private void PickAirframe(int index)
-    {
-        AircraftInventoryMenu inv = menu.aircraftInventoryMenu;
-        List<AircraftSelectionButton> list = inv.listAircraftButtons;
-        if (index < 0 || index >= list.Count || list[index] == null) return;
-        AircraftDefinition type = list[index].definition;
-        Act(() => inv.SetSelectedType(type));
-    }
-
-    private void ToggleDonate()
-    {
-        GameObject panel = menu.contributePanel;
-        if (panel != null) panel.SetActive(!panel.activeSelf);
-    }
-
-    private void RefreshHangar()
-    {
-        AircraftInventoryMenu inv = menu.aircraftInventoryMenu;
-        pilot.Set(0, Text(menu.playerName));
-        pilot.Set(1, Text(menu.playerRank).Replace("Rank ", ""));
-        pilot.Set(2, Text(menu.playerAllocation));
-        airbase.Refresh();
-
-        List<AircraftSelectionButton> list = inv.listAircraftButtons;
-        int here = 0, selected = -1;
-        airframes.SetCount(list.Count);
-        for (int i = 0; i < list.Count; i++)
+        bool show = Enabled.Value && aircraft != null && aircraft == menu.previewAircraft &&
+            !string.IsNullOrEmpty(Key) && !(menu.contributePanel != null && menu.contributePanel.activeInHierarchy) &&
+            !(menu.noHangarsPanel != null && menu.noHangarsPanel.activeInHierarchy);
+        AvLay.Show(overlay, show);
+        if (!show)
         {
-            AircraftSelectionButton b = list[i];
-            if (b == null || b.definition == null)
-            {
-                airframes.Bind(i, null, "", "", "", AvState.Inert, "");
-                continue;
-            }
-            if (menu.CanFlyAircraft(b.definition)) here++;
-            if (b.definition == inv.selectedType) selected = i;
-            int stock = menu.localPlayer.HQ != null ? menu.localPlayer.HQ.GetUnitSupply(b.definition) : 0;
-            string owned = Owned(b);
-            airframes.Bind(i, b.definition.mapIcon, b.definition.code, owned == "-" ? "" : owned,
-                stock > 0 ? stock.ToString(Inv) : "", AirframeState(b), AirframeHelp(b));
+            RestoreLog();
+            RestoreInventory();
+            return;
         }
-        airframes.Selected = selected;
-        AircraftDefinition type = inv.selectedType;
-        airframesHead.SetCaption((type != null ? type.unitName.ToUpperInvariant() + " · " : "") + here + " AT THIS AIRBASE");
-        Mirror(acquire.Controls[0], inv.requestButton, inv.requestLabel, inv.requestButtonHoverText);
-        Mirror(acquire.Controls[1], inv.buyButton, inv.buyLabel, inv.buyButtonHoverText);
-        Mirror(acquire.Controls[2], inv.sellButton, inv.sellLabel, inv.sellButtonHoverText);
-        reserve.Set(inv.reserveNotice != null && inv.reserveNotice.activeSelf ? Text(inv.reserveNoticeText) : "", AvState.Caution);
+        if (live == this && isActiveAndEnabled) PositionLog();
+        if (gridLayout == null || !gridLayout.enabled) RefreshFleet();
     }
 
-    private void RefreshFaction()
+    private RectTransform logBox;
+    private Vector2 originalLogPivot;
+    private Vector3 originalLogPosition;
+
+    private void PositionLog()
     {
-        string name = Text(menu.factionName).ToUpperInvariant();
-        if (name != factionTitle)
+        MessageUI ui = SceneSingleton<MessageUI>.i;
+        var row = menu.weaponSelectionPanel as RectTransform;
+        if (row == null || !row.gameObject.activeInHierarchy || ui == null || ui.messageBackground == null ||
+            ui.messageBackground.transform is not RectTransform box)
         {
-            factionTitle = name;
-            factionPanel.SetTitle(name.Length > 0 ? name : MfdStrings.Hangar.Faction);
+            RestoreLog();
+            return;
         }
-        faction.Set(0, Text(menu.factionFunds));
-        faction.Set(1, Text(menu.factionScore));
-        faction.Set(2, Text(menu.warheads));
-        bool atBase = menu.warheadsAtAirbasePanel != null && menu.warheadsAtAirbasePanel.activeSelf;
-        faction.Set(3, atBase ? Text(menu.warheadsAtAirbase).Replace("x", "").Trim() : "—");
-        string level = Text(menu.escalationText).ToUpperInvariant();
-        escalation.Set(MfdStrings.Hangar.Escalation, level, "", level.Contains("STRATEGIC") ? AvState.Danger
-            : level.Contains("TACTICAL") ? AvState.Caution : AvState.Ready);
-        donate.Controls[0].Interactable = menu.contributeButton != null && menu.contributeButton.interactable;
-        donate.Controls[0].Latched = menu.contributePanel != null && menu.contributePanel.activeSelf;
+        if (logBox != box)
+        {
+            RestoreLog();
+            logBox = box;
+            originalLogPivot = box.pivot;
+            originalLogPosition = box.anchoredPosition3D;
+            // Let the native content fitter grow the message list up from the selection row.
+            box.pivot = Vector2.zero;
+        }
+        Rect bounds = row.rect;
+        Vector3 bottomLeft = row.TransformPoint(new Vector3(bounds.xMin, bounds.yMax + 6f));
+        if (box.position != bottomLeft) box.position = bottomLeft;
     }
 
-    private void RefreshSortie()
+    private void RestoreLog()
     {
-        costs.Set(0, Text(menu.loadoutValue), null, menu.loadoutUnaffordable.enabled ? AvState.Danger : AvState.Ready);
-        costs.Set(1, Text(menu.loadoutWeight));
-        costs.Set(2, Text(menu.RCS));
-        // The native "gross / max" pair, as a value over its limit with a bar, like a bullet graph.
-        string gross = Text(menu.grossWeight);
-        int cut = gross.IndexOf(" / ", StringComparison.Ordinal);
-        AircraftDefinition type = menu.selectedType;
-        float max = type != null && type.aircraftInfo != null ? type.aircraftInfo.maxWeight : 0f;
-        weights.Set(0, cut > 0 ? gross.Substring(0, cut) : gross, cut > 0 ? MfdStrings.Hangar.Of(gross.Substring(cut + 3)) : null,
-            menu.overWeight.enabled ? AvState.Caution : AvState.Ready, max > 0f ? Mathf.Clamp01(menu.cachedGrossWeight / max) : -1f);
-        weights.SetKey(1, Text(menu.TWRLabel).ToUpperInvariant());
-        weights.Set(1, Text(menu.TWR));
-        fuel.Refresh();
-        launch.Controls[1].Interactable = menu.flyButton.interactable;
-        (string status, AvState state) = Status();
-        sortie.Footer.Set(status, state);
+        if (logBox == null) return;
+        logBox.pivot = originalLogPivot;
+        logBox.anchoredPosition3D = originalLogPosition;
+        logBox = null;
     }
 
-    // Why FLY is (not) live, in words: the native screen only tints icons.
-    private (string, AvState) Status()
+    private void Act(Action action)
     {
-        AircraftDefinition type = menu.selectedType;
-        if (menu.previewAircraft == null || type == null) return ("NO AIRFRAME AVAILABLE AT THIS AIRBASE", AvState.Caution);
-        if (!menu.localPlayer.OwnsAirframe(type, true)) return ("NOT IN YOUR HANGAR — REQUISITION OR PURCHASE IT", AvState.Caution);
-        if (menu.loadoutUnaffordable.enabled) return ("LOADOUT COSTS MORE THAN YOUR FUNDS", AvState.Danger);
-        if (menu.insufficientWarheads.enabled) return ("NOT ENOUGH WARHEADS AT THIS AIRBASE", AvState.Danger);
-        if (menu.overWeight.enabled) return ("OVER MAXIMUM TAKE-OFF WEIGHT — FLYABLE BUT SLUGGISH", AvState.Caution);
-        return ("READY — " + type.unitName.ToUpperInvariant(), AvState.Ready);
+        try
+        {
+            if (aircraft == null || aircraft != menu.previewAircraft) return;
+            if (pending) RecordChange();
+            action();
+        }
+        catch (Exception e)
+        {
+            ModLog.WarnOnce("Hangar.Action", e);
+            pending = true;
+            Message("Could not apply this change. Check the current setup.", true);
+        }
     }
 
-    private string Owned(AircraftSelectionButton b)
+    private void RecordChange()
     {
-        if (menu.localPlayer.PossessesReservedAirframe(b.definition)) return "R";
-        int n = menu.localPlayer.OwnedAirframeTypeCount(b.definition, true);
-        return n > 0 ? n.ToString(Inv) : "-";
+        pending = false;
+        HangarPreset next = Capture();
+        if (next.Matches(current)) return;
+        Push(undo, current);
+        redo.Clear();
+        current = next;
+        ClearMessage();
+        Refresh();
     }
 
-    private AvState AirframeState(AircraftSelectionButton b)
+    private static void Push(List<HangarPreset> stack, HangarPreset setup)
     {
-        bool owned = menu.localPlayer.OwnsAirframe(b.definition, true), here = menu.CanFlyAircraft(b.definition);
-        return owned && here ? AvState.Ready : owned ? AvState.Caution : here ? AvState.Info : AvState.Inert;
+        if (stack.Count == HistoryLimit) stack.RemoveAt(0);
+        stack.Add(setup);
     }
 
-    private string AirframeHelp(AircraftSelectionButton b)
+    private void Undo() => Travel(undo, redo);
+    private void Redo() => Travel(redo, undo);
+
+    private void Travel(List<HangarPreset> from, List<HangarPreset> to)
     {
-        AircraftDefinition d = b.definition;
-        string text = d.unitName + ": rank " + d.aircraftParameters.rankRequired.ToString(Inv) + ", " +
-                      UnitConverter.ValueReading(d.value) + ", you own " + Owned(b) + ", faction stock " +
-                      (menu.localPlayer.HQ != null ? menu.localPlayer.HQ.GetUnitSupply(d).ToString(Inv) : "—") + ".";
-        if (!menu.CanFlyAircraft(d)) text += " Not available at this airbase.";
-        return string.IsNullOrEmpty(d.description) ? text : text + "\n" + d.description;
+        if (from.Count == 0) return;
+        HangarPreset before = current;
+        if (!Apply(from[from.Count - 1])) return;
+        from.RemoveAt(from.Count - 1);
+        Push(to, before);
+        ClearMessage();
+        Refresh();
     }
 
-    private static void Mirror(AvControl control, Button button, TMP_Text label, ShowHoverText hover)
+    private const float Width = 454f;
+    private const float Inner = Width - 24f;
+    private RectTransform host, overlay, bar, panel;
+    private AvMenuSkin skin;
+    private Vector2 canvasSize;
+    private float inventoryWidth;
+    private int rosterSize;
+    private int InventoryCount => menu.aircraftInventoryMenu != null ? menu.aircraftInventoryMenu.listAircraftButtons?.Count ?? 0 : 0;
+    private float InventoryWidth => menu.aircraftInventoryMenu != null &&
+        menu.aircraftInventoryMenu.transform is RectTransform inventory ? inventory.rect.width : 0f;
+    private const int Filters = 3;
+    private readonly RectTransform[] pages = new RectTransform[Filters + 1];
+    private readonly AvControl[] tabs = new AvControl[Filters + 1];
+    private AvControl back, forward, reset;
+    private TMP_Text status, summary, title, detail;
+    private int page, statusCode = -1;
+    private float messageUntil;
+    private string message;
+    private bool caution;
+
+    private AvControl Button(RectTransform parent, float x, float y, float w, float h,
+        string label, Action click, AvButtonStyle style = AvButtonStyle.Default, AvTextRole role = AvTextRole.Head)
     {
-        string text = Text(label).Replace("\n", " ").Replace("  ", " ").ToUpperInvariant();
-        if (text.Length > 0) control.Label = text;
-        control.Interactable = button != null && button.interactable;
-        string tip = hover != null ? hover.showText : null;
+        var control = AvControl.Make(parent, new AvControl.Spec(label, () => Act(click), style), "control", skin);
+        AvLay.Place(control.Rect, x, y, w, h);
+        control.SetLabelRole(role);
+        control.SetLabelInsets(4f, 0f, 4f, 0f);
+        control.SingleLine();
+        control.GetComponentInChildren<TMP_Text>().overflowMode = TextOverflowModes.Ellipsis;
+        return control;
     }
 
-    private static string Text(TMP_Text t) => t != null ? t.text ?? "" : "";
+    private TMP_Text Label(RectTransform parent, float x, float y, float w, float h, AvTextRole role,
+        Color ink, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft)
+    {
+        TMP_Text t = AvText.Make(parent, "Text", role, "", align);
+        AvLay.Place(t, x, y, w, h);
+        skin.Match(t);
+        t.color = ink;
+        AvText.Fit(t, false);
+        t.overflowMode = TextOverflowModes.Ellipsis;
+        return t;
+    }
+
+    private RectTransform Surface(RectTransform parent, string name, Image source = null)
+    {
+        RectTransform root = AvLay.Child(parent, name);
+        skin.Face(root, source);
+        return root;
+    }
+
+    private void Build(RectTransform parent)
+    {
+        host = parent;
+        var inventory = menu.aircraftInventoryMenu;
+        skin = new AvMenuSkin(menu.aircraftName, inventory.GetComponent<Image>(), inventory.buyButton, selector.liveryDropdown);
+        overlay = AvLay.Child(parent, "BS_HangarConsole");
+        AvLay.Fill(overlay);
+        bar = Surface(overlay, "Loadout tools");
+        tabs[1] = Button(bar, 3, 3, 148, 31, "Presets", () => ShowPage(1), AvButtonStyle.Tab, AvTextRole.Title);
+        tabs[2] = Button(bar, 153, 3, 148, 31, "Tuning", () => ShowPage(2), AvButtonStyle.Tab, AvTextRole.Title);
+        tabs[Filters] = Button(bar, 303, 3, 148, 31, "Filters", () => ShowPage(Filters), AvButtonStyle.Tab, AvTextRole.Title);
+        summary = Label(bar, 10, 37, 225, 21, AvTextRole.Head, skin.Ink);
+        status = Label(bar, 10, 58, 225, 21, AvTextRole.Prose, skin.Dim);
+        back = Button(bar, 240, 42, 66, 32, "Undo", Undo);
+        forward = Button(bar, 308, 42, 66, 32, "Redo", Redo);
+        reset = Button(bar, 376, 42, 75, 32, "Revert", () => Restore(initial));
+        panel = Surface(overlay, "Setup");
+        title = Label(panel, 12, 5, 210, 26, AvTextRole.Title, skin.Ink);
+        detail = Label(panel, 224, 5, 178, 26, AvTextRole.Head, skin.Ink, TextAlignmentOptions.MidlineRight);
+        Button(panel, 410, 4, 40, 28, "X", () => ShowPage(0), AvButtonStyle.Quiet);
+        AvLay.Rule(panel, "Line", 4, 35, Width - 8, 1, skin.Rule);
+        for (int i = 1; i < pages.Length; i++)
+        {
+            pages[i] = AvLay.Child(panel, tabs[i].Label);
+            AvLay.Place(pages[i], 12, 43, Inner, i == Filters ? 68 : 224);
+        }
+        BuildPresets(pages[1]);
+        BuildTuning(pages[2]);
+        BuildFleet(pages[Filters]);
+        BuildShortcuts();
+    }
+
+    private void Layout() => LayoutForInventory(InventoryCount);
+
+    private void LayoutForInventory(int count)
+    {
+        if (rosterSize != count) nextFleetRefresh = 0f;
+        rosterSize = count;
+        canvasSize = host.rect.size;
+        float height = page switch { 1 => 246, 2 => 276, Filters => 122, _ => 0 };
+        // Reserve both sides of the centered aircraft grid, even when the drawer is closed.
+        // Base its footprint on the complete roster so typing never moves the input field.
+        const float inset = 2f;
+        float gridWidth = new HangarGrid(count).Columns * HangarGridLayout.Pitch;
+        float wing = Mathf.Clamp((canvasSize.x - gridWidth) * .5f, canvasSize.x * .25f, canvasSize.x / 3);
+        // The native fitter settles after Initialize. Re-measure it before the first click.
+        inventoryWidth = InventoryWidth;
+        wing = Mathf.Min(wing, (canvasSize.x - inventoryWidth) * .5f);
+        float scale = Mathf.Clamp(Mathf.Min((wing - 2 * inset) / Width, canvasSize.y * .72f / 364), .1f, 1.4f);
+        AvLay.Place(bar, inset, 0, Width, 85);
+        AvLay.Place(panel, inset, 86 * scale, Width, height);
+        bar.localScale = panel.localScale = Vector3.one * scale;
+        gridSpan = canvasSize.x - 2 * (Width * scale + 2 * inset);
+        if (gridLayout != null) gridLayout.SetSpan(gridSpan);
+        PositionShortcuts();
+    }
+
+    private void ShowPage(int next)
+    {
+        page = page == next ? 0 : next;
+        if (page == Filters) RevealInventory();
+        ClearMessage();
+        Layout();
+        Refresh();
+    }
+
+    private void Message(string text, bool warn = false)
+    {
+        message = text;
+        caution = warn;
+        messageUntil = Time.unscaledTime + 4f;
+        Refresh();
+    }
+
+    private void ClearMessage()
+    {
+        message = null;
+        messageUntil = 0f;
+        confirm = Confirm.None;
+    }
+
+    private void Refresh()
+    {
+        AvLay.Show(panel, page != 0);
+        for (int i = 1; i < tabs.Length; i++)
+        {
+            tabs[i].Latched = i == page;
+            AvLay.Show(pages[i], i == page);
+        }
+        back.Interactable = undo.Count > 0;
+        forward.Interactable = redo.Count > 0;
+        reset.Interactable = !initial.Matches(current, allowed);
+        string name = reset.Interactable ? "Modified setup" : "Original setup";
+        for (int i = 0; i < HangarPresets.Slots; i++)
+        {
+            HangarPreset item = presets.Get(Key, i);
+            if (current.Matches(item, allowed)) { name = "0" + (i + 1) + "  " + item.Name; break; }
+        }
+        AvText.Set(summary, name);
+        RefreshShortcuts();
+        nextFleetRefresh = 0f;
+        statusCode = -1;
+        UpdateStatus();
+        switch (page)
+        {
+            case 1: RefreshPresets(); break;
+            case 2: RefreshTuning(); break;
+            case Filters: RefreshFleet(); break;
+        }
+    }
+
+    private static string Percent(float fraction) => Mathf.RoundToInt(fraction * 100f) + "%";
+
+    private void UpdateStatus()
+    {
+        int next = message != null ? 0 : !menu.flyButton.interactable ?
+            (menu.loadoutUnaffordable.enabled ? 1 : menu.insufficientWarheads.enabled ? 2 : 3) :
+            menu.overWeight.enabled ? 4 : 5;
+        if (next == statusCode) return;
+        statusCode = next;
+        status.color = next == 0 && !caution ? skin.Ink : next == 5 ? skin.Selected : AvInk.State(AvState.Caution);
+        AvText.Set(status, next switch
+        {
+            0 => message,
+            1 => "Loadout exceeds available funds",
+            2 => "Insufficient stock at this airbase",
+            3 => "Requisition or purchase to fly",
+            4 => "Above maximum takeoff weight",
+            _ => "Ready to fly"
+        });
+    }
 }

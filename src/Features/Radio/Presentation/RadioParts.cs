@@ -178,7 +178,6 @@ internal sealed class RadioStripPart : AvPart
     }
 
     private readonly Entry[] entries;
-    private readonly float flexWeight, fixedTotal, totalGaps;
 
     public AvControl this[int index] => entries[index].Control;
 
@@ -186,34 +185,44 @@ internal sealed class RadioStripPart : AvPart
     {
         Rect = AvLay.Child(parent, "Strip");
         entries = new Entry[items.Length];
-        float weightSum = 0f, fixedSum = 0f, gapSum = 0f;
         for (int i = 0; i < items.Length; i++)
         {
             float fw = Mathf.Max(0f, items[i].FixedWidth);
             float w = fw > 0f ? 0f : Mathf.Max(0.1f, items[i].Weight);
-            bool g = items[i].NewGroup;
-            entries[i] = new Entry(AvControl.Make(Rect, items[i].Spec), w, g, fw);
-            if (fw > 0f) fixedSum += fw;
-            else weightSum += w;
-            if (i > 0) gapSum += g ? GroupGap : InGap;
+            entries[i] = new Entry(AvControl.Make(Rect, items[i].Spec), w, items[i].NewGroup, fw);
         }
-        flexWeight = Mathf.Max(0.1f, weightSum);
-        fixedTotal = fixedSum;
-        totalGaps = gapSum;
     }
 
-    public override float Measure(float width) => 32f;
+    public void SetButtonShown(int index, bool shown)
+    {
+        if (AvBind.Active(entries[index].Control, shown)) Owner?.RequestRelayout();
+    }
+
+    public override float Measure(float width) => 36f;
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        float unit = Mathf.Max(0f, s.W - totalGaps - fixedTotal) / flexWeight;
-        float x = 0f;
-        for (int i = 0; i < entries.Length; i++)
+        float available = s.W, weight = 0f;
+        bool first = true;
+        foreach (Entry entry in entries)
         {
-            if (i > 0) x += entries[i].NewGroup ? GroupGap : InGap;
-            float w = entries[i].FixedWidth > 0f ? entries[i].FixedWidth : unit * entries[i].Weight;
-            AvBind.Place(entries[i].Control.Rect, x, 0f, w, s.H);
+            if (!entry.Control.gameObject.activeSelf) continue;
+            if (!first) available -= entry.NewGroup ? GroupGap : InGap;
+            first = false;
+            available -= entry.FixedWidth;
+            weight += entry.Weight;
+        }
+        float unit = Mathf.Max(0f, available) / Mathf.Max(0.1f, weight);
+        float x = 0f;
+        first = true;
+        foreach (Entry entry in entries)
+        {
+            if (!entry.Control.gameObject.activeSelf) continue;
+            if (!first) x += entry.NewGroup ? GroupGap : InGap;
+            first = false;
+            float w = entry.FixedWidth > 0f ? entry.FixedWidth : unit * entry.Weight;
+            AvBind.Place(entry.Control.Rect, x, 0f, w, s.H);
             x += w;
         }
     }
@@ -226,14 +235,15 @@ internal sealed class RadioStripPart : AvPart
 
 internal sealed class RadioOnAirPart : AvPart
 {
-    private const float H = 108f, Badge = 28f, Pad = 12f, SignalW = 24f;
+    private const float H = 126f, Badge = 32f, Pad = 14f, SignalW = 28f;
     private readonly AvFrame back, badgeFrame;
     private readonly AvVector scaleVector;
     private readonly TMP_Text badgeCode, eyebrow, station, subtitle, freq, band, sigLabel, scaleMin, scaleMax;
     private Color tint = AvTheme.Friendly;
     private float dialNorm = 0.05f, placedW, placedH, drawnNorm = -1f;
     private int signalBars = 4, styledGen = -1, styledFxRev = -1, drawnGen = -1, drawnBars = -1;
-    private bool blackout, isLive, isMw, drawnBlackout, drawnLive, drawnMw;
+    private bool blackout, isLive, drawnBlackout, drawnLive;
+    private RadioBand currentBand = RadioBand.Fm;
 
     public RadioOnAirPart(RectTransform parent)
     {
@@ -244,19 +254,19 @@ internal sealed class RadioOnAirPart : AvPart
         scaleVector = AvVector.Create(Rect, "ScaleVector", 160);
 
         badgeFrame = AvLay.Framed(Rect, "Badge", default, Color.clear, Color.clear, 0f);
-        badgeFrame.Radius = 0f;
+        badgeFrame.TacticalCut = 4f;
         badgeCode = AvText.Make(badgeFrame.rectTransform, "Code", AvTextRole.Micro, "", TextAlignmentOptions.Center);
         AvText.Fit(badgeCode, false);
 
         eyebrow = AvText.Make(Rect, "Eyebrow", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(eyebrow, false);
-        station = AvText.Make(Rect, "Station", AvTextRole.Title, "", TextAlignmentOptions.MidlineLeft);
+        station = AvText.Make(Rect, "Station", AvTextRole.Headline, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(station, false);
-        subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(subtitle, false);
+        subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(subtitle, true);
 
         freq = AvText.Make(Rect, "Freq", AvTextRole.Display, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Size(freq, 32f);
+        AvText.Size(freq, 36f);
         AvText.Fit(freq, false);
         band = AvText.Make(Rect, "Band", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(band, false);
@@ -270,11 +280,10 @@ internal sealed class RadioOnAirPart : AvPart
         Restyle();
     }
 
-
     public override float Measure(float width) => H;
 
     public void Set(Color stationColor, string code, string stateEyebrow, string stationName, string subLine,
-        string freqText, string bandText, float normalizedDial = 0.5f, int bars = 4, bool isBlackout = false, bool onAir = false, bool mwBand = false)
+        string freqText, string bandText, float normalizedDial = 0.5f, int bars = 4, bool isBlackout = false, bool onAir = false, RadioBand radioBand = RadioBand.Fm)
     {
         AvBind.Text(badgeCode, code);
         AvBind.Text(eyebrow, stateEyebrow);
@@ -286,16 +295,14 @@ internal sealed class RadioOnAirPart : AvPart
         float nextNorm = Mathf.Clamp01(normalizedDial);
         int nextBars = Mathf.Clamp(bars, 0, 5);
         bool vectorChanged = !Mathf.Approximately(dialNorm, nextNorm) || signalBars != nextBars ||
-            blackout != isBlackout || isLive != onAir || isMw != mwBand;
+            blackout != isBlackout || isLive != onAir;
+        if (currentBand != radioBand) SetBand(radioBand);
         if (vectorChanged)
         {
             dialNorm = nextNorm;
             signalBars = nextBars;
             blackout = isBlackout;
             isLive = onAir;
-            isMw = mwBand;
-            AvText.Set(scaleMin, mwBand ? "530" : "87.5");
-            AvText.Set(scaleMax, mwBand ? MfdStrings.Radio.Value1700Khz : MfdStrings.Radio.Value1080Mhz);
             RedrawScale();
         }
         if (tint != stationColor)
@@ -309,18 +316,18 @@ internal sealed class RadioOnAirPart : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        float readoutWidth = Mathf.Min(105f, s.W * .23f);
-        float mx = Pad + readoutWidth + 8f;
+        float readoutWidth = Mathf.Min(125f, s.W * .26f);
+        float mx = Pad + readoutWidth + 12f;
         float sx = s.W - Pad - SignalW;
         float mw = Mathf.Max(25f, sx - mx - 8f);
-        AvBind.Place(freq.rectTransform, Pad, 8f, readoutWidth, 43f);
-        AvBind.Place(band.rectTransform, Pad + 2f, 50f, readoutWidth, 18f);
-        AvBind.Place(badgeFrame.rectTransform, mx, 9f, Badge, 16f);
+        AvBind.Place(freq.rectTransform, Pad, 11f, readoutWidth, 47f);
+        AvBind.Place(band.rectTransform, Pad + 2f, 57f, readoutWidth, 20f);
+        AvBind.Place(badgeFrame.rectTransform, mx, 10f, Badge, 18f);
         AvLay.Fill(badgeCode.rectTransform);
-        AvBind.Place(eyebrow.rectTransform, mx + Badge + 6f, 9f, Mathf.Max(20f, mw - Badge - 6f), 16f);
-        AvBind.Place(station.rectTransform, mx, 26f, mw, 24f);
-        AvBind.Place(subtitle.rectTransform, mx, 50f, mw, 22f);
-        AvBind.Place(sigLabel.rectTransform, sx, 44f, SignalW, 16f);
+        AvBind.Place(eyebrow.rectTransform, mx + Badge + 8f, 10f, Mathf.Max(20f, mw - Badge - 8f), 18f);
+        AvBind.Place(station.rectTransform, mx, 30f, mw, 26f);
+        AvBind.Place(subtitle.rectTransform, mx, 56f, mw, 31f);
+        AvBind.Place(sigLabel.rectTransform, sx, 49f, SignalW, 16f);
 
         AvBind.Place(scaleMin.rectTransform, Pad, H - 17f, 64f, 14f);
         AvBind.Place(scaleMax.rectTransform, s.W - Pad - 84f, H - 17f, 84f, 14f);
@@ -357,27 +364,39 @@ internal sealed class RadioOnAirPart : AvPart
         RedrawScale(force: true);
     }
 
+    private void SetBand(RadioBand next)
+    {
+        currentBand = next;
+        bool mw = next == RadioBand.Mw;
+        bool air = next == RadioBand.Air;
+        int lo = mw ? RadioBands.MwMinKilohertz : air ? RadioBands.AirMinKilohertz : RadioBands.FmMinKilohertz;
+        int hi = mw ? RadioBands.MwMaxKilohertz : air ? RadioBands.AirMaxKilohertz : RadioBands.FmMaxKilohertz;
+        AvText.Set(scaleMin, RadioBands.Format(next, lo));
+        AvText.Set(scaleMax, RadioBands.Format(next, hi) + " " + (mw ? MfdStrings.Radio.Khz : MfdStrings.Radio.Mhz));
+    }
+
     private void RedrawScale(bool force = false)
     {
         if (scaleVector == null || placedW <= 0f || placedH <= 0f) return;
         int gen = AvStyleHost.FuiGeneration;
         if (!force && drawnGen == gen && Mathf.Approximately(drawnNorm, dialNorm) &&
-            drawnBars == signalBars && drawnBlackout == blackout && drawnLive == isLive && drawnMw == isMw)
+            drawnBars == signalBars && drawnBlackout == blackout && drawnLive == isLive)
             return;
         drawnGen = gen;
         drawnNorm = dialNorm;
         drawnBars = signalBars;
         drawnBlackout = blackout;
         drawnLive = isLive;
-        drawnMw = isMw;
 
         AvQuadBuffer b = scaleVector.Buffer;
         b.Clear();
 
-        // Graduated RF MHz/kHz frequency scale ruler + needle marker along bottom strip
+        // Separate the frequency readout from the programme and station details.
+        float divider = Pad + Mathf.Min(125f, placedW * .26f) + 2f;
+        AvStrokes.Line(b, divider, placedH - 12f, divider, placedH - 81f, 1f, AvInk.Hairline.ToRgba());
         float x0 = Pad;
         float x1 = Mathf.Max(x0 + 40f, placedW - Pad);
-        float baseY = 20f;
+        float baseY = 22f;
         Rgba trackCol = AvInk.Hairline.WithAlpha(0.65f).ToRgba();
         Rgba tickCol = AvInk.Dim.WithAlpha(0.50f).ToRgba();
         Rgba needleCol = (blackout ? AvInk.State(AvState.Danger) : isLive ? AvInk.State(AvState.Ready) : AvInk.Select).ToRgba();
@@ -389,7 +408,7 @@ internal sealed class RadioOnAirPart : AvPart
             float tx = Mathf.Lerp(x0, x1, i / (float)ticks);
             bool major = i % 10 == 0;
             bool mid = !major && i % 5 == 0;
-            float th = major ? 7.5f : mid ? 5f : 3f;
+            float th = major ? 12f : mid ? 7f : 4f;
             AvStrokes.Line(b, tx, baseY, tx, baseY + th, major ? 1.3f : 0.9f, major ? tickCol : trackCol);
         }
 
@@ -400,13 +419,13 @@ internal sealed class RadioOnAirPart : AvPart
 
         // Multi-bar RF signal strength meter beside 88.5 MHz
         float sigX = placedW - Pad - SignalW;
-        float sigBottomY = placedH - 38f;
+        float sigBottomY = placedH - 44f;
         Rgba barOff = AvInk.Hairline.WithAlpha(0.45f).ToRgba();
         Rgba barOn = (blackout ? AvInk.State(AvState.Danger) : isLive ? AvInk.State(AvState.Ready) : AvInk.Select).ToRgba();
         for (int i = 0; i < 5; i++)
         {
-            float bx = sigX + i * 5f;
-            float bh = 5f + i * 4f;
+            float bx = sigX + i * 6f;
+            float bh = 6f + i * 5f;
             bool lit = !blackout && i < signalBars;
             AvStrokes.Fill(b, bx, sigBottomY, 3f, bh, lit ? barOn : barOff);
         }
@@ -417,7 +436,7 @@ internal sealed class RadioOnAirPart : AvPart
 
 internal sealed class RadioVolumeSlider : AvPart
 {
-    private const float H = 38f, IconSize = 13f, LabelW = 134f, ValueW = 42f, TrackH = 4f, ThumbW = 6f, ThumbH = 16f, HaloPad = 3f;
+    private const float H = 42f, IconSize = 16f, LabelW = 144f, ValueW = 46f, TrackH = 4f, ThumbW = 8f, ThumbH = 18f, HaloPad = 3f;
     private readonly AvFrame trackBack, trackFill, thumbHalo, thumb, hitFrame;
     private readonly AvVector tickMarks;
     private readonly TMP_Text icon, title, valueText;
@@ -483,7 +502,7 @@ internal sealed class RadioVolumeSlider : AvPart
         trackX = lw + 10f;
         trackW = Mathf.Max(40f, s.W - trackX - ValueW - 10f);
         AvLay.Place(icon.rectTransform, 0f, (s.H - IconSize) * 0.5f, IconSize, IconSize);
-        AvLay.Place(title.rectTransform, 18f, 0f, Mathf.Max(20f, lw - 18f), s.H);
+        AvLay.Place(title.rectTransform, 23f, 0f, Mathf.Max(20f, lw - 23f), s.H);
         AvLay.Place(hitFrame.rectTransform, trackX - 6f, 0f, trackW + 12f, s.H);
         AvLay.Place(trackBack.rectTransform, trackX, (s.H - TrackH) * 0.5f - 2f, trackW, TrackH);
         AvLay.Place(valueText.rectTransform, s.W - ValueW, 0f, ValueW, s.H);
@@ -582,10 +601,10 @@ internal sealed class RadioVolumeSlider : AvPart
 
 internal sealed class RadioStationRow : AvPart
 {
-    private const float RowH = 46f, Pad = 12f, BadgeSize = 30f, FreqW = 54f, BarW = 3f, KindIconSize = 14f;
+    private const float RowH = 44f, Pad = 12f, BadgeSize = 28f, FreqW = 68f, BarW = 3f, KindIconSize = 16f;
     private readonly AvFrame back, badgeFrame;
     private readonly Image bar, divider;
-    private readonly TMP_Text badgeText, stationName, tagline, kindIcon, freqText;
+    private readonly TMP_Text badgeText, stationName, kindIcon, freqText;
     private bool tuned, hover, hasDivider = true;
     private Color tint = AvTheme.Friendly;
     private int styledGen = -1;
@@ -605,10 +624,8 @@ internal sealed class RadioStationRow : AvPart
 
         stationName = AvText.Make(Rect, "Name", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(stationName, false);
-        tagline = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(tagline, false);
         kindIcon = AvIcons.Make(Rect, AvIcon.Radio, KindIconSize, Color.white);
-        freqText = AvText.Make(Rect, "Freq", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+        freqText = AvText.Make(Rect, "Freq", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
         AvText.Fit(freqText, false);
 
         divider = AvLay.Solid(Rect, "Divider", Color.clear);
@@ -624,7 +641,7 @@ internal sealed class RadioStationRow : AvPart
     {
         AvBind.Text(badgeText, code);
         AvBind.Text(stationName, name);
-        AvBind.Text(tagline, sub);
+        AvTip.Set(Rect, sub);
         AvBind.Text(freqText, freq);
         if (tint != stationColor || tuned != isTuned || hasDivider != showDivider)
         {
@@ -651,8 +668,7 @@ internal sealed class RadioStationRow : AvPart
         float tx = Pad + BadgeSize + 12f;
         float iconX = s.W - Pad - FreqW - KindIconSize - 6f;
         float tw = Mathf.Max(40f, iconX - tx - 6f);
-        AvLay.Place(stationName.rectTransform, tx, 7f, tw, 18f);
-        AvLay.Place(tagline.rectTransform, tx, 25f, tw, 15f);
+        AvLay.Place(stationName.rectTransform, tx, 0f, tw, s.H);
         AvLay.Place(kindIcon.rectTransform, iconX, (s.H - KindIconSize) * 0.5f, KindIconSize, KindIconSize);
         AvLay.Place(freqText.rectTransform, s.W - Pad - FreqW, 0f, FreqW, s.H);
         AvLay.Place(divider.rectTransform, 0f, s.H - 1f, s.W, 1f);
@@ -685,153 +701,8 @@ internal sealed class RadioStationRow : AvPart
         AvIcons.Set(kindIcon, tuned ? AvIcon.Broadcast : AvIcon.Radio, KindIconSize);
         kindIcon.color = tuned ? picked : AvInk.Muted;
         stationName.color = tuned ? picked : AvInk.Ink;
-        tagline.color = AvInk.Dim;
-        freqText.color = AvInk.Dim;
+        freqText.color = tuned ? AvInk.Select : AvInk.Ink;
         divider.color = AvInk.Hairline;
         divider.enabled = hasDivider;
-    }
-}
-
-internal sealed class RadioStatRow : AvPart
-{
-    private const float PadX = 12f, PadY = 8f, IconSize = 16f;
-
-    private sealed class StatCell
-    {
-        public RectTransform Rect;
-        public AvFrame Frame;
-        public TMP_Text Icon, Key, Value, Unit;
-        public AvGaugeGraphic Gauge;
-        public AvState State = AvState.Ready;
-    }
-
-    private readonly StatCell[] cells;
-    private AvSlot lastSlot;
-    private bool placed;
-    public float CellHeight = 62f;
-
-    public RadioStatRow(RectTransform parent, params (string Key, AvIcon Icon)[] specs)
-    {
-        Rect = AvLay.Child(parent, "RadioStatRow");
-        int n = specs != null ? specs.Length : 0;
-        cells = new StatCell[n];
-        for (int i = 0; i < n; i++)
-        {
-            var c = new StatCell { Rect = AvLay.Child(Rect, "Stat " + (specs[i].Key ?? "")) };
-            c.Frame = AvFrame.Add(c.Rect, "Frame", default);
-            c.Frame.Radius = 0f; c.Frame.Stroke = 0f; c.Frame.Bracket = 3.5f;
-            AvLay.Fill(c.Frame.rectTransform);
-            c.Icon = AvIcons.Make(c.Rect, specs[i].Icon, IconSize, Color.white);
-            c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, specs[i].Key ?? "");
-            c.Value = AvText.Make(c.Rect, "Value", AvTextRole.Display, "");
-            c.Unit = AvText.Make(c.Rect, "Unit", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(c.Key, false);
-            AvText.Fit(c.Value, false);
-            AvText.Fit(c.Unit, false);
-
-            var go = new GameObject("Gauge", typeof(RectTransform), typeof(CanvasRenderer));
-            go.transform.SetParent(c.Rect, false);
-            c.Gauge = go.AddComponent<AvGaugeGraphic>();
-            c.Gauge.Shape = AvGaugeShape.Bar;
-            c.Gauge.raycastTarget = false;
-            c.Gauge.gameObject.SetActive(false);
-
-            cells[i] = c;
-        }
-        Restyle();
-    }
-
-    public static RadioStatRow AddTo(AvFlow flow, params (string Key, AvIcon Icon)[] specs) =>
-        flow.Add(new RadioStatRow(flow.Content, specs));
-
-    public void Set(int index, string value, string unit = null, AvState state = AvState.Ready, float fill01 = -1f)
-    {
-        if (index < 0 || index >= cells.Length) return;
-        StatCell c = cells[index];
-        bool hadUnit = c.Unit.text.Length > 0;
-        bool hadGauge = c.Gauge.gameObject.activeSelf;
-        bool changed = AvText.Set(c.Value, value);
-        changed |= AvText.Set(c.Unit, unit);
-        bool showGauge = fill01 >= 0f && !float.IsNaN(fill01);
-        AvBind.Active(c.Gauge, showGauge);
-        if (showGauge) c.Gauge.Value = fill01;
-        if ((changed || hadUnit != (c.Unit.text.Length > 0) || hadGauge != showGauge) && placed) PlaceCell(index, lastSlot);
-        if (c.State != state)
-        {
-            c.State = state;
-            RestyleCell(c);
-        }
-    }
-
-
-    public override float Measure(float width) => cells.Length == 0 ? 0f : CellHeight;
-
-    public override void Place(AvSlot s)
-    {
-        base.Place(s);
-        lastSlot = s;
-        placed = true;
-        for (int i = 0; i < cells.Length; i++) PlaceCell(i, s);
-    }
-
-    private void PlaceCell(int i, AvSlot s)
-    {
-        float w = AvFlowMath.ColumnWidth(s.W, cells.Length, 8f);
-        StatCell c = cells[i];
-        AvLay.Place(c.Rect, i * (w + 8f), 0f, w, s.H);
-        float innerW = Mathf.Max(0f, w - 2f * PadX);
-        AvLay.Place(c.Key.rectTransform, PadX, PadY, Mathf.Max(0f, innerW - IconSize - 4f), 14f);
-        AvLay.Place(c.Icon.rectTransform, w - PadX - IconSize, PadY - 1f, IconSize, IconSize);
-        bool hasUnit = c.Unit.text.Length > 0;
-        bool hasGauge = c.Gauge.gameObject.activeSelf;
-        if (hasGauge)
-        {
-            float unitW = hasUnit ? Mathf.Min(innerW * 0.45f, AvText.Width(c.Unit) + 4f) : 0f;
-            AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, Mathf.Max(0f, innerW - unitW - (hasUnit ? 6f : 0f)), 26f);
-            c.Unit.alignment = TextAlignmentOptions.MidlineRight;
-            c.Unit.gameObject.SetActive(hasUnit);
-            if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX + innerW - unitW, PadY + 21f, unitW, 16f);
-            AvLay.Place((RectTransform)c.Gauge.transform, PadX, s.H - 10f, innerW, 4f);
-        }
-        else
-        {
-            AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, Mathf.Max(0f, innerW - IconSize - 4f), 26f);
-            c.Unit.alignment = TextAlignmentOptions.MidlineLeft;
-            c.Unit.gameObject.SetActive(hasUnit);
-            if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX, s.H - 22f, innerW, 16f);
-        }
-    }
-
-    public override void Restyle()
-    {
-        for (int i = 0; i < cells.Length; i++) RestyleCell(cells[i]);
-    }
-
-    private static void RestyleCell(StatCell c)
-    {
-        AvStyle m = AvStyleHost.FuiStyle("metric");
-        Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-        Color hair = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        c.Frame.Stroke = edge.a > 0f ? 1f : 0f;
-
-
-        c.Frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
-
-        c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
-        c.Value.color = c.State == AvState.Caution || c.State == AvState.Danger
-            ? AvInk.State(c.State)
-            : AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
-        c.Unit.color = c.State == AvState.Caution || c.State == AvState.Danger
-            ? AvStyleHost.FuiInk("chip", c.State, AvTheme.Warning)
-            : AvStyleHost.FuiInk("metric-unit", AvTheme.Dim);
-        c.Icon.color = c.State == AvState.Caution || c.State == AvState.Danger
-            ? AvInk.State(c.State).WithAlpha(0.65f)
-            : c.State == AvState.Inert
-                ? AvStyleHost.FuiInk("ink-dim", AvTheme.Dim).WithAlpha(0.35f)
-                : select.WithAlpha(0.50f);
-        c.Gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-        c.Gauge.FillColor = c.Gauge.FillEnd = AvStyleHost.FuiFill("metric-fill", c.State, AvTheme.Accent);
-        c.Gauge.SetVerticesDirty();
     }
 }

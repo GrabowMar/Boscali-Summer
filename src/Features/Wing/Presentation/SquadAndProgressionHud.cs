@@ -766,24 +766,13 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     private void Recolor()
     {
         VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
-        if (markerLabel != null)
-        {
-            markerBase = palette.Warning;
-            Material markerGlow = VanillaHudStyle.Glow(fontMaterial, markerBase);
-            if (markerGlow != null && markerLabel.fontSharedMaterial != markerGlow) markerLabel.fontSharedMaterial = markerGlow;
-        }
+        if (markerLabel != null) markerBase = palette.Warning;
         for (int i = 0; i < tinted.Count; i++)
         {
             Tinted t = tinted[i];
             if (t.Graphic == null) continue;
             Color c = t.Tone == Tone.Warning ? palette.Alert : t.Tone == Tone.Caution ? palette.Warning : t.Tone == Tone.Bright ? VanillaHudStyle.InkHi : palette.AllClear;
-            if (t.Graphic.color == c) continue;
-            t.Graphic.color = c;
-            if (t.Graphic is TMP_Text text)
-            {
-                Material glow = VanillaHudStyle.Glow(fontMaterial, c);
-                if (glow != null && text.fontSharedMaterial != glow) text.fontSharedMaterial = glow;
-            }
+            AvBind.Color(t.Graphic, c);
         }
     }
 

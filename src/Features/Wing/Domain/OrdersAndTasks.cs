@@ -533,6 +533,7 @@ internal enum OrderKind : byte
     Rescue, EscortMe, EscortTarget, Release, Dismiss, Recruit, Call, SetShape, NextShape, NextFamily, SetSpacing, Stack,
     Afterburner, SetDoctrine, NextDoctrine, SkipLeg, RenameElement,
     Eject, SetOverride, Maneuver, Ecm, ClearDoctrine,
+    SkywellRearm, SkywellCancel,
 }
 
 internal enum ScopeKind : byte { Wing, Element, Members }
@@ -951,6 +952,9 @@ internal static class OrderValidator
             }
             case OrderKind.ClearDoctrine:
                 return o.Scope.Kind == ScopeKind.Members ? null : "select the aircraft";
+            case OrderKind.SkywellRearm:
+            case OrderKind.SkywellCancel:
+                return o.Source == OrderSource.Player ? null : "only you can request Skywell";
             case OrderKind.Eject:
                 if (o.Scope.Kind != ScopeKind.Members || o.Scope.Members.Length != 1) return "eject one wingman at a time";
                 if (o.Source != OrderSource.Player) return "only you can order an ejection";

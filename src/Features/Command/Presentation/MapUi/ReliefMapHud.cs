@@ -667,9 +667,7 @@ internal static class ReliefMapHud
     {
         if (MfdTerrainRelief.IsDrawing)
         {
-            ReliefRig rig = MfdTerrainRelief.Rig;
-            float target = Mathf.Clamp(rig.Zoom * factor, ReliefRig.MinZoom, rig.ZoomLimit);
-            rig.ZoomAt(target, 0.5f, 0.5f, 0f);
+            ReliefNavigator.StepZoom(MfdTerrainRelief.Rig, factor);
             lastRev = -1;
             return;
         }
@@ -773,6 +771,14 @@ internal static class ReliefMapHud
         followBtn = ToolbarIconBtn(viewRoot, AvIcon.CurrentLocation, ToggleFollow, ref x, cy, FollowW, 15f);
 
         helpBtn = ToolbarIconBtn(viewRoot, AvIcon.QuestionMark, ToggleHelp, ref x, cy, HelpW, 14f);
+        AvTip.Set(northBtn.Rect, MfdStrings.Map.NorthUp);
+        AvTip.Set(topBtn.Rect, "Return to the overhead view.");
+        AvTip.Set(fitBtn.Rect, MfdStrings.Map.FitTheatre);
+        AvTip.Set(zoomOutBtn.Rect, MfdStrings.Map.ZoomOutLabel);
+        AvTip.Set(zoomInBtn.Rect, MfdStrings.Map.ZoomInLabel);
+        AvTip.Set(tiltBtn.Rect, MfdStrings.Map.TiltView);
+        AvTip.Set(followBtn.Rect, MfdStrings.Map.FollowAircraft);
+        AvTip.Set(helpBtn.Rect, "Show the map controls and shortcuts.");
 
         lastTiltedLayout = false;
         LayoutRightToolbar(false);

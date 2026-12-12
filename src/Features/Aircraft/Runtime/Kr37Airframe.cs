@@ -145,9 +145,8 @@ internal static class Kr37Template
         def.bogeyName = "Heavy STOVL Strike Fighter";
         def.description =
             "Two-seat STOVL heavy strike fighter with forward-swept wings, twin tail booms, 17mm titanium cockpit tub, " +
-            "four lift jets + twin 3-bearing swivel main nozzles (28.1 t VTO / 42.0 t STO), 30mm keel rotary cannon, " +
-            "and 8 dorsal VLS cells firing KRD-9 Kanyuk loitering munitions. " +
-            "For a vertical takeoff, select the VAL preset and engage Vertical Lift in the Flight menu.";
+            "four lift jets and twin swivel nozzles for short landings. " +
+            $"The extended dorsal bay carries up to {Kr37Domain.DorsalCellCount} KRD-9 Kanyuks in three rows.";
         def.radarSize = Kr37Domain.RadarSize;
         def.value = Kr37Domain.ValueCredits;
         def.armorTier = Kr37Domain.ArmorTier;
@@ -188,7 +187,7 @@ internal static class Kr37Template
         Kr37Visuals.RefitMaterials(aircraft, nodes);
         Kr37Propulsion.Refit(aircraft, parameters, nodes);
         RefitGear(aircraft, nodes);
-        RefitSensorsAndLights(aircraft, nodes);
+        RefitSensorsAndLights(aircraft, nodes, encyclopedia);
         Kr37Weapons.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts ?? new List<WeaponMount>());
         Kr37Cockpit.Refit(aircraft, parameters, nodes);
 
@@ -233,7 +232,14 @@ internal static class Kr37Template
 
         FuelTank templateTank = aircraft.GetComponentInChildren<FuelTank>(true);
         ControlSurface templateSurface = aircraft.GetComponentInChildren<ControlSurface>(true);
-        AudioClip breakClip = rootAero.Joints != null && rootAero.Joints.Length > 0 ? rootAero.Joints[0].breakSound : null;
+        AudioClip breakClip = null;
+        foreach (AeroPart donor in donorParts)
+        {
+            if (donor == null || donor.Joints == null) continue;
+            foreach (PartJoint joint in donor.Joints)
+                if (joint.breakSound != null) { breakClip = joint.breakSound; break; }
+            if (breakClip != null) break;
+        }
 
         // Build clean 32 AeroParts: rootAero stays on root GameObject as BS_KR37_Fuselage_Center; parts 1..31 get fresh clean GameObjects.
         var partByName = new Dictionary<string, AeroPart>(Kr37Domain.ExteriorParts.Length, StringComparer.Ordinal);
@@ -251,8 +257,8 @@ internal static class Kr37Template
             AeroPart part = go.AddComponent<AeroPart>();
             part.parentUnit = aircraft;
             part.hitSound = rootAero.hitSound;
-            part.hitSource = rootAero.hitSource;
-            part.disintegrationEffects = rootAero.disintegrationEffects;
+            part.disintegrationEffects = rootAero.disintegrationEffects ?? Array.Empty<GameObject>();
+            part.disintegrateObjects = Array.Empty<GameObject>();
             partByName[spec.Name] = part;
         }
 
@@ -272,17 +278,19 @@ internal static class Kr37Template
             }
 
             part.parentUnit = aircraft;
-            part.criticalPart = spec.Critical;
+            // A destroyed engine, wing or lift bay should fail locally. Critical in
+            // PartSpec describes a load-bearing joint, independent of the unit kill.
+            part.criticalPart = part == rootAero || spec.Name == "BS_KR37_Fuselage_Cockpit";
             part.mass = spec.MassKg;
             part.baseMass = spec.MassKg;
             part.centerOfLift = Vector3.zero;
             part.airflowChanneling = 0f;
-            part.structuralThreshold = spec.Name == Kr37Domain.ExteriorParts[0].Name ? 0f : 18f;
+            part.structuralThreshold = part == rootAero ? 0f : spec.Critical ? 10f : IsControlSurface(spec.Name) ? 28f : 18f;
             part.integrityThreshold = -50f;
             part.collisionSize = Vector3.one * 0.35f;
 
             ApplyAeroStats(spec.Name, part);
-            ApplyArmorAndHitPoints(spec, part);
+            ApplyDurability(spec, part, rootAero);
 
             bool isFin = spec.Name == "BS_KR37_Fin_L" || spec.Name == "BS_KR37_Fin_R" ||
                          spec.Name == "BS_KR37_Rudder_L" || spec.Name == "BS_KR37_Rudder_R";
@@ -302,7 +310,16 @@ internal static class Kr37Template
                 {
                     var hinge = new GameObject(spec.Name + "_Hinge");
                     hinge.transform.SetParent(part.transform, false);
-                    if (spec.Name.StartsWith("BS_KR37_Flap_", StringComparison.Ordinal) ||
+                    if (isFin)
+                    {
+                        // The imported rudder's up vector follows the swept, canted hinge. The game
+                        // turns about local X. Point that axis down the hinge on both sides so a
+                        // positive pedal still pushes the tail left and neutral has no side force.
+                        Vector3 down = -vis.up;
+                        aeroFrame = Quaternion.LookRotation(Vector3.ProjectOnPlane(aircraft.transform.forward, down),
+                            Vector3.Cross(aircraft.transform.forward, down));
+                    }
+                    else if (spec.Name.StartsWith("BS_KR37_Flap_", StringComparison.Ordinal) ||
                         spec.Name.StartsWith("BS_KR37_Aileron_", StringComparison.Ordinal))
                     {
                         Vector3 axis = vis.right;
@@ -359,6 +376,9 @@ internal static class Kr37Template
 
         // Parent non-AeroPart bundle anchors (slats, gun barrels, nozzle collars, lift fans/doors/louvres, dorsal bay hatches/hardpoints, gear, cockpit) under their owning AeroParts.
         ParentHelperNodes(partByName, nodes);
+        foreach (Kr37Domain.PartSpec spec in Kr37Domain.ExteriorParts)
+            if (spec.ParentName != null)
+                Kr37Fracture.Bind(nodes, spec.Name, partByName[spec.Name], partByName[spec.ParentName]);
 
         // Strip unused donor HighLiftDevice, Airbrake, FuelTanks, ControlSurfaces & AeroPart components so only our 32 AeroParts remain.
         foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
@@ -411,7 +431,7 @@ internal static class Kr37Template
         Keep<Turbojet>();
         Keep<Gun>();
         Keep<LandingGear>();
-        Keep<Radar>();
+        Keep<TargetDetector>();
         Keep<TargetCam>();
         Keep<LaserDesignator>();
         Keep<RadarLocator>();
@@ -442,7 +462,7 @@ internal static class Kr37Template
         for (int i = 1; i <= 6; i++) Move("BS_KR37_LiftLouvre_" + i, "BS_KR37_LiftBay");
         Move("BS_KR37_LiftDoor_L", "BS_KR37_LiftBay");
         Move("BS_KR37_LiftDoor_R", "BS_KR37_LiftBay");
-        for (int i = 1; i <= 8; i++)
+        for (int i = 1; i <= Kr37Domain.DorsalCellCount; i++)
         {
             Move("BS_KR37_DorsalHatch_" + i, "BS_KR37_DorsalBay");
             Move("Hardpoint_D" + i, "BS_KR37_DorsalBay");
@@ -472,7 +492,7 @@ internal static class Kr37Template
         Move("RCS_Boom_L", "BS_KR37_Boom_L");
         Move("RCS_Boom_R", "BS_KR37_Boom_R");
 
-        // Parent entire outboard visual assembly (Slat_Out, Aileron hinge, WingtipRod, ST1/ST10, tip RCS/lights) under Wing_Out_L/R visual pivot so 95 deg wing fold pivots everything outboard of ±5.90 m together while keeping AeroPart FixedJoints intact.
+        // Share the fold axis across the outer wing, aileron and tip while preserving native part ownership.
         ParentOuterWingFoldAssembly(parts, nodes, isPort: true);
         ParentOuterWingFoldAssembly(parts, nodes, isPort: false);
     }
@@ -485,17 +505,29 @@ internal static class Kr37Template
         if (nodes.TryGetValue("BS_KR37_Slat_Out" + side, out Transform slatOut) && slatOut != null)
             slatOut.SetParent(wingOutVis, true);
 
+        // The wing, aileron and tip have separate native bodies. Each needs its own
+        // copy of the fold pivot above its art, collider and LODs. Keep the servo's
+        // local rotation independent of the fold and never move a physics joint.
+        void AddFoldPivot(AeroPart owner, Transform visual)
+        {
+            Transform pivot = new GameObject(owner.name + "_FoldPivot").transform;
+            pivot.SetParent(owner.transform, false);
+            pivot.SetPositionAndRotation(wingOutVis.position, wingOutVis.rotation);
+            visual.SetParent(pivot, true);
+        }
+
         if (parts.TryGetValue("BS_KR37_Aileron" + side, out AeroPart ailPart) && ailPart != null)
         {
             ControlSurface ailCtrl = ailPart.GetComponent<ControlSurface>();
             if (ailCtrl != null && ailCtrl.visibleMesh != null)
-                ailCtrl.visibleMesh.transform.SetParent(wingOutVis, true);
+                AddFoldPivot(ailPart, ailCtrl.visibleMesh.transform);
         }
 
         Transform rodParent = wingOutVis;
-        if (nodes.TryGetValue("BS_KR37_WingtipRod" + side, out Transform rodVis) && rodVis != null)
+        if (nodes.TryGetValue("BS_KR37_WingtipRod" + side, out Transform rodVis) && rodVis != null &&
+            parts.TryGetValue(rodVis.name, out AeroPart rodPart) && rodPart != null)
         {
-            rodVis.SetParent(wingOutVis, true);
+            AddFoldPivot(rodPart, rodVis);
             rodParent = rodVis;
         }
 
@@ -588,27 +620,28 @@ internal static class Kr37Template
         dst.leakEffect = src.leakEffect;
     }
 
-    private static void ApplyArmorAndHitPoints(Kr37Domain.PartSpec spec, AeroPart part)
+    private static void ApplyDurability(Kr37Domain.PartSpec spec, AeroPart part, AeroPart core)
     {
-        if (spec.Name == "BS_KR37_Fuselage_Cockpit") part.hitPoints = 260f;
-        else if (spec.Name == "BS_KR37_Fuselage_Center") part.hitPoints = 320f;
-        else if (spec.Name == "BS_KR37_Engine_L" || spec.Name == "BS_KR37_Engine_R") part.hitPoints = 200f;
-        else if (spec.Name == "BS_KR37_LiftBay") part.hitPoints = 190f;
-        else part.hitPoints = spec.Critical ? 150f : 85f;
-
-        if (spec.ArmorThicknessMm > 0f)
+        // UnitPart resets HP on spawn and repair. Keep its 0..100 scale for the
+        // shared skin shader, joints and cockpit readouts. Tolerance sets durability.
+        part.hitPoints = 100f;
+        if (part == core) return;
+        ArmorProperties baseline = core.armorProperties ?? new ArmorProperties();
+        float factor = IsControlSurface(spec.Name) ? .65f : spec.Critical ? 1f : .82f;
+        part.armorProperties = new ArmorProperties
         {
-            part.armorProperties = new ArmorProperties
-            {
-                pierceArmor = spec.ArmorThicknessMm * spec.PierceResistance,
-                blastArmor = spec.ArmorThicknessMm * spec.BlastResistance,
-                fireArmor = spec.ArmorThicknessMm * 1.2f,
-                pierceTolerance = 180f * spec.PierceResistance,
-                blastTolerance = 260f * spec.BlastResistance,
-                fireTolerance = 220f,
-                overpressureLimit = 280f * spec.BlastResistance,
-            };
-        }
+            pierceArmor = spec.ArmorThicknessMm * spec.PierceResistance,
+            blastArmor = spec.ArmorThicknessMm * spec.BlastResistance,
+            fireArmor = spec.ArmorThicknessMm * 1.2f,
+            pierceTolerance = Mathf.Max(1f, baseline.pierceTolerance) * factor * spec.PierceResistance,
+            blastTolerance = Mathf.Max(1f, baseline.blastTolerance) * factor * spec.BlastResistance,
+            fireTolerance = Mathf.Max(1f, baseline.fireTolerance) * factor,
+            overpressureLimit = Mathf.Max(1f, baseline.overpressureLimit) * factor * spec.BlastResistance,
+        };
+        // Give the new parts the game's existing contact response, even on a
+        // simplified aircraft. Landing gear retains its own suspension and tyre logic.
+        if (core.impactDamage != null)
+            part.impactDamage = new ImpactDamage { threshold = core.impactDamage.threshold, multiplier = core.impactDamage.multiplier };
     }
 
     private static void ApplyAeroStats(string name, AeroPart part)
@@ -647,6 +680,9 @@ internal static class Kr37Template
 
     private static void ConfigureControlSurface(string name, ControlSurface surf)
     {
+        // These AeroParts use the game's default airfoil. It peaks at 18 degrees and reverses
+        // lift by 36. Leave room for approach AoA on the flaps and for combined pitch + roll
+        // on the tailplanes. The center section moves the unchanged tails farther from the CG.
         surf.pitchRange = 0f;
         surf.rollRange = 0f;
         surf.yawRange = 0f;
@@ -656,15 +692,15 @@ internal static class Kr37Template
         switch (name)
         {
             case "BS_KR37_Canard_L":
-            case "BS_KR37_Canard_R": surf.pitchRange = 25f; surf.servoSpeed = 180f; break;
-            case "BS_KR37_Tailplane_L": surf.pitchRange = -24f; surf.rollRange = -10f; surf.servoSpeed = 180f; break;
-            case "BS_KR37_Tailplane_R": surf.pitchRange = -24f; surf.rollRange = 10f; surf.servoSpeed = 180f; break;
+            case "BS_KR37_Canard_R": surf.pitchRange = 14f; surf.servoSpeed = 180f; break;
+            case "BS_KR37_Tailplane_L": surf.pitchRange = -15f; surf.rollRange = -6f; surf.servoSpeed = 180f; break;
+            case "BS_KR37_Tailplane_R": surf.pitchRange = -15f; surf.rollRange = 6f; surf.servoSpeed = 180f; break;
             case "BS_KR37_Flap_L":
-            case "BS_KR37_Flap_R": surf.flap = true; surf.pitchRange = 35f; surf.servoSpeed = 80f; break;
-            case "BS_KR37_Aileron_L": surf.rollRange = -22f; break;
-            case "BS_KR37_Aileron_R": surf.rollRange = 22f; break;
+            case "BS_KR37_Flap_R": surf.flap = true; surf.pitchRange = 14f; surf.servoSpeed = 32f; break;
+            case "BS_KR37_Aileron_L": surf.rollRange = -17f; break;
+            case "BS_KR37_Aileron_R": surf.rollRange = 17f; break;
             case "BS_KR37_Rudder_L":
-            case "BS_KR37_Rudder_R": surf.yawRange = 28f; break;
+            case "BS_KR37_Rudder_R": surf.yawRange = 18f; break;
         }
     }
 
@@ -673,13 +709,23 @@ internal static class Kr37Template
         ControlsFilter filter = aircraft.GetComponentInChildren<ControlsFilter>(true);
         if (filter != null && filter.flyByWire != null)
         {
-            filter.flyByWire.gLimitPositive = Kr37Domain.AircraftGLimit;
-            filter.flyByWire.cornerSpeed = 135f;
-            filter.flyByWire.maxRollSpeed = 210f;
-            filter.flyByWire.maxRollAngularVel = 6.5f;
-            filter.flyByWire.maxPitchAngularVel = 2.8f;
-            filter.flyByWire.pFactorFast = 16f;
-            filter.flyByWire.yawTightness = 2.2f;
+            ControlsFilter.FlyByWire fbw = filter.flyByWire;
+            fbw.Enabled = true;
+            fbw.gLimitPositive = Kr37Domain.AircraftGLimit;
+            fbw.cornerSpeed = 135f;
+            fbw.maxRollSpeed = 210f;
+            fbw.maxRollAngularVel = 5f;
+            fbw.rollTightness = 0.9f;
+            // Let brief stick reversals pass before building significant persistent roll trim.
+            // Retain full trim authority for sustained asymmetric loads.
+            fbw.rollTrimRate = 0.03f;
+            fbw.maxPitchAngularVel = 1.35f;
+            fbw.pFactorFast = 15f;
+            fbw.dFactorFast = 1.7f;
+            fbw.yawTightness = 1.65f;
+            // Start easing a slow pull before the main wings cross peak lift.
+            fbw.alphaLimiter = 14f;
+            fbw.alphaLimiterStrength = 0.1f;
         }
 
         string[] slatNames = { "BS_KR37_Slat_In_L", "BS_KR37_Slat_In_R", "BS_KR37_Slat_Out_L", "BS_KR37_Slat_Out_R" };
@@ -723,6 +769,11 @@ internal static class Kr37Template
             lodTf.TryGetComponent(out Renderer lodRen) && lodRen != null &&
             visualRoot.TryGetComponent(out Renderer mainRen) && mainRen != null)
         {
+            // InstallModel hides all proxies. Unity can cull an enabled renderer
+            // but cannot show a disabled one when the group switches levels.
+            if (lodTf.parent != visualRoot) lodTf.SetParent(visualRoot, true);
+            lodRen.enabled = true;
+            lodRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             LODGroup group = visualRoot.GetComponent<LODGroup>();
             if (group == null) group = visualRoot.gameObject.AddComponent<LODGroup>();
             group.SetLODs(new[]
@@ -757,6 +808,22 @@ internal static class Kr37Template
             "GearDoor_L", "GearDoor_Inboard_L", Kr37Domain.MainGear, false);
         RebindGear(aircraft, rightGear, nodes, "LG_Main_Mount_R", "Gear_R", "Bogie_R", new[] { "Wheel_R", "Wheel_R_Aft" }, "GearArm_R",
             "GearDoor_R", "GearDoor_Inboard_R", Kr37Domain.MainGear, false);
+
+        BindTailWheel("L", leftGear);
+        BindTailWheel("R", rightGear);
+
+        void BindTailWheel(string side, LandingGear main)
+        {
+            AeroPart boom = ResolveNodePart(nodes, "BS_KR37_Boom_" + side, null);
+            if (boom == null || main == null ||
+                !nodes.TryGetValue("TailGear_" + side, out Transform arm) || arm == null ||
+                !nodes.TryGetValue("TailWheel_" + side, out Transform wheel) || wheel == null ||
+                !wheel.TryGetComponent(out MeshFilter tyre) || tyre.sharedMesh == null) return;
+            arm.SetParent(boom.transform, true);
+            wheel.SetParent(arm, true);
+            float radius = wheel.TransformVector(Vector3.up * tyre.sharedMesh.bounds.extents.y).magnitude;
+            arm.gameObject.AddComponent<Kr37TailWheel>().Bind(aircraft, boom, main, wheel, radius);
+        }
     }
 
     private static void RebindGear(
@@ -786,8 +853,8 @@ internal static class Kr37Template
         strut.SetParent(mount, true);
         foreach (Renderer r in lg.GetComponentsInChildren<Renderer>(true))
             if (r != null && r.transform.IsChildOf(lg.transform)) r.enabled = false;
-        foreach (BoxCollider bc in lg.GetComponentsInChildren<BoxCollider>(true))
-            if (bc != null) bc.enabled = false;
+        foreach (Collider old in lg.GetComponentsInChildren<Collider>(true))
+            if (old != null) old.enabled = false;
 
         // The game slides the unsprung pivot along the strut and steers it, so it has to sit on the axle (bogie centre).
         Vector3 axle = Vector3.zero;
@@ -797,6 +864,18 @@ internal static class Kr37Template
         pivot.SetParent(mount, false);
         pivot.position = axle;
         unsprung.SetParent(pivot, true);
+        // The piston follows the suspension stroke, independently of the walking beam's pitch.
+        if (!isNose && nodes.TryGetValue(strutKey + "_Lower", out Transform piston) && piston != null)
+            piston.SetParent(pivot, true);
+        // Only a broken leg uses a solid collider. Keep it on the detached axle so a donor
+        // collider cannot be re-enabled on the fuselage when the game drops a wheel.
+        pivot.gameObject.layer = lg.gearCollider != null ? lg.gearCollider.gameObject.layer : mount.gameObject.layer;
+        BoxCollider debris = pivot.gameObject.AddComponent<BoxCollider>();
+        debris.enabled = false;
+        float diameter = 2f * spec.WheelRadius / Kr37Domain.AirframeScale;
+        float spacing = Vector3.Distance(wheels[0].position, wheels[wheels.Count - 1].position) / Kr37Domain.AirframeScale;
+        debris.size = new Vector3(isNose ? 0.60f : 0.28f, diameter, diameter + spacing);
+        lg.gearCollider = debris;
         lg.unsprung = pivot.gameObject;
         lg.axle = pivot;
         lg.strutRotationTransform = pivot;
@@ -804,6 +883,11 @@ internal static class Kr37Template
         lg.wheels = wheels.ToArray();
         lg.joints = Array.Empty<LandingGear.IKJoint>();
         lg.steering = isNose;
+        lg.steeringSpeed = isNose ? 78f : 0f;
+        lg.steeringLock = 0f;
+        lg.braked = !isNose;
+        // Both mains share one AeroPart, and the game assigns this area rather than adding to it.
+        lg.extendedDrag = lg.attachedPart.dragArea + (isNose ? 0.06f : 0.18f);
 
         lg.wheelRadius = spec.WheelRadius;
         lg.suspensionTravel = spec.Travel;
@@ -831,19 +915,35 @@ internal static class Kr37Template
             if (lg.dust.TryGetComponent(out ParticleSystemRenderer dustRenderer)) dustRenderer.enabled = true;
         }
 
-        lg.gearHinge = mount;
-        lg.foldDegrees = spec.FoldDegrees;
-        lg.hingeFoldMotion = mount.parent.InverseTransformVector(root.TransformVector(new Vector3(0f, spec.FoldLift, spec.FoldShift)));
+        Transform body = mount.parent;
+        Transform hinge = mount;
+        if (spec.FoldDegrees < 0f)
+        {
+            // LandingGear tests local Euler X > 10 at touchdown. A forward fold of even -0.1°
+            // reads as 359.9°. Reverse the hinge axis, keeping the wheel and cast frames forward.
+            Transform basis = new GameObject(mountKey + "_Basis").transform;
+            basis.SetParent(body, false);
+            basis.SetPositionAndRotation(mount.position, root.rotation * Quaternion.Euler(0f, 180f, 0f));
+            hinge = new GameObject(mountKey + "_Hinge").transform;
+            hinge.SetParent(basis, false);
+            mount.SetParent(hinge, true);
+        }
+        lg.gearHinge = hinge;
+        lg.foldDegrees = Mathf.Abs(spec.FoldDegrees);
+        // Whichever leg latches first ends the cycle for all three.
+        lg.foldSpeed = lg.foldDegrees / 2.4f;
+        lg.hingeFoldMotion = hinge.parent.InverseTransformVector(root.TransformVector(new Vector3(0f, spec.FoldLift, spec.FoldShift)));
         var moving = new List<GearPart>(2);
         // The main bogie counter-rotates against the fold so it stows level instead of standing its wheels on end.
         if (!isNose) moving.Add(new GearPart { transform = unsprung, foldAngles = new Vector3(-spec.FoldDegrees, 0f, 0f) });
         Transform brace = nodes.TryGetValue(braceKey, out Transform b) ? b : null;
+        Transform aim = null;
         if (brace != null && brace.TryGetComponent(out MeshFilter braceMesh) && braceMesh.sharedMesh != null)
         {
             // The drag brace keeps its fuselage pivot and swings after the leg instead of folding out through the skin.
             Vector3 legEnd = brace.TransformPoint(2f * braceMesh.sharedMesh.bounds.center);
-            Transform aim = new GameObject(braceKey + "_Aim").transform;
-            aim.SetParent(mount.parent, false);
+            aim = new GameObject(braceKey + "_Aim").transform;
+            aim.SetParent(body, false);
             aim.SetPositionAndRotation(brace.position, Quaternion.LookRotation(legEnd - brace.position, root.up));
             brace.SetParent(aim, true);
             Transform target = new GameObject(braceKey + "_Target").transform;
@@ -867,7 +967,7 @@ internal static class Kr37Template
         foreach (Renderer r in mount.GetComponentsInChildren<Renderer>(true))
             if (r != null && r.enabled) art.Add(r);
         if (brace != null) art.AddRange(brace.GetComponentsInChildren<Renderer>(true));
-        mount.gameObject.AddComponent<Kr37GearLeg>().Bind(lg, art.ToArray(), isNose ? lg.steeringLock : 0f);
+        mount.gameObject.AddComponent<Kr37GearLeg>().Bind(lg, art.ToArray(), isNose ? null : unsprung, aim);
     }
 
     // Doors are modelled open, hanging straight down from their hinge line, and the game snaps a closing door to
@@ -890,20 +990,63 @@ internal static class Kr37Template
         };
     }
 
-    private static void RefitSensorsAndLights(Aircraft aircraft, Dictionary<string, Transform> nodes)
+    // Install a stock game component on the inactive prefab. Copy only its serialized
+    // settings and rebind references below, without copying a donor hierarchy or
+    // requiring the player to choose a particular preset.
+    private static T EnsureEquipment<T>(Aircraft aircraft, Encyclopedia encyclopedia) where T : Component
+    {
+        T existing = aircraft.GetComponentInChildren<T>(true);
+        if (existing != null) return existing;
+        T template = null;
+        foreach (AircraftDefinition def in encyclopedia.aircraft)
+        {
+            if (def == null || def.unitPrefab == null || def == Definition ||
+                (def.jsonKey != null && def.jsonKey.StartsWith("BS_", StringComparison.Ordinal))) continue;
+            template = def.unitPrefab.GetComponentInChildren<T>(true);
+            if (template != null) break;
+        }
+        if (template == null && typeof(T) == typeof(RadarJammer) && encyclopedia.weaponMounts != null)
+        {
+            foreach (WeaponMount mount in encyclopedia.weaponMounts)
+            {
+                if (mount == null || mount.prefab == null) continue;
+                template = mount.prefab.GetComponentInChildren<T>(true);
+                if (template != null) break;
+            }
+        }
+        if (template == null)
+        {
+            Debug.LogWarning("[KR37] No stock template available for " + typeof(T).Name);
+            return null;
+        }
+        var host = new GameObject("KR37_" + typeof(T).Name);
+        host.transform.SetParent(aircraft.transform, false);
+        T fitted = host.AddComponent<T>();
+        JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(template), fitted);
+        return fitted;
+    }
+
+    private static void RefitSensorsAndLights(Aircraft aircraft, Dictionary<string, Transform> nodes, Encyclopedia encyclopedia)
     {
         AeroPart rootPart = aircraft.GetComponent<AeroPart>();
         AeroPart cockpitPart = ResolveNodePart(nodes, "BS_KR37_Fuselage_Cockpit", rootPart);
         AeroPart radomePart = ResolveNodePart(nodes, "BS_KR37_Fuselage_Radome", rootPart);
         AeroPart boomRPart = ResolveNodePart(nodes, "BS_KR37_Boom_R", rootPart);
 
-        Radar radar = aircraft.GetComponentInChildren<Radar>(true);
-        if (radar != null && nodes.TryGetValue("Scanner", out Transform scan) && scan != null)
+        Radar radar = EnsureEquipment<Radar>(aircraft, encyclopedia);
+        EnsureEquipment<RadarJammer>(aircraft, encyclopedia);
+        EnsureEquipment<FlareEjector>(aircraft, encyclopedia);
+        foreach (TargetDetector detector in aircraft.GetComponentsInChildren<TargetDetector>(true))
         {
-            radar.transform.SetParent(scan, false);
-            radar.transform.localPosition = Vector3.zero;
-            radar.transform.rotation = aircraft.transform.rotation;
+            if (detector == null) continue;
+            bool isRadar = detector is Radar;
+            detector.SetAttachedUnit(aircraft);
+            detector.part = isRadar ? radomePart : cockpitPart;
+            detector.scanner = nodes.TryGetValue(isRadar ? "Scanner" : "FrontCam", out Transform mount) && mount != null
+                ? mount : detector.part.transform;
+            detector.rotators = Array.Empty<TargetDetector.Rotator>();
         }
+        if (radar != null) aircraft.radar = radar;
         TargetCam cam = aircraft.GetComponentInChildren<TargetCam>(true);
         if (cam != null)
         {
@@ -957,18 +1100,19 @@ internal static class Kr37Template
             }
         }
 
-        Countermeasure[] cms = aircraft.GetComponentsInChildren<Countermeasure>(true);
-        Transform fl = nodes.TryGetValue("FlareEjector_L", out Transform tfl) ? tfl : null;
-        Transform fr = nodes.TryGetValue("FlareEjector_R", out Transform tfr) ? tfr : null;
-        for (int i = 0; i < cms.Length; i++)
+        // Keep the controllers on the aircraft. Only the two visual attachment
+        // points belong to the independently detachable booms.
+        foreach (Countermeasure cm in aircraft.GetComponentsInChildren<Countermeasure>(true))
         {
-            if (cms[i] == null) continue;
-            Transform dst = (i % 2 == 0) ? fl : fr;
-            if (dst == null) dst = fl != null ? fl : fr;
-            if (dst == null) continue;
-            cms[i].transform.SetParent(dst, false);
-            cms[i].transform.localPosition = Vector3.zero;
-            cms[i].transform.rotation = aircraft.transform.rotation;
+            if (cm == null) continue;
+            cm.aircraft = aircraft;
+            if (!(cm is FlareEjector flare)) continue;
+            flare.ejectionPoints = new[]
+            {
+                new FlareEjector.EjectionPoint { part = ResolveNodePart(nodes, "BS_KR37_Boom_L", rootPart), transform = nodes["FlareEjector_L"] },
+                new FlareEjector.EjectionPoint { part = boomRPart, transform = nodes["FlareEjector_R"] },
+            };
+            flare.flareDoors = Array.Empty<FlareEjector.FlareDoor>();
         }
     }
 
@@ -1032,26 +1176,174 @@ internal sealed class Kr37GearLeg : MonoBehaviour
 {
     [SerializeField] private LandingGear gear;
     [SerializeField] private Renderer[] art;
-    [SerializeField] private float maxSteerLock;
+    [SerializeField] private Transform bogie;
+    [SerializeField] private Transform brace;
+    private float bogiePitch;
     private bool hidden;
 
-    internal void Bind(LandingGear leg, Renderer[] renderers, float steerLock)
+    internal void Bind(LandingGear leg, Renderer[] renderers, Transform walkingBeam, Transform dragBrace)
     {
         gear = leg;
         art = renderers;
-        maxSteerLock = steerLock;
+        bogie = walkingBeam;
+        brace = dragBrace;
+    }
+
+    private void OnEnable()
+    {
+        if (gear != null) gear.onGearBreak += OnBreak;
+    }
+
+    private void OnDisable()
+    {
+        if (gear != null) gear.onGearBreak -= OnBreak;
+    }
+
+    private void OnBreak(LandingGear broken)
+    {
+        if (brace != null) brace.SetParent(broken.gearHinge, true);
+        SetHidden(false);
+        enabled = false;
+    }
+
+    private void FixedUpdate()
+    {
+        if (gear == null || !gear.enabled || !gear.steering) return;
+        // Native groundSpeed is stale after liftoff. Centre the fork when the tyre unloads so
+        // rudder commands in flight cannot steer it into the doors or pre-steer a landing.
+        gear.steeringLock = gear.compressionDistance > 0f && gear.foldAmount <= 0f
+            ? Kr37Domain.NoseSteerLockDeg(gear.groundSpeed, Kr37Domain.NoseSteerMaxDeg)
+            : 0f;
     }
 
     private void LateUpdate()
     {
-        if (gear != null && maxSteerLock != 0f)
-            gear.steeringLock = Mathf.Sign(maxSteerLock) *
-                Kr37Domain.NoseSteerLockDeg(Mathf.Abs(gear.groundSpeed), Mathf.Abs(maxSteerLock));
-        bool stowed = gear != null && gear.foldAmount >= 0.98f;
+        if (gear == null) return;
+        // The native suspension has a single contact at the beam centre. Pitch the tandem
+        // wheels to the same contact plane. Native movingParts takes over during retraction.
+        if (bogie != null && gear.foldAmount <= 0f)
+        {
+            float pitch = 0f;
+            if (gear.compressionDistance > 0f)
+            {
+                Vector3 normal = transform.InverseTransformDirection(gear.hit.normal);
+                pitch = Mathf.Clamp(Mathf.Atan2(normal.z, normal.y) * Mathf.Rad2Deg, -16f, 16f);
+            }
+            bogiePitch = Mathf.MoveTowards(bogiePitch, pitch, 100f * Time.deltaTime);
+            bogie.localRotation = Quaternion.Euler(bogiePitch, 0f, 0f);
+        }
+        else bogiePitch = 0f;
+        SetHidden(gear.foldAmount >= 0.98f);
+    }
+
+    private void SetHidden(bool stowed)
+    {
         if (stowed == hidden) return;
         hidden = stowed;
         for (int i = 0; i < art.Length; i++)
             if (art[i] != null) art[i].enabled = !stowed;
+    }
+}
+
+// A free-rolling tail guard follows its main leg. It must never enter LandingGear's shared
+// latch, steering or weight-on-wheels logic, even if a boom separates during a landing.
+[DefaultExecutionOrder(-50)]
+internal sealed class Kr37TailWheel : MonoBehaviour
+{
+    [SerializeField] private Aircraft aircraft;
+    [SerializeField] private AeroPart boom;
+    [SerializeField] private LandingGear main;
+    [SerializeField] private Transform wheel;
+    [SerializeField] private float radiusM;
+    [SerializeField] private Vector3 restHub;
+    [SerializeField] private Quaternion restArm;
+    [SerializeField] private Quaternion restWheel;
+    [SerializeField] private Vector3 spinAxis;
+    [SerializeField] private Renderer[] art;
+    private float compressionM, normalLoadN, fold, strokeAngle, spin, spinRate;
+    private bool hidden;
+
+    internal void Bind(Aircraft owner, AeroPart tail, LandingGear primary, Transform tyre, float radius)
+    {
+        aircraft = owner;
+        boom = tail;
+        main = primary;
+        wheel = tyre;
+        radiusM = radius;
+        restHub = tail.transform.InverseTransformPoint(tyre.position);
+        restArm = transform.localRotation;
+        restWheel = tyre.localRotation;
+        spinAxis = transform.InverseTransformDirection(tail.transform.right);
+        art = GetComponentsInChildren<MeshRenderer>(true);
+    }
+
+    private float FoldAmount() => main != null ? Mathf.Clamp01(main.foldAmount) : aircraft.gearDeployed ? 0f : 1f;
+
+    private void FixedUpdate()
+    {
+        compressionM = normalLoadN = strokeAngle = 0f;
+        if (aircraft == null || boom == null || boom.IsDetached() || aircraft.rb == null || radiusM <= 0f) return;
+        spinRate = Mathf.MoveTowards(spinRate, 0f, 24f * Time.fixedDeltaTime);
+        if (FoldAmount() > 0.001f) return;
+        UpdateContact();
+        // Several physics steps can run between rendered frames. Keep the hub on the
+        // runway in the same step that produced the suspension reaction.
+        transform.localRotation = Quaternion.AngleAxis(strokeAngle, Vector3.right) * restArm;
+    }
+
+    private void UpdateContact()
+    {
+        // Sweep to the unloaded hub, independent of last frame's arm angle. Only runway/deck
+        // surfaces can support the tail. The full stroke remains available on the first hit.
+        Vector3 hub = boom.transform.TransformPoint(restHub);
+        const float reach = Kr37Domain.TailWheelTravelM + 0.12f;
+        int mask = PhysicsLayers.StaticsMask.value | PhysicsLayers.ShipsMask.value | PhysicsLayers.DefaultMask.value;
+        if (!Physics.SphereCast(hub + Vector3.up * reach, radiusM, Vector3.down, out RaycastHit hit,
+                reach, mask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.55f) return;
+        Rigidbody deck = hit.rigidbody;
+        if (deck != null && (deck == aircraft.rb || deck == boom.rb ||
+            (deck.TryGetComponent(out UnitPart part) && part.parentUnit == aircraft))) return;
+        compressionM = Mathf.Clamp((reach - hit.distance) * hit.normal.y, 0f, Kr37Domain.TailWheelTravelM);
+        if (compressionM <= 0f) return;
+
+        Vector3 arm = hub - transform.position;
+        Vector3 axis = boom.transform.right;
+        strokeAngle = Kr37Domain.TailArmAngleDeg(Vector3.Dot(arm, hit.normal),
+            Vector3.Dot(Vector3.Cross(axis, arm), hit.normal), compressionM);
+        Vector3 velocity = aircraft.rb.GetPointVelocity(hit.point);
+        if (deck != null)
+        {
+            velocity -= deck.GetPointVelocity(hit.point);
+            if (hit.collider.TryGetComponent(out AnimatedPhysicsSurface surface)) velocity -= surface.GetVelocity();
+        }
+        Vector3 rolling = Vector3.Cross(axis, hit.normal).normalized;
+        float speed = Vector3.Dot(velocity, rolling);
+        spinRate = speed / radiusM;
+        if (!aircraft.LocalSim || aircraft.rb.isKinematic) return;
+
+        // Apply the reaction at the tread to the assembled aircraft, avoiding a shock through
+        // the light boom joint. The roller has only a small rolling resistance and no brake.
+        normalLoadN = Kr37Domain.TailWheelLoadN(compressionM, -Vector3.Dot(velocity, hit.normal));
+        Vector3 force = normalLoadN * (hit.normal - rolling * (0.008f * Mathf.Clamp(speed, -1f, 1f)));
+        aircraft.rb.AddForceAtPosition(force, hit.point);
+        if (deck != null && !deck.isKinematic && GameAccess.IsServer()) deck.AddForceAtPosition(-force, hit.point);
+    }
+
+    private void LateUpdate()
+    {
+        if (aircraft == null || boom == null || boom.IsDetached() || wheel == null) return;
+        fold = FoldAmount();
+        bool stowed = fold >= 0.995f;
+        if (hidden != stowed)
+        {
+            hidden = stowed;
+            foreach (Renderer renderer in art)
+                if (renderer != null) renderer.enabled = !hidden;
+        }
+        float angle = fold > 0f ? -Kr37Domain.TailWheelFoldDeg * fold : strokeAngle;
+        transform.localRotation = Quaternion.AngleAxis(angle, Vector3.right) * restArm;
+        spin = Mathf.Repeat(spin + spinRate * Mathf.Rad2Deg * Time.deltaTime, 360f);
+        wheel.localRotation = Quaternion.AngleAxis(spin, spinAxis) * restWheel;
     }
 }
 
@@ -1101,17 +1393,14 @@ internal sealed class Kr37CollisionFilter : MonoBehaviour
 
 internal static class Kr37Hangars
 {
-    private static readonly string[] BayKeys = { "Darkreach", "QuadVTOL1" };
-
     internal static void Include(Hangar hangar)
     {
         AircraftDefinition aircraft = Kr37Template.Definition;
         AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
         if (aircraft == null || available == null) return;
 
-        // Fighter shelter doors close on the 19 m hull and snap the radome and booms, so only bays sized for a Darkreach or a Tarantula take it.
         bool allowed = MissionProfile.AllowsModule(Kr37Template.Subsystem) &&
-                       Array.Exists(available, d => d != null && Array.IndexOf(BayKeys, d.jsonKey) >= 0);
+                       Array.Exists(available, d => d != null && Kr37Domain.IsHangarHostKey(d.jsonKey));
         int index = Array.IndexOf(available, aircraft);
         if (allowed)
         {
@@ -1134,8 +1423,8 @@ internal static class Kr37Hangars
         if (!MissionProfile.AllowsModule(Kr37Template.Subsystem)) return;
         AircraftDefinition aircraft = Kr37Template.Definition;
         if (hq == null || aircraft == null || hq.AircraftSupply.ContainsKey(aircraft) ||
-            hq.restrictedAircraft.Contains(aircraft.jsonKey) || hq.restrictedAircraft.Contains(Kr37Template.DonorKey)) return;
-        if (Encyclopedia.Lookup.TryGetValue(Kr37Template.DonorKey, out UnitDefinition donor) && hq.GetUnitSupply(donor) > 0)
-            hq.ModifyUnitSupply(aircraft, hq.GetUnitSupply(donor));
+            hq.restrictedAircraft.Contains(aircraft.jsonKey) || hq.restrictedAircraft.Contains(Kr37Domain.IfritKey)) return;
+        if (Encyclopedia.Lookup.TryGetValue(Kr37Domain.IfritKey, out UnitDefinition ifrit) && hq.GetUnitSupply(ifrit) > 0)
+            hq.ModifyUnitSupply(aircraft, hq.GetUnitSupply(ifrit));
     }
 }

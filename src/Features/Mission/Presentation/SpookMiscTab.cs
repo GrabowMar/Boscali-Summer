@@ -1,17 +1,13 @@
 using System;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
 internal sealed class SpookMiscTab : IMiscTab
 {
     private readonly Func<bool> kaijuAvailable, gigaflyAvailable;
-    private readonly ConditionalWeakTable<AvConsole, SpookConsole> consoles = new ConditionalWeakTable<AvConsole, SpookConsole>();
 
     public SpookMiscTab(Func<bool> kaijuAvailable, Func<bool> gigaflyAvailable = null)
     {
@@ -23,10 +19,10 @@ internal sealed class SpookMiscTab : IMiscTab
     public AvIcon Icon(int tab) => AvIcon.Skull;
     public string Label(int tab) => "Spooktober";
     public string Title(int tab) => MfdStrings.Extras.Title;
-    public string Help(int tab) => "Four seasonal boss encounters and defeated record.";
+    public string Help(int tab) => "Four seasonal encounters. Kaiju defeats count for every pilot. Other encounters are solo only.";
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console) =>
-        SpookMenuPage.Build(page, flow, console, consoles.GetValue(console, c => new SpookConsole(c)), kaijuAvailable, gigaflyAvailable);
+        SpookMenuPage.Build(page, flow, console, new SpookConsole(console, page), kaijuAvailable, gigaflyAvailable);
 }
 
 internal sealed class SpookConsole
@@ -34,30 +30,16 @@ internal sealed class SpookConsole
     internal static float Clock() => Time.unscaledTime;
 
     private readonly AvConsole console;
-    private readonly Dictionary<int, AvNote> messages = new Dictionary<int, AvNote>();
+    private readonly int menuPage;
     private string line;
     private float lineUntil;
-    private int messagePage;
-    private int menuPage = -1;
-    private bool tickerAdded;
 
-    public SpookConsole(AvConsole console)
+    public SpookConsole(AvConsole console, int page)
     {
         this.console = console;
-    }
-
-    public void RegisterMessage(int page, AvFlow flow, bool menu = false)
-    {
-        messages[page] = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
-        if (menu)
-        {
-            menuPage = page;
-            if (!tickerAdded)
-            {
-                tickerAdded = true;
-                console.Ticker.Add(page, AvTickRate.Slow, Tick);
-            }
-        }
+        menuPage = page;
+        console.PageChanged += _ => Tick();
+        console.Ticker.Add(page, AvTickRate.Slow, Tick);
         Tick();
     }
 
@@ -65,7 +47,6 @@ internal sealed class SpookConsole
     {
         line = text;
         lineUntil = Clock() + seconds;
-        messagePage = console.CurrentPage;
         Tick();
     }
 
@@ -81,14 +62,12 @@ internal sealed class SpookConsole
 
     private void Tick()
     {
+        if (console.CurrentPage != menuPage) return;
         float now = Clock();
         int slot = (int)(now / 7f);
         string hint = slot % 4 == 3
             ? Whispers[(slot / 4) % Whispers.Length]
-            : SpookMenu.SpawnBlocked(GameAccess.IsServer())
-                ? "Only the host can summon. Kaiju defeats count for every pilot; other encounters are solo only."
-                : "Banishing ends an encounter without recording a defeat.";
-        foreach (var message in messages)
-            message.Value.Set(message.Key == messagePage && now < lineUntil ? line : message.Key == menuPage ? hint : "", AvState.Info);
+            : "";
+        console.Footer.Set(now < lineUntil ? line : hint, now < lineUntil ? AvState.Info : AvState.Inert);
     }
 }

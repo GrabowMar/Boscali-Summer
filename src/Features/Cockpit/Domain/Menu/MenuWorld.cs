@@ -27,6 +27,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
     internal sealed class WorldWarFront
     {
+        public WarDirective Directive;
         public int Id;
         public string Name = "";
         public WarPosture Posture;
@@ -239,6 +240,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public readonly List<WorldOpsAction> OpsActions = new List<WorldOpsAction>(4);
 
         public bool SkywellCarried, SkywellDeployed;
+        public bool SkywellWingman, SkywellRequested;
 
         public bool SkylarkActive, SkylarkMast;
         public int SkylarkDrive, SkylarkVector;

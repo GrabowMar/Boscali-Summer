@@ -71,7 +71,11 @@ internal static partial class VanillaMfdRebuild
         float now = Time.unscaledTime;
         foreach (Binding binding in bindings.Values)
         {
-            if (binding.Screen == null || !binding.Screen.isActive) continue;
+            if (binding.Screen == null || !binding.Screen.isActive)
+            {
+                if (binding.Presenter is FactionPresenter faction) faction.LeaveProduction();
+                continue;
+            }
             binding.Presenter.Refresh(force: false, now);
         }
     }
@@ -83,6 +87,7 @@ internal static partial class VanillaMfdRebuild
     {
         foreach (Binding binding in bindings.Values)
         {
+            if (binding.Presenter is FactionPresenter faction) faction.LeaveProduction();
             binding.Restore(keepView: true);
             if (binding.Screen != null && binding.View != null) parked[binding.Screen] = binding;
         }

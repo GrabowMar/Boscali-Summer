@@ -7,7 +7,7 @@ using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
-// Avionics rebuild of the native loadout menu: the native menu keeps running underneath, muted.
+// Add the setup tools after the native menu has populated its selectors.
 [HarmonyPatch]
 internal static class HangarMenuPatch
 {

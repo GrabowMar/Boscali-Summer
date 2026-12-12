@@ -20,6 +20,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private readonly ExternalHudEnabler externalHud = new ExternalHudEnabler();
     private readonly WingviewCameraState wingview = new WingviewCameraState();
     private readonly NativeFlightNumberHider flightNumberHider = new NativeFlightNumberHider();
+    private readonly NativeHudLabels nativeLabels = new NativeHudLabels();
     private readonly VisorSwayDriver visorSway = new VisorSwayDriver();
 
     private readonly VisorFx fx = new VisorFx();
@@ -68,7 +69,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private string identityAirframe = "";
     private float nextRead;
     private int threatsSeen;
-    private bool hudYielded, mapSuppressed;
+    private bool hudYielded, panelSuppressed;
     private System.Func<int, bool> missileFlying;
     private HudSettings settings;
 
@@ -115,6 +116,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
     private void PaintWorld(in HudView view)
     {
+        nativeLabels.FitObjectives(view);
         float now = Time.unscaledTime;
         try { alerts?.PaintRing(alertAircraft, threats, now, view); }
         catch (Exception e) { alerts?.Hide(); PatchGuard.Report("Hud.Alerts.Ring", e); }
@@ -144,9 +146,12 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     public HudLineHandle Acquire(string owner, string channel, string key) => store.Acquire(owner, channel, key);
     public void Notice(string channel, HudTone tone, string text, string detail = null)
     {
-        if (channel == "sys" && CueFeed.TakeNotice(text, tone)) return;
-
-        if (channel == "task" && CueFeed.TakeTask(text)) return;
+        // The short cue strip cannot page long messages or show their second line.
+        if (!options.ShowTicker || (string.IsNullOrEmpty(detail) && (text?.Length ?? 0) <= CueFit.SmallChars))
+        {
+            if (channel == "sys" && CueFeed.TakeNotice(text, tone)) return;
+            if (channel == "task" && CueFeed.TakeTask(text)) return;
+        }
 
         if (alerts != null && alerts.Shown && tone == HudTone.Warning && (channel == "missile" || channel == "rwr")) return;
         store.Notice(channel, tone, text, detail);
@@ -176,7 +181,14 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         }
         hudYielded = false;
         try { Tick(); }
-        catch (Exception e) { PatchGuard.Report("Hud.Tick", e); }
+        catch (Exception e)
+        {
+            flightNumberHider.Tick(false, null);
+            cluster?.Hide();
+            PatchGuard.Report("Hud.Tick", e);
+        }
+        bool showLabels = !arcsExternal || (cluster != null && cluster.FlightVisible);
+        nativeLabels.Tick(options.Enabled && showLabels && CockpitOverlayGate.Open(), cockpit: !arcsExternal);
 
         try { alerts?.Frame(alertAircraft, this, Time.unscaledTime); }
         catch (Exception e) { alerts?.Hide(); PatchGuard.Report("Hud.Alerts.Frame", e); }
@@ -225,6 +237,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             OnlineBeat = boot.TakeOnlineBeat(),
             Degrade = VisorDamage.Level(frame.Damage),
             Jam = aircraft != null && combat != null ? Mathf.Clamp01(combat.jamAccumulation) : 0f,
+            Fallout = NuclearAftermath.LocalFallout,
             ShaderOn = VisorGlitch.Ready,
             ReducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes(),
         });
@@ -296,10 +309,10 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     {
         CombatHUD combat = SceneSingleton<CombatHUD>.i;
         aircraft = combat != null ? combat.aircraft : null;
-        if (aircraft == null || aircraft.disabled || arcsExternal || NativeTakeover.Stale(Time.unscaledTime, arcsAt)) return false;
+        if (aircraft == null || aircraft != bootAircraft || aircraft.disabled || aircraft.HasEjected() ||
+            arcsExternal || NativeTakeover.Stale(Time.unscaledTime, arcsAt)) return false;
         if (!(settings != null ? settings.Arcs.Value : options.Arcs)) return false;
 
-        if (boot.Active && boot.Progress(BootGroup.Arcs) <= 0f) return false;
         return CockpitOverlayGate.Open();
     }
 
@@ -383,9 +396,15 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         bool canShow = !inMissilePov && ExternalHudEnabler.CanShowExternalHud(viewingOwnExternally || viewingMissile);
         bool thirdPerson = canShow && viewingOwnExternally;
         bool missileCam = canShow && viewingMissile;
-        flightNumberHider.Tick(thirdPerson || missileCam, thirdPerson ? ownAircraft : missileOwner);
-        arcsExternal = viewingOwnExternally || viewingMissile || inMissilePov;
-        arcsAt = Time.unscaledTime;
+        bool external = viewingOwnExternally || viewingMissile || inMissilePov;
+        if (arcsExternal != external)
+        {
+            // Return the native gauge groups before the other view snapshots them.
+            if (external) arcs?.Down();
+            arcsExternal = external;
+            nextRead = 0f;
+        }
+        if (!thirdPerson) flightNumberHider.Tick(missileCam, missileOwner);
 
         CombatHUD nativeHud = SceneSingleton<CombatHUD>.i;
         bool hudUp = nativeHud != null && nativeHud.iconLayer != null && nativeHud.iconLayer.gameObject.activeInHierarchy;
@@ -396,14 +415,21 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             else if (cluster != null && cluster.FlightShown) nextRead = 0f;
         }
 
-        if (panel == null) panel = new StatusPanel { Notice = Notice };
-        if (!panel.Ensure()) return;
+        if (panel == null) panel = new StatusPanel { Notice = Notice, Feed = store };
+        bool panelReady = panel.Ensure();
         if (cluster == null) cluster = new ThirdPersonHudCluster();
-        cluster.Ensure();
+        bool clusterReady = cluster.Ensure();
 
-        bool suppressedNow = DynamicMap.mapMaximized;
-        if (!suppressedNow && mapSuppressed) nextRead = 0f;
-        mapSuppressed = suppressedNow;
+        bool suppressedNow = !CockpitOverlayGate.NotSuppressed() || !hudUp || !panelReady;
+        if (panelSuppressed != suppressedNow)
+        {
+            if (suppressedNow) panel.Hide();
+            panelSuppressed = suppressedNow;
+            nextRead = 0f;
+        }
+        if (nativeHud != null && nativeHud.aircraft != bootAircraft) nextRead = 0f;
+        // A missing canvas should not force the entire data read to run at render frequency.
+        if (thirdPerson && clusterReady && !cluster.FlightShown) nextRead = 0f;
 
         // A launch, a defeated missile or a new lock reads at once instead of waiting up to 100 ms for the next beat.
         if (threats.Version != threatsSeen) { threatsSeen = threats.Version; nextRead = 0f; }
@@ -412,8 +438,10 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         if (clock < nextRead)
         {
             if (!suppressedNow) panel.Animate(clock);
-            if (thirdPerson && ownAircraft != null && cluster.FlightShown)
+            if (thirdPerson && ownAircraft != null)
             {
+                flightNumberHider.Tick(clusterReady && cluster.FlightVisible, ownAircraft);
+                if (!clusterReady || !cluster.FlightShown) return;
                 // Bank pointer and slip ball track every frame; the digits stay on the 10 Hz read.
                 Transform t = ownAircraft.transform;
                 Vector3 lv = ownAircraft.rb != null ? t.InverseTransformDirection(ownAircraft.rb.velocity) : Vector3.zero;
@@ -496,8 +524,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         panel.FeedTop = cluster.FeedTop;
         try
         {
-            if (suppressedNow) panel.TouchPresented(now);
-            else panel.Present(frame);
+            if (!suppressedNow) panel.Present(frame);
         }
         catch (Exception e) { PatchGuard.Report("Hud.Present", e); }
         cluster.Board = panel.KeepClearBox;
@@ -553,9 +580,15 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         {
             arcs ??= new ArcsHud();
             arcs.Read(hudAircraft, frame);
+            arcsAt = now;
         }
         catch (Exception e) { PatchGuard.Report("Hud.Arcs", e); }
 
+        if (!clusterReady)
+        {
+            if (thirdPerson) flightNumberHider.Tick(false, null);
+            return;
+        }
         Texture cameraTexture = null;
         string cameraCode = null;
         float range = float.NaN, closure = float.NaN, aspect = float.NaN;
@@ -584,33 +617,34 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         {
             Rigidbody rb = ownAircraft.rb;
             float speed = ownAircraft.speed;
-
-            float altitude = ownAircraft.transform.position.GlobalY();
-            float climb = rb != null ? rb.velocity.y : 0f;
-            float heading = ownAircraft.transform.eulerAngles.y;
+            Transform t = ownAircraft.transform;
+            Vector3 velocity = rb != null ? rb.velocity : Vector3.zero;
+            float altitude = t.position.GlobalY();
+            float heading = t.eulerAngles.y;
             float soundSpeed = LevelInfo.GetSpeedOfSound(altitude);
             float mach = soundSpeed > 0.01f ? speed / soundSpeed : 0f;
-            float fuel = AircraftReadout.Fuel(ownAircraft);
+            bool sameAircraft = ownAircraft == hudAircraft;
+            float fuel = sameAircraft && frame.Fuel.Valid ? frame.Fuel.Level : AircraftReadout.Fuel(ownAircraft);
             ControlInputs inputs = ownAircraft.GetInputs();
             float throttle = inputs != null ? Mathf.Clamp01(inputs.throttle) : 0f;
-            Transform t = ownAircraft.transform;
-            Vector3 localVelocity = rb != null ? t.InverseTransformDirection(rb.velocity) : Vector3.zero;
+            Vector3 localVelocity = t.InverseTransformDirection(velocity);
 
-            cluster.Present(true, AvUnitsOf((int)PlayerSettings.unitSystem),
+            cluster.Present(true, frame.Units,
                 new ThirdPersonHudCluster.Flight
                 {
-                    SpeedMps = speed, AltitudeM = altitude, RadarAltM = ownAircraft.radarAlt, ClimbMps = climb,
-                    HeadingDeg = heading, Mach = mach, G = AircraftReadout.LoadFactor(ownAircraft),
-                    GLimit = AircraftReadout.GLimit(ownAircraft), Fuel = fuel, Throttle = throttle,
+                    SpeedMps = speed, AltitudeM = altitude, RadarAltM = ownAircraft.radarAlt, ClimbMps = velocity.y,
+                    HeadingDeg = heading, Mach = mach, G = sameAircraft ? visorG : AircraftReadout.LoadFactor(ownAircraft),
+                    GLimit = sameAircraft ? visorGLimit : AircraftReadout.GLimit(ownAircraft), Fuel = fuel, Throttle = throttle,
                     BankDeg = Attitude.Bank(t.right.y, t.up.y), SlipDeg = Attitude.Slip(localVelocity.x, localVelocity.z),
                     AoaDeg = AircraftReadout.AngleOfAttack(ownAircraft),
                     FuelBingo = frame.Fuel.Bingo, FuelJoker = frame.Fuel.Joker,
                 },
                 cameraTexture, cameraCode, range, closure, ThirdPersonHudLayout.TextScale(PlayerSettings.hudTextSize));
+            flightNumberHider.Tick(cluster.FlightVisible, ownAircraft);
         }
         else if (!suppressedNow || cameraTexture != null || cluster.TargetCardShown || cluster.FlightShown)
         {
-            cluster.Present(false, AvUnitsOf((int)PlayerSettings.unitSystem), default, cameraTexture, cameraCode, range, closure, ThirdPersonHudLayout.TextScale(PlayerSettings.hudTextSize));
+            cluster.Present(false, frame.Units, default, cameraTexture, cameraCode, range, closure, ThirdPersonHudLayout.TextScale(PlayerSettings.hudTextSize));
         }
     }
 
@@ -733,12 +767,16 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         externalHud.Release();
         wingview.Reset();
         flightNumberHider.Dispose();
+        nativeLabels.Release();
         hudYielded = false;
-        mapSuppressed = false;
+        panelSuppressed = false;
+        arcsAt = float.NegativeInfinity;
     }
 
     private void StandDownHud()
     {
+        nativeLabels.Release();
+        nextRead = 0f;
         missileFeed.Release();
         panel?.Hide();
         cluster?.Hide();

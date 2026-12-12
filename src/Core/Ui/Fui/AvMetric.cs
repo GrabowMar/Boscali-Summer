@@ -22,7 +22,7 @@ public sealed class AvMetric : AvPart
         frame = AvFrame.Add(Rect, "Frame", default);
         frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
         AvLay.Fill(frame.rectTransform);
-        key = AvText.Make(Rect, "Key", AvTextRole.Label, keyText);
+        key = AvText.Make(Rect, "Key", AvTextRole.Micro, keyText);
         value = AvText.Make(Rect, "Value", AvTextRole.Display);
         unit = AvText.Make(Rect, "Unit", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
         AvText.Fit(key, false); AvText.Fit(value, false); AvText.Fit(unit, false);
@@ -33,7 +33,7 @@ public sealed class AvMetric : AvPart
         Restyle();
     }
 
-    public override float Measure(float width) => 58f;
+    public override float Measure(float width) => 64f;
 
     public override void Place(AvSlot s)
     {
@@ -43,16 +43,21 @@ public sealed class AvMetric : AvPart
         float w = Mathf.Max(1f, s.W - 2f * PadX);
         bool hasUnit = !string.IsNullOrEmpty(shownUnit);
         float unitW = hasUnit ? Mathf.Min(w, AvText.Width(unit) + 2f) : 0f;
-        bool inline = hasUnit && AvText.Width(value) + unitW + 7f <= w;
-        AvLay.Place(key.rectTransform, PadX, 2f, w, 15f);
-        AvLay.Place(value.rectTransform, PadX, 16f, inline ? Mathf.Max(1f, w - unitW - 5f) : w, inline || !hasUnit ? 29f : 20f);
+        // Put short annotations beside the label so adjacent values always share a baseline.
+        var line = AvFlowMath.PlaceMetric(w, AvText.Width(key), unitW, AvText.Width(value));
+        bool onKey = hasUnit && line.UnitOnTop;
+        bool onValue = hasUnit && !onKey && line.UnitByValue;
+        bool stacked = hasUnit && !onKey && !onValue;
+        AvLay.Place(key.rectTransform, PadX, 5f, onKey ? w - unitW - 5f : w, 16f);
+        AvLay.Place(value.rectTransform, PadX, 20f, onValue ? w - unitW - 5f : w, stacked ? 21f : 30f);
         unit.enabled = hasUnit;
         if (hasUnit)
         {
-            unit.alignment = inline ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft;
-            AvLay.Place(unit.rectTransform, inline ? PadX + w - unitW : PadX, inline ? 19f : 35f, inline ? unitW : w, inline ? 23f : 15f);
+            unit.alignment = stacked ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
+            AvLay.Place(unit.rectTransform, stacked ? PadX : PadX + w - unitW, onKey ? 5f : stacked ? 40f : 28f,
+                stacked ? w : unitW, 16f);
         }
-        AvLay.Place(gauge.rectTransform, PadX, s.H - 6f, w, 2.5f);
+        AvLay.Place(gauge.rectTransform, PadX, s.H - 7f, w, 3f);
     }
 
     public void Set(string v, string u, float fill01, AvState st = AvState.Ready)
@@ -79,7 +84,8 @@ public sealed class AvMetric : AvPart
             ? AvStyleHost.FuiInk("chip", state, AvTheme.Warning)
             : AvStyleHost.FuiInk("metric-unit", AvTheme.Dim);
         gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-        gauge.FillColor = gauge.FillEnd = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
+        gauge.FillEnd = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
+        gauge.FillColor = Color.Lerp(gauge.FillEnd, AvInk.Surface, .20f);
         gauge.SetVerticesDirty();
     }
 }

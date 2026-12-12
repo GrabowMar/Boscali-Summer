@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.State;
 
@@ -16,6 +17,8 @@ internal sealed class TacBoardProfile
     public Action<bool> SetEnabled;
     public Func<BoardLayout> GetLayout;
     public Action<BoardLayout> SetLayout;
+    public Func<HudSpan> GetSpan;
+    public Action<HudSpan> SetSpan;
     public Func<float> GetScale;
     public Action<float> SetScale;
     public Func<float> GetShade;
@@ -72,6 +75,7 @@ internal static class TacBoardState
 
     public static bool Enabled { get => bound?.GetEnabled != null && bound.GetEnabled(); set => bound?.SetEnabled?.Invoke(value); }
     public static BoardLayout Layout { get => bound?.GetLayout != null ? bound.GetLayout() : BoardLayout.Wide; set => bound?.SetLayout?.Invoke(value); }
+    public static HudSpan Span { get => bound?.GetSpan != null ? bound.GetSpan() : HudSpan.Full; set => bound?.SetSpan?.Invoke(value); }
     public static float Scale { get => bound?.GetScale != null ? bound.GetScale() : 1f; set => bound?.SetScale?.Invoke(value); }
     public static float Shade { get => bound?.GetShade != null ? bound.GetShade() : 0f; set => bound?.SetShade?.Invoke(value); }
     public static BoardScopeMode ScopeMode { get => bound?.GetScopeMode != null ? bound.GetScopeMode() : BoardScopeMode.Auto; set => bound?.SetScopeMode?.Invoke(value); }

@@ -165,6 +165,9 @@ internal static class WingRosterState
         void BogeyDope();
         void EscortMe();
         void ReturnToBase();
+        bool SkywellAvailable { get; }
+        bool SkywellActive { get; }
+        void SkywellRearm(bool cancel);
         int ShapeCount { get; }
         string ShapeLabel(int index);
         string ShapeFamily(int index);
@@ -370,6 +373,9 @@ internal static class WingRosterState
         public static void BogeyDope() => orders?.BogeyDope();
         public static void EscortMe() => orders?.EscortMe();
         public static void ReturnToBase() => orders?.ReturnToBase();
+        public static bool SkywellAvailable => orders != null && orders.SkywellAvailable;
+        public static bool SkywellActive => orders != null && orders.SkywellActive;
+        public static void SkywellRearm(bool cancel) => orders?.SkywellRearm(cancel);
         public static int ShapeCount => orders != null ? orders.ShapeCount : 0;
         public static string ShapeLabel(int index) => orders != null ? orders.ShapeLabel(index) : string.Empty;
         public static string ShapeFamily(int index) => orders != null ? orders.ShapeFamily(index) : string.Empty;

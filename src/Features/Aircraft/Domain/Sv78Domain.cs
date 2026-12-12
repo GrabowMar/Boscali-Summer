@@ -666,22 +666,28 @@ internal static class Sv78OpsSafety
 
 internal static class Sv78LinkageMath
 {
-    public const float DoorSlideAftM = 1.40f;
-    public const float DoorPopOutM = 0.065f;
+    public const float DoorSlideAftM = 1.568f;
+    public const float DoorPopOutM = 0.068f;
 
-    public static Sv78Vec3 SolveScissorElbow(Sv78Vec3 upperPivot, Sv78Vec3 lowerPivot, Sv78Vec3 aftDirection, float armLength)
+    public static Sv78Vec3 SolveScissorElbow(Sv78Vec3 upperPivot, Sv78Vec3 lowerPivot, Sv78Vec3 hingeAxis,
+        float upperLength, float lowerLength)
     {
         Sv78Vec3 span = lowerPivot - upperPivot;
         float dist = span.Magnitude;
-        if (dist < 1e-4f || armLength < 1e-4f) return (upperPivot + lowerPivot) * 0.5f;
+        if (dist < 1e-4f || upperLength < 1e-4f || lowerLength < 1e-4f) return (upperPivot + lowerPivot) * 0.5f;
 
-        float cosHalf = Math.Max(0.15f, Math.Min(0.995f, dist / (2f * armLength)));
-        float sinHalf = (float)Math.Sqrt(Math.Max(0f, 1f - cosHalf * cosHalf));
+        float reach = (dist * dist + upperLength * upperLength - lowerLength * lowerLength) / (2f * dist);
+        reach = Math.Max(-upperLength, Math.Min(upperLength, reach));
+        float height = (float)Math.Sqrt(Math.Max(0f, upperLength * upperLength - reach * reach));
 
         Sv78Vec3 dir = span * (1f / dist);
-        Sv78Vec3 ortho = (aftDirection - dir * Sv78Vec3.Dot(aftDirection, dir)).Normalized;
-        if (ortho.SqrMagnitude < 1e-5f) ortho = new Sv78Vec3(0f, 0f, -1f);
-        return upperPivot + dir * (armLength * cosHalf) + ortho * (armLength * sinHalf);
+        // The pivots can pass each other vertically on a hard landing. A fixed pin axis
+        // keeps the elbow on the same side of the linkage through that crossing.
+        Sv78Vec3 ortho = Sv78Vec3.Cross(hingeAxis, dir).Normalized;
+        if (ortho.SqrMagnitude < 1e-5f)
+            ortho = Sv78Vec3.Cross(Math.Abs(dir.Y) > 0.9f
+                ? new Sv78Vec3(1f, 0f, 0f) : new Sv78Vec3(0f, 1f, 0f), dir).Normalized;
+        return upperPivot + dir * reach + ortho * height;
     }
 
     public static Sv78LiveryKind ResolveLivery(string factionName, string liveryKeyName)

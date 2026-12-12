@@ -36,7 +36,7 @@ public readonly struct AvColumn<TRow>
 
 public sealed class AvTable<TRow> : AvPart
 {
-    private const float HeaderH = 22f, StandardRowH = 34f, DenseRowH = 30f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
+    private const float HeaderH = 26f, StandardRowH = 34f, DenseRowH = 30f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
 
     private readonly AvColumn<TRow>[] columns;
     private readonly Func<TRow, AvState> rowState;
@@ -45,7 +45,7 @@ public sealed class AvTable<TRow> : AvPart
 
     private readonly RectTransform headerRect;
     private readonly TMP_Text[] headerLabels;
-    private readonly Image headerRule;
+    private readonly Image headerRule, headerFill;
     private readonly bool showHeader;
     private readonly bool showBadge;
     private readonly AvPagedStack<RowPart> stack;
@@ -75,6 +75,8 @@ public sealed class AvTable<TRow> : AvPart
         if (showHeader)
         {
             headerRect = AvLay.Child(Rect, "Header");
+            headerFill = AvLay.Solid(headerRect, "Band", Color.clear);
+            AvLay.Fill(headerFill.rectTransform);
             headerLabels = new TMP_Text[this.columns.Length];
             for (int i = 0; i < this.columns.Length; i++)
             {
@@ -218,7 +220,8 @@ public sealed class AvTable<TRow> : AvPart
     {
         if (showHeader && headerLabels != null)
         {
-            Color cap = AvStyleHost.FuiInk("page-index", AvTheme.Disabled);
+            headerFill.color = AvInk.Ground.WithAlpha(.72f);
+            Color cap = AvInk.Dim;
             for (int i = 0; i < headerLabels.Length; i++) headerLabels[i].color = cap;
             if (headerRule != null) headerRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
         }
@@ -345,14 +348,10 @@ public sealed class AvTable<TRow> : AvPart
             bool selected = itemIndex >= 0 && itemIndex == owner.selectedIndex;
             string st = selected ? "armed" : hover ? "hover" : null;
             AvStyle r = AvStyleHost.FuiStyle("row", state, st);
-            Color fill = selected
-                ? AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised)
-                : hover
-                    ? AvStyleHost.FuiColor("surface", AvTheme.Surface)
-                    : r.Background.HasValue ? AvStyleHost.Resolve(r.Background, Color.clear) : Color.clear;
+            Color fill = AvStyleHost.Resolve(r.Background, Color.clear);
             frame.Stroke = 0f;
             frame.Paint(fill, Color.clear);
-            bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+            bottomRule.color = AvInk.Hairline.WithAlpha(.34f);
             Color stateColor = AvInk.State(state);
             rail.color = selected
                 ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
@@ -367,7 +366,7 @@ public sealed class AvTable<TRow> : AvPart
                 }
                 else
                 {
-                    cells[i].color = selected && i == 0 && owner.columns[0].FixedWidth > 0f
+                    cells[i].color = selected && i == 0
                         ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
                         : i == 0
                             ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)
@@ -377,7 +376,7 @@ public sealed class AvTable<TRow> : AvPart
 
             if (badgeFrame != null && badgeText != null)
             {
-                badgeFrame.Paint(stateColor.WithAlpha(.12f), Color.clear);
+                badgeFrame.Paint(stateColor.WithAlpha(.07f), Color.clear);
                 badgeText.color = stateColor;
             }
         }

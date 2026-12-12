@@ -93,7 +93,7 @@ internal static class MfdMapFooter
 
                 bool neutral = Mathf.Abs(native.r - native.g) < .04f && Mathf.Abs(native.g - native.b) < .04f;
                 bool phosphor = native.g > .5f && native.g > native.r * 1.35f && native.g > native.b * 1.35f;
-                entry.AppliedColor = neutral || phosphor ? AvInk.Ink.WithAlpha(native.a) : native;
+                entry.AppliedColor = neutral || phosphor ? (instrument ? AvInk.Select : AvInk.Ink).WithAlpha(native.a) : native;
                 if (entry.Text.color != entry.AppliedColor) entry.Text.color = entry.AppliedColor;
             }
         }
@@ -439,7 +439,8 @@ internal static class MfdMapFooter
         }
         background.Fill = true;
         background.Radius = MfdLayout.CardRadius;
-        background.Stroke = 1f;
+        background.Stroke = 0f;
+        background.Shade = 0f;
         background.Shadow = 0f;
         background.raycastTarget = false;
         MfdChromeLay.PaintSurface(background);

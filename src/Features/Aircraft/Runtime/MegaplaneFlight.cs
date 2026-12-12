@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System;
 using UnityEngine;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using NuclearOption.SavedMission;
 
@@ -42,6 +43,38 @@ internal sealed class MegaplaneFlight : MonoBehaviour
     internal float ForwardSpeed { get; private set; }
     private const float AssistPitch = 3f, AssistClimb = 3f;
     internal MegaplaneNoseFan[] NoseFans => noseFans;
+
+    // The Groza's controls request speed, bank and climb directly. The conventional
+    // wingman controller assumes a throttle-to-thrust and pitch-to-load-factor model.
+    internal static bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity)
+    {
+        if (!tanker.TryGetComponent(out MegaplaneFlight flight) || flight.rb == null) return false;
+        Vector3 flat = Vector3.ProjectOnPlane(velocity, Vector3.up);
+        float speed = flat.magnitude;
+        if (speed < 1f) return false;
+        Vector3 track = flat / speed;
+        Vector3 error = position - tanker.transform.position;
+        float along = Vector3.Dot(error, track);
+        float side = Vector3.Dot(error, Vector3.Cross(Vector3.up, track));
+
+        // Leave enough distance to bleed the closing speed before the service slot.
+        float limit = Mathf.Sqrt(2f * Decel * Mathf.Abs(along));
+        float closing = Mathf.Clamp(along / 8f, -limit, limit);
+        float climb = Mathf.Clamp(velocity.y + error.y / 5f, -MaxClimb, MaxClimb);
+        float desired = Mathf.Min(speed + closing, SkywellZone.MaxTankerSpeed + SkywellZone.ExteriorSpeedMargin);
+        float heading = Mathf.Atan2(track.x, track.z) * Mathf.Rad2Deg +
+            Mathf.Atan2(Mathf.Clamp(side / 8f, -30f, 30f), speed) * Mathf.Rad2Deg;
+        float turn = Mathf.DeltaAngle(flight.heading, heading) * 0.45f;
+        float turnFromBank = 9.81f * Mathf.Tan(flight.bank * Mathf.Deg2Rad) * Mathf.Rad2Deg / Mathf.Max(speed, 30f);
+        ControlInputs input = tanker.GetInputs();
+        input.throttle = Mathf.InverseLerp(MinSpeed, MaxSpeed, desired + EnergyTrade * climb);
+        input.pitch = -climb / MaxClimb;
+        input.roll = Mathf.Clamp(turn / 4f, -0.75f, 0.75f);
+        input.yaw = Mathf.Clamp((turn - turnFromBank) / RudderRate, -1f, 1f);
+        input.brake = 0f;
+        tanker.FilterInputs();
+        return true;
+    }
 
     private void Awake()
     {

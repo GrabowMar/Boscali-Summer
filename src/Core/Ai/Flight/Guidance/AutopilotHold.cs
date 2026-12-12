@@ -131,6 +131,12 @@ internal sealed class NavFollower
 
     public static float CaptureRadius(float speed) => System.Math.Max(MinCapture, speed * LeadSeconds);
 
+    public bool TryCurrent(out NavPoint point)
+    {
+        point = Active ? points[Index] : default;
+        return Active;
+    }
+
     public void Load(NavPoint[] route, int count)
     {
         int n = route == null ? 0 : System.Math.Min(count, route.Length);

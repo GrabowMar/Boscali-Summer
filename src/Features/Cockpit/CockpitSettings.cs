@@ -1,4 +1,5 @@
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using System;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -107,6 +108,7 @@ internal sealed class HudSettings
 
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<BoardLayout> Layout { get; }
+    public ConfigEntry<HudSpan> Span { get; }
     public ConfigEntry<float> Scale { get; }
     public ConfigEntry<float> Shade { get; }
     public ConfigEntry<BoardScopeMode> ScopeMode { get; }
@@ -139,7 +141,7 @@ internal sealed class HudSettings
 
         Enabled = tac.Toggle("Enabled", d.Enabled,
             "The Tac Board, our replacement for the cockpit HUD's top-right panel and left-side log and alerts. " +
-            "Off returns those corners to the game's own HUD. Switched in flight from SET > THIS PILOT > HUD > BOARD or C > HUD.");
+            "Toggle the board in SET > THIS PILOT > HUD > BOARD or C > VIEW. The left log and gauges have separate switches.");
         Layout = tac.Entry("Layout", d.Layout, "Panel layout: Wide (bar across the top) or Stack (column down the right).");
         Scale = tac.Entry("Scale", d.Scale,
             "Panel scale relative to the 1080p baseline (0.60 to 1.40; default 0.85). " +
@@ -174,10 +176,10 @@ internal sealed class HudSettings
         ArMissiles = tac.Toggle("ArMissiles", d.ArMissiles,
             "In cockpit view, project bearing and time-to-impact markers onto inbound missiles and radar locks.");
         ArBeacons = tac.Toggle("ArBeacons", d.ArBeacons,
-            "In cockpit view, project a 3D home-field marker when damaged or low on fuel and a range ring on the active objective.");
+            "Show the active NAV waypoint with range and time, the active objective and a home marker when damaged or low on fuel.");
         HudFx = tac.Toggle("HudFx", d.HudFx, "World-space hit and lock-break brackets around cues in cockpit view.");
         Brow = tac.Toggle("Brow", d.Brow, "Extended compass-tape bearing ticks and visor callsign / airframe rim line.");
-        Arcs = tac.Toggle("Arcs", d.Arcs, "Replace the game's fuel and throttle arcs with matching crisp vector arcs.");
+        Arcs = tac.Toggle("Arcs", d.Arcs, "Show custom cockpit fuel and throttle gauges with live readings. Follows the game's Gauges setting.");
         Boot = tac.Toggle("Boot", d.Boot, "Short helmet-visor power-up sweep when entering a fresh aircraft or recovering from an EMP.");
         Reactive = tac.Toggle("Reactive", d.Reactive, "Visor G-breath dimming, hit flashes, damage flicker and EMP glitch shaders.");
         VisorSound = tac.Entry("VisorSound", d.VisorSound,
@@ -187,6 +189,9 @@ internal sealed class HudSettings
             "Dark outline width around HUD text for contrast over bright skies (0 to 0.25).",
             new AcceptableValueRange<float>(0f, BoardOptions.TextEdgeMax));
 
+        Span = tac.Entry("InstrumentSpan", HudSpan.Full,
+            "Keep the instrument columns at the screen edges (Full), or bring them inside a centered 21:9 (Cinema) or 16:9 (Standard) area on wide displays.");
+
         VanillaHudStyle.SetEdge(TextEdge.Value);
 
         allEntries = new ConfigEntryBase[]
@@ -195,7 +200,7 @@ internal sealed class HudSettings
             PageMissileCam, TargetCam,
             ShowLamps, ShowGauges, ShowTicker, ShowSystems, Sway, Corners, CentreAlerts,
             ArMissiles, ArBeacons, HudFx,
-            Brow, Arcs, Boot, Reactive, VisorSound, TextEdge,
+            Brow, Arcs, Boot, Reactive, VisorSound, TextEdge, Span,
         };
     }
 
@@ -233,6 +238,8 @@ internal sealed class HudSettings
         SetEnabled = v => Enabled.Value = v,
         GetLayout = () => Layout.Value,
         SetLayout = v => Layout.Value = v,
+        GetSpan = () => Span.Value,
+        SetSpan = v => Span.Value = v,
         GetScale = () => Scale.Value,
         SetScale = v => Scale.Value = v,
         GetShade = () => Shade.Value,

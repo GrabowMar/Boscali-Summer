@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.17.5 — Consolidation and Reorganization 3/4 update
+
+Take the general’s seat to decide what your factories build, then follow the resources that supply them on the map. This update also brings a redesigned hangar, new cockpit cues, and two radio stations.
+
+### Theater and map
+
+- Open **Theater → Production** or **Faction → Production** to assign factories to aircraft and vehicles. The production page shows what your side holds, what it uses, and how shortages affect deliveries.
+- Select a material to highlight its deposits in **Logistics** or on the flat map’s **Industry** layer. Select it again to clear the filter. Deposits stay off the Tactical and Ops views.
+- The **Ops** page groups base construction, orders, and status updates. The map sidebar folds away to give you more room to follow the front.
+
+### Hangar and flight
+
+- Search the aircraft list, save presets, and undo or redo changes in the hangar. The message feed now sits above the selection row.
+- The **KR-37 Rosomakha** has a revised cockpit and airframe. It’s available wherever the Ifrit is listed and starts clear of fighter shelter doors.
+- The **XF-72 Nightjar** has revised nose gear and steering. With the virtual joystick enabled, rudder input takes priority while taxiing. The **SV-78 Shearwater** now opens its cabin doors in the hangar preview.
+- The HUD shows fuel and throttle beside the flight path. A waypoint cue gives you distance and time remaining.
+
+### Radio and weather
+
+- Tune to **Basegame Radio** for the game’s soundtrack or **Custom Radio** for your own music.
+- Weather stays where the mission places it until the host changes it. Older settings for changing weather and weather pace are ignored.
+- Clouds follow camera cuts and weather changes immediately, including when the camera is stationary. Switching cloud settings no longer flashes the previous sky.
+
+### Install or update
+
+Close the game and put **BoscaliSummer.dll** in `Nuclear Option/BepInEx/plugins/BoscaliSummer/`, replacing the previous DLL. The download includes the assets. Move any old `assets` or `Maps` folders out of the plugin folder. Keep your saves and settings in `BepInEx/config`.
+
+Multiplayer is experimental. Everyone in the lobby needs **0.2.17.5**. Some wing radio and Tassara prologue lines still appear as text only.
+
 ## 0.2.17.3c — SV-78 Shearwater, OPS authorizations and FOB markers
 
 ### Aircraft

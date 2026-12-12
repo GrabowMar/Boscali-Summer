@@ -88,6 +88,12 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
     public bool Engaged => Session.Engaged;
     public bool NavActive => Session.Spec.Lateral == LateralHold.Nav;
 
+    internal bool TryWaypoint(Aircraft own, out NavPoint point)
+    {
+        point = default;
+        return bound == own && NavActive && Nav.TryCurrent(out point);
+    }
+
     public string Status
     {
         get

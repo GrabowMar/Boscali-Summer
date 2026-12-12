@@ -276,7 +276,7 @@ internal static class Kr37Cockpit
                 name = "KR37_HUD_CombinerGlass",
                 hideFlags = HideFlags.DontUnloadUnusedAsset,
             };
-            Color tint = new Color(0.24f, 0.72f, 0.56f, 0.24f);
+            Color tint = new Color(0.22f, 0.64f, 0.53f, 0.16f);
             if (hudCombinerMaterial.HasProperty(ShaderIds.BaseColor)) hudCombinerMaterial.SetColor(ShaderIds.BaseColor, tint);
             if (hudCombinerMaterial.HasProperty(ShaderIds.Color)) hudCombinerMaterial.SetColor(ShaderIds.Color, tint);
             if (hudCombinerMaterial.HasProperty(ShaderIds.Metallic)) hudCombinerMaterial.SetFloat(ShaderIds.Metallic, 0.08f);
@@ -306,6 +306,8 @@ internal static class Kr37Cockpit
         foreach (BuildingLights bl in cockpit.GetComponentsInChildren<BuildingLights>(true))
         {
             if (bl == null) continue;
+            // The cockpit controller owns light levels across dawn and dusk.
+            bl.daylightToggle = false;
             bl.renderers = Array.Empty<Renderer>();
             bl.dependentParts = new[] { cockpitPart };
             Light[] lights = bl.lights;
@@ -320,8 +322,6 @@ internal static class Kr37Cockpit
                 l.transform.localPosition = new Vector3(inboard, -0.10f, 0.26f);
                 l.type = LightType.Point;
                 l.range = 1.35f;
-                l.color = new Color(0.22f, 0.88f, 0.80f);
-                l.intensity = Mathf.Clamp(l.intensity * 0.36f, 0.28f, 0.42f);
                 l.shadows = LightShadows.None;
                 l.cullingMask = 1 << cockpitLayer;
                 lightList.Add(l);
@@ -339,8 +339,6 @@ internal static class Kr37Cockpit
                 Light l = go.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.range = 1.35f;
-                l.color = new Color(0.22f, 0.88f, 0.80f);
-                l.intensity = 0.36f;
                 l.shadows = LightShadows.None;
                 l.cullingMask = 1 << cockpitLayer;
                 lightList.Add(l);
@@ -350,7 +348,7 @@ internal static class Kr37Cockpit
         if (lightList.Count > 0)
         {
             Kr37CockpitNightLights nightCtrl = cockpit.gameObject.AddComponent<Kr37CockpitNightLights>();
-            nightCtrl.Bind(aircraft, cockpitPart, lightList.ToArray());
+            nightCtrl.Bind(aircraft, cockpitPart, lightList.ToArray(), nodes);
         }
     }
 
@@ -476,14 +474,30 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private UnitPart cockpitPart;
     [SerializeField] private Light[] lights;
-    private bool currentOn;
+    [SerializeField] private LandingGear[] legs;
+    [SerializeField] private Renderer[] gearLamps;
+    private bool currentOn, nightMode;
 
-    internal void Bind(Aircraft ac, UnitPart part, Light[] floodLights)
+    internal void Bind(Aircraft ac, UnitPart part, Light[] floodLights, Dictionary<string, Transform> nodes)
     {
         aircraft = ac;
         cockpitPart = part;
         lights = floodLights;
+        legs = new LandingGear[3];
+        gearLamps = new Renderer[3];
+        BindLamp(0, "LG_Front_Mount", "Cockpit_GearLock_F");
+        BindLamp(1, "LG_Main_Mount_L", "Cockpit_GearLock_L");
+        BindLamp(2, "LG_Main_Mount_R", "Cockpit_GearLock_R");
         Apply(false);
+
+        void BindLamp(int index, string mountKey, string lampKey)
+        {
+            if (nodes.TryGetValue(mountKey, out Transform mount) && mount != null)
+                legs[index] = mount.GetComponentInChildren<LandingGear>(true);
+            if (!nodes.TryGetValue(lampKey, out Transform lamp) || lamp == null) return;
+            gearLamps[index] = lamp.GetComponent<Renderer>();
+            if (gearLamps[index] != null) gearLamps[index].forceRenderingOff = true;
+        }
     }
 
     private void LateUpdate()
@@ -494,16 +508,38 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         bool insideVisible = aircraft.cockpitRenderers != null && aircraft.cockpitRenderers.Length > 0 &&
                              aircraft.cockpitRenderers[0] != null && aircraft.cockpitRenderers[0].enabled;
         bool powered = !aircraft.disabled && aircraft.Ignition && (cockpitPart == null || !cockpitPart.IsDetached());
-        bool wantOn = night && insideVisible && powered;
-        if (wantOn != currentOn) Apply(wantOn);
+        bool wantOn = insideVisible && powered;
+        if (wantOn != currentOn || (wantOn && night != nightMode)) Apply(wantOn, night);
+        if (!insideVisible) return;
+
+        // The native camera owns Renderer.enabled. A green lock needs both the
+        // aircraft's lock indication and an intact, physically extended leg.
+        bool down = powered && aircraft.gearState == LandingGear.GearState.LockedExtended;
+        for (int i = 0; i < gearLamps.Length; i++)
+        {
+            Renderer lamp = gearLamps[i];
+            if (lamp == null) continue;
+            LandingGear leg = legs[i];
+            bool lit = down && leg != null && leg.isActiveAndEnabled && leg.foldAmount <= 0.01f;
+            if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
+        }
     }
 
-    private void Apply(bool on)
+    private void Apply(bool on, bool night = false)
     {
         currentOn = on;
+        nightMode = night;
+        // Simulate skylight bouncing off the sidewalls under the deep hoods.
+        // Use the existing cockpit-only lights and dim them for night flight.
+        Color tint = night ? new Color(0.50f, 0.85f, 0.86f) : new Color(0.91f, 0.96f, 1.0f);
+        float intensity = (night ? 0.74f : 1.12f) / lights.Length;
         for (int i = 0; i < lights.Length; i++)
         {
-            if (lights[i] != null) lights[i].enabled = on;
+            Light light = lights[i];
+            if (light == null) continue;
+            light.color = tint;
+            light.intensity = intensity;
+            light.enabled = on;
         }
     }
 }
@@ -520,11 +556,13 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
     [SerializeField] private Renderer visibilityProbe;
     [SerializeField] private TextMeshPro centerReadout;
     [SerializeField] private TextMeshPro wsoReadout;
+    [SerializeField] private TextMeshPro clockReadout;
 
     private Kr37Propulsion propulsion;
     private Kr37ArmamentState armament;
     private float nextUpdate;
     private bool dark = true;
+    private int shownSecond = -1;
 
     internal static void Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
     {
@@ -550,6 +588,18 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         {
             Transform host = CreatePanelHost("KR37WsoSyn", wsoPanel, aircraft.transform, cockpitLayer);
             ctrl.wsoReadout = CreateSynopticText(font, "KR37WsoText", host, 0.0010f, GreenColor, cockpitLayer);
+        }
+        if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null)
+        {
+            // The authored quad positions the digits over the recessed clock window.
+            Transform host = CreatePanelHost("KR37Clock", clock, aircraft.transform, cockpitLayer);
+            ctrl.clockReadout = CreateSynopticText(font, "KR37ClockText", host, 0.001f, AmberColor, cockpitLayer);
+            ctrl.clockReadout.alignment = TextAlignmentOptions.Center;
+            ctrl.clockReadout.fontSize = 22f;
+            ctrl.clockReadout.rectTransform.sizeDelta = new Vector2(108f, 41f);
+            // Drop only the preview face on this prefab. Unity resets forceRenderingOff
+            // when it clones an aircraft, which would layer the sample digits over the time.
+            clock.GetComponent<MeshFilter>().sharedMesh = null;
         }
     }
 
@@ -586,27 +636,41 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             {
                 if (centerReadout != null) centerReadout.text = string.Empty;
                 if (wsoReadout != null) wsoReadout.text = string.Empty;
+                if (clockReadout != null) clockReadout.text = string.Empty;
+                shownSecond = -1;
                 dark = true;
             }
             return;
         }
 
         dark = false;
+        if (clockReadout != null)
+        {
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            int second = level != null ? Mathf.FloorToInt(Mathf.Repeat(level.NetworktimeOfDay, 24f) * 3600f) % 86400 : -1;
+            if (second != shownSecond)
+            {
+                shownSecond = second;
+                clockReadout.text = second < 0 ? string.Empty : $"{second / 3600:00}:{second / 60 % 60:00}:{second % 60:00}";
+            }
+        }
         if (centerReadout != null && propulsion != null)
         {
             int noz = Mathf.RoundToInt(propulsion.NozzleAngleDeg);
             string abState = propulsion.AfterburnerLocked ? "AB LOCK" : "AB READY";
             string fold = propulsion.WingFolded ? "FOLDED" : "SPREAD";
             centerReadout.color = propulsion.AfterburnerLocked ? AmberColor : CyanColor;
-            centerReadout.text = "NOZZLE  " + noz + "°   " + abState + "\nLIFT DOORS  " +
-                                 (propulsion.LiftDoorsOpen ? "OPEN" : "CLOSED") + "\nWINGS  " + fold;
+            centerReadout.text = "NOZZLE<pos=47%>" + noz + "°<pos=67%>" + abState +
+                                 "\nLIFT DOORS<pos=62%>" + (propulsion.LiftDoorsOpen ? "OPEN" : "CLOSED") +
+                                 "\nWINGS<pos=62%>" + fold;
         }
 
         if (wsoReadout != null && armament != null)
         {
             string blk = armament.LastDorsalBlockReason;
             wsoReadout.color = string.IsNullOrEmpty(blk) ? GreenColor : RedColor;
-            wsoReadout.text = "DORSAL  " + armament.DorsalLoadedCount + "/8\nCANNON  " + armament.GunAmmoRemaining +
+            wsoReadout.text = "DORSAL<pos=62%>" + armament.DorsalLoadedCount + "/" + Kr37Domain.DorsalCellCount +
+                              "\nCANNON<pos=62%>" + armament.GunAmmoRemaining +
                               "\n" + (string.IsNullOrEmpty(blk) ? "SYSTEM READY" : blk);
         }
     }
@@ -625,9 +689,10 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         tmp.rectTransform.SetParent(parent, false);
         tmp.rectTransform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         tmp.rectTransform.localScale = Vector3.one * scale;
-        tmp.rectTransform.sizeDelta = new Vector2(180f, 64f);
+        tmp.rectTransform.sizeDelta = new Vector2(194f, 72f);
         tmp.font = font;
         tmp.fontSize = 14f;
+        tmp.lineSpacing = 8f;
         tmp.isOrthographic = true;
         tmp.alignment = TextAlignmentOptions.Left;
         tmp.enableWordWrapping = false;

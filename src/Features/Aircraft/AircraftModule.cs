@@ -55,6 +55,9 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(AirframesHangarAvailabilityPatch),
                 typeof(AirframesSupplyPatch),
 
+                // XF-72 Nightjar
+                typeof(NightjarTaxiSteeringPatch),
+
                 // KY-44 Groza (Megaplane)
                 typeof(MegaplaneAeroInitializePatch),
                 typeof(MegaplanePhysicsLodPatch),
@@ -94,7 +97,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MegaplaneHangarAirStartPatch),
                 typeof(MegaplaneStatusInitializePatch),
 
-                // Avionics hangar console & tuning parts
+                // Native hangar tools & tuning parts
                 typeof(HangarMenuPatch),
                 typeof(HangarPreviewPatch),
                 typeof(TuningSpawnPatch),
@@ -115,11 +118,13 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Sv78AeroInitializePatch),
                 typeof(Sv78FlightCommandPatch),
                 typeof(Sv78ModeButtonPatch),
+                typeof(Sv78GearSelfContactPatch),
                 typeof(Sv78LiveryPatch),
                 typeof(Sv78NozzleGaugePatch),
                 typeof(Sv78NozzleCaptionPatch),
                 typeof(Sv78DoorAutoOpenPatch),
                 // KR-37 Rosomakha & KRD-9 Kanyuk
+                typeof(Kr37ShelterSpawnPatch),
                 typeof(Kr37AeroInitializePatch),
                 typeof(Kr37SetComplexPhysicsPatch),
                 typeof(Kr37SpawnWeaponsPatch),
@@ -201,19 +206,22 @@ internal sealed class AircraftModule : FeatureModule
         // Settings
         MegaplaneSettings.Current = new MegaplaneSettings(ctx.Settings("Megaplane"));
 
-        // Avionics hangar console over the native loadout menu, and the tuning parts it fits
+        // The retired preview flag was false even for players who never saw the experiment.
+        // Bind a separate preference for the native menu extension so everyone gets it once.
         SettingsSection hangarSettings = ctx.Settings("Hangar");
-        // Disabled until the console is reworked: off by default, no in-game toggle. New key so saved
-        // AvionicsLoadout=true configs don't keep it on. Restore the ClientToggle to bring it back.
-        HangarConsole.Enabled = hangarSettings.Entry("AvionicsLoadoutPreview", false,
-            "Experimental: show the aircraft selection / loadout menu as avionics consoles (HANGAR, STORES with TUNING, SORTIE). " +
-            "Off uses the native menu.");
+        HangarConsole.Enabled = hangarSettings.ClientToggle("LoadoutTools", true,
+            "Show saved setups, tuning and filters, center the aircraft grid, and add livery and fuel shortcuts.",
+            "Loadout tools", "Add saved setups and quick adjustments to the native aircraft menu. Hiding the tools keeps your setups.",
+            SettingsTab.Panels);
         AircraftTuning.Configure(hangarSettings.Entry("TuningSetups", "",
-            "Tuning parts fitted per aircraft, as aircraftKey=PART+PART;... Edited from the STORES console's TUNING page."));
+            "Tuning parts fitted per aircraft. Edit these in the hangar's Tuning tab."));
+        HangarConsole.SavedPresets = hangarSettings.Entry("PlayerPresets", "",
+            "Named aircraft setups saved from the hangar, including loadout, fuel, livery and tuning.");
         ctx.OnTeardown(() =>
         {
             HangarConsole.CloseAll();
             HangarConsole.Enabled = null;
+            HangarConsole.SavedPresets = null;
             AircraftTuning.Reset();
         });
 
@@ -375,7 +383,7 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddSceneService<LanceEngineDraw>(60);
         ctx.AddSceneService<MaldjService>(60);
         ctx.AddSceneService<MaldjHud>(60);
-        ctx.AddSceneService<SkywellService>(60);
+        SkywellService skywell = ctx.AddSceneService<SkywellService>(60);
         ctx.AddSceneService<SkywellVisuals>(60);
         SkywellHud skywellHud = ctx.AddSceneService<SkywellHud>(60);
         ctx.AddSceneService<RemoraHud>(60);
@@ -421,6 +429,7 @@ internal sealed class AircraftModule : FeatureModule
         drones.Configure(net);
 
         AircraftCapabilityState.Skywell.Bind(
+            skywell,
             () => skywellHud.Carried,
             () => skywellHud.Deployed,
             () => skywellHud.Stock,

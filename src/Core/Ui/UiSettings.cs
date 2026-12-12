@@ -49,7 +49,7 @@ internal sealed class UiSettings
         PanelGrid = av.Entry("PanelGrid", true, "Faint grid crosses in the empty part of each console page.");
         PanelOrders = av.Entry("PanelOrders", true, "Legacy footer order preference.");
         PanelClock = av.Entry("PanelClock", true, "Show the mission clock, local time and network column in the console footer.");
-        PanelHoverHelp = av.Entry("PanelHoverHelp", true, "Legacy footer tooltip preference.");
+        PanelHoverHelp = av.Entry("PanelHoverHelp", true, "Show short tips when you pause over panel controls.");
 
         DisplayLife = cmd.Entry("DisplayLife", 0.5f,
             "Live signal on the maximized MFD: a brief edge commissioning sweep, slow refresh band and stronger interference. Content remains readable when opening. 0 keeps the display still.", new AcceptableValueRange<float>(0f, 1f));

@@ -8,6 +8,7 @@ namespace BoscaliSummer.Core.Ui;
 internal sealed class MiscMfdPanel : MfdPage
 {
     private int builtRevision = -1;
+    private RectTransform registeredRoot;
 
     public MiscMfdPanel()
         : base(MfdSlots.Misc, MfdStrings.Extras.Title, "BoscaliMisc.Screen", false, MfdMount.Wrap | MfdMount.Plate)
@@ -27,11 +28,18 @@ internal sealed class MiscMfdPanel : MfdPage
     protected override RectTransform Build(RectTransform host, float height)
     {
         AvConsole c = MiscConsoleBuilder.Build(host, Key, height, finish: true);
+        registeredRoot = c.Root;
+        MapControlRects.Register(registeredRoot);
         builtRevision = MiscTabRegistry.Revision;
         return c.Root;
     }
 
-    protected override void Clear() => builtRevision = -1;
+    protected override void Clear()
+    {
+        MapControlRects.Unregister(registeredRoot);
+        registeredRoot = null;
+        builtRevision = -1;
+    }
 }
 
 internal static class MiscConsoleBuilder
@@ -83,21 +91,15 @@ internal static class MiscConsoleBuilder
 
         AvConsole c = AvConsole.Build(host, id, MfdStrings.Extras.Title, System.Math.Max(1, entries.Count), AvTokens.PanelWidth, height);
         c.SetEyebrow(MfdStrings.Extras.MiscUpper);
-        c.Chips(1)[0].Set(MfdStrings.Extras.Cheating, AvState.Danger);
 
-        AvTabBar bar = entries.Count > 1 ? c.Tabs(tabItems) : null;
+        if (entries.Count > 1)
+        {
+            AvTabBar tabs = c.Tabs(tabItems);
+            for (int i = 0; i < entries.Count; i++) tabs.SetTip(i, entries[i].Help);
+        }
 
         for (int i = 0; i < entries.Count; i++)
             entries[i].Provider.Build(entries[i].Tab, i, c.Page(i), c);
-
-        if (bar != null)
-        {
-            AvControl[] tabControls = bar.Rect.GetComponentsInChildren<AvControl>(true);
-            for (int i = 0; i < tabControls.Length && i < entries.Count; i++)
-            {
-                tabControls[i].Bracket = 0f;
-            }
-        }
 
         if (entries.Count == 0)
         {
@@ -107,7 +109,8 @@ internal static class MiscConsoleBuilder
         }
         else
         {
-            c.SetTitle(MfdStrings.Extras.Title);
+            c.PageChanged += page => c.SetTitle(entries[page].Title);
+            c.SetTitle(entries[0].Title);
         }
 
         if (finish) c.Finish();

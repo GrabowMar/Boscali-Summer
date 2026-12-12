@@ -18,7 +18,7 @@ public sealed class AvSection : AvPart
     public AvSection(RectTransform parent, AvIcon glyph, string titleText, string captionText = null)
     {
         Rect = AvLay.Child(parent, "Section " + titleText);
-        icon = AvIcons.Make(Rect, glyph, 14f, Color.white);
+        icon = AvIcons.Make(Rect, glyph, 16f, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText);
         AvText.Fit(title, false);
         caption = AvText.Make(Rect, "Caption", AvTextRole.ProseSmall, captionText ?? "", TextAlignmentOptions.MidlineRight);
@@ -75,6 +75,6 @@ public sealed class AvSection : AvPart
         title.color = AvStyleHost.FuiInk("section-title", AvTheme.TextPrimary);
         icon.color = AvStyleHost.FuiInk("section-icon", AvTheme.Dim);
         caption.color = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
-        rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.5f);
+        rule.color = AvInk.Hairline.WithAlpha(.42f);
     }
 }

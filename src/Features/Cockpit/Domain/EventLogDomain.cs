@@ -532,7 +532,7 @@ internal struct EventLogPlan
 internal static class EventLogLayout
 {
     public const float Advance = 7.8f, LineAdvance = 9.1f;
-    public const float Pitch = 20f, Margin = 12f, TopGap = 12f, MinWidth = 280f, WidthStep = 40f, ShelfToRow = 24f, RowOffset = 8f, Indent = 12f, LeanIndent = 12f, RightPad = 8f, SpineTick = 4f;
+    public const float Pitch = 20f, Margin = 12f, TopGap = 12f, MinWidth = 280f, WidthStep = 40f, RowOffset = 8f, Indent = 12f, LeanIndent = 12f, RightPad = 8f, SpineTick = 4f;
     public const int StampChars = 6, ClassChars = 5;
 
     public static int LineChars(float maxWidth) => Math.Max(8, (int)((maxWidth - (Indent + (StampChars + 1 + ClassChars + 2) * Advance) - RightPad) / LineAdvance));
@@ -547,7 +547,7 @@ internal static class EventLogLayout
         p.LineX = p.ClassX + (ClassChars + 2) * Advance;
         float need = p.LineX - p.Left + widestChars * LineAdvance + RightPad;
         p.Width = Math.Min(maxWidth, Math.Max(MinWidth, MathF.Ceiling(need / WidthStep) * WidthStep));
-        p.FirstRowY = p.Top + (furniture ? ShelfToRow : RowOffset);
+        p.FirstRowY = p.Top + RowOffset;
         p.Height = p.FirstRowY - p.Top + Pitch * (p.Rows - 1) + RowOffset;
         return p;
     }

@@ -40,8 +40,6 @@ internal sealed class WeatherSettings
     private bool applyingQuality;
 
     public ConfigEntry<bool> Enabled { get; }
-    public ConfigEntry<bool> TapeMoves { get; }
-    public ConfigEntry<int> Pace { get; }
     public ConfigEntry<WeatherSeedMode> SeedMode { get; }
     public ConfigEntry<int> FixedSeed { get; }
     public ConfigEntry<float> MinConditions { get; }
@@ -80,19 +78,6 @@ internal sealed class WeatherSettings
     {
         Enabled = weather.Switch("Enabled", true,
             "Enable the Weather module: the ENV bezel screen, native weather transitions and local rain.");
-
-        TapeMoves = weather.HostToggle(1, "TapeMoves", false,
-            "Let weather systems cross the map over mission time. Off (the default) holds the sky where it is " +
-            "(the weather console can still change it).",
-            MfdStrings.Settings.ChangingWeather,
-            "Weather systems cross the map over mission time. Off holds the sky where it is.",
-            HostSettingsPage.Effects);
-
-        Pace = weather.HostNumber(2, "Pace", TapePace.DefaultPace, TapePace.MinPace, TapePace.MaxPace, 1,
-            "How fast weather systems cross the map, 1 (slow) to 6 (fast). A stronger mission wind speeds them up.",
-            MfdStrings.Settings.WeatherPace,
-            "How fast weather systems cross the map, 1 slow to 6 fast. A stronger mission wind speeds them up.",
-            v => "PACE " + v, HostSettingsPage.Effects);
 
         SeedMode = weather.Entry("SeedMode", WeatherSeedMode.Random,
             "Where the weather comes from: Random (a fresh sky every launch), Mission (the same sky " +

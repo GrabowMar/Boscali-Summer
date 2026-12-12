@@ -28,25 +28,25 @@ internal static class Kr37DomainTests
             TestRunner.Assert(cockpitHas17Mm, "Cockpit tub must carry >= 17mm armor");
         });
 
-        TestRunner.Run("Fuel tank groups sum to 9,800 kg and VAL 22.5% fuel stays under VTO MTOW", () =>
+        TestRunner.Run("Fuel tank groups sum to 9,800 kg and VAL preset stays under VTO MTOW", () =>
         {
             TestRunner.AssertEqual(4, Kr37Domain.FuelTankGroups.Length, "4 fuel tank groups");
             float fuel = 0f;
             foreach (var t in Kr37Domain.FuelTankGroups) fuel += t.CapacityKg;
             TestRunner.Assert(Math.Abs(fuel - Kr37Domain.FuelInternalKg) < 0.01f, $"Fuel sum {fuel} == 9800");
             float valFuel = Kr37Domain.FuelInternalKg * Kr37Domain.ValPresetFuelRatio;
-            float valKrd9 = Kr37Domain.DorsalCellCount * Kr37Domain.Krd9MassKg; // 1120 kg
+            float valKrd9 = Kr37Domain.DorsalCellCount * Kr37Domain.Krd9MassKg;
             float valExt = 2f * 105f + 2f * 385f; // 2x AAM + 2x RKT = 980 kg
-            float valTow = Kr37Domain.OewKg + valFuel + valKrd9 + valExt; // ~28005 kg
+            float valTow = Kr37Domain.OewKg + valFuel + valKrd9 + valExt;
             TestRunner.Assert(Kr37Domain.FitsVtoMtow(valTow), $"VAL TOW {valTow:F0} <= {Kr37Domain.VtoMtowKg}");
         });
 
-        TestRunner.Run("Hover moment balance 17.01*3.69 vs 16.72*3.76 and AB lockout <= 0.3", () =>
+        TestRunner.Run("Extended airframe hover balance and afterburner lockout", () =>
         {
             float front = Kr37Domain.HoverMomentFrontTfM;
             float rear = Kr37Domain.HoverMomentRearTfM;
-            TestRunner.Assert(Math.Abs(front - 62.7669f) < 0.05f, $"Front moment {front}");
-            TestRunner.Assert(Math.Abs(rear - 62.8672f) < 0.05f, $"Rear moment {rear}");
+            TestRunner.Assert(Math.Abs(front - 85.7304f) < 0.05f, $"Front moment {front}");
+            TestRunner.Assert(Math.Abs(rear - 85.4392f) < 0.05f, $"Rear moment {rear}");
             TestRunner.Assert(Kr37Domain.HoverMomentImbalanceFraction < 0.005f, "Hover moment balanced within 0.5%");
 
             TestRunner.Assert(Kr37Domain.IsAfterburnerLockedOut(0.0f), "Hover axis 0 locks out AB");
@@ -136,6 +136,18 @@ internal static class Kr37DomainTests
                 last = lockDeg;
             }
             TestRunner.Assert(last < 45f, $"Lock narrows below full by 80 m/s ({last:F1} deg)");
+        });
+
+        TestRunner.Run("KR-37 is listed wherever the Ifrit is, and keeps the Darkreach and Tarantula bays", () =>
+        {
+            TestRunner.AssertEqual("Multirole1", Kr37Domain.IfritKey, "The Ifrit's encyclopedia key");
+            TestRunner.Assert(Kr37Domain.IsHangarHostKey("Multirole1"), "Fighter shelters and medium hangars list the Ifrit");
+            TestRunner.Assert(Kr37Domain.IsHangarHostKey("Darkreach"), "Darkreach bays keep the KR-37");
+            TestRunner.Assert(Kr37Domain.IsHangarHostKey("QuadVTOL1"), "Tarantula pads keep the KR-37");
+            TestRunner.Assert(!Kr37Domain.IsHangarHostKey("SmallFighter1"), "The build donor no longer decides where it is listed");
+            TestRunner.Assert(!Kr37Domain.IsHangarHostKey("Trainer"), "Revetments (trainer, CAS, VTOL trainer) do not take it");
+            TestRunner.Assert(!Kr37Domain.IsHangarHostKey(""), "An empty key is no host");
+            TestRunner.Assert(!Kr37Domain.IsHangarHostKey(null), "A missing key is no host");
         });
     }
 }

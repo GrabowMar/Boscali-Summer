@@ -101,6 +101,8 @@ internal static class PitFlags
     public const ushort OverSpeed = 64;
     public const ushort Refused = 128;
     public const ushort AutoReel = 256;
+    public const ushort Paused = 512;
+    public const ushort Unfilled = 1024;
 }
 
 internal static class PitRelease
@@ -114,7 +116,7 @@ internal static class PitRelease
 
 internal struct PitStation
 {
-    public int Index, Missing, Full;
+    public int Index, Missing, Full, GroupSize;
     public float MassPerRound, CostPerRound;
     public bool Skip, Belt;
 }
@@ -129,7 +131,7 @@ internal struct PitJob
 
 internal static class PitPlan
 {
-    public const float FuelFlowKgS = 400f, FuelPlug = 0.9f, FuelUnplug = 0.6f, FuelMinFlow = 1.2f, FuelMaxFlow = 12f, FuelFirstBelow = 0.35f;
+    public const float FuelFlowKgS = 400f, FuelPlug = 0.9f, FuelUnplug = 0.6f, FuelMinFlow = 1.2f, FuelFirstBelow = 0.35f;
     public const float HandoffSeconds = SkywellHandoff.Total;
     public const float TravelSeconds = 1.3f;
     public const float MaxSeconds = 30f, HotBreakTti = 7f, HotBreakClosing = 20f, FuelNeedFloorKg = 50f;
@@ -139,15 +141,19 @@ internal static class PitPlan
     private static readonly List<PitJob> munitions = new List<PitJob>(16);
 
     public static float FuelSeconds(float needKg) =>
-        FuelPlug + Mathf.Clamp(needKg / FuelFlowKgS, FuelMinFlow, FuelMaxFlow) + FuelUnplug;
+        FuelPlug + System.Math.Max(needKg / FuelFlowKgS, FuelMinFlow) + FuelUnplug;
 
     public static bool FuelFirst(float fuelFraction) => fuelFraction < FuelFirstBelow;
 
     public static int Afford(PitStation s, int want, ref float funds, bool free)
     {
         if (s.Skip || want <= 0 || s.MassPerRound <= 0f) return 0;
-        int byFunds = free || s.CostPerRound <= 0f ? int.MaxValue : Mathf.FloorToInt(funds / s.CostPerRound);
-        int rounds = Mathf.Max(0, Mathf.Min(want, byFunds));
+        int rounds = System.Math.Min(s.Missing, want);
+        if (!free && s.CostPerRound > 0f && funds < rounds * s.CostPerRound)
+            rounds = (int)(funds / s.CostPerRound);
+        if (rounds <= 0) return 0;
+        // The game divides non-mounted reloads evenly between all members of a station.
+        if (s.Belt && s.GroupSize > 1) rounds -= rounds % s.GroupSize;
         if (!free) funds -= rounds * s.CostPerRound;
         return rounds;
     }
@@ -162,11 +168,14 @@ internal static class PitPlan
     }
 
     public static int Plan(PitOrder order, float fuelNeedKg, float fuelFraction, float fuelStockKg, IList<PitStation> stations,
-        int priority, int magazineRounds, float funds, bool free, List<PitJob> into, out bool capped)
+        int priority, int magazineRounds, float funds, bool free, List<PitJob> into, out bool capped, int completed = 0)
     {
-        into.Clear();
-        bool wantFuel = order != PitOrder.Munitions && fuelStockKg >= 1f && fuelNeedKg >= FuelNeedFloorKg;
-        float fuelSeconds = FuelSeconds(Mathf.Min(fuelNeedKg, fuelStockKg));
+        // A priority change replaces pending jobs only. Completed jobs keep their travel
+        // time and still count against this stop's budget.
+        into.RemoveRange(completed, into.Count - completed);
+        // Native Refuel is an all-or-nothing top-up to the aircraft's selected fuel level.
+        bool wantFuel = order != PitOrder.Munitions && fuelNeedKg >= FuelNeedFloorKg && fuelStockKg >= fuelNeedKg;
+        float fuelSeconds = FuelSeconds(fuelNeedKg);
         var fuel = new PitJob { Kind = PitJobKind.Fuel, Station = -1, Seconds = fuelSeconds, Commit = fuelSeconds - FuelUnplug };
 
         munitions.Clear();
@@ -181,24 +190,28 @@ internal static class PitPlan
                 while (at > 0 && Compare(s, candidates[at - 1], priority) < 0) at--;
                 candidates.Insert(at, s);
             }
-            int slots = Mathf.Clamp(magazineRounds, 0, SkywellMagazine.Rounds);
+            int slots = System.Math.Min(magazineRounds, SkywellMagazine.Rounds);
             float fundsLeft = funds;
-            foreach (PitStation s in candidates)
+            // Give each depleted station one turn before a large rack or belt takes another slot.
+            int before;
+            do
             {
-                if (slots <= 0) break;
-                if (s.Belt)
+                before = slots;
+                for (int i = 0; i < candidates.Count && slots > 0; i++)
                 {
-                    int bullets = Afford(s, s.Missing, ref fundsLeft, free);
-                    if (bullets <= 0) continue;
-                    munitions.Add(new PitJob { Kind = PitJobKind.Cassette, Station = s.Index, Rounds = bullets, Seconds = HandoffSeconds, Commit = SkywellHandoff.CommitAt });
+                    PitStation s = candidates[i];
+                    int take = Afford(s, SkywellMagazine.Payload(s), ref fundsLeft, free);
+                    if (take <= 0) continue;
+                    munitions.Add(new PitJob
+                    {
+                        Kind = s.Belt ? PitJobKind.Cassette : PitJobKind.Handoff,
+                        Station = s.Index, Rounds = take, Seconds = HandoffSeconds, Commit = SkywellHandoff.CommitAt,
+                    });
+                    s.Missing -= take;
+                    candidates[i] = s;
                     slots--;
-                    continue;
                 }
-                int take = Afford(s, Mathf.Min(s.Missing, slots), ref fundsLeft, free);
-                for (int k = 0; k < take; k++)
-                    munitions.Add(new PitJob { Kind = PitJobKind.Handoff, Station = s.Index, Rounds = 1, Seconds = HandoffSeconds, Commit = SkywellHandoff.CommitAt });
-                slots -= take;
-            }
+            } while (slots > 0 && slots < before);
         }
 
         bool fuelFirst = order == PitOrder.Both && FuelFirst(fuelFraction);
@@ -206,11 +219,10 @@ internal static class PitPlan
         into.AddRange(munitions);
         if (wantFuel && !fuelFirst) into.Add(fuel);
 
-        for (int i = 1; i < into.Count; i++)
+        for (int i = System.Math.Max(1, completed); i < into.Count; i++)
         {
             PitJob previous = into[i - 1], job = into[i];
-            bool moves = job.Kind == PitJobKind.Fuel ? previous.Kind != PitJobKind.Fuel : previous.Kind == PitJobKind.Fuel || previous.Station != job.Station;
-            if (!moves) continue;
+            if (previous.Station == job.Station) continue;
             job.Seconds += TravelSeconds;
             job.Commit += TravelSeconds;
             into[i] = job;
@@ -249,7 +261,7 @@ internal static class PitCopy
 
     public static string Kg(float kg) => (Mathf.Round(kg / 10f) * 10f).ToString("N0", CultureInfo.InvariantCulture);
 
-    public static string Rounds(int left) => "RDS " + Mathf.Clamp(left, 0, SkywellMagazine.Rounds) + "/" + SkywellMagazine.Rounds;
+    public static string Rounds(int left) => "SLOTS " + Mathf.Clamp(left, 0, SkywellMagazine.Rounds) + "/" + SkywellMagazine.Rounds;
 }
 
 internal enum TenderState : byte { Stowed = 0, Deploying = 1, Tow = 2, Approach = 3, Station = 4, Service = 5, Return = 6, Stowing = 7 }
@@ -383,6 +395,15 @@ internal static class SkywellTender
 internal static class SkywellMagazine
 {
     public const int Rounds = 6;
+    public const int CassetteRounds = 120;
+    public const float CassetteKg = 90f;
+
+    public static int Payload(PitStation station)
+    {
+        if (!station.Belt) return 1;
+        if (station.MassPerRound <= 0f) return 0;
+        return (int)System.Math.Min(CassetteRounds, CassetteKg / station.MassPerRound);
+    }
 
     public static int NextSlot(int roundsLeft) => Mathf.Clamp(Rounds - roundsLeft, 0, Rounds);
 
@@ -433,13 +454,13 @@ internal static class SkywellZone
 
     public static readonly Vector3 HoldSlot = new Vector3(0f, -15f, -75f);
 
-    public const float Radius = 120f;
-    public const float MaxRelSpeed = 15f;
-    public const float MaxRollDeg = 25f;
+    public const float Radius = 70f;
+    public const float MaxRelSpeed = 10f;
+    public const float MaxRollDeg = 20f;
     public const float MaxTether = 150f;
     public const float TailClearance = 25f;
     public const float Above = 4f;
-    public const float HoldSeconds = 1f;
+    public const float HoldSeconds = 2f;
     public const float HoldGraceSeconds = 0.3f;
     public const float ExitSeconds = 2f;
     public const float SlotClearance = 35f;
@@ -507,7 +528,7 @@ internal struct ZoneHold
             LastIn = now;
         }
         else if (Active && now - LastIn > SkywellZone.HoldGraceSeconds) Active = false;
-        return Active && now - Since >= SkywellZone.HoldSeconds;
+        return inside && Active && now - Since >= SkywellZone.HoldSeconds;
     }
 }
 

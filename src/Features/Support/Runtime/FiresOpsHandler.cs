@@ -29,7 +29,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         public int SiteId;
         public FactionHQ OwnerHq;
-        public readonly GlobalPosition[] Targets = new GlobalPosition[BarrageRounds];
+        public GlobalPosition[] Targets;
         public int FiredCount;
         public float NextRoundAt;
     }
@@ -163,20 +163,28 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         OpsService.ApplyDefaultZoneEffect(ctx);
         ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Multiply, 0.55f, "barrage_suppress");
-        var salvo = new ActiveBarrage { SiteId = ctx.Site.Id, OwnerHq = ctx.OwnerHq, NextRoundAt = ctx.Now };
+        var salvo = new ActiveBarrage
+        {
+            SiteId = ctx.Site.Id, OwnerHq = ctx.OwnerHq, NextRoundAt = ctx.Now,
+            Targets = new GlobalPosition[ctx.Def.Mode == 1 ? BarrageRounds / 2 : BarrageRounds],
+        };
         PopulateBarrageTargets(ctx, salvo.Targets);
         salvos.Add(salvo);
         FireBarrageRound(salvo, ctx.SiteUnit);
         salvo.FiredCount = 1;
         salvo.NextRoundAt = ctx.Now + BarrageIntervalS;
-        causalSentence = $"Artillery barrage hitting {ctx.TargetName} ({BarrageRounds} rounds, {(int)MathF.Round(ctx.Def.DurationS)}s)";
+        causalSentence = $"Artillery barrage hitting {ctx.TargetName} ({salvo.Targets.Length} rounds, {(int)MathF.Round(ctx.Def.DurationS)}s)";
         return true;
     }
 
     private bool ExecutePrecisionStrike(in OpsActionContext ctx, out string causalSentence)
     {
         OpsService.ApplyDefaultZoneEffect(ctx);
-        ResolvePrecisionTarget(ctx, out Unit targetUnit, out GlobalPosition impactGlobal, out string targetDesc);
+        Unit targetUnit = null;
+        GlobalPosition impactGlobal;
+        string targetDesc = "sector marker";
+        if (ctx.Def.Mode == 1) impactGlobal = SnapTerrainLocal(ctx.TargetX, ctx.TargetZ).ToGlobalPosition();
+        else ResolvePrecisionTarget(ctx, out targetUnit, out impactGlobal, out targetDesc);
         FireFromBattery(ctx.Site.Id, ctx.OwnerHq, ctx.SiteUnit, targetUnit, impactGlobal, RodPrefix + ctx.Site.Id, false, 0f, RodSpeed, RodApex);
         causalSentence = $"Guided round inbound on {targetDesc} in {ctx.TargetName}";
         return true;
@@ -186,7 +194,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         OpsService.ApplyDefaultZoneEffect(ctx);
         ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Freeze, 0f, "smoke_emp");
-        float radius = Mathf.Clamp(ctx.TargetRadiusM, 3500f, 10000f);
+        float radius = ctx.Def.Mode == 1 ? Mathf.Clamp(ctx.TargetRadiusM, 1750f, 5000f) : Mathf.Clamp(ctx.TargetRadiusM, 3500f, 10000f);
         smokeZones.Add(new SmokeZoneEntry
         {
             SiteId = ctx.Site.Id, EmitterSide = ctx.Side, X = ctx.TargetX, Z = ctx.TargetZ,
@@ -204,13 +212,13 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         for (int i = salvos.Count - 1; i >= 0; i--)
         {
             ActiveBarrage salvo = salvos[i];
-            if (!ops.TryGetSite(salvo.SiteId, out OpsSiteRecord site, out Unit unit) || !site.Alive || unit == null || unit.disabled || salvo.FiredCount >= BarrageRounds)
+            if (!ops.TryGetSite(salvo.SiteId, out OpsSiteRecord site, out Unit unit) || !site.Alive || unit == null || unit.disabled || salvo.FiredCount >= salvo.Targets.Length)
             { salvos.RemoveAt(i); continue; }
             if (now < salvo.NextRoundAt) continue;
             FireBarrageRound(salvo, unit);
             salvo.FiredCount++;
             salvo.NextRoundAt = now + BarrageIntervalS;
-            if (salvo.FiredCount >= BarrageRounds) salvos.RemoveAt(i);
+            if (salvo.FiredCount >= salvo.Targets.Length) salvos.RemoveAt(i);
         }
     }
 

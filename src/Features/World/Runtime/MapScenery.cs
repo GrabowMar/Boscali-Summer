@@ -51,6 +51,9 @@ internal static class MapScenery
         byte[] bytes = list != null ? list.bytes : null;
         int count = SceneryRecord.Count(bytes);
         if (count == 0) return 0;
+        // Only the final streetTrees records are individual plantings. Earlier tree props belong to the forest pass.
+        int streetTrees = entry.Manifest.stats.streetTrees;
+        int firstTree = streetTrees > 0 && streetTrees <= count && entry.Manifest.stats.scenery == count ? count - streetTrees : count;
         KitManifest kit = MapKitCatalog.Manifest;
         MapKitCatalog.Dress();
         string[] names = entry.Manifest.kinds ?? Array.Empty<string>();
@@ -89,7 +92,9 @@ internal static class MapScenery
                 continue;
             }
             KitManifest.Kind kind = record.kind < kinds.Length ? kinds[record.kind] : null;
-            if (kind == null) continue;
+            if (kind == null && i >= firstTree && record.kind < names.Length && IsTreeProp(names[record.kind]))
+                kinds[record.kind] = kind = kit.Find(names[record.kind]);
+            if (kind == null || kind.variants <= 0) continue;
             int variant = record.variant % kind.variants;
             if (!shapes.TryGetValue(record.kind << 8 | variant, out Shape shape))
                 shapes[record.kind << 8 | variant] = shape = Resolve(kind, variant, instanceShader != null);
@@ -153,7 +158,7 @@ internal static class MapScenery
         int x = Mathf.FloorToInt(position.x / Square), z = Mathf.FloorToInt(position.z / Square);
         var origin = new Vector3((x + .5f) * Square, 0f, (z + .5f) * Square);
         Matrix4x4 pose = Matrix4x4.TRS(position - origin, Quaternion.Euler(0f, record.YawDegrees, 0f), Vector3.one * Scale(record));
-        IEnumerable<Part> parts = shape.Solid
+        IEnumerable<Part> parts = shape.Solid || IsTreeProp(shape.Kind.name)
             ? (shape.NearParts.Count > 0 ? shape.NearParts : shape.Parts)
             : (Range(shape.Kind) != 's' && shape.FarParts.Count > 0 ? shape.FarParts : shape.Parts);
         foreach (Part part in parts)
@@ -198,7 +203,8 @@ internal static class MapScenery
                 continue;
             }
 
-            Part primary = shape.Solid && shape.NearParts.Count == 1 ? shape.NearParts[0] : shape.Parts[0];
+            bool streetTree = IsTreeProp(shape.Kind.name);
+            Part primary = (shape.Solid || streetTree) && shape.NearParts.Count == 1 ? shape.NearParts[0] : shape.Parts[0];
             Mesh mesh = Posed(primary, entry);
             if (!instanceMaterials.TryGetValue(primary.Material, out Material material))
             {
@@ -210,7 +216,7 @@ internal static class MapScenery
                 entry.Owned.Add(material);
             }
 
-            Part mid = shape.Solid && count >= SolidThreeLodMinimumBatch && shape.NearParts.Count == 1 && shape.Parts.Count == 1
+            Part mid = (streetTree || (shape.Solid && count >= SolidThreeLodMinimumBatch)) && shape.NearParts.Count == 1 && shape.Parts.Count == 1
                 && shape.Parts[0].Mesh.subMeshCount == 1 && shape.Parts[0].Material == primary.Material ? shape.Parts[0] : null;
             Part far = shape.FarParts.Count == 1 && shape.FarParts[0].Mesh.subMeshCount == 1
                 && shape.FarParts[0].Material == primary.Material ? shape.FarParts[0] : null;
@@ -288,7 +294,7 @@ internal static class MapScenery
     private static bool IsTreeProp(string kind) => kind is "palm" or "date_palm" or "acacia" or "pine" or "olive" or "cypress"
         or "jungle_tree" or "mangrove" or "conifer" or "conifer_snow" or "conifer_clump" or "conifer_snow_clump";
 
-    private static bool IsFoliage(string kind) => kind == "bush";
+    private static bool IsFoliage(string kind) => kind == "bush" || IsTreeProp(kind);
     private static char Range(KitManifest.Kind kind) => string.IsNullOrEmpty(kind.draw) ? 's' : kind.draw[0];
     private static float Scale(SceneryRecord record) => record.scale > 0f ? record.scale : 1f;
     private static Vector3 Position(SceneryRecord record) => new Vector3(record.x, record.y, record.z);
@@ -316,7 +322,7 @@ internal static class MapScenery
         foreach (MeshFilter filter in template.GetComponentsInChildren<MeshFilter>(true))
         {
             List<Part> level = !levels || filter.name == "lod1" ? shape.Parts : filter.name == "lod2" ? shape.FarParts
-                : shape.Solid && filter.name == "lod0" ? shape.NearParts : null;
+                : (shape.Solid || IsTreeProp(kind.name)) && filter.name == "lod0" ? shape.NearParts : null;
             if (level == null) continue;
             Mesh mesh = filter.sharedMesh;
             var renderer = filter.GetComponent<MeshRenderer>();

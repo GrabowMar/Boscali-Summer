@@ -125,7 +125,8 @@ internal sealed partial class OpsService
             OpsBaseWire b = baseCache[i];
             bool own = owner != PlayerIdentity.None && b.Side == side && b.Owner == owner;
             if (!own && b.Side != side && !b.Tracked) continue;
-            OpsFobStatus status = b.Status(fobModules);
+            // The map may show a disclosed opposing position without exposing its construction progress.
+            OpsFobStatus status = b.Side == side ? b.Status(fobModules) : default;
             baseViews.Add(new WarOpsBaseView(b.Id, b.Side, own, b.Tracked, b.ZoneId, b.X, b.Z, b.Heading,
                 status.Phase, status.StandingCore, status.Inbound, status.FirstEta, status.LastEta));
         }
@@ -886,6 +887,8 @@ internal sealed partial class OpsService
         OpsSiteRecord rec = ss.Record;
         rec.HasActiveAction = true;
         rec.ActiveAction = def.ActionId;
+        rec.Mode = def.Mode;
+        rec.ActiveFrom = gameTime;
         rec.ActiveActionLabel = def.Label;
         rec.ActiveTargetZoneId = zoneId;
         rec.ActiveTargetX = tx;
@@ -929,6 +932,7 @@ internal sealed partial class OpsService
         IOpsFamilyHandler handler = GetHandler(s.Def.Family);
         string sentence = string.Empty;
         site.Stage = 0;
+        site.ActiveFrom = gameTime;
         bool ok = handler != null ? handler.TryExecute(ctx, out sentence) : ApplyDefault(ctx, out sentence);
         if (ok && !WarState.TrySpendPool(b.Side, s.Cost))
         {

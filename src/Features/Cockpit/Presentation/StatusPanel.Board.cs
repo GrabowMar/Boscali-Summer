@@ -5,6 +5,7 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain.Scope;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Presentation.Scope;
+using BoscaliSummer.Features.Cockpit.Presentation.Scope.Pages;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
@@ -30,7 +31,7 @@ internal sealed partial class StatusPanel
     private bool beat => shellBeat || scopeBeat || header.Beat;
     private float now;
 
-    private Vector2 swayShift, rootBase, boardShift, boardTearShift;
+    private Vector2 swayShift, rootBase, boardShift;
 
     private float boxFromRight;
 
@@ -76,6 +77,8 @@ internal sealed partial class StatusPanel
     }
 
     private static Rgba ToRgba(Color c) => new Rgba(c.r, c.g, c.b, 1f);
+
+    public HudFeedStore Feed;
 
     public void Present(BoardFrame frame)
     {
@@ -151,6 +154,12 @@ internal sealed partial class StatusPanel
 
             PresentLamps(frame);
             PresentGauges();
+            if (!noticeHas && Options.Corners && Options.ShowTicker && Feed != null)
+            {
+                int visible = gaugeCount;
+                while (visible > 0 && gaugeRow[visible - 1] > 1) visible--;
+                noticeHas = Feed.Status(shown.AsSpan(0, visible), out noticeLine);
+            }
         }
         finally { ScopeCanvas.TextBoost = keepBoost; }
         hasBoard = true;
@@ -167,6 +176,7 @@ internal sealed partial class StatusPanel
         rwrOpen = on && ScopePick.RwrOpen(liveMask, missile);
         bool fires = ScopePick.Fires(liveMask, out ScopePage host) && on;
         float rwrH = on ? ScopeLayout.RwrHeight(rwrOpen) : 0f, firesH = fires ? ScopeLayout.FiresHeight(host) : 0f;
+        if (fires && pages[(int)host] is ShotPage shots) firesH = shots.Height;
         bool wing = on && pageLive[(int)ScopePage.Wing];
         SetSlot(ScopeLayout.SlotRwr, on ? pages[(int)ScopePage.Threat] : null, rwrH);
         SetSlot(ScopeLayout.SlotFires, fires ? pages[(int)host] : null, firesH);
@@ -211,14 +221,16 @@ internal sealed partial class StatusPanel
         float perUnit = baseUnit / pixel;
         var shift = new Vector2(VisorSway.Pixels(x, perUnit) * pixel, VisorSway.Pixels(y, perUnit) * pixel);
 
-        var boardTear = new Vector2(VisorSway.Pixels(tearBoardX, perUnit) * pixel, 0f);
+        var nextBoard = shift + new Vector2(VisorSway.Pixels(tearBoardX, perUnit) * pixel, 0f);
         var leftShift = shift + new Vector2(VisorSway.Pixels(tearLeftX, perUnit) * pixel, 0f);
-        if (leftShift == swayShift && boardTear == boardTearShift) return;
+        if (nextBoard != boardShift)
+        {
+            boardShift = nextBoard;
+            root.anchoredPosition = rootBase + boardShift;
+        }
+        if (leftShift == swayShift) return;
+        if (shadeBand != null && shift.y != swayShift.y) shadeBand.rectTransform.anchoredPosition = shadeBandBase - new Vector2(0f, shift.y);
         swayShift = leftShift;
-        boardTearShift = boardTear;
-        boardShift = shift + boardTear;
-        root.anchoredPosition = rootBase + boardShift;
-        if (shadeBand != null) shadeBand.rectTransform.anchoredPosition = shadeBandBase - new Vector2(0f, shift.y);
         PlaceCornerRoots();
     }
 
@@ -268,8 +280,6 @@ internal sealed partial class StatusPanel
         if (failed.Add((int)p.Id)) PatchGuard.Report("Hud.Scope." + p.Title, e);
     }
 
-    public void TouchPresented(float clock) => presentedAt = clock;
-
     public void Animate(float clock)
     {
         if (root == null || !hasBoard || !root.gameObject.activeSelf || !CockpitOverlayGate.NotSuppressed()) return;
@@ -314,7 +324,7 @@ internal sealed partial class StatusPanel
         for (int i = 0; i < slotPages.Length; i++)
         {
             int key = slotOpen[i] ? (int)slotPages[i].Id + 1 : 0;
-            transitions[i].Update(key, slotHeight[i], now);
+            transitions[i].Update(key, slotHeight[i], now, resizeInPlace: slotOpen[i] && slotPages[i] is ShotPage);
             signature = signature * 22 + key * 2 + (i == ScopeLayout.SlotRwr && rwrOpen ? 1 : 0);
         }
 
@@ -347,7 +357,9 @@ internal sealed partial class StatusPanel
         bool anyLamp = false;
         for (int i = 0; i < lamps.Length; i++) anyLamp |= lamps[i].Present;
         float gaugesH = gaugeLines > 1 ? ScopeLayout.GaugeLine2 : gaugeLines > 0 ? ScopeLayout.GaugeLine1 : 0f;
-        bool wingSide = ScopeLayout.UseSideWing(boardStack, !allow.ShowStores, slotHeight[0], slotHeight[1], slotHeight[2], hasMission ? ScopeLayout.MissionRowsH : 0f, gaugesH);
+        // Keep the wing on the same side as the list grows and shrinks.
+        float firesBudget = slotOpen[ScopeLayout.SlotFires] && slotPages[ScopeLayout.SlotFires] is ShotPage ? ScopeLayout.ShotH : slotHeight[ScopeLayout.SlotFires];
+        bool wingSide = ScopeLayout.UseSideWing(boardStack, !allow.ShowStores, slotHeight[0], firesBudget, slotHeight[2], hasMission ? ScopeLayout.MissionRowsH : 0f, gaugesH);
         var blocks = new BoardBlocks
         {
             Layout = boardStack ? BoardLayout.Stack : BoardLayout.Wide, Hero = header.HasWeapon, Exp = header.HasCm, StoresHidden = !allow.ShowStores,
@@ -357,10 +369,12 @@ internal sealed partial class StatusPanel
         };
         BoardGeometry geo = ScopeLayout.Compute(blocks);
 
-        BoardBlocks settled = blocks;
-        settled.RwrH = slotHeight[0]; settled.FiresH = slotHeight[1]; settled.WingH = slotHeight[2];
-        settled.WingSide = wingSide;
-        BoardGeometry end = ScopeLayout.Compute(settled);
+        BoardGeometry end = geo;
+        if (blocks.RwrH != slotHeight[0] || blocks.FiresH != slotHeight[1] || blocks.WingH != slotHeight[2])
+        {
+            blocks.RwrH = slotHeight[0]; blocks.FiresH = slotHeight[1]; blocks.WingH = slotHeight[2];
+            end = ScopeLayout.Compute(blocks);
+        }
         if (geo.Height <= 0f)
         {
             ClearHeader();
@@ -372,7 +386,7 @@ internal sealed partial class StatusPanel
 
         float availableHeight = screenH - (underNative ? Math.Max(0f, screenTop - dock.rect.yMin) : 0f);
         float requestedUnit = baseUnit * Mathf.Clamp(Options.Scale, BoardOptions.ScaleMin, BoardOptions.ScaleMax);
-        unit = ScopeLayout.FitUnit(requestedUnit, pixel, screenW, availableHeight, end.Width, end.Height);
+        unit = ScopeLayout.FitUnit(requestedUnit, pixel, screenW - 2f * instrumentInset, availableHeight, end.Width, end.Height);
 
         PlaceBoard(end, end.Height, out float fromTop);
         rootBase = new Vector2(OnGrid(cornerX - dock.rect.xMin, phaseX), OnGrid(cornerY - dock.rect.yMin, phaseY));

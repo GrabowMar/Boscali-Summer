@@ -31,7 +31,9 @@ internal static class CueFeed
     public static bool TakeNotice(string text, HudTone tone)
     {
         if ((Charge >> (int)CueSource.Action & 1) == 0 || string.IsNullOrEmpty(text)) return false;
-        return Capture(CueSource.Action, text, tone == HudTone.Info ? CueSeverity.Normal : CueSeverity.Alert, CueLog.DefaultSeconds) != null;
+        CueSeverity severity = tone == HudTone.Warning ? CueSeverity.Alert :
+            tone == HudTone.Caution ? CueSeverity.Caution : CueSeverity.Normal;
+        return Capture(CueSource.Action, text, severity, CueLog.DefaultSeconds) != null;
     }
 
     public static string ReserveLine(ReserveEvent outcome, string aircraft, out CueSeverity severity)

@@ -27,7 +27,7 @@ internal static class SatelliteConsole
     private static readonly TMP_Text[] cargo = new TMP_Text[3];
     private static readonly int[] lastCounts = { -1, -1, -1 };
     private static RectTransform root, body, tactical, logistics, ops;
-    private static AvFrame surface;
+    private static AvFrame surface, navigationWell;
     private static AvTabBar tabs;
     private static AvControl layers, roads, sensors, all;
     private static bool detailsOpen;
@@ -40,7 +40,7 @@ internal static class SatelliteConsole
     private static int styleGeneration = -1;
     private static float width, height, nextRead;
     private const float Inset = 4f, Gap = 4f, Row = AvTabBar.TabHeight;
-    private const float Stacked = 570f, ShortReadout = 730f, StackedKey = 610f;
+    private const float Stacked = 570f, ShortReadout = 854f, StackedKey = 610f;
 
     private static float HeaderHeight(float w) => w < Stacked ? 2f * Row + Gap :
         w < ShortReadout ? Row + 19f : Row;
@@ -85,10 +85,16 @@ internal static class SatelliteConsole
         MapUiPointer.Register(root);
         body = AvLay.Child(root, "Chart controls");
         tabs = new AvTabBar(body, Modes, i => { SatelliteOverlay.SetMode((SatelliteMode)i); Sync(); });
+        tabs.SetTip(0, "View the terrain, units and control boundaries.");
+        tabs.SetTip(1, "Inspect resource deposits, industry, supply links and transport routes.");
+        tabs.SetTip(2, "View operations and filter them by type.");
         readout = new SatelliteMapReadout(body);
         layers = Button(body, MfdStrings.Map.Layers, AvIcon.AdjustmentsHorizontal, ToggleDetails);
         layers.Rect.name = MfdStrings.Map.Layers;
+        AvTip.Set(layers.Rect, "Show or hide the key and controls for this map view.");
 
+        navigationWell = AvFrame.Add(body, "View tools", default);
+        navigationWell.Stroke = 0f;
         navigation[0] = Button(body, "", AvIcon.ArrowUp, ReliefNavigator.North);
         navigation[1] = Button(body, "", AvIcon.Map2, ReliefNavigator.TogglePerspective);
         navigation[2] = Button(body, "", AvIcon.Maximize, ReliefNavigator.Fit);
@@ -100,19 +106,31 @@ internal static class SatelliteConsole
         for (int i = 0; i < navigation.Length; i++)
         {
             navigation[i].Rect.name = names[i];
-            if (i < 4) navigation[i].SetStyle(AvButtonStyle.Quiet);
+            AvTip.Set(navigation[i].Rect, names[i]);
+            navigation[i].Flat = true;
+            navigation[i].SetGlyphSize(17f);
         }
 
         tactical = AvLay.Child(body, "Tactical details");
         key = SatelliteTerritoryKey.Create(tactical);
         sideKey = SatelliteTerritoryKey.Create(body, true);
-        sensors = Button(tactical, MfdStrings.Map.Sensors, AvIcon.Radar2, SatelliteOverlay.ToggleSensors);
-        roads = Button(tactical, MfdStrings.Map.Roads, AvIcon.FlightPath, SatelliteOverlay.ToggleRoads);
+        sensors = Button(tactical, MfdStrings.Map.Sensors, AvIcon.Radar2, () =>
+        {
+            SatelliteOverlay.ToggleSensors();
+            sensors.Latched = SatelliteOverlay.SensorsOn;
+        });
+        roads = Button(tactical, MfdStrings.Map.Roads, AvIcon.FlightPath, () =>
+        {
+            SatelliteOverlay.ToggleRoads();
+            roads.Latched = SatelliteOverlay.RoadsOn;
+        });
 
+        AvTip.Set(roads.Rect, "Show or hide the road network.");
+        AvTip.Set(sensors.Rect, "Show or hide sensor coverage on the map.");
         logistics = AvLay.Child(body, "Logistics details");
         for (int i = 0; i < cargo.Length; i++)
         {
-            cargo[i] = AvText.Make(logistics, CargoLabels[i], AvTextRole.DataSmall);
+            cargo[i] = AvText.Make(logistics, CargoLabels[i], AvTextRole.Prose);
             cargo[i].raycastTarget = false;
             cargo[i].richText = false;
             AvText.Fit(cargo[i], false);
@@ -126,8 +144,9 @@ internal static class SatelliteConsole
             var family = Families[i];
             filters[i] = Button(ops, family.label, family.icon, () =>
                 SatelliteOverlay.SetOpsMask(SatelliteOverlay.OpsMask ^ (1 << (int)family.family)));
+            AvTip.Set(filters[i].Rect, "Toggle " + family.label + " without changing the other filters.");
         }
-        focusLabel = AvText.Make(ops, "Current family", AvTextRole.ProseSmall);
+        focusLabel = AvText.Make(ops, "Current family", AvTextRole.Head);
         focusLabel.raycastTarget = false;
     }
 
@@ -135,8 +154,8 @@ internal static class SatelliteConsole
     {
         var control = AvControl.Make(parent, new AvControl.Spec(label, click, AvButtonStyle.Default, icon));
         control.SingleLine();
-        control.SetLabelRole(AvTextRole.ProseSmall);
-        control.SetGlyphSize(14f);
+        control.SetLabelRole(AvTextRole.Prose);
+        control.SetGlyphSize(15f);
         return control;
     }
 
@@ -162,16 +181,17 @@ internal static class SatelliteConsole
         float usable = Mathf.Max(1f, width - Inset * 2f);
         float top = detailsOpen ? height - Inset - HeaderHeight(width) : Inset;
         bool stacked = width < Stacked;
-        const float layersW = 78f;
-        float tabW = Mathf.Min(280f, usable - layersW - Gap);
+        float layersW = width >= ShortReadout ? 92f : 78f;
+        float tabW = Mathf.Min(width >= ShortReadout ? 316f : 280f, usable - layersW - Gap);
         tabs.Place(new AvSlot(Inset, top, tabW, Row));
         if (tabs.Selected != (int)mode) tabs.Select((int)mode, false);
         float layersX = stacked ? width - Inset - layersW : Inset + tabW + Gap;
         AvLay.Place(layers.Rect, layersX, top, layersW, Row);
         layers.Latched = detailsOpen;
 
-        float navW = Mathf.Min(182f, usable * .48f);
+        float navW = Mathf.Min(width >= ShortReadout ? 212f : 182f, usable * .48f);
         float navX = width - Inset - navW, navY = stacked ? top + Row + Gap : top;
+        AvLay.Place(navigationWell.rectTransform, navX, navY, navW, Row);
         float navSlot = (navW - 5f * Gap - Gap) / navigation.Length;
         for (int i = 0; i < navigation.Length; i++)
             AvLay.Place(navigation[i].Rect, navX + i * (navSlot + Gap) + (i >= 4 ? Gap : 0), navY, navSlot, Row);
@@ -182,7 +202,7 @@ internal static class SatelliteConsole
         float readY = secondLine ? top + Row + (stacked ? Gap : 0f) : top;
         float readHeight = secondLine && !stacked ? 19f : Row;
         float pairWidth = sideKey.PairWidth;
-        bool showSides = mode == SatelliteMode.Tactical && !detailsOpen && !picking && readEnd - readX >= pairWidth + 82f;
+        bool showSides = mode == SatelliteMode.Tactical && !detailsOpen && !picking && readEnd - readX >= pairWidth + 192f;
         AvBind.Active(sideKey, showSides);
         if (showSides)
         {
@@ -221,6 +241,7 @@ internal static class SatelliteConsole
         else
         {
             all.Label = focused.HasValue ? MfdStrings.Map.OpsOverview : MfdStrings.Map.AllFamilies;
+            AvTip.Set(all.Rect, focused.HasValue ? "Return to the full operations map." : "Toggle all operation types together.");
             float allW = focused.HasValue ? 118f : Mathf.Min(60f, usable * .15f);
             AvLay.Place(all.Rect, 0, (contextH - Row) * .5f, allW, Row);
             AvBind.Active(focusLabel, focused.HasValue);
@@ -245,7 +266,12 @@ internal static class SatelliteConsole
         if (styleGeneration != AvStyleHost.FuiGeneration)
         {
             styleGeneration = AvStyleHost.FuiGeneration;
-            MfdChromeLay.PaintSmoked(surface, true);
+            surface.Paint(AvInk.Surface, Color.clear);
+            surface.SetTopSpecular(AvInk.Hairline);
+            navigationWell.Paint(AvStyleHost.FuiColor("surface-sunken", AvInk.Ground), Color.clear);
+            readout.Text.color = AvInk.Ink;
+            foreach (TMP_Text label in cargo) label.color = AvInk.Ink;
+            focusLabel.color = AvInk.Dim;
             tabs.Restyle();
             foreach (var item in navigation) item.Restyle();
             foreach (var item in filters) item.Restyle();
@@ -295,7 +321,7 @@ internal static class SatelliteConsole
     internal static void Reset()
     {
         if (root != null) { MapUiPointer.Unregister(root); root.gameObject.SetActive(false); UnityEngine.Object.Destroy(root.gameObject); }
-        root = null; body = null; surface = null; tabs = null; readout = null; key = sideKey = null;
+        root = null; body = null; surface = navigationWell = null; tabs = null; readout = null; key = sideKey = null;
         tactical = logistics = ops = null; layers = all = roads = sensors = null; detailsOpen = false; focusLabel = null;
         Array.Clear(navigation, 0, navigation.Length);
         Array.Clear(filters, 0, filters.Length);

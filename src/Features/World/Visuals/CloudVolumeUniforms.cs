@@ -139,10 +139,6 @@ internal sealed class CloudVolumeUniforms
     private static readonly int StepsId = Shader.PropertyToID("_CloudSteps");
     private static readonly int FarStepsId = Shader.PropertyToID("_CloudFarSteps");
     private static readonly int FrustumId = Shader.PropertyToID("_CloudFrustum");
-    private static readonly int PrevMatrixId = Shader.PropertyToID("_CloudPrevMatrix");
-    private static readonly int CamDeltaId = Shader.PropertyToID("_CloudCamDelta");
-    private static readonly int CheckerId = Shader.PropertyToID("_CloudChecker");
-    private static readonly Vector2[] CheckerOrder = { new Vector2(0, 0), new Vector2(1, 1), new Vector2(1, 0), new Vector2(0, 1) };
 
     private readonly TapeTexture tapeTexture = new TapeTexture();
     private readonly Vector4[] tapeConstLow = new Vector4[3];
@@ -151,16 +147,6 @@ internal sealed class CloudVolumeUniforms
     private readonly float[] heroShown = new float[Superstructures.MaxCount];
     private readonly Vector2[] heroSite = new Vector2[Superstructures.MaxCount];
     private float fogShown;
-    private Matrix4x4 previousRotation = Matrix4x4.identity;
-    private Matrix4x4 previousProjection;
-    private Camera previousCamera;
-    private RenderTexture previousTarget;
-    private Rect previousRect;
-    private Vector3 previousPosition;
-    private Quaternion previousQuat = Quaternion.identity;
-    private float previousFov;
-    private bool hasPrevious;
-    private int checkerFrame;
     private float previousFlash;
 
     internal float[] HeroStrengths => heroShown;
@@ -174,10 +160,6 @@ internal sealed class CloudVolumeUniforms
         for (int i = 0; i < heroShown.Length; i++) { heroShown[i] = 0f; heroSite[i] = Vector2.zero; }
         fogShown = 0f;
         previousFlash = 0f;
-        hasPrevious = false;
-        previousCamera = null;
-        previousTarget = null;
-        checkerFrame = 0;
     }
 
     internal void Settle(WeatherField field)
@@ -319,7 +301,10 @@ internal sealed class CloudVolumeUniforms
         material.SetFloat(FarSpanId, farHalf * 2f);
     }
 
-    internal bool ApplyView(Camera camera, Vector3 globalPosition, Matrix4x4 view,
+    // The march's view of the camera about to draw: the rays through the screen corners and where it stands, into the command
+    // buffer when there is one (the reduced pass, which draws later in the frame), else straight into the globals. Returns
+    // the camera's position in global metres as it renders.
+    internal Vector3 ApplyView(Camera camera, Vector3 globalPosition, Matrix4x4 view,
         Matrix4x4 projection, Material material = null, CommandBuffer cmd = null)
     {
         Matrix4x4 inverseView = view.inverse, inverseProjection = projection.inverse;
@@ -327,7 +312,6 @@ internal sealed class CloudVolumeUniforms
         Matrix4x4 m = VolumeFrustum.Rays(inverseView, inverseProjection);
         Vector3 origin = inverseView.GetColumn(3);
         Vector3 forward = inverseView.MultiplyVector(Vector3.back).normalized;
-        Quaternion rotation = Quaternion.LookRotation(forward, inverseView.GetColumn(1));
         Vector3 worldOffset = globalPosition - t.position;
         Vector3 renderedGlobalPosition = origin + worldOffset;
         if (cmd != null)
@@ -347,43 +331,6 @@ internal sealed class CloudVolumeUniforms
             material.SetVector(OffsetId, worldOffset);
             material.SetVector(ForwardId, forward);
         }
-
-        Vector3 delta = renderedGlobalPosition - previousPosition;
-        float rotAngle = hasPrevious ? Quaternion.Angle(rotation, previousQuat) : 180f;
-        float dt = Mathf.Max(0.001f, Time.unscaledDeltaTime);
-        float degPerSec = hasPrevious ? rotAngle / dt : 360f;
-        float rotMotion = hasPrevious ? Mathf.Clamp01(Mathf.Max(rotAngle * 0.22f, degPerSec / 140f)) : 1f;
-        bool orthoMatch = Mathf.Abs(projection.m33 - previousProjection.m33) < 0.001f;
-        bool reusable = hasPrevious && previousCamera == camera && previousTarget == camera.targetTexture &&
-            previousRect == camera.pixelRect && orthoMatch && delta.sqrMagnitude < 1500f * 1500f &&
-            Mathf.Abs(camera.fieldOfView - previousFov) < 18f && rotAngle < 50f;
-        Matrix4x4 prevMatrix = previousProjection * previousRotation;
-        Vector4 camDelta = new Vector4(delta.x, delta.y, delta.z, rotMotion);
-        Vector2 offset = CheckerOrder[checkerFrame & 3];
-        Vector4 checker = new Vector4(offset.x, offset.y, 0f, reusable ? 1f : 0f);
-        if (cmd != null)
-        {
-            cmd.SetGlobalMatrix(PrevMatrixId, prevMatrix);
-            cmd.SetGlobalVector(CamDeltaId, camDelta);
-            cmd.SetGlobalVector(CheckerId, checker);
-        }
-        else
-        {
-            Shader.SetGlobalMatrix(PrevMatrixId, prevMatrix);
-            Shader.SetGlobalVector(CamDeltaId, camDelta);
-            Shader.SetGlobalVector(CheckerId, checker);
-        }
-        checkerFrame++;
-        previousRotation = view;
-        previousRotation.SetColumn(3, new Vector4(0f, 0f, 0f, 1f));
-        previousPosition = renderedGlobalPosition;
-        previousQuat = rotation;
-        previousFov = camera.fieldOfView;
-        previousProjection = projection;
-        previousCamera = camera;
-        previousTarget = camera.targetTexture;
-        previousRect = camera.pixelRect;
-        hasPrevious = true;
-        return reusable;
+        return renderedGlobalPosition;
     }
 }

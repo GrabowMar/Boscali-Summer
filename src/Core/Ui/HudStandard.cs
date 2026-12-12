@@ -41,33 +41,42 @@ internal static class HudType
 
 internal static class HudInk
 {
-    public const float HiLift = 0.55f, DimDarken = 0.22f;
+    public const float HiLift = 0.76f, DimDarken = 0.22f;
 
     public const float InkFloorY = 0.45f, CautionFloorY = 0.45f, WarningFloorY = 0.22f;
 
     public const float LineFull = 1f, LineMid = 0.7f, LineLow = 0.4f;
 
-    public static readonly Rgba TextEdge = new Rgba(2f / 255f, 16f / 255f, 10f / 255f, 0.92f);
+    public static readonly Rgba TextEdge = new Rgba(3f / 255f, 14f / 255f, 21f / 255f, 1f);
 
-    public static readonly Rgba SkyWash = new Rgba(0.38f, 0f, 0.60f);
-
-    public static Rgba Ink(Rgba game) => FloorY(new Rgba(Clamp(game.R + SkyWash.R), Clamp(game.G + SkyWash.G), Clamp(game.B + SkyWash.B)), InkFloorY);
-
-    private static float Clamp(float v) => v > 1f ? 1f : v;
+    public static Rgba Ink(Rgba game)
+    {
+        // Reserve peak brightness for values. Non-green and neutral player themes retain their hue.
+        float green = System.Math.Max(0f, game.G - System.Math.Max(game.R, game.B));
+        return FloorY(new Rgba(game.R + green * 0.45f, game.G - green * 0.04f, game.B + green * 0.77f), InkFloorY);
+    }
 
     public static Rgba Hi(Rgba ink) => Mix(ink.WithAlpha(1f), new Rgba(1f, 1f, 1f), HiLift);
 
-    public static Rgba Dim(Rgba ink) => Mix(ink.WithAlpha(1f), new Rgba(TextEdge.R, TextEdge.G, TextEdge.B), DimDarken);
+    public static Rgba Dim(Rgba ink) => Mix(ink.WithAlpha(1f), TextEdge, DimDarken);
 
-    public static Rgba Caution(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 0.43f, 0f), 0.5f), CautionFloorY);
+    public static Rgba Caution(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 0.56f, 0.48f), 0.5f), CautionFloorY);
 
-    public static Rgba Warning(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 1f, 1f), 0.18f), WarningFloorY);
+    public static Rgba Warning(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 1f, 1f), 0.36f), WarningFloorY);
 
     public static Rgba FloorY(Rgba c, float y)
     {
-        Rgba o = c;
-        for (float k = 0.05f; o.RelativeLuminance < y && k <= 1.0001f; k += 0.05f) o = Mix(c, new Rgba(1f, 1f, 1f), k);
-        return o;
+        if (c.RelativeLuminance >= y) return c;
+        // Find the first five-percent lift meeting the contrast floor, even on very dark themes.
+        int lo = 1, hi = 20;
+        Rgba white = new Rgba(1f, 1f, 1f);
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (Mix(c, white, mid * 0.05f).RelativeLuminance < y) lo = mid + 1;
+            else hi = mid;
+        }
+        return Mix(c, white, lo * 0.05f);
     }
 
     public static float Line(float alpha)
@@ -106,7 +115,7 @@ internal static class HudInk
 
 internal static class HudGlow
 {
-    public const float Alpha = 0.3f, Stroke = 1.25f, TextDilate = 0.05f, TextSoftness = 0.3f;
+    public const float Alpha = 0.10f, Stroke = 0.70f, TextDilate = 0.12f, TextSoftness = 0.08f;
 }
 
 internal static class HudStroke

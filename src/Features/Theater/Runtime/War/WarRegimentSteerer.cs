@@ -59,7 +59,6 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
     private readonly Dictionary<long, GlobalPosition> terrainSnapCache = new Dictionary<long, GlobalPosition>(256);
     private readonly Dictionary<int, Front> frontLookup = new Dictionary<int, Front>(16);
     private readonly Dictionary<long, Offensive> offensiveByFront = new Dictionary<long, Offensive>(8);
-    private readonly Dictionary<byte, Offensive> primaryOffensiveBySide = new Dictionary<byte, Offensive>(4);
     private readonly Queue<int> dirtyQueue = new Queue<int>(256);
     private readonly HashSet<int> dirtyQueued = new HashSet<int>(256);
     private readonly List<int> pruneIds = new List<int>(64);
@@ -98,7 +97,6 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         terrainSnapCache.Clear();
         frontLookup.Clear();
         offensiveByFront.Clear();
-        primaryOffensiveBySide.Clear();
         dirtyQueue.Clear();
         dirtyQueued.Clear();
         pruneIds.Clear();
@@ -206,14 +204,12 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             frontLookup[fronts[i].Id] = fronts[i];
 
         offensiveByFront.Clear();
-        primaryOffensiveBySide.Clear();
         IReadOnlyList<Offensive> offs = model.Offensives;
         for (int i = 0; i < offs.Count; i++)
         {
             Offensive o = offs[i];
             long key = OffensiveKey(o.Side, o.FrontId);
             if (!offensiveByFront.ContainsKey(key)) offensiveByFront[key] = o;
-            if (!primaryOffensiveBySide.ContainsKey(o.Side)) primaryOffensiveBySide[o.Side] = o;
         }
 
         IReadOnlyList<Regiment> regiments = model.Regiments;
@@ -382,11 +378,15 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             fz = fallbackZone.Z;
         }
 
-        Offensive off = FindRegimentOffensive(r);
-        if (off != null && off.PathZoneIds.Length > 0)
+        if (frontLookup.TryGetValue(r.FrontId, out Front front) && front.Side != r.Side) front = null;
+        if (front != null && front.Directive.AllowsOffensive &&
+            offensiveByFront.TryGetValue(OffensiveKey(r.Side, r.FrontId), out Offensive off) &&
+            off.PathZoneIds.Length > 0 && WarGeneralAi.CommittedToOperation(model, front, r) &&
+            !WarTheaterRules.IsFrontPlanFrozen(model, front.Id) &&
+            WarSupplyLogic.GetOffensiveSupplyFactor(model, off, front) >= WarSupplyLogic.StallSupplyThreshold)
         {
-            int targetId = PickOffensiveTargetZone(model, off);
-            if (model.TryGetZone(targetId, out Zone targetZone))
+            int targetId = WarGeneralAi.GetCurrentTargetZoneId(model, off);
+            if (model.TryGetZone(targetId, out Zone targetZone) && targetZone.Owner != r.Side)
             {
                 if (off.Phase == WarOffensivePhase.Attack)
                 {
@@ -405,7 +405,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             }
         }
 
-        if (frontLookup.TryGetValue(r.FrontId, out Front front) && front.LinkIds.Length > 0)
+        if (front != null && front.LinkIds.Length > 0)
         {
             int linkId = front.LinkIds[Math.Abs(r.Id) % front.LinkIds.Length];
             if (model.TryGetLink(linkId, out Link link) &&
@@ -462,24 +462,6 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
     }
 
     private static long OffensiveKey(byte side, int frontId) => ((long)side << 32) | (uint)frontId;
-
-    private Offensive FindRegimentOffensive(Regiment r)
-    {
-        if (offensiveByFront.TryGetValue(OffensiveKey(r.Side, r.FrontId), out Offensive o)) return o;
-        if (r.Role == WarRegimentRole.Strike && primaryOffensiveBySide.TryGetValue(r.Side, out Offensive fallback))
-            return fallback;
-        return null;
-    }
-
-    private static int PickOffensiveTargetZone(WarModel model, Offensive off)
-    {
-        for (int i = 0; i < off.PathZoneIds.Length; i++)
-        {
-            int zid = off.PathZoneIds[i];
-            if (model.TryGetZone(zid, out Zone z) && z.Owner != off.Side) return zid;
-        }
-        return off.PathZoneIds[off.PathZoneIds.Length - 1];
-    }
 
     private static WarRegimentRole ClassifyRole(GroundVehicle vehicle)
     {

@@ -40,6 +40,7 @@ public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
 
     public void OnPointerDown(PointerEventData e)
     {
+        AvTip.Dismiss();
         downFrame = Time.frameCount;
         if (Interactable && e.button == PointerEventData.InputButton.Left && !pressed) { pressed = true; Press?.Invoke(true); }
     }

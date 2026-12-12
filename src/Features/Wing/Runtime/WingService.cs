@@ -120,6 +120,7 @@ internal sealed partial class WingService : IWingService
     public void Deactivate()
     {
         frameReady = false;
+        StopSkywell();
         ReleaseOwnedMembers();
         WingSavedPilots.Tally();
         WingTakeover.Reset();
@@ -375,6 +376,7 @@ internal sealed partial class WingService : IWingService
     private void ReleaseControl(WingMember m, string why, bool returnGroundAircraft)
     {
         if (m.Released) return;
+        if (m == skywell) StopSkywell();
         bool controlled = m.CanControl && OwnsPilotState(m);
         m.Released = true;
         m.State.Detach();

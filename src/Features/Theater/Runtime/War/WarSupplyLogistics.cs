@@ -151,30 +151,35 @@ internal sealed class WarSupplyLogistics
     private void TrySpawnReplacements(WarModel model, WarSideMap sideMap, float now)
     {
         if (combatDef == null || Spawner.i == null) return;
+        for (int rank = 0; rank < 3; rank++)
         for (int i = 0; i < model.Regiments.Count; i++)
         {
             Regiment r = model.Regiments[i];
             if (r.Readiness >= 0.35f || r.UnitIds.Length >= WarGeneralAi.MaxUnitsPerRegiment || (nextReplacementAt.TryGetValue(r.Side, out float due) && now < due)) continue;
+            if ((WarOrders.FindSideFront(model, r.Side, r.FrontId)?.Directive.PriorityRank ?? 1) != rank) continue;
             if (!model.TryGetZone(r.ZoneId, out Zone z) || z.Owner != r.Side || z.Supply <= WarSupplyLogic.CutOffSupplyThreshold || !WarSupplyLogic.CanAfford(model, r.Side, WarSupplyLogic.ReplacementCost)) continue;
             FactionHQ hq = FindHqForSide(sideMap, r.Side);
             if (hq == null || !TrySnap(z.X + 45f, z.Z + 45f, out GlobalPosition pos) || !WarSupplyLogic.TrySpendPool(model, r.Side, WarSupplyLogic.ReplacementCost)) continue;
             GroundVehicle unit = Spawner.i.SpawnVehicle(combatDef.unitPrefab, pos, Quaternion.identity, Vector3.zero, hq, "BS_WAR_REPL_" + (nextConvoySerial++), 1f, false, null);
-            if (unit != null) { ReplacementSpawnsCount++; nextReplacementAt[r.Side] = now + ReplacementIntervalS; break; }
+            if (unit != null) { ReplacementSpawnsCount++; nextReplacementAt[r.Side] = now + ReplacementIntervalS; return; }
         }
     }
 
     private bool TryPickConvoyLink(WarModel model, byte side, out Link chosen, out bool forward)
     {
         chosen = null; forward = true;
+        for (int rank = 0; rank < 3; rank++)
         for (int o = 0; o < model.Offensives.Count; o++)
         {
             Offensive off = model.Offensives[o];
             if (off.Side != side || off.PathZoneIds.Length == 0) continue;
-            int targetId = off.PathZoneIds[0];
+            if (off.Phase == WarOffensivePhase.Exhausted || off.Phase == WarOffensivePhase.Cooldown ||
+                WarOrders.FindSideFront(model, side, off.FrontId)?.Directive.PriorityRank != rank) continue;
+            int targetId = WarGeneralAi.GetCurrentTargetZoneId(model, off);
             for (int l = 0; l < model.Links.Count; l++)
             {
                 Link link = model.Links[l];
-                if (HasActiveConvoyOnLink(link.Id) || !model.TryGetZone(link.ZoneA, out Zone za) || !model.TryGetZone(link.ZoneB, out Zone zb)) continue;
+                if (link.IsSeaOrAirFallback || HasActiveConvoyOnLink(link.Id) || !model.TryGetZone(link.ZoneA, out Zone za) || !model.TryGetZone(link.ZoneB, out Zone zb)) continue;
                 if (link.ZoneB == targetId && za.Owner == side) { chosen = link; forward = true; return true; }
                 if (link.ZoneA == targetId && zb.Owner == side) { chosen = link; forward = false; return true; }
             }

@@ -7,7 +7,8 @@ namespace BoscaliSummer.Core.Ui;
 
 internal static class MapControlRects
 {
-    private const int Capacity = 16;
+    // The map's panels and controls share this registry with the visible STR front badges.
+    private const int Capacity = 32;
     private static readonly RectTransform[] rects = new RectTransform[Capacity];
     private static readonly Canvas[] canvases = new Canvas[Capacity];
     private static int count;
@@ -88,6 +89,10 @@ internal static class MapTool
     internal const float ClickSlop = 8f;
     internal const int Button = 1;
     internal static bool QuickMapActive;
+    // The visual overlay fades after release. Ask the owner about this frame's input,
+    // including the frame the pilot first presses the hold key.
+    internal static Func<bool> ReadsQuickMapKeys;
+    internal static bool QuickMapOwnsInput => ReadsQuickMapKeys?.Invoke() == true;
     internal static int TypingUntilFrame = -1;
 
     internal static bool Typing()

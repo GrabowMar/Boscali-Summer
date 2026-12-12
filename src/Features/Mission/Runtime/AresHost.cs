@@ -13,15 +13,17 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     internal const string PickOwner = "boscali.ares";
     internal static AresHost Active { get; private set; }
 
-    private SettingsRegistry settings;
     private ManualLogSource log;
 
-    public string Result { get; private set; } = "Select a unit, then PLACE and right-click the map.";
+    private IMiscTab tabs;
+    private bool available;
+    public string Result { get; private set; } = "";
+    internal bool CanUse => Host(out _);
 
-    public void Configure(SettingsRegistry registry, ManualLogSource logger)
+    public void Configure(ManualLogSource logger, IMiscTab provider)
     {
-        settings = registry;
         log = logger;
+        tabs = provider;
     }
 
     private void OnEnable() => Active = this;
@@ -32,50 +34,70 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         return Result;
     }
 
-    private static bool Host(out string refusal)
+    private bool Host(out string refusal)
     {
         refusal = null;
-        if (!MissionProfile.AllowsModule("ares")) refusal = "ARES is switched off for this mission.";
-        else if (!GameAccess.IsServer()) refusal = "HOST ONLY: ARES runs on the host.";
+        if (this == null || !ReferenceEquals(Active, this) || !isActiveAndEnabled || !GameAccess.IsServer())
+            refusal = "HOST ONLY: ARES runs on the host.";
+        else if (!MissionProfile.AllowsModule("ares")) refusal = "ARES is switched off for this mission.";
         else if (NetworkSceneSingleton<Spawner>.i == null) refusal = "No mission is running.";
         return refusal == null;
     }
 
+    // Installation precedes network startup. Register only for a live host session so
+    // the MFD and the standalone window both rebuild on a change of authority.
+    internal bool RefreshAccess()
+    {
+        bool allowed = CanUse;
+        if (allowed == available) return allowed;
+        if (allowed)
+        {
+            available = true;
+            MiscTabRegistry.Add(tabs);
+        }
+        else ResetForScene();
+        return allowed;
+    }
+
     public void ResetForScene()
     {
+        available = false;
+        MiscTabRegistry.Remove(tabs);
         StopAllCoroutines();
         Disarm();
+        Result = "";
+        confirmClearUntil = 0f;
+        lastHeading = 0f;
+        selection.Clear();
         batches.Clear();
-        frozen.Clear();
         catalogs.Clear();
         munitions = null;
         ResetCheats();
     }
 
-    private void OnDisable() => Disarm();
+    private void OnDisable()
+    {
+        if (ReferenceEquals(Active, this)) Active = null;
+        ResetForScene();
+    }
 
     private void OnDestroy()
     {
-        ResetForScene();
-        settings = null;
+        tabs = null;
         log = null;
-        if (ReferenceEquals(Active, this)) Active = null;
     }
 
     private void Update()
     {
-        if (!MissionProfile.AllowsModule("ares"))
-        {
-            if (Armed) Disarm();
-            return;
-        }
+        if (!RefreshAccess()) return;
+        if (confirmClearUntil > 0f && (!ConfirmingClear || MapTool.CancelPressed())) CancelPick();
         TickPick();
         TickCheats();
     }
 
     private void FixedUpdate()
     {
-        if (MissionProfile.AllowsModule("ares")) FixedCheats();
+        if (AresCheats.Boost && CanUse) FixedCheats();
     }
 
     private Action<GlobalPosition, float> onPick;
@@ -95,6 +117,7 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         if (map == null) return Say("No map.");
         if (!MapPicker.TryArm(PickOwner, MapPicker.GestureRight, prompt)) return Say("The map is busy with another pick. Finish or cancel it first.");
         if (!DynamicMap.mapMaximized) map.Maximize();
+        confirmClearUntil = 0f;
         onPick = pick;
         pickRepeat = repeat;
         pickDown = false;
@@ -103,9 +126,23 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         return Say(prompt);
     }
 
-    public void Disarm()
+    public void CancelPick()
+    {
+        if (confirmClearUntil > 0f)
+        {
+            confirmClearUntil = 0f;
+            Say("Clear cancelled.");
+            return;
+        }
+        if (!Armed) return;
+        Disarm();
+        Say("Map action cancelled.");
+    }
+
+    private void Disarm()
     {
         onPick = null;
+        pickRepeat = false;
         pickDown = false;
         PickLabel = null;
         MapPicker.Disarm(PickOwner);
@@ -115,19 +152,14 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     {
         if (onPick == null) return;
         var map = SceneSingleton<DynamicMap>.i;
-        if (map == null || !DynamicMap.mapMaximized || !MapPicker.IsOwner(PickOwner))
+        if (map == null || !DynamicMap.mapMaximized || !MapPicker.IsOwner(PickOwner) || MapTool.CancelPressed())
         {
-            Disarm();
-            return;
-        }
-        if (MapTool.CancelPressed())
-        {
-            Disarm();
-            Say("Stopped.");
+            CancelPick();
             return;
         }
         if (Time.frameCount <= armedFrame + 1) return;
-        if (Input.GetMouseButtonDown(MapTool.Button) && map.TryGetCursorCoordinates(out GlobalPosition at))
+        if (Input.GetMouseButtonDown(MapTool.Button) && !MapControlRects.OverRects(Input.mousePosition) &&
+            map.TryGetCursorCoordinates(out GlobalPosition at))
         {
             pickDown = true;
             downScreen = Input.mousePosition;
@@ -135,8 +167,9 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         }
         if (!Input.GetMouseButtonUp(MapTool.Button) || !pickDown) return;
         pickDown = false;
+        if (MapControlRects.OverRects(Input.mousePosition)) return;
         float heading = lastHeading;
-        if (!MapTool.IsClick(downScreen, Input.mousePosition) && map.TryGetCursorCoordinates(out GlobalPosition up))
+        if (Placing && !MapTool.IsClick(downScreen, Input.mousePosition) && map.TryGetCursorCoordinates(out GlobalPosition up))
             heading = AresMath.HeadingFromDrag(up.x - downWorld.x, up.z - downWorld.z, lastHeading);
         lastHeading = heading;
         Action<GlobalPosition, float> pick = onPick;
@@ -194,5 +227,5 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         return selection;
     }
 
-    internal static void Remove(Unit unit) => MissionUnitOps.DespawnUnit(unit);
+    private static void Remove(Unit unit) => MissionUnitOps.DespawnUnit(unit);
 }

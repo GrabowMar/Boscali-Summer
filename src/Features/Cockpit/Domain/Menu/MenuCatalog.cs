@@ -466,6 +466,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             c.Rows.Add(b.Reg(In(grp, MenuRow.Action("wing/escort", "escort", "ESCORT ME", to, "WING GUARDS YOU ON STRIKE", "ORDER: ESCORT"))));
             c.Rows.Add(b.Reg(In(grp, MenuRow.Action("wing/breakoff", "break-off", "BREAK OFF ATTACK", to, "WING DISENGAGES AND REJOINS", "ORDER: BREAK OFF"))));
             c.Rows.Add(b.Reg(In(grp, MenuRow.Action("wing/dope", "bogey-dope", "ASK BOGEY DOPE", "ANSWERS: WINGMAN", "CALL BRA TO NEAREST AIR THREAT", "ASKED: BOGEY DOPE"))));
+            if (w.SkywellRequested)
+                c.Rows.Add(b.Reg(In(grp, MenuRow.Action("wing/skywell/cancel", "skywell", "CANCEL SKYWELL", "REARM REQUEST ACTIVE",
+                    "RELEASE THE TENDER AND REJOIN", "SKYWELL CANCELLED", MenuTone.Caution))));
+            else if (w.SkywellWingman && !w.SkywellCarried)
+                c.Rows.Add(b.Reg(In(grp, MenuRow.Action("wing/skywell", "skywell", "REQUEST SKYWELL", "AMMO AND WEAPONS",
+                    "HOLD COURSE WHILE A WINGMAN JOINS", "SKYWELL REQUEST SENT"))));
             c.Rows.Add(b.Reg(In(grp, MenuRow.Action("wing/rtb", "rtb", "ORDER WING RTB", to, "WING RETURNS TO BASE", "ORDER: RTB"))));
 
             if (w.Shapes.Count > 1)
@@ -577,16 +583,16 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         {
             Call("NEED SUPPORT", "TACTICAL", 0, "call-tactical", "ping-help", "HELP", "REQUEST HELP AT MY POSITION"),
             Call("ENGAGING", "TACTICAL", 1, "call-tactical", "ping-attack", "ATTACK", "ENGAGING TARGETS NEARBY"),
-            Call("SPIKE", "TACTICAL", 2, "call-tactical", "ping-spike", "SPIKE", "ENEMY RADAR TRACKING ME"),
-            Call("SPLASH ONE", "TACTICAL", 3, "call-tactical", null, null, "TARGET DESTROYED"),
-            Call("ON MY WAY", "REPLY", 4, "call-chatter", "ping-rally", "RALLY", "MOVING TO SUPPORT"),
-            Call("COPY", "REPLY", 5, "call-chatter", null, null, "UNDERSTOOD"),
-            Call("NEGATIVE", "REPLY", 6, "call-chatter", null, null, "UNABLE / NEGATIVE"),
-            Call("THANKS", "REPLY", 7, "call-chatter", null, null, "THANKS FOR THE HELP"),
-            Call("BINGO FUEL", "STATUS", 8, "call-logistics", null, null, "FUEL LOW HEADING HOME"),
-            Call("WINCHESTER", "STATUS", 9, "call-logistics", null, null, "OUT OF WEAPONS"),
-            Call("RTB", "STATUS", 10, "call-logistics", null, null, "RETURNING TO BASE"),
-            Call("GG", "STATUS", 11, "call-logistics", null, null, "GOOD GAME"),
+            Call("ON MY WAY", "REPLY", 2, "call-chatter", "ping-rally", "RALLY", "MOVING TO SUPPORT"),
+            Call("COPY", "REPLY", 3, "call-chatter", null, null, "UNDERSTOOD"),
+            Call("NEGATIVE", "REPLY", 4, "call-chatter", null, null, "UNABLE / NEGATIVE"),
+            Call("SPIKE", "TACTICAL", 5, "call-tactical", "ping-spike", "SPIKE", "ENEMY RADAR TRACKING ME"),
+            Call("SPLASH ONE", "TACTICAL", 6, "call-tactical", null, null, "TARGET DESTROYED"),
+            Call("BINGO FUEL", "STATUS", 7, "call-logistics", null, null, "FUEL LOW HEADING HOME"),
+            Call("WINCHESTER", "STATUS", 8, "call-logistics", null, null, "OUT OF WEAPONS"),
+            Call("RTB", "STATUS", 9, "call-logistics", null, null, "RETURNING TO BASE"),
+            Call("THANKS", "SOCIAL", 10, "call-chatter", null, null, "THANKS FOR THE HELP"),
+            Call("GG", "SOCIAL", 11, "call-logistics", null, null, "GOOD GAME"),
         };
 
         private static CallSpec Call(string label, string group, int order, string icon, string ping, string pingName, string desc) =>
@@ -594,56 +600,73 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         private static MenuCategory Comms(MenuWorld w, Builder b, float angle)
         {
-            var c = Cat("comms", "COMMS", angle, "6", "RADIO" + D + "TEAM CALLS");
+            var c = Cat("comms", "COMMS", angle, "6", "TEAM CALLS" + D + "AUDIO");
             c.Reason = "NO COMMS"; c.EmptyTitle = "NO COMMS"; c.EmptyBody = "TEAM CALLS AND AUDIO DECK ARE UNAVAILABLE";
 
+            if (w.CallsAvailable && w.CallLabels.Count > 0) AddCalls(w, b, c);
+            if (w.DeckAvailable || w.ReceiverAvailable) c.Rows.Add(Audio(w, b));
+            if (w.CallsAvailable) Badge(c, w.CanCall ? "NET OPEN" : "NET OFF");
+            else if (w.DeckPlaying) Badge(c, "MUSIC");
+            else if (w.ReceiverAvailable && w.ReceiverOn) Badge(c, MenuText.FirstWord(w.Station, MenuModel.BadgeChars));
+            return c;
+        }
+
+        private static MenuRow Audio(MenuWorld w, Builder b)
+        {
+            var audio = new List<MenuRow>(4);
             string title = Cut(w.DeckTitle, 20), station = Cut(w.Station, 20);
             if (w.DeckAvailable)
             {
-                c.Rows.Add(b.Reg(In("AUDIO & RADIO", MenuRow.Toggle("cockpit/music", "music", w.DeckPlaying,
+                audio.Add(b.Reg(In("MUSIC", MenuRow.Toggle("cockpit/music", "music", w.DeckPlaying,
                     F("PLAY MUSIC", title.Length > 0 ? "PAUSED: " + title : "MUSIC: PAUSED", "RESUME MUSIC DECK", "MUSIC PLAYING"),
                     F("PAUSE MUSIC", title.Length > 0 ? "PLAYING: " + title : "MUSIC: PLAYING", "PAUSE MUSIC DECK", "MUSIC PAUSED", MenuTone.Active), checkbox: false),
                     w.DeckPlaying ? "PLAY" : "PAUSE")));
-                c.Rows.Add(b.Reg(In("AUDIO & RADIO", MenuRow.Action("cockpit/trknext", "track-next", "NEXT TRACK",
+                audio.Add(b.Reg(In("MUSIC", MenuRow.Action("cockpit/trknext", "track-next", "NEXT TRACK",
                     title.Length > 0 ? "CURRENT: " + title : "MUSIC DECK", "SKIP TO NEXT TRACK", "NEXT TRACK"))));
             }
             if (w.ReceiverAvailable)
             {
-                c.Rows.Add(b.Reg(In("AUDIO & RADIO", MenuRow.Toggle("cockpit/receiver", "receiver", w.ReceiverOn,
+                audio.Add(b.Reg(In("RADIO", MenuRow.Toggle("cockpit/receiver", "receiver", w.ReceiverOn,
                     F("RECEIVER ON", "RECEIVER: OFF", "LISTEN TO BROADCAST RADIO", "RECEIVER ON"),
                     F("RECEIVER OFF", w.ReceiverOn && station.Length > 0 ? "TUNED: " + station : "RECEIVER: ON", "MUTE BROADCAST RADIO", "RECEIVER OFF", MenuTone.Active)),
                     w.ReceiverOn ? "ON" : "OFF")));
-                if (w.ReceiverOn)
-                    c.Rows.Add(b.Reg(In("AUDIO & RADIO", MenuRow.Action("cockpit/seek", "seek", "SEEK STATION",
-                        station.Length > 0 ? "TUNED: " + station : "SCANNING", "TUNE NEXT BROADCAST STATION", "STATION CHANGED"))));
+                MenuRow seek = MenuRow.Action("cockpit/seek", "seek", "SEEK STATION",
+                    station.Length > 0 ? "TUNED: " + station : "SCANNING", "TUNE NEXT BROADCAST STATION", "STATION CHANGED");
+                if (!w.ReceiverOn) seek.Blocked = "RECEIVER OFF";
+                audio.Add(b.Reg(In("RADIO", seek)));
             }
+            string state = w.DeckPlaying ? (title.Length > 0 ? "PLAYING: " + title : "MUSIC PLAYING")
+                : w.ReceiverOn ? (station.Length > 0 ? "RADIO: " + station : "RECEIVER ON") : "PLAYBACK OFF";
+            return MenuRow.Submenu("comms/audio", "music", "AUDIO", state, "MUSIC AND BROADCAST RADIO", "AUDIO", "AUDIO", audio);
+        }
 
-            if (w.CallsAvailable && w.CallLabels.Count > 0)
+        private static void AddCalls(MenuWorld w, Builder b, MenuCategory c)
+        {
+            // Five quick calls plus More Calls and Audio fit in the seven usable slots of the smallest pad wheel.
+            const int quickCalls = 5;
+            var rows = new List<KeyValuePair<int, MenuRow>>(w.CallLabels.Count);
+            for (int i = 0; i < w.CallLabels.Count; i++)
             {
-                var rows = new List<KeyValuePair<int, MenuRow>>(w.CallLabels.Count);
-                for (int i = 0; i < w.CallLabels.Count; i++)
-                {
-                    string label = MenuText.Upper(w.CallLabels[i], MaxLabel);
-                    CallSpec spec = Array.Find(Calls, s => s.Label == label);
-                    bool known = spec.Label != null;
-                    MenuRow row = MenuRow.Action("comms/c" + MenuText.Slug(label), known ? spec.Icon : "call-chatter", label,
-                        "TEAM" + D + (known && spec.Ping != null ? spec.PingName + " PING" : "RADIO CALL"),
-                        known ? spec.Desc : "SEND BREVITY CALL", "SENT: " + label);
-                    row.Verb = "SEND";
-                    row.Group = known ? spec.Group : "CALLS";
-                    row.Ping = known ? spec.Ping : null;
-                    row.Index = i;
-                    if (!w.CanCall) row.Blocked = "COMMS OFF";
-                    rows.Add(new KeyValuePair<int, MenuRow>(known ? spec.Order : 100 + i, row));
-                }
-                rows.Sort((x, y) => x.Key.CompareTo(y.Key));
-                foreach (var pair in rows) c.Rows.Add(b.Reg(pair.Value));
+                string label = MenuText.Upper(w.CallLabels[i], MaxLabel);
+                CallSpec spec = Array.Find(Calls, s => s.Label == label);
+                bool known = spec.Label != null;
+                MenuRow row = MenuRow.Action("comms/c" + MenuText.Slug(label), known ? spec.Icon : "call-chatter", label,
+                    "TEAM" + D + (known && spec.Ping != null ? spec.PingName + " PING" : "RADIO CALL"),
+                    known ? spec.Desc : "SEND BREVITY CALL", "SENT: " + label);
+                row.Verb = "SEND";
+                row.Group = known ? spec.Group : "CALLS";
+                row.Ping = known ? spec.Ping : null;
+                row.Index = i;
+                if (!w.CanCall) row.Blocked = "COMMS OFF";
+                rows.Add(new KeyValuePair<int, MenuRow>(known ? spec.Order : 100 + i, row));
             }
-
-            if (w.DeckPlaying) Badge(c, "MUSIC", show: true);
-            else if (w.ReceiverAvailable && w.ReceiverOn) Badge(c, MenuText.FirstWord(w.Station, MenuModel.BadgeChars), show: false);
-            else Badge(c, w.CanCall ? "NET OPEN" : "NET OFF");
-            return c;
+            rows.Sort((x, y) => x.Key.CompareTo(y.Key));
+            var more = new List<MenuRow>(7);
+            foreach (var pair in rows)
+                (pair.Key < quickCalls ? c.Rows : more).Add(b.Reg(pair.Value));
+            if (more.Count > 0)
+                c.Rows.Add(MenuRow.Submenu("comms/more", "call-chatter", "MORE CALLS",
+                    MenuText.Plural(more.Count, "CALL", "CALLS"), "TEAM STATUS AND SOCIAL CALLS", "MORE CALLS", "CALLS", more));
         }
 
         private static MenuCategory View(MenuWorld w, Builder b, float angle)
@@ -698,50 +721,27 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 if (!w.CanEnterMissileView) view.Blocked = "NO MISSILE IN FLIGHT";
                 c.Rows.Add(b.Reg(In(camGrp, view, w.Missiles > 0 ? w.Missiles + " MSL" : null)));
             }
-            if (w.CameraFollowing)
-                c.Rows.Add(b.Reg(In(camGrp, MenuRow.Toggle("view/cinematic", "external-view", w.CinematicCamera,
-                    F("CINEMATIC CAM", "CINEMATIC: OFF", "INCLUDE CINEMATIC CAMERA IN CYCLE", "CINEMATIC CAM ON"),
-                    F("SKIP CINEMATIC", "CINEMATIC: ON", "CYCLE COCKPIT AND EXTERNAL ONLY", "CINEMATIC CAM OFF")),
-                    w.CinematicCamera ? "ON" : "OFF")));
-
             if (w.HasNvg)
                 c.Rows.Add(b.Reg(In(optGrp, MenuRow.Toggle("view/nvg", "night-vision", w.NvgOn,
                     F("NIGHT VISION", "NVG: OFF", "AMPLIFY LOW-LIGHT IMAGERY", "NIGHT VISION ON"),
                     F("NIGHT VISION OFF", "NVG: ON", "RETURN TO NORMAL VISION", "NIGHT VISION OFF")),
                     w.NvgOn ? "ON" : "OFF")));
-            if (w.HasNvg && w.NvgOn && w.HasNvgGain)
-            {
-                string[] gains = { "AUTO", "LOW", "MED", "HIGH" };
-                int g = Math.Clamp(w.NvgGain, 0, 3);
-                MenuRow gain = MenuRow.Cycle("view/nvg-gain", "nvg-gain", "NVG GAIN:", "GAIN: ", gains, g, "NVG GAIN: ");
-                gain.Group = optGrp;
-                gain.Pill = gains[g];
-                c.Rows.Add(b.Reg(gain));
-            }
             if (w.BoardAvailable)
             {
                 c.Rows.Add(b.Reg(In(optGrp, MenuRow.Toggle("hud/board", "hud", w.BoardOn,
                     F("SHOW TAC BOARD", "TAC BOARD: OFF", "RESTORE AR VISOR BOARD", "TAC BOARD ON"),
                     F("HIDE TAC BOARD", "TAC BOARD: ON", "SWITCH TO STOCK PANELS", "TAC BOARD OFF"), checkbox: false),
                     w.BoardOn ? "ON" : "OFF")));
-                if (w.BoardOn)
-                {
-                    MenuRow scope = MenuRow.Cycle("hud/scope", "scope", "VISOR SCOPE:", "SCOPE: ", BoardScopes, Clamp(w.BoardScope, BoardScopes), "SCOPE: ");
-                    scope.Group = optGrp;
-                    scope.Pill = BoardScopes[Clamp(w.BoardScope, BoardScopes)];
-                    c.Rows.Add(b.Reg(scope));
-                }
             }
             if (w.TerrainAvailable)
             {
-                MenuRow grid = MenuRow.Cycle("hud/grid", "terrain-grid", "TERRAIN GRID:", "GRID: ", Ghosts, Clamp(w.TerrainGhost, Ghosts), "TERRAIN GRID: ");
+                MenuRow grid = MenuRow.Cycle("hud/grid", "terrain-grid", "SET GRID TO", "TERRAIN GRID: ", Ghosts, Clamp(w.TerrainGhost, Ghosts), "TERRAIN GRID: ");
                 grid.Group = optGrp;
                 grid.Pill = Ghosts[Clamp(w.TerrainGhost, Ghosts)];
                 c.Rows.Add(b.Reg(grid));
             }
-            if (w.KneeboardAvailable)
-                c.Rows.Add(b.Reg(In(optGrp, MenuRow.Action("cockpit/kneeboard", "kneeboard", "NEXT KNEEBOARD",
-                    "CARD: " + Cut(w.KneeboardCard, MaxState - 6), "FLIP TO NEXT KNEEBOARD CARD", "KNEEBOARD CARD CHANGED"))));
+            if (w.BoardAvailable || w.HasNvg || w.CameraFollowing || w.KneeboardAvailable)
+                c.Rows.Add(In(optGrp, Display(w, b)));
 
             if (w.BoardAvailable && !w.BoardOn) Badge(c, "HUD OFF", show: true, alert: true);
             else if (w.HasTacticalDrones) Badge(c, "DRONES", show: true);
@@ -750,6 +750,41 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             else if (w.HasNvg && w.NvgOn) Badge(c, "NVG ON", show: true);
             else Badge(c, w.CameraFollowing ? "COCKPIT" : "");
             return c;
+        }
+
+        private static MenuRow Display(MenuWorld w, Builder b)
+        {
+            // Reconciliation keeps the pointer on its original row. Reserve dependent controls while their parent is off.
+            var display = new List<MenuRow>(4);
+            if (w.BoardAvailable)
+            {
+                int i = Clamp(w.BoardScope, BoardScopes);
+                MenuRow scope = MenuRow.Cycle("hud/scope", "scope", "TURN SCOPE", "VISOR SCOPE: ", BoardScopes, i, "SCOPE: ");
+                if (!w.BoardOn) scope.Blocked = "TAC BOARD OFF";
+                else scope.Pill = BoardScopes[i];
+                display.Add(b.Reg(scope));
+            }
+            if (w.HasNvg)
+            {
+                string[] gains = { "AUTO", "LOW", "MED", "HIGH" };
+                int g = Clamp(w.NvgGain, gains);
+                MenuRow gain = MenuRow.Cycle("view/nvg-gain", "nvg-gain", "SET NVG GAIN TO", "GAIN: ", gains, g, "NVG GAIN: ");
+                if (!w.NvgOn) gain.Blocked = "NIGHT VISION OFF";
+                else if (!w.HasNvgGain) gain.Blocked = "GAME CONTROLS GAIN";
+                else gain.Pill = gains[g];
+                display.Add(b.Reg(gain));
+            }
+            if (w.CameraFollowing)
+                display.Add(b.Reg(In(null, MenuRow.Toggle("view/cinematic", "external-view", w.CinematicCamera,
+                    F("CINEMATIC CAM", "CINEMATIC: OFF", "INCLUDE CINEMATIC CAMERA IN CYCLE", "CINEMATIC CAM ON"),
+                    F("SKIP CINEMATIC", "CINEMATIC: ON", "CYCLE COCKPIT AND EXTERNAL ONLY", "CINEMATIC CAM OFF")),
+                    w.CinematicCamera ? "ON" : "OFF")));
+            if (w.KneeboardAvailable)
+                display.Add(b.Reg(MenuRow.Action("cockpit/kneeboard", "kneeboard", "NEXT KNEEBOARD",
+                    "CARD: " + Cut(w.KneeboardCard, MaxState - 6), "FLIP TO NEXT KNEEBOARD CARD", "KNEEBOARD CARD CHANGED")));
+            string count = MenuText.Plural(display.Count, "SETTING", "SETTINGS");
+            return MenuRow.Submenu("view/display", "hud", "DISPLAY", count,
+                "ADJUST DISPLAY OPTIONS", count, "DISPLAY", display);
         }
 
         private static MenuRow DroneCommand(MenuWorld w, Builder b)
@@ -889,7 +924,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                     F("DEPLOY SKYWELL", Cut(w.SkywellStock, MaxState), "OPEN REFUEL AND REARM KIT", "SKYWELL DEPLOYED"),
                     F("STOW SKYWELL", Cut(w.SkywellStock, MaxState), "CLOSE REFUEL AND REARM KIT", "SKYWELL STOWED", MenuTone.Active), checkbox: false),
                     w.SkywellDeployed ? "OPEN" : "STOWED")));
-            if (w.PitAvailable)
+            if (w.PitAvailable && !w.SkywellRequested)
             {
                 string[] modes = { "BOTH", "FUEL", "MUNITIONS" };
                 int mode = w.PitMode <= 2 ? w.PitMode : 0;
@@ -897,6 +932,24 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 pit.Group = "REARM / SKYWELL";
                 pit.Pill = modes[mode];
                 c.Rows.Add(b.Reg(pit));
+            }
+            if (w.PitAvailable && (w.SkywellRequested || w.PitMode != 1) && w.PitStations.Count > 0)
+            {
+                var options = new List<MenuRow>();
+                string first = "AUTO";
+                options.Add(b.Reg(MenuRow.Action("support/pit/auto", "skywell", "AUTO PRIORITY", "LOWEST STOCK FIRST",
+                    "LET SKYWELL CHOOSE THE ORDER", "AUTO PRIORITY")));
+                foreach (WorldPitStation station in w.PitStations)
+                {
+                    string label = Cut("STA " + (station.Index + 1) + D + station.Label, MaxLabel);
+                    if (station.First) first = label;
+                    MenuRow pick = MenuRow.Action("support/pit/first/" + station.Index, "skywell", label, station.State,
+                        "PRIORITISE THE NEXT HANDOFF", "FIRST " + label);
+                    pick.Index = station.Index;
+                    options.Add(b.Reg(pick));
+                }
+                c.Rows.Add(In("REARM / SKYWELL", MenuRow.Submenu("support/pit/priority", "skywell", "REARM PRIORITY",
+                    first, "PICK THE FIRST STATION TO REFILL", "SKYWELL", "PRIORITY", options)));
             }
             if (w.CanExfil)
                 c.Rows.Add(b.Reg(In("EXTRACTION", MenuRow.Action("support/exfil", "exfil", "REQUEST SQUAD EXFIL", "SQUAD: IN ROPE RANGE",

@@ -200,7 +200,7 @@ internal static class Sv78DomainTests
         {
             var u = new Sv78Vec3(0f, 0.4f, 0f);
             var l = new Sv78Vec3(0f, 0.0f, 0f);
-            var elb = Sv78LinkageMath.SolveScissorElbow(u, l, new Sv78Vec3(0f, 0f, -1f), 0.30f);
+            var elb = Sv78LinkageMath.SolveScissorElbow(u, l, new Sv78Vec3(1f, 0f, 0f), 0.30f, 0.30f);
             TestRunner.Assert(Math.Abs(Sv78Vec3.Distance(u, elb) - 0.30f) < 0.005f, "Upper link preserves arm length");
             TestRunner.Assert(Math.Abs(Sv78Vec3.Distance(l, elb) - 0.30f) < 0.005f, "Lower link preserves arm length");
             TestRunner.Assert(elb.Z < -0.15f, "Elbow bends aft");

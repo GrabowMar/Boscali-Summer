@@ -44,6 +44,27 @@ internal static partial class VanillaMfdRebuild
         public static Color StateColor(AvState state) =>
             state == AvState.Inert ? AvInk.Muted : AvInk.State(state);
 
+        // The narrow edge is a second cue for selected layers when the theme is monochrome.
+        // A checkbox already has a shape change, so it only needs the tonal change.
+        public static void Toggle(AvFrame frame, TMP_Text title, TMP_Text glyph, bool on, bool hovered,
+            bool enabled, TMP_Text status = null, bool rail = true)
+        {
+            Color select = Select();
+            Color fill = hovered && enabled ? Raised() : Card();
+            if (on) fill = Color.Lerp(fill, select, hovered && enabled ? .17f : .09f);
+            if (!enabled) fill = fill.WithAlpha(.55f);
+            frame.Paint(fill, Color.clear);
+            frame.SetLeftBar(rail && on ? 3f : 0f, enabled ? select : select.WithAlpha(.55f));
+
+            Color baseBack = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
+            Rgba background = Color.Lerp(baseBack, fill, fill.a).ToRgba();
+            Color labelInk = AvTheme.Unity(AvThemes.Lift((on || hovered ? AvInk.Ink : AvInk.Dim).ToRgba(), background));
+            Color stateInk = AvTheme.Unity(AvThemes.Lift((on ? select : AvInk.Dim).ToRgba(), background));
+            title.color = enabled ? labelInk : labelInk.WithAlpha(.6f);
+            glyph.color = enabled ? stateInk : stateInk.WithAlpha(.6f);
+            if (status != null) status.color = glyph.color;
+        }
+
         public static string FormatGridFix(DynamicMap map, GlobalPosition pos)
         {
             string cell = map != null && map.gridLabels != null ? map.gridLabels.GetGridPosition(pos) : "";
@@ -269,12 +290,12 @@ internal static partial class VanillaMfdRebuild
         public override void Restyle()
         {
             Color cy = GlassKit.Select();
-            Color trackCol = on ? cy.WithAlpha(hover && interactable ? 0.44f : 0.32f)
-                : hover && interactable ? GlassKit.Raised() : GlassKit.Slot();
+            Color trackCol = on ? Color.Lerp(GlassKit.Raised(), cy, hover && interactable ? .24f : .12f)
+                : hover && interactable ? GlassKit.Raised() : GlassKit.Sunken();
             if (!interactable) trackCol = trackCol.WithAlpha(trackCol.a * 0.55f);
-            Color knobCol = on ? cy : AvInk.Muted;
+            Color knobCol = on ? cy : hover && interactable ? AvInk.Ink : AvInk.Dim;
             if (!interactable) knobCol = knobCol.WithAlpha(0.5f);
-            track.Paint(trackCol, on ? cy.WithAlpha(0.55f) : GlassKit.Hairline());
+            track.Paint(trackCol, hover && interactable ? cy.WithAlpha(.55f) : Color.clear);
             knob.Paint(knobCol, Color.clear);
         }
     }
@@ -299,7 +320,7 @@ internal static partial class VanillaMfdRebuild
             dot = AvFrame.Add(Rect, "Dot", default);
             dot.Radius = 0f;
             dot.Stroke = 0f;
-            label = AvText.Make(Rect, "Label", AvTextRole.Micro, text ?? "", TextAlignmentOptions.MidlineLeft);
+            label = AvText.Make(Rect, "Label", AvTextRole.Label, text ?? "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(label, false);
             if (clicked != null)
             {
@@ -326,6 +347,7 @@ internal static partial class VanillaMfdRebuild
         public void Set(string text, AvState nextState, bool showDot = true, bool selectedAccent = false)
         {
             bool changed = AvText.Set(label, text ?? "");
+            changed |= dot.gameObject.activeSelf != showDot;
             AvLay.Show(dot, showDot);
             if (state != nextState || activeAccent != selectedAccent)
             {
@@ -362,7 +384,7 @@ internal static partial class VanillaMfdRebuild
             else if (state == AvState.Inert)
             {
                 ink = AvInk.Dim;
-                bg = hover && interactable ? GlassKit.Slot() : GlassKit.Raised();
+                bg = hover && interactable ? GlassKit.Raised() : GlassKit.Slot();
             }
             else
             {

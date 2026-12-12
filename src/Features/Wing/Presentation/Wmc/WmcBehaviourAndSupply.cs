@@ -193,7 +193,7 @@ internal sealed class WmcBehaviour : IWmcPage
     private readonly string[] ovName = new string[MaxOverrides], ovSub = new string[MaxOverrides];
     private readonly uint[] ovMember = new uint[MaxOverrides];
 
-    public string Hint => last != null && last.CanOrder ? "Tuning takes effect immediately. Save a profile to reuse it." : "The host manages wing profiles and rules.";
+    public string Hint => last != null && last.CanOrder ? "Changes apply immediately." : "The host manages wing profiles and rules.";
     public string Alert => null;
     private static StanceBook Book => WmcStanceActions.Book;
 
@@ -228,6 +228,9 @@ internal sealed class WmcBehaviour : IWmcPage
         var row = new Row { Tips = spec.Tips, Kind = spec.Kind, Axis = spec.Axis };
         row.Seg = tuning.Add(new WmcTuneRow(tuning.Content, spec.Key, spec.Labels, i => Pick(row, i), spec.Icon));
         WmcCtrl.BindRow(row.Seg.Options, true);
+        if (row.Tips != null)
+            for (int i = 0; i < row.Seg.Options.Length && i < row.Tips.Length; i++)
+                AvTip.Set(row.Seg.Options[i].Rect, row.Tips[i]);
         rows.Add(row);
     }
 
@@ -523,7 +526,7 @@ internal sealed class WmcStanceSlots : AvPart
 
     private void Style(Slot s)
     {
-        Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        Color key = AvInk.Dim, picked = AvInk.Select;
         Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface), s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
         s.Chrome.Frame.Stroke = 0f;
         s.Chrome.PaintCustom(
@@ -588,7 +591,7 @@ internal sealed class WmcTuneRow : AvPart
     public override void Restyle()
     {
         if (icon != null) icon.color = edited ? AvInk.State(AvState.Caution) : AvInk.Dim;
-        label.color = edited ? AvInk.State(AvState.Caution) : AvInk.Muted;
+        label.color = edited ? AvInk.State(AvState.Caution) : AvInk.Dim;
         foreach (AvControl o in options) o.Restyle();
     }
 }
@@ -733,7 +736,7 @@ internal sealed class WmcSupply : IWmcPage
     private void RefreshAirframe()
     {
         List<AircraftDefinition> cat = WingRequisition.Catalogue;
-        if (cat.Count != airCountShown) { airCountShown = cat.Count; airHead.SetCaption(StepCaption(cat.Count > 0 ? MfdStrings.Wing.ListedTapToPick(cat.Count) : MfdStrings.Wing.NoneListed, cat.Count > 0 ? "live" : "warn")); relayout = true; }
+        if (cat.Count != airCountShown) { airCountShown = cat.Count; airHead.SetCaption(StepCaption(cat.Count > 0 ? WmcText.N(cat.Count) : MfdStrings.Wing.NoneListed, cat.Count > 0 ? "live" : "warn")); relayout = true; }
         tiles.ShowEmpty(cat.Count > 0 ? null : caller == null ? SupplyWords.NotFlyingTiles : SupplyWords.NoneOffered);
         for (int s = 0; s < WmcAirGrid.Capacity; s++)
         {
@@ -743,8 +746,9 @@ internal sealed class WmcSupply : IWmcPage
             unchecked { key = d.GetHashCode() * 31 + (int)q.Tile * 7 + (int)(q.Price * 10f) * 131 + a.FactionStock * 1009 + (int)q.Wing * 19 + (sel ? 3 : 0) + (wing.Sandbox ? 5 : 0) + (q.OverLimit ? 11 : 0); }
             if (!tiles.NeedsBind(s, key)) continue;
             bool blocked = q.Tile != TileBlock.None;
-            string reason = blocked ? AirReason(q, a) : q.Wing != WingBlock.None ? "" : q.OverLimit ? "OVER LIMIT" : "READY";
-            string level = q.Allowed ? q.OverLimit ? "warn" : "ok" : q.Tile == TileBlock.Funds ? "bad" : blocked ? "warn" : "";
+            // The dispatch card explains the wing-wide limit. Reserve tile warnings for individual blockers.
+            string reason = blocked ? AirReason(q, a) : wing.Sandbox ? "" : WmcText.N(a.FactionStock) + " LEFT";
+            string level = q.Tile == TileBlock.Funds ? "bad" : blocked ? "warn" : "";
             RoleOf(d, out string roleTag, out Color roleColor);
             tiles.Bind(s, IconFactory.Aircraft(d), SupplyWords.Code(d.code, d.unitName), SupplyWords.Name(d.unitName, d.code),
                 Credits.Price(q.Price), reason, level, sel ? "live" : blocked ? "warn" : "inert", sel, true, TileTip(d, q, a), roleTag, roleColor);
@@ -815,8 +819,10 @@ internal sealed class WmcSupply : IWmcPage
         {
             AvControl c = fitRow.Options[i]; bool on = why == null && (i < 2 || custom != null);
             c.Interactable = on;
+            AvTip.Set(c.Rect, on ? null : why ?? "Create a custom loadout first.");
         }
         WmcCtrl.SetControl(editButton, why == null);
+        AvTip.Set(editButton.Rect, why);
         fuelRow.Show(SupplyWords.FuelIndex(fuel), -1, false);
         WmcCtrl.BindRow(fuelRow.Options, !client);
     }
@@ -1160,6 +1166,7 @@ internal sealed class WmcLoadout
         string tip = client ? LoadoutWords.ClientWhy : offered ? "The livery this airframe's wingmen wear (STANDARD: the faction's own)."
             : airframe == null ? "Pick an airframe first." : "This faction offers no other livery for it.";
         WmcCtrl.SetControl(liveryRow.Minus, offered && !client);
+        AvTip.Set(liveryRow.Rect, tip);
         WmcCtrl.SetControl(liveryRow.Plus, offered && !client);
     }
 
@@ -1340,7 +1347,7 @@ internal sealed class WmcBuildCard : AvPart
 internal sealed class WmcAirGrid : AvPart
 {
     public const int Capacity = 30;
-    private const float TileH = 58f, Gap = 4f;
+    private const float TileH = 64f, Gap = 5f;
     private sealed class Tile
     {
         public RectTransform Root; public AvRowChrome Chrome; public AvFrame RoleFrame; public Image Icon;
@@ -1373,9 +1380,8 @@ internal sealed class WmcAirGrid : AvPart
         var t = new Tile { Root = root, Chrome = new AvRowChrome(root, default(AvChamfer)), Icon = WmcCtrl.MakeIcon(root) };
         t.Chrome.Frame.Radius = 0f; t.Chrome.Frame.Bracket = 0f;
         t.RoleFrame = AvFrame.Add(root, "RoleFrame", default(AvChamfer)); t.RoleFrame.Radius = 0f; t.RoleFrame.Stroke = 1f; t.RoleFrame.raycastTarget = false;
-        t.Code = Label(root, "Code", AvTextRole.Label); t.Name = Label(root, "Name", AvTextRole.ProseSmall);
-        t.Role = AvText.Make(root, "Role", AvTextRole.Micro, "", TextAlignmentOptions.Center);
-        t.Role.characterSpacing = 1.5f;
+        t.Code = Label(root, "Code", AvTextRole.Head); t.Name = Label(root, "Name", AvTextRole.ProseSmall);
+        t.Role = Label(root, "Role", AvTextRole.Label, TextAlignmentOptions.Center);
         t.Foot = Label(root, "Foot", AvTextRole.DataSmall); t.Status = Label(root, "Status", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
         AvHit hit = AvHit.On(t.Chrome.Frame); hit.Hover = h => { t.Hover = h; Paint(t); }; hit.Click = e => pick(slot);
         AvLay.Show(root, false); return t;
@@ -1388,6 +1394,7 @@ internal sealed class WmcAirGrid : AvPart
         Tile t = tiles[slot];
         if (!t.Shown) { t.Shown = true; AvLay.Show(t.Root, true); Changed(); }
         t.Icon.sprite = icon; t.Icon.enabled = icon != null; t.CodeFull = code ?? ""; t.NameFull = name ?? ""; t.FootFull = foot ?? ""; t.StatusFull = status ?? ""; t.Level = level ?? "";
+        AvTip.Set(t.Root, tip);
         t.RoleFull = roleTag ?? ""; t.RoleColor = roleColor.a > 0f ? roleColor : AvInk.Dim;
         t.State = WmcState.Of(railClass); t.Selected = selected; t.Enabled = enabled;
         if (t.Chrome.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = enabled;
@@ -1427,8 +1434,8 @@ internal sealed class WmcAirGrid : AvPart
         }
         float codeW = Mathf.Max(20f, textW - (rw > 0f ? rw + 4f : 0f));
         AvText.Set(t.Code, t.CodeFull); AvLay.Place(t.Code.rectTransform, textX, 4f, codeW, 18f);
-        AvText.Set(t.Name, t.NameFull); AvLay.Place(t.Name.rectTransform, textX, 21f, textW, 15f);
-        float inner = Mathf.Max(0f, w - 12f);
+        AvText.Set(t.Name, t.NameFull); AvLay.Place(t.Name.rectTransform, textX, 23f, textW, 16f);
+        float inner = Mathf.Max(0f, w - 15f);
         AvText.Set(t.Status, t.StatusFull); float sw = Mathf.Min(inner * 0.55f, AvText.Width(t.Status) + 2f); AvLay.Place(t.Status.rectTransform, w - 6f - sw, TileH - 19f, sw, 15f);
         float fw = Mathf.Max(0f, inner - sw - 4f);
         AvText.Set(t.Foot, t.FootFull); AvLay.Place(t.Foot.rectTransform, 9f, TileH - 19f, fw, 15f);
@@ -1437,22 +1444,22 @@ internal sealed class WmcAirGrid : AvPart
     private void Paint(Tile t)
     {
         Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface), s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-        Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        Color picked = AvInk.Select;
         t.Chrome.Frame.Stroke = 0f;
-        t.Chrome.Frame.SetBracket(t.Selected ? 3.5f : 0f, t.Selected ? picked.WithAlpha(0.75f) : Color.clear);
         t.Chrome.PaintCustom(
             t.Selected ? s3 : t.Hover && t.Enabled ? Color.Lerp(s2, s3, 0.7f) : s2,
             Color.clear,
-            t.Selected ? picked : t.State == AvState.Inert ? Color.clear : WmcState.Color(AvStates.Class(t.State)));
+            t.Selected ? picked : t.State == AvState.Caution || t.State == AvState.Danger ? AvInk.State(t.State) : Color.clear);
         if (t.RoleFull.Length > 0)
         {
             Color rc = t.Enabled ? t.RoleColor : AvInk.Muted;
-            t.RoleFrame.Paint(rc.WithAlpha(0.14f), rc.WithAlpha(0.45f));
+            t.RoleFrame.Paint(rc.WithAlpha(0.13f), Color.clear);
             AvBind.Color(t.Role, rc);
         }
         AvBind.Color(t.Code, !t.Enabled ? AvInk.Muted : AvInk.Ink); AvBind.Color(t.Name, AvInk.Dim); AvBind.Color(t.Foot, AvInk.Ink);
-        AvBind.Color(t.Status, t.Level.Length == 0 ? AvInk.Dim : WmcUi.LevelColor(t.Level));
-        AvBind.Color(t.Icon, t.Selected ? Color.white : t.Enabled ? AvTheme.Friendly : AvInk.Dim);
+        AvBind.Color(t.Status, t.Level.Length == 0 ? AvInk.Dim :
+            t.Selected || t.Hover ? AvInk.State(t.Level == "bad" ? AvState.Danger : AvState.Caution) : AvInk.Dim);
+        AvBind.Color(t.Icon, t.Selected ? picked : t.Enabled ? AvInk.Ink : AvInk.Dim);
     }
 
     public override void Restyle() { foreach (Tile t in tiles) if (t != null) Paint(t); if (emptyText != null) emptyText.color = AvInk.Dim; }
@@ -1577,7 +1584,8 @@ internal sealed class WmcDispatchCard : AvPart
         chrome.Frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
 
         AvBind.Color(chrome.Rail, railColor); AvBind.Color(title, AvInk.Ink); AvBind.Color(line, AvInk.Dim); AvBind.Color(meta, AvInk.Dim);
-        AvBind.Color(blocker, blockerLevel == "info" ? AvStyleHost.FuiColor("info", AvTheme.RailInfo) : blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color);
+        AvBind.Color(blocker, blockerLevel == "info" || blockerLevel == "warn" ? AvInk.State(AvState.Caution) :
+            blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color);
         chip.Restyle(); if (Button != null) Button.Restyle();
     }
 }

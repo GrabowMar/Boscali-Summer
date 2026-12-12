@@ -85,6 +85,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
     protected override void Compose(AvConsole console)
     {
         console.PageChanged += OnTabChanged;
+        console.SetTabTip(TabPilot, "Check your flight log, score and progress toward the next pick.");
+        console.SetTabTip(TabSkills, "Review available upgrades and spend your picks.");
+        console.SetTabTip(TabStudio, "Manage pilots, squadron colors and insignia.");
         BuildPilotPage(console.Page(TabPilot));
         BuildSkillsPage(console.Page(TabSkills));
         studioPageFlow = console.Page(TabStudio);
@@ -248,6 +251,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private void BuildPilotPage(AvFlow p)
     {
         pilotIdentity = p.Add(new PilotIdCard(p.Content));
+        AvTip.Set(pilotIdentity.Rect, "Edit your callsign, name and portrait in Studio.");
         p.Section(AvIcon.ListDetails, MfdStrings.Squadron.FlightLog, null);
         aircraftStats = SqdStatRow.AddTo(p,
             (MfdStrings.Squadron.Airframe, AvIcon.Plane),
@@ -264,6 +268,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
             (MfdStrings.Squadron.NextPick, AvIcon.Stack2),
             (MfdStrings.Squadron.AceBonus, AvIcon.Crown),
             (MfdStrings.Squadron.FreeEarned, AvIcon.Bolt));
+        AvTip.Set(aircraftStats.Rect, "The condition bar tracks aircraft health. Mission time starts when the mission loads.");
+        AvTip.Set(recordStats.Rect, "Sortie counts points on this flight. Score covers the entire mission.");
+        AvTip.Set(pickStats.Rect, "Spend free picks in Authorizations. Earned includes picks you already spent.");
         BuildAceWatch(p);
     }
 
@@ -315,7 +322,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
             int fuelPct = Mathf.RoundToInt(fuel * 100f);
             if (fuelPct != lastFuel || fuelText == null) { lastFuel = fuelPct; fuelText = AvNum.Percent(fuel); }
             AvState fuelState = fuel >= 0.50f ? AvState.Ready : fuel >= 0.25f ? AvState.Info : fuel >= 0.15f ? AvState.Caution : AvState.Danger;
-            aircraftStats.Set(AircraftFuel, fuelText, state: fuelState, fill01: fuel);
+            aircraftStats.Set(AircraftFuel, fuelText, state: fuelState, fill01: fuelPct / 100f);
             recordStats.Set(RecordSortie, Num((int)playerAircraft.sortieScore, ref lastSortie, ref sortieText), state: AvState.Inert);
         }
         else
@@ -464,6 +471,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         private static Sprite equipmentArt;
         private const float CardH = 130f, PortraitW = 104f, EmblemW = 54f, Pad = 10f;
         private readonly AvFrame frame;
+        private readonly Image identityRule;
         private readonly AvPortrait portrait, emblem;
         private readonly TMP_Text profileTag, callsignText, nameLine, rankCaption, rankTitle, generationText, statusText, squadronText;
         private readonly AvChip stateChip;
@@ -475,6 +483,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         {
             Rect = AvLay.Child(parent, "PilotIdentity");
             frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
+            identityRule = AvLay.Solid(Rect, "Identity rule", Color.clear);
             profileTag = AvText.Make(Rect, "ProfileTag", AvTextRole.Label, MfdStrings.Squadron.Pilot); AvText.Fit(profileTag, false);
             stateChip = new AvChip(Rect);
             portrait = new AvPortrait(Rect, "Pilot", MfdStrings.Squadron.NoVisual, PortraitW, 0f);
@@ -520,21 +529,23 @@ internal sealed partial class SqdMfdPanel : MfdPage
             placed = true;
             bool narrow = s.W < 356f;
             float photo = narrow ? Mathf.Clamp(s.W * .23f, 42f, 72f) : PortraitW;
-            float crest = narrow ? 32f : EmblemW;
-            float emblemColumn = narrow ? 44f : 78f;
+            float crest = narrow ? 30f : EmblemW;
+            float emblemColumn = narrow ? 56f : 88f;
             float emblemX = s.W - emblemColumn - Pad;
             float x = Pad + photo + 10f;
-            float w = Mathf.Max(1f, emblemX - x - 5f);
-            portrait.Place(new AvSlot(Pad, Pad, photo, photo));
+            float w = Mathf.Max(1f, emblemX - x - 8f);
+            portrait.Place(new AvSlot(Pad, narrow ? Pad : (s.H - photo) * .5f, photo, photo));
             emblem.Place(new AvSlot(emblemX + (emblemColumn - crest) * .5f, Pad, crest, crest));
-            AvLay.Place(squadronText.rectTransform, emblemX, Pad + crest + 4f, emblemColumn, narrow ? 42f : 36f);
+            AvLay.Place(squadronText.rectTransform, emblemX, Pad + crest + 4f, emblemColumn, narrow ? 34f : 52f);
             float chipW = stateChip.Shown ? Mathf.Min(w * .5f, stateChip.PreferredWidth) : 0f;
-            if (stateChip.Shown) stateChip.Place(new AvSlot(x + w - chipW, Pad, chipW, 17f));
-            AvLay.Place(profileTag.rectTransform, x, Pad, Mathf.Max(1f, w - chipW), 15f);
+            if (stateChip.Shown) stateChip.Place(new AvSlot(x + w - chipW, Pad, chipW, 18f));
+            AvLay.Place(profileTag.rectTransform, x, Pad, Mathf.Max(1f, w - chipW - 4f), 15f);
             AvLay.Place(callsignText.rectTransform, x, Pad + 16f, w, 31f);
             AvLay.Place(nameLine.rectTransform, x, Pad + 47f, w, 18f);
             float lowerX = narrow ? Pad : x;
-            float lowerW = Mathf.Max(1f, s.W - lowerX - Pad);
+            // A wrapped squadron name owns the full crest column on the standard panel.
+            float lowerW = narrow ? s.W - 2f * Pad : w;
+            AvLay.Place(identityRule.rectTransform, lowerX, 81f, lowerW, 1f);
             float rankW = Mathf.Min(lowerW * .52f, 140f);
             AvLay.Place(rankCaption.rectTransform, lowerX, 85f, rankW, 14f);
             AvLay.Place(rankTitle.rectTransform, lowerX, 101f, rankW, 20f);
@@ -548,11 +559,12 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
             frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
 
-            profileTag.color = AvInk.Muted;
+            identityRule.color = AvInk.Hairline;
+            profileTag.color = AvInk.Select;
             callsignText.color = AvInk.Ink; nameLine.color = AvInk.Dim;
-            rankCaption.color = AvInk.Muted; rankTitle.color = AvInk.Ink;
+            rankCaption.color = AvInk.Dim; rankTitle.color = AvInk.Ink;
             generationText.color = AvInk.Dim;
-            statusText.color = status == AvState.Danger ? SqdTone.Text(status) : AvInk.Dim;
+            statusText.color = status == AvState.Info ? AvInk.Ink : SqdTone.Text(status);
             squadronText.color = AvInk.Dim; portrait.Restyle(); emblem.Restyle(); stateChip.Restyle();
         }
     }
@@ -580,7 +592,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
             frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
             portrait = new AvPortrait(Rect, "Ace", MfdStrings.Squadron.NoArt, PortraitW, 0f);
             aceTag = AvText.Make(Rect, "AceTag", AvTextRole.Label, MfdStrings.Squadron.Ace, TextAlignmentOptions.MidlineLeft); AvText.Fit(aceTag, false);
-            aceName = AvText.Make(Rect, "AceName", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft); AvText.Fit(aceName, false);
+            aceName = AvText.Make(Rect, "AceName", AvTextRole.Title, "", TextAlignmentOptions.MidlineLeft); AvText.Fit(aceName, false);
             skill = AvText.Make(Rect, "Skill", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft); AvText.Fit(skill, false);
             threatWord = AvText.Make(Rect, "ThreatWord", AvTextRole.Label, "", TextAlignmentOptions.MidlineRight); AvText.Fit(threatWord, false);
             for (int i = 0; i < pips.Length; i++) { pips[i] = AvFrame.Add(Rect, "Pip" + i, default(AvChamfer)); pips[i].Radius = 0f; pips[i].Stroke = 0f; }
@@ -639,7 +651,6 @@ internal sealed partial class SqdMfdPanel : MfdPage
             const float barW = 74f;
             float row3Y = Pad + 42f;
             AvBind.Place(aliveBar.rectTransform, TextX, row3Y + 6f, Mathf.Max(24f, tw - barW - 8f), 4f);
-            SqdTone.SetBar(aliveBar, aliveFraction, AvInk.State(AvState.Danger));
             AvLay.Place(members.rectTransform, s.W - Pad - barW, row3Y, barW, 16f);
             float row4Y = Pad + 62f;
             float bx = s.W - Pad;
@@ -657,12 +668,13 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
         public override void Restyle()
         {
-            Color rd = AvInk.State(AvState.Danger);
+            Color rd = state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
             Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Hairline);
 
-            frame.Paint(s2, state == AvState.Inert ? AvInk.Hairline : rd.WithAlpha(0.4f));
+            frame.Paint(s2, Color.clear);
+            frame.SetLeftBar(state == AvState.Danger ? 3f : 0f, rd);
             AvBind.Color(aceTag, rd); AvBind.Color(aceName, AvInk.Ink);
             AvBind.Color(skill, AvInk.Dim); AvBind.Color(threatWord, rd);
             for (int i = 0; i < pips.Length; i++) pips[i].Paint(i < threat && state != AvState.Inert ? rd : s4, Color.clear);

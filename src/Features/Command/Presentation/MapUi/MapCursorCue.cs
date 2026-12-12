@@ -24,18 +24,26 @@ internal static class MapCursorCue
     private static Color lastPillTone, lastRulerTone;
     private static RectTransform cachedViewport;
     private static Canvas cachedCanvas;
+    private static int lastDistance;
+    private static string distanceLabel;
+    internal static bool AreaVisible { get; private set; }
 
     internal static void Tick(DynamicMap map)
     {
+        AreaVisible = false;
         if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null)
         {
             Hide();
             return;
         }
         RectTransform viewport = map.mapBackground.rectTransform;
-        RectTransform chrome = MapSelectionDeck.ChromeLayer(viewport);
+        // SatelliteOverlay.Attach keeps its opaque terrain above all native viewport children.
+        // Draw inside its contact canvas, after the symbols, so the preview cannot sit under the map.
+        SatelliteOverlay satellite = MfdTerrainRelief.IsDrawing ? SatelliteOverlay.Active : null;
+        RectTransform chrome = satellite != null ? satellite.rectTransform : MapSelectionDeck.ChromeLayer(viewport);
         if (chrome == null) { Hide(); return; }
         if (host == null || host.parent != chrome) Build(chrome);
+        if (SelectionArea.Tracking && host.GetSiblingIndex() != chrome.childCount - 1) host.SetAsLastSibling();
         AvBind.Active(host, true);
 
         AvQuadBuffer b = vector.Buffer;
@@ -56,6 +64,25 @@ internal static class MapCursorCue
         Color friendly = AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
         Color hostile = AvStyleHost.FuiColor("danger", AvTheme.Alert);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
+
+        if (SelectionArea.Tracking)
+        {
+            AvBind.Active(rulerRect, false);
+            Vector2 origin = new Vector2((float)SelectionArea.X, (float)SelectionArea.Z);
+            if (!TryProjectWorld(map, viewport, new GlobalPosition(origin.x, 0f, origin.y), out Vector2 anchor) ||
+                !bounds.Contains(anchor) || !host.gameObject.activeInHierarchy)
+            {
+                SelectionArea.Cancel();
+                Hide();
+                return;
+            }
+            if (SelectionArea.Previewing) DrawArea(map, viewport, b, bounds, origin, anchor, accent);
+            PlaceBadge(pillRect, pillFrame, pillText, ref lastPill, ref lastPillTone,
+                bounds, anchor + new Vector2(18f, -18f), AreaLabel(), accent, ink, PillHeight, centered: false);
+            vector.Commit();
+            AreaVisible = SelectionArea.Previewing;
+            return;
+        }
 
         bool showCue = CommandSettings.Current?.MapCursor?.Value != false;
 
@@ -131,6 +158,60 @@ internal static class MapCursorCue
         AvBind.Active(pillRect, pillShown);
 
         vector.Commit();
+    }
+
+    private static string AreaLabel()
+    {
+        if (!SelectionArea.Previewing) return "HOLD FOR AREA";
+        int step = SelectionArea.Radius < 1000f ? 10 : 100;
+        int metres = Mathf.RoundToInt(SelectionArea.Radius / step) * step;
+        if (metres != lastDistance)
+        {
+            lastDistance = metres;
+            string distance = metres < 1000 ? metres + " M" : AvNum.Fixed(metres * .001f, 1) + " KM";
+            distanceLabel = distance + "  ·  RELEASE TO ADD";
+        }
+        return distanceLabel;
+    }
+
+    private static void DrawArea(DynamicMap map, RectTransform viewport, AvQuadBuffer b, Rect bounds,
+        Vector2 origin, Vector2 anchor, Color accent)
+    {
+        RectTransform sheet = MfdTerrainRelief.MapImageRect(map.mapImage);
+        Matrix4x4 toLocal = viewport.worldToLocalMatrix * sheet.localToWorldMatrix;
+        Rgba stroke = accent.ToRgba();
+        Rgba casing = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.9f).ToRgba();
+        const int steps = 72;
+        bool started = false;
+        Vector2 previous = default;
+        for (int i = 0; i <= steps; i++)
+        {
+            float angle = (2f * Mathf.PI / steps) * i;
+            Vector2 point = origin + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * SelectionArea.Radius;
+            if (MfdTerrainRelief.IsDrawing)
+            {
+                if (!MfdTerrainRelief.TryProject(point.x, point.y, default, out point))
+                {
+                    started = false;
+                    continue;
+                }
+            }
+            else point *= map.mapDisplayFactor;
+            Vector2 next = toLocal.MultiplyPoint3x4(point);
+            Vector2 a = previous, end = next;
+            if (started && SatelliteInk.ClipSegment(bounds, ref a, ref end))
+            {
+                a -= bounds.min;
+                end -= bounds.min;
+                AvStrokes.Line(b, a.x, a.y, end.x, end.y, 3.8f, casing);
+                AvStrokes.Line(b, a.x, a.y, end.x, end.y, 1.8f, stroke);
+            }
+            started = true;
+            previous = next;
+        }
+        Vector2 center = anchor - bounds.min;
+        AvStrokes.Ring(b, center.x, center.y, 4f, 12, 3f, casing);
+        AvStrokes.Ring(b, center.x, center.y, 4f, 12, 1.5f, stroke);
     }
 
     private static string ResolvePill(DynamicMap map, Color accent, Color warn, Color friendly, out Color tone)
@@ -230,7 +311,8 @@ internal static class MapCursorCue
             w = Mathf.Clamp(Mathf.Ceil(AvText.Width(text)) + 14f, 44f, 220f);
             Vector2 nextSize = new Vector2(w, height);
             if (rect.sizeDelta != nextSize) rect.sizeDelta = nextSize;
-            if (frame.rectTransform.sizeDelta != nextSize) frame.rectTransform.sizeDelta = nextSize;
+            // The frame already stretches to its parent. A second size delta doubles
+            // the plate and obscures other map symbols around the selected point.
         }
         if (lastTone != border)
         {
@@ -255,7 +337,7 @@ internal static class MapCursorCue
         Reset();
         host = AvLay.Child(chrome, "NOAvionics.CursorCue");
         AvLay.Fill(host);
-        host.SetAsFirstSibling();
+        if (!MfdTerrainRelief.IsDrawing) host.SetAsFirstSibling();
 
         vector = AvVector.Create(host, "Vector", 256, 1.2f, .22f);
 
@@ -286,6 +368,7 @@ internal static class MapCursorCue
 
     internal static void Hide()
     {
+        AreaVisible = false;
         AvBind.Active(host, false);
         AvBind.Active(pillRect, false);
         AvBind.Active(rulerRect, false);
@@ -294,6 +377,7 @@ internal static class MapCursorCue
 
     internal static void Reset()
     {
+        AreaVisible = false;
         if (host != null) { host.gameObject.SetActive(false); Object.Destroy(host.gameObject); }
         host = null;
         vector = null;

@@ -122,6 +122,8 @@ internal static partial class MenuGame
     {
         if (!WingRosterState.WingOrders.Available) return;
         w.Wingmen = WingRosterState.WingOrders.Members;
+        w.SkywellWingman = WingRosterState.WingOrders.SkywellAvailable;
+        w.SkywellRequested = WingRosterState.WingOrders.SkywellActive;
         w.Shape = MenuText.Upper(WingRosterState.WingOrders.Shape, 40);
         for (int i = 0, n = WingRosterState.WingOrders.ShapeCount; i < n; i++)
             w.Shapes.Add(new WorldShape
@@ -177,6 +179,8 @@ internal static partial class MenuGame
             case "wing/dope": return () => WingRosterState.WingOrders.BogeyDope();
             case "wing/escort": return () => WingRosterState.WingOrders.EscortMe();
             case "wing/rtb": return () => WingRosterState.WingOrders.ReturnToBase();
+            case "wing/skywell": return () => WingRosterState.WingOrders.SkywellRearm(false);
+            case "wing/skywell/cancel": return () => WingRosterState.WingOrders.SkywellRearm(true);
             case "cockpit/music": return () => RadioState.DeckTogglePlayback();
             case "cockpit/trknext": return () => RadioState.DeckNext();
             case "cockpit/trkprev": return () => RadioState.DeckPrevious();
@@ -231,6 +235,8 @@ internal static partial class MenuGame
         }
         if (row.Id.StartsWith("general/", StringComparison.Ordinal))
             return GeneralRadialBridge.Bind(row);
+        if (row.Id.StartsWith("support/pit/first/", StringComparison.Ordinal))
+            return () => AircraftCapabilityState.Skywell.PrioritiseStation(index);
         if (row.Id.StartsWith("ops/", StringComparison.Ordinal))
             return OpsRadialBridge.Bind(row);
         if (row.Id.StartsWith("comms/c", StringComparison.Ordinal)) return () => CommsState.QuickCalls.Call(index);

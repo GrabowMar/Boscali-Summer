@@ -301,6 +301,10 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
     public void BogeyDope() => WingCommands.BogeyDope();
     public void EscortMe() => WingCommands.EscortMe();
     public void ReturnToBase() => WingCommands.Rtb(WingScope.Wing);
+    public bool SkywellAvailable => Wing != null && Wing.SkywellAvailable;
+    public bool SkywellActive => Wing != null && Wing.SkywellActive;
+    public void SkywellRearm(bool cancel) =>
+        WingOrders.Run(WingOrder.Of(cancel ? OrderKind.SkywellCancel : OrderKind.SkywellRearm));
 
     private List<FormationDefinition> Shapes()
     {

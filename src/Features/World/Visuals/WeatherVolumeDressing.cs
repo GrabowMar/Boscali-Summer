@@ -19,7 +19,7 @@ internal static class CloudVolumeView
         return data != null && data.Length == WeatherVolumeDressing.NoiseTexels * 4 ? data : null;
     }
 
-    public static bool HasResolved(Camera camera) => WeatherCloudPass.HasResolved(camera);
+    public static bool HasResolved(Camera camera) => CloudReducedPass.HasResolved(camera);
 
     public static bool TryGetLight(out CloudLight light)
     {
@@ -44,6 +44,9 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         state["fx.clouds.width"] = TargetWidth;
         state["fx.clouds.height"] = TargetHeight;
         state["fx.clouds.halfResolution"] = HalfResolution;
+        state["fx.clouds.ready"] = pass.Ready;
+        state["fx.clouds.temporal"] = HalfResolution && temporalBlend;
+        state["fx.clouds.history"] = pass.HistoryReason.ToString();
         state["fx.clouds.maps"] = MapUpdates;
         state["fx.clouds.reason"] = HideReason ?? string.Empty;
     }
@@ -96,12 +99,12 @@ internal sealed class WeatherVolumeDressing : IClientEffect
 
     private readonly ManualLogSource logger;
     private readonly CloudVolumeUniforms uniforms = new CloudVolumeUniforms();
-    private readonly WeatherCloudPass pass = new WeatherCloudPass();
+    private readonly CloudReducedPass pass = new CloudReducedPass();
     private readonly CloudProbePass probePass = new CloudProbePass();
     private readonly CloudCache cache = new CloudCache();
     private WeatherKey bakedKey;
     private int bakedMaps;
-    private readonly Action<Camera, Matrix4x4, Matrix4x4, CommandBuffer> onRender;
+    private readonly CloudReducedPass.ViewApplier onRender;
     private Material material, compositeMaterial;
     private Texture3D noise, detailNoise;
     private Texture2D steerField;
@@ -112,7 +115,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private WeatherKey mapKey;
     private float mapOffset;
     private float rainMaximum;
-    private bool halfResolution;
+    private bool halfResolution, temporalBlend;
     private Vector3 lightDirection = Vector3.up;
     private const int SightTaps = 96, SightTapsPerCall = 12;
     private const float SightReach = 30000f, SightCeiling = 14000f;
@@ -142,8 +145,11 @@ internal sealed class WeatherVolumeDressing : IClientEffect
 
     internal string HideReason { get; private set; } = "not started";
     internal int MapUpdates => mapUpdates;
+    // The volume owns the sky from its first drawn frame. In reduced resolution the cube draws the full-resolution march until
+    // the pass has drawn once (the first frames, or right after the setting is switched on), so the native clouds are given up
+    // once and never come back because a frame happened to be missed.
     internal bool Active => renderer != null && renderer.enabled && near.Current != null && noise != null;
-    internal bool HalfResolution => Active && halfResolution;
+    internal bool HalfResolution => Active && halfResolution && pass.Ready;
     internal bool RainCurtainsEnabled { get; private set; }
     internal int TargetWidth => pass.Width;
     internal int TargetHeight => pass.Height;
@@ -239,20 +245,14 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         CloudVolumeUniforms.ApplySpans(material, mapHalf, farHalf);
 
         bool hasPlumes = NuclearCloudPlumes.Current.Length > 0;
-        bool passAvailable = wantHalfResolution && compositeMaterial != null;
-        pass.Temporal = temporalUpdate;
-        pass.Bind(camera, renderer, material, compositeMaterial, passAvailable, onRender);
-        bool excluded = WeatherCloudPass.IsWeatherExcluded(camera);
-        bool passRunning = pass.ExecutedFrame >= 0 && pass.ExecutedFrame >= Time.frameCount - 2;
-        halfResolution = passAvailable && passRunning;
-        if (wantHalfResolution && !halfResolution && !excluded && !(hasPlumes && !passAvailable))
-        {
-            renderer.enabled = false;
-            HideReason = "reduced cloud pass unavailable";
-            shadows.Restore();
-            RestoreSkyClouds();
-        }
-        renderer.sharedMaterial = halfResolution ? compositeMaterial : material;
+        bool excluded = WeatherState.IsCameraExcluded(camera);
+        CloudRenderMode mode = CloudRenderPlan.Decide(excluded, wantHalfResolution,
+            compositeMaterial != null && CloudReducedTargets.Supported, pass.Failed, hasPlumes);
+        halfResolution = mode == CloudRenderMode.Reduced;
+        temporalBlend = temporalUpdate;
+        pass.Configure(camera, renderer, material, compositeMaterial, halfResolution, temporalUpdate, onRender);
+        bool reducedLive = halfResolution && pass.Ready;
+        renderer.sharedMaterial = reducedLive ? compositeMaterial : material;
 
         WeatherLight source = WeatherLighting.ResolveCloud(level);
         Vector3 sunDirection = source.Direction;
@@ -265,7 +265,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             CameraPosition = camera.transform.position,
             CameraForward = camera.transform.forward,
             FieldOfView = camera.fieldOfView,
-            PixelHeight = halfResolution && pass.Height > 0 ? pass.Height : camera.pixelHeight,
+            PixelHeight = reducedLive && pass.Height > 0 ? pass.Height : camera.pixelHeight,
             SunDirection = sunDirection,
             SunColor = sunColor,
             Ambient = RenderSettings.ambientSkyColor * RenderSettings.ambientIntensity * 0.45f +
@@ -286,8 +286,11 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             Ground = frame.Ground, Fog = frame.Fog, Extinction = frame.Extinction };
         LightFrame = Time.frameCount;
         material.SetFloat(FuzzId, fuzz);
-        bool newSky = mapUpdates != bakedMaps && !field.Key.SameTape(bakedKey);
-        bakedMaps = mapUpdates; bakedKey = field.Key;
+        // The key changes first and its map arrives frames later: the cache is rebuilt when that map is taken, so the key it was
+        // last baked from only moves on when a map was taken (moving it every frame made the rebuild impossible).
+        bool mapTaken = mapUpdates != bakedMaps;
+        bool newSky = mapTaken && !field.Key.SameTape(bakedKey);
+        if (mapTaken) { bakedMaps = mapUpdates; bakedKey = field.Key; }
         float heroSig = 0f;
         float[] hs = uniforms.HeroStrengths;
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
@@ -299,7 +302,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         displayedFrame = field.Frame;
         displayedHeading = field.PrevailingHeading;
         bodiesFrame = -1;
-        renderer.enabled = !excluded && (!wantHalfResolution || halfResolution || (hasPlumes && !passAvailable));
+        renderer.enabled = mode != CloudRenderMode.Hidden;
         probePass.Bind(renderer.enabled || excluded ? material : null);
         if (excluded)
         {
@@ -318,6 +321,9 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         {
             AnyActiveFrame = -1;
             WeatherState.CloudVolume.UnbindActive();
+            HideReason = pass.Failed ? "reduced cloud pass unavailable" : "clouds off for this path";
+            shadows.Restore();
+            RestoreSkyClouds();
         }
     }
 
@@ -389,12 +395,12 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         }
     }
 
-    private void RenderTimeCamera(Camera camera, Matrix4x4 view, Matrix4x4 projection, CommandBuffer cmd)
+    private Vector3 RenderTimeCamera(Camera camera, Matrix4x4 view, Matrix4x4 projection, CommandBuffer cmd)
     {
-        if (material == null || camera == null) return;
+        if (material == null || camera == null) return Vector3.zero;
         root.transform.position = view.inverse.GetColumn(3);
         GlobalPosition global = camera.transform.GlobalPosition();
-        uniforms.ApplyView(camera, new Vector3(global.x, global.y, global.z), view, projection, material, cmd);
+        return uniforms.ApplyView(camera, new Vector3(global.x, global.y, global.z), view, projection, material, cmd);
     }
 
     internal bool InCloud(float x, float y, float z) => DensityAt(x, y, z) > 0.08f;
@@ -499,7 +505,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         uploadedNukeVersion = int.MinValue;
         Shader.SetGlobalFloat(NukePlumeCountId, 0f);
         if (renderer != null) renderer.enabled = false;
-        pass.Dispose();
+        pass.Suspend();
         probePass.Bind(null);
         cache.Invalidate();
         halfResolution = false;

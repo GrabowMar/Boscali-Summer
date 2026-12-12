@@ -35,7 +35,7 @@ internal static class MfdMapControls
     private const float IconBtnH = 26f;
     private const float IconGap = 3f;
     private const float MenuWidth = 152f;
-    private const float MenuRowH = 28f;
+    private const float MenuRowH = 32f;
     private const float MenuPad = 6f;
     private const float MenuGap = 2f;
 
@@ -193,10 +193,11 @@ internal static class MfdMapControls
         layersPlate.raycastTarget = true;
 
         layersButton = MakeIconTool(layers, AvIcon.LayersSubtract, ToggleLayers, MfdStrings.Map.Layers);
+        AvTip.Set(layersButton.Rect, "Show or hide the map overlay controls.");
         string[] groups = { MfdStrings.Map.Theater, MfdStrings.Map.Overlays };
         for (int i = 0; i < groups.Length; i++)
         {
-            layerHeadings[i] = AvText.Make(layers, "LayerGroup " + i, AvTextRole.Label, groups[i]);
+            layerHeadings[i] = AvText.Make(layers, "LayerGroup " + i, AvTextRole.Head, groups[i]);
             layerHeadings[i].raycastTarget = false;
         }
         layerButtons[0] = strToggle = MakeIconTool(layers, AvIcon.World, ToggleStrMaster, MfdStrings.Map.Strategic);
@@ -224,7 +225,7 @@ internal static class MfdMapControls
         c.SetRadius(2f);
         c.Bracket = 0f;
         c.Flat = true;
-        c.SetGlyphSize(15f);
+        c.SetGlyphSize(16f);
         c.SetIcon(icon);
         return c;
     }
@@ -263,10 +264,10 @@ internal static class MfdMapControls
         boxDrop.Flat = true;
         if (boxDrop.Glyph != null)
         {
-            AvIcons.Set(boxDrop.Glyph, AvIcon.ChevronDown, 10f);
+            AvIcons.Set(boxDrop.Glyph, AvIcon.ChevronDown, 12f);
             RectTransform chev = boxDrop.Glyph.rectTransform;
             chev.anchorMin = chev.anchorMax = chev.pivot = new Vector2(1f, 0.5f);
-            chev.sizeDelta = new Vector2(10f, 10f);
+            chev.sizeDelta = new Vector2(12f, 12f);
             chev.anchoredPosition = new Vector2(-4f, 0f);
         }
         boxSideIcon = AvIcons.Make(boxDrop.Rect, AvIcon.UsersGroup, 13.5f, Color.white);
@@ -281,7 +282,7 @@ internal static class MfdMapControls
 
         trackCountIcon = AvIcons.Make(selectRoot, AvIcon.Target, 12f, Color.white);
         trackCountIcon.raycastTarget = false;
-        trackCountText = AvText.Make(selectRoot, "TrackCount", AvTextRole.DataSmall, "0", TextAlignmentOptions.MidlineLeft);
+        trackCountText = AvText.Make(selectRoot, "TrackCount", AvTextRole.DataStrong, "0", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(trackCountText, false);
         trackCountText.raycastTarget = false;
 
@@ -291,6 +292,12 @@ internal static class MfdMapControls
         frameBtn = MakeIconTool(selectRoot, AvIcon.Focus2, MfdMapInteractions.FrameSelection);
         typeBtn = MakeIconTool(selectRoot, AvIcon.Stack2, MfdMapInteractions.SelectSameType);
         clearBtn = MakeIconTool(selectRoot, AvIcon.X, MfdMapInteractions.ClearSelectionTool);
+        AvTip.Set(clickToggle.Rect, "Toggle whether a click adds to the current selection.");
+        AvTip.Set(dragToggle.Rect, "Use left drag to draw a selection box.");
+        AvTip.Set(boxDrop.Rect, "Choose which side a selection box includes.");
+        AvTip.Set(frameBtn.Rect, "Fit the selected icons in the map view.");
+        AvTip.Set(typeBtn.Rect, "Select icons of the same type.");
+        AvTip.Set(clearBtn.Rect, "Clear the current selection.");
     }
 
     private static void BuildSelectMenu(RectTransform layer)
@@ -312,7 +319,7 @@ internal static class MfdMapControls
             fr.Stroke = 0f;
             AvLay.Fill(fr.rectTransform);
 
-            TMP_Text lbl = AvText.Make(rt, "Label", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
+            TMP_Text lbl = AvText.Make(rt, "Label", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(lbl, false);
             lbl.raycastTarget = false;
             MfdChromeLay.Place(lbl.rectTransform, new Rect(10f, 0f, MenuWidth - MenuPad * 2f - 30f, MenuRowH));
@@ -348,7 +355,7 @@ internal static class MfdMapControls
 
         promptIcon = AvIcons.Make(promptRoot, AvIcon.Crosshair, 14f, Color.white);
         promptIcon.raycastTarget = false;
-        promptText = AvText.Make(promptRoot, "Text", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
+        promptText = AvText.Make(promptRoot, "Text", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(promptText, true);
         promptText.raycastTarget = false;
 
@@ -360,7 +367,7 @@ internal static class MfdMapControls
         if (layers == null) return;
         if (!layers.gameObject.activeSelf) layers.gameObject.SetActive(true);
 
-        const float headerW = 110f, cellW = 114f, pad = 6f, row = 28f, gap = 2f, groupHeader = 21f;
+        const float headerW = 110f, cellW = 118f, pad = 8f, row = 32f, gap = 4f, groupHeader = 25f;
         const float groupH = groupHeader + 2f * (row + gap) + 4f;
         MfdChromeLay.Place(layersButton.Rect, new Rect(3f, -3f, headerW - 6f, LayersHeight - 6f));
         for (int g = 0; g < layerHeadings.Length; g++)
@@ -826,7 +833,8 @@ internal static class MfdMapControls
         {
             Color caution = AvStyleHost.FuiColor("caution", AvTheme.Warning);
             Color bg = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(0.94f);
-            promptPlate.Paint(bg, caution.WithAlpha(0.85f));
+            promptPlate.Paint(bg, AvInk.Hairline);
+            promptPlate.SetLeftBar(3f, caution);
             if (promptIcon != null) promptIcon.color = caution;
             if (promptText != null) promptText.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         }
@@ -876,8 +884,10 @@ internal static class MfdMapControls
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         Color hoverFill = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
 
-        opt.Frame.Paint(opt.Hover ? hoverFill : Color.clear, Color.clear);
-        opt.Label.color = opt.Active || opt.Hover ? ink : dim;
+        opt.Frame.Paint(opt.Active ? Color.Lerp(hoverFill, select, opt.Hover ? .18f : .10f)
+            : opt.Hover ? hoverFill : Color.clear, Color.clear);
+        opt.Frame.SetLeftBar(opt.Active ? 3f : 0f, select);
+        opt.Label.color = opt.Active ? select : opt.Hover ? ink : dim;
         opt.Check.gameObject.SetActive(opt.Active);
         opt.Check.color = select;
     }

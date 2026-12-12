@@ -1,333 +1,209 @@
 using System;
 using System.Collections.Generic;
+using NuclearOption.SavedMission;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
-// STORES page drives the native WeaponSelector dropdowns; TUNING page fits the Ace Combat style parts.
 internal sealed partial class HangarConsole
 {
-
-    private const int PopupRows = 16; // longer lists page, so a store list never covers the whole screen
-    private static readonly Vector3[] corners = new Vector3[4];
-
-    // Strip cell i + 1 drives stations[i]; cell 0 is the livery.
-    private readonly List<WeaponSelector> stations = new List<WeaponSelector>(16);
-    private readonly List<TuningPart> parts = new List<TuningPart>(8); // TUNING strip cell i
-    private readonly List<AvPopupEntry> entries = new List<AvPopupEntry>(24);
-    private AvPopup popup;
-    private AvSegmented grozaRole;
-    private AvButtons grozaKit;
     private MegaplanePresets.MegaplanePresetStrip groza;
-    private Aircraft grozaFor;
-    private CellStrip strip, partStrip;
-    private AvSection storeHead;
-    private AvStatRow storeData;
-    private AvNote storeNote;
-    private AvAlert tuningOff;
-    private bool tuningOffShown;
-    private AvStatRow effect; // cell 0 is the parts budget, the rest what the fitted parts do to this airframe
-    private TuningReadout readout;
-    private AircraftDefinition storeFor;
+    private static string StoreKey(WeaponMount item) =>
+        item == null ? "" : !string.IsNullOrEmpty(item.jsonKey) ? item.jsonKey : "@" + item.name;
 
-    private void BuildStores()
+    private int PaintCount => Mathf.Min(selector.liveryOptions.Count, selector.liveryDropdown.options.Count);
+    private string PaintKey(int i) => selector.liveryOptions[i].Item1.ToString();
+    private string PaintName(int i) => selector.liveryOptions[i].Item2 ?? "";
+
+    private int FindPaint(string saved)
     {
-        AvTabBar tabs = sms.Tabs((AvIcon.Bomb, "STORES"), (AvIcon.AdjustmentsHorizontal, "TUNING"));
-        BuildStoresPage(sms.Page(0));
-        BuildTuningPage(sms.Page(1));
-        sms.PageChanged += _ => AvPopup.CloseAny();
+        for (int i = 0; i < PaintCount; i++)
+            if (PaintKey(i) == saved) return i;
+        return -1;
     }
 
-    private void BuildStoresPage(AvFlow page)
+    private HangarPreset Capture()
     {
-        // The hardpoint row sits low on the screen, so its lists open over the whole overlay rather than inside the page.
-        popup = new AvPopup(overlay, page.Width);
-        grozaRole = page.Add(new AvSegmented(page.Content, MfdStrings.Hangar.GrozaRole, new[] { MfdStrings.Hangar.Cargo, MfdStrings.Hangar.Carrier, MfdStrings.Hangar.Destroyer },
-            () => groza != null ? (int)groza.Role : -1,
-            i => Act(() => { if (groza != null) groza.SelectRole((MegaplaneRole)i, true); })));
-        grozaKit = page.Buttons(new AvControl.Spec(MfdStrings.Hangar.FighterFit, () => Act(() => { if (groza != null) groza.CycleFighterKit(); }),
-            AvButtonStyle.Default, AvIcon.Refresh));
-
-        strip = page.Add(new CellStrip(page.Content, "HardpointStrip", OpenCell, true, 150f));
-        storeHead = page.Section(AvIcon.Bomb, MfdStrings.Hangar.Store);
-        storeData = AvStatRow.AddTo(page, MfdStrings.Hangar.Seeker, MfdStrings.Hangar.Range, MfdStrings.Hangar.Ap, MfdStrings.Hangar.He, MfdStrings.Hangar.Rcs, MfdStrings.Hangar.Cost);
-        storeNote = page.Add(new AvNote(page.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
-    }
-
-    private void BuildTuningPage(AvFlow page)
-    {
-        tuningOff = page.Add(new AvAlert(page.Content));
-        parts.AddRange(TuningCatalog.Parts);
-        partStrip = page.Add(new CellStrip(page.Content, "PartStrip", i => TogglePart(parts[i]), false, 220f));
-        // Budget and effects share one row so the page fits the short bottom panel without scrolling.
-        effect = AvStatRow.AddTo(page, MfdStrings.Hangar.Budget, MfdStrings.Hangar.Power, MfdStrings.Hangar.Thrust, MfdStrings.Hangar.Reheat, MfdStrings.Hangar.FuelBurn, MfdStrings.Hangar.GLimit, MfdStrings.Hangar.RollRate, MfdStrings.Hangar.Fuel);
-        page.Buttons(new AvControl.Spec(MfdStrings.Hangar.StripAllParts, () => Act(StripParts), AvButtonStyle.Quiet, AvIcon.Eraser));
-    }
-
-    private void RefreshStores()
-    {
-        LoadoutSelector loadout = menu.loadoutSelector;
-        Aircraft preview = menu.previewAircraft;
-        if (preview != grozaFor)
+        List<WeaponSelector> controls = selector.weaponSelectors;
+        var setup = new HangarPreset
         {
-            grozaFor = preview;
-            groza = preview != null && MegaplaneTemplate.Is(preview) ? MegaplanePresets.StripOf(loadout) : null;
+            Stations = new string[controls.Count],
+            Fuel = menu.fuelLevel.value,
+            Parts = new List<string>(AircraftTuning.Equipped(Definition)).ToArray(),
+            Livery = PaintCount > 0 ? PaintKey(selector.liveryDropdown.value) : "",
+            Variant = Variant()
+        };
+        for (int i = 0; i < controls.Count; i++) setup.Stations[i] = StoreKey(controls[i].GetValue());
+        return setup;
+    }
+
+    private string Variant() => groza != null ? ((int)groza.Role).ToString() + (int)MegaplanePresets.CurrentFighterKit : "";
+
+    // The separate role and kit dropdowns can change without raising onLoadoutChange.
+    private bool VariantChanged() => groza != null && (current.Variant.Length != 2 ||
+        (int)groza.Role != current.Variant[0] - '0' || (int)MegaplanePresets.CurrentFighterKit != current.Variant[1] - '0');
+
+    // Resolve against the live options for this exact aircraft and airbase. Never persist
+    // dropdown indices, guess a replacement, or partially apply a stale setup.
+    private string Resolve(HangarPreset setup, out Loadout target, out int paint)
+    {
+        target = new Loadout();
+        paint = FindPaint(setup.Livery);
+        if (paint < 0 && setup.Livery.Length != 0) return "Saved livery unavailable here";
+        if (setup.Fuel < menu.fuelLevel.minValue || setup.Fuel > menu.fuelLevel.maxValue)
+            return "Saved fuel level outside this aircraft's limits";
+        if (groza != null && (setup.Variant.Length != 2 || setup.Variant[0] < '0' || setup.Variant[0] > '2' ||
+            setup.Variant[1] < '0' || setup.Variant[1] > '2')) return "Saved aircraft role unavailable";
+        if (allowed)
+        {
+            if (TuningRules.Sanitize(setup.Parts).Count != setup.Parts.Length) return "Saved tuning no longer available";
+            foreach (string id in setup.Parts)
+                if (!readout.Affects(TuningCatalog.Find(id))) return "Saved part incompatible with this aircraft";
         }
-        bool isGroza = groza != null;
-        MegaplaneRole role = isGroza ? groza.Role : MegaplaneRole.Cargo;
-        grozaRole.SetShown(isGroza);
-        if (isGroza) grozaRole.Refresh();
-        bool kit = isGroza && role == MegaplaneRole.Carrier;
-        grozaKit.SetShown(kit);
-        if (kit) grozaKit.Controls[0].Label = MfdStrings.Hangar.FighterFitFormat(MegaplanePresets.FighterKitLabel(MegaplanePresets.CurrentFighterKit));
 
-        // Only selectors the game shows: a paired station hides its partner, the Groza strip parks fixed ones.
-        List<WeaponSelector> all = loadout != null ? loadout.weaponSelectors : null;
-        stations.Clear();
-        int fitted = 0;
-        for (int i = 0; all != null && i < all.Count; i++)
-            if (all[i] != null && all[i].gameObject.activeInHierarchy) stations.Add(all[i]);
-        strip.SetCount(stations.Count + 1);
-
-        TMP_Dropdown liveries = loadout != null ? loadout.liveryDropdown : null;
-        int count = liveries != null ? liveries.options.Count : 0;
-        strip.Bind(0, "LIVERY", count > 0 ? liveries.options[Mathf.Clamp(liveries.value, 0, count - 1)].text : "STANDARD",
-            AvState.Info, count > 1, count > 1 ? "Pick the paint scheme." : "This airframe has one livery here.");
-        for (int i = 0; i < stations.Count; i++)
+        List<WeaponSelector> controls = selector.weaponSelectors;
+        if (controls.Count != setup.Stations.Length) return "Aircraft station layout changed";
+        for (int i = 0; i < controls.Count; i++)
         {
-            WeaponSelector ws = stations[i];
-            bool blocked = !ws.dropdown.interactable;
-            WeaponMount mount = blocked ? null : ws.GetValue();
-            if (mount != null) fitted++;
-            string name = ws.hardpointSet == null ? Text(ws.hardpointName)
-                : ws.forceSymmetry ? ws.hardpointSet.SymmetryName : ws.hardpointSet.name;
-            strip.Bind(i + 1, (name ?? "").ToUpperInvariant(),
-                blocked ? "Blocked by an adjacent store" : mount != null ? mount.mountName : "Empty",
-                blocked ? AvState.Caution : mount != null ? AvState.Ready : AvState.Inert, !blocked,
-                blocked ? "A store on a neighbouring station takes this one's space; change that store to free it."
-                    : "Pick the store for " + (name ?? "this station") + ".");
-        }
-        if (strip.Focus > stations.Count) strip.Focus = -1;
-        // The weapon card starts on the first loaded station, as the native card does once you hover one.
-        AircraftDefinition shownType = preview != null ? preview.definition : null;
-        if (shownType != storeFor)
-        {
-            storeFor = shownType;
-            strip.Focus = -1;
-            for (int i = 0; i < stations.Count && strip.Focus < 0; i++)
+            var options = controls[i].dropdownOptions;
+            int match = -1;
+            for (int n = 0; n < options.Count; n++)
             {
-                WeaponMount mount = stations[i].dropdown.interactable ? stations[i].GetValue() : null;
-                if (mount == null) continue;
-                strip.Focus = i + 1;
-                ShowStore(mount);
+                if (StoreKey(options[n].Item2) != setup.Stations[i]) continue;
+                if (match >= 0) return "Ambiguous selection at station " + (i + 1);
+                match = n;
             }
-            if (strip.Focus < 0) ShowStore(null); // nothing loaded: the native card falls back to the airframe's description
+            if (match < 0) return "Station " + (i + 1) + " selection unavailable here";
+            target.weapons.Add(options[match].Item2);
         }
-        storeHead.SetCaption(MfdStrings.Hangar.StationsLoaded(fitted, stations.Count));
+        for (int i = 0; i < controls.Count; i++)
+            if (target.weapons[i] != null && controls[i].hardpointSet.BlockedByOtherHardpoint(target))
+                return "Station " + (i + 1) + " conflicts with another selection";
+        return null;
+    }
 
-        bool info = menu.weaponInfoArea != null && menu.weaponInfoArea.activeSelf;
-        storeData.SetShown(info);
-        storeNote.Set(info ? Text(menu.info) : "");
-        if (info)
+    private bool Apply(HangarPreset setup)
+    {
+        string error = Resolve(setup, out Loadout target, out int paint);
+        if (error != null) { Message(error, true); return false; }
+        HangarPreset before = Capture();
+        Loadout previous = selector.GenerateLoadoutFromDropdowns();
+        int previousPaint = selector.liveryDropdown.value;
+        updating = true;
+        try
         {
-            storeData.Set(0, Text(menu.weaponSeeker).ToUpperInvariant());
-            storeData.Set(1, After(menu.weaponRange));
-            storeData.Set(2, After(menu.weaponAP));
-            storeData.Set(3, After(menu.weaponHE));
-            string rcs = Text(menu.weaponRCS);
-            storeData.SetKey(4, rcs.StartsWith("M:", StringComparison.Ordinal) ? MfdStrings.Hangar.Mass : MfdStrings.Hangar.Rcs); // unguided stores show mass there
-            storeData.Set(4, After(menu.weaponRCS));
-            storeData.Set(5, After(menu.weaponCost));
+            try
+            {
+                WriteSelection(setup, target, paint);
+                HangarPreset applied = Capture();
+                if (setup.Matches(applied, allowed))
+                {
+                    selector.SaveDefaults();
+                    current = applied;
+                    return true;
+                }
+            }
+            catch (Exception errorApplying) { ModLog.WarnOnce("Hangar.Apply", errorApplying); }
+            // A native callback rejected or altered the setup. Keep both history stacks intact.
+            WriteSelection(before, previous, previousPaint);
+            selector.SaveDefaults();
+            current = Capture();
+            Message("Setup unavailable here", true);
+            return false;
         }
+        finally { updating = false; }
     }
 
-    private void OpenCell(int cell)
+    private void WriteSelection(HangarPreset setup, Loadout target, int paint)
     {
-        if (cell == 0) { OpenLivery(); return; }
-        if (cell - 1 >= stations.Count) return;
-        WeaponSelector ws = stations[cell - 1];
-        if (ws == null || !ws.dropdown.interactable) return;
-        strip.Focus = cell;
-        TMP_Dropdown dropdown = ws.dropdown;
-        int count = Mathf.Min(dropdown.options.Count, ws.dropdownOptions.Count);
-        WeaponMount held = ws.GetValue();
-        float heldMass = held != null ? held.mass : 0f;
-        entries.Clear();
-        for (int i = 0; i < count; i++)
+        bool changed = false;
+        for (int i = 0; i < target.weapons.Count; i++)
         {
-            WeaponMount mount = ws.dropdownOptions[i].Item2;
-            entries.Add(new AvPopupEntry(dropdown.options[i].text, MassDetail(mount, heldMass, i == dropdown.value), i == dropdown.value));
+            WeaponSelector control = selector.weaponSelectors[i];
+            if (control.GetValue() == target.weapons[i]) continue;
+            control.SetValue(target.weapons[i]);
+            changed = true;
         }
-        if (ws.symmetryWeaponSelector != null && ws.forceSymmetry)
-            entries.Add(new AvPopupEntry(MfdStrings.Hangar.SplitLeftRight, MfdStrings.Hangar.LoadEachSide));
-        ShowStore(held);
-        popup.Show(PopupAbove(strip.CellRect(cell), entries.Count), entries, pick => Act(() =>
+        if (groza != null && Variant() != setup.Variant)
         {
-            if (ws == null) return;
-            if (pick >= count) { ws.SplitSymmetry(); return; }
-            ws.dropdown.value = pick; // fires the native DropdownChanged chain: symmetry, UpdateWeapons, SaveDefaults
-            ShowStore(ws.GetValue());
-        }));
-    }
-
-    // Each option's mass, and what it adds or saves against the store fitted now (the in-place compare the native list lacks).
-    private static string MassDetail(WeaponMount mount, float heldMass, bool held)
-    {
-        float mass = mount != null ? mount.mass : 0f, delta = mass - heldMass;
-        string change = (delta > 0f ? "+" : "−") + UnitConverter.WeightReading(Mathf.Abs(delta));
-        if (held || Mathf.Abs(delta) < 0.5f) return mount != null ? UnitConverter.WeightReading(mass) : "";
-        return mount != null ? UnitConverter.WeightReading(mass) + "  " + change : change;
-    }
-
-    // The native data panel fills the SEEKER / RANGE / AP / HE / RCS / COST readouts.
-    private void ShowStore(WeaponMount mount)
-    {
-        try { menu.DisplayInfo(mount != null ? mount.info : null); }
-        catch (Exception e) { ModLog.WarnOnce("Hangar.StoreInfo", e); }
-    }
-
-    private void OpenLivery()
-    {
-        LoadoutSelector loadout = menu.loadoutSelector;
-        TMP_Dropdown liveries = loadout != null ? loadout.liveryDropdown : null;
-        if (liveries == null || liveries.options.Count < 2) return;
-        strip.Focus = 0;
-        entries.Clear();
-        for (int i = 0; i < liveries.options.Count; i++) entries.Add(new AvPopupEntry(liveries.options[i].text, null, i == liveries.value));
-        popup.Show(PopupAbove(strip.CellRect(0), entries.Count), entries, pick => Act(() =>
-        {
-            liveries.value = pick;
-            loadout.SelectLivery();
-            loadout.SaveDefaults();
-        }));
-    }
-
-    private string FuelText()
-    {
-        if (menu.fuelLevel == null) return "-";
-        string load = Mathf.RoundToInt(menu.fuelLevel.value * 100f) + "%", weight = Text(menu.fuelWeight);
-        return weight.Length > 0 ? load + " · " + weight : load;
-    }
-
-    private void StepFuel(float delta) => Act(() =>
-    {
-        Slider slider = menu.fuelLevel;
-        if (slider == null) return;
-        float next = Mathf.Clamp(Mathf.Round((slider.value + delta) * 10f) / 10f, slider.minValue, slider.maxValue);
-        slider.value = next; // the slider's own listener refuels the preview, as a drag would
-        Slider own = menu.loadoutSelector != null ? menu.loadoutSelector.fuelLevel : null;
-        if (own != null && own != slider) own.value = next;
-    });
-
-    private void RefreshTuning()
-    {
-        Aircraft preview = menu.previewAircraft;
-        bool allowed = AircraftTuning.Allowed;
-        if (allowed == tuningOffShown)
-        {
-            tuningOffShown = !allowed;
-            if (allowed) tuningOff.Hide();
-            else tuningOff.Show(AvIcon.Lock, MfdStrings.Hangar.TuningOff, "This session's mission profile has aircraft tuning off, or the host " +
-                "runs without Boscali. Your parts stay saved and fit again where tuning is on.", AvState.Caution);
+            MegaplanePresets.CurrentFighterKit = (MegaplaneFighterKit)(setup.Variant[1] - '0');
+            groza.SelectRole((MegaplaneRole)(setup.Variant[0] - '0'), false);
         }
-        IReadOnlyList<string> fitted = AircraftTuning.Equipped(preview != null ? preview.definition : null);
-        int used = TuningRules.Cost(fitted);
-        effect.Set(0, MfdStrings.Hangar.Pts(used, TuningCatalog.Budget), null,
-            used >= TuningCatalog.Budget ? AvState.Caution : AvState.Ready, used / (float)TuningCatalog.Budget);
-        partStrip.SetCount(parts.Count);
-        for (int i = 0; i < parts.Count; i++)
+        if (changed) selector.UpdateWeapons(true);
+        if (AircraftTuning.Allowed)
         {
-            TuningPart part = parts[i];
-            bool on = TuningRules.Contains(fitted, part.Id), applies = readout.Affects(part);
-            bool fits = TuningRules.CanEquip(fitted, part.Id);
-            string word = on ? "FITTED" : !applies ? "N/A" : fits ? part.Cost + " PTS" : "FULL";
-            string effectText = applies ? part.Summary() : MfdStrings.Hangar.NoEffectOnThisAirframe;
-            partStrip.Bind(i, part.Name + " · " + word, effectText,
-                on ? AvState.Ready : applies && fits ? AvState.Info : AvState.Inert,
-                preview != null && allowed && (on || (applies && fits)),
-                TuningCatalog.SlotLabel(part.Slot) + ": " + effectText.ToLowerInvariant() + ". Costs " + part.Cost + " of " +
-                TuningCatalog.Budget + " points.", on);
+            AircraftTuning.Restore(Definition, setup.Parts);
+            Refit(aircraft);
         }
-        FillEffects();
+        if (paint >= 0 && paint < PaintCount) Paint(paint);
+        Fuel(setup.Fuel);
     }
 
-    private void TogglePart(TuningPart part) => Act(() =>
+    private void Restore(HangarPreset setup)
     {
-        Aircraft preview = menu.previewAircraft;
-        if (preview == null || !AircraftTuning.Allowed || !AircraftTuning.Toggle(preview.definition, part.Id)) return;
-        Refit(preview);
-    });
+        if (setup == null || setup.Matches(current, allowed)) return;
+        HangarPreset before = current;
+        if (!Apply(setup)) return;
+        if (!current.Matches(before))
+        {
+            Push(undo, before);
+            redo.Clear();
+        }
+        Message(allowed ? "Setup applied" : "Setup applied  /  Tuning locked by session", !allowed);
+    }
+
+    private void Paint(int index)
+    {
+        TMP_Dropdown dropdown = selector.liveryDropdown;
+        if (dropdown.value == index) return;
+        dropdown.SetValueWithoutNotify(index);
+        selector.SelectLivery();
+    }
+
+    private void SetLivery(int index)
+    {
+        if (index < 0 || index >= PaintCount) return;
+        Paint(index);
+        selector.SaveDefaults();
+        RecordChange();
+    }
+
+    private void StepLivery(int delta)
+    {
+        if (PaintCount > 1) SetLivery((selector.liveryDropdown.value + PaintCount + delta) % PaintCount);
+    }
+
+    private void Fuel(float fraction)
+    {
+        menu.fuelLevel.value = Mathf.Clamp(fraction, menu.fuelLevel.minValue, menu.fuelLevel.maxValue);
+        if (selector.fuelLevel != menu.fuelLevel) selector.fuelLevel.value = menu.fuelLevel.value;
+    }
+
+    private void SetFuel(float fraction)
+    {
+        Fuel(fraction);
+        selector.SaveDefaults();
+        RecordChange();
+    }
+
+    private void TogglePart(int index)
+    {
+        if (!AircraftTuning.Allowed || index < 0 || index >= TuningCatalog.Parts.Length) return;
+        TuningPart part = TuningCatalog.Parts[index];
+        if (!readout.Affects(part) && !TuningRules.Contains(AircraftTuning.Equipped(Definition), part.Id)) return;
+        if (!AircraftTuning.Toggle(Definition, part.Id)) return;
+        Refit(aircraft);
+        RecordChange();
+    }
 
     private void StripParts()
     {
-        Aircraft preview = menu.previewAircraft;
-        if (preview == null) return;
-        AircraftTuning.Clear(preview.definition);
-        Refit(preview);
-    }
-
-    private void Refit(Aircraft preview)
-    {
-        readout = Fit(preview);
-        menu.AircraftSelectionMenu_OnChange(); // native readouts (T/W, gross weight) recompute next frame
-    }
-
-    private void FillEffects()
-    {
-        TuningReadout r = readout;
-        Effect(1, r.Power0 > 0f, r.Power0, r.Power1, v => UnitConverter.PowerReading(v * 0.001f), false);
-        Effect(2, r.Thrust0 > 0f, r.Thrust0, r.Thrust1, Kilonewtons, false);
-        Effect(3, r.Reheat0 > 0f, r.Reheat0, r.Reheat1, Kilonewtons, false);
-        Effect(4, r.Engines > 0, 1f, r.Burn, v => Mathf.RoundToInt(v * 100f) + "%", true);
-        Effect(5, r.G0 > 0f, r.G0, r.G1, v => v.ToString("F1", Inv) + " G", false);
-        Effect(6, r.Roll0 > 0f, r.Roll0, r.Roll1, v => v.ToString("F0", Inv) + " DEG/S", false);
-        Effect(7, r.Fuel0 > 0f, r.Fuel0, r.Fuel1, v => UnitConverter.WeightReading(v), false);
-    }
-
-    private static string Kilonewtons(float newtons) => (newtons * 0.001f).ToString("F1", Inv) + " kN";
-
-    // The tuned value with its signed change beside it, never colour alone; fuel burn is the one stat where lower is better.
-    // The change rides in the value text: AvStatRow shows a unit only if it was there when the row was last laid out.
-    private void Effect(int index, bool has, float stock, float tuned, Func<float, string> format, bool lowerIsBetter)
-    {
-        if (!has)
-        {
-            effect.Set(index, "—", null, AvState.Inert);
-            return;
-        }
-        float change = stock > 0f ? tuned / stock : 1f;
-        bool same = Mathf.Abs(change - 1f) < 0.005f, better = lowerIsBetter ? change < 1f : change > 1f;
-        effect.Set(index, same ? format(tuned) : format(tuned) + "  " + TuningCatalog.Percent(change), null,
-            same ? AvState.Inert : better ? AvState.Ready : AvState.Caution);
-    }
-
-    // Above the clicked cell, as the native dropdowns open, in overlay space; below it when the top has no room.
-    // As many rows as fit, so long store lists need few pages.
-    private Rect PopupAbove(RectTransform anchor, int count)
-    {
-        anchor.GetWorldCorners(corners);
-        Vector3 topLeft = overlay.InverseTransformPoint(corners[1]);
-        Rect bounds = overlay.rect;
-        float x = topLeft.x - bounds.xMin, top = bounds.yMax - topLeft.y, below = bounds.height - top - anchor.rect.height;
-        float width = Mathf.Max(anchor.rect.width, 300f);
-        x = Mathf.Clamp(x, Margin, Mathf.Max(Margin, bounds.width - Margin - width));
-        bool up = top - Margin >= Mathf.Min(count, AvPopup.MaxRows) * 32f + 8f || top >= below;
-        float room = (up ? top : below) - Margin - 4f;
-        float height = Mathf.Min(count, Mathf.Clamp(Mathf.FloorToInt((room - 8f) / 32f), AvPopup.MaxRows, PopupRows)) * 32f + 8f;
-        float depth = up ? top - 4f - height : top + anchor.rect.height + 4f;
-        return new Rect(x, -Mathf.Max(Margin, depth), width, height);
-    }
-
-    private static string After(TMP_Text t)
-    {
-        string s = Text(t);
-        int colon = s.IndexOf(": ", StringComparison.Ordinal);
-        return colon >= 0 ? s.Substring(colon + 2) : s;
+        if (!AircraftTuning.Allowed) return;
+        AircraftTuning.Clear(Definition);
+        Refit(aircraft);
+        RecordChange();
     }
 }

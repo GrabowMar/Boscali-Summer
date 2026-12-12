@@ -13,6 +13,12 @@ using BoscaliSummer.Features.Support.Domain;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
+internal struct OpsLaunchWire
+{
+    public byte Side;
+    public float X, Z, Start, End;
+}
+
 internal struct OpsJamWire
 {
     public byte JammerSide;
@@ -115,6 +121,7 @@ internal struct OpsSnapshotMessage
     public WarOpsSiteView[] Sites;
     public OpsJamWire[] Jams;
     public OpsBaseWire[] Bases;
+    public OpsLaunchWire[] Launches;
 }
 
 [NetworkMessage]
@@ -123,6 +130,7 @@ internal struct OpsCallRequestMessage
     public byte Protocol;
     public byte Side;
     public byte ActionId;
+    public byte Mode;
     public int ZoneId;
     public int LinkId;
     public int UnitId;
@@ -154,7 +162,8 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 5;
+    internal const byte ProtocolVersion = 6;
+    private const int MaxLaunches = 16;
 
     private const float CallIntervalSeconds = 0.35f;
     private const int MaxSites = 64;
@@ -233,10 +242,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         Sites = owner.ExportSitesForSide(peerSide),
         Jams = owner.ExportActiveJams(),
         Bases = owner.ExportBasesForSide(peerSide),
+        Launches = owner.ExportLaunches(peerSide),
     };
 
     internal bool SendCallRequest(
-        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z)
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, byte mode)
     {
         if (GameAccess.IsServer()) return false;
         NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
@@ -250,6 +260,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             Protocol = ProtocolVersion,
             Side = side,
             ActionId = (byte)actionId,
+            Mode = mode,
             ZoneId = zoneId,
             LinkId = linkId,
             UnitId = unitId,
@@ -284,7 +295,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (msg.Protocol != ProtocolVersion) return;
-        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases);
+        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches);
     }
 
     internal void ReceiveCallRequest(INetworkPlayer sender, OpsCallRequestMessage msg)
@@ -308,14 +319,14 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             return;
         }
 
-        if (msg.ActionId > (byte)WarOpsActionId.WatchPost || !float.IsFinite(msg.X) || !float.IsFinite(msg.Z))
+        if (!OpsOrders.Valid((WarOpsActionId)msg.ActionId, msg.Mode) || !float.IsFinite(msg.X) || !float.IsFinite(msg.Z))
         {
             SendReply(sender, false, "Invalid OPS parameters");
             return;
         }
 
         WarOpsResult res = owner.ExecuteActionFromNet(
-            playerSide, PlayerIdentity.Of(player), (WarOpsActionId)msg.ActionId, msg.ZoneId, msg.LinkId, msg.UnitId, msg.X, msg.Z);
+            playerSide, PlayerIdentity.Of(player), (WarOpsActionId)msg.ActionId, msg.ZoneId, msg.LinkId, msg.UnitId, msg.X, msg.Z, msg.Mode);
         SendReply(sender, res.Accepted, res.CausalSentence);
         if (res.Accepted) BroadcastSnapshots();
     }
@@ -401,6 +412,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             w.WriteByte(s.Tier);
             w.WriteByte(s.Phase);
             w.WriteSingle(FiniteOrZero(s.PhaseUntil));
+            w.WriteByte((byte)s.ActiveAction);
+            w.WriteByte(s.Mode);
+            w.WriteSingle(FiniteOrZero(s.ActiveFrom));
         }
 
         OpsJamWire[] jams = msg.Jams ?? Array.Empty<OpsJamWire>();
@@ -421,6 +435,17 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         int bc = Math.Min(bases.Length, MaxBases);
         w.WritePackedInt32(bc);
         for (int i = 0; i < bc; i++) WriteBase(w, bases[i]);
+        int lc = Math.Min(msg.Launches?.Length ?? 0, MaxLaunches);
+        w.WriteByte((byte)lc);
+        for (int i = 0; i < lc; i++)
+        {
+            OpsLaunchWire a = msg.Launches[i];
+            w.WriteByte(a.Side);
+            w.WriteSingle(Finite(a.X));
+            w.WriteSingle(Finite(a.Z));
+            w.WriteSingle(Finite(a.Start));
+            w.WriteSingle(Finite(a.End));
+        }
     }
 
     private static void WriteBase(NetworkWriter w, OpsBaseWire b)
@@ -554,6 +579,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             byte tier = r.ReadByte();
             byte phase = r.ReadByte();
             float phaseUntil = r.ReadSingle();
+            WarOpsActionId action = (WarOpsActionId)r.ReadByte();
+            byte mode = r.ReadByte();
+            float activeFrom = Finite(r.ReadSingle());
             sites[i] = new WarOpsSiteView(
                 id,
                 side,
@@ -574,7 +602,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 stage <= 3 ? stage : (byte)0,
                 Math.Min(tier, (byte)3),
                 phase <= WarOpsSiteView.PhaseMoving ? phase : WarOpsSiteView.PhaseReady,
-                float.IsFinite(phaseUntil) ? phaseUntil : 0f);
+                Finite(phaseUntil), action, OpsOrders.Valid(action, mode) ? mode : (byte)0, activeFrom);
         }
 
         int jc = Math.Clamp(r.ReadPackedInt32(), 0, MaxJams);
@@ -602,7 +630,15 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         var bases = bc > 0 ? new OpsBaseWire[bc] : Array.Empty<OpsBaseWire>();
         for (int i = 0; i < bc; i++) bases[i] = ReadBase(r);
 
-        return new OpsSnapshotMessage { Protocol = protocol, Revision = rev, Sites = sites, Jams = jams, Bases = bases };
+        int lc = Math.Min((int)r.ReadByte(), MaxLaunches);
+        var launches = lc > 0 ? new OpsLaunchWire[lc] : Array.Empty<OpsLaunchWire>();
+        for (int i = 0; i < lc; i++)
+            launches[i] = new OpsLaunchWire
+            {
+                Side = r.ReadByte(), X = Finite(r.ReadSingle()), Z = Finite(r.ReadSingle()),
+                Start = Finite(r.ReadSingle()), End = Finite(r.ReadSingle()),
+            };
+        return new OpsSnapshotMessage { Protocol = protocol, Revision = rev, Sites = sites, Jams = jams, Bases = bases, Launches = launches };
     }
 
     internal static void WriteCallRequest(NetworkWriter w, OpsCallRequestMessage m)
@@ -610,6 +646,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteByte(m.Protocol);
         w.WriteByte(m.Side);
         w.WriteByte(m.ActionId);
+        w.WriteByte(m.Mode);
         w.WritePackedInt32(m.ZoneId);
         w.WritePackedInt32(m.LinkId);
         w.WritePackedInt32(m.UnitId);
@@ -617,17 +654,17 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteSingle(FiniteOrZero(m.Z));
     }
 
-    internal static OpsCallRequestMessage ReadCallRequest(NetworkReader r) => new OpsCallRequestMessage
+    internal static OpsCallRequestMessage ReadCallRequest(NetworkReader r)
     {
-        Protocol = r.ReadByte(),
-        Side = r.ReadByte(),
-        ActionId = r.ReadByte(),
-        ZoneId = r.ReadPackedInt32(),
-        LinkId = r.ReadPackedInt32(),
-        UnitId = r.ReadPackedInt32(),
-        X = r.ReadSingle(),
-        Z = r.ReadSingle(),
-    };
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new OpsCallRequestMessage { Protocol = protocol };
+        return new OpsCallRequestMessage
+        {
+            Protocol = protocol, Side = r.ReadByte(), ActionId = r.ReadByte(), Mode = r.ReadByte(),
+            ZoneId = r.ReadPackedInt32(), LinkId = r.ReadPackedInt32(), UnitId = r.ReadPackedInt32(),
+            X = r.ReadSingle(), Z = r.ReadSingle(),
+        };
+    }
 
     internal static void WriteCallReply(NetworkWriter w, OpsCallReplyMessage m)
     {

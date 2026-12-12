@@ -34,6 +34,7 @@ internal sealed class WarModel
     private int cachedViewRevision = -1;
     private WarSnapshotView cachedView = WarSnapshotView.Empty;
     private int nextCardSerial = 1;
+    private int nextFrontId = 1;
     private int nextContractId = 1;
     private int nextInternalEffectId = 500000;
     internal float WorldEventCooldownUntil = -1f;
@@ -74,6 +75,7 @@ internal sealed class WarModel
         flares.Clear();
         activeWorldEvent = new WarWorldEvent();
         nextCardSerial = 1;
+        nextFrontId = 1;
         nextContractId = 1;
         nextInternalEffectId = 500000;
         WorldEventCooldownUntil = -1f;
@@ -337,15 +339,18 @@ internal sealed class WarModel
             previous = new List<Front>(fronts);
 
         fronts.Clear();
-        int nextFrontId = 1;
+        if (!preserveExistingFrontMeta) nextFrontId = 1;
+        else if (previous != null)
+            for (int i = 0; i < previous.Count; i++)
+                nextFrontId = Math.Max(nextFrontId, previous[i].Id + 1);
 
         for (int i = 0; i < frontLines.Count; i++)
         {
             FrontLineComponent comp = frontLines[i];
             if (comp.SideA != 0)
-                fronts.Add(BuildSideFront(nextFrontId++, comp.SideA, comp, previous));
+                fronts.Add(BuildSideFront(comp.SideA, comp, previous));
             if (comp.SideB != 0 && comp.SideB != comp.SideA)
-                fronts.Add(BuildSideFront(nextFrontId++, comp.SideB, comp, previous));
+                fronts.Add(BuildSideFront(comp.SideB, comp, previous));
         }
 
         SyncRegimentLinksToFronts();
@@ -436,6 +441,7 @@ internal sealed class WarModel
 
     internal static WarFrontSnapshot ExportFront(Front f) => new()
     {
+        Directive = f.Directive,
         Id = f.Id, Side = f.Side, ComponentId = f.ComponentId, LinkIds = CloneInts(f.LinkIds), RegimentIds = CloneInts(f.RegimentIds),
         Posture = f.Posture, CommanderId = f.CommanderId, HqZoneId = f.HqZoneId, Aggressiveness = f.Aggressiveness, PlanSentence = f.PlanSentence,
         CommanderName = f.CommanderName, CommanderTrait = f.CommanderTrait, HqAlive = f.HqAlive, FrozenUntilGameTime = f.FrozenUntilGameTime,
@@ -443,7 +449,8 @@ internal sealed class WarModel
 
     private static Front ImportFront(WarFrontSnapshot fs) => new(
         fs.Id, fs.Side, fs.ComponentId, CloneInts(fs.LinkIds), CloneInts(fs.RegimentIds), fs.Posture, fs.CommanderId, fs.HqZoneId,
-        fs.Aggressiveness, fs.PlanSentence, fs.CommanderName, fs.CommanderTrait, fs.HqAlive, fs.FrozenUntilGameTime);
+        fs.Aggressiveness, fs.PlanSentence, fs.CommanderName, fs.CommanderTrait, fs.HqAlive, fs.FrozenUntilGameTime)
+        { Directive = fs.Directive };
 
     internal WarSideSnapshot[] ExportSides()
     {
@@ -853,7 +860,7 @@ internal sealed class WarModel
         {
             Front f = fronts[i];
             frontViews.Add(new WarFrontView(f.Id, f.ComponentId, f.Side, f.Posture, f.CommanderId, f.HqZoneId, f.Aggressiveness,
-                f.PlanSentence, f.LinkIds.Length, f.RegimentIds.Length, f.CommanderName, f.CommanderTrait, f.HqAlive, f.FrozenUntilGameTime));
+                f.PlanSentence, f.LinkIds.Length, f.RegimentIds.Length, f.CommanderName, f.CommanderTrait, f.HqAlive, f.FrozenUntilGameTime, f.Directive));
         }
 
         regimentViews.Clear();
@@ -934,7 +941,7 @@ internal sealed class WarModel
         }
     }
 
-    private Front BuildSideFront(int id, byte side, FrontLineComponent comp, List<Front> previous)
+    private Front BuildSideFront(byte side, FrontLineComponent comp, List<Front> previous)
     {
         int hqZoneId = 0;
         for (int i = 0; i < comp.LinkIds.Length; i++)
@@ -952,7 +959,7 @@ internal sealed class WarModel
 
         Front matched = FindPreviousFront(previous, side, comp.LinkIds);
         return new Front(
-            id,
+            matched?.Id ?? nextFrontId++,
             side,
             comp.ComponentId,
             CloneInts(comp.LinkIds),
@@ -965,29 +972,43 @@ internal sealed class WarModel
             matched != null ? matched.CommanderName : string.Empty,
             matched != null ? matched.CommanderTrait : WarCommanderTrait.None,
             matched == null || matched.HqAlive,
-            matched != null ? matched.FrozenUntilGameTime : 0f);
+            matched != null ? matched.FrozenUntilGameTime : 0f)
+        { Directive = matched?.Directive ?? default };
     }
 
-    private static Front FindPreviousFront(List<Front> previous, byte side, int[] linkIds)
+    private Front FindPreviousFront(List<Front> previous, byte side, int[] linkIds)
     {
         if (previous == null || previous.Count == 0) return null;
+        // A capture can move every link on a front. Match shared endpoints as well as
+        // shared links, and consume the match so a split cannot duplicate a main effort.
+        int best = -1, bestScore = 0;
         for (int i = 0; i < previous.Count; i++)
         {
             Front f = previous[i];
             if (f.Side != side) continue;
+            int score = 0;
             for (int a = 0; a < f.LinkIds.Length; a++)
             {
+                if (!TryGetLink(f.LinkIds[a], out Link old)) continue;
                 for (int b = 0; b < linkIds.Length; b++)
                 {
-                    if (f.LinkIds[a] == linkIds[b])
-                        return f;
+                    if (!TryGetLink(linkIds[b], out Link current)) continue;
+                    if (old.Id == current.Id) score += 100;
+                    else if (old.ZoneA == current.ZoneA || old.ZoneA == current.ZoneB ||
+                             old.ZoneB == current.ZoneA || old.ZoneB == current.ZoneB) score++;
                 }
             }
+            if (score == 0) continue;
+            if (f.Directive.Priority == WarPriority.Main) score += 10000;
+            if (score > bestScore) { bestScore = score; best = i; }
         }
-        return null;
+        if (best < 0) return null;
+        Front match = previous[best];
+        previous.RemoveAt(best);
+        return match;
     }
 
-    private void SyncRegimentLinksToFronts()
+    internal void SyncRegimentLinksToFronts()
     {
         var regIds = new List<int>(8);
         for (int i = 0; i < fronts.Count; i++)

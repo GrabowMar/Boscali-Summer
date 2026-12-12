@@ -117,7 +117,7 @@ internal sealed class MapManifest
     {
         public long worldgenSeed;
         public float landPercent, shallowPercent, fastIcePercent, peak, gulfKm;
-        public int islands, islets, forestTrees, scenery, sceneryTriangles, solid, lakes;
+        public int islands, islets, forestTrees, streetTrees, scenery, sceneryTriangles, solid, lakes;
     }
 
     public static MapManifest Parse(string json)

@@ -1,6 +1,6 @@
 using System;
 using BepInEx.Configuration;
-using Rewired;
+using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -10,138 +10,168 @@ internal sealed class KeyBindControl : MonoBehaviour
 {
     private static KeyCode[] keyboard;
     private ConfigEntry<KeyCode> entry;
+    private KeyBindingReview review;
+    private AvButtons row;
     private AvControl control;
+    private AvFrame keycap;
+    private TMP_Text keyName;
     private AvNote note;
-    private string label;
+    private string label, help;
+    private bool showOwners = true;
+    private string pauseOwner;
     private bool listening;
     private int listenFrame;
-    private bool awaitingMouse0Release;
-    private int mouse0ReleasedFrame = -10;
-    private KeyCode shown = (KeyCode)(-1);
+    private KeyCode pending;
     private int consumedFrame = -1;
 
     internal bool ConsumingKeyboard => listening || consumedFrame == Time.frameCount;
+    internal bool Shared { get; private set; }
+    internal bool Unbound => entry.Value == KeyCode.None;
 
-    public static void Add(AvFlow flow, ClientKeySetting key)
+    public static AvButtons Add(AvFlow flow, ClientKeySetting key)
     {
         KeyBindControl bind = null;
-        AvButtons row = flow.Buttons(new AvControl.Spec(key.Label, () => bind.Toggle(), icon: AvIcon.AdjustmentsHorizontal));
+        AvButtons row = flow.Buttons(new AvControl.Spec(key.Label, () => bind.Toggle(), AvButtonStyle.Quiet));
+        row.MinHeight = 36f;
         bind = row.Controls[0].gameObject.AddComponent<KeyBindControl>();
         bind.entry = key.Entry;
+        bind.row = row;
         bind.control = row.Controls[0];
         bind.label = key.Label;
-        bind.note = flow.Add(new AvNote(flow.Content, AvTextRole.DataSmall));
-        bind.entry.SettingChanged += bind.OnEntryChanged;
+        bind.help = key.Help;
+        bind.control.SetLabelRole(AvTextRole.Prose);
+        bind.control.GetComponentInChildren<TMP_Text>(true).alignment = TextAlignmentOptions.MidlineLeft;
+        bind.keycap = AvLay.Framed(bind.control.Rect, "Keycap", default, Color.clear, Color.clear, 0f);
+        RectTransform cap = bind.keycap.rectTransform;
+        cap.anchorMin = cap.anchorMax = cap.pivot = new Vector2(1f, .5f);
+        cap.anchoredPosition = new Vector2(-6f, 0f);
+        bind.keyName = AvText.Make(cap, "Binding", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
+        AvText.Fit(bind.keyName, false);
+        AvLay.Fill(bind.keyName.rectTransform, 2f);
+        if (flow.Ticker != null) flow.Ticker.Register(new AvRestyleHook(bind.PaintKey));
+        bind.note = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
+        bind.review = KeyBindingReview.For(flow, key.Entry.ConfigFile);
         bind.enabled = false;
-        bind.Show();
+        bind.review.Register(bind);
+        return row;
     }
 
     public static string Name(KeyCode key) => key == KeyCode.None ? "NONE"
         : key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9 ? ((int)(key - KeyCode.Alpha0)).ToString()
         : key.ToString().ToUpperInvariant();
 
-    public static string GameActionOn(KeyCode key)
+    internal void SetShown(bool shown, bool showShared = false)
     {
-        if (key == KeyCode.None) return null;
-        try
-        {
-            Player player = GameManager.playerInput;
-            if (player == null || player.controllers == null || player.controllers.maps == null) return null;
-            foreach (ControllerMap map in player.controllers.maps.GetAllMaps(ControllerType.Keyboard))
-            {
-                if (map == null || !map.enabled) continue;
-                foreach (ActionElementMap element in map.AllMaps)
-                    if (element != null && element.enabled && element.keyCode == key) return element.actionDescriptiveName;
-            }
-        }
-        catch (Exception ex)
-        {
-            ModLog.WarnOnce("KeyBindControl.GameActionOn", ex);
-        }
-        return null;
+        showOwners = showShared;
+        row.SetShown(shown);
+        ShowNote();
     }
 
-    private void OnEntryChanged(object sender, EventArgs e)
-    {
-        if (!listening && entry != null && entry.Value != shown) Show();
-    }
+    private void ShowNote() => note.SetShown(row.Shown && (listening || showOwners) && note.Text.Length != 0);
 
-    private void OnDestroy()
+    private void PaintKey()
     {
-        if (entry != null) entry.SettingChanged -= OnEntryChanged;
+        Color ink = pending != KeyCode.None ? AvInk.State(AvState.Caution) :
+            listening ? AvInk.Select : Shared ? AvInk.State(AvState.Caution) : Unbound ? AvInk.Muted : AvInk.Ink;
+        keycap.Paint(listening ? Color.Lerp(AvInk.Ground, ink, .15f) : AvInk.Ground, Color.clear);
+        keycap.SetBottomBar(2f, listening || Shared ? ink : AvInk.Frame);
+        keyName.color = ink;
     }
 
     private void Toggle()
     {
-        if (awaitingMouse0Release || Time.frameCount == mouse0ReleasedFrame) return;
         consumedFrame = Time.frameCount;
-        listening = !listening;
+        // Only a second click on this row assigns the primary mouse button.
+        // Clicking another row or switching filters must never rebind it.
+        if (listening) { Offer(KeyCode.Mouse0); return; }
+        review.ResetCapture();
+        pauseOwner ??= "Bind." + GetInstanceID();
+        PauseKey.Hold(pauseOwner, true);
+        AvInput.KeyboardGuard.Acquire();
+        listening = true;
         listenFrame = Time.frameCount;
-        enabled = listening || awaitingMouse0Release;
+        enabled = true;
         Show();
     }
 
-    private void OnDisable()
+    internal void Cancel()
     {
-        awaitingMouse0Release = false;
-        if (listening)
-        {
-            listening = false;
-            Show();
-        }
+        if (!listening) return;
+        listening = false;
+        pending = KeyCode.None;
+        AvInput.KeyboardGuard.Release();
+        PauseKey.Hold(pauseOwner, false);
         enabled = false;
+        Show();
+    }
+
+    private void OnDisable() => Cancel();
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) Cancel();
     }
 
     private void Update()
     {
-        if (entry == null) { enabled = false; return; }
-        if (awaitingMouse0Release && !Input.GetMouseButton(0))
-        {
-            awaitingMouse0Release = false;
-            mouse0ReleasedFrame = Time.frameCount;
-        }
-        if (listening && Time.frameCount != listenFrame) Listen();
-        if (!listening && entry.Value != shown) Show();
-        if (!listening && !awaitingMouse0Release) enabled = false;
+        if (!listening || Time.frameCount == listenFrame || !Input.anyKeyDown) return;
+        consumedFrame = Time.frameCount;
+        if (Input.GetKeyDown(KeyCode.Escape)) { Cancel(); return; }
+        if (Input.GetKeyDown(KeyCode.Delete)) { Offer(KeyCode.None); return; }
+        keyboard ??= Keyboard();
+        foreach (KeyCode key in keyboard)
+            if (key != KeyCode.Mouse0 && Input.GetKeyDown(key)) { Offer(key); return; }
     }
 
-    private void Listen()
+    private void Offer(KeyCode key)
     {
-        if (!Input.anyKeyDown) return;
-        consumedFrame = Time.frameCount;
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (key != pending && key != entry.Value && review.Owners(entry, key) != null)
         {
-            listening = false;
-            if (!awaitingMouse0Release) enabled = false;
+            pending = key;
             Show();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Delete)) { Bind(KeyCode.None); return; }
-        keyboard ??= Keyboard();
-        foreach (KeyCode key in keyboard)
-            if (Input.GetKeyDown(key)) { Bind(key); return; }
-    }
-
-    private void Bind(KeyCode key)
-    {
-        listening = false;
-        if (key == KeyCode.Mouse0) awaitingMouse0Release = true;
+        Cancel();
         entry.Value = key;
-        if (!awaitingMouse0Release) enabled = false;
-        Show();
     }
 
-    private void Show()
+    internal void Show()
     {
-        shown = entry.Value;
-        string key = Name(shown);
-        control.Label = listening ? MfdStrings.Settings.PressAKeyEscKeeps(key) : label + "  " + key;
+        bool ctrl = review.WithCtrl(entry);
+        string key = (ctrl && !Unbound ? "CTRL + " : "") + Name(entry.Value);
+        string owners = review.Owners(entry, entry.Value);
+        Shared = owners != null;
         control.Latched = listening;
-        string game = listening ? null : GameActionOn(shown);
-        note.Set(listening ? MfdStrings.Settings.EscKeepsTheCurrentKeyDeleteLeaves
-            : shown == KeyCode.None ? MfdStrings.Settings.UnboundThisKeyDoesNothingUntilYou
-            : game != null ? MfdStrings.Settings.IsAlsoInTheGameSControls(key, game.ToUpperInvariant())
-            : "", game != null ? AvState.Caution : AvState.Inert);
+        if (pending != KeyCode.None)
+        {
+            string candidate = Name(pending);
+            key = (ctrl ? "CTRL + " : "") + candidate;
+            control.Label = label + "  ·  SHARE?";
+            note.Set(review.Owners(entry, pending) + "\n" +
+                (pending == KeyCode.Mouse0 ? "Click here again" : "Press " + candidate + " again") +
+                " to share. Esc cancels.", AvState.Caution);
+        }
+        else if (listening)
+        {
+            control.Label = label;
+            note.Set(MfdStrings.Settings.PressAKeyEscKeeps(key) + "\n" + (ctrl ? "Ctrl is added automatically. " : "") +
+                "Delete clears the key. Click this control again for the left mouse button.", AvState.Info);
+        }
+        else
+        {
+            control.Label = label;
+            note.Set(Shared ? "SHARED  ·  " + owners : "", Shared ? AvState.Caution : AvState.Inert);
+        }
+        if (AvText.Set(keyName, key))
+        {
+            float width = Mathf.Clamp(AvText.Width(keyName) + 22f, 76f, 168f);
+            keycap.rectTransform.sizeDelta = new Vector2(width, 24f);
+            control.SetLabelInsets(12f, 0f, width + 16f, 0f);
+        }
+        PaintKey();
+        AvTip.Set(control.Rect, listening ? null : Shared ? help + "\n" + note.Text : help);
+        ShowNote();
+        row.Changed();
     }
 
     private static KeyCode[] Keyboard()

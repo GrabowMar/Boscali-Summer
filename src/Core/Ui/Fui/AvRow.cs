@@ -30,7 +30,7 @@ public sealed class AvRow : AvPart
         AvLay.Fill(frame.rectTransform);
         bottomRule = AvLay.Solid(Rect, "Rule", Color.clear);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
-        name = AvText.Make(Rect, "Name", AvTextRole.Prose, "", TextAlignmentOptions.TopLeft, true);
+        name = AvText.Make(Rect, "Name", AvTextRole.Head, "", TextAlignmentOptions.TopLeft, true);
         sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.TopRight);
         AvText.Fit(value, false);
@@ -196,17 +196,17 @@ public sealed class AvRow : AvPart
         float w = TextWidth(s.W, valW), nh = AvText.Height(name, w), main = MainHeight(w, valW);
         float actionW = ActionWidth(s.W), actionH = ActionsHeight(actionW, stacked);
         AvLay.Place(bottomRule.rectTransform, 0f, s.H - 1f, s.W, 1f);
-        AvLay.Place(rail.rectTransform, 0f, 5f, 2f, Mathf.Max(0f, s.H - 10f));
+        AvLay.Place(rail.rectTransform, 0f, 4f, 3f, Mathf.Max(0f, s.H - 8f));
         float x0 = PadX + 4f + BadgeSpace;
         if (badge != null && badge.enabled) AvLay.Place(badge.rectTransform, PadX + 4f,
             stacked ? PadY + (main - BadgeW) * 0.5f : (s.H - BadgeW) * 0.5f, BadgeW, BadgeW);
 
-        bool singleLine = !stacked && sub.text.Length == 0;
         bool hasSub = sub.text.Length > 0;
-        float textY = singleLine ? Mathf.Max(2f, (s.H - nh) * 0.5f) : PadY;
+        float textH = nh + (hasSub ? 2f + AvText.Height(sub, w) : 0f);
+        float textY = stacked ? PadY : Mathf.Max(2f, (s.H - textH) * .5f);
         AvLay.Place(name.rectTransform, x0, textY, w, nh);
         if (sub.gameObject.activeSelf != hasSub) sub.gameObject.SetActive(hasSub);
-        if (hasSub) AvLay.Place(sub.rectTransform, x0, PadY + nh + 2f, w, AvText.Height(sub, w));
+        if (hasSub) AvLay.Place(sub.rectTransform, x0, textY + nh + 2f, w, AvText.Height(sub, w));
         float x = s.W - PadX;
         if (stacked)
         {
@@ -224,7 +224,7 @@ public sealed class AvRow : AvPart
         if (valW > 0f)
         {
             float vh = AvText.Height(value, valW);
-            AvLay.Place(value.rectTransform, x - valW, singleLine ? Mathf.Max(2f, (s.H - vh) * 0.5f) : PadY, valW, vh);
+            AvLay.Place(value.rectTransform, x - valW, stacked ? PadY : Mathf.Max(2f, (s.H - vh) * .5f), valW, vh);
         }
     }
 
@@ -250,14 +250,10 @@ public sealed class AvRow : AvPart
         styledLook = look; styledGen = AvStyleHost.FuiGeneration; styledTrailing = trailing.Count;
         string st = !interactable ? "disabled" : armed ? "armed" : hover ? "hover" : null;
         AvStyle r = AvStyleHost.FuiStyle("row", state, st);
-        Color fill = armed
-            ? AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised)
-            : hover
-                ? AvStyleHost.FuiColor("surface", AvTheme.Surface)
-                : r.Background.HasValue ? AvStyleHost.Resolve(r.Background, Color.clear) : Color.clear;
+        Color fill = AvStyleHost.Resolve(r.Background, Color.clear);
         frame.Stroke = 0f;
         frame.Paint(fill, Color.clear);
-        bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        bottomRule.color = AvInk.Hairline.WithAlpha(.34f);
         rail.color = armed
             ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
             : state == AvState.Caution || state == AvState.Danger || state == AvState.Ready

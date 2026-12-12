@@ -17,6 +17,9 @@ internal sealed class OpsSiteRecord
     public bool Alive;
     public bool HasActiveAction;
     public WarOpsActionId ActiveAction;
+    public byte Mode;
+    public float ActiveFrom;
+    public bool FreezeReadiness;
     public string ActiveActionLabel = string.Empty;
     public float ActiveUntilGameTime;
     public float CooldownUntilGameTime;
@@ -37,7 +40,8 @@ internal sealed class OpsSiteRecord
     public WarOpsSiteView ToView(float rebuildAt = 0f, bool rebuildPriority = false) => new WarOpsSiteView(
         Id, Side, Kind, Family, ZoneId, X, Z, Health01, Alive, ActiveActionLabel,
         HasActiveAction ? ActiveUntilGameTime : 0f, CooldownUntilGameTime, rebuildAt, rebuildPriority,
-        ActiveTargetX, ActiveTargetZ, HasActiveAction ? Stage : (byte)0, Tier, Phase, PhaseUntil);
+        ActiveTargetX, ActiveTargetZ, HasActiveAction ? Stage : (byte)0, Tier, Phase, PhaseUntil,
+        ActiveAction, Mode, ActiveFrom);
 }
 
 internal static class OpsPlanner
@@ -184,6 +188,7 @@ internal static class OpsPlanner
         {
             // The player's mastery (reach, cost, duration, cooldown) is already in the mission they are offered.
             OpsActionDef def = authority.Apply(all[i]);
+            if (def.ActionId == WarOpsActionId.TungstenRod) continue; // Manual release from the linked OPS page only.
             if (m5Only && def.ActionId != WarOpsActionId.JamRadar) continue;
             if (!def.Enabled) continue;
             if (!IsContextuallyEligible(def.ActionId, isHostileOrContested)) continue;
@@ -281,6 +286,7 @@ internal static class OpsPlanner
         for (int i = 0; i < all.Count; i++)
         {
             OpsActionDef def = all[i];
+            if (def.ActionId == WarOpsActionId.TungstenRod) continue;
             float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor * FamilyFactor(familyCostFactor, def.Family));
             if (!def.Enabled || poolBalance < effectiveCost) continue;
             if (def.ActionId == WarOpsActionId.AsatLaunch && !enemyHasSat) continue;
