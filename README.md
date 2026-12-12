@@ -39,6 +39,8 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 
 **The full campaign is in development.**
 
+![Campaign preview with the title card and opening flight.](media/readme/campaign.webp)
+
 ## Aircraft
 
 ![XF-72 Nightjar, KR-37 Rosomakha, VS-4 Skylark, and SV-78 Shearwater in flight.](media/readme/aircraft.webp)
@@ -49,14 +51,11 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **SV-78 Shearwater** — Lift off as a tiltrotor, then fold the rotors for jet cruise.
 - **KY-44 Groza** — Eight engines for hauling freight or serving as a flying carrier.
 
-<details>
-<summary>Groza and Vanguard equipment</summary>
-
 ![The eight-engine Groza and a staged display of Vanguard equipment.](media/readme/vanguard.webp)
 
 Vanguard adds escort drones, cargo gliders, and the Skywell airborne service platform.
 
-</details>
+![A flash over the ridge and a rising cloud of dust and ash.](media/readme/sa-74n.webp)
 
 ## Maps
 
@@ -79,6 +78,8 @@ Use the left sidebar on the full map.
 - **Wing** — Solo pilots and hosts can call up to three AI wingmen. If you eject, take over a surviving wingman’s aircraft.
 - **Theater → Take Seat** — Lead the war effort. Assign factories in **Faction → Production** and check resource deposits in **Logistics**.
 
+![Three wingmen in Finger Four with 80 metres of spacing.](media/readme/wing.webp)
+
 ![The Theater page beside the relief map, with fronts, pilot tasks, and an event log.](media/readme/theater.webp)
 
 ## OPS
@@ -90,6 +91,8 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 3. Flying earns you picks. Spend them in **Pilot → Authorizations** to unlock higher tiers of **Space**, **Cyber**, and **SOF**. **Fires** needs no authorization.
 
 ## Misc and controls
+
+![The HUD shows fuel, throttle, and time to the next waypoint.](media/readme/hud.webp)
 
 | In flight | Default keys and menus |
 | --- | --- |
@@ -104,22 +107,11 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 
 **Radio** — Choose a station under **Broadcast** and adjust chatter under **Military**. For your own soundtrack, select **Music → Open folder**, add MP3, OGG, or WAV files, then **Rescan**.
 
-**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends or take on Fallen Ace, Hell’s Army, and Gigafly solo. Hosts can also spawn units with **ARES** when the mission allows it.
-
-<details>
-<summary>Cockpit, wing, weather, and Spooktober screenshots</summary>
-
-![The HUD shows fuel, throttle, and time to the next waypoint.](media/readme/hud.webp)
-
-![Three wingmen in Finger Four with 80 metres of spacing.](media/readme/wing.webp)
-
 ![A supercell and a storm at sunset.](media/readme/weather.webp)
 
-![A flash over the ridge and a rising cloud of dust and ash.](media/readme/sa-74n.webp)
+**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends or take on Fallen Ace, Hell’s Army, and Gigafly solo. Hosts can also spawn units with **ARES** when the mission allows it.
 
 ![Kaiju, Fallen Ace, Hell’s Army, and Gigafly in four separate encounters.](media/readme/anomalies.webp)
-
-</details>
 
 ## Help
 
