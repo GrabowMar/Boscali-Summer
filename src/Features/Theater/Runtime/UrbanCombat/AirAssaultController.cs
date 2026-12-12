@@ -41,6 +41,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     private const float MaxTetherHeight = 135f;
 
     internal const string HaloMountKey = "AB_Paratroopers_x16";
+    internal const string Halo8MountKey = "AB_Paratroopers_x8";
 
     private const float HaloRampSeconds = 2.5f;
     private static readonly RaycastHit[] DeckHitScratch = new RaycastHit[16];
@@ -131,7 +132,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     }
 
     private static bool IsHalo(MountedTroops troops) =>
-        CargoStationRead.Mount(troops) is WeaponMount mount && mount.jsonKey == HaloMountKey;
+        CargoStationRead.Mount(troops) is WeaponMount mount &&
+        (mount.jsonKey == HaloMountKey || mount.jsonKey == Halo8MountKey);
 
     private void DeployHalo(Aircraft aircraft, MountedTroops troops, WeaponStation station, int aboard, Unit target, GlobalPosition aimpoint)
     {
@@ -664,7 +666,9 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                name.Contains("utilityhelo", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("uh-90", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("uh-80", StringComparison.OrdinalIgnoreCase) ||
-               (def != null && def.CanSlingLoad);
+               name.Contains("shearwater", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("sv-78", StringComparison.OrdinalIgnoreCase) ||
+               (def != null && (def.CanSlingLoad || def.jsonKey == "BS_SV78Shearwater"));
     }
 
     internal static GameObject ResolveCivilianBuilding(Collider col)

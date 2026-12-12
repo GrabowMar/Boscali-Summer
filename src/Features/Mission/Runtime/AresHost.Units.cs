@@ -22,6 +22,7 @@ internal sealed partial class AresHost
         List<Unit> units = Selection();
         if (units.Count != 1 || !(units[0] is Aircraft source) || source.disabled) return Say("Select exactly one flying aircraft.");
         if (!(source.definition is AircraftDefinition definition)) return Say("That aircraft has no definition.");
+        if (definition == GigaflyBoss.Airframe()) return Say("Use Play as Gigachad to fly Gigafly.");
         if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         if (spawner == null) return Say("No spawner in this scene.");

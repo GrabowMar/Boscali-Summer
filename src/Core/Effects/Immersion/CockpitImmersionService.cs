@@ -283,8 +283,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         }
         float temp = weather ? snap.TemperatureC : 15f - .0065f * Mathf.Max(0f, altitude);
         visor.Tick(cues, physiology, sunGlare.Visibility, ambient, temp, weather,
-            cockpit && settings.HelmetVisorEnabled.Value, dt, sunViewport, sunFacing,
-            settings.HelmetCurvature.Value, settings.HelmetReflection.Value);
+            cockpit && settings.HelmetVisorEnabled.Value, dt, sunViewport, sunFacing);
     }
 
     public void DescribeFx(IDictionary<string, object> state)

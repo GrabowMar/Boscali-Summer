@@ -160,17 +160,18 @@ internal static class SatelliteConsole
         focused = SatelliteOverlay.FocusedFamily;
         nextRead = 0f;
         float usable = Mathf.Max(1f, width - Inset * 2f);
+        float top = detailsOpen ? height - Inset - HeaderHeight(width) : Inset;
         bool stacked = width < Stacked;
         const float layersW = 78f;
         float tabW = Mathf.Min(280f, usable - layersW - Gap);
-        tabs.Place(new AvSlot(Inset, Inset, tabW, Row));
+        tabs.Place(new AvSlot(Inset, top, tabW, Row));
         if (tabs.Selected != (int)mode) tabs.Select((int)mode, false);
         float layersX = stacked ? width - Inset - layersW : Inset + tabW + Gap;
-        AvLay.Place(layers.Rect, layersX, Inset, layersW, Row);
+        AvLay.Place(layers.Rect, layersX, top, layersW, Row);
         layers.Latched = detailsOpen;
 
         float navW = Mathf.Min(182f, usable * .48f);
-        float navX = width - Inset - navW, navY = stacked ? Inset + Row + Gap : Inset;
+        float navX = width - Inset - navW, navY = stacked ? top + Row + Gap : top;
         float navSlot = (navW - 5f * Gap - Gap) / navigation.Length;
         for (int i = 0; i < navigation.Length; i++)
             AvLay.Place(navigation[i].Rect, navX + i * (navSlot + Gap) + (i >= 4 ? Gap : 0), navY, navSlot, Row);
@@ -178,7 +179,7 @@ internal static class SatelliteConsole
         bool secondLine = width < ShortReadout;
         float readX = secondLine ? Inset + 4f : layersX + layersW + 12f;
         float readEnd = secondLine && !stacked ? width - Inset : navX - Gap;
-        float readY = secondLine ? Inset + Row + (stacked ? Gap : 0f) : Inset;
+        float readY = secondLine ? top + Row + (stacked ? Gap : 0f) : top;
         float readHeight = secondLine && !stacked ? 19f : Row;
         float pairWidth = sideKey.PairWidth;
         bool showSides = mode == SatelliteMode.Tactical && !detailsOpen && !picking && readEnd - readX >= pairWidth + 82f;
@@ -195,8 +196,8 @@ internal static class SatelliteConsole
         AvBind.Active(ops, detailsOpen && mode == SatelliteMode.Ops);
         if (!detailsOpen) return;
 
-        float y = Inset + HeaderHeight(width) + Gap;
-        float contextH = Mathf.Max(1f, height - Inset - y);
+        const float y = Inset;
+        float contextH = Mathf.Max(1f, top - Gap - y);
         AvLay.Place(tactical, Inset, y, usable, contextH);
         AvLay.Place(logistics, Inset, y, usable, contextH);
         AvLay.Place(ops, Inset, y, usable, contextH);

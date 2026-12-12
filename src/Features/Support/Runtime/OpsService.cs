@@ -59,7 +59,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private readonly Dictionary<string, byte> sideByName = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> extraSideNames = new List<string>(8);
 
-    private ConfigEntry<bool> enabledEntry;
+    private ConfigEntry<bool> enabledEntry, bypassEntry;
     private OpsNet net;
     private ManualLogSource logger;
     private int nextSiteId = 1;
@@ -89,12 +89,28 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         BindState();
     }
 
-    internal void Configure(ConfigEntry<bool> entry, OpsNet opsNet, ManualLogSource log)
+    internal void Configure(ConfigEntry<bool> entry, OpsNet opsNet, ManualLogSource log, ConfigEntry<bool> bypass = null)
     {
         enabledEntry = entry;
+        bypassEntry = bypass;
         net = opsNet;
         logger = log;
         BindState();
+    }
+
+    /// <summary>
+    /// What the owner's authorizations let their base do. AI commanders, and every base while progression is off,
+    /// run with every tier cleared and no mastery; the debug bypass opens everything; otherwise the owner's lane grades decide.
+    /// </summary>
+    internal OpsAuthority ResolveAuthority(ulong owner)
+    {
+        if (owner == PlayerIdentity.None) return OpsAuthority.Cleared;
+        if (bypassEntry != null && bypassEntry.Value) return OpsAuthority.Maximum;
+        if (!ProgressionState.Available) return OpsAuthority.Cleared;
+        return OpsAuthority.Of(
+            ProgressionState.GetAuthorizationGrade(owner, AuthLane.Space),
+            ProgressionState.GetAuthorizationGrade(owner, AuthLane.Cyber),
+            ProgressionState.GetAuthorizationGrade(owner, AuthLane.Sof));
     }
 
     internal void RegisterHandler(IOpsFamilyHandler handler)
@@ -124,7 +140,11 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         choiceScratch.Clear();
         serverBases.Clear();
         baseCache.Clear();
+        baseViews.Clear();
+        baseViewsRevision = -1;
         leavingTrucks.Clear();
+        perkMasks.Clear();
+        BaseBenefitState.Changed(false);
         nextBaseId = 1;
         truckSerial = 0;
         nextAiGrowAt = 0f;
@@ -157,6 +177,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         WarState.UnbindOps();
         SupportFrontState.CameraTarget.Unbind();
         SupportFrontState.AirAsat.Unbind();
+        BaseBenefitState.ClearBindings();
     }
 
     private void OnDestroy()
@@ -171,6 +192,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         viewCache.Clear();
         activeJams.Clear();
         baseCache.Clear();
+        baseViews.Clear();
+        baseViewsRevision = -1;
         opsRevision++;
     }
 
@@ -265,7 +288,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         bool dirty = dirtyFlag;
         dirtyFlag = false;
         SyncOrbitalSites(gameTime);
+        if (RefreshAuthorities()) dirty = true;
         if (StepBases(now, gameTime)) dirty = true;
+        RefreshBenefits();
 
         for (int i = 0; i < serverSites.Count; i++)
         {
@@ -527,24 +552,28 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         int baseId;
         float[] familyFactor;
+        OpsAuthority authority;
         if (GameAccess.IsServer())
         {
             ServerBase b = FindBase(side, LocalOwner());
             baseId = b != null ? b.Id : 0;
             familyFactor = FamilyCostFactors(b);
+            authority = b != null ? b.Authority : ResolveAuthority(LocalOwner());
         }
         else
         {
             SyncDomainSitesFromViewCache();
             baseId = LocalBaseId(side);
-            familyFactor = TryGetBase(side, LocalOwner(), out OpsBaseWire own) ? own.FamilyCostFactors() : null;
+            bool hasOwn = TryGetBase(side, LocalOwner(), out OpsBaseWire own);
+            familyFactor = hasOwn ? own.FamilyCostFactors() : null;
+            authority = hasOwn ? own.Authority : ResolveAuthority(LocalOwner());
         }
         SyncOrbitalSites(WarState.GameTime);
 
         OpsPlanner.ComputeActionsAt(
             SitesOf(side, baseId), side, rZoneId, tx, tz, balance, WarState.GameTime,
             targetName, hostileOrContested, choiceScratch, m5Only: false, costFactor: WarState.GetOpsCostFactor(side),
-            familyCostFactor: familyFactor);
+            familyCostFactor: familyFactor, authority: authority);
         return choiceScratch;
     }
 
@@ -589,6 +618,13 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         ServerBase fob = FindBase(side, owner);
         if (fob == null && def.RequiredSite != WarOpsSiteKind.Satellite)
             return new WarOpsResult(false, isAi ? "No AI FOB" : "Found a FOB first: OPS run from your base");
+
+        // The owner's authorizations clear the tier and give their mastery; the rest of the call runs the mission as they see it.
+        OpsAuthority authority = fob != null ? fob.Authority : ResolveAuthority(owner);
+        if (!authority.Clears(def.Family, def.MinTier))
+            return new WarOpsResult(false, $"{def.Label} unavailable — {authority.LockReason(def.Family, def.MinTier)}");
+        def = authority.Apply(def);
+
         List<OpsSiteRecord> own = SitesOf(side, fob != null ? fob.Id : 0);
         if (!OpsPlanner.TrySelectSite(own, side, def, tx, tz, gameTime, out OpsSiteRecord site, out string reason))
             return new WarOpsResult(false, $"{def.Label} unavailable — {reason}");
@@ -1114,7 +1150,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             () => opsRevision,
             GetOpsActionsAt,
             CallOpsAction);
+        WarState.BindOpsBases(BaseViews);
         WarState.RegisterAiOpsPlanner(OnAiOpsPlanner);
+        BaseBenefitState.PerkMaskProvider = PerkMaskOf;
         SupportFrontState.AirAsat.Bind(attacker => { if (IsEnabled) SpaceOpsHandler.Active?.AirStrike(attacker); });
 
         SupportFrontState.CameraTarget.Bind(

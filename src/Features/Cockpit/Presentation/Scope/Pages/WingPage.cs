@@ -23,7 +23,7 @@ internal sealed class WingPage : ScopePageBase
     private readonly bool[] wasDamaged = new bool[Cap];
     private readonly float[] damagedUntil = new float[Cap];
     private int defenders;
-    private static readonly string[] MslWords = { "MSL", "MSL 1", "MSL 2", "MSL 3", "MSL 4", "MSL 5", "MSL 6", "MSL 7", "MSL 8" };
+    private static readonly string[] MslWords = { MfdStrings.Scope.Msl, MfdStrings.Scope.Msl1, MfdStrings.Scope.Msl2, MfdStrings.Scope.Msl3, MfdStrings.Scope.Msl4, MfdStrings.Scope.Msl5, MfdStrings.Scope.Msl6, MfdStrings.Scope.Msl7, MfdStrings.Scope.Msl8 };
     private readonly float[] trailX = new float[Cap * TrailLen], trailY = new float[Cap * TrailLen], trailXY = new float[TrailLen * 2];
     private readonly string[] seekerPre = new string[Cap], replyPost = new string[Cap], seekerFor = new string[Cap], replyFor = new string[Cap];
     private readonly float[] slotX = new float[Cap], slotY = new float[Cap];
@@ -40,7 +40,7 @@ internal sealed class WingPage : ScopePageBase
     private readonly ScopeAlign[] labelAlign = new ScopeAlign[LabelCap];
     private int labels;
 
-    private string headlineText = "IN SLOT";
+    private string headlineText = MfdStrings.Scope.InSlot;
     private int headlineKey = -1;
     private ScopeTone headlineTone = Dim;
     private bool headlineFlash;
@@ -49,11 +49,11 @@ internal sealed class WingPage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Wing;
 
-    public override string Title => "WING";
+    public override string Title => MfdStrings.Scope.Wing;
 
-    public override string IdleWord => "NO WING";
+    public override string IdleWord => MfdStrings.Scope.WingIdleStatus;
 
-    public override string IdleHint => "NO WINGMEN FLYING WITH YOU";
+    public override string IdleHint => MfdStrings.Scope.WingIdleHint;
 
     public override bool Fast => live && AnyAnimated();
 
@@ -97,7 +97,7 @@ internal sealed class WingPage : ScopePageBase
         {
             WingBoardMember m = d.Members[i];
             bool same = primed && seen[i] == m.Number;
-            string who = m.Name ?? "WINGMAN";
+            string who = m.Name ?? MfdStrings.Scope.Wingman;
             if (same && m.Damaged && !wasDamaged[i])
             {
                 env.Notice?.Invoke("wing", HudTone.Warning, who + " HIT", m.HasHull ? "HULL " + (int)Math.Round(m.Hull * 100f) + "%" : null);
@@ -154,9 +154,9 @@ internal sealed class WingPage : ScopePageBase
             if (key != headlineKey) text = "#" + number + (kind == 1 ? " DAMAGED" : kind == 2 ? " DEFEND" : " WINCH");
             flash = now < flashUntil && flashFor == number;
         }
-        else if (d.Engaged) { key = 1; if (key != headlineKey) text = "ENGAGE"; }
-        else if (out_ > 0) { key = 1000 + out_; if (key != headlineKey) text = out_ + " OUT"; }
-        else { key = 2; if (key != headlineKey) text = "IN SLOT"; }
+        else if (d.Engaged) { key = 1; if (key != headlineKey) text = MfdStrings.Scope.Engage; }
+        else if (out_ > 0) { key = 1000 + out_; if (key != headlineKey) text = MfdStrings.Scope.Out(out_); }
+        else { key = 2; if (key != headlineKey) text = MfdStrings.Scope.InSlot; }
         if (key != headlineKey) { headlineKey = key; headlineText = text; }
         headlineTone = tone;
         headlineFlash = flash;
@@ -183,7 +183,7 @@ internal sealed class WingPage : ScopePageBase
         int n = 0, count = Math.Min(d.Count, Cap);
         if (d.HasAutopilot)
         {
-            into[n++] = new GaugeSpec { Id = "ap", Label = "AUTOPILOT", Kind = GaugeKind.Mode, Text = d.ApText, Sub = d.ApSub, Value = d.ApProgress, Tone = Ink };
+            into[n++] = new GaugeSpec { Id = "ap", Label = MfdStrings.Scope.Autopilot, Kind = GaugeKind.Mode, Text = d.ApText, Sub = d.ApSub, Value = d.ApProgress, Tone = Ink };
         }
         if (count <= WingBoardMath.MaxRows) return n;
 
@@ -199,7 +199,7 @@ internal sealed class WingPage : ScopePageBase
             fuelSub = lowest.Bingo ? "BINGO #" + lowest.Number : lowest.Joker ? "JOKER #" + lowest.Number : "";
         }
         ScopeTone fuelTone = lowest.Bingo || minFuel < 0.25f ? Amber : Ink;
-        into[n++] = new GaugeSpec { Id = "wfuel", Label = "WING FUEL", Kind = GaugeKind.Bar, Value = minFuel, Text = fuelText, Sub = fuelSub, Tone = fuelTone };
+        into[n++] = new GaugeSpec { Id = "wfuel", Label = MfdStrings.Scope.WingFuel, Kind = GaugeKind.Bar, Value = minFuel, Text = fuelText, Sub = fuelSub, Tone = fuelTone };
         return n;
     }
 
@@ -286,7 +286,7 @@ internal sealed class WingPage : ScopePageBase
         float halfY = Py - R / 2f + 8f;
         g.Text(halfScale, Px + 4f, halfY, Dim, 12f, ScopeAlign.Left);
         placer.Reserve(Px + 4f, Px + 4f + ScopeCanvas.TextW(halfScale, 12f), halfY);
-        ReadOnlySpan<char> rimScale = ScopeStr.Cat("", Scale(WingBoardMath.RimM), imperial ? " FT" : " M");
+        ReadOnlySpan<char> rimScale = ScopeStr.Cat("", Scale(WingBoardMath.RimM), imperial ? MfdStrings.Scope.FeetSuffix : MfdStrings.Scope.MetersSuffix);
         float rimY = Py - R + 10f;
         g.Text(rimScale, Px + 4f, rimY, Dim, 12f, ScopeAlign.Left);
         placer.Reserve(Px + 4f, Px + 4f + ScopeCanvas.TextW(rimScale, 12f), rimY);
@@ -397,7 +397,7 @@ internal sealed class WingPage : ScopePageBase
     {
         int shown = Math.Min(n, WingBoardMath.MaxRows);
         for (int i = 0; i < shown; i++) Block(g, d.Members[i], i, WingBoardMath.BlockTop + i * WingBoardMath.BlockPitch, t);
-        if (n > shown) g.Text(ScopeStr.Cat("+", n - shown, " AC"), 0f, 164f, Dim, HudType.Label);
+        if (n > shown) g.Text(ScopeStr.Cat("+", n - shown, MfdStrings.Scope.AircraftCountSuffix), 0f, 164f, Dim, HudType.Label);
     }
 
     private void Block(ScopeCanvas g, in WingBoardMember m, int index, float a, float t)
@@ -419,7 +419,7 @@ internal sealed class WingPage : ScopePageBase
         float b = a + WingBoardMath.LinePitch, x = X + 22f, w = W - 22f;
         if (low)
         {
-            float fw = g.Text(m.Bingo ? "BINGO" : m.Joker ? "JOKER" : ScopeStr.Pct((int)Math.Round(m.Fuel * 100f)), x, b, Amber, HudType.Label, ScopeAlign.Left, true) + 8f;
+            float fw = g.Text(m.Bingo ? MfdStrings.Scope.Bingo : m.Joker ? MfdStrings.Scope.Joker : ScopeStr.Pct((int)Math.Round(m.Fuel * 100f)), x, b, Amber, HudType.Label, ScopeAlign.Left, true) + 8f;
             x += fw;
             w -= fw;
         }
@@ -431,7 +431,7 @@ internal sealed class WingPage : ScopePageBase
         string unit = units == AvUnits.Imperial ? " FT" : " M";
         if (m.Damaged && st != WingState.Damaged)
         {
-            ReadOnlySpan<char> hit = m.HasHull ? ScopeStr.Cat("HIT - HULL ", (int)Math.Round(m.Hull * 100f), "%") : "HIT";
+            ReadOnlySpan<char> hit = m.HasHull ? ScopeStr.Cat(MfdStrings.Scope.HullHitPrefix, (int)Math.Round(m.Hull * 100f), "%") : MfdStrings.Scope.Hit;
             float hw = ScopeCanvas.TextW(hit, 12f);
             g.Text(hit, x + w, y, Amber, 12f, ScopeAlign.Right, true);
             w -= hw + 8f;
@@ -439,23 +439,23 @@ internal sealed class WingPage : ScopePageBase
         switch (st)
         {
             case WingState.Form:
-                g.FitText(ScopeStr.Cat("SLOT ", m.Number, " - ERR ", Round5(m.SlotErrM), unit), x, y, w, tone);
+                g.FitText(ScopeStr.Cat(MfdStrings.Scope.SlotPrefix, m.Number, MfdStrings.Scope.SlotErrorSeparator, Round5(m.SlotErrM), unit), x, y, w, tone);
                 break;
             case WingState.Join:
-                g.FitText(ScopeStr.Cat("REJOIN ", Round5(m.SlotErrM), units == AvUnits.Imperial ? " FT TO SLOT" : " M TO SLOT"), x, y, w, tone);
+                g.FitText(ScopeStr.Cat(MfdStrings.Scope.RejoinPrefix, Round5(m.SlotErrM), units == AvUnits.Imperial ? MfdStrings.Scope.FeetToSlotSuffix : MfdStrings.Scope.MetersToSlotSuffix), x, y, w, tone);
                 break;
             case WingState.Engage:
-                if (m.HasTarget) { g.Text("TGT", x, y, tone); NameThenRange(g, m.TargetName, m.TargetRangeM, x + 31f, y, w - 31f, tone); }
-                else g.Text("ENGAGED", x, y, tone);
+                if (m.HasTarget) { g.Text(MfdStrings.Scope.Tgt, x, y, tone); NameThenRange(g, m.TargetName, m.TargetRangeM, x + 31f, y, w - 31f, tone); }
+                else g.Text(MfdStrings.Scope.Engaged, x, y, tone);
                 break;
-            case WingState.Winch: g.Text("NO AMMUNITION", x, y, tone); break;
+            case WingState.Winch: g.Text(MfdStrings.Scope.NoAmmunition, x, y, tone); break;
             case WingState.Rtb:
             case WingState.Refit:
-                if (m.HasField) { g.Text(m.State == WingState.Rtb ? "RTB" : "REFIT", x, y, tone); float lw = m.State == WingState.Rtb ? 31f : 47f; NameThenRange(g, m.Field, m.FieldM, x + lw, y, w - lw, tone); }
-                else g.Text(m.State == WingState.Rtb ? "RETURNING" : "REFIT", x, y, tone);
+                if (m.HasField) { g.Text(m.State == WingState.Rtb ? MfdStrings.Scope.Rtb : MfdStrings.Scope.Refit, x, y, tone); float lw = m.State == WingState.Rtb ? 31f : 47f; NameThenRange(g, m.Field, m.FieldM, x + lw, y, w - lw, tone); }
+                else g.Text(m.State == WingState.Rtb ? MfdStrings.Scope.Returning : MfdStrings.Scope.Refit, x, y, tone);
                 break;
             case WingState.Damaged:
-                if (m.HasHull) g.Text(ScopeStr.Cat("HIT - HULL ", (int)Math.Round(m.Hull * 100f), "%"), x, y, tone); else g.Text("HIT", x, y, tone);
+                if (m.HasHull) g.Text(ScopeStr.Cat(MfdStrings.Scope.HullHitPrefix, (int)Math.Round(m.Hull * 100f), "%"), x, y, tone); else g.Text(MfdStrings.Scope.Hit, x, y, tone);
                 break;
             case WingState.Defend:
                 if (m.HasThreat)
@@ -465,12 +465,12 @@ internal sealed class WingPage : ScopePageBase
                     if (float.IsFinite(m.ThreatTtiS))
                         g.FitText(ScopeStr.Cat(seekerPre[index], (int)Math.Ceiling(Math.Max(0f, m.ThreatTtiS)), replyPost[index]), x, y, w, tone);
                     else
-                        g.FitText(ScopeStr.Cat(seekerPre[index], "- ", m.ThreatReply ?? "EVADE"), x, y, w, tone);
+                        g.FitText(ScopeStr.Cat(seekerPre[index], "- ", m.ThreatReply ?? MfdStrings.Scope.Evade), x, y, w, tone);
                 }
-                else g.Text("MISSILE - DEFENDING", x, y, tone);
+                else g.Text(MfdStrings.Scope.MissileDefending, x, y, tone);
                 break;
-            case WingState.Ground: g.Text("ON THE GROUND", x, y, tone); break;
-            default: g.Text("LANDING", x, y, tone); break;
+            case WingState.Ground: g.Text(MfdStrings.Scope.OnTheGround, x, y, tone); break;
+            default: g.Text(MfdStrings.Scope.Landing, x, y, tone); break;
         }
     }
 

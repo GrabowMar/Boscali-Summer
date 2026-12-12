@@ -113,7 +113,7 @@ internal sealed partial class StrikePage
         {
             float w = g.Text(ScopeStr.Distance("", m.RangeM, units, 12), 9f, y0 + 38f + dy, Dim);
             int brg = (int)Math.Round(m.BearingDeg) % 360;
-            g.Text(ScopeStr.Cat(brg < 10 ? "BRG 00" : brg < 100 ? "BRG 0" : "BRG ", brg), 9f + w + 8f, y0 + 38f + dy, Dim);
+            g.Text(ScopeStr.Cat(brg < 10 ? MfdStrings.Scope.BearingOneDigit : brg < 100 ? MfdStrings.Scope.BearingTwoDigits : MfdStrings.Scope.BearingPrefix, brg), 9f + w + 8f, y0 + 38f + dy, Dim);
         }
 
         for (int k = 0; k <= 4; k++)
@@ -210,14 +210,14 @@ internal sealed partial class StrikePage
         if (soon && m.Eta > 0f && m.Eta <= StrikeMath.ConvergeSeconds) g.Ring(tx, ty, 6f + 14f * (m.Eta / StrikeMath.ConvergeSeconds), Hi, 0.9f);
         if (!flying) Burst(g, tx, ty, since, Hi);
         if (!flying && since < StrikeMath.Hold + 1f && !(cruise && since < 0.9f))
-            g.Stamp(StrikeMath.Kinetic(m.Kind) ? "IMPACT" : "BURST", 292f, y0 + 22f + dy, Hi, 12f, 0f, since < 0.25f ? since / 0.25f : 1f);
+            g.Stamp(StrikeMath.Kinetic(m.Kind) ? MfdStrings.Scope.Impact : MfdStrings.Scope.Burst, 292f, y0 + 22f + dy, Hi, 12f, 0f, since < 0.25f ? since / 0.25f : 1f);
 
         if (ph == StrikePhase.Impact || ph == StrikePhase.Done) g.Check(417f, y0 + 19f + dy, 11f, ph == StrikePhase.Done ? Dim : Hi, 1f, 2f);
         else
         {
             int secs = (int)Math.Ceiling(ph == StrikePhase.Effect ? Math.Max(0f, m.Linger - since) : m.Eta);
-            g.Text(ScopeStr.Int(secs), 435f - ScopeCanvas.TextW("S", 12f) - 4f, y0 + 19f + dy, soon ? Hi : Ink, soon ? HudType.Emphasis : HudType.Value, ScopeAlign.Right, true);
-            g.Text("S", 435f, y0 + 22f + dy, Dim, 12f, ScopeAlign.Right);
+            g.Text(ScopeStr.Int(secs), 435f - ScopeCanvas.TextW(MfdStrings.Scope.S, 12f) - 4f, y0 + 19f + dy, soon ? Hi : Ink, soon ? HudType.Emphasis : HudType.Value, ScopeAlign.Right, true);
+            g.Text(MfdStrings.Scope.S, 435f, y0 + 22f + dy, Dim, 12f, ScopeAlign.Right);
         }
         g.Text(OpsScopeWords.Phase(m, ph), 435f, y0 + 37f + dy, ph == StrikePhase.Warn || ph == StrikePhase.Fall || ph == StrikePhase.Flight ? Ink : Dim, 12f, ScopeAlign.Right, soon);
     }
@@ -240,9 +240,9 @@ internal sealed partial class StrikePage
         float t = now, rem = d.SatLeft, total = d.SatTotal, cx = 184f, cy = 224f;
         bool late = StrikeMath.SatLate(rem);
         ScopeTone tone = late ? Amber : Ink;
-        g.Text(d.SatCamera ? "SAT OPTICAL" : "SAT RADAR", 8f, 186f, Dim, 12f, ScopeAlign.Left, true);
+        g.Text(d.SatCamera ? MfdStrings.Scope.SatOptical : MfdStrings.Scope.SatRadar, 8f, 186f, Dim, 12f, ScopeAlign.Left, true);
         int contacts = d.SatContacts;
-        g.Text(contacts <= 0 ? "NO CONTACTS" : ScopeStr.Cat("", contacts, contacts == 1 ? " CONTACT" : " CONTACTS"), 204f, 186f, contacts > 0 ? Ink : Dim, 12f, ScopeAlign.Right);
+        g.Text(contacts <= 0 ? MfdStrings.Scope.NoContacts : ScopeStr.Cat("", contacts, contacts == 1 ? MfdStrings.Scope.OneContactSuffix : MfdStrings.Scope.ManyContactsSuffix), 204f, 186f, contacts > 0 ? Ink : Dim, 12f, ScopeAlign.Right);
 
         const float ox = 74f, oy = 330f, R = 126f, a = -7f, gyL = 262f, rw = 33f;
         float bx = ox + R * Mathf.Sin(a * Mathf.Deg2Rad), by = oy - R * Mathf.Cos(a * Mathf.Deg2Rad), xf = bx;
@@ -264,8 +264,8 @@ internal sealed partial class StrikePage
         g.Ring(cx, cy, 17f, Faint, 1f, 2f);
         if (frac > 0.003f) g.Arc(cx, cy, 17f, 0f, 360f * frac - 0.01f, tone, 1f, 2f);
         g.Text(ScopeStr.Int((int)Math.Ceiling(rem)), cx, cy + 1f, late ? Amber : Hi, 14f, ScopeAlign.Center, true);
-        g.Text("IN VIEW", cx, 252f, late ? Amber : Dim, 12f, ScopeAlign.Center, late);
-        g.Text(d.SatCamera ? "R2 CAMERA" : "R1 RECON", cx, 266f, Dim, 12f, ScopeAlign.Center);
+        g.Text(MfdStrings.Scope.InView, cx, 252f, late ? Amber : Dim, 12f, ScopeAlign.Center, late);
+        g.Text(d.SatCamera ? MfdStrings.Scope.R2Camera : MfdStrings.Scope.R1Recon, cx, 266f, Dim, 12f, ScopeAlign.Center);
     }
 
     private static void NodeGlyph(ScopeCanvas g, ChainNodeKind kind, float x, float y, ScopeTone tone, bool held)
@@ -292,8 +292,8 @@ internal sealed partial class StrikePage
         bool hopping = d.CyberHopping;
         int held = d.ChainHeld, hopTo = hopping ? held : -1;
         ScopeTone tt = StrikeMath.TraceTone(d.Trace);
-        g.Text("CYBER", 228f, 186f, Dim, 12f, ScopeAlign.Left, true);
-        g.Text(hopping ? "HOPPING" : "HOLDING", 436f, 186f, hopping ? Ink : Dim, 12f, ScopeAlign.Right, true);
+        g.Text(MfdStrings.Scope.Cyber, 228f, 186f, Dim, 12f, ScopeAlign.Left, true);
+        g.Text(hopping ? MfdStrings.Scope.Hopping : MfdStrings.Scope.Holding, 436f, 186f, hopping ? Ink : Dim, 12f, ScopeAlign.Right, true);
 
         for (int i = 0; i < 4; i++)
         {
@@ -327,12 +327,12 @@ internal sealed partial class StrikePage
             g.Text(OpsScopeWords.Node(kind), x, 233f, nt, 12f, ScopeAlign.Center, target);
         }
 
-        g.Text("TRACE", 228f, 250f, Dim);
+        g.Text(MfdStrings.Scope.Trace, 228f, 250f, Dim);
         g.Bar(272f, 249f, 128f, 3f, d.Trace / 100f, tt);
         g.BarTick(272f, 249f, 128f, 3f, StrikeMath.TraceCaution / 100f, d.Trace >= StrikeMath.TraceCaution ? Amber : Dim);
         g.BarTick(272f, 249f, 128f, 3f, StrikeMath.TraceWarning / 100f, d.Trace >= StrikeMath.TraceWarning ? Red : Dim);
         g.Text(ScopeStr.Pct((int)Math.Round(d.Trace)), 436f, 250f, tt == Ink ? Hi : tt, 12f, ScopeAlign.Right, true);
-        if (hopping && d.ChainCount > held) g.Text(ScopeStr.Cat(OpsScopeWords.Hop(d.Chain[held]), (int)Math.Ceiling(d.HopLeft), "S"), 228f, 266f, Ink);
+        if (hopping && d.ChainCount > held) g.Text(ScopeStr.Cat(OpsScopeWords.Hop(d.Chain[held]), (int)Math.Ceiling(d.HopLeft), MfdStrings.Scope.S), 228f, 266f, Ink);
         else if (held > 0) g.Text(OpsScopeWords.Held(d.Chain[held - 1]), 228f, 266f, Hi);
     }
 

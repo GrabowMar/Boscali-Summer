@@ -180,12 +180,8 @@ internal static class MegaplaneTemplate
         var cockpitFittings = new List<Renderer>();
         if (!GameManager.IsHeadless) MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes, cockpitFittings);
         MegaplaneLod.Install(nodes, cockpitFittings);
-        definition.description = $"A fission-powered heavy aircraft with a {definition.width:0} m span and eight engine pods. " +
-            "Pick one of three presets in the loadout menu — Cargo Groza, Carrier Groza, or Destroyer Groza — with focused role customisation on top. " +
-            "Cargo Groza carries vehicles, paratroops, a Skywell tender and forward VLS. Carrier Groza operates two recoverable parasite fighters (Vortex or Revoker with selectable Standard / CAP / Strike fits), wing drones and aft VLS. " +
-            "Destroyer Groza pairs the retractable RG-240 Trident or 24-round ALM-C450 cruise bank with twin VLS batteries and heavy strike racks. " +
-            "All three roles retain coordinated CR-30 Coil batteries, flank rail howitzers, 480 flares, and radial-menu fire control with target cycling on fire. " +
-            "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
+        definition.description = $"A fission-powered heavy aircraft with a {definition.width:0} m span, flown as a cargo lifter, " +
+            "fighter carrier or destroyer. Starts airborne; at low speed lower the gear, add throttle and pull back.";
         MegaplaneGuns.Graft(encyclopedia, aircraft, nodes);
         MegaplaneBayTemplate.Build(encyclopedia, aircraft, nodes);
         go.AddComponent<MegaplaneBayOperations>();

@@ -9,9 +9,6 @@ internal static class HelmetMath
     public const float DefaultCurvature = .55f;
     public const float DefaultReflection = 1f;
 
-    public static float Sanitize(float value, float fallback) =>
-        Scalar.IsFinite(value) ? Scalar.Clamp01(value) : fallback;
-
     public static float ElectroTint(float sunElevationDeg, float sunFacing01, float ambient01)
     {
         float elevation = VisorMath.SunVisor(sunElevationDeg);
@@ -225,22 +222,4 @@ internal sealed class KneeboardSchedule
         attempted = dirty = false;
         UseCamera = true;
     }
-}
-
-internal static class VegetationRules
-{
-    public const float ShrubMultiplier = .006f;
-    public const float ShrubMinScale = .75f;
-    public const float ShrubHeightFactor = .75f;
-
-    public static bool CanRedistribute(float dominantMultiplier, float dominantExponent,
-        float dominantThreshold, float shrubMultiplier, float shrubExponent, float shrubThreshold) =>
-        Finite(dominantMultiplier) && Finite(dominantExponent) && Finite(dominantThreshold) &&
-        Finite(shrubMultiplier) && Finite(shrubExponent) && Finite(shrubThreshold) &&
-        dominantThreshold >= 0f && shrubThreshold <= 1f && dominantThreshold <= shrubThreshold &&
-        dominantExponent > 0f && dominantExponent <= shrubExponent &&
-        shrubMultiplier >= 0f && shrubMultiplier <= dominantMultiplier &&
-        ShrubMultiplier <= dominantMultiplier;
-
-    private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 }

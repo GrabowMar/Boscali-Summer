@@ -42,9 +42,9 @@ internal sealed class DiagnosticSettings
             "Log bounded runtime diagnostics and individual feature events. " +
             "Client-local: affects this machine's log only.");
         BypassRequirements = config.Bind("Debug", "BypassRequirements", false,
-            "TESTING AID, NOT A PLAY MODE. Grants every perk for free, authorises every " +
-            "support action, and charges no allocation, so the perk board shows FREE and no " +
-            "point is ever spent. Leave this false for normal play. " +
+            "TESTING AID, NOT A PLAY MODE. Grants every authorization for free, clears every " +
+            "OPS tier and mastery for your base, and charges no allocation, so the authorization " +
+            "board shows FREE and no point is ever spent. Leave this false for normal play. " +
             "Host-authoritative: on a server, only the host's value decides what is allowed.");
         DisableOpsCooldowns = config.Bind("Debug", "DisableOpsCooldowns", false,
             "DEBUG CHEAT: Disable loading times (cooldowns) between abilities in OPS, " +

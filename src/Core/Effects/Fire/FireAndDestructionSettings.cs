@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -19,7 +20,7 @@ internal sealed class FireAndDestructionSettings
         FiresEnabled = fires.HostToggle(1, "Enabled", true,
             "Allow impacts on forests and buildings to ignite fires. " +
             "Host-authoritative: on a server, only the host's value applies.",
-            "FIRE IGNITION",
+            MfdStrings.Settings.FireIgnition,
             "Impacts on forests and buildings can start fires that then spread on their own.",
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
 
@@ -27,7 +28,7 @@ internal sealed class FireAndDestructionSettings
             "Overall ignition, spread and visual intensity. Performance budgets stay " +
             "bounded at any value, so this cannot turn a long mission into a slideshow. " +
             "Host-authoritative: on a server, only the host's value applies.",
-            "FIRE INTENSITY",
+            MfdStrings.Settings.FireIntensity,
             "Ignition chance, spread and visual intensity. Performance budgets stay bounded at any value.",
             v => Mathf.RoundToInt(v * 100f) + "%",
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
@@ -36,7 +37,7 @@ internal sealed class FireAndDestructionSettings
             "Maximum concurrent fire sites. Lower values limit new ignitions and spread " +
             "after the current fires expire; existing fires are not removed. Host-owned " +
             "and shared with clients during the session.",
-            "MAX FIRE SITES",
+            MfdStrings.Settings.MaxFireSites,
             "Load limit for new fire sites; current fires expire normally. Lower values reduce fire simulation and effects.",
             null,
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
@@ -44,7 +45,7 @@ internal sealed class FireAndDestructionSettings
         DemolishUnoccupiedBuildings = fires.HostToggle(3, "DemolishUnoccupiedBuildings", true,
             "Demolish a civilian building after its fire burns out, unless it has a faction " +
             "owner. Host-authoritative: on a server, only the host's value applies.",
-            "BURN DOWN SHELLS",
+            MfdStrings.Settings.BurnDownShells,
             "Demolish a civilian building after its fire burns out, unless a faction owns it.",
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
     }

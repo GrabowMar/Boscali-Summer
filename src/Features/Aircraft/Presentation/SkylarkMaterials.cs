@@ -774,6 +774,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
     private static readonly int BaseColor = ShaderIds.BaseColor;
     [SerializeField] private Transform[] ducts, rotors, vanes, airbrakes, airbrakePistons, airbrakeLugs, flaps;
     [SerializeField] private Transform[] canopyBarrels, canopyRods, canopyBasePins, canopyBowPins;
+    [SerializeField] private Transform canopyHinge;
     [SerializeField] private Renderer[] rotorMeshes, rotorBlur, rotorHubs;
     [SerializeField] private UnitPart airbrakePart;
     [SerializeField] private UnitPart[] fanParts, flapParts;
@@ -828,6 +829,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
             flaps[0] != null ? flaps[0].GetComponentInParent<UnitPart>(true) : null,
             flaps[1] != null ? flaps[1].GetComponentInParent<UnitPart>(true) : null
         };
+        canopyHinge = nodes["SkylarkCanopyHinge"];
         canopyBarrels = new[] { FindOpt("CanopyStrutBarrel_L"), FindOpt("CanopyStrutBarrel_R") };
         canopyRods = new[] { FindOpt("CanopyStrutRod_L"), FindOpt("CanopyStrutRod_R") };
         canopyBasePins = new[] { FindOpt("CanopyStrutBasePin_L"), FindOpt("CanopyStrutBasePin_R") };
@@ -977,10 +979,12 @@ internal sealed class SkylarkAnimation : MonoBehaviour
                     flapHinges[i].Step(flapTarget ? 1f : 0f, 1.4f, Time.deltaTime);
         }
 
-        if (primaryCanopy != null && !aircraft.HasEjected() && canopyBarrels != null)
+        if (canopyBarrels != null)
         {
-            float open = primaryCanopy.openAmount;
-            bool showStruts = open > .01f;
+            bool showStruts = primaryCanopy != null && canopyHinge != null && primaryCanopy.ejectionTransform != null
+                && primaryCanopy.ejectionTransform.IsChildOf(canopyHinge);
+            if (showStruts)
+                canopyHinge.localRotation = Quaternion.AngleAxis(-38f * Mathf.SmoothStep(0f, 1f, primaryCanopy.openAmount), Vector3.right);
             for (int i = 0; i < canopyBarrels.Length; i++)
             {
                 if (canopyBarrels[i] != null)

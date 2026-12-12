@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using System;
 using System.Globalization;
 using BepInEx.Configuration;
@@ -16,18 +17,18 @@ internal sealed class NationSettings
         SettingsSection s = ctx.Settings("Nation");
         Enabled = s.HostToggle(1, "Enabled", true,
             "Run the nation layer in Escalation, Terminal Control and Domination: factories produce the stock, and war support, a doctrine and the cabinet move the war.",
-            "FACTORIES AND POLITICS",
+            MfdStrings.Settings.FactoriesAndPolitics,
             "Run the nation layer in Escalation, Terminal Control and Domination. Factories produce the stock; war support, one doctrine and the cabinet move the war. The staff runs it when nobody does.",
             tableSection: "NATION");
         StartingStock = s.HostNumber(2, "StartingStock", 0.5f, 0.25f, 1f, 0.05f,
             "Share of the mission's own aircraft and vehicle stock each faction starts with. The rest has to be produced.",
-            "STARTING STOCK",
+            MfdStrings.Settings.StartingStock,
             "Share of the mission's own aircraft and vehicle stock a faction starts with; the rest is produced. Read at mission start.",
             value => Math.Round(value * 100f) + " %",
             tableSection: "NATION");
         FactoryCost = s.HostNumber(3, "FactoryCost", 2500, 1000, 20000, 500,
             "Faction funds a new factory costs.",
-            "FACTORY COST",
+            MfdStrings.Settings.FactoryCost,
             "Faction funds a new factory costs.",
             tableSection: "NATION");
     }
@@ -56,12 +57,12 @@ internal sealed class HighCommandSettings
             "Run the chain-of-command layer: generated staff, command posts, VIP convoys, bounties and stipends.");
         EconomyEnabled = s.HostToggle(1, "EconomyEnabled", true,
             "Pay survival stipends and kill bounties through the vanilla faction account. Off keeps the page informational.",
-            "STIPENDS AND KILL PAY",
+            MfdStrings.Settings.StipendsAndKillPay,
             "Pay the staff's survival income and the cash for killing an enemy commander through the vanilla faction account. Off keeps the page informational.",
             tableSection: "HIGH COMMAND");
         TransfersEnabled = s.HostToggle(2, "TransfersEnabled", true,
             "Commanders occasionally travel between friendly bases in ground convoys. Intercepting the lead vehicle kills them.",
-            "VIP CONVOYS",
+            MfdStrings.Settings.VipConvoys,
             "Commanders occasionally travel between friendly bases in ground convoys. Intercepting the lead vehicle kills them.",
             tableSection: "HIGH COMMAND");
         StipendIntervalSeconds = s.HostOnly("StipendIntervalSeconds", 120,
@@ -110,7 +111,7 @@ internal sealed class DynamicOperationsSettings
             "Pool of 17 contracts: combat, patrol, jamming, insertion, rescue/return, reconnaissance, strike assessment, supply escort/interdiction, repair cover, jammer hunts, intelligence return and aftermath surveys. Accept through MIS > JOBS; server-owned rewards. Restart after changing. MIS > JOBS requires Command.ExpandedMapUi.");
         RewardMultiplier = s.HostNumber(1, "RewardMultiplier", 1f, 0.25f, 4f, 0.25f,
             "Scale mission money and XP. Money uses the normal faction tax; XP is vanilla mission score.",
-            "REWARD SCALE",
+            MfdStrings.Settings.RewardScale,
             "Scale mission money and XP for accepted contracts. Money uses the normal faction tax; XP is vanilla mission score.",
             v => v.ToString("0.00", CultureInfo.InvariantCulture) + "x",
             tableSection: "DYNAMIC OPERATIONS");
@@ -139,12 +140,12 @@ internal sealed class EventsSettings
             "Run the rotating world-event director: one curated event at a time with its real gameplay modifier, shown on the EVN bezel screen. On the host this stops rotation; on a client it hides the panel and alert only, because the host's events still price support for that player.");
         SuperEventsEnabled = s.HostToggle(1, "SuperEventsEnabled", true,
             "Let the director escalate to scripted superevents: rare, faction-targeted interventions that fund, supply and price the theater toward a story. Host-authoritative; off leaves minor and medium events only.",
-            "SUPEREVENTS",
+            MfdStrings.Settings.Superevents,
             "Allow scripted, faction-targeted superevents when the theater leans.",
             tableSection: "WORLD EVENTS");
         EffectStrength = s.HostNumber(2, "EffectStrength", 1f, 0f, 2f, 0.05f,
             "Scales every event modifier without editing the catalog. 1.0 is the shipped balance, 0.5 halves each effect, 0 makes events flavor only, 2.0 doubles each effect. Host-authoritative: on a server, only the host's value applies.",
-            "EFFECT STRENGTH",
+            MfdStrings.Settings.EffectStrength,
             "Scales every event modifier without editing the catalog. 0 makes events flavour only.",
             v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%",
             tableSection: "WORLD EVENTS");
@@ -161,7 +162,7 @@ internal sealed class EventsSettings
             "Show the superevent alert banner when one begins. Client-local: every player chooses for themselves.");
         PicturesEnabled = s.ClientToggle("PicturesEnabled", true,
             "Show event artwork. OFF replaces pictures in EVN cards, archive dossiers and superevent alerts with a generic event symbol. Client-local; applies now without changing event effects.",
-            "EVENT PICTURES",
+            MfdStrings.Settings.EventPictures,
             "Show event artwork. OFF uses a generic event symbol in event cards, archive dossiers and alerts. Applies now.",
             SettingsTab.Visuals, "MISSIONS");
         AlertSeconds = s.Entry("AlertSeconds", 24,
@@ -186,12 +187,12 @@ internal sealed class TrenchesSettings
             "Enable autonomous, dynamic modular trench network growth and battlefield fortification.");
         MaxTrenchPositions = s.HostNumber(1, "MaxNetworks", 6, 1, 8, 1,
             "Maximum concurrent trench positions per theater.",
-            "MAX NETWORKS",
+            MfdStrings.Settings.MaxNetworks,
             "Maximum concurrent trench positions per theater. Lower values limit future positions; existing lines remain.",
             tableSection: "TRENCHES");
         GrowthIntervalSeconds = s.HostNumber(2, "GrowthIntervalSeconds", 60f, 15f, 180f, 15f,
             "Interval in seconds between autonomous trench growth and fortification ticks.",
-            "GROWTH INTERVAL",
+            MfdStrings.Settings.GrowthInterval,
             "Seconds between trench growth passes. Higher values reduce host work and slow fortification.",
             v => v.ToString("0", CultureInfo.InvariantCulture) + "s",
             tableSection: "TRENCHES");
@@ -221,13 +222,13 @@ internal sealed class TheaterOpsSettings
             "Run Living Front: one host-owned staff per faction offers bounded operations and directs nearby autonomous forces. Native production, combat and player orders remain authoritative.");
         FrontlineTacticsEnabled = s.HostToggle(1, "FrontlineTacticsEnabled", true,
             "Let the staff steer AI ground vehicles: group them, stage them behind the line and advance them on the pilot's operation. Off: they keep the game's own orders. Vanilla supply and player orders remain authoritative.",
-            "FRONTLINE TACTICS",
+            MfdStrings.Settings.FrontlineTactics,
             "AI ground groups follow the staff's operation: they form up behind the line, then advance. Off: vehicles keep the game's own orders; the staff still plans.",
             unavailable: () => rtsOwnsOrders() ? "GROUND CONTROL RTS OWNS GROUND ORDERS" : null,
             tableSection: "THEATER OPS");
         AiStaffConvoys = s.HostToggle(2, "AiStaffConvoys", false,
             "Host only. AI-only factions buy one combat convoy from their own pool every 2 minutes while their operation runs, and only when the pool holds at least twice the price. Off (default): AI factions stay at vanilla strength. Factions with a pilot buy waves by finished sorties and ignore this.",
-            "AI STAFF CONVOYS",
+            MfdStrings.Settings.AiStaffConvoys,
             "AI-only factions buy one combat convoy from their own pool every 2 minutes while their operation runs, and only when the pool holds at least twice the price. Off (default): AI factions stay at vanilla strength.",
             tableSection: "THEATER OPS");
     }
@@ -258,59 +259,59 @@ internal sealed class CombatAdjustSettings
             "Install combat adjustments at startup: fewer sightings on the shared picture, drifting old contacts, missiles that can fail, smoke, ship decoys and SAM radars that go dark.");
         LinkDiscipline = s.HostToggle(1, "LinkDiscipline", true,
             "Only radars and aircraft put what they see on the shared picture straight away. Ground and ship lookouts report distant contacts only now and then; close contacts always.",
-            "LINK DISCIPLINE",
+            MfdStrings.Settings.LinkDiscipline,
             "Radars and aircraft share what they see at once; ground and ship lookouts report distant contacts only now and then.",
             unavailable: owned, tableSection: "COMBAT");
         TrackFog = s.HostToggle(2, "TrackFog", true,
             "A contact nobody is reporting drifts on the map and in the AI's picture, further the longer it goes unseen. Contacts being reported stay exact.",
-            "TRACK FOG",
+            MfdStrings.Settings.TrackFog,
             "Contacts nobody is reporting drift, further the longer they go unseen. Contacts being reported stay exact.",
             unavailable: owned, tableSection: "COMBAT");
         ArmourSmoke = s.HostToggle(3, "ArmourSmoke", true,
             "Armoured vehicles pop smoke at laser, TV and IR guided weapons coming for them (2 charges). Smoke breaks those locks and hides the vehicle from lookouts.",
-            "ARMOUR SMOKE",
+            MfdStrings.Settings.ArmourSmoke,
             "Armoured vehicles pop smoke at laser, TV and IR guided weapons; the smoke breaks those locks.",
             tableSection: "COMBAT");
         ShipDecoys = s.HostToggle(4, "ShipDecoys", true,
             "Ships fire chaff and decoy salvos at guided missiles coming for them (6 salvos).",
-            "SHIP DECOYS",
+            MfdStrings.Settings.ShipDecoys,
             "Ships fire chaff and decoy salvos at guided missiles coming for them.",
             tableSection: "COMBAT");
         SamEmcon = s.HostToggle(5, "SamEmcon", true,
             "Ground radars switch off when an anti-radiation missile comes for them, then back on once it is gone. The site is blind while it hides.",
-            "SAM EMCON",
+            MfdStrings.Settings.SamEmcon,
             "Ground radars switch off when an anti-radiation missile comes for them.",
             tableSection: "COMBAT");
         LinkChance = s.HostNumber(10, "LinkChance", 0.25f, 0f, 1f, 0.05f,
             "Chance that a lookout's sighting of a distant contact reaches the shared picture on each scan.",
-            "LINK CHANCE",
+            MfdStrings.Settings.LinkChance,
             "Chance a lookout's distant sighting reaches the picture on each scan.",
             Percent, unavailable: owned, tableSection: "COMBAT");
         LinkCloseRangeKm = s.HostNumber(11, "LinkCloseRangeKm", 3f, 0f, 10f, 0.5f,
             "A lookout always reports a contact closer than this (km).",
-            "CLOSE RANGE",
+            MfdStrings.Settings.CloseRange,
             "Lookouts always report contacts closer than this.",
             v => v.ToString("0.0", CultureInfo.InvariantCulture) + " KM",
             unavailable: owned, tableSection: "COMBAT");
         FogScale = s.HostNumber(12, "FogScale", 1f, 0f, 3f, 0.25f,
             "How far unreported contacts drift (1 = ground 3 m/s up to 600 m, ships 5 m/s, aircraft 30 m/s up to 1000 m).",
-            "FOG SCALE",
+            MfdStrings.Settings.FogScale,
             "How far unreported contacts drift.",
             Times, unavailable: owned, tableSection: "COMBAT");
         TrackExpirySeconds = s.HostNumber(13, "TrackExpirySeconds", 180f, 0f, 600f, 30f,
             "A moving ground or sea contact nobody has seen for this long leaves the picture; aircraft after a third of it. 0 keeps contacts forever (vanilla).",
-            "TRACK MEMORY",
+            MfdStrings.Settings.TrackMemory,
             "Unseen ground and sea contacts leave the picture after this; aircraft after a third.",
             v => v <= 0f ? "OFF" : v.ToString("0", CultureInfo.InvariantCulture) + " S",
             unavailable: owned, tableSection: "COMBAT");
         MissileFailChance = s.HostNumber(14, "MissileFailChance", 0.08f, 0f, 0.3f, 0.01f,
             "Share of guided missiles that fail on their own: half with a dud proximity fuse (direct hits only), half with a seeker that wanders off.",
-            "MISSILE FAILURES",
+            MfdStrings.Settings.MissileFailures,
             "Share of guided missiles that fail on their own.",
             Percent, unavailable: owned, tableSection: "COMBAT");
         CountermeasureScale = s.HostNumber(15, "CountermeasureScale", 1.5f, 1f, 3f, 0.25f,
             "How much stronger flares, chaff and jamming are against missiles (1 = vanilla).",
-            "COUNTERMEASURES",
+            MfdStrings.Settings.Countermeasures,
             "How much stronger flares, chaff and jamming are.",
             Times, unavailable: owned, tableSection: "COMBAT");
     }
@@ -341,57 +342,57 @@ internal sealed class UrbanCombatSettings
 
         GarrisonsEnabled = g.HostToggle(1, "Enabled", true,
             "Turn a few civilian buildings near owned airbases into defensive positions. Also required by the Zone Fortification support action. Host-authoritative: on a server, only the host's value applies.",
-            "GARRISONS",
+            MfdStrings.Settings.Garrisons,
             "Turn civilian buildings near owned airbases into defensive positions. Also required by Zone Fortification.",
             tableSection: "URBAN COMBAT");
         GarrisonsPerZone = g.HostNumber(2, "BuildingsPerZone", 2, 0, 6, 1,
             "Occupied civilian buildings per controlled zone. Urban zones add up to three above this while siege is on; a successful Zone Fortification request adds one above the zone's current count. 0 leaves zones undefended without disabling the feature. Host-authoritative: on a server, only the host's value applies.",
-            "BUILDINGS PER ZONE",
+            MfdStrings.Settings.BuildingsPerZone,
             "Occupied civilian buildings per controlled zone (0 turns them off).",
             tableSection: "URBAN COMBAT");
         AirDefenseCampsPerZone = ad.HostNumber(3, "CampsPerZone", 3, 0, 6, 1,
             "Infantry air defence camps (two MANPADS, 23mm, MG) dug in around every held airbase at mission start, 2-3 km out and facing the nearest enemy base, so enemy territory is dangerous to overfly. 0 turns them off. Capped at 64 camps per map. Host-authoritative: on a server, only the host's value applies.",
-            "AD CAMPS PER ZONE",
+            MfdStrings.Settings.AdCampsPerZone,
             "Infantry air-defence camps dug in 2-3 km out around each held airbase at mission start.",
             tableSection: "URBAN COMBAT");
         SiegeEnabled = g.HostToggle(4, "UrbanSiege", true,
             "Cities resist capture: urban zones gain capture defense from their size and intact rooftop nests, and control cannot drain past the strongpoint floor until the nests fall. Requires zone garrisons. Host-authoritative: on a server, only the host's value applies.",
-            "URBAN SIEGE",
+            MfdStrings.Settings.UrbanSiege,
             "Cities resist capture while their rooftop strongpoints stay intact.",
             tableSection: "URBAN COMBAT");
         SiegeDefenseScale = g.HostNumber(5, "UrbanDefenseScale", 1f, 0f, 3f, 0.25f,
             "Overall urban siege strength. 0 is vanilla capture pacing everywhere; higher values slow city captures further and raise the strongpoint floor. Requires urban siege. Host-authoritative: on a server, only the host's value applies.",
-            "DEFENSE SCALE",
+            MfdStrings.Settings.DefenseScale,
             "Overall urban siege strength and strongpoint floor.",
             v => v.ToString("0.00", CultureInfo.InvariantCulture) + "x",
             tableSection: "URBAN COMBAT");
         SiegeArmorBonus = g.HostToggle(6, "UrbanArmorBonus", true,
             "Ground vehicles lead urban assaults: their capture strength rises inside towns, cities and metros, so infantry alone takes a city only slowly. Requires urban siege. Host-authoritative: on a server, only the host's value applies.",
-            "ARMOR ASSAULT BONUS",
+            MfdStrings.Settings.ArmorAssaultBonus,
             "Ground vehicles lead city assaults and push past infantry alone.",
             tableSection: "URBAN COMBAT");
         StrikeSuppression = g.HostToggle(7, "StrikeSuppression", true,
             "Bombs, rockets and cannon near an enemy rooftop nest pin it: pinned guns stop firing, breaches finish faster and the siege floor drops while it recovers. Host-authoritative: on a server, only the host's value applies.",
-            "STRIKE SUPPRESSION",
+            MfdStrings.Settings.StrikeSuppression,
             "Bombs, rockets and cannon near an enemy rooftop nest pin it: pinned guns stop firing, breaches finish faster and the siege floor drops while it recovers.",
             tableSection: "URBAN COMBAT");
         TroopsPerDeploy = aa.HostNumber(8, "InfantryPerInsertion", 8, 2, 16, 2,
             "HALO paratroopers per release, in one stick out the ramp; every four form a wingsuit fireteam. Vanilla defense emplacements provide the authoritative combat behavior.",
-            "INFANTRY PER DROP",
+            MfdStrings.Settings.InfantryPerDrop,
             "HALO paratroopers per release; every four form a wingsuit fireteam.",
             tableSection: "URBAN COMBAT");
 
         WarzoneVisuals = wz.ClientChoice("Visuals", UrbanWarzoneLevel.High,
             "Tracers, muzzle flashes, ground impacts, smoke columns and flares around contested cities. Capped by overall FX quality.",
-            "URBAN BATTLES",
+            MfdStrings.Settings.UrbanBattles,
             "Tracers, muzzle flashes, ground impacts and smoke around contested cities. Capped by overall FX quality.",
-            new[] { "OFF", "LOW", "MEDIUM", "HIGH" },
+            new[] { MfdStrings.Settings.Off, MfdStrings.Settings.Low, MfdStrings.Settings.Medium, MfdStrings.Settings.High },
             SettingsTab.Visuals, "WORLD FX",
             values: new[] { UrbanWarzoneLevel.Off, UrbanWarzoneLevel.Low, UrbanWarzoneLevel.Medium, UrbanWarzoneLevel.High });
         WarzoneAudio = wz.ClientToggle("Audio", true,
             "Distant small-arms crackle and firefight ambience for the nearest hot urban zones.",
-            "BATTLE AUDIO",
+            MfdStrings.Settings.BattleAudio,
             "Distant small-arms crackle and firefight ambience for the two nearest hot urban zones.",
-            SettingsTab.Visuals, "WORLD FX");
+            SettingsTab.Visuals, "AUDIO");
     }
 }

@@ -213,6 +213,24 @@ internal static class OpsBaseLayout
             new Item(OpsProp.TentLNet, 14f, 0f, -90f), new Item(OpsProp.CratesS, 6.4f, -7.2f, 0f), new Item(OpsProp.CratesS, 6.4f, 7.2f, 25f),
             new Item(OpsProp.SandbagCorner, 19.8f, -8.5f, 0f), new Item(OpsProp.SandbagCorner, 19.8f, 8.5f, 90f),
         },
+        // Aid station: the aid tent, medical stores and water, a generator behind.
+        new[]
+        {
+            new Item(OpsProp.TentM, 13f, 0f, -90f), new Item(OpsProp.CratesS, 7f, -6.4f, 0f), new Item(OpsProp.Jerrycans, 6.5f, 6.5f, 0f),
+            new Item(OpsProp.Genset, 18.5f, 6.8f, 90f), new Item(OpsProp.Sandbag2, 19.5f, -7.5f, 0f), new Item(OpsProp.LightPole, 11f, 8.5f, 0f),
+        },
+        // Flight school: the classroom under its net, the briefing radio, a whip mast, the generator.
+        new[]
+        {
+            new Item(OpsProp.TentLNet, 14f, 0f, -90f), new Item(OpsProp.TableRadio, 5.5f, 1.5f, -90f), new Item(OpsProp.MastWhips, 6f, 7f, 0f),
+            new Item(OpsProp.CratesS, 6.2f, -6.5f, 0f), new Item(OpsProp.Genset, 19.4f, -7.8f, 0f), new Item(OpsProp.LightPole, 11f, 8.5f, 0f),
+        },
+        // Tactics cell: two shelters in a row for the briefings and the EW trainer, dish, relay mast, generator.
+        new[]
+        {
+            new Item(OpsProp.ShelterIso, 12f, 0f, 90f), new Item(OpsProp.ShelterIso, 12f, 4.2f, 90f), new Item(OpsProp.MastLattice, 16.5f, -6.5f, 0f),
+            new Item(OpsProp.DishTripod, 6f, 6.5f, 200f), new Item(OpsProp.Genset, 6f, -7f, 90f), new Item(OpsProp.CableDrums, 19f, 6f, 0f),
+        },
     };
 
     public static string PrefabName(OpsProp prop) => "OpsProp_" + PropNames[(int)prop];
@@ -221,11 +239,11 @@ internal static class OpsBaseLayout
 
     public static (float W, float D) Foot(OpsProp prop) => Feet[(int)prop];
 
-    /// <summary>Side of the lane a module prefers: fires and SOF left, cyber and space right, core where there is room.</summary>
+    /// <summary>Side of the lane a module prefers: fires and SOF left, cyber and space right, core and skill where there is room.</summary>
     public static sbyte PreferredSide(OpsModule module)
     {
         ref readonly OpsModuleDef d = ref OpsDoctrine.Def(module);
-        if (d.IsCore) return 0;
+        if (d.IsCore || d.IsSkill) return 0;
         return d.Family == WarOpsFamily.Fires || d.Family == WarOpsFamily.Sof ? (sbyte)-1 : (sbyte)1;
     }
 
@@ -285,7 +303,7 @@ internal static class OpsBaseLayout
         while (rows < MaxRows && LaneClearTo(ground, RowZ(rows) - PlotHalfV)) rows++;
 
         // A branch keeps to its side as far back as the lane goes; the core track keeps to the front rows.
-        bool rowFirst = PreferredSide(module) == 0;
+        bool rowFirst = OpsDoctrine.Def(module).IsCore;
         uint rng = Hash((uint)seed, (uint)module, 0x9E37u);
         for (int a = 0; a < 2 * rows; a++)
         {

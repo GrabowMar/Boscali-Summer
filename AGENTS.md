@@ -11,7 +11,7 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
   - `BoscaliMod` combines `MissionProfileModule`, `CoreEffectsModules`, and the 10 feature modules; resolves `ModuleGraph` topological dependencies (`Dependencies`); validates unique `PatchTypes` ownership; installs `ModuleContext` services, settings, and Mirage messages; and runs deterministic `Rollback` / `OnTeardown` on scene reload or profile toggle.
 - **Core (`src/Core/`)**: Shared engine & avionics infrastructure (zero feature dependencies):
   - `Ai/` — Pure-C# flight (`Flight/` incl. `GroundOpsMath`), `Tactical/`, `Strategic/`, and `Chatter/`.
-  - `Contracts/` & `State/` — Cross-feature interfaces/bindings (`*State.cs` including `WarState` + thin `TheaterState` compatibility facade, `HudBus`, `CoreStateRegistry`).
+  - `Contracts/` & `State/` — Cross-feature interfaces/bindings (`*State.cs` including `WarState` + thin `TheaterState` compatibility facade, `HudBus`, `CoreStateRegistry`), the 18 OPS authorizations (`AuthorizationCatalog`: Wing earns them, Support honours them; ids are the saved pick bits, never renumber), and `BaseBenefitState` (the wing perks a base's SKILL buildings grant).
   - `Diagnostics/` — `ModLog.WarnOnce` (256-key bounded) and `PatchGuard.Report` (256-key bounded).
   - `Game/` — `GameRefs.cs`, `GameAccess`, `BoscaliMission`, `MissionProfile`, `BattleSaves`, `NativeHooks`.
   - `Lifecycle/` & `Services/` — `SceneLifecycle` (`ISceneService`), `ServiceRegistry`, `PhasedGate`.
@@ -26,9 +26,9 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
   - `Mission` — Scripted scenarios, gamemodes, PMC side, Spooktober, ARES.
   - `Multiplayer` — Tactical comms, `SessionNet` handshake/overrides, spawn priority, compat.
   - `Radio` — Broadcast music player and procedural voice chatter.
-  - `Support` — Site-grounded tactical ops (`OpsService`, 4 families: Fires, Space, Cyber, Sof) bound into `WarState` pools, effects, and contracts.
+  - `Support` — Site-grounded tactical ops (`OpsService`, 4 families: Fires, Space, Cyber, Sof) bound into `WarState` pools, effects, and contracts. A base grows along three paths (`OpsPaths`: COMMAND, OPS, SKILL); the owner's authorizations (`OpsAuthority`) clear its Space/Cyber/SOF tiers (grades 1-3) and give mastery (grades 4-6); its SKILL buildings (`OpsSkillPerks`) grant wing perks. Map layers read the bases through `WarState.OpsBases` (`WarOpsBaseView`, phase from `OpsFobStatus`); the relief chart draws them in `SatelliteInk` and the flat map in `OpsMapLayer`. Map picks (FOB site, OPS target) use the right button like every map tool (`MapPicker` + `MapTool`).
   - `Theater` — Unified strategic `War` spine (`Domain/War`, `Runtime/War`, `Presentation/War`: `WarModel`, typed `Effect`s, `WarGeneralAi`, `WarSpineService`, `WarNet`, `WarRegimentSteerer`, `WarStateAdapters`, `WarFrontMapLayer`), `NavalFrontService`, `TerritoryControlView`, `Trenches`, `AirSurvival`, `CombatAdjust`, and `UrbanCombat`.
-  - `Wing` — Wingman AI/orders, ground ops, squadron roster/progression, emblems.
+  - `Wing` — Wingman AI/orders, ground ops, squadron roster, the authorization board (picks earned by score), emblems.
   - `World` — Custom maps, terrain, sea structures, weather/clouds.
   - Standard layout per feature:
     - `Domain/` — Pure C# logic (no `UnityEngine`, `NuclearOption`, or `Mirage`) so `BoscaliSummer.Tests` tests it directly.

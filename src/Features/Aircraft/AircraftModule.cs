@@ -26,6 +26,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
+            new ModuleMetadata("sv78", "SV-78 Shearwater"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
@@ -36,6 +37,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
+            new ModuleMetadata("sv78", "SV-78 Shearwater"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
@@ -48,6 +50,7 @@ internal sealed class AircraftModule : FeatureModule
             {
                 // Airframe catalogue & hangars (deterministic order: content pack -> Skylark -> Megaplane -> Nightjar -> Gigafly)
                 typeof(AirframesEncyclopediaPatch),
+                typeof(GigaflyPrefabRegistrationPatch),
                 typeof(AirframesGameVersionPatch),
                 typeof(AirframesHangarAvailabilityPatch),
                 typeof(AirframesSupplyPatch),
@@ -108,21 +111,23 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(SkylarkNozzleCaptionPatch),
                 typeof(SkylarkCoilsDryPatch),
 
-                // X-76 Sprint
-                typeof(X76AeroInitializePatch),
-                typeof(X76FlightCommandPatch),
-                typeof(X76ModeButtonPatch),
-                typeof(X76LiveryPatch),
-                typeof(X76NozzleGaugePatch),
-                typeof(X76NozzleCaptionPatch),
-                typeof(X76CargoRampPatch),
+                // SV-78 Shearwater
+                typeof(Sv78AeroInitializePatch),
+                typeof(Sv78FlightCommandPatch),
+                typeof(Sv78ModeButtonPatch),
+                typeof(Sv78LiveryPatch),
+                typeof(Sv78NozzleGaugePatch),
+                typeof(Sv78NozzleCaptionPatch),
+                typeof(Sv78DoorAutoOpenPatch),
                 // KR-37 Rosomakha & KRD-9 Kanyuk
                 typeof(Kr37AeroInitializePatch),
                 typeof(Kr37SetComplexPhysicsPatch),
                 typeof(Kr37SpawnWeaponsPatch),
                 typeof(Kr37NozzleGaugePatch),
                 typeof(Kr37LiveryPatch),
+                typeof(Kr37FlightCommandPatch),
                 typeof(Kr37SwivelDuctFixedUpdatePatch),
+                typeof(Kr37TakeoffButtonPatch),
                 typeof(Kr37TurbojetFixedUpdatePatch),
                 typeof(Kr37WeaponStationFirePatch),
                 typeof(Kr37MissileFixedUpdatePatch),
@@ -240,12 +245,6 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<NightjarCloakState>(NightjarCloakNet.Write, NightjarCloakNet.Read, onClient: NightjarCloakNet.Receive);
 
         // GIGAFLY
-        var gigaflyHangar = ctx.Settings("Gigafly").Toggle("HangarAvailable", false,
-            "Offer the Gigafly as a flyable aircraft at airbase hangars (toggled from the MISC > SPOOKTOBER anomalies menu).");
-        GigaflyTemplate.Configure(gigaflyHangar, ctx.Net);
-        ctx.AddNetMessage<GigaflyHangarMessage>(GigaflyTemplate.WriteHangarState, GigaflyTemplate.ReadHangarState, onClient: GigaflyTemplate.ReceiveHangarState);
-        if (ctx.Net != null) ctx.Net.ClientAuthenticated += GigaflyTemplate.OnClientAuthenticated;
-        AircraftCapabilityState.Gigafly.Bind(() => GigaflyTemplate.HangarAvailable, GigaflyTemplate.SetHangarAvailable);
         if (!UnityEngine.Application.isBatchMode) ctx.AddClientEffect(ctx.AddSceneService<GigaflyAtmosphere>(58));
 
         // VS-4 Skylark
@@ -271,23 +270,30 @@ internal sealed class AircraftModule : FeatureModule
             a.TryGetComponent(out SkylarkMast mast) && mast.Deployed;
         CommandPlatform.Provider = platform;
 
-        // X-76 Sprint
-        X76Control x76Control = ctx.AddSceneService<X76Control>(82);
-        ctx.AddSceneService<X76Net>(83);
-        ctx.AddNetMessage<X76Intent>(X76Net.WriteIntent, X76Net.ReadIntent, onServer: X76Net.ReceiveIntent);
-        ctx.AddNetMessage<X76State>(X76Net.WriteState, X76Net.ReadState, onClient: X76Net.ReceiveState);
-        if (ctx.Net != null) ctx.Net.ClientAuthenticated += X76Net.OnClientAuthenticated;
-        AircraftCapabilityState.X76.Bind(
-            () => MissionProfile.AllowsModule(X76Template.Subsystem) && x76Control.Active,
-            () => x76Control.RequestMode,
-            () => x76Control.PhaseText,
-            () => x76Control.HoistDeployed,
-            () => x76Control.HoistBlock,
-            () => x76Control.RampOpen,
-            () => x76Control.RampBlock,
-            v => x76Control.SetMode((byte)v),
-            x76Control.ToggleHoist,
-            x76Control.ToggleRamp);
+        // SV-78 Shearwater
+        Sv78Control sv78Control = ctx.AddSceneService<Sv78Control>(82);
+        ctx.AddSceneService<Sv78Net>(83);
+        ctx.AddNetMessage<Sv78Intent>(Sv78Net.WriteIntent, Sv78Net.ReadIntent, onServer: Sv78Net.ReceiveIntent);
+        ctx.AddNetMessage<Sv78State>(Sv78Net.WriteState, Sv78Net.ReadState, onClient: Sv78Net.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += Sv78Net.OnClientAuthenticated;
+        AircraftCapabilityState.Sv78.Bind(
+            () => MissionProfile.AllowsModule(Sv78Template.Subsystem) && sv78Control.Active,
+            () => sv78Control.RequestMode,
+            () => sv78Control.PhaseText,
+            () => sv78Control.DoorsOpen,
+            () => sv78Control.DoorsBlock,
+            () => sv78Control.HoistDeployed,
+            () => sv78Control.HoistBlock,
+            () => sv78Control.EmconMode,
+            () => sv78Control.EmconStatus,
+            () => sv78Control.QuietRotor,
+            () => sv78Control.TfrNoe,
+            v => sv78Control.SetMode((byte)v),
+            sv78Control.ToggleDoors,
+            sv78Control.ToggleHoist,
+            v => sv78Control.SetEmcon((byte)v),
+            sv78Control.ToggleQuietRotor,
+            sv78Control.ToggleTfrNoe);
         // KR-37 Rosomakha
         Kr37Net.Configure(ctx.Net);
         ctx.AddSceneService<Kr37Net>(82);
@@ -306,7 +312,10 @@ internal sealed class AircraftModule : FeatureModule
             () => { Kr37Propulsion p = localKr37(); return p != null ? p.WingFoldBlockedReason : null; },
             () => { Kr37Propulsion p = localKr37(); if (p != null) p.ToggleWingFold(); },
             () => { Kr37Propulsion p = localKr37(); return p != null ? p.NozzleAngleDeg : 0f; },
-            () => { Kr37Propulsion p = localKr37(); return p != null && p.AfterburnerLocked; });
+            () => { Kr37Propulsion p = localKr37(); return p != null && p.AfterburnerLocked; },
+            () => { Kr37Propulsion p = localKr37(); return p != null && p.VerticalSelected; },
+            () => { Kr37Propulsion p = localKr37(); return p != null && p.VectoringBlocked; },
+            () => { Kr37Propulsion p = localKr37(); if (p != null) p.ToggleVectoring(); });
 
         ctx.OnTeardown(() =>
         {
@@ -314,14 +323,12 @@ internal sealed class AircraftModule : FeatureModule
             {
                 ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
-                ctx.Net.ClientAuthenticated -= GigaflyTemplate.OnClientAuthenticated;
-                ctx.Net.ClientAuthenticated -= X76Net.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= Sv78Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Kr37Net.OnClientAuthenticated;
             }
             AircraftCapabilityState.CarrierBay.Unbind();
             AircraftCapabilityState.Groza.Unbind();
             AircraftCapabilityState.TargetCycle.Unbind();
-            AircraftCapabilityState.Gigafly.Unbind();
             MegaplaneTargetCycle.ClearPending();
             MegaplanePreviewPatch.ClearDisplaced();
             MegaplaneSettings.Current = null;
@@ -329,17 +336,17 @@ internal sealed class AircraftModule : FeatureModule
             if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
             if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;
             AircraftCapabilityState.Skylark.Unbind();
-            AircraftCapabilityState.X76.Unbind();
+            AircraftCapabilityState.Sv78.Unbind();
             ScopeBus.UnregisterGauge("drive", SkylarkDrive.ReadGauge);
             if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
             NightjarTemplate.Reset();
             GigaflyTemplate.Reset();
-            GigaflyTemplate.TeardownConfig();
             SkylarkDrive.ResetStatic();
             SkylarkFlightMode.ResetStatic();
             SkylarkAirframeMeshes.ClearOriginalMeshes();
             SkylarkControl.FansHeld = false;
-            X76Template.Reset();
+            Sv78Template.Reset();
+            Sv78Net.ResetStatic();
             AircraftCapabilityState.Kr37.Unbind();
             Kr37Template.Reset();
             Kr37Net.ResetStatic();

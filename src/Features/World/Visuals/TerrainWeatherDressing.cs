@@ -26,9 +26,6 @@ internal sealed class TerrainRainDressing : IClientEffect
     private readonly List<Material> terrainMaterials = new List<Material>(4);
     private Transform map;
     private Material material;
-    private Material detailMaterial;
-    private Texture detailBoundTexture;
-    private bool wetActive;
     private int inspected;
     private float wetness;
     private float snowCover, snowLine = float.MaxValue;
@@ -48,14 +45,8 @@ internal sealed class TerrainRainDressing : IClientEffect
     private static readonly int FogDensityId = Shader.PropertyToID("_FogDensity");
     private static readonly int RippleTimeId = Shader.PropertyToID("_RippleTime");
     private static readonly int WetFadeId = Shader.PropertyToID("_WetFade");
-    private static readonly int DetailTextureId = Shader.PropertyToID("_TerrainDetail");
-    private static readonly int DetailFadeId = Shader.PropertyToID("_DetailFade");
-    private static readonly int DetailOriginId = Shader.PropertyToID("_DetailOrigin");
-    private static readonly int DetailStrengthId = Shader.PropertyToID("_DetailStrength");
 
     internal int SurfaceCount => surfaces.Count;
-    internal int DetailDrawCount { get; private set; }
-    internal uint DetailTriangleCount { get; private set; }
 
     public string EffectId => "terrain-rain";
     public void ReleaseFx() => Reset();
@@ -64,8 +55,6 @@ internal sealed class TerrainRainDressing : IClientEffect
         state["fx.terrain-rain.surfaces"] = surfaces.Count;
         state["fx.terrain-rain.wetness"] = wetness;
         state["fx.terrain-rain.snow"] = snowCover;
-        state["fx.terrain-detail.draws"] = DetailDrawCount;
-        state["fx.terrain-detail.triangles"] = DetailTriangleCount;
     }
 
     internal float Wetness => wetness;
@@ -82,11 +71,8 @@ internal sealed class TerrainRainDressing : IClientEffect
 
     internal void Update(Transform mapRoot, Camera camera, float rain, float deltaTime,
         WeatherField field = null, float missionTime = 0f, float? forcedRain = null,
-        bool wetEnabled = true, bool detailEnabled = false, Shader detailShader = null, Texture detailTexture = null, float? seaLevelC = null,
-        bool snowEnabled = false)
+        float? seaLevelC = null, bool snowEnabled = false)
     {
-        DetailDrawCount = 0;
-        DetailTriangleCount = 0;
         if (Application.isBatchMode && !Application.isEditor) { Reset(); return; }
         if (map != mapRoot)
         {
@@ -95,37 +81,19 @@ internal sealed class TerrainRainDressing : IClientEffect
             if (map != null) pending.Add(map);
         }
         if (map == null || camera == null) return;
-        if (!wetEnabled && wetActive)
-        {
-            for (int i = 0; i < surfaces.Count; i++)
-            {
-                var s = surfaces[i]; s.Initialized = false; s.Wet = 0f; surfaces[i] = s;
-            }
-            if (material != null) Object.Destroy(material);
-            material = null;
-        }
-        wetActive = wetEnabled;
 
-        wetness = wetEnabled ? Mathf.MoveTowards(wetness, Mathf.Clamp01(rain),
-            Mathf.Max(0f, deltaTime) * (rain > wetness ? 1f / 35f : 1f / 180f)) : 0f;
-        detailEnabled &= detailShader != null && detailShader.isSupported && detailTexture != null;
-        if (!detailEnabled) ReleaseDetail();
-        float detailQuality = detailEnabled ? FxBus.Scales.RenderTargets : 0f;
-        float detailStrength = detailEnabled ? 1f - Mathf.SmoothStep(0f, 1f,
-            Mathf.InverseLerp(700f, 1200f, camera.transform.position.y - Datum.LocalSeaY)) : 0f;
-        float detailRange = detailEnabled && detailStrength > 0.001f ? 1000f * detailQuality : 0f;
-        if (!wetEnabled && detailRange <= 0f) return;
+        wetness = Mathf.MoveTowards(wetness, Mathf.Clamp01(rain),
+            Mathf.Max(0f, deltaTime) * (rain > wetness ? 1f / 35f : 1f / 180f));
         Discover();
         if (surfaces.Count == 0) return;
-        if (wetEnabled && material == null)
+        if (material == null)
         {
             Shader shader = CanopyShaderBundle.GetTerrainShader();
             if (shader != null) material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         }
-        float drawRange = wetEnabled && material != null
+        float drawRange = material != null
             ? AtmosphericSurfaceMath.GroundDrawRange(camera.transform.position.y - Datum.LocalSeaY) : 0f;
-        float selectRange = Mathf.Max(drawRange, detailRange);
-        if (selectRange <= 0f) return;
+        if (drawRange <= 0f) return;
 
         bool select = Time.unscaledTime >= nextSelect;
         if (select)
@@ -142,7 +110,7 @@ internal sealed class TerrainRainDressing : IClientEffect
                 (camera.cullingMask & (1 << s.Renderer.gameObject.layer)) == 0) continue;
             Bounds bounds = s.Renderer.bounds;
             float distance = bounds.SqrDistance(camera.transform.position);
-            if (distance >= selectRange * selectRange || !GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
+            if (distance >= drawRange * drawRange || !GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
             for (int j = 0; j < 8; j++)
             {
                 if (distance >= distances[j]) continue;
@@ -157,8 +125,6 @@ internal sealed class TerrainRainDressing : IClientEffect
         properties.SetFloat(FogDensityId, fogDensity);
         properties.SetFloat(RippleTimeId, rippleTime);
         properties.SetVector(WetFadeId, new Vector4(drawRange * 0.65f, drawRange, 0f, 0f));
-        if (detailRange > 0f) DrawDetail(camera, detailShader, detailTexture, detailRange, detailStrength, detailQuality);
-        if (!wetEnabled || material == null) { snow.Release(); return; }
         uint indexBudget = 300000;
         int sampleBudget = 2;
         if (field != null) wetness = 0f;
@@ -240,50 +206,6 @@ internal sealed class TerrainRainDressing : IClientEffect
         snow.Tick(terrainMaterials, snowCover, snowLine, SnowLineWidth);
     }
 
-    private void DrawDetail(Camera camera, Shader shader, Texture texture, float range, float strength, float quality)
-    {
-        if (detailMaterial == null || detailMaterial.shader != shader || detailBoundTexture != texture)
-        {
-            ReleaseDetail();
-            detailMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            detailMaterial.SetTexture(DetailTextureId, texture);
-            detailBoundTexture = texture;
-        }
-        properties.SetFloat(DetailStrengthId, strength);
-        properties.SetVector(DetailFadeId, new Vector4(range * 0.55f, range, 0.25f, 1.5f));
-
-        uint budget = (uint)(90000f * quality);
-        int limit = Mathf.Max(1, Mathf.FloorToInt(4f * quality));
-        for (int i = 0; i < 8 && nearest[i] >= 0 && DetailDrawCount < limit; i++)
-        {
-            var s = surfaces[nearest[i]];
-            if (s.Renderer == null || s.Mesh == null || !s.Renderer.enabled || s.Renderer.forceRenderingOff || !s.Renderer.gameObject.activeInHierarchy ||
-                (camera.cullingMask & (1 << s.Renderer.gameObject.layer)) == 0 ||
-                s.Indices > budget || distances[i] >= range * range) continue;
-            Transform transform = s.Renderer.transform;
-            GlobalPosition origin = transform.GlobalPosition();
-            Vector3 position = transform.position;
-            Matrix4x4 matrix = s.Renderer.localToWorldMatrix;
-
-            float x = origin.x + matrix.m03 - position.x, z = origin.z + matrix.m23 - position.z;
-            properties.SetVector(DetailOriginId, new Vector4(
-                Mathf.Repeat(x, 64f) / 64f, Mathf.Repeat(z, 64f) / 64f, 0f, 0f));
-            Graphics.DrawMesh(s.Mesh, matrix, detailMaterial,
-                s.Renderer.gameObject.layer, camera, s.Slot, properties,
-                ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
-            budget -= s.Indices;
-            DetailDrawCount++;
-            DetailTriangleCount += s.Indices / 3;
-        }
-    }
-
-    private void ReleaseDetail()
-    {
-        if (detailMaterial != null) Object.Destroy(detailMaterial);
-        detailMaterial = null;
-        detailBoundTexture = null;
-    }
-
     private void Discover()
     {
         for (int budget = 0; budget < 128 && pending.Count > 0 && inspected < 8192; budget++)
@@ -319,13 +241,9 @@ internal sealed class TerrainRainDressing : IClientEffect
     internal void Reset()
     {
         if (material != null) Object.Destroy(material);
-        ReleaseDetail();
         snow.Release();
         terrainMaterials.Clear(); snowMaterialsFrom = -1;
         material = null; map = null; wetness = 0f; snowCover = 0f; snowLine = float.MaxValue; inspected = 0;
-        wetActive = false;
-        DetailDrawCount = 0;
-        DetailTriangleCount = 0;
         pending.Clear(); surfaces.Clear(); slots.Clear();
         nextSelect = 0f;
     }

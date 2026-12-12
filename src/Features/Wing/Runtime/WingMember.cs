@@ -51,6 +51,8 @@ internal sealed class WingMember
     public float RollTraceAt;
     public readonly TerrainFloor OwnFloor = new TerrainFloor();
     public PerkEffects Perks = PerkEffects.None;
+    /// <summary>The <see cref="BaseBenefitState.Revision"/> these perks were worked out at, so a base's change refreshes them.</summary>
+    public int BasePerkRevision = -1;
     public int Voice;
     public SettleJob Job;
     public Unit RescueTarget;

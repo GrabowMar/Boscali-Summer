@@ -21,6 +21,7 @@ internal static class SkylarkCockpit
     // The seat, pilot and eye sit SeatAft further back than the pack places them, for knee room to the panel and stick.
     internal const float SeatAft = .06f;
     internal static readonly Vector3 EyePoint = new Vector3(0f, .667f, 1.239f - SeatAft);
+    internal static readonly Vector3 CanopyPivot = new Vector3(0f, .897f, .552f);
 
     internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
@@ -79,17 +80,15 @@ internal static class SkylarkCockpit
         cockpit.tacScreenRender = screen;
         cockpit.aircraft = aircraft;
         SkylarkStatusDisplay.RefitStores(aircraft, cockpit);
-        SkylarkFlightStrip.Install(aircraft, cockpitPart, nodes["Tacscreen"]);
-
-        // The stick node sits 5.35 cm above the boot (Stick_Base top, y -.021); pivoting there keeps the shaft foot in the boot.
-        Transform stick = MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion", -aircraft.transform.up * (.0535f * SkylarkTemplate.Scale / 1.15f));
+        // The stick turns at the throat of the modelled bellows (y -.008).
+        Transform stick = MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion", -aircraft.transform.up * (.0405f * SkylarkTemplate.Scale / 1.15f));
         Upright(nodes["Stick"], aircraft.transform);
         cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stick, range = 12f } };
         Transform throttle = MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion", Vector3.zero);
 
-        // Travel .16 starts .08 aft of the modelled pose; SkylarkCockpitDetails' quadrant housing covers the lever foot over it.
-        throttle.parent.position -= aircraft.transform.forward * .08f;
-        cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttle, rotation = false, motion = true, range = .16f } };
+        float throttleTravel = .16f * SkylarkTemplate.Scale / 1.15f;
+        throttle.parent.position -= aircraft.transform.forward * (.5f * throttleTravel);
+        cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttle, rotation = false, motion = true, range = throttleTravel } };
 
         BindWarning(aircraft, nodes["MissileWarning_Lamp"].GetComponent<Renderer>());
         BindCanopy(aircraft, cockpitPart, nodes);
@@ -107,8 +106,9 @@ internal static class SkylarkCockpit
                 if (r.transform.IsChildOf(crew[c].transform)) { inCrew = true; break; }
             if (!inCrew) AddInside(r);
         }
-        foreach (string name in new[] { "Canopy_Int", "Canopy_InternalView" })
-            AddInside(nodes[name].GetComponent<Renderer>());
+        AddInside(nodes["Canopy_Int"].GetComponent<Renderer>());
+        if (nodes.TryGetValue("Canopy_InternalView", out Transform spareGlass))
+            spareGlass.GetComponent<Renderer>().enabled = false;
         foreach (Renderer r in nodes["Canopy_Frame_Int"].GetComponentsInChildren<Renderer>(true))
             if (!r.name.EndsWith("_LOD")) AddInside(r);
         Renderer[] inside = insideList.ToArray();
@@ -285,7 +285,10 @@ internal static class SkylarkCockpit
             if (donors[i] != canopy) Object.DestroyImmediate(donors[i]);
         Transform glass = nodes["Canopy"];
         glass.gameObject.layer = canopy.gameObject.layer;
-        Transform hinge = MotionPivot(nodes["CanopyMount"], aircraft, "SkylarkCanopyHinge", Vector3.zero);
+        Transform mount = nodes["CanopyMount"];
+        Vector3 pivot = aircraft.transform.TransformPoint(CanopyPivot * (SkylarkTemplate.Scale / 1.15f));
+        Transform hinge = MotionPivot(mount, aircraft, "SkylarkCanopyHinge", pivot - mount.position);
+        nodes["SkylarkCanopyHinge"] = hinge;
 
         canopy.transform.SetParent(glass, false);
         canopy.transform.localPosition = Vector3.zero;
@@ -308,7 +311,9 @@ internal static class SkylarkCockpit
         collider.size = bounds.size;
         collider.enabled = false;
         canopy.ejectionCollider = collider;
-        canopy.canopyHinges = new[] { new Canopy.CanopyHinge { transform = hinge, hingeAngle = 55f } };
+        canopy.openSpeed = .34f;
+        // The native canopy owns opening and jettison. SkylarkAnimation poses the rear bow and both struts together.
+        canopy.canopyHinges = Array.Empty<Canopy.CanopyHinge>();
 
         var glassRenderers = new List<Renderer>(shell.Length);
         for (int i = 0; i < shell.Length; i++)
@@ -390,13 +395,12 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
     // Faces the parts sit on: cheek plates stand 3 mm proud of the fascia, deck and wall plates stand proud of the pack surfaces.
     private const float CheekFace = -.003f, DeckFace = -.003f, WallFace = -.0045f;
-    // Lower dash fascia under the display, fitted to the pack's bezel lip (Cockpit_Interior): the lip edge runs at y .15 from
-    // z 1.81 at x .50 to 1.869 at x .30, and every facet slopes along FasciaSlope, parallel to the flight strip's back plane.
-    private static readonly Vector3 FasciaSlope = new Vector3(0f, -.135f, -.0844f);
-    private const float FasciaDepth = .13f, FasciaSkirt = -.05f;
+    // Three instrument bays under the curved MFD. Their top return fits under the lifted bezel at y .191.
+    private static readonly Vector3 FasciaSlope = new Vector3(0f, -.124f, -.086f);
+    private const float FasciaDepth = .135f, FasciaSkirt = .020f;
     private static readonly Vector3 Eye = SkylarkCockpit.EyePoint;
-    // Pack side-console decks (Cockpit_Interior): y = -.057 + (|x| - .44) * .25, the aft decks .008 higher; walls x = .597 - .125 (z - 1.22).
-    private const float DeckRoll = 14.04f, WallYaw = 82.87f;
+    // The cockpit tub rises 64 mm across the forward 120 mm ramp. Its deck also rises outboard.
+    private const float DeckCrossfall = .25f, RampStart = 1.60f, RampEnd = 1.72f, RampLift = .064f;
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private UnitPart cockpitPart;
@@ -453,6 +457,8 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         TMP_FontAsset font = AvType.Face(AvFace.Mono);
 
         BuildFascia(root, layer);
+        Transform stripMount = FasciaMount("FlightStripMount", root, CheekTopIn(-1f), CheekTopIn(1f), layer);
+        SkylarkFlightStrip.Install(owner, cockpitPart, stripMount);
         BuildLeftCheek(font, root, layer);
         BuildRightCheek(font, root, layer);
         BuildThrottleQuadrant(font, root, layer);
@@ -541,8 +547,8 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         legendTexts = buildLegends.ToArray();
     }
 
-    private static Vector3 CheekTopOut(float side) => new Vector3(side * .50f, .15f, 1.81f);
-    private static Vector3 CheekTopIn(float side) => new Vector3(side * .30f, .15f, 1.869f);
+    private static Vector3 CheekTopOut(float side) => new Vector3(side * .466f, .185f, 1.745f);
+    private static Vector3 CheekTopIn(float side) => new Vector3(side * .249f, .185f, 1.854f);
 
     // The fascia closes the gap between the bezel lip and the knee blocks: a centre facet behind the flight strip and a cheek
     // facet each side that turns toward the pilot, with a skirt down into the knee block. Hidden faces run inside the pack dash.
@@ -573,22 +579,20 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         seams.Attach("DashFasciaSeams", root, SkylarkMeshKit.KnobBlack, layer, false);
     }
 
-    // Cheek frame: origin on the facet centre, local -z toward the pilot, local y up the slope, local x to the pilot's right.
+    // All three modules share a mounting datum. Local -Z leaves the face toward the pilot and X follows its top rail.
+    private static Transform FasciaMount(string name, Transform root, Vector3 a, Vector3 b, int layer)
+    {
+        Vector3 centre = (a + b + FasciaSlope) * .5f;
+        Vector3 normal = Vector3.Cross(b - a, FasciaSlope).normalized;
+        if (Vector3.Dot(normal, Eye - centre) < 0f) normal = -normal;
+        return Frame(name, root, centre, Quaternion.LookRotation(-normal, Vector3.up), layer);
+    }
+
     private static Panel CheekPanel(string name, Transform root, float side, int layer)
     {
-        Vector3 to = CheekTopOut(side), ti = CheekTopIn(side), bo = to + FasciaSlope, bi = ti + FasciaSlope;
-        Vector3 centre = (to + ti + bo + bi) * .25f;
-        Vector3 normal = Vector3.Cross(ti - to, bo - to).normalized;
-        if (Vector3.Dot(normal, Eye - centre) < 0f) normal = -normal;
-        // The plate squares up to the facet's top edge (the facet is a parallelogram skewed ~15 deg off the slope), so its outboard
-        // top corner no longer tucks under the display shelf, and sits 1.2 cm down from the facet centre, clear of the shelf lip.
-        Vector3 across = (ti - to).normalized, up = Vector3.Cross(normal, across).normalized;
-        if (up.y < 0f) up = -up;
-        Quaternion facing = Quaternion.LookRotation(-normal, up);
-        Vector3 inset = facing * new Vector3(-side * .006f, -.012f, 0f);
-        Transform frame = Frame(name, root, centre + inset, facing, layer);
+        Transform frame = FasciaMount(name, root, CheekTopIn(side), CheekTopOut(side), layer);
         var panel = new Panel(name, frame, CheekFace, layer);
-        const float w = .152f, h = .112f, rim = .006f;
+        const float w = .170f, h = .112f, rim = .005f;
         panel.Plate(w, h, .001f);
         // Raised rounded surround, so the plate reads as a switch panel set into the dash.
         SkylarkMeshKit.Part(name + "Surround", frame, SkylarkMeshKit.DashFrame, layer,
@@ -671,32 +675,23 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         panel.Finish();
     }
 
-    // Throttle quadrant over the lever's whole travel (rest z 1.22-1.28 after Refit's -.08 shift, full 1.38-1.44): the pack's
-    // base block is only z 1.30-1.39, so without it the lever foot pierces the deck at both ends of the slot.
+    // The machined gate, wipers and end screws belong to Throttle_Base. Put the scale directly on its outboard land.
     private static void BuildThrottleQuadrant(TMP_FontAsset font, Transform root, int layer)
     {
-        Transform quad = Frame("ThrottleQuadrant", root, new Vector3(-.4725f, -.012f, 1.33f), Quaternion.Euler(90f, 0f, 0f), layer);
+        Transform quad = Frame("ThrottleQuadrant", root, new Vector3(-.48f, -.018f, 1.348f), Quaternion.Euler(90f, 0f, 0f), layer);
         var panel = new Panel("ThrottleQuadrant", quad, 0f, layer);
-        SkylarkMeshKit.Part("ThrottleQuadrantHousing", quad, SkylarkMeshKit.ConsoleDark, layer,
-            b => b.BevelBox(new Vector3(0f, 0f, .024f), new Vector3(.134f, .28f, .048f), .005f));
-        // Slot along the lever line (x -.448) with brush strips either side; tick marks at idle, mid and full travel.
-        panel.Black.Box(new Vector3(.0245f, 0f, -.0004f), new Vector3(.012f, .25f, .001f));
-        panel.Hardware.Box(new Vector3(.0165f, 0f, -.0008f), new Vector3(.004f, .25f, .0016f))
-            .Box(new Vector3(.0325f, 0f, -.0008f), new Vector3(.004f, .25f, .0016f));
-        foreach (float tick in new[] { -.078f, .002f, .082f })
-            panel.White.Box(new Vector3(-.012f, tick, -.0006f), new Vector3(.018f, .0025f, .0012f));
-        panel.Captions(font, .00045f, ("IDLE", new Vector2(-.040f, -.078f)), ("MAX", new Vector2(-.040f, .082f)), ("THR", new Vector2(-.040f, .002f)));
+        for (int i = -4; i <= 4; i++)
+            panel.White.Box(new Vector3(.004f, i * .020f, -.0007f), new Vector3(i % 4 == 0 ? .022f : .011f, .0015f, .001f));
+        panel.Captions(font, .00047f, ("IDLE", new Vector2(-.022f, -.080f)), ("MAX", new Vector2(-.022f, .080f)));
         panel.Finish();
     }
 
     private void BuildPedestal(TMP_FontAsset font, Transform root, int layer)
     {
-        Transform ped = Frame("CenterPedestal", root, new Vector3(0f, -.175f, 1.63f), Quaternion.Euler(38f, 0f, 0f), layer);
+        // The top of the centre tunnel is a sloped equipment tray between the knees (see cockpit_tub).
+        Transform ped = Frame("CenterPedestal", root, new Vector3(0f, -.080f, 1.71f), Quaternion.Euler(45f, 0f, 0f), layer);
         SkylarkMeshKit.Part("PedestalHousing", ped, SkylarkMeshKit.ConsoleDark, layer,
-            b => b.BevelBox(Vector3.zero, new Vector3(.18f, .24f, .08f), .006f));
-        // Stem from the housing underside to the floor (-.611 at z 1.6), so the pedestal no longer floats between the knees.
-        SkylarkMeshKit.Part("PedestalStem", root, SkylarkMeshKit.ConsoleDark, layer,
-            b => b.Box(new Vector3(0f, -.4275f, 1.595f), new Vector3(.10f, .375f, .06f)));
+            b => b.BevelBox(new Vector3(0f, 0f, .003f), new Vector3(.192f, .228f, .012f), .004f));
 
         // Data-entry keypad: unlit black stepped caps; only the legends are backlit, dimly, when the jet has power.
         var keys = new SkylarkMeshKit.Builder();
@@ -704,16 +699,18 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         for (int r = 0; r < 3; r++)
             for (int c = 0; c < 4; c++)
             {
-                var at = new Vector3((c - 1.5f) * .028f, .055f - r * .025f, 0f);
-                keys.Box(at + new Vector3(0f, 0f, -.0415f), new Vector3(.019f, .016f, .003f))
-                    .Box(at + new Vector3(0f, 0f, -.04425f), new Vector3(.016f, .013f, .0025f));
-                keypadTexts[r * 4 + c] = AddCaption(font, ped, KeypadLegends[r * 4 + c], at + new Vector3(0f, 0f, -.0460f), .00050f, layer);
+                var at = new Vector3((c - 1.5f) * .038f, .049f - r * .034f, -.0045f);
+                keys.Box(at, new Vector3(.029f, .025f, .004f))
+                    .BevelBox(at + Vector3.back * .003f, new Vector3(.025f, .021f, .004f), .0015f);
+                keypadTexts[r * 4 + c] = AddCaption(font, ped, KeypadLegends[r * 4 + c], at + Vector3.back * .0056f, .00064f, layer);
             }
         keys.Attach("UfcKeys", ped, SkylarkMeshKit.KnobBlack, layer);
 
+        AddCaption(font, ped, "DATA ENTRY", new Vector3(0f, .087f, -.004f), .00075f, layer);
+        AddCaption(font, ped, "GEAR EXT", new Vector3(-.042f, -.077f, -.004f), .00057f, layer);
         SkylarkMeshKit.Part("EmergencyGearHandle", ped, SkylarkMeshKit.HazardYellow, layer, b => b
-            .Cylinder(new Vector3(.055f, -.05f, -.042f), new Vector3(.055f, -.05f, -.068f), .005f, .005f, 12)
-            .Box(new Vector3(.055f, -.05f, -.072f), new Vector3(.042f, .012f, .012f)));
+            .Cylinder(new Vector3(.042f, -.077f, -.003f), new Vector3(.042f, -.077f, -.023f), .005f, .005f, 12)
+            .BevelBox(new Vector3(.042f, -.077f, -.026f), new Vector3(.046f, .014f, .010f), .003f));
     }
 
     // Left (throttle) console: plates on the deck band |x| .40-.545, clear of the throttle base (x -.542..-.405, z 1.30-1.39),
@@ -722,7 +719,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
     {
         const float side = -1f, across = .4725f;
 
-        Panel lights = DeckPanel("ConsoleLights", root, side, across, .90f, true, .140f, .110f, layer);
+        Panel lights = DeckPanel("ConsoleLights", root, side, across, .90f, .140f, .110f, layer);
         navToggle = MakeToggle("NavLightsToggle", lights, new Vector2(-.045f, .008f));
         MakeToggle("StrobeToggle", lights, new Vector2(-.015f, .008f), -24f);
         MakeToggle("FloodToggle", lights, new Vector2(.015f, .008f), 24f);
@@ -732,7 +729,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             ("FLOOD", new Vector2(.015f, -.022f)), ("PNL", new Vector2(.050f, -.022f)));
         lights.Finish();
 
-        Panel fans = DeckPanel("ConsoleFans", root, side, across, 1.05f, true, .140f, .100f, layer);
+        Panel fans = DeckPanel("ConsoleFans", root, side, across, 1.05f, .140f, .100f, layer);
         string[] fanNames = { "FL", "FR", "RL", "RR" };
         for (int i = 0; i < 4; i++)
         {
@@ -745,15 +742,14 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         fans.Caption(font, "FANS", new Vector2(0f, .036f), .00060f);
         fans.Finish();
 
-        // Forward of the throttle: the deck carries a 5 mm pad up to z 1.49 and an edge lip at x -.54, z 1.59-1.61; plates fit around both.
-        Panel display = DeckPanel("ConsoleDisplay", root, side, across, 1.535f, false, .140f, .060f, layer);
+        Panel display = DeckPanel("ConsoleDisplay", root, side, across, 1.537f, .135f, .062f, layer);
         Knob(display, new Vector2(-.050f, -.004f), .009f);
         Knob(display, new Vector2(.005f, -.004f), .009f);
         display.Caption(font, "DISPLAY", new Vector2(-.020f, .019f), .00045f);
         display.Captions(font, .00038f, ("HUD", new Vector2(-.028f, -.004f)), ("MFD", new Vector2(.027f, -.004f)));
         display.Finish();
 
-        Panel driveDeck = DeckPanel("ConsoleDrive", root, side, .4625f, 1.62f, false, .120f, .100f, layer);
+        Panel driveDeck = DeckPanel("ConsoleDrive", root, side, .448f, 1.660f, .120f, .100f, layer);
         driveToggle = MakeToggle("DriveModeToggle", driveDeck, new Vector2(-.045f, .006f));
         ecsToggle = MakeToggle("EcsToggle", driveDeck, new Vector2(-.012f, .006f));
         MakeGuardedToggle("CoilPrechargeToggle", "CoilPrechargeGuard", driveDeck, new Vector2(.030f, .006f), SkylarkMeshKit.HazardYellow, 26f);
@@ -763,8 +759,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
         // Canopy lock: a fore-aft lever on the outboard deck edge aft of the throttle base; it lifts its front end when the canopy opens.
         float lockAcross = .556f;
-        Transform lockFrame = Frame("CanopyLock", root, new Vector3(side * lockAcross, -.057f + (lockAcross - .44f) * .25f, 1.17f),
-            Quaternion.Euler(0f, 0f, side * DeckRoll) * Quaternion.Euler(90f, 0f, 0f), layer);
+        Transform lockFrame = DeckMount("CanopyLock", root, side, lockAcross, 1.17f, layer);
         SkylarkMeshKit.Part("CanopyLockHinge", lockFrame, SkylarkMeshKit.DarkAlloy, layer,
             b => b.Box(new Vector3(0f, 0f, -.006f), new Vector3(.020f, .016f, .013f)), false);
         canopyLockHandle = Frame("CanopyLockHandle", lockFrame, Vector3.zero, Quaternion.identity, layer);
@@ -782,19 +777,19 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
     }
 
     // Right (stick) console: deck band |x| .44-.545 outboard of the arm rest (x .34-.43, z .96-1.36);
-    // the ARM plate keeps x > .473, clear of the stick base (x .343-.456, z 1.49-1.59), and stands 9 mm proud over the deck's 5 mm pad there.
+    // The ARM plate sits outboard of the stick base on the flat deck before the forward ramp.
     private void BuildRightConsole(TMP_FontAsset font, Transform root, int layer)
     {
         const float side = 1f, across = .4925f;
 
-        Panel gear = DeckPanel("ConsoleGear", root, side, across, .84f, true, .100f, .110f, layer);
+        Panel gear = DeckPanel("ConsoleGear", root, side, across, .84f, .100f, .110f, layer);
         MakeToggle("SteerToggle", gear, new Vector2(-.022f, .008f), 24f);
         MakeToggle("ParkBrakeToggle", gear, new Vector2(.022f, .008f), -24f);
         gear.Caption(font, "GEAR", new Vector2(0f, .040f), .00060f);
         gear.Captions(font, .00038f, ("STEER", new Vector2(-.022f, -.022f)), ("BRAKE", new Vector2(.022f, -.022f)));
         gear.Finish();
 
-        Panel elec = DeckPanel("ConsoleElec", root, side, across, .975f, true, .100f, .100f, layer);
+        Panel elec = DeckPanel("ConsoleElec", root, side, across, .975f, .100f, .100f, layer);
         string[] elecNames = { "BATT", "GEN", "BUS" };
         for (int i = 0; i < 3; i++)
         {
@@ -804,7 +799,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         elec.Caption(font, "ELEC", new Vector2(0f, .036f), .00060f);
         elec.Finish();
 
-        Panel coil = DeckPanel("ConsoleCoil", root, side, across, 1.25f, false, .100f, .220f, layer);
+        Panel coil = DeckPanel("ConsoleCoil", root, side, across, 1.25f, .100f, .220f, layer);
         MakeGuardedToggle("CoilChargeToggle", "CoilChargeGuard", coil, new Vector2(-.020f, .045f), SkylarkMeshKit.HazardYellow, 26f);
         MakeGuardedToggle("CoilDumpToggle", "CoilDumpGuard", coil, new Vector2(.022f, .045f), SkylarkMeshKit.SwitchRed, 26f);
         Knob(coil, new Vector2(0f, -.020f), .012f);
@@ -814,7 +809,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         coil.Captions(font, .00038f, ("CHG", new Vector2(-.020f, .014f)), ("DUMP", new Vector2(.022f, .014f)), ("RATE", new Vector2(0f, -.045f)));
         coil.Finish();
 
-        Panel arm = DeckPanel("ConsoleArm", root, side, .505f, 1.54f, false, .066f, .220f, layer, .006f);
+        Panel arm = DeckPanel("ConsoleArm", root, side, .494f, 1.485f, .066f, .212f, layer);
         (masterArmToggle, masterArmGuard) = MakeGuardedToggle("MasterArmToggle", "MasterArmGuard", arm, new Vector2(0f, .050f), SkylarkMeshKit.SwitchRed);
         MakeGuardedToggle("JettisonToggle", "JettisonGuard", arm, new Vector2(0f, -.035f), SkylarkMeshKit.HazardYellow, 26f);
         arm.Caption(font, "ARM", new Vector2(0f, .095f), .00060f);
@@ -833,19 +828,26 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         link.Finish();
     }
 
-    private static Panel DeckPanel(string name, Transform root, float side, float across, float z, bool aftDeck, float width, float length, int layer, float raise = 0f)
+    private static Transform DeckMount(string name, Transform root, float side, float across, float z, int layer)
     {
-        float y = -.057f + (across - .44f) * .25f + (aftDeck ? .008f : 0f);
-        Transform frame = Frame(name, root, new Vector3(side * across, y, z), Quaternion.Euler(0f, 0f, side * DeckRoll) * Quaternion.Euler(90f, 0f, 0f), layer);
-        var panel = new Panel(name, frame, DeckFace - raise, layer);
+        float rise = z > RampStart && z < RampEnd ? RampLift / (RampEnd - RampStart) : 0f;
+        float y = -.074f + (across - .374f) * DeckCrossfall + RampLift * Mathf.InverseLerp(RampStart, RampEnd, z);
+        var normal = new Vector3(-side * DeckCrossfall, 1f, -rise);
+        return Frame(name, root, new Vector3(side * across, y, z), Quaternion.LookRotation(-normal, new Vector3(0f, rise, 1f)), layer);
+    }
+
+    private static Panel DeckPanel(string name, Transform root, float side, float across, float z, float width, float length, int layer)
+    {
+        var panel = new Panel(name, DeckMount(name, root, side, across, z, layer), DeckFace, layer);
         panel.Plate(width, length, .001f);
         return panel;
     }
 
     private static Panel WallPanel(string name, Transform root, float side, float z, float y, float width, float height, int layer)
     {
-        float x = .597f - .125f * (z - 1.22f);
-        Transform frame = Frame(name, root, new Vector3(side * x, y, z), Quaternion.Euler(0f, side * WallYaw, 0f), layer);
+        const float taper = (.583f - .542f) / (1.58f - 1.26f);
+        float x = .583f - taper * (z - 1.26f);
+        Transform frame = Frame(name, root, new Vector3(side * x, y, z), Quaternion.LookRotation(new Vector3(side, 0f, taper), Vector3.up), layer);
         var panel = new Panel(name, frame, WallFace, layer);
         panel.Plate(width, height, .0025f);
         return panel;
@@ -1215,30 +1217,31 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
     private string modeShown, driveShown;
     private bool dark, cautionShown;
 
-    internal static void Install(Aircraft aircraft, UnitPart cockpit, Transform screen)
+    internal static void Install(Aircraft aircraft, UnitPart cockpit, Transform bay)
     {
-        if (GameManager.IsHeadless || !screen.TryGetComponent(out MeshFilter screenMesh) || screenMesh.sharedMesh == null) return;
+        if (GameManager.IsHeadless) return;
         Shader lit = Shader.Find("Universal Render Pipeline/Lit");
         TMP_FontAsset font = AvType.Face(AvFace.Mono);
         if (lit == null || font == null) return;
 
-        Bounds bounds = screenMesh.sharedMesh.bounds;
-
-        float size = bounds.size.x / .98139f;
         var panel = new GameObject("SkylarkFlightStrip", typeof(MeshFilter), typeof(MeshRenderer), typeof(SkylarkFlightStrip));
         Transform mount = panel.transform;
-        mount.SetParent(screen, false);
-        mount.SetLocalPositionAndRotation(bounds.center + new Vector3(0f, -.103f, -.196f) * size, Quaternion.LookRotation(new Vector3(0f, .848f, -.53f), new Vector3(0f, .53f, .848f)));
-        mount.localScale = Vector3.one * (.92f * size);
+        mount.SetParent(bay, false);
+        mount.localScale = Vector3.one * .78f;
+        int layer = panel.layer = bay.gameObject.layer;
         panel.GetComponent<MeshFilter>().sharedMesh = MakeGlass();
         var surface = panel.GetComponent<MeshRenderer>();
-        if (glassMaterial == null) glassMaterial = Finish(lit, "Skylark anti-glare instrument glass", new Color(.018f, .029f, .033f), .55f);
+        if (glassMaterial == null)
+        {
+            glassMaterial = Finish(lit, "Skylark anti-glare instrument glass", new Color(.018f, .029f, .033f), .12f);
+            glassMaterial.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            glassMaterial.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+        }
         if (bezelMaterial == null) bezelMaterial = Finish(lit, "Skylark graphite bezel", new Color(.09f, .105f, .112f), .24f);
         surface.sharedMaterial = glassMaterial;
         surface.shadowCastingMode = ShadowCastingMode.Off;
-        int layer = mount.gameObject.layer;
         SkylarkMeshKit.Part("FlightStripBezel", mount, bezelMaterial, layer,
-            b => b.Bezel(new Vector3(0f, 0f, -.0015f), new Vector2(.620f, .072f), new Vector2(.596f, .054f), .027f, .010f, .002f, 5), castShadows: false);
+            b => b.Bezel(new Vector3(0f, 0f, -.0015f), new Vector2(.620f, .144f), new Vector2(.596f, .118f), .027f, .010f, .002f, 5), castShadows: false);
 
         var strip = panel.GetComponent<SkylarkFlightStrip>();
         strip.aircraft = aircraft;
@@ -1247,18 +1250,18 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         strip.readouts = new TextMeshPro[Headers.Length];
         for (int i = 0; i < strip.readouts.Length; i++)
             strip.readouts[i] = SkylarkCockpit.CreateLabel(font, Headers[i], mount, string.Empty,
-                new Vector3((i - 1.5f) * .151f, .001f, -.013f), .00155f, new Vector2(94f, 38f), 17f, Normal);
+                new Vector3((i - 1.5f) * .151f, .004f, -.013f), .00175f, new Vector2(84f, 57f), 17f, Normal, layer);
 
         SkylarkMeshKit.Part("FlightStripTrim", mount, SkylarkMeshKit.DarkAlloy, layer, trim =>
         {
             for (int d = 0; d < 3; d++)
-                trim.Box(new Vector3((d - 1f) * .151f, 0f, -.0126f), new Vector3(.0022f, .048f, .002f));
+                trim.Box(new Vector3((d - 1f) * .151f, 0f, -.0126f), new Vector3(.0022f, .090f, .002f));
             foreach (float cx in new[] { -.298f, .298f })
-                foreach (float cy in new[] { -.024f, .024f })
+                foreach (float cy in new[] { -.064f, .064f })
                     trim.Cylinder(new Vector3(cx, cy, -.016f), new Vector3(cx, cy, -.013f), .004f, .004f, 12);
         }, castShadows: false);
 
-        Transform bar = SkylarkMeshKit.Part("FlightStripBattBar", mount, new Vector3(1.5f * .151f - .203f, -.0275f, -.0132f),
+        Transform bar = SkylarkMeshKit.Part("FlightStripBattBar", mount, new Vector3(.5f * .151f - .052f, -.049f, -.0132f),
             Quaternion.identity, Vector3.one, SkylarkMeshKit.LampBase, layer, b => b.Box(new Vector3(.052f, 0f, 0f), new Vector3(.104f, .0045f, .0018f)), castShadows: false);
         strip.batteryBar = bar;
         strip.batteryBarRenderer = bar.GetComponent<MeshRenderer>();
@@ -1277,7 +1280,7 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
     private static Mesh MakeGlass()
     {
         if (glassMesh != null) return glassMesh;
-        const float x = .301f, y = .029f, z = -.012f;
+        const float x = .301f, y = .061f, z = -.012f;
         glassMesh = new Mesh
         {
             name = "Skylark flight strip glass",
@@ -1372,7 +1375,7 @@ internal static class SkylarkStatusDisplay
         Image profile = indicator.GetComponent<Image>();
         PylonIndicator.PylonElementSet[] oldSets = indicator.pylonElementSets;
         HardpointSet[] stations = aircraft.weaponManager.hardpointSets;
-        if (profile == null || oldSets == null || stations == null || oldSets.Length < stations.Length)
+        if (profile == null || oldSets == null || stations == null)
         {
             Object.DestroyImmediate(display);
             return;
@@ -1382,16 +1385,13 @@ internal static class SkylarkStatusDisplay
         profile.color = Color.white;
         profile.preserveAspect = true;
 
+        // The extra wing stations need independent indicators so the native MFD can update every station.
         var sets = new PylonIndicator.PylonElementSet[stations.Length];
-        for (int i = 0; i < oldSets.Length; i++)
+        Image markerStyle = Array.FindLast(oldSets, s => s?.pylonImages?.Length > 0 && s.pylonImages[0] != null)?.pylonImages[0];
+        for (int i = 0; i < sets.Length; i++)
         {
-            PylonIndicator.PylonElementSet set = oldSets[i];
+            PylonIndicator.PylonElementSet set = i < oldSets.Length ? oldSets[i] : NewStationMarker(profile, markerStyle, i);
             Image[] markers = set.pylonImages;
-            if (i >= stations.Length)
-            {
-                foreach (Image marker in markers) marker.gameObject.SetActive(false);
-                continue;
-            }
             sets[i] = set;
             Vector3 location = aircraft.transform.InverseTransformPoint(stations[i].hardpoints[0].transform.position);
 
@@ -1403,9 +1403,34 @@ internal static class SkylarkStatusDisplay
                 marker.rectTransform.sizeDelta = new Vector2(11f, 8f);
             }
         }
+        for (int i = stations.Length; i < oldSets.Length; i++)
+        {
+            foreach (Image marker in oldSets[i].pylonImages) marker.gameObject.SetActive(false);
+            foreach (TextMeshProUGUI label in oldSets[i].pylonTexts) label.gameObject.SetActive(false);
+        }
         indicator.pylonElementSets = sets;
         SkylarkTacticalVector.Install(display);
         cockpit.tacScreenUIPrefab = display;
+    }
+
+    private static PylonIndicator.PylonElementSet NewStationMarker(Image profile, Image style, int index)
+    {
+        var go = new GameObject("SkylarkStation" + (index + 1), typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        Image marker = go.GetComponent<Image>();
+        go.layer = style != null ? style.gameObject.layer : profile.gameObject.layer;
+        marker.rectTransform.SetParent(style != null ? style.transform.parent : profile.rectTransform, false);
+        if (style != null)
+        {
+            marker.rectTransform.anchorMin = style.rectTransform.anchorMin;
+            marker.rectTransform.anchorMax = style.rectTransform.anchorMax;
+            marker.rectTransform.pivot = style.rectTransform.pivot;
+            marker.sprite = style.sprite;
+            marker.type = style.type;
+            marker.color = style.color;
+            marker.material = style.material;
+        }
+        marker.raycastTarget = false;
+        return new PylonIndicator.PylonElementSet { pylonImages = new[] { marker }, pylonTexts = Array.Empty<TextMeshProUGUI>() };
     }
 
     internal static void Refit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)

@@ -240,15 +240,31 @@ internal sealed partial class WingService : IWingService
     private static void FlyAs(WingMember m, WingPilot pilot)
     {
         if (pilot == null) return;
+        ApplyPerks(m, pilot, out float precision, out float aggression);
+        WingLog.Logger?.LogInfo($"[Pilot] {pilot.Callsign} ({WingPilotRoster.RankName(pilot.Rank)}) flies #{m.Number}: precision {precision:0.00}, aggression {aggression:0.00}");
+    }
+
+    /// <summary>Sets what the pilot's perks, their own and the ones the player's OPS base grants, do to the member's flying and shooting.</summary>
+    private static void ApplyPerks(WingMember m, WingPilot pilot, out float precision, out float aggression)
+    {
         float effect = WingSettings.Instance.PilotProgression.Value ? WingSettings.Instance.RankEffect.Value : 0f;
-        PilotSkill.For(pilot.Rank, pilot.Perks, effect, out float precision, out float aggression);
+        List<PilotPerk> perks = WingSurvivalPerks.WithBasePerks(pilot.Perks);
+        PilotSkill.For(pilot.Rank, perks, effect, out precision, out aggression);
         m.Brain.Precision = precision;
         m.Brain.Aggression = aggression;
-        m.Perks = effect > 0f ? PerkEffects.For(pilot.Perks) : PerkEffects.None;
+        m.Perks = effect > 0f ? PerkEffects.For(perks) : PerkEffects.None;
         m.Brain.Clearance = Math.Max(MinClearance, Clearance + m.Perks.ClearanceDelta);
         m.Brain.ReactionDelta = m.Perks.ReactionDelta;
         m.Brain.BreakRange = m.Perks.BreakRange;
-        WingLog.Logger?.LogInfo($"[Pilot] {pilot.Callsign} ({WingPilotRoster.RankName(pilot.Rank)}) flies #{m.Number}: precision {precision:0.00}, aggression {aggression:0.00}");
+        m.BasePerkRevision = BaseBenefitState.Revision;
+    }
+
+    /// <summary>The player's base built or lost a perk building since this member's perks were worked out.</summary>
+    private static void RefreshPerks(WingMember m)
+    {
+        WingPilot pilot = WingPilotRoster.Of(m);
+        if (pilot == null) { m.BasePerkRevision = BaseBenefitState.Revision; return; }
+        ApplyPerks(m, pilot, out _, out _);
     }
 
     private static void RetirePilot(WingMember m)

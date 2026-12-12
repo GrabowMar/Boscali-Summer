@@ -402,7 +402,7 @@ internal static class MfdRail
         for (int i = 0; i < keys.Count; i++)
             if (i == 0 || keys[i].Entry.Group != keys[i - 1].Entry.Group) groupCount++;
 
-        float headH = laidCompact ? 8f : HeaderHeight;
+        float headH = HeaderHeight;
         float headersH = groupCount * headH;
         float keyH = Mathf.Clamp(Mathf.Floor((viewportH - headersH - 4f) / Mathf.Max(1, keys.Count)) - KeyGap, 30f, KeyHeight);
         float contentH = 4f + headersH + keys.Count * (keyH + KeyGap);
@@ -700,15 +700,13 @@ internal sealed class MfdRailKey
         MfdChromeLay.Place(Rect, slot);
 
         AvBind.Active(name.gameObject, !isFolded);
-        bool stacked = isFolded && h >= 32f;
-        AvBind.Active(icon.gameObject, !isFolded || stacked);
-        AvText.Size(icon, stacked ? 15f : IconSize);
+        AvBind.Active(icon.gameObject, true);
+        AvText.Size(icon, isFolded ? 14f : IconSize);
         if (isFolded)
         {
-            float codeY = stacked ? 17f : 0f;
-            if (stacked) MfdChromeLay.Place(icon.rectTransform, new Rect((w - 16f) * .5f, -2f, 16f, 16f));
-            MfdChromeLay.Place(code.rectTransform, new Rect(2f, -codeY, w - 4f, h - codeY));
-            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 10f, -4f, 6f, 4f));
+            MfdChromeLay.Place(icon.rectTransform, new Rect(6f, -(h - 14f) * .5f, 14f, 14f));
+            MfdChromeLay.Place(code.rectTransform, new Rect(22f, 0f, Mathf.Max(1f, w - 24f), h));
+            MfdChromeLay.Place(badgePill.rectTransform, new Rect(w - 8f, -3f, 5f, 5f));
         }
         else
         {

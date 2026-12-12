@@ -45,7 +45,6 @@ internal sealed class CinematicPost
     private Bloom bloom;
     private Vignette vignette;
     private FilmGrain grain;
-    private CinematicLook lastLook = CinematicLook.Atmospheric;
     private float curveAmount = -1f, curveOvercast = -1f;
 
     internal void Apply(CinematicSettings settings, LevelInfo level, Transform parent,
@@ -65,9 +64,6 @@ internal sealed class CinematicPost
             Ensure(native, parent);
         }
 
-        CinematicLook look = settings.Look != null ? settings.Look.Value : CinematicLook.Atmospheric;
-        lastLook = look;
-
         float overcast = 0f, night = 0f, goldenAir = 0f;
         if (atmosphere.Valid)
         {
@@ -79,76 +75,47 @@ internal sealed class CinematicPost
             goldenAir = golden * lowAir;
         }
 
-        float bloomGain, targetScatter;
-        Color bloomTint;
-        if (look == CinematicLook.Tactical)
-        {
-            tone.shadows.Override(Color.Lerp(Color.grey, new Color(0.41f, 0.475f, 0.55f), strength));
-            tone.highlights.Override(Color.Lerp(Color.grey, new Color(0.525f, 0.508f, 0.48f), strength));
-            tone.balance.Override(-12f * strength);
-            ranges.shadows.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, -0.08f), strength));
-            ranges.midtones.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, -0.015f), strength));
-            ranges.highlights.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, 0.025f), strength));
-            ranges.shadowsStart.Override(0f);
-            ranges.shadowsEnd.Override(0.3f);
-            ranges.highlightsStart.Override(0.55f);
-            ranges.highlightsEnd.Override(1f);
-            lgg.active = false;
-            curves.active = false;
-            bloomGain = 0.8f;
-            targetScatter = 0.65f;
-            bloomTint = Color.white;
-        }
-        else
-        {
-            bool atmospheric = look != CinematicLook.Realistic;
-            float weight = atmospheric ? 1f : 0.6f;
+        Color shadowClear = new Color(0.455f, 0.482f, 0.518f);
+        Color shadowMoody = new Color(0.435f, 0.468f, 0.512f);
+        tone.shadows.Override(Color.Lerp(Color.grey, Color.Lerp(shadowClear, shadowMoody, Mathf.Max(overcast, night)), strength));
 
-            Color shadowClear = atmospheric ? new Color(0.455f, 0.482f, 0.518f) : new Color(0.475f, 0.492f, 0.512f);
-            Color shadowMoody = atmospheric ? new Color(0.435f, 0.468f, 0.512f) : new Color(0.460f, 0.482f, 0.508f);
-            tone.shadows.Override(Color.Lerp(Color.grey, Color.Lerp(shadowClear, shadowMoody, Mathf.Max(overcast, night)), strength));
+        Color hiDay = new Color(0.515f, 0.506f, 0.492f);
+        Color hiGold = new Color(0.56f, 0.505f, 0.435f);
+        Color hiCool = new Color(0.49f, 0.504f, 0.522f);
+        Color hiTarget = Color.Lerp(hiDay, hiCool, Mathf.Clamp01(Mathf.Max(night, overcast * 0.65f)));
+        hiTarget = Color.Lerp(hiTarget, hiGold, goldenAir);
+        tone.highlights.Override(Color.Lerp(Color.grey, hiTarget, strength));
+        tone.balance.Override((-8f + 18f * goldenAir - 6f * overcast) * strength);
 
-            Color hiDay = atmospheric ? new Color(0.515f, 0.506f, 0.492f) : new Color(0.508f, 0.504f, 0.496f);
-            Color hiGold = atmospheric ? new Color(0.56f, 0.505f, 0.435f) : new Color(0.54f, 0.505f, 0.455f);
-            Color hiCool = atmospheric ? new Color(0.49f, 0.504f, 0.522f) : new Color(0.495f, 0.503f, 0.514f);
-            Color hiTarget = Color.Lerp(hiDay, hiCool, Mathf.Clamp01(Mathf.Max(night, overcast * 0.65f)));
-            hiTarget = Color.Lerp(hiTarget, hiGold, goldenAir);
-            tone.highlights.Override(Color.Lerp(Color.grey, hiTarget, strength));
-            tone.balance.Override((atmospheric ? -8f + 18f * goldenAir - 6f * overcast : -4f + 10f * goldenAir - 3f * overcast) * strength);
+        float shadowLift = Mathf.Lerp(-0.11f, -0.05f, night);
+        float midShift = -0.015f;
+        float hiShift = 0.03f + 0.02f * goldenAir;
+        Vector4 shadowTarget = new Vector4(0.985f, 0.992f, 1.004f, shadowLift);
+        ranges.shadows.Override(Vector4.Lerp(NeutralWheel, shadowTarget, strength));
+        ranges.midtones.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, midShift), strength));
+        ranges.highlights.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, hiShift), strength));
+        ranges.shadowsStart.Override(0f);
+        ranges.shadowsEnd.Override(0.32f);
+        ranges.highlightsStart.Override(0.55f);
+        ranges.highlightsEnd.Override(1f);
 
-            float shadowLift = Mathf.Lerp(atmospheric ? -0.11f : -0.065f, atmospheric ? -0.05f : -0.028f, night);
-            float midShift = atmospheric ? -0.015f : -0.008f;
-            float hiShift = (atmospheric ? 0.03f : 0.02f) + (atmospheric ? 0.02f : 0.01f) * goldenAir;
-            Vector4 shadowTarget = atmospheric
-                ? new Vector4(0.985f, 0.992f, 1.004f, shadowLift)
-                : new Vector4(0.992f, 0.996f, 1.002f, shadowLift);
-            ranges.shadows.Override(Vector4.Lerp(NeutralWheel, shadowTarget, strength));
-            ranges.midtones.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, midShift), strength));
-            ranges.highlights.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, hiShift), strength));
-            ranges.shadowsStart.Override(0f);
-            ranges.shadowsEnd.Override(0.32f);
-            ranges.highlightsStart.Override(0.55f);
-            ranges.highlightsEnd.Override(1f);
+        lgg.active = true;
+        lgg.lift.overrideState = false;
+        Vector4 gammaTarget = new Vector4(1f, 1f, 1f, -0.012f * (1f - night * 0.6f));
+        Vector4 gainTarget = new Vector4(
+            1f + 0.035f * goldenAir,
+            1f + 0.01f * goldenAir,
+            1f - 0.025f * goldenAir,
+            0.01f * goldenAir);
+        lgg.gamma.Override(Vector4.Lerp(NeutralWheel, gammaTarget, strength));
+        lgg.gain.Override(Vector4.Lerp(NeutralWheel, gainTarget, strength));
 
-            lgg.active = true;
-            lgg.lift.overrideState = false;
-            Vector4 gammaTarget = new Vector4(1f, 1f, 1f, (atmospheric ? -0.012f : -0.006f) * (1f - night * 0.6f));
-            float gScale = atmospheric ? 1f : 0.5f;
-            Vector4 gainTarget = new Vector4(
-                1f + 0.035f * goldenAir * gScale,
-                1f + 0.01f * goldenAir * gScale,
-                1f - 0.025f * goldenAir * gScale,
-                0.01f * goldenAir * gScale);
-            lgg.gamma.Override(Vector4.Lerp(NeutralWheel, gammaTarget, strength));
-            lgg.gain.Override(Vector4.Lerp(NeutralWheel, gainTarget, strength));
+        curves.active = true;
+        UpdateCurves(strength, overcast);
 
-            curves.active = true;
-            UpdateCurves(strength * weight, overcast);
-
-            bloomGain = atmospheric ? 0.85f : 0.65f;
-            targetScatter = (atmospheric ? 0.78f : 0.73f) + (atmospheric ? 0.04f : 0.03f) * goldenAir;
-            bloomTint = Color.Lerp(Color.white, new Color(1f, 0.93f, 0.82f), goldenAir * (atmospheric ? 0.75f : 0.5f) * strength);
-        }
+        const float bloomGain = 0.85f;
+        float targetScatter = 0.78f + 0.04f * goldenAir;
+        Color bloomTint = Color.Lerp(Color.white, new Color(1f, 0.93f, 0.82f), goldenAir * 0.75f * strength);
 
         VolumeProfile source = native.HasInstantiatedProfile() ? native.profile : native.sharedProfile;
         Bloom nativeBloom = null;
@@ -280,7 +247,6 @@ internal sealed class CinematicPost
     internal void Describe(IDictionary<string, object> state)
     {
         state["cinematic"] = volume != null && volume.isActiveAndEnabled;
-        state["cinematicLook"] = lastLook.ToString();
         state["cinematicBloom"] = bloom != null && bloom.active ? bloom.intensity.value : 0f;
     }
 

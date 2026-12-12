@@ -50,11 +50,11 @@ internal sealed class ThreatPage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Threat;
 
-    public override string Title => "THREAT";
+    public override string Title => MfdStrings.Scope.ThreatPageTitle;
 
-    public override string IdleWord => "CLEAR";
+    public override string IdleWord => MfdStrings.Scope.ThreatIdleStatus;
 
-    public override string IdleHint => "NO RADAR OR MISSILE WARNING";
+    public override string IdleHint => MfdStrings.Scope.ThreatIdleHint;
 
     public override bool Fast => live && AnyAnimated();
 
@@ -127,7 +127,7 @@ internal sealed class ThreatPage : ScopePageBase
             {
                 seenNumber[k] = true;
                 string word = (string.IsNullOrEmpty(m.Seeker) ? "MISSILE" : m.Seeker.ToUpperInvariant() + " MISSILE");
-                string advice = m.Class == ThreatSeeker.Ir ? "FLARES" : m.Class == ThreatSeeker.Radar ? "BEAM AND CHAFF" : null;
+                string advice = m.Class == ThreatSeeker.Ir ? MfdStrings.Scope.Flares : m.Class == ThreatSeeker.Radar ? MfdStrings.Scope.BeamAndChaff : null;
                 env.Notice?.Invoke("missile", HudTone.Warning, word + " INBOUND - " + (float.IsNaN(m.TtiS) ? "" : (int)Math.Ceiling(m.TtiS) + "S"), advice);
             }
             if (!m.Live && !defeatSaid[k])
@@ -174,18 +174,18 @@ internal sealed class ThreatPage : ScopePageBase
             {
                 int s = (int)Math.Ceiling(Math.Max(0f, tti));
                 key = 1000 + s;
-                text = key == headlineKey ? headlineText : ScopeStr.Cat("", s, "S").ToString();
+                text = key == headlineKey ? headlineText : ScopeStr.Cat("", s, MfdStrings.Scope.S).ToString();
             }
-            else { key = 1999; text = "MSL"; }
+            else { key = 1999; text = MfdStrings.Scope.Msl; }
             tone = Red;
             flash = ThreatMath.Warn(tti);
         }
-        else if (recentDefeat) { key = 1; text = "DEFEATED"; }
-        else if (cue == ThreatCue.Lock) { key = 2; text = "LOCK"; tone = Red; flash = true; }
+        else if (recentDefeat) { key = 1; text = MfdStrings.Scope.Defeated; }
+        else if (cue == ThreatCue.Lock) { key = 2; text = MfdStrings.Scope.Lock; tone = Red; flash = true; }
         else
         {
             key = 3000 + d.EmitterCount;
-            text = key == headlineKey ? headlineText : ScopeStr.Cat("", d.EmitterCount, " RDR").ToString();
+            text = key == headlineKey ? headlineText : ScopeStr.Cat("", d.EmitterCount, MfdStrings.Scope.RadarCountSuffix).ToString();
             tone = Amber;
         }
         if (key != headlineKey) { headlineKey = key; headlineText = text; }
@@ -259,7 +259,7 @@ internal sealed class ThreatPage : ScopePageBase
         g.Jet(CX, CY, 0f, 9f, Ink, true);
         if (near >= 0 && d.Missiles[near].TtiS <= ThreatMath.WarnS) g.Ring(CX, CY, 15f, Red, 0.35f + 0.5f * ScopeCanvas.Pulse(t, 3f));
 
-        if (sam) g.Text(ScopeStr.Cat("SAM ENV x", d.SamRings, null), 5f, 288f, Amber, 12f, ScopeAlign.Left, true);
+        if (sam) g.Text(ScopeStr.Cat(MfdStrings.Scope.SamEnvelopeCountPrefix, d.SamRings, null), 5f, 288f, Amber, 12f, ScopeAlign.Left, true);
     }
 
     private void Wedge(ScopeCanvas g)
@@ -291,7 +291,7 @@ internal sealed class ThreatPage : ScopePageBase
             float r = Rr(v);
             g.Ring(CX, CY, r, v == 20 ? Dim : Faint, v == 20 ? 0.85f : 1f, 1f, Ink, 0f, v == 20 ? 0f : 4f, v == 20 ? 0f : 3f);
             At(30f, r, out float x, out float y);
-            ReadOnlySpan<char> label = ScopeStr.Cat("", v, "S");
+            ReadOnlySpan<char> label = ScopeStr.Cat("", v, MfdStrings.Scope.S);
             g.Text(label, x + 3f, y + 1f, Dim, 12f, ScopeAlign.Left, false, 0.55f);
             keep.Add(x - 4f, y - 8f, (float)Math.Round(ScopeCanvas.TextW(label)) + 16f, 18f);
         }
@@ -451,7 +451,7 @@ internal sealed class ThreatPage : ScopePageBase
 
     private void Tag(ScopeCanvas g, in ThreatMissile m, float px, float py, bool nearest, int segCount)
     {
-        ReadOnlySpan<char> label = ScopeStr.Cat("M", m.Number, null);
+        ReadOnlySpan<char> label = ScopeStr.Cat(MfdStrings.Scope.M, m.Number, null);
         float tw = (float)Math.Round(ScopeCanvas.TextW(label, 12f) + 8f), th = 17f;
         keep.Add(px - 10f, py - 10f, 20f, 20f);
         keep.Place(LabelSpots.Threat, px, py, tw, th, new ReadOnlySpan<float>(segs, 0, segCount), 2f, RB, 32f, 292f, out float x, out float y);
@@ -482,9 +482,9 @@ internal sealed class ThreatPage : ScopePageBase
         float mid = COL + CW / 2f;
         g.Fill(COL - 4f, 31f, CW + 8f, 56f, Bg, 0.6f);
         g.Box(COL, 34f, CW, 50f, armed ? Hi : Dim, armed ? (ScopeCanvas.Blink(now, 2.5f, 0.55f) ? 1f : 0.4f) : 0.8f);
-        g.FitText(cue == ThreatCue.Beam ? "BEAM" : cue == ThreatCue.Chaff ? "CHAFF" : "FLARE", mid, 48f, CW - 8f, armed ? Hi : Ink, HudType.Value, 12f, ScopeAlign.Center, true);
-        if (cue == ThreatCue.Beam) g.FitText(ScopeStr.Cat(cueOff < 0f ? "TURN R " : "TURN L ", (int)Math.Round(Math.Abs(cueOff)), "°"), mid, 72f, CW - 6f, Ink, 12f, 12f, ScopeAlign.Center, true);
-        else if (fired == 0) g.FitText("DISPENSE", mid, 72f, CW - 6f, Ink, 12f, 12f, ScopeAlign.Center, true);
-        else g.FitText(ScopeStr.Cat("x", fired, " FIRED"), mid, 72f, CW - 6f, Dim, 12f, 12f, ScopeAlign.Center);
+        g.FitText(cue == ThreatCue.Beam ? MfdStrings.Scope.Beam : cue == ThreatCue.Chaff ? MfdStrings.Scope.Chaff : MfdStrings.Scope.Flare, mid, 48f, CW - 8f, armed ? Hi : Ink, HudType.Value, 12f, ScopeAlign.Center, true);
+        if (cue == ThreatCue.Beam) g.FitText(ScopeStr.Cat(cueOff < 0f ? MfdStrings.Scope.TurnRightPrefix : MfdStrings.Scope.TurnLeftPrefix, (int)Math.Round(Math.Abs(cueOff)), "°"), mid, 72f, CW - 6f, Ink, 12f, 12f, ScopeAlign.Center, true);
+        else if (fired == 0) g.FitText(MfdStrings.Scope.Dispense, mid, 72f, CW - 6f, Ink, 12f, 12f, ScopeAlign.Center, true);
+        else g.FitText(ScopeStr.Cat("x", fired, MfdStrings.Scope.FiredSuffix), mid, 72f, CW - 6f, Dim, 12f, 12f, ScopeAlign.Center);
     }
 }

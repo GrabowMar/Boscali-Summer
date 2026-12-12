@@ -28,7 +28,7 @@ namespace BoscaliSummer.Core.Ui
             ("support", MfdStrings.Mission.Ops, MfdStrings.Mission.SupportCallsAndFronts, MfdStrings.Mission.SupportCallsAndTheSpaceCyberAnd, AvIcon.CallDown),
             ("high-command", MfdStrings.Mission.HighCommand, MfdStrings.Mission.ChainOfCommandVipStaff, MfdStrings.Mission.AChainOfCommandAboveYouStaff, AvIcon.Crest),
             ("theater-ops", MfdStrings.Mission.LivingFront, MfdStrings.Mission.AiStaffSteerGroundForces, MfdStrings.Mission.AiStaffSteerTheGroundWarThey, AvIcon.ChartArrows),
-            ("progression", MfdStrings.Mission.Progression, MfdStrings.Mission.PerkBoard, MfdStrings.Mission.APerkBoardYouClimbByFlying, AvIcon.ChartLine),
+            ("progression", MfdStrings.Mission.Progression, MfdStrings.Mission.OpsAuthorizations, MfdStrings.Mission.OpsAuthorizationsYouEarnByFlyingAndWinning, AvIcon.ChartLine),
             ("squad", MfdStrings.Mission.Squad, MfdStrings.Mission.SquadronAndAceHunts, MfdStrings.Mission.YourSquadronRosterAndHuntsForNamed, AvIcon.UsersGroup),
             ("dynamic-operations", MfdStrings.Mission.Contracts, MfdStrings.Mission.ExtraObjectivesInFlight, MfdStrings.Mission.ExtraObjectivesOfferedDuringTheMissionPaid, AvIcon.Clipboard),
             ("urban-combat", MfdStrings.Mission.UrbanCombat, MfdStrings.Mission.GarrisonsAirborneTroops, MfdStrings.Mission.GarrisonsHoldTownsAsStrongpointsAirborneTroops, AvIcon.Building),

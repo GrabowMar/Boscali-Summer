@@ -37,11 +37,11 @@ internal sealed class ShotPage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Shot;
 
-    public override string Title => "SHOT";
+    public override string Title => MfdStrings.Scope.Shot;
 
-    public override string IdleWord => "NO SHOTS";
+    public override string IdleWord => MfdStrings.Scope.ShotIdleStatus;
 
-    public override string IdleHint => "NONE OF YOUR WEAPONS IN FLIGHT";
+    public override string IdleHint => MfdStrings.Scope.ShotIdleHint;
 
     public override bool Fast => live;
 
@@ -107,7 +107,7 @@ internal sealed class ShotPage : ScopePageBase
         if (lead >= 0)
         {
             ShotMissile m = d.Missiles[lead];
-            if (!float.IsNaN(m.TtiS)) { key = 1000 + (int)Math.Ceiling(m.TtiS); if (key != headlineKey) text = ScopeStr.Cat("", (int)Math.Ceiling(m.TtiS), "S").ToString(); }
+            if (!float.IsNaN(m.TtiS)) { key = 1000 + (int)Math.Ceiling(m.TtiS); if (key != headlineKey) text = ScopeStr.Cat("", (int)Math.Ceiling(m.TtiS), MfdStrings.Scope.S).ToString(); }
             else { key = 5000 + (int)m.Phase; if (key != headlineKey) text = ShotMath.PhaseWord(m.Phase); }
         }
         else
@@ -116,7 +116,7 @@ internal sealed class ShotPage : ScopePageBase
             for (int k = d.CellCount - 1; k >= 0 && st == ShotState.Empty; k--)
                 if (d.Cells[k].State != ShotState.InFlight && d.Cells[k].AgeS < ShotMath.ResultS) st = d.Cells[k].State;
             key = 10 + (int)st;
-            if (key != headlineKey) text = st == ShotState.Hit ? "HIT" : st == ShotState.Defeated ? "DEFEATED" : st == ShotState.Miss ? "MISS" : "SHOT";
+            if (key != headlineKey) text = st == ShotState.Hit ? MfdStrings.Scope.Hit : st == ShotState.Defeated ? MfdStrings.Scope.Defeated : st == ShotState.Miss ? MfdStrings.Scope.Miss : MfdStrings.Scope.Shot;
             tone = st == ShotState.Defeated ? Amber : st == ShotState.Miss ? Dim : Hi;
         }
         if (key != headlineKey) { headlineKey = key; headlineText = text ?? headlineText; }
@@ -144,13 +144,13 @@ internal sealed class ShotPage : ScopePageBase
                 hitsKey = key; hitsText = ScopeStr.Cat("", hits, "/", shots, null).ToString();
                 for (int t = 1; t < shots && t <= hitTicks.Length; t++) hitTicks[t - 1] = (float)t / shots;
             }
-            into[n++] = new GaugeSpec { Id = "hits", Label = "HITS", Kind = GaugeKind.Bar, Value = (float)hits / shots, Text = hitsText, Tone = Ink, Ticks = hitTicks, TickCount = Math.Min(shots - 1, hitTicks.Length), TickTone = Bg };
+            into[n++] = new GaugeSpec { Id = "hits", Label = MfdStrings.Scope.Hits, Kind = GaugeKind.Bar, Value = (float)hits / shots, Text = hitsText, Tone = Ink, Ticks = hitTicks, TickCount = Math.Min(shots - 1, hitTicks.Length), TickTone = Bg };
         }
         if (d.HasLead && leadOff)
         {
             int key = d.LeadName.GetHashCode() * 31 + (int)(d.LeadRangeM / 100f) + (units == AvUnits.Imperial ? 1 : 0);
             if (key != targetKey) { targetKey = key; tgtText = d.LeadName; tgtSub = ScopeStr.Distance("", d.LeadRangeM, units, 7).ToString(); }
-            into[n++] = new GaugeSpec { Id = "tgt", Label = "TARGET", Kind = GaugeKind.Needle, Angle = d.LeadBearingDeg, Text = tgtText, Sub = tgtSub, Tone = Ink };
+            into[n++] = new GaugeSpec { Id = "tgt", Label = MfdStrings.Scope.Target, Kind = GaugeKind.Needle, Angle = d.LeadBearingDeg, Text = tgtText, Sub = tgtSub, Tone = Ink };
         }
         return n;
     }
@@ -221,7 +221,7 @@ internal sealed class ShotPage : ScopePageBase
             g.Ring(OX, OY, r, current ? Dim : Faint);
             if (OY - r > 30f)
             {
-                ReadOnlySpan<char> label = current ? ScopeStr.Cat("", (int)v, "KM") : v == Math.Floor(v) ? ScopeStr.Cat("", (int)v, null) : ScopeStr.Cat("", v, 1, null);
+                ReadOnlySpan<char> label = current ? ScopeStr.Cat("", (int)v, MfdStrings.Scope.KilometersUnit) : v == Math.Floor(v) ? ScopeStr.Cat("", (int)v, null) : ScopeStr.Cat("", v, 1, null);
                 g.Text(label, OX - 4f, OY - r + 1f, current ? Ink : Dim, 12f, ScopeAlign.Right);
                 float lw = Mathf.Round(ScopeCanvas.TextW(label));
                 keep.Add(OX - 4f - lw - 2f, OY - r - 8f, lw + 4f, 16f);
@@ -379,7 +379,7 @@ internal sealed class ShotPage : ScopePageBase
             keep.Place(LabelSpots.Shot, mx, my, w, h, default, 2f, xMax, 32f, yMax, out float x, out float y);
             if (!isLead && !Free(at)) return;
             g.Text(m.Short, x + 2f, y + h / 2f + 1f, Ink, 12f, ScopeAlign.Left, false, 0.9f);
-            if (a) g.PlateTag("A", x + w - 15f, y + h / 2f, Hi, 12f, ScopeAlign.Left, 3f);
+            if (a) g.PlateTag(MfdStrings.Scope.A, x + w - 15f, y + h / 2f, Hi, 12f, ScopeAlign.Left, 3f);
         }
     }
 
@@ -450,7 +450,7 @@ internal sealed class ShotPage : ScopePageBase
             Glyph(g, x + 4.5f, cy, c.State, fly, isLead ? Hi : Ink);
 
             float tti = fly ? TtiOf(c.Id) : float.NaN;
-            if (!float.IsNaN(tti)) g.FitText(ScopeStr.Cat("", (int)Math.Ceiling(tti), "S"), x + 13f, cy + 1f, 48f, isLead ? Hi : Ink, 12f, 12f, ScopeAlign.Left);
+            if (!float.IsNaN(tti)) g.FitText(ScopeStr.Cat("", (int)Math.Ceiling(tti), MfdStrings.Scope.S), x + 13f, cy + 1f, 48f, isLead ? Hi : Ink, 12f, 12f, ScopeAlign.Left);
             else if (i == 0 || c.Name != d.Cells[first + i - 1].Name)
                 g.FitText(name.Slice(0, ShotMath.ChipName(c.Name, name)), x + 13f, cy + 1f, 48f, fly ? (isLead ? Hi : Ink) : c.State == ShotState.Defeated ? Amber : c.State == ShotState.Miss ? Dim : Ink, 12f, 12f, ScopeAlign.Left);
             if (fly) g.Bar(x + 1f, 18f, 51f, 3f, c.Frac, isLead ? Hi : Ink);

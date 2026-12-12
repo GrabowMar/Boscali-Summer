@@ -64,6 +64,8 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private int aftermathRevision;
     private int aftermathPhase;
     private float aftermathGhostAt;
+    private bool aftermathTrackOn, aftermathTrackServed;
+    private const float AftermathTrackWindow = 10f;
     private readonly Queue<RadioStationTrack> breakQueue = new Queue<RadioStationTrack>();
     private RadioStationTrack segmentTrack, songTrack;
     private int songIndex, breakIndex;
@@ -268,7 +270,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     {
         if (!configured || GameManager.IsHeadless || !MissionProfile.AllowsModule("radio")) return;
         bool blackout = RadioAftermath.Active;
-        receiver.SetMuted(blackout);
+        receiver.SetMuted(blackout && !aftermathTrackOn);
         deck.SetMuted(blackout);
         if (blackout && aftermathRevision != RadioAftermath.Revision)
         {
@@ -276,6 +278,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             ClearBreak();
             cursors.Clear();
         }
+        UpdateAftermathTrack(blackout);
         if (settings.Enabled.Value && !blackout)
         {
             ProbeSoundtrack();
@@ -373,8 +376,47 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             aftermathStatic.PlayOneShot(clip, gain * Mathf.Clamp01(level) / Mathf.Max(.05f, aftermathStatic.volume));
     }
 
+    // The one broadcast that survives a strike: it airs once over the static bed, then the station is static only.
+    private void UpdateAftermathTrack(bool blackout)
+    {
+        if (!blackout)
+        {
+            aftermathTrackServed = false;
+            if (aftermathTrackOn)
+            {
+                aftermathTrackOn = false;
+                receiver.Stop();
+                hold.ReleaseReceiver();
+            }
+            return;
+        }
+        if (aftermathTrackOn)
+        {
+            if (receiver.Finished || !receiver.Engaged)
+            {
+                aftermathTrackOn = false;
+                PlayStaticReceiver();
+            }
+            return;
+        }
+        if (aftermathTrackServed || !settings.Enabled.Value || !receiver.Engaged || receiver.IsPaused || deck.Engaged) return;
+        aftermathTrackServed = true;
+        if (Time.time - RadioAftermath.StartedAt > AftermathTrackWindow) return;
+
+        string path = RadioBroadcastSegments.AftermathTrack();
+        if (path == null) return;
+        ClearBreak();
+        receiver.Stop();
+        receiver.SetCrossfade(0f);
+        if (!receiver.PlayFile(path, ".mp3", "Footsteps in the Ash", 0f, false)) { PlayStaticReceiver(); return; }
+        aftermathTrackOn = true;
+        hold.EngageReceiver();
+        SyncVanillaHold();
+    }
+
     private void PlayStaticReceiver()
     {
+        if (aftermathTrackOn && receiver.Engaged) return;
         deck.Stop();
         ClearBreak();
         receiver.SetMuted(true);
@@ -406,6 +448,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public void Stop()
     {
         SaveCursor();
+        aftermathTrackOn = false;
         receiver?.Stop();
         hold.ReleaseReceiver();
         status = "Station off";
@@ -824,8 +867,11 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private void SelectChannelInternal(int index)
     {
         bool resume = receiver.Engaged;
-        SaveCursor();
-        receiver.Stop();
+        if (!aftermathTrackOn)
+        {
+            SaveCursor();
+            receiver.Stop();
+        }
         selectedChannel = index;
         selectedTrack = 0;
         tunedDial = stations[index].Dial;

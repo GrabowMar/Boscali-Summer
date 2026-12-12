@@ -11,7 +11,7 @@ internal sealed class SatelliteMapReadout
 {
     internal TMP_Text Text { get; }
 
-    private enum Reading { None, Message, Contact, Ground, View, Logistics, Ops, Site }
+    private enum Reading { None, Message, Contact, Ground, View, Logistics, Ops, Site, Base }
     private (Reading kind, long first, int second, int third, string label, string detail) last;
 
     public SatelliteMapReadout(RectTransform parent)
@@ -165,8 +165,33 @@ internal sealed class SatelliteMapReadout
                 AvText.Set(Text, MfdStrings.ChartReadout.Site(SiteName(site.Kind), tier, state, action));
             return;
         }
-        int sites = SatelliteOverlay.OpsSiteCount, missions = SatelliteOverlay.OpsMissionCount;
-        if (Changed(Reading.Ops, sites, missions))
-            AvText.Set(Text, MfdStrings.ChartReadout.OpsSummary(sites, missions));
+        if (SatelliteOverlay.TryInspectBase(out WarOpsBaseView fob))
+        {
+            ShowBase(in fob);
+            return;
+        }
+        int bases = SatelliteOverlay.OpsBaseCount, sites = SatelliteOverlay.OpsSiteCount, missions = SatelliteOverlay.OpsMissionCount;
+        if (Changed(Reading.Ops, sites, missions, bases))
+            AvText.Set(Text, MfdStrings.ChartReadout.OpsSummary(bases, sites, missions));
+    }
+
+    // "Your FOB · Maris Airport · Setting up · 3 trucks inbound · ETA 2:52"
+    private void ShowBase(in WarOpsBaseView fob)
+    {
+        float now = WarState.GameTime;
+        int seconds = fob.LastEta > now ? Mathf.CeilToInt(fob.LastEta - now) : 0;
+        string state = fob.Phase == WarOpsBasePhase.Moving ? MfdStrings.ChartReadout.FobMoving
+            : fob.Phase == WarOpsBasePhase.SettingUp ? MfdStrings.ChartReadout.FobSettingUp
+            : fob.Phase == WarOpsBasePhase.Wrecked ? MfdStrings.ChartReadout.FobWrecked
+            : MfdStrings.ChartReadout.FobOnline;
+        string progress = fob.Phase == WarOpsBasePhase.Wrecked ? null
+            : fob.Inbound > 0 ? MfdStrings.ChartReadout.Trucks(fob.Inbound) + (seconds > 0 ? " \u00b7 " + MfdStrings.ChartReadout.Eta(seconds) : string.Empty)
+            : fob.Phase == WarOpsBasePhase.Moving && seconds > 0 ? MfdStrings.ChartReadout.Eta(seconds)
+            : null;
+        if (!Changed(Reading.Base, fob.Id, (int)fob.Phase | (fob.Inbound << 4), seconds, label: state, detail: progress)) return;
+        string whose = fob.Own ? MfdStrings.ChartReadout.YourFob
+            : fob.Side == WarState.LocalSide ? MfdStrings.ChartReadout.FriendlyFob : MfdStrings.ChartReadout.EnemyFob;
+        string zone = WarState.TryGetZone(fob.ZoneId, out WarZoneView z) && !string.IsNullOrEmpty(z.Name) ? z.Name : MfdStrings.ChartReadout.OpenGround;
+        AvText.Set(Text, MfdStrings.ChartReadout.Fob(whose, zone, state, progress));
     }
 }

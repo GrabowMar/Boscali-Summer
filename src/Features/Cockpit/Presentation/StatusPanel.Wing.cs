@@ -139,13 +139,13 @@ internal sealed partial class StatusPanel
         int index = 0;
         if (cm.Present)
         {
-            if (g.Furniture && cmLampsLeft >= ScopeCanvas.TextW("CM") + 8f) g.Text("CM", cm.X, cm.Y + ScopeLayout.ShelfY, Dim, HudType.Label, ScopeAlign.Left, true);
+            if (g.Furniture && cmLampsLeft >= ScopeCanvas.TextW(MfdStrings.Scope.Cm) + 8f) g.Text(MfdStrings.Scope.Cm, cm.X, cm.Y + ScopeLayout.ShelfY, Dim, HudType.Label, ScopeAlign.Left, true);
             PaintShelf(g, cm, GroupCm, ref index, flashOn);
         }
         if (geo.Sys.Present)
         {
             BoardRect r = geo.Sys;
-            if (g.Furniture) g.Text("SYS", r.X, r.Y + ScopeLayout.ShelfY, Dim, HudType.Label, ScopeAlign.Left, true);
+            if (g.Furniture) g.Text(MfdStrings.Scope.Sys, r.X, r.Y + ScopeLayout.ShelfY, Dim, HudType.Label, ScopeAlign.Left, true);
             for (int i = 0; i < lamps.Length; i++)
             {
                 if (!gridDrawn[i]) continue;

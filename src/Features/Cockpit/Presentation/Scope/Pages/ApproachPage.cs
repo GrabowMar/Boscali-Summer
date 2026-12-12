@@ -25,11 +25,11 @@ internal sealed class ApproachPage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Approach;
 
-    public override string Title => "APPROACH";
+    public override string Title => MfdStrings.Scope.ApproachPageTitle;
 
-    public override string IdleWord => "NO APPROACH";
+    public override string IdleWord => MfdStrings.Scope.ApproachIdleStatus;
 
-    public override string IdleHint => "LOWER THE GEAR NEAR A RUNWAY";
+    public override string IdleHint => MfdStrings.Scope.ApproachIdleHint;
 
     public override bool Poll(in ScopeEnv env)
     {
@@ -94,7 +94,7 @@ internal sealed class ApproachPage : ScopePageBase
         ScopeTone tone = Amber;
         bool flash = false;
         float dv = d.SpeedMps - d.TargetMps;
-        if (!d.GearDown && d.Stage != ApproachStage.Rollout) { key = 1; text = "GEAR"; flash = true; }
+        if (!d.GearDown && d.Stage != ApproachStage.Rollout) { key = 1; text = MfdStrings.Scope.Gear; flash = true; }
         else if (CautionSpeed)
         {
             int v = (int)Math.Round(Math.Abs(AvUnitTable.Speed(dv, u)));

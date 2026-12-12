@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -8,64 +7,14 @@ using BoscaliSummer.Core.Effects.PostFx;
 
 namespace BoscaliSummer.Core.Effects;
 
-internal sealed class Sharpening
-{
-    private UniversalRenderPipelineAsset asset;
-    private UpscalingFilterSelection savedFilter;
-    private bool savedOverride;
-    private float savedSharpness;
-
-    private static UniversalRenderPipelineAsset Current => GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-
-    public void Apply(bool on, float strength)
-    {
-        UniversalRenderPipelineAsset current = Current;
-        if (asset != null && asset != current) Restore();
-        if (!on || current == null)
-        {
-            Restore();
-            return;
-        }
-        if (asset == null)
-        {
-            asset = current;
-            savedFilter = current.upscalingFilter;
-            savedOverride = current.fsrOverrideSharpness;
-            savedSharpness = current.fsrSharpness;
-        }
-        current.upscalingFilter = UpscalingFilterSelection.FSR;
-        current.fsrOverrideSharpness = true;
-        current.fsrSharpness = strength < 0f ? 0f : (strength > 1f ? 1f : strength);
-    }
-
-    public void Restore()
-    {
-        if (asset == null) return;
-        asset.upscalingFilter = savedFilter;
-        asset.fsrOverrideSharpness = savedOverride;
-        asset.fsrSharpness = savedSharpness;
-        asset = null;
-    }
-
-    public void Describe(IDictionary<string, object> state)
-    {
-        UniversalRenderPipelineAsset current = Current;
-        state["sharpen"] = current != null && current.upscalingFilter == UpscalingFilterSelection.FSR && current.fsrOverrideSharpness
-            ? current.fsrSharpness : -1f;
-    }
-}
-
 internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffect
 {
     private const float Priority = 0.75f;
     private const float ApplySeconds = 0.25f;
     private const float LumaR = 0.2126f, LumaG = 0.7152f, LumaB = 0.0722f;
 
-    private readonly Sharpening sharpening = new Sharpening();
     private readonly CinematicPost cinematic = new CinematicPost();
-    private readonly CameraPostQuality postQuality = new CameraPostQuality();
     private EffectsSettings settings;
-    private ManualLogSource logger;
     private GameObject holder;
     private VolumeProfile profile;
     private ColorAdjustments adjustments;
@@ -76,25 +25,20 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
     internal static PostFxService Live { get; private set; }
     public string EffectId => "display-grade";
 
-    internal void Configure(EffectsSettings value, ManualLogSource log = null)
+    internal void Configure(EffectsSettings value)
     {
         settings = value;
-        logger = log ?? Plugin.Logger;
         Live = this;
     }
 
     public void ResetForScene()
     {
-        sharpening.Restore();
-        postQuality.Restore();
         cinematic.Release();
         Teardown();
     }
 
     public void ReleaseFx()
     {
-        postQuality.Dispose();
-        sharpening.Restore();
         cinematic.Release();
         Teardown();
     }
@@ -103,9 +47,7 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
     {
         if (state == null) return;
         state["grade"] = holder != null;
-        sharpening.Describe(state);
         cinematic.Describe(state);
-        postQuality.Describe(state);
     }
 
     private void OnDestroy()
@@ -120,17 +62,14 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
     {
         bool nightVision = GameAccess.TryGetNightVisionState(out _, out bool active) && active;
         if (holder != null) holder.SetActive(!nightVision);
-        if (nightVision) sharpening.Restore();
         if (settings == null || Time.unscaledTime < nextApply) return;
         nextApply = Time.unscaledTime + ApplySeconds;
 
         bool on = settings.Enabled.Value;
-        sharpening.Apply(!nightVision && settings.SharpenEnabled.Value, settings.SharpenStrength.Value);
 
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         Camera world = cameras != null ? cameras.mainCamera : null;
-        postQuality.Apply(level != null ? world : null, settings.Dithering.Value, settings.EdgeSmoothing.Value, logger);
 
         CinematicSettings cinema = settings.Cinematic;
         if (level != null && cinema.Enabled.Value && cinema.Strength.Value > 0f)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -297,8 +298,136 @@ internal static class OpsBaseTests
             TestRunner.AssertNear(10f, yaw, 1e-4f, "and the truck turns with it");
         });
 
+        TestRunner.Run("OpsFobStatus: setting up while only trucks are inbound, online once a module is up, moving whatever its trucks do, wrecked when none is left", () =>
+        {
+            TestRunner.AssertEqual(WarOpsBasePhase.Wrecked, OpsFobStatus.Read(null, false).Phase, "no module list");
+            TestRunner.AssertEqual(WarOpsBasePhase.Wrecked, OpsFobStatus.Read(new List<OpsFobModule>(), false).Phase, "an empty base");
+
+            // The three core trucks are ordered and none has arrived: the base is being set up, not "fortified".
+            var modules = new List<OpsFobModule>
+            {
+                FobInbound(OpsModule.CommandPost, 147f), FobInbound(OpsModule.LogisticsHub, 160f), FobInbound(OpsModule.FortifiedFob, 172f),
+            };
+            OpsFobStatus s = OpsFobStatus.Read(modules, false);
+            TestRunner.AssertEqual(WarOpsBasePhase.SettingUp, s.Phase, "founding");
+            TestRunner.AssertEqual((byte)3, s.Inbound, "three trucks on the road");
+            TestRunner.AssertEqual((byte)0, s.Standing, "nothing up yet");
+            TestRunner.AssertEqual((byte)0, s.StandingCore, "no core step stands");
+            TestRunner.AssertNear(147f, s.FirstEta, 1e-4f, "first truck");
+            TestRunner.AssertNear(172f, s.LastEta, 1e-4f, "last truck");
+
+            // The command post parks: online, with two trucks still coming.
+            modules[0] = FobUp(OpsModule.CommandPost);
+            s = OpsFobStatus.Read(modules, false);
+            TestRunner.AssertEqual(WarOpsBasePhase.Online, s.Phase, "one module up");
+            TestRunner.AssertEqual((byte)1, s.StandingCore, "command post stands");
+            TestRunner.AssertEqual((byte)2, s.Inbound, "two still inbound");
+            TestRunner.AssertNear(160f, s.FirstEta, 1e-4f, "next truck");
+            TestRunner.AssertNear(172f, s.LastEta, 1e-4f, "last truck");
+
+            TestRunner.AssertEqual(WarOpsBasePhase.Moving, OpsFobStatus.Read(modules, true).Phase, "moving beats online");
+            TestRunner.AssertEqual(WarOpsBasePhase.Moving, OpsFobStatus.Read(new List<OpsFobModule> { FobInbound(OpsModule.CommandPost, 90f) }, true).Phase, "moving beats setting up");
+
+            var lost = new List<OpsFobModule> { new OpsFobModule(OpsModule.CommandPost, false, false, 0f) };
+            TestRunner.AssertEqual(WarOpsBasePhase.Wrecked, OpsFobStatus.Read(lost, false).Phase, "a lost module is neither up nor coming");
+        });
+
+        TestRunner.Run("OpsFobStatus core steps stand in a row from the first, branch modules never count, a truck out on a mission still stands", () =>
+        {
+            TestRunner.AssertEqual((byte)2, OpsFobStatus.Read(new List<OpsFobModule> { FobUp(OpsModule.CommandPost), FobUp(OpsModule.LogisticsHub) }, false).StandingCore, "steps 1 and 2");
+            TestRunner.AssertEqual((byte)3, OpsFobStatus.Read(new List<OpsFobModule> { FobUp(OpsModule.FortifiedFob), FobUp(OpsModule.CommandPost), FobUp(OpsModule.LogisticsHub) }, false).StandingCore, "order in the list does not matter");
+            TestRunner.AssertEqual((byte)0, OpsFobStatus.Read(new List<OpsFobModule> { FobUp(OpsModule.LogisticsHub), FobUp(OpsModule.FortifiedFob) }, false).StandingCore, "no command post, no core");
+            TestRunner.AssertEqual((byte)1, OpsFobStatus.Read(new List<OpsFobModule> { FobUp(OpsModule.CommandPost), FobInbound(OpsModule.LogisticsHub, 80f), FobUp(OpsModule.FortifiedFob) }, false).StandingCore, "a gap stops the count");
+
+            OpsFobStatus branchOnly = OpsFobStatus.Read(new List<OpsFobModule> { FobUp(OpsModule.Battery) }, false);
+            TestRunner.AssertEqual((byte)0, branchOnly.StandingCore, "a battery is not a core step");
+            TestRunner.AssertEqual(WarOpsBasePhase.Online, branchOnly.Phase, "but it keeps the base online");
+            TestRunner.AssertEqual((byte)1, branchOnly.Standing, "and counts as up");
+        });
+
+        TestRunner.Run("OpsFobStatus: inbound trucks without an ETA still count, and a time left is never negative", () =>
+        {
+            OpsFobStatus s = OpsFobStatus.Read(new List<OpsFobModule> { FobInbound(OpsModule.Battery, 0f) }, false);
+            TestRunner.AssertEqual((byte)1, s.Inbound, "counted");
+            TestRunner.AssertNear(0f, s.FirstEta, 1e-4f, "but no first ETA");
+            TestRunner.AssertNear(0f, s.LastEta, 1e-4f, "and no last ETA");
+            TestRunner.AssertNear(40f, OpsFobStatus.Remaining(100f, 60f), 1e-4f, "time left");
+            TestRunner.AssertNear(0f, OpsFobStatus.Remaining(50f, 60f), 1e-4f, "already due");
+            TestRunner.AssertNear(0f, OpsFobStatus.Remaining(0f, 60f), 1e-4f, "unknown");
+        });
+
+        TestRunner.Run("OPS copy: the chart summary counts FOBs first, trucks and ETAs read naturally, and the FOB line names base, state and progress", () =>
+        {
+            const string dot = " \u00b7 ";
+            TestRunner.AssertEqual("No operations in view", MfdStrings.ChartReadout.OpsSummary(0, 0, 0), "empty view");
+            TestRunner.AssertEqual("1 FOB", MfdStrings.ChartReadout.OpsSummary(1, 0, 0), "a base alone");
+            TestRunner.AssertEqual("2 FOBs", MfdStrings.ChartReadout.OpsSummary(2, 0, 0), "two bases");
+            TestRunner.AssertEqual("1 FOB" + dot + "5 sites" + dot + "0 missions", MfdStrings.ChartReadout.OpsSummary(1, 5, 0), "base and sites");
+            TestRunner.AssertEqual("1 site" + dot + "1 mission", MfdStrings.ChartReadout.OpsSummary(0, 1, 1), "no base in view");
+            TestRunner.AssertEqual("0 sites" + dot + "2 missions", MfdStrings.ChartReadout.OpsSummary(0, 0, 2), "a mission with no site in view");
+
+            TestRunner.AssertEqual("1 truck inbound", MfdStrings.Operations.TrucksInbound(1), "one truck");
+            TestRunner.AssertEqual("3 trucks inbound", MfdStrings.Operations.TrucksInbound(3), "three trucks");
+            TestRunner.AssertEqual("Setting up" + dot + "3 trucks inbound" + dot + "first in 2:27", MfdStrings.Operations.SettingUpTrucks("3 trucks inbound", "2:27"), "with a first ETA");
+            TestRunner.AssertEqual("Setting up" + dot + "1 truck inbound", MfdStrings.Operations.SettingUpTrucks("1 truck inbound", null), "without one");
+            TestRunner.AssertEqual("ETA 2:52", MfdStrings.Operations.EtaFormat("2:52"), "panel ETA");
+            TestRunner.AssertEqual("ETA 2:05", MfdStrings.ChartReadout.Eta(125), "chart ETA pads the seconds");
+            TestRunner.AssertEqual("PLACE FOB 30P", MfdStrings.Operations.PlaceFobFormat("30P"), "place button");
+            TestRunner.AssertEqual("MOVE FOB 10P", MfdStrings.Operations.Move("10P"), "move button");
+            TestRunner.AssertEqual("Need 30P to found a FOB" + dot + "you have 12P", MfdStrings.Operations.NeedPoolToFound("30P", "12P"), "short of Pool");
+
+            TestRunner.AssertEqual("Your FOB" + dot + "Maris Airport" + dot + "Online",
+                MfdStrings.ChartReadout.Fob(MfdStrings.ChartReadout.YourFob, "Maris Airport", MfdStrings.ChartReadout.FobOnline, null), "no progress");
+            TestRunner.AssertEqual("Your FOB" + dot + "Maris Airport" + dot + "Setting up" + dot + "3 trucks inbound" + dot + "ETA 2:52",
+                MfdStrings.ChartReadout.Fob(MfdStrings.ChartReadout.YourFob, "Maris Airport", MfdStrings.ChartReadout.FobSettingUp,
+                    MfdStrings.ChartReadout.Trucks(3) + dot + MfdStrings.ChartReadout.Eta(172)), "with progress");
+        });
+
+        TestRunner.Run("OPS map prompts all tell the player to right-click: the button every map tool uses, never a left click or RMB", () =>
+        {
+            string[] prompts =
+            {
+                MfdStrings.Operations.PromptPlaceFob, MfdStrings.Operations.PromptMoveFob, MfdStrings.Operations.PromptTarget,
+                MfdStrings.Operations.PromptAim("JAM RADAR"),
+                MfdStrings.Operations.FooterPlaceFob, MfdStrings.Operations.FooterMoveFob, MfdStrings.Operations.FooterNoFob,
+                MfdStrings.Operations.PickTargetRightClickAZoneOnTheMap, MfdStrings.Operations.PlaceFobHint,
+                MfdStrings.Operations.RightClickOpenLevelGroundInYourTerritory, MfdStrings.Operations.RightClickNewGroundForTheWholeBase,
+                MfdStrings.Operations.RightClickAZoneOnTheMap, MfdStrings.Operations.AimingRightClickAZoneOrCancel,
+                MfdStrings.Operations.PressTaskOrRightClickAZone, MfdStrings.Operations.RightClickAnotherZone,
+            };
+            for (int i = 0; i < prompts.Length; i++)
+            {
+                TestRunner.Assert(prompts[i].IndexOf("right", StringComparison.OrdinalIgnoreCase) >= 0, $"\"{prompts[i]}\" says right-click");
+                TestRunner.Assert(prompts[i].IndexOf("RMB", StringComparison.Ordinal) < 0, $"\"{prompts[i]}\" does not use the RMB abbreviation");
+            }
+            string aim = MfdStrings.Operations.AimEscCancels("Jam radar", MfdStrings.Operations.PressTaskOrRightClickAZone);
+            TestRunner.Assert(aim.Contains("right-click", StringComparison.Ordinal) && aim.EndsWith("Esc cancels.", StringComparison.Ordinal), "the aim footer: " + aim);
+        });
+
+        TestRunner.Run("WarState.OpsBases hands the bound bases to any map layer and is empty once the OPS bindings are cleared", () =>
+        {
+            WarState.ClearBindings();
+            TestRunner.AssertEqual(0, WarState.OpsBases.Count, "nothing bound yet");
+            var bases = new List<WarOpsBaseView>
+            {
+                new WarOpsBaseView(7, 1, true, true, 12, 100f, 200f, 90f, WarOpsBasePhase.SettingUp, 0, 3, 147f, 172f),
+            };
+            WarState.BindOpsBases(() => bases);
+            TestRunner.AssertEqual(1, WarState.OpsBases.Count, "the bound list");
+            WarOpsBaseView b = WarState.OpsBases[0];
+            TestRunner.Assert(b.Id == 7 && b.Side == 1 && b.Own && b.Tracked && b.ZoneId == 12, "identity");
+            TestRunner.Assert(b.X == 100f && b.Z == 200f && b.Heading == 90f, "position");
+            TestRunner.Assert(b.Phase == WarOpsBasePhase.SettingUp && b.Core == 0 && b.Inbound == 3 && b.FirstEta == 147f && b.LastEta == 172f, "progress");
+            WarState.ClearBindings();
+            TestRunner.AssertEqual(0, WarState.OpsBases.Count, "ClearBindings drops the bases with the rest of OPS");
+        });
+
         TestRunner.EndSuite();
     }
+
+    private static OpsFobModule FobUp(OpsModule module) => new OpsFobModule(module, true, false, 0f);
+
+    private static OpsFobModule FobInbound(OpsModule module, float eta) => new OpsFobModule(module, false, true, eta);
 
     private static readonly OpsModule[] FullBase =
     {

@@ -9,7 +9,7 @@ internal static class MfdLayout
     public const float Edge = 8f;
     public const float Gap = 8f;
     public const float RailWidth = 188f;
-    public const float RailFoldedWidth = 62f;
+    public const float RailFoldedWidth = 78f;
     public const float FooterHeight = 64f;
     public const float CardRadius = 3f;
 

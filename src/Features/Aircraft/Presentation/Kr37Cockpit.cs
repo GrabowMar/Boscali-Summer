@@ -18,7 +18,8 @@ internal static class Kr37Cockpit
 {
     private const float StickPivotDrop = 0.055f;
     private const float ThrottleTravel = 0.14f;
-    private const float CanopyOpenDeg = 42f;
+    // The aft hinge lifts the nose of the canopy about Unity's negative X axis.
+    private const float CanopyOpenDeg = -42f;
 
     internal static void Refit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
     {
@@ -83,7 +84,7 @@ internal static class Kr37Cockpit
         }
         else if (hasRightAnchor)
         {
-            pilotR = Object.Instantiate(pilotL, rightAnchor, false);
+            pilotR = Object.Instantiate(pilotL, pilotL.transform.parent, false);
             pilotR.name = "pilot_WSO";
             EjectionSeat clonedSeat = pilotR.GetComponentInChildren<EjectionSeat>(true);
             if (clonedSeat != null && clonedSeat.transform != pilotR.transform)
@@ -103,7 +104,8 @@ internal static class Kr37Cockpit
             if (member == null) continue;
             Transform anchor = seat == 0 ? leftAnchor : rightAnchor;
             DisableStaticPlaceholders(anchor, seat == 0 ? "EjectionSeat" : "EjectionSeat_R", nodes);
-            member.transform.SetParent(anchor, false);
+            // The seats and anchors grow with the model. Keep the native crew and their ejection rigs full-size.
+            member.transform.SetParent(anchor, true);
             member.transform.SetPositionAndRotation(anchor.position, aircraft.transform.rotation);
             member.aircraft = aircraft;
             member.unitPart = cockpitPart;
@@ -216,8 +218,8 @@ internal static class Kr37Cockpit
 
         glass.gameObject.layer = canopy.gameObject.layer;
         Transform hinge = MotionPivot(mount, aircraft, "KR37CanopyHinge", Vector3.zero);
-        if (nodes.TryGetValue("Canopy_InternalView", out Transform ivNode) && ivNode != null && ivNode.parent != hinge)
-            ivNode.SetParent(hinge, true);
+        if (nodes.TryGetValue("Canopy_InternalView", out Transform ivNode) && ivNode != null)
+            ivNode.SetParent(glass, true);
 
         canopy.transform.SetParent(glass, false);
         canopy.transform.localPosition = Vector3.zero;
@@ -555,9 +557,12 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
     {
         var host = new GameObject(name) { layer = layer };
         host.transform.SetParent(panel, false);
-        Vector3 dirToPilot = Quaternion.AngleAxis(-22f, aircraftRoot.right) * (-aircraftRoot.forward);
+        Mesh mesh = panel.GetComponent<MeshFilter>().sharedMesh;
+        Vector3[] normals = mesh.isReadable ? mesh.normals : null;
+        Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) : -panel.forward;
+        if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
         host.transform.rotation = Quaternion.LookRotation(-dirToPilot, aircraftRoot.up);
-        host.transform.position = panel.position - dirToPilot * 0.015f;
+        host.transform.position = panel.TransformPoint(mesh.bounds.center) + dirToPilot * 0.0015f;
         return host.transform;
     }
 
@@ -590,18 +595,19 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         if (centerReadout != null && propulsion != null)
         {
             int noz = Mathf.RoundToInt(propulsion.NozzleAngleDeg);
-            string abState = propulsion.AfterburnerLocked ? "AB LOCK" : "AB RDY";
-            string fold = propulsion.WingFolded ? "FOLD 95" : "SPREAD";
+            string abState = propulsion.AfterburnerLocked ? "AB LOCK" : "AB READY";
+            string fold = propulsion.WingFolded ? "FOLDED" : "SPREAD";
             centerReadout.color = propulsion.AfterburnerLocked ? AmberColor : CyanColor;
-            centerReadout.text = "3BSM " + noz + "° | " + abState + "\nLIFT " + (propulsion.LiftDoorsOpen ? "OPN" : "CLS") + " | WNG " + fold;
+            centerReadout.text = "NOZZLE  " + noz + "°   " + abState + "\nLIFT DOORS  " +
+                                 (propulsion.LiftDoorsOpen ? "OPEN" : "CLOSED") + "\nWINGS  " + fold;
         }
 
         if (wsoReadout != null && armament != null)
         {
             string blk = armament.LastDorsalBlockReason;
             wsoReadout.color = string.IsNullOrEmpty(blk) ? GreenColor : RedColor;
-            wsoReadout.text = "KRD-9 D1-D8: " + armament.DorsalLoadedCount + "/8\n" +
-                              (string.IsNullOrEmpty(blk) ? "ENV OK | 30MM " + armament.GunAmmoRemaining : "BLK: " + blk);
+            wsoReadout.text = "DORSAL  " + armament.DorsalLoadedCount + "/8\nCANNON  " + armament.GunAmmoRemaining +
+                              "\n" + (string.IsNullOrEmpty(blk) ? "SYSTEM READY" : blk);
         }
     }
 
@@ -623,7 +629,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         tmp.font = font;
         tmp.fontSize = 14f;
         tmp.isOrthographic = true;
-        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.alignment = TextAlignmentOptions.Left;
         tmp.enableWordWrapping = false;
         tmp.color = color;
         tmp.text = string.Empty;

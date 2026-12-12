@@ -25,11 +25,11 @@ internal sealed class DockPage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Dock;
 
-    public override string Title => "DOCK";
+    public override string Title => MfdStrings.Scope.Dock;
 
-    public override string IdleWord => "NO TANKER";
+    public override string IdleWord => MfdStrings.Scope.DockIdleStatus;
 
-    public override string IdleHint => "NO SKYWELL TANKER TO DOCK WITH";
+    public override string IdleHint => MfdStrings.Scope.DockIdleHint;
 
     private bool TooFast => TooFastOf(d);
 
@@ -47,11 +47,11 @@ internal sealed class DockPage : ScopePageBase
 
     internal static float ClosureIn(float mps, AvUnits u) => u == AvUnits.Imperial ? mps * 1.94384f : mps;
 
-    internal static string ClosureUnitOf(AvUnits u) => u == AvUnits.Imperial ? "KT" : "M/S";
+    internal static string ClosureUnitOf(AvUnits u) => u == AvUnits.Imperial ? MfdStrings.Scope.Kt : MfdStrings.Scope.MS;
 
     internal static int LengthIn(float m, AvUnits u) => (int)Math.Round(AvUnitTable.Altitude(m, u));
 
-    internal static string LengthUnitOf(AvUnits u) => u == AvUnits.Imperial ? "FT" : "M";
+    internal static string LengthUnitOf(AvUnits u) => u == AvUnits.Imperial ? MfdStrings.Scope.Ft : MfdStrings.Scope.M;
 
     private float Err => DockMath.ErrM(d.RelX, d.RelY);
 
@@ -109,8 +109,8 @@ internal sealed class DockPage : ScopePageBase
         string text;
         ScopeTone tone = Dim;
         bool flash = false;
-        if (TooFast) { key = 1; text = "TOO FAST"; tone = Amber; flash = true; }
-        else if (Bad) { key = 2; text = "OFF CENTRE"; tone = Amber; }
+        if (TooFast) { key = 1; text = MfdStrings.Scope.TooFast; tone = Amber; flash = true; }
+        else if (Bad) { key = 2; text = MfdStrings.Scope.OffCentre; tone = Amber; }
         else { key = 10 + (int)d.Phase; text = Words[(int)d.Phase]; }
         if (key != headlineKey || (text != null && text != headlineText)) { headlineKey = key; headlineText = text ?? headlineText; }
         headlineTone = tone;

@@ -164,9 +164,9 @@ internal sealed partial class StatusPanel
         TickerLine line = noticeLine;
         ScopeTone tone = SystemsMath.ToneOf(line.Tone);
         bool dip = line.Tone == HudTone.Warning && !NoticeFlashOn();
-        float cy = y + 6f, capW = furniture ? Mathf.Ceil(ScopeCanvas.TextW("NOTICE", HudType.Label)) : 0f;
+        float cy = y + 6f, capW = furniture ? Mathf.Ceil(ScopeCanvas.TextW(MfdStrings.Scope.Notice, HudType.Label)) : 0f;
         bool bold = line.Tone != HudTone.Info;
-        if (furniture) g.Text("NOTICE", x, cy, Dim, HudType.Label, ScopeAlign.Left, true);
+        if (furniture) g.Text(MfdStrings.Scope.Notice, x, cy, Dim, HudType.Label, ScopeAlign.Left, true);
         float tx = furniture ? x + capW + 15f : x + 12f, room = x + w - tx - 4f;
         g.ToneTick(tx - 9f, cy - 6f, tone, dip ? 0.8f : 1f);
         if (tickerCount != null)
@@ -340,7 +340,7 @@ internal sealed partial class StatusPanel
 
     private const float RowMid = RouteLayout.RowH * 0.5f;
 
-    private static string RouteCaption(ScopePage face) => face == ScopePage.Approach ? "APP" : face == ScopePage.Dock ? "DOCK" : face == ScopePage.Cargo ? "DROP" : "OBJ";
+    private static string RouteCaption(ScopePage face) => face == ScopePage.Approach ? MfdStrings.Scope.App : face == ScopePage.Dock ? MfdStrings.Scope.Dock : face == ScopePage.Cargo ? MfdStrings.Scope.Drop : MfdStrings.Scope.Obj;
 
     private static void RouteRow(ScopeCanvas g, in BoardRect r, string label, ReadOnlySpan<char> value, ReadOnlySpan<char> unit, ScopeTone tone)
     {
@@ -393,10 +393,10 @@ internal sealed partial class StatusPanel
         AvUnits u = routeUnits;
         ApproachCross(g, d);
         BoardRect r0 = RouteLayout.RowBesideDial(0);
-        g.FitText(d.Runway ?? d.Field ?? (d.Pad ? "PAD" : "RUNWAY"), r0.X, r0.Y + RowMid, r0.W, Ink, HudType.Body, HudType.Label);
+        g.FitText(d.Runway ?? d.Field ?? (d.Pad ? MfdStrings.Scope.Pad : MfdStrings.Scope.Runway), r0.X, r0.Y + RowMid, r0.W, Ink, HudType.Body, HudType.Label);
         Hero(g, r0.X, RouteLayout.RowBesideDial(1).Y + RowMid, ScopeStr.Distance("", d.DistanceM, u, 8), Hi);
         bool imperial = u == AvUnits.Imperial;
-        RouteRow(g, RouteLayout.RowBesideDial(2), "SINK", ScopeStr.Cat("", AvUnitTable.Climb(d.SinkMps, u), imperial ? 0 : 1, null), imperial ? "FPM" : "M/S", d.SinkMps > ApproachMath.SinkCautionMps ? Amber : Ink);
+        RouteRow(g, RouteLayout.RowBesideDial(2), MfdStrings.Scope.Sink, ScopeStr.Cat("", AvUnitTable.Climb(d.SinkMps, u), imperial ? 0 : 1, null), imperial ? "FPM" : "M/S", d.SinkMps > ApproachMath.SinkCautionMps ? Amber : Ink);
         g.Bar(r0.X, RouteLayout.BarY, r0.W, 3f, ApproachMath.StageProgress(ApproachStage.Intercept, d.Pad, d.DistanceM, 0f, 0f, 0f, 0f), Ink);
     }
 
@@ -449,18 +449,18 @@ internal sealed partial class StatusPanel
         float cv = DockPage.ClosureIn(d.ClosureMps, u);
         string len = DockPage.LengthUnitOf(u);
         BoardRect r0 = RouteLayout.RowBesideDial(0), r3 = RouteLayout.RowBesideDial(3);
-        g.FitText(d.Tanker ?? "SKYWELL", r0.X, r0.Y + RowMid, r0.W, Ink, HudType.Body, HudType.Label);
+        g.FitText(d.Tanker ?? MfdStrings.Scope.Skywell, r0.X, r0.Y + RowMid, r0.W, Ink, HudType.Body, HudType.Label);
         float hy = RouteLayout.RowBesideDial(1).Y + RowMid;
         if (fuel) Hero(g, r0.X, hy, ScopeStr.Pct((int)Math.Round(d.Fuel * 100f)), Hi);
         else Hero(g, r0.X, hy, ScopeStr.Cat("", DockPage.LengthIn(d.RangeM, u), len), Hi);
-        RouteRow(g, RouteLayout.RowBesideDial(2), "CLOSING", ScopeStr.Cat("", cv, cv < 10f ? 1 : 0, null), DockPage.ClosureUnitOf(u), fast ? Amber : Ink);
+        RouteRow(g, RouteLayout.RowBesideDial(2), MfdStrings.Scope.Closing, ScopeStr.Cat("", cv, cv < 10f ? 1 : 0, null), DockPage.ClosureUnitOf(u), fast ? Amber : Ink);
         if (d.Phase == DockPhase.Engage)
         {
             string call = d.ServiceZone ? "HOLD STEADY" : "HOLD BRAKE";
             float cw = g.Text(call, r3.X + 5f, r3.Y + RowMid, Hi, HudType.Value, ScopeAlign.Left, true);
             g.Box(r3.X, r3.Y + RowMid - 13f, cw + 10f, 26f, Hi, beat == 0 ? 1f : 0.4f);
         }
-        else RouteRow(g, r3, "OFFSET", ScopeStr.Cat(d.RelX < 0f ? "L" : "R", Math.Abs(DockPage.LengthIn(d.RelX, u)), d.RelY < 0f ? " D" : " U", Math.Abs(DockPage.LengthIn(d.RelY, u)), null), len, bad ? Amber : Ink);
+        else RouteRow(g, r3, MfdStrings.Scope.Offset, ScopeStr.Cat(d.RelX < 0f ? MfdStrings.Scope.OffsetLeft : MfdStrings.Scope.OffsetRight, Math.Abs(DockPage.LengthIn(d.RelX, u)), d.RelY < 0f ? MfdStrings.Scope.OffsetDownSuffix : MfdStrings.Scope.OffsetUpSuffix, Math.Abs(DockPage.LengthIn(d.RelY, u)), null), len, bad ? Amber : Ink);
         if (fuel)
         {
             g.Bar(r0.X, RouteLayout.BarY, r0.W, 3f, d.Fuel, Hi);
@@ -504,7 +504,7 @@ internal sealed partial class StatusPanel
         g.ToneTick(3f, y - 6f, lt);
         bool cleared = CargoManifestRules.LoadCheck(d) == CargoCheck.Pass && CargoManifestRules.SafetyCheck(d) == CargoCheck.Pass;
         float t = CargoManifestRules.WindowSeconds(d), rw = 0f;
-        if (cleared && t > 0f && float.IsPositiveInfinity(t)) rw = g.Text("NOT CLOSING", W, y, Amber, HudType.Label, ScopeAlign.Right, true);
+        if (cleared && t > 0f && float.IsPositiveInfinity(t)) rw = g.Text(MfdStrings.Scope.NotClosing, W, y, Amber, HudType.Label, ScopeAlign.Right, true);
         else if (cleared && t > 0f) rw = g.Text(OpsScopeWords.Clock(t), W, y, Hi, HudType.Value, ScopeAlign.Right, true);
         g.FitText(CargoManifestRules.Hint(d), TextX, y, W - TextX - rw - (rw > 0f ? 8f : 0f), Ink, HudType.Body, HudType.Label);
 
@@ -518,7 +518,7 @@ internal sealed partial class StatusPanel
             g.Chevron(W - dw - 10f, ny, d.BearingDeg, 5f, st, true);
         }
 
-        if (d.HasZone && d.HasReach) RouteDistance(g, Gutter(RouteLayout.Row(2), TextX), "REACH", d.ReachM, u, CargoManifestRules.InRange(d) ? Hi : Ink);
+        if (d.HasZone && d.HasReach) RouteDistance(g, Gutter(RouteLayout.Row(2), TextX), MfdStrings.Scope.Reach, d.ReachM, u, CargoManifestRules.InRange(d) ? Hi : Ink);
 
         RouteRow(g, Gutter(RouteLayout.Row(3), TextX), CargoManifestRules.KindWord(d.Kind), ScopeStr.Cat("", d.Ammo, "/", d.Max, null), default, Ink);
     }
@@ -575,7 +575,7 @@ internal sealed partial class StatusPanel
             float rx = DialX - 24f;
             bool low = ObjectiveMath.DeadlineLow(d.Left);
             float cw = g.Text(OpsScopeWords.Clock(d.Left), rx, ny, low ? Amber : Hi, HudType.Value, ScopeAlign.Right, true);
-            g.Text("DUE", rx - cw - 4f, ny, Dim, HudType.Label, ScopeAlign.Right);
+            g.Text(MfdStrings.Scope.Due, rx - cw - 4f, ny, Dim, HudType.Label, ScopeAlign.Right);
         }
 
         int ring = NearestRing(d);
@@ -586,7 +586,7 @@ internal sealed partial class StatusPanel
         }
 
         float y3 = RouteLayout.Row(3).Y + RowMid;
-        float zw = g.Text("ZONE", 0f, y3, Dim, HudType.Label);
+        float zw = g.Text(MfdStrings.Scope.Zone, 0f, y3, Dim, HudType.Label);
         g.Text(ScopeStr.Distance("", d.Radius, u, 8), zw + 6f, y3, Ink, HudType.Body);
         if (ObjectiveMath.Line(d) == ObjectiveLine.Progress)
         {

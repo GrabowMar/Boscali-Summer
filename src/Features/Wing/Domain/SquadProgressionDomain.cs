@@ -157,9 +157,9 @@ internal static class PlaneEngineMap
     internal static float ThrottleCeiling(byte mode) => mode == Range ? RangeThrottleCeiling : 1f;
 }
 
-internal readonly struct PerkView
+internal readonly struct AuthorizationView
 {
-    public const byte NoPrerequisite = 255;
+    public const byte NoPrerequisite = AuthorizationCatalog.NoPrerequisite;
     public const byte BlockNone = 0;
     public const byte BlockGrade = 1;
     public const byte BlockCap = 2;
@@ -176,7 +176,7 @@ internal readonly struct PerkView
     public readonly bool Unlocked;
     public readonly bool Affordable;
 
-    public PerkView(
+    public AuthorizationView(
         byte id, string group, string branch, string name, string description, byte cost,
         byte prerequisite, byte block, bool unlocked, bool affordable)
     {
@@ -193,79 +193,11 @@ internal readonly struct PerkView
     }
 }
 
-internal readonly struct PerkDefinition
-{
-    public const byte PickCost = 1;
-    public readonly byte Id;
-    public readonly string Lane;
-    public readonly byte Grade;
-    public readonly string Name;
-    public readonly string Description;
-    public readonly byte Cost;
-    public readonly string Icon;
-
-    public PerkDefinition(byte id, string lane, byte grade, string name, string description, string icon)
-    {
-        Id = id;
-        Lane = lane;
-        Grade = grade;
-        Name = name;
-        Description = description;
-        Cost = grade == 1 ? (byte)0 : PickCost;
-        Icon = icon;
-    }
-}
-
-internal static class PerkCatalog
-{
-    public const string Qualifications = "OPS SKILLS";
-    public const string Space = "SPACE";
-    public const string Cyber = "CYBER";
-    public const string Sof = "SOF";
-    public static readonly string[] Lanes = { Space, Cyber, Sof };
-    public const int MaximumDepth = 6;
-
-    public static readonly PerkDefinition[] All =
-    {
-        new PerkDefinition(0, Space, 1, "RECON PASS", "OPTICAL: one sweep reveals your satellite's circle.", "Satellite"),
-        new PerkDefinition(1, Space, 2, "SAT CAMERA", "OPTICAL: hold the camera on a target.", "Camera"),
-        new PerkDefinition(2, Space, 3, "OVERWATCH", "RADAR: follow moving units for 60 s.", "Eye"),
-        new PerkDefinition(3, Space, 4, "STARFALL", "KINETIC: 3-5 small rods walked in a line.", "Burst"),
-        new PerkDefinition(4, Space, 5, "ORBITAL ROD", "KINETIC: one big rod, 420 m blast.", "Bomb"),
-        new PerkDefinition(5, Space, 6, "4TH MODULE SLOT", "Capstone: carry every module at once.", "Settings"),
-
-        new PerkDefinition(6, Cyber, 1, "ELINT SWEEP", "Reveal enemy radars in your truck's reach.", "RadarDish"),
-        new PerkDefinition(7, Cyber, 2, "DECOY BARRAGE", "Flares meet missiles fired at you.", "Formation"),
-        new PerkDefinition(8, Cyber, 3, "RADAR BLIND", "Jam one radar deep.", "EyeOff"),
-        new PerkDefinition(9, Cyber, 4, "SIPHON", "Steal enemy front funds.", "Coins"),
-        new PerkDefinition(10, Cyber, 5, "SAM NET DOWN", "A whole SAM net goes dark.", "WaveSine"),
-        new PerkDefinition(11, Cyber, 6, "EMP", "Capstone: a high-altitude burst blinds radars wide.", "Broadcast"),
-
-        new PerkDefinition(12, Sof, 1, "JTAC LASE", "Your team lases targets for your bombs.", "Crosshair"),
-        new PerkDefinition(13, Sof, 2, "RECON TEAM", "Your team reveals what is around it.", "MapPin"),
-        new PerkDefinition(14, Sof, 3, "FORTIFY", "Dig in a held town.", "Shield"),
-        new PerkDefinition(15, Sof, 4, "SABOTAGE STRIKE", "Your team destroys a revealed site.", "Skull"),
-        new PerkDefinition(16, Sof, 5, "DIRECT ACTION", "Raid a site from where the team stands.", "Building"),
-        new PerkDefinition(17, Sof, 6, "TIER ONE", "Capstone: missions +20% odds, exposure rises at half rate.", "Territory")
-    };
-
-    public static byte PrerequisiteOf(byte id) =>
-        IsDefined(id) && All[id].Grade > 1 ? (byte)(id - 1) : PerkView.NoPrerequisite;
-
-    public static bool IsDefined(byte id) => id < All.Length;
-
-    public static PerkDefinition Get(byte id)
-    {
-        if (!IsDefined(id)) throw new ArgumentOutOfRangeException(nameof(id));
-        return All[id];
-    }
-}
-
-internal static class PerkPoints
+internal static class AuthorizationPoints
 {
     public static int Earned(int score, int scorePerPoint, int maximumPoints)
     {
-        int cap = Math.Min(Math.Max(0, maximumPoints), PerkCatalog.MaximumDepth);
+        int cap = Math.Min(Math.Max(0, maximumPoints), AuthorizationCatalog.MaximumDepth);
         if (scorePerPoint <= 0 || cap <= 0) return 0;
         long remaining = Math.Max(0, score);
         long next = scorePerPoint;
@@ -291,7 +223,7 @@ internal static class PerkPoints
         if (scorePerPoint <= 0) return -1;
         long remaining = Math.Max(0, score);
         long next = scorePerPoint;
-        for (int grade = 0; grade < PerkCatalog.MaximumDepth; grade++)
+        for (int grade = 0; grade < AuthorizationCatalog.MaximumDepth; grade++)
         {
             if (remaining < next) return (int)Math.Min(int.MaxValue, next - remaining);
             remaining -= next;
@@ -301,18 +233,19 @@ internal static class PerkPoints
     }
 }
 
-internal sealed class PerkState
+/// <summary>A pilot's picks: one bit per authorization id, grade 1 of every lane held from the start.</summary>
+internal sealed class AuthorizationState
 {
     public uint Mask { get; private set; }
-    public PerkState(uint mask = 0u) => Mask = mask;
+    public AuthorizationState(uint mask = 0u) => Mask = mask;
 
     public int SpentPoints
     {
         get
         {
             int spent = 0;
-            for (int i = 0; i < PerkCatalog.All.Length; i++)
-                if (Has(PerkCatalog.All[i].Id)) spent += PerkCatalog.All[i].Cost;
+            for (int i = 0; i < AuthorizationCatalog.All.Length; i++)
+                if (Has(AuthorizationCatalog.All[i].Id)) spent += AuthorizationCatalog.All[i].Cost;
             return spent;
         }
     }
@@ -320,33 +253,33 @@ internal sealed class PerkState
     public int AvailablePoints(int earnedPoints) => Math.Max(0, earnedPoints - SpentPoints);
 
     public bool Has(byte id) =>
-        PerkCatalog.IsDefined(id) && (PerkCatalog.All[id].Grade == 1 || (Mask & (1u << id)) != 0u);
+        AuthorizationCatalog.IsDefined(id) && (AuthorizationCatalog.All[id].Grade == 1 || (Mask & (1u << id)) != 0u);
 
     public int GradeOf(string lane)
     {
         int grade = 0;
-        for (int i = 0; i < PerkCatalog.All.Length; i++)
+        for (int i = 0; i < AuthorizationCatalog.All.Length; i++)
         {
-            PerkDefinition definition = PerkCatalog.All[i];
+            AuthorizationDef definition = AuthorizationCatalog.All[i];
             if (definition.Lane == lane && definition.Grade > grade && Has(definition.Id)) grade = definition.Grade;
         }
         return grade;
     }
 
     public bool PrerequisiteMet(byte id) =>
-        PerkCatalog.IsDefined(id) &&
-        (PerkCatalog.PrerequisiteOf(id) == PerkView.NoPrerequisite || Has(PerkCatalog.PrerequisiteOf(id)));
+        AuthorizationCatalog.IsDefined(id) &&
+        (AuthorizationCatalog.PrerequisiteOf(id) == AuthorizationView.NoPrerequisite || Has(AuthorizationCatalog.PrerequisiteOf(id)));
 
     public byte BlockOf(byte id, int earnedPoints)
     {
-        if (!PerkCatalog.IsDefined(id) || Has(id)) return PerkView.BlockNone;
-        PerkDefinition definition = PerkCatalog.Get(id);
-        if (!PrerequisiteMet(id)) return PerkView.BlockGrade;
-        return AvailablePoints(earnedPoints) >= definition.Cost ? PerkView.BlockNone : PerkView.BlockPoints;
+        if (!AuthorizationCatalog.IsDefined(id) || Has(id)) return AuthorizationView.BlockNone;
+        AuthorizationDef definition = AuthorizationCatalog.Get(id);
+        if (!PrerequisiteMet(id)) return AuthorizationView.BlockGrade;
+        return AvailablePoints(earnedPoints) >= definition.Cost ? AuthorizationView.BlockNone : AuthorizationView.BlockPoints;
     }
 
     public bool CanUnlock(byte id, int earnedPoints) =>
-        PerkCatalog.IsDefined(id) && !Has(id) && BlockOf(id, earnedPoints) == PerkView.BlockNone;
+        AuthorizationCatalog.IsDefined(id) && !Has(id) && BlockOf(id, earnedPoints) == AuthorizationView.BlockNone;
 
     public bool TryUnlock(byte id, int earnedPoints)
     {
@@ -357,12 +290,11 @@ internal sealed class PerkState
 
     public bool ForceUnlock(byte id)
     {
-        if (!PerkCatalog.IsDefined(id) || Has(id)) return false;
+        if (!AuthorizationCatalog.IsDefined(id) || Has(id)) return false;
         Mask |= 1u << id;
         return true;
     }
 }
-
 internal readonly struct AceSkillDefinition
 {
     public readonly int Bit;

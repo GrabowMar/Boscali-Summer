@@ -12,11 +12,13 @@ using BoscaliSummer.Features.Theater.Patches.CombatAdjust;
 using BoscaliSummer.Features.Theater.Patches.TheaterOps;
 using BoscaliSummer.Features.Theater.Patches.Trenches;
 using BoscaliSummer.Features.Theater.Patches.UrbanCombat;
+using BoscaliSummer.Features.Theater.Presentation.Trenches;
 using BoscaliSummer.Features.Theater.Presentation.UrbanCombat;
 using BoscaliSummer.Features.Theater.Presentation.War;
 using BoscaliSummer.Features.Theater.Runtime.CombatAdjust;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
 using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
+using BoscaliSummer.Features.Theater.Runtime.Trenches;
 using BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 using BoscaliSummer.Features.Theater.Runtime.War;
 using BoscaliSummer.Features.Theater.Visuals.Trenches;
@@ -101,9 +103,23 @@ internal sealed class TheaterModule : FeatureModule
             : TacticalSectorGrid.DefaultCellSize;
         territory.Configure(cellSize, ctx.Logger);
 
-        // Trenches (rendered via TrenchInstancedRenderer, state driven deterministically by WarModel)
+        // Trenches: the host plans lines along the measured front, grows and garrisons them; clients mirror the geometry
         TrenchInstancedRenderer trenchVisuals = ctx.AddSceneService<TrenchInstancedRenderer>(60);
         trenchVisuals.Configure(trenchSettings);
+        TrenchManager trenches = ctx.AddSceneService<TrenchManager>(61);
+        trenches.Configure(trenchSettings, trenchVisuals);
+        if (!Application.isBatchMode)
+            ctx.AddSceneService<TrenchMapOverlay>(62).Configure(trenchSettings, trenches);
+        TrenchNet trenchNet = ctx.AddSceneService<TrenchNet>(63);
+        trenchNet.Configure(trenches);
+        ctx.AddNetMessage<TrenchGeometryMessage>(TrenchNet.WriteGeometry, TrenchNet.ReadGeometry, onClient: trenchNet.ReceiveGeometry);
+        ctx.AddNetMessage<TrenchStateMessage>(TrenchNet.WriteState, TrenchNet.ReadState, onClient: trenchNet.ReceiveState);
+        ctx.AddNetMessage<TrenchLineRemovedMessage>(TrenchNet.WriteRemoved, TrenchNet.ReadRemoved, onClient: trenchNet.ReceiveRemoved);
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += trenchNet.OnServerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= trenchNet.OnServerAuthenticated);
+        }
 
         // TheaterOps: naval stays active; ground steering and logistics replaced by War Spine + WarRegimentSteerer.
         NavalFrontService naval = ctx.AddSceneService<NavalFrontService>(50);
@@ -147,7 +163,7 @@ internal sealed class TheaterModule : FeatureModule
         WarRegimentSteerer warSteerer = ctx.AddSceneService<WarRegimentSteerer>(61);
         WarSpineService warSpine = ctx.AddSceneService<WarSpineService>(60);
         warSteerer.Configure(warSpine, () => theaterOpsSettings.FrontlineTacticsEnabled.Value);
-        warSpine.Configure(warNet, warSteerer, ctx.Logger, trenchVisuals);
+        warSpine.Configure(warNet, warSteerer, ctx.Logger);
         warNet.Configure(warSpine);
         ctx.AddNetMessage<WarSnapshotMessage>(WarNet.WriteSnapshot, WarNet.ReadSnapshot, onClient: warNet.ReceiveSnapshot);
         ctx.AddNetMessage<WarDeltaMessage>(WarNet.WriteDelta, WarNet.ReadDelta, onClient: warNet.ReceiveDelta);

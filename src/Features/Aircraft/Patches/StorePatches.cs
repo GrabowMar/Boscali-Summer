@@ -129,22 +129,37 @@ internal static class AegisIndicatorPatch
         {
             if (__instance == null || !PlayerSettings.hudWeapons || ___counterImage == null || ___counterName == null || ___counterAmmo == null) return true;
             Countermeasure active = AircraftReadout.ActiveCountermeasure(___aircraft);
-            if (!(active is AegisCountermeasure) && !(active is AlexCountermeasure))
+            bool powered = active is ICountermeasureActivity;
+            if (!powered && !(active is AegisCountermeasure) && !(active is AlexCountermeasure))
             {
                 if (active != null && (___counterName.text == AegisIntercept.DisplayName ||
                     ___counterName.text == AlexScreenProfile.DisplayName)) ___counterImage.enabled = true;
                 return true;
             }
 
-            int ammo = active is AlexCountermeasure ? AlexService.TotalAmmo(___aircraft) : AegisTrigger.TotalAmmo(___aircraft);
-            Color color = ammo > 0 ? Color.green : Color.grey;
+            string label = active.displayName, amount;
+            Color color;
+            if (active is ICountermeasureActivity system)
+            {
+                PowerSupply supply = ___aircraft.GetPowerSupply();
+                float charge = supply != null ? Mathf.Clamp01(supply.GetCharge()) : 0f;
+                label += system.Engaged ? " ON" : " OFF";
+                amount = Mathf.RoundToInt(charge * 100f) + "%";
+                color = charge < .01f ? Color.red : Color.green;
+            }
+            else
+            {
+                int ammo = active is AlexCountermeasure ? AlexService.TotalAmmo(___aircraft) : AegisTrigger.TotalAmmo(___aircraft);
+                amount = ammo.ToString();
+                color = ammo > 0 ? Color.green : Color.grey;
+            }
             if (!__instance.gameObject.activeSelf) __instance.gameObject.SetActive(true);
             ___counterImage.enabled = active.displayImage != null;
             ___counterImage.sprite = active.displayImage;
             ___counterImage.color = color;
-            ___counterName.text = active.displayName;
+            ___counterName.text = label;
             ___counterName.color = color;
-            ___counterAmmo.text = ammo.ToString();
+            ___counterAmmo.text = amount;
             ___counterAmmo.color = color;
             return false;
         }

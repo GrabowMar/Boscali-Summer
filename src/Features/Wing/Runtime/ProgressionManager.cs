@@ -17,22 +17,22 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
 {
     private const float PollInterval = 2f, ReplyTimeout = 5f;
     private const string LadderComplete = "Grade ladder complete. Defeat enemy aces for bonus picks.";
-    private static readonly PerkState NoPicks = new PerkState();
+    private static readonly AuthorizationState NoPicks = new AuthorizationState();
 
-    private readonly Dictionary<ulong, PerkState> states = new Dictionary<ulong, PerkState>();
+    private readonly Dictionary<ulong, AuthorizationState> states = new Dictionary<ulong, AuthorizationState>();
     private readonly Dictionary<ulong, int> generations = new Dictionary<ulong, int>();
     private SquadManager squad;
     private WingSettings settings;
     private ManualLogSource logger;
     private ProgressionNet network;
     private ConfigEntry<bool> bypassRequirements;
-    private PerkState localState = new PerkState();
+    private AuthorizationState localState = new AuthorizationState();
     private int localRank, localScore, localEarnedPoints, localMaximumPoints, localScorePerPoint, openViews, localGeneration = 1;
     private float nextPoll, unlockPendingSince;
     private bool unlockPending, wasActive;
 
     internal bool IsActive => settings != null && MissionProfile.AllowsModule("progression") && settings.ProgressionEnabled.Value;
-    public string LastResult { get; private set; } = "Fly to earn an OPS skill pick.";
+    public string LastResult { get; private set; } = "Fly to earn an OPS authorization pick.";
     public int Rank => localRank;
     public int Score => localScore;
     public int EarnedPoints => localEarnedPoints;
@@ -76,12 +76,12 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
     {
         states.Clear(); generations.Clear(); openViews = 0; localGeneration = 1;
         if (network != null) network.ResetScene();
-        localState = new PerkState();
+        localState = new AuthorizationState();
         localRank = localScore = localEarnedPoints = 0;
         localMaximumPoints = settings != null ? settings.MaximumPoints.Value : 7;
         localScorePerPoint = settings != null ? settings.ScorePerPoint.Value : 250;
         nextPoll = 0f; unlockPending = false; unlockPendingSince = 0f;
-        LastResult = "Fly to earn an OPS skill pick.";
+        LastResult = "Fly to earn an OPS authorization pick.";
         TuneFeedback = null; TuneFeedbackAircraft = 0; TuneFeedbackUntil = 0f;
     }
 
@@ -112,43 +112,43 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         if (open) nextPoll = 0f;
     }
 
-    public PerkView[] GetPerks()
+    public AuthorizationView[] GetAuthorizations()
     {
         bool bypass = BypassRequirements;
-        var result = new PerkView[PerkCatalog.All.Length];
-        for (int i = 0; i < PerkCatalog.All.Length; i++)
+        var result = new AuthorizationView[AuthorizationCatalog.All.Length];
+        for (int i = 0; i < AuthorizationCatalog.All.Length; i++)
         {
-            PerkDefinition definition = PerkCatalog.All[i];
+            AuthorizationDef definition = AuthorizationCatalog.All[i];
             bool unlocked = localState.Has(definition.Id);
-            byte block = unlocked || bypass ? PerkView.BlockNone : localState.BlockOf(definition.Id, localEarnedPoints);
-            bool affordable = !unlocked && block == PerkView.BlockNone;
-            result[i] = new PerkView(definition.Id, PerkCatalog.Qualifications, definition.Lane, definition.Name,
-                definition.Description, definition.Cost, PerkCatalog.PrerequisiteOf(definition.Id),
+            byte block = unlocked || bypass ? AuthorizationView.BlockNone : localState.BlockOf(definition.Id, localEarnedPoints);
+            bool affordable = !unlocked && block == AuthorizationView.BlockNone;
+            result[i] = new AuthorizationView(definition.Id, AuthorizationCatalog.Group, definition.Lane, definition.Name,
+                definition.Description, definition.Cost, AuthorizationCatalog.PrerequisiteOf(definition.Id),
                 block, unlocked, !unlockPending && affordable);
         }
         return result;
     }
 
-    public void RequestUnlock(byte perkId)
+    public void RequestUnlock(byte authorizationId)
     {
-        if (!IsActive || unlockPending || !PerkCatalog.IsDefined(perkId)) return;
+        if (!IsActive || unlockPending || !AuthorizationCatalog.IsDefined(authorizationId)) return;
         unlockPending = true;
         unlockPendingSince = Time.unscaledTime;
         LastResult = "Unlock request sent.";
-        if (network != null) network.Submit(perkId);
+        if (network != null) network.Submit(authorizationId);
     }
 
-    internal ProgressionSnapshot Handle(Player player, byte perkId)
+    internal ProgressionSnapshot Handle(Player player, byte authorizationId)
     {
         if (!IsActive) return new ProgressionSnapshot { Protocol = ProgressionNet.ProtocolVersion, Result = ProgressionSnapshot.Denied };
         ulong id = PlayerIdentity.Of(player);
-        PerkState state = GetOrCreate(id);
+        AuthorizationState state = GetOrCreate(id);
         byte result = ProgressionSnapshot.Snapshot;
-        if (perkId != ProgressionNet.QueryOnly)
+        if (authorizationId != ProgressionNet.QueryOnly)
         {
-            bool accepted = BypassRequirements ? state.ForceUnlock(perkId) : state.TryUnlock(perkId, EarnedPointsFor(player));
+            bool accepted = BypassRequirements ? state.ForceUnlock(authorizationId) : state.TryUnlock(authorizationId, EarnedPointsFor(player));
             result = accepted ? ProgressionSnapshot.Unlocked : ProgressionSnapshot.Denied;
-            if (accepted) logger?.LogInfo("[Progression] " + player + " took perk " + PerkCatalog.Get(perkId).Name + ".");
+            if (accepted) logger?.LogInfo("[Progression] " + player + " took authorization " + AuthorizationCatalog.Get(authorizationId).Name + ".");
         }
         return new ProgressionSnapshot
         {
@@ -163,7 +163,7 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         };
     }
 
-    private int EarnedPointsFor(Player player) => PerkPoints.EarnedForPilot(Mathf.RoundToInt(ScoreOf(player)),
+    private int EarnedPointsFor(Player player) => AuthorizationPoints.EarnedForPilot(Mathf.RoundToInt(ScoreOf(player)),
         squad != null ? squad.GetScoreOrigin(PlayerIdentity.Of(player)) : 0, settings.ScorePerPoint.Value,
         settings.MaximumPoints.Value, (squad != null ? squad.GetBonusPoints(PlayerIdentity.Of(player)) : 0) + GrantedRanks(player));
 
@@ -187,12 +187,12 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() && snapshot.Generation < Mathf.Max(localGeneration, GetGeneration(localPlayerId))) return;
         localGeneration = snapshot.Generation;
         if (snapshot.Result != ProgressionSnapshot.Snapshot) unlockPending = false;
-        localState = new PerkState(snapshot.PerkMask);
+        localState = new AuthorizationState(snapshot.PerkMask);
         localRank = snapshot.Rank; localScore = snapshot.Score; localEarnedPoints = snapshot.EarnedPoints;
         localMaximumPoints = snapshot.MaximumPoints; localScorePerPoint = snapshot.ScorePerPoint;
         if (network != null) network.AcceptSnapshotTune(snapshot.PlaneId, snapshot.EngineMap);
         if (localPlayerId != PlayerIdentity.None) { states[localPlayerId] = localState; generations[localPlayerId] = snapshot.Generation; }
-        if (snapshot.Result == ProgressionSnapshot.Unlocked) LastResult = "OPS skill grade earned.";
+        if (snapshot.Result == ProgressionSnapshot.Unlocked) LastResult = "Authorization earned.";
         else if (snapshot.Result == ProgressionSnapshot.Denied) LastResult = "Pick refused. Check grade order and your picks in hand.";
         else LastResult = NextPointHint();
     }
@@ -203,20 +203,20 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         if (localEarnedPoints >= localMaximumPoints) return LadderComplete;
         int origin = squad != null && GameManager.GetLocalPlayer<Player>(out Player player) && player != null
             ? squad.GetScoreOrigin(PlayerIdentity.Of(player)) : 0;
-        int remaining = PerkPoints.RemainingToNext(Math.Max(0, localScore - origin), localScorePerPoint);
-        return remaining < 0 ? LadderComplete : remaining + " more score for the next skill pick.";
+        int remaining = AuthorizationPoints.RemainingToNext(Math.Max(0, localScore - origin), localScorePerPoint);
+        return remaining < 0 ? LadderComplete : remaining + " more score for the next authorization pick.";
     }
 
     public int Grade(ulong playerId, string lane)
     {
         RefreshGeneration(playerId);
-        return (states.TryGetValue(playerId, out PerkState state) ? state : NoPicks).GradeOf(lane);
+        return (states.TryGetValue(playerId, out AuthorizationState state) ? state : NoPicks).GradeOf(lane);
     }
 
     internal Dictionary<ulong, uint> SavePicks()
     {
         var saved = new Dictionary<ulong, uint>(states.Count);
-        foreach (KeyValuePair<ulong, PerkState> pair in states) saved[pair.Key] = pair.Value.Mask;
+        foreach (KeyValuePair<ulong, AuthorizationState> pair in states) saved[pair.Key] = pair.Value.Mask;
         return saved;
     }
 
@@ -227,17 +227,17 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         {
             if (states.Count >= 64 && !states.ContainsKey(pair.Key)) continue;
             RefreshGeneration(pair.Key);
-            states[pair.Key] = new PerkState(pair.Value);
+            states[pair.Key] = new AuthorizationState(pair.Value);
         }
         nextPoll = 0f;
     }
 
-    private PerkState GetOrCreate(ulong id)
+    private AuthorizationState GetOrCreate(ulong id)
     {
         RefreshGeneration(id);
-        if (!states.TryGetValue(id, out PerkState state))
+        if (!states.TryGetValue(id, out AuthorizationState state))
         {
-            state = new PerkState();
+            state = new AuthorizationState();
             if (states.Count < 64) states.Add(id, state);
         }
         return state;

@@ -22,7 +22,7 @@ internal sealed class PilotReflection
     private float retryAt;
     private int captures, draws;
 
-    internal void Tick(CockpitPilotRig rig, Transform cockpit, Camera eye, Camera renderCamera, float ambient, bool enabled, float reflectionStrength = 1f)
+    internal void Tick(CockpitPilotRig rig, Transform cockpit, Camera eye, Camera renderCamera, float ambient, bool enabled)
     {
         draws = 0;
         if (!enabled || rig == null || !rig.Valid || cockpit == null || eye == null || renderCamera == null)
@@ -41,7 +41,7 @@ internal sealed class PilotReflection
         if (target != null && target.width != size) DropTarget();
         if (!EnsureTarget(size)) return;
 
-        float strength = (.55f + (1f - Mathf.Clamp01(ambient)) * .35f) * HelmetMath.Sanitize(reflectionStrength, HelmetMath.DefaultReflection);
+        float strength = .55f + (1f - Mathf.Clamp01(ambient)) * .35f;
         if (strength != glassStrength) { glass.SetFloat(ShaderIds.ReflectionStrength, strength); glass.SetFloat(ShaderIds.Ambient, Mathf.Clamp01(ambient)); glassStrength = strength; }
         WriteSun();
         Vector3 center = rig.Frame.TransformPoint(localCenter);

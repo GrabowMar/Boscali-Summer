@@ -188,6 +188,7 @@ internal sealed partial class WingService
     public void StepMember(WingMember m)
     {
         if (Wing == null || m.Released) return;
+        if (m.BasePerkRevision != BaseBenefitState.Revision) RefreshPerks(m);
         double time = Time.fixedTimeAsDouble;
         float dt = Time.fixedDeltaTime;
         PreparePhysicsStep(time, dt);

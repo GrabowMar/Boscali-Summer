@@ -11,6 +11,10 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal sealed class Kr37Propulsion : MonoBehaviour
 {
     private const float FoldRatePerSec = 0.55f;
+    private const float MaxSwivelAirspeed = 139f;
+    private const float SwivelRate = 1.6f;
+    private const float LiftDoorRate = 3f;
+    private const float ForwardTransitionEndSpeed = 85f;
     private const float LouvresOpenDeg = 55f;
     private const float LiftDoorsOpenDeg = 82f;
     private const float LiftVanesDeflectDeg = 18f;
@@ -50,6 +54,9 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private float wingFoldFraction;
     private bool targetWingFolded;
     private string cachedFoldBlock;
+    private Vector3 manualCommand;
+    private bool hasManualCommand;
+    private bool transitioningForward;
 
     internal Aircraft Owner => aircraft;
 
@@ -70,6 +77,21 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     public bool WingFolded => targetWingFolded;
     public float WingFoldFraction => wingFoldFraction;
     public string WingFoldBlockedReason => cachedFoldBlock;
+    internal bool VerticalSelected => aircraft != null && aircraft.GetInputs().customAxis1 < 0.5f;
+    internal bool VectoringBlocked => !VerticalSelected && aircraft != null && aircraft.speed > MaxSwivelAirspeed;
+
+    internal void ToggleVectoring()
+    {
+        if (aircraft == null || !aircraft.LocalSim || aircraft.disabled || VectoringBlocked) return;
+        SwivelDuctSystem swivel = GetComponent<SwivelDuctSystem>();
+        if (swivel == null || GameRefs.AircraftRefs.SwivelMode == null) return;
+        bool vertical = !VerticalSelected;
+        if (!vertical && aircraft.IsAutoHoverEnabled()) aircraft.GetControlsFilter().ToggleAutoHover();
+        // Manual keeps the requested vector on the runway and hands subsequent axis movement back to the pilot.
+        object mode = Enum.Parse(GameRefs.AircraftRefs.SwivelMode.FieldType, vertical ? "Manual" : "Forward");
+        GameRefs.AircraftRefs.SwivelMode.SetValue(swivel, mode);
+        SetCustomAxis1(vertical ? 0f : 1f);
+    }
 
     public void SetCustomAxis1(float value)
     {
@@ -177,6 +199,12 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     internal static bool IsKr37Swivel(SwivelDuctSystem swivel) =>
         swivel != null && swivel.GetComponent<Kr37Propulsion>() != null;
 
+    internal void CaptureCommand(Vector3 rawInputs)
+    {
+        manualCommand = rawInputs;
+        hasManualCommand = true;
+    }
+
     internal void DriveFixedUpdate(SwivelDuctSystem swivel)
     {
         if (aircraft == null || swivel == null) return;
@@ -185,16 +213,33 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             GameRefs.AircraftRefs.SwivelLocalSimFixedUpdate.Invoke(swivel, null);
 
         ControlInputs inputs = aircraft.GetInputs();
+        if (inputs == null) return;
         float targetSwivel = Mathf.Clamp01(1f - inputs.customAxis1);
-        float swSpeed = ReadFloat(GameRefs.AircraftRefs.SwivelSpeed, swivel, 0.42f);
-        swivelPos += Mathf.Clamp(targetSwivel - swivelPos, -swSpeed * Time.fixedDeltaTime, swSpeed * Time.fixedDeltaTime);
+        if (targetSwivel <= 0.02f) targetSwivel = 0f;
+
+        // A fast servo can remove nearly all lift before the wings are flying. Keep partial vector
+        // after leaving hover and progressively hand lift back to the wings as forward speed builds.
+        if (targetSwivel == 0f && aircraft.speed < MaxSwivelAirspeed && !aircraft.IsLanded())
+        {
+            float forwardSpeed = aircraft.LocalSim && aircraft.rb != null
+                ? Vector3.Dot(aircraft.rb.velocity, Vector3.ProjectOnPlane(aircraft.transform.forward, Vector3.up).normalized)
+                : aircraft.speed;
+            transitioningForward = forwardSpeed < ForwardTransitionEndSpeed &&
+                (transitioningForward || swivelPos > 0.6f);
+            if (transitioningForward)
+                targetSwivel = Mathf.Lerp(0.50f, 0f, Mathf.InverseLerp(22f, ForwardTransitionEndSpeed, forwardSpeed));
+        }
+        else
+        {
+            transitioningForward = false;
+        }
+
+        // Let the doors lead the nozzles on deployment and stay open until the nozzles are nearly horizontal again.
+        float targetDoors = targetSwivel > 0f || swivelPos > 0.03f ? 1f : 0f;
+        doorPos = Mathf.MoveTowards(doorPos, targetDoors, LiftDoorRate * Time.fixedDeltaTime);
+        swivelPos = Mathf.MoveTowards(swivelPos, Mathf.Min(targetSwivel, doorPos), SwivelRate * Time.fixedDeltaTime);
         GameRefs.AircraftRefs.SwivelPosition?.SetValue(swivel, swivelPos);
         GameRefs.AircraftRefs.SwivelPositionPrev?.SetValue(swivel, swivelPos);
-
-        // Interlock lift doors open until nozzles finish returning near horizontal so rear pitch moment never goes unopposed.
-        float targetDoors = (inputs.customAxis1 < 0.98f || swivelPos > 0.03f) ? 1f : 0f;
-        float drSpeed = ReadFloat(GameRefs.AircraftRefs.SwivelThrustDoorSpeed, swivel, 0.8f);
-        doorPos += Mathf.Clamp(targetDoors - doorPos, -drSpeed * Time.fixedDeltaTime, drSpeed * Time.fixedDeltaTime);
         GameRefs.AircraftRefs.SwivelThrustDoorPosition?.SetValue(swivel, doorPos);
 
         Apply3BsmBearings(swivelPos * 90f, inputs.yaw);
@@ -203,7 +248,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
         StabilizeVtolAttitude(inputs, swivelPos, out float effPitch, out float effRoll, out float effYaw);
         ApplyLiftFans(effPitch, doorPos, swivelPos);
-        ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
+        if (aircraft.LocalSim) ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
     }
 
     private void StabilizeVtolAttitude(ControlInputs inputs, float swivelAmount, out float effPitch, out float effRoll, out float effYaw)
@@ -215,29 +260,43 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         if (!activeTransition || aircraft.rb == null) return;
 
         Vector3 localAngVel = aircraft.transform.InverseTransformDirection(aircraft.rb.angularVelocity);
-        effYaw = Mathf.Clamp(inputs.yaw - localAngVel.y * 1.2f, -1f, 1f);
 
         if (aircraft.IsAutoHoverEnabled())
         {
             // Nuclear Option polarity: inputs.pitch < 0 = nose UP (-localAngVel.x); inputs.roll > 0 = roll RIGHT (-localAngVel.z).
             effPitch = Mathf.Clamp(inputs.pitch - localAngVel.x * 1.4f, -1f, 1f);
             effRoll = Mathf.Clamp(inputs.roll + localAngVel.z * 1.4f, -1f, 1f);
+            effYaw = Mathf.Clamp(inputs.yaw - localAngVel.y * 1.5f, -1f, 1f);
             return;
         }
 
+        // The wing surfaces use fly-by-wire's rate corrections. The thrusters need the actual stick
+        // position so a centered stick commands level attitude instead of chasing those corrections.
+        Vector3 command = hasManualCommand ? manualCommand : new Vector3(inputs.pitch, inputs.yaw, inputs.roll);
+        effYaw = Mathf.Clamp(PrecisionStick(command.y) - localAngVel.y * 1.5f, -1f, 1f);
         float bankSin = Vector3.Dot(aircraft.transform.right, Vector3.up);
-        float targetBankSin = -Mathf.Clamp(inputs.roll, -1f, 1f) * 0.35f;
-        effRoll = Mathf.Clamp(inputs.roll + (bankSin - targetBankSin) * 3.0f + localAngVel.z * 2.0f, -1f, 1f);
+        float rollStick = PrecisionStick(command.z);
+        float targetBankSin = -rollStick * 0.42f;
+        effRoll = Mathf.Clamp(rollStick * 0.75f + (bankSin - targetBankSin) * 5.0f + localAngVel.z * 2.2f, -1f, 1f);
 
         if (aircraft.radarAlt < 0.8f && aircraft.speed < 8f && inputs.throttle < 0.4f) return;
 
         float pitchSin = Vector3.Dot(aircraft.transform.forward, Vector3.up);
-        float noseUpStick = -Mathf.Clamp(inputs.pitch, -1f, 1f);
-        bool vtoMode = swivelAmount > 0.6f && aircraft.speed < 35f;
+        float noseUpStick = -PrecisionStick(command.x);
+        bool vtoMode = !transitioningForward && swivelAmount > 0.6f && aircraft.speed < 35f;
         float targetPitchSin;
-        if (vtoMode)
+        if (transitioningForward)
+        {
+            targetPitchSin = 0.035f + noseUpStick * 0.12f;
+        }
+        else if (vtoMode)
         {
             targetPitchSin = noseUpStick * 0.26f;
+        }
+        else if (!aircraft.gearDeployed)
+        {
+            // Retain a little neutral climb trim in transition, but let the pilot command nose-down flight.
+            targetPitchSin = Mathf.Clamp(0.035f + noseUpStick * 0.26f, -0.23f, 0.26f);
         }
         else if (inputs.customAxis1 > 0.8f && aircraft.speed < 48f && aircraft.radarAlt >= 0.8f)
         {
@@ -255,7 +314,14 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         float posGain = vtoMode ? 3.0f : 2.8f;
         float rateGain = vtoMode ? 2.2f : 1.6f;
         float noseUpErr = (targetPitchSin - pitchSin) * posGain + localAngVel.x * rateGain;
-        effPitch = Mathf.Clamp(inputs.pitch - noseUpErr, -1f, 1f);
+        float pitchFeedForward = transitioningForward ? 0.35f : 1f;
+        effPitch = Mathf.Clamp(-noseUpStick * pitchFeedForward - noseUpErr, -1f, 1f);
+    }
+
+    private static float PrecisionStick(float input)
+    {
+        float stick = Mathf.Clamp(input, -1f, 1f);
+        return stick * (0.7f + 0.3f * Mathf.Abs(stick));
     }
 
     private void Apply3BsmBearings(float thetaDeg, float yawInput)
@@ -376,7 +442,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             }
         }
 
-        if (liftFanThrusts == null || liftFanThrusts.Length == 0 || aircraft.rb == null) return;
+        if (!aircraft.LocalSim || liftFanThrusts == null || liftFanThrusts.Length == 0 || aircraft.rb == null) return;
 
         // Balance total rear vertical nozzle moment cleanly across the 4 lift fans (17.01*3.69 == 16.72*3.76).
         Vector3 worldCom = aircraft.transform.TransformPoint(centerOfMassLocal);
@@ -408,7 +474,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         float maxPeakFanN = maxFanN * 1.20f;
         float baseFanForceN = Mathf.Abs(sumArmX) > 0.1f ? Mathf.Clamp(-rearMomentX / sumArmX, 0f, maxFanN) : 0f;
         float noseUpInput = -pitchInput;
-        float pitchTrim = doorsOpenAmount * noseUpInput * 12000f * avgRpmRatio;
+        float pitchTrim = doorsOpenAmount * noseUpInput * 15000f * avgRpmRatio;
 
         for (int i = 0; i < liftFanThrusts.Length; i++)
         {
@@ -422,7 +488,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private void ApplyRcsThrusters(float pitchCmd, float rollCmd, float yawCmd, float swivelAmount)
     {
         bool transitionRcs = swivelAmount >= 0.05f || (aircraft.speed < 48f && doorPos > 0.05f);
-        if (rcsThrusters == null || !transitionRcs || aircraft.speed > 139f || aircraft.rb == null) return;
+        if (rcsThrusters == null || !transitionRcs || aircraft.speed >= MaxSwivelAirspeed || aircraft.rb == null) return;
         float avgThrustRatio = 0f;
         int count = 0;
         if (engines != null)
@@ -435,13 +501,15 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             }
         }
         if (count > 0) avgThrustRatio /= count;
-        float scale = Mathf.Clamp01(Mathf.Max(swivelAmount, doorPos * 0.5f) * 1.8f) * Mathf.Max(0.25f, avgThrustRatio);
-        // Indices: 0=Nose (bidirectional pitch: NO pitchCmd < 0 = nose UP), 1=Wing_L (+roll), 2=Wing_R (-roll), 3=Boom_L (+yaw), 4=Boom_R (-yaw)
-        ApplyBidirectionalRcs(0, -pitchCmd * 16000f * scale);
-        ApplySingleRcs(1, rollCmd * 12000f * scale);
-        ApplySingleRcs(2, -rollCmd * 12000f * scale);
-        ApplySingleRcs(3, yawCmd * 8500f * scale);
-        ApplySingleRcs(4, -yawCmd * 8500f * scale);
+        float speedBlend = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(95f, MaxSwivelAirspeed, aircraft.speed));
+        float vectorBlend = Mathf.Clamp01(Mathf.Max(swivelAmount, doorPos * 0.5f) * 1.8f);
+        float scale = speedBlend * vectorBlend * Mathf.Clamp01(avgThrustRatio);
+        // The wing pair pushes in opposite directions so roll corrections don't add vertical lift.
+        ApplyBidirectionalRcs(0, -pitchCmd * 22000f * scale);
+        ApplyBidirectionalRcs(1, rollCmd * 16000f * scale);
+        ApplyBidirectionalRcs(2, -rollCmd * 16000f * scale);
+        ApplySingleRcs(3, yawCmd * 15000f * scale);
+        ApplySingleRcs(4, -yawCmd * 15000f * scale);
     }
 
     private void ApplyBidirectionalRcs(int idx, float signedForceN)
@@ -505,8 +573,9 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         nozTfR.rotation = root.rotation;
         Vector3 cruiseLocalL = nozTfL.localPosition;
         Vector3 cruiseLocalR = nozTfR.localPosition;
-        Vector3 hoverLocalL = cruiseLocalL + Vector3.forward * 0.40f;
-        Vector3 hoverLocalR = cruiseLocalR + Vector3.forward * 0.40f;
+        Vector3 hoverOffset = Vector3.forward * (0.40f * Kr37Domain.AirframeScale);
+        Vector3 hoverLocalL = cruiseLocalL + hoverOffset;
+        Vector3 hoverLocalR = cruiseLocalR + hoverOffset;
 
         // Reuse donor port jet on Engine_L, stripping unrelated donor children before cloning Engine_R.
         for (int i = 1; i < donorJets.Length; i++)
@@ -550,9 +619,9 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         }
 
         GameRefs.AircraftRefs.SwivelAircraft?.SetValue(swivel, aircraft);
-        GameRefs.AircraftRefs.SwivelMaxAirspeed?.SetValue(swivel, 139f);
-        GameRefs.AircraftRefs.SwivelSpeed?.SetValue(swivel, 0.42f);
-        GameRefs.AircraftRefs.SwivelThrustDoorSpeed?.SetValue(swivel, 0.8f);
+        GameRefs.AircraftRefs.SwivelMaxAirspeed?.SetValue(swivel, MaxSwivelAirspeed);
+        GameRefs.AircraftRefs.SwivelSpeed?.SetValue(swivel, SwivelRate);
+        GameRefs.AircraftRefs.SwivelThrustDoorSpeed?.SetValue(swivel, LiftDoorRate);
         GameRefs.AircraftRefs.SwivelShortLandingSpeed?.SetValue(swivel, 52f);
         GameRefs.AircraftRefs.SwivelShortTakeoffSpeed?.SetValue(swivel, 62f);
 
@@ -754,7 +823,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         float curStartup = ReadFloat(GameRefs.AircraftRefs.TurbojetStartupRate, jet, 0f);
         float curSpool = ReadFloat(GameRefs.AircraftRefs.TurbojetSpoolRate, jet, 0f);
         GameRefs.AircraftRefs.TurbojetStartupRate?.SetValue(jet, Mathf.Max(curStartup, maxRpm * 0.25f));
-        GameRefs.AircraftRefs.TurbojetSpoolRate?.SetValue(jet, Mathf.Max(curSpool, maxRpm * 0.35f));
+        GameRefs.AircraftRefs.TurbojetSpoolRate?.SetValue(jet, Mathf.Max(curSpool, maxRpm * 0.8f));
     }
 
     private static void PopulateSwivelArrays(

@@ -170,17 +170,20 @@ internal static class OpsPlanner
         List<WarOpsActionChoice> results,
         bool m5Only = false,
         float costFactor = 1f,
-        float[] familyCostFactor = null)
+        float[] familyCostFactor = null,
+        OpsAuthority authority = null)
     {
         results.Clear();
         if (sites == null || side == 0) return;
+        authority ??= OpsAuthority.Cleared;
 
         IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
         var candidates = new List<ScoredChoice>(all.Count);
 
         for (int i = 0; i < all.Count; i++)
         {
-            OpsActionDef def = all[i];
+            // The player's mastery (reach, cost, duration, cooldown) is already in the mission they are offered.
+            OpsActionDef def = authority.Apply(all[i]);
             if (m5Only && def.ActionId != WarOpsActionId.JamRadar) continue;
             if (!def.Enabled) continue;
             if (!IsContextuallyEligible(def.ActionId, isHostileOrContested)) continue;
@@ -188,7 +191,15 @@ internal static class OpsPlanner
 
             float factor = costFactor * FamilyFactor(familyCostFactor, def.Family);
             float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, factor);
-            bool siteReady = TrySelectSite(sites, side, def, targetX, targetZ, gameTime, out _, out string siteReason);
+            bool siteReady;
+            string siteReason;
+            if (authority.Clears(def.Family, def.MinTier))
+                siteReady = TrySelectSite(sites, side, def, targetX, targetZ, gameTime, out _, out siteReason);
+            else
+            {
+                siteReady = false;
+                siteReason = authority.LockReason(def.Family, def.MinTier);
+            }
             bool hasPool = poolBalance >= effectiveCost;
             bool available = siteReady && hasPool;
             string reason = !siteReady ? siteReason : !hasPool ? $"Need {(int)MathF.Ceiling(effectiveCost)} Pool" : string.Empty;

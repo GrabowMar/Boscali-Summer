@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -120,11 +121,18 @@ internal sealed partial class AresHost
         if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         if (spawner == null) return Say("No spawner in this scene.");
+        FactionHQ hq = me.NetworkHQ;
+        if (hq == null) return Say("Could not switch aircraft without a faction.");
         Rigidbody body = me.CockpitRB();
         Vector3 position = me.transform.position, velocity = body != null ? body.velocity : me.transform.forward * 150f;
         Quaternion rotation = me.transform.rotation;
-        FactionHQ hq = me.NetworkHQ;
+
+        // The game parents the camera rig to the cockpit or orbit target. Release it before despawning the airframe.
+        CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
+        if (camera != null && camera.followingUnit == me) camera.SetFollowingUnit(null);
+        player.RemoveAircraft(me);
         Remove(me);
+        if (MiscWindow.Active != null) MiscWindow.Active.Close();
         StartCoroutine(Seat(spawner, definition, position, rotation, velocity, hq, player, null, -1f));
         return Say("BZZZ. BECOMING GIGACHAD...");
     }

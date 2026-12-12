@@ -113,13 +113,13 @@ internal sealed partial class StoresHeader
             bool trt = d.TurretAuto;
             if (trt)
             {
-                tx -= ScopeCanvas.TextW("TRT AUTO", StoresLayout.WordSize);
-                if (tx < lim) trt = false; else g.Text("TRT AUTO", tx, y + ScopeLayout.ShelfY, Dim, StoresLayout.WordSize);
+                tx -= ScopeCanvas.TextW(MfdStrings.Scope.TrtAuto, StoresLayout.WordSize);
+                if (tx < lim) trt = false; else g.Text(MfdStrings.Scope.TrtAuto, tx, y + ScopeLayout.ShelfY, Dim, StoresLayout.WordSize);
             }
             if (d.Link)
             {
-                float lx = (trt ? tx - StoresLayout.TagGap : right) - ScopeCanvas.TextW("LINK", StoresLayout.WordSize);
-                if (lx >= lim) g.Text("LINK", lx, y + ScopeLayout.ShelfY, Dim, StoresLayout.WordSize);
+                float lx = (trt ? tx - StoresLayout.TagGap : right) - ScopeCanvas.TextW(MfdStrings.Scope.Link, StoresLayout.WordSize);
+                if (lx >= lim) g.Text(MfdStrings.Scope.Link, lx, y + ScopeLayout.ShelfY, Dim, StoresLayout.WordSize);
             }
         }
 
@@ -141,8 +141,8 @@ internal sealed partial class StoresHeader
         {
             bool pips = StoresMath.ShowPips(cls, max);
             int cued = StoresMath.Cued(total, d.Targets, d.Salvo);
-            if (d.Targets <= 0) g.Text("NO TGT", right, r2, Dim, HudType.Label, ScopeAlign.Right);
-            else if (!pips || d.Targets > cued) g.Text(ScopeStr.Cat("", d.Targets, " TGT"), right, r2, Hi, HudType.Label, ScopeAlign.Right, true);
+            if (d.Targets <= 0) g.Text(MfdStrings.Scope.NoTgt, right, r2, Dim, HudType.Label, ScopeAlign.Right);
+            else if (!pips || d.Targets > cued) g.Text(ScopeStr.Cat("", d.Targets, MfdStrings.Scope.TargetCountSuffix), right, r2, Hi, HudType.Label, ScopeAlign.Right, true);
             artW = right - StoresLayout.TgtW - StoresLayout.ArtGap - artX;
             if (pips)
             {
@@ -163,10 +163,10 @@ internal sealed partial class StoresHeader
         Span<char> tail = stackalloc char[16];
         int tn;
         ScopeTone tailTone;
-        if (state == StoreState.Reload) { tn = Put(tail, 0, "RELOAD"); if (!float.IsNaN(s.ReloadLeftS)) tn = Put(tail, tn, ScopeStr.Cat(" ", Math.Max(0f, s.ReloadLeftS), 1, "S")); tailTone = Amber; }
+        if (state == StoreState.Reload) { tn = Put(tail, 0, "RELOAD"); if (!float.IsNaN(s.ReloadLeftS)) tn = Put(tail, tn, ScopeStr.Cat(" ", Math.Max(0f, s.ReloadLeftS), 1, MfdStrings.Scope.S)); tailTone = Amber; }
         else if (state == StoreState.Empty) { tn = Put(tail, 0, "EMPTY"); tailTone = Red; }
         else if (inRange) { tn = Put(tail, 0, "IN RNG"); tailTone = Hi; }
-        else { tn = cls == StoreClass.Gun ? 0 : Put(tail, Put(tail, 0, ScopeStr.Cat("STA ", s.Slot, " ")), StoresMath.ClassWord(cls)); tailTone = Dim; }
+        else { tn = cls == StoreClass.Gun ? 0 : Put(tail, Put(tail, 0, ScopeStr.Cat(MfdStrings.Scope.StationPrefix, s.Slot, " ")), StoresMath.ClassWord(cls)); tailTone = Dim; }
         bool call = tailTone != Dim;
         float tw = tn > 0 ? ScopeCanvas.TextW(tail.Slice(0, tn), StoresLayout.WordSize) : 0f;
         g.FitText(s.Name, x, ny, r.W - (tn > 0 ? StoresLayout.WordGap + tw + (inRange ? 8f : 0f) : 0f), safe ? Dim : Ink, StoresLayout.NameSize, StoresLayout.WordSize, ScopeAlign.Left);
@@ -211,7 +211,7 @@ internal sealed partial class StoresHeader
             float alpha = spent ? 1f : m.Alpha;
             if (glyph > 0f)
                 StoreShapes.Draw(g, q.Class, px + 2f + glyph / 2f, cy, q.Class == StoreClass.Gun ? glyph + StoresLayout.RailGunExtra : glyph, StoresLayout.RailGlyphHalf, tone, alpha, true, m.Dashed);
-            g.Text(q.Class == StoreClass.Gun ? "G" : ScopeStr.Int(q.Slot), px + StoresLayout.RailTagX(glyph), cy, tone, StoresLayout.WordSize, ScopeAlign.Left, m.Bold, alpha);
+            g.Text(q.Class == StoreClass.Gun ? MfdStrings.Scope.G : ScopeStr.Int(q.Slot), px + StoresLayout.RailTagX(glyph), cy, tone, StoresLayout.WordSize, ScopeAlign.Left, m.Bold, alpha);
             if (m.Bracketed) g.Line(px - 1f, y + ScopeLayout.RuleY, px + pitch - 4f, y + ScopeLayout.RuleY, Hi, 1f, StoresLayout.SelRuleW);
         }
         return x + StoresLayout.RailX + n * pitch;
@@ -233,9 +233,9 @@ internal sealed partial class StoresHeader
     private bool PaintTile(ScopeCanvas g, int i, float tx, float y, float tw, bool flashOn)
     {
         CmStation c = d.Cm[i];
-        bool selected = c.Selected, jammer = c.Chargeable;
-        bool call = StoresMath.Called(c, d.Call), firing = !jammer && i < cmUntil.Length && now < cmUntil[i];
-        bool empty = !jammer && c.Ammo <= 0;
+        bool selected = c.Selected, powered = c.Chargeable;
+        bool call = StoresMath.Called(c, d.Call), firing = !powered && i < cmUntil.Length && now < cmUntil[i];
+        bool empty = !powered && c.Ammo <= 0;
         float mid = tx + (tw - StoresLayout.TileSelInset) / 2f, cy = y + StoresLayout.TileIconY, ny = y + StoresLayout.TileNumY, gx = mid;
         if (call) g.Box(tx - StoresLayout.TileCallPad, y + StoresLayout.TileCallTop, tw - 3f * StoresLayout.TileCallPad, StoresLayout.TileCallH, Red, flashOn ? 1f : 0.4f);
         if (selected) g.Line(tx, y + ScopeLayout.RuleY, tx + tw - StoresLayout.TileSelInset, y + ScopeLayout.RuleY, Hi, 1f, StoresLayout.SelRuleW);
@@ -243,9 +243,10 @@ internal sealed partial class StoresHeader
         ScopeTone glyph = empty ? Faint : selected ? Hi : Dim;
         float gs = tw < 60f ? StoresLayout.TileGlyphTight : StoresLayout.TileGlyphScale, nw = tw - StoresLayout.TileSelInset - 2f;
         bool breathing = false;
-        if (jammer)
+        if (powered)
         {
-            JamGlyph(g, gx, cy, glyph, gs);
+            if (c.Tag == "JAM") JamGlyph(g, gx, cy, glyph, gs);
+            else DrawCountermeasureIcon(g, i, c.Icon, gx, cy, gs, glyph);
             breathing = c.Active;
             bool full = c.Charge >= 0.98f;
             ScopeTone tone = breathing ? Hi : full ? Ink : Dim;
@@ -261,7 +262,7 @@ internal sealed partial class StoresHeader
             g.FitText(ScopeStr.Int(c.Ammo), mid, ny, nw, tone, HudType.Emphasis, HudType.Label, ScopeAlign.Center, true);
         }
 
-        string name = jammer ? (c.Active ? "ON" : "JAM") : c.Tag == "AEG" ? "AEGIS" : HudCm.Word(c);
+        string name = powered ? (c.Active ? "ON" : c.Tag) : c.Tag == "AEG" ? "AEGIS" : HudCm.Word(c);
         if (firing) g.Text(ScopeStr.Cat("-", cmFired[i]), mid, y + ScopeLayout.R3, Hi, HudType.Label, ScopeAlign.Center, true);
         else g.Text(name, mid, y + ScopeLayout.R3, selected || breathing ? Hi : Dim, HudType.Label, ScopeAlign.Center, selected || breathing);
         return call || firing || breathing;
@@ -341,9 +342,9 @@ internal sealed partial class StoresHeader
         string figure = ScopeStr.Int((int)Math.Round(d.CapKj));
         g.Text(figure, x + StoresLayout.CapNumX, cy, low ? Amber : jamming ? Hi : Ink, HudType.Value, ScopeAlign.Left, true, jamming ? 0.85f + 0.15f * ScopeCanvas.Pulse(now, 1.2f) : 1f);
         float unitX = x + StoresLayout.CapNumX + ScopeCanvas.TextW(figure, HudType.Value) + StoresLayout.UnitGap;
-        g.Text("kJ", unitX, cy, Dim, HudType.Label);
+        g.Text(MfdStrings.Scope.Kj, unitX, cy, Dim, HudType.Label);
 
-        float bx = Math.Max(x + StoresLayout.CapBarX, unitX + ScopeCanvas.TextW("kJ") + 8f), bw = x + r.W - bx, by = Mathf.Round(cy) - StoresLayout.CapBarH / 2f;
+        float bx = Math.Max(x + StoresLayout.CapBarX, unitX + ScopeCanvas.TextW(MfdStrings.Scope.Kj) + 8f), bw = x + r.W - bx, by = Mathf.Round(cy) - StoresLayout.CapBarH / 2f;
         const int cells = StoresLayout.CapCells;
         float pitch = (bw + StoresLayout.CapCellGap) / cells, cw = Mathf.Max(1f, Mathf.Floor(pitch - StoresLayout.CapCellGap));
         int lit = (int)Math.Ceiling(frac * cells - 0.001f), spentTo = shot ? Math.Min(cells, (int)Math.Ceiling(shotFrom * cells - 0.001f)) : 0;

@@ -23,23 +23,13 @@ internal enum MegaplaneFighterKit : byte
     Strike = 2
 }
 
-// Selectable KY-44 Groza role presets (Cargo Groza, Carrier Groza, Destroyer Groza) inside the native
-// LoadoutSelector, inspired by JFD-28 Courier's loadout strip organization. Selecting a role applies its
-// curated fixed armament and hides the tedious individual gun/pylon rows, leaving only focused minor
-// customisation for that role. All 11 native WeaponSelectors stay alive so native cost, mass, and sync work.
+// Selectable KY-44 Groza role presets inside the native LoadoutSelector, as copies of its own station dropdowns.
+// Selecting a role applies its curated armament and hides the other gun/pylon rows. All 11 native
+// WeaponSelectors stay alive so native cost, mass, and sync work.
 internal static class MegaplanePresets
 {
     private const string StripObjectName = "BS_GrozaPresetStrip";
     private const string HiddenHolderName = "BS_GrozaHiddenSelectors";
-    private const float CardWidth = 248f;
-
-    private static readonly Color PanelColor = new Color(.035f, .062f, .052f, .95f);
-    private static readonly Color ControlColor = new Color(.11f, .20f, .15f, 1f);
-    private static readonly Color ActiveColor = new Color(.22f, .48f, .29f, 1f);
-    private static readonly Color SecondaryColor = new Color(.12f, .22f, .24f, 1f);
-    private static readonly Color TextColor = new Color(.78f, .96f, .82f, 1f);
-    private static readonly Color MutedTextColor = new Color(.56f, .76f, .64f, 1f);
-    private static readonly Color BorderColor = new Color(.42f, .68f, .49f, .65f);
 
     private static readonly Action<LoadoutSelector, bool> UpdateWeaponsMethod =
         BuildUpdateWeaponsDelegate();
@@ -54,6 +44,7 @@ internal static class MegaplanePresets
 
     private static readonly int[] CarrierEditable =
     {
+        MegaplaneStores.BaySlot,
         MegaplaneStores.DroneBaySlot,
         MegaplaneStores.VlsAftSlot,
         MegaplaneStores.TenderSlot,
@@ -61,13 +52,11 @@ internal static class MegaplanePresets
 
     private static readonly int[] DestroyerEditable =
     {
+        MegaplaneStores.BaySlot,
         MegaplaneStores.VlsForwardSlot,
         MegaplaneStores.VlsAftSlot,
         MegaplaneStores.Inboard,
     };
-
-    private static bool forceExpandSaved;
-    private static bool forceExpandOriginal;
 
     private static Action<LoadoutSelector, bool> BuildUpdateWeaponsDelegate()
     {
@@ -95,20 +84,6 @@ internal static class MegaplanePresets
         MegaplaneFighterKit.Cap => "CAP (A2A)",
         MegaplaneFighterKit.Strike => "STRIKE (A2G)",
         _ => "STANDARD",
-    };
-
-    internal static string RoleTitle(MegaplaneRole role) => role switch
-    {
-        MegaplaneRole.Carrier => "CARRIER GROZA",
-        MegaplaneRole.Destroyer => "DESTROYER GROZA",
-        _ => "CARGO GROZA",
-    };
-
-    internal static string RoleSummary(MegaplaneRole role) => role switch
-    {
-        MegaplaneRole.Carrier => "Fixed: Escort & Remora racks, coils, flank rails",
-        MegaplaneRole.Destroyer => "Fixed: Escort/gunpod racks, wing bay, coils, rails",
-        _ => "Fixed: Self-defence racks, wing bay, coils, rails",
     };
 
     internal static MegaplaneRole InferRole(IList<WeaponMount> weapons)
@@ -164,44 +139,64 @@ internal static class MegaplanePresets
         LoadoutSelector selector,
         Aircraft preview,
         Transform strip,
-        List<WeaponSelector> weaponSelectors,
-        TMP_Dropdown dropdownStyle)
+        List<WeaponSelector> weaponSelectors)
     {
         if (strip == null) return;
 
         Transform previous = strip.Find(StripObjectName);
         if (previous != null)
         {
-            // Detach any hidden selectors back onto the strip before destroying our old container.
-            Transform oldHidden = previous.Find(HiddenHolderName);
-            if (oldHidden != null)
-            {
-                for (int i = oldHidden.childCount - 1; i >= 0; i--)
-                    oldHidden.GetChild(i).SetParent(strip, false);
-            }
+            previous.GetComponent<MegaplanePresetStrip>().Close();
             previous.gameObject.SetActive(false);
             previous.name = StripObjectName + "_Closing";
             Object.Destroy(previous.gameObject);
         }
 
-        HorizontalLayoutGroup layout = strip.GetComponent<HorizontalLayoutGroup>();
-        bool isGroza = MegaplaneTemplate.Is(preview);
-        if (layout != null)
-        {
-            if (!forceExpandSaved)
-            {
-                forceExpandOriginal = layout.childForceExpandWidth;
-                forceExpandSaved = true;
-            }
-            layout.childForceExpandWidth = isGroza ? false : forceExpandOriginal;
-        }
-
-        if (!isGroza || weaponSelectors == null || weaponSelectors.Count < MegaplaneStores.SlotCount)
+        if (!MegaplaneTemplate.Is(preview) || weaponSelectors == null || weaponSelectors.Count < MegaplaneStores.SlotCount)
             return;
 
-        MegaplanePresetStrip view = BuildStrip(selector, preview, strip, weaponSelectors, dropdownStyle);
-        if (view != null)
-            view.InitializeRole();
+        // An inactive holder keeps the copies' Awake from running before their WeaponSelector is stripped.
+        var holder = new GameObject(HiddenHolderName);
+        holder.SetActive(false);
+        holder.transform.SetParent(strip, false);
+
+        (GameObject cell, TMP_Dropdown role) = CloneCell(weaponSelectors[0], holder.transform, strip, StripObjectName,
+            "PRESET", "Cargo", "Carrier", "Destroyer");
+        (GameObject kitCell, TMP_Dropdown kit) = CloneCell(weaponSelectors[0], holder.transform, strip, StripObjectName + "_Kit",
+            "FIGHTER FIT", FighterKitLabel(MegaplaneFighterKit.Standard), FighterKitLabel(MegaplaneFighterKit.Cap),
+            FighterKitLabel(MegaplaneFighterKit.Strike));
+        holder.transform.SetParent(cell.transform, false);
+
+        MegaplanePresetStrip view = cell.AddComponent<MegaplanePresetStrip>();
+        view.Bind(selector, preview, strip, holder.transform, weaponSelectors, role, kitCell, kit);
+        view.InitializeRole();
+    }
+
+    // A station dropdown of the game's own, without the station behind it.
+    private static (GameObject, TMP_Dropdown) CloneCell(
+        WeaponSelector template, Transform holder, Transform strip, string name, string caption, params string[] options)
+    {
+        WeaponSelector copy = Object.Instantiate(template, holder);
+        GameObject cell = copy.gameObject;
+        TMP_Dropdown dropdown = copy.dropdown;
+        copy.hardpointName.text = caption;
+        copy.symmetryButton.gameObject.SetActive(false);
+        Color textColor = copy.dropdownTextNormalColor;
+        TMP_Text dropdownText = copy.dropdownText;
+        Object.DestroyImmediate(copy);
+
+        dropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
+        dropdown.ClearOptions();
+        dropdown.AddOptions(new List<string>(options));
+        dropdown.interactable = true;
+        dropdownText.color = textColor;
+        LayoutElement sizing = cell.GetComponent<LayoutElement>();
+        if (sizing != null) sizing.flexibleWidth = 3f;
+
+        cell.name = name;
+        cell.SetActive(true);
+        cell.transform.SetParent(strip, false);
+        return (cell, dropdown);
     }
 
     internal static void OnWeaponDropdownChanged(WeaponSelector changed, Aircraft preview)
@@ -214,51 +209,6 @@ internal static class MegaplanePresets
         if (stripObj == null) return;
         MegaplanePresetStrip view = stripObj.GetComponent<MegaplanePresetStrip>();
         if (view != null) view.HandleSelectorChanged(changed);
-    }
-
-    private static MegaplanePresetStrip BuildStrip(
-        LoadoutSelector selector,
-        Aircraft preview,
-        Transform strip,
-        List<WeaponSelector> weaponSelectors,
-        TMP_Dropdown dropdownStyle)
-    {
-        RectTransform card = CreateRect(StripObjectName, strip);
-        card.SetAsFirstSibling();
-
-        LayoutElement sizing = card.gameObject.AddComponent<LayoutElement>();
-        sizing.minWidth = CardWidth;
-        sizing.preferredWidth = CardWidth;
-        sizing.flexibleWidth = 0f;
-
-        Image bg = card.gameObject.AddComponent<Image>();
-        bg.color = PanelColor;
-        bg.raycastTarget = true;
-
-        Outline outline = card.gameObject.AddComponent<Outline>();
-        outline.effectColor = BorderColor;
-        outline.effectDistance = new Vector2(1f, -1f);
-        outline.useGraphicAlpha = true;
-
-        VerticalLayoutGroup vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(6, 6, 5, 5);
-        vlg.spacing = 4f;
-        vlg.childAlignment = TextAnchor.UpperCenter;
-        vlg.childControlWidth = true;
-        vlg.childControlHeight = true;
-        vlg.childForceExpandWidth = true;
-        vlg.childForceExpandHeight = false;
-
-        TMP_Text fontSource = dropdownStyle != null ? dropdownStyle.captionText : null;
-        Image spriteSource = dropdownStyle != null ? dropdownStyle.targetGraphic as Image : null;
-
-        GameObject hiddenGo = new GameObject(HiddenHolderName);
-        hiddenGo.transform.SetParent(card, false);
-        hiddenGo.SetActive(false);
-
-        MegaplanePresetStrip controller = card.gameObject.AddComponent<MegaplanePresetStrip>();
-        controller.Bind(selector, preview, strip, hiddenGo.transform, weaponSelectors, dropdownStyle, fontSource, spriteSource);
-        return controller;
     }
 
     // The avionics hangar console drives the strip instead of its own buttons.
@@ -276,15 +226,6 @@ internal static class MegaplanePresets
         selector.SaveDefaults();
     }
 
-    private static RectTransform CreateRect(string name, Transform parent)
-    {
-        var go = new GameObject(name, typeof(RectTransform));
-        go.layer = parent.gameObject.layer;
-        RectTransform rect = go.GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        return rect;
-    }
-
     internal sealed class MegaplanePresetStrip : MonoBehaviour
     {
         private LoadoutSelector selector;
@@ -292,16 +233,9 @@ internal static class MegaplanePresets
         private Transform strip;
         private Transform hiddenHolder;
         private List<WeaponSelector> weaponSelectors;
-        private TMP_Dropdown styleDropdown;
-        private TMP_Text fontSource;
-        private Image spriteSource;
-
-        private readonly Image[] roleBackgrounds = new Image[3];
-        private TMP_Text summaryText;
-        private Button bayOptionButton;
-        private TMP_Text bayOptionText;
-        private Button fighterKitButton;
-        private TMP_Text fighterKitText;
+        private TMP_Dropdown roleDropdown;
+        private TMP_Dropdown kitDropdown;
+        private GameObject kitCell;
 
         private MegaplaneRole currentRole;
         private bool applying;
@@ -314,50 +248,27 @@ internal static class MegaplanePresets
             Transform stripTransform,
             Transform hidden,
             List<WeaponSelector> selectors,
-            TMP_Dropdown dropdown,
-            TMP_Text font,
-            Image art)
+            TMP_Dropdown role,
+            GameObject fighterKitCell,
+            TMP_Dropdown fighterKit)
         {
             selector = owner;
             preview = aircraft;
             strip = stripTransform;
             hiddenHolder = hidden;
             weaponSelectors = selectors;
-            styleDropdown = dropdown;
-            fontSource = font;
-            spriteSource = art;
-            BuildUi();
+            roleDropdown = role;
+            kitCell = fighterKitCell;
+            kitDropdown = fighterKit;
+            roleDropdown.onValueChanged.AddListener(i => SelectRole((MegaplaneRole)i, applyLoadout: true));
+            kitDropdown.onValueChanged.AddListener(i => CurrentFighterKit = (MegaplaneFighterKit)i);
         }
 
-        private void BuildUi()
+        internal void Close()
         {
-            TMP_Text header = AddLabel(transform, "Title", "GROZA PRESET", 13f, FontStyles.Bold, TextColor, 16f);
-            header.alignment = TextAlignmentOptions.Center;
-
-            // Three preset role buttons: CARGO | CARRIER | DESTROYER
-            RectTransform roleRow = CreateRow("RoleButtons", 24f, 3f);
-            string[] names = { "CARGO", "CARRIER", "DESTROYER" };
-            for (int i = 0; i < 3; i++)
-            {
-                MegaplaneRole captured = (MegaplaneRole)i;
-                (Button btn, Image img, _) = CreateButton(roleRow, "Role_" + names[i], names[i], 11f, ControlColor);
-                btn.onClick.AddListener(() => SelectRole(captured, applyLoadout: true));
-                roleBackgrounds[i] = img;
-            }
-
-            // Role-specific belly-bay option toggle (Carrier: Vortex/Revoker; Destroyer: Trident/Cruise)
-            RectTransform bayRow = CreateRow("BayOptionRow", 22f, 3f);
-            (bayOptionButton, _, bayOptionText) = CreateButton(bayRow, "BayOptionButton", "BAY", 11f, SecondaryColor);
-            bayOptionButton.onClick.AddListener(CycleRoleBayOption);
-
-            // Carrier-specific parasite fighter sortie kit button
-            RectTransform kitRow = CreateRow("FighterKitRow", 22f, 3f);
-            (fighterKitButton, _, fighterKitText) = CreateButton(kitRow, "FighterKitButton", "FIGHTER FIT: STANDARD", 10.5f, SecondaryColor);
-            fighterKitButton.onClick.AddListener(CycleFighterKit);
-
-            summaryText = AddLabel(transform, "Summary", "", 10f, FontStyles.Normal, MutedTextColor, 26f);
-            summaryText.enableWordWrapping = true;
-            summaryText.alignment = TextAlignmentOptions.Center;
+            if (kitCell == null) return;
+            kitCell.SetActive(false);
+            Object.Destroy(kitCell);
         }
 
         internal void InitializeRole()
@@ -455,31 +366,6 @@ internal static class MegaplanePresets
             return result;
         }
 
-        internal void CycleRoleBayOption()
-        {
-            if (weaponSelectors == null || weaponSelectors.Count <= MegaplaneStores.BaySlot) return;
-            List<WeaponMount> options = RoleBayOptions(currentRole);
-            if (options.Count == 0) return;
-
-            WeaponSelector bayControl = weaponSelectors[MegaplaneStores.BaySlot];
-            if (bayControl == null) return;
-            WeaponMount current = bayControl.GetValue();
-            int idx = options.IndexOf(current);
-            WeaponMount next = options[(idx + 1) % options.Count];
-
-            applying = true;
-            try
-            {
-                bayControl.SetValue(next);
-                InvokeUpdateWeapons(selector);
-            }
-            finally
-            {
-                applying = false;
-            }
-            UpdateVisualState();
-        }
-
         internal void CycleFighterKit()
         {
             MegaplaneFighterKit next = (MegaplaneFighterKit)(((int)CurrentFighterKit + 1) % 3);
@@ -495,65 +381,26 @@ internal static class MegaplanePresets
             for (int i = 0; i < weaponSelectors.Count; i++)
             {
                 WeaponSelector ws = weaponSelectors[i];
-                if (ws == null) continue;
-                bool show = Array.IndexOf(editable, i) >= 0;
-                if (show)
-                {
-                    if (ws.transform.parent != strip) ws.transform.SetParent(strip, false);
-                    ws.gameObject.SetActive(true);
-                }
-                else
-                {
-                    if (ws.transform.parent != hiddenHolder) ws.transform.SetParent(hiddenHolder, false);
-                }
+                if (ws != null && Array.IndexOf(editable, i) < 0) ws.transform.SetParent(hiddenHolder, false);
             }
+            // Re-appended in table order, so a preset always lays its rows out the same way.
+            foreach (int i in editable)
+            {
+                WeaponSelector ws = weaponSelectors[i];
+                if (ws == null) continue;
+                ws.transform.SetParent(strip, false);
+                ws.transform.SetAsLastSibling();
+                ws.gameObject.SetActive(true);
+            }
+            kitCell.transform.SetAsFirstSibling();
             transform.SetAsFirstSibling();
         }
 
         private void UpdateVisualState()
         {
-            for (int i = 0; i < 3; i++)
-            {
-                bool active = (int)currentRole == i;
-                if (roleBackgrounds[i] != null) roleBackgrounds[i].color = active ? ActiveColor : ControlColor;
-            }
-
-            if (summaryText != null)
-                summaryText.text = RoleSummary(currentRole);
-
-            bool showBayToggle = currentRole == MegaplaneRole.Carrier || currentRole == MegaplaneRole.Destroyer;
-            if (bayOptionButton != null)
-            {
-                bayOptionButton.transform.parent.gameObject.SetActive(showBayToggle);
-                if (showBayToggle && bayOptionText != null)
-                    bayOptionText.text = FormatBayCaption();
-            }
-
-            if (fighterKitButton != null)
-            {
-                bool showKit = currentRole == MegaplaneRole.Carrier;
-                fighterKitButton.transform.parent.gameObject.SetActive(showKit);
-                if (showKit && fighterKitText != null)
-                    fighterKitText.text = "FIGHTER FIT: " + FighterKitLabel(CurrentFighterKit);
-            }
-        }
-
-        internal string FormatBayCaption()
-        {
-            WeaponMount bay = weaponSelectors != null && weaponSelectors.Count > MegaplaneStores.BaySlot && weaponSelectors[MegaplaneStores.BaySlot] != null
-                ? weaponSelectors[MegaplaneStores.BaySlot].GetValue()
-                : null;
-            if (currentRole == MegaplaneRole.Carrier)
-            {
-                if (bay == null) return "FIGHTERS: NONE";
-                if (bay.jsonKey == MegaplaneStores.BayKey("Fighter1")) return "FIGHTERS: FS-12 REVOKER x2";
-                if (bay.jsonKey == MegaplaneStores.BayKey("SmallFighter1")) return "FIGHTERS: FS-20 VORTEX x2";
-                return "FIGHTERS: " + (bay.mountName ?? "PARASITE");
-            }
-            if (bay == null) return "BELLY BAY: EMPTY";
-            if (bay.jsonKey == MegaplaneStores.BayKey(MegaplaneOutfit.Trident)) return "BELLY BAY: RG-240 TRIDENT";
-            if (bay.jsonKey == MegaplaneCruiseBank.Key) return "BELLY BAY: ALM-C450 x24";
-            return "BELLY BAY: " + (bay.mountName ?? "HEAVY");
+            roleDropdown.SetValueWithoutNotify((int)currentRole);
+            kitDropdown.SetValueWithoutNotify((int)CurrentFighterKit);
+            kitCell.SetActive(currentRole == MegaplaneRole.Carrier);
         }
 
         internal void HandleSelectorChanged(WeaponSelector changed)
@@ -582,84 +429,9 @@ internal static class MegaplanePresets
                     }
                 }
             }
-            UpdateVisualState();
-        }
-
-        private RectTransform CreateRow(string name, float height, float spacing)
-        {
-            RectTransform row = CreateRect(name, transform);
-            LayoutElement le = row.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = height;
-            le.preferredHeight = height;
-            le.flexibleHeight = 0f;
-            HorizontalLayoutGroup hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = spacing;
-            hlg.childControlWidth = true;
-            hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = true;
-            hlg.childForceExpandHeight = true;
-            return row;
-        }
-
-        private (Button Button, Image Bg, TMP_Text Label) CreateButton(Transform parent, string name, string caption, float fontSize, Color color)
-        {
-            RectTransform rect = CreateRect(name, parent);
-            Image bg = rect.gameObject.AddComponent<Image>();
-            bg.color = color;
-            bg.raycastTarget = true;
-            if (spriteSource != null && spriteSource.sprite != null)
-            {
-                bg.sprite = spriteSource.sprite;
-                bg.type = Image.Type.Sliced;
-            }
-            Button button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = bg;
-            if (styleDropdown != null)
-            {
-                button.colors = styleDropdown.colors;
-                button.transition = styleDropdown.transition;
-            }
-
-            RectTransform textRect = CreateRect("Label", rect);
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(3f, 1f);
-            textRect.offsetMax = new Vector2(-3f, -1f);
-            TMP_Text label = textRect.gameObject.AddComponent<TextMeshProUGUI>();
-            if (fontSource != null)
-            {
-                label.font = fontSource.font;
-                label.fontSharedMaterial = fontSource.fontSharedMaterial;
-            }
-            label.text = caption;
-            label.fontSize = fontSize;
-            label.fontStyle = FontStyles.Bold;
-            label.alignment = TextAlignmentOptions.Center;
-            label.color = TextColor;
-            label.enableWordWrapping = false;
-            label.raycastTarget = false;
-            return (button, bg, label);
-        }
-
-        private TMP_Text AddLabel(Transform parent, string name, string caption, float fontSize, FontStyles style, Color color, float height)
-        {
-            RectTransform rect = CreateRect(name, parent);
-            LayoutElement le = rect.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = height;
-            le.preferredHeight = height;
-            le.flexibleHeight = 0f;
-            TMP_Text label = rect.gameObject.AddComponent<TextMeshProUGUI>();
-            if (fontSource != null)
-            {
-                label.font = fontSource.font;
-                label.fontSharedMaterial = fontSource.fontSharedMaterial;
-            }
-            label.text = caption;
-            label.fontSize = fontSize;
-            label.fontStyle = style;
-            label.color = color;
-            label.raycastTarget = false;
-            return label;
+            // A belly bay of the other class changes the role, and with it the rows on show.
+            if (idx == MegaplaneStores.BaySlot && changed.GetValue() != null)
+                SelectRole(InferRole(weaponSelectors), applyLoadout: false);
         }
     }
 }

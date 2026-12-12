@@ -9,7 +9,8 @@ namespace BoscaliSummer.Features.Radio.Runtime;
 internal static class RadioBroadcastSegments
 {
     private const string Prefix = "BoscaliSummer.RadioAssets.Broadcast.";
-    private const int MaxClipBytes = 4 * 1024 * 1024;
+    private const string AftermathPrefix = "BoscaliSummer.RadioAssets.Aftermath.";
+    private const int MaxClipBytes = 4 * 1024 * 1024, MaxAftermathBytes = 12 * 1024 * 1024;
 
     private sealed class Segment
     {
@@ -84,14 +85,16 @@ internal static class RadioBroadcastSegments
         return sets;
     }
 
-    private static string Unpack(string file)
+    internal static string AftermathTrack() => Unpack("footsteps-in-the-ash.mp3", AftermathPrefix, MaxAftermathBytes);
+
+    private static string Unpack(string file, string prefix = Prefix, int maxBytes = MaxClipBytes)
     {
         if (unpacked.TryGetValue(file, out string known) && File.Exists(known)) return known;
         try
         {
             string folder = Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer", "Radio");
             string cached = Path.Combine(folder, file);
-            byte[] bytes = AssetStore.Bytes(Prefix + file, MaxClipBytes);
+            byte[] bytes = AssetStore.Bytes(prefix + file, maxBytes);
             if (bytes == null) return null;
             if (File.Exists(cached) && new FileInfo(cached).Length == bytes.Length) { unpacked[file] = cached; return cached; }
             Directory.CreateDirectory(folder);

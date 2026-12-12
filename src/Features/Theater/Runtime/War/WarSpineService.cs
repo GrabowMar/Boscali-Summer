@@ -61,7 +61,6 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
 
     private WarNet net;
     private WarRegimentSteerer steerer;
-    private TrenchInstancedRenderer trenchVisuals;
     private WarStateAdapters adapters;
     private ManualLogSource logger;
     private float nextUpdate;
@@ -78,7 +77,6 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
     private readonly Dictionary<int, int> frontHqUnitToFront = new Dictionary<int, int>(8);
     private readonly Dictionary<int, (float Penalty, float Until)> zoneKillPenalties = new Dictionary<int, (float, float)>(16);
     private readonly Dictionary<byte, (int Count, float WindowStart)> sideLossWindows = new Dictionary<byte, (int, float)>(4);
-    private readonly HashSet<int> activeTrenchLinkIds = new HashSet<int>();
     private readonly HashSet<int> launchedAirAssaultIds = new HashSet<int>();
     private readonly Dictionary<byte, FactionHQ> sideHqCache = new Dictionary<byte, FactionHQ>(8);
     private readonly Dictionary<int, string> seaObjectiveKeys = new Dictionary<int, string>(16);
@@ -105,11 +103,10 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         BindWarState();
     }
 
-    internal void Configure(WarNet warNet, WarRegimentSteerer regimentSteerer, ManualLogSource log, TrenchInstancedRenderer trenches = null)
+    internal void Configure(WarNet warNet, WarRegimentSteerer regimentSteerer, ManualLogSource log)
     {
         net = warNet;
         steerer = regimentSteerer;
-        trenchVisuals = trenches;
         logger = log;
         adapters ??= new WarStateAdapters(this);
         BindWarState();
@@ -140,7 +137,6 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         frontHqUnitToFront.Clear();
         zoneKillPenalties.Clear();
         sideLossWindows.Clear();
-        activeTrenchLinkIds.Clear();
         launchedAirAssaultIds.Clear();
         sideHqCache.Clear();
         seaObjectiveKeys.Clear();
@@ -148,7 +144,6 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         hqDefSearched = false;
         prevSidesHash = prevContractsHash = prevWorldEventHash = prevFlaresHash = prevFrontMetaHash = 0;
         if (adapters != null) adapters.Reset();
-        if (trenchVisuals != null) trenchVisuals.ResetForScene();
         sweepCursor = 0;
         hasCommittedSweep = false;
         nextUpdate = 0f;
@@ -198,11 +193,11 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         model.ApplySnapshot(snapshot);
         remoteSeats.Clear();
         if (seats != null) for (int i = 0; i < seats.Length; i++) if (seats[i].Side != 0) remoteSeats[seats[i].Side] = seats[i];
-        remoteSynced = model.HasGraph; SyncTrenchVisuals(); adapters?.NotifyEventTick();
+        remoteSynced = model.HasGraph; adapters?.NotifyEventTick();
     }
 
     internal void ApplyRemoteDelta(WarModelDelta delta)
-    { if (!GameAccess.IsServer() && delta != null && model.HasGraph) { model.ApplyDelta(delta); SyncTrenchVisuals(); adapters?.NotifyEventTick(); } }
+    { if (!GameAccess.IsServer() && delta != null && model.HasGraph) { model.ApplyDelta(delta); adapters?.NotifyEventTick(); } }
 
     internal WarOrderResult ApplyNetworkOrder(ulong senderId, string senderName, bool senderIsHost, WarOrderMessage msg)
     {
@@ -338,7 +333,7 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         if (steerer != null) steerer.CollectUnitInputs(sideMap, unitInputs, supplyLogistics.IsConvoyVehicle); else unitInputs.Clear();
         committedUnitInputs.Clear(); committedUnitInputs.AddRange(unitInputs); hasCommittedSweep = true; sweepCursor = 0;
         generalAi.Tick(model, unitInputs, 0f, applyDomainCombat: false);
-        SyncSideMoraleEffects(); SyncFrontHqUnits(); SyncTrenchVisuals();
+        SyncSideMoraleEffects(); SyncFrontHqUnits();
         if (steerer != null) steerer.SyncAssignments(model);
         SnapshotBaseline(); lastStructuralHash = ComputeStructuralHash();
         if (net != null) net.BroadcastSnapshot();
@@ -364,7 +359,6 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         ApplyUrbanSiegeEffects();
         TriggerAirAssaultWaves();
         SyncNavalObjectives();
-        SyncTrenchVisuals();
         adapters?.NotifyEventTick();
         if (steerer != null) steerer.SyncAssignments(model);
 
@@ -1022,29 +1016,6 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
             string key = GetSeaObjectiveKey(l.Id);
             if (hqA != null) NavalFrontService.Active.SetObjective(hqA, key, mid, NavalRole.Patrol);
             if (hqB != null) NavalFrontService.Active.SetObjective(hqB, key, mid, NavalRole.Screen);
-        }
-    }
-
-    private void SyncTrenchVisuals()
-    {
-        if (trenchVisuals == null) return;
-        for (int i = 0; i < model.Links.Count; i++)
-        {
-            Link l = model.Links[i];
-            if (l.IsSeaOrAirFallback) continue;
-            if (l.EntrenchProgress >= WarTheaterRules.TrenchThreshold)
-            {
-                if (!activeTrenchLinkIds.Add(l.Id) || !model.TryGetZone(l.ZoneA, out Zone za) || !model.TryGetZone(l.ZoneB, out Zone zb)) continue;
-                float mx = (za.X + zb.X) * 0.5f, mz = (za.Z + zb.Z) * 0.5f;
-                Vector3 fwd = new Vector3(zb.X - za.X, 0f, zb.Z - za.Z);
-                fwd = fwd.sqrMagnitude < 1f ? Vector3.forward : fwd.normalized;
-                Vector3 side = new Vector3(-fwd.z, 0f, fwd.x);
-                var curve = new Vector3[5]; var threat = new Vector3[5];
-                for (int k = 0; k < 5; k++) { float off = (k - 2) * 35f; curve[k] = new Vector3(mx + side.x * off, 0f, mz + side.z * off); threat[k] = fwd; }
-                TrenchLine tl = TrenchLine.FromNetwork(l.Id, za.Owner, l.EntrenchProgress >= 0.80f ? TrenchStage.Support : TrenchStage.FireTrench, curve, threat, null, null, null, null);
-                trenchVisuals.SetLine(tl, new Color(0.55f, 0.45f, 0.32f, 1f));
-            }
-            else if (activeTrenchLinkIds.Remove(l.Id)) trenchVisuals.RemoveLine(l.Id);
         }
     }
 

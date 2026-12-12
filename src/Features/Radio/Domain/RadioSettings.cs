@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
@@ -62,7 +63,7 @@ internal sealed class RadioSettings : IChatterSettings
             new AcceptableValueRange<float>(0f, 1f));
         BroadcastTalk = radio.ClientToggle("BroadcastTalk", true,
             "Play station adverts and news between music. Base Broadcast is the same mercenary station for every faction.",
-            "CIVILIAN RADIO",
+            MfdStrings.Settings.CivilianRadio,
             "Play civilian station adverts and news bulletins between radio music tracks.",
             SettingsTab.Visuals, CommsSection);
         ReceiveMilitary = radio.Toggle("ReceiveMilitary", true,
@@ -92,48 +93,48 @@ internal sealed class RadioSettings : IChatterSettings
         SettingsSection chatter = ctx.Settings("Chatter");
         AwacsEnabled = chatter.ClientToggle("AwacsEnabled", true,
             "Play AWACS (SKYWATCH) traffic: radar contact, bandits, missiles, SAM launches, kills and fuel/gear reminders.",
-            "AWACS COMMS",
+            MfdStrings.Settings.AwacsComms,
             "Play AWACS (SKYWATCH) traffic: picture, bandits, missile warnings, kills and fuel reminders.",
             out ClientSettingToggle awacsToggle, SettingsTab.Visuals, CommsSection);
         GroundForcesEnabled = chatter.ClientToggle("GroundForcesEnabled", true,
             "Play ground forces and paratrooper traffic: base captures, withdrawals and air assault insertions.",
-            "GROUND FORCES",
+            MfdStrings.Settings.GroundForces,
             "Play ground forces and paratrooper traffic: base captures, withdrawals and air assault insertions.",
             out ClientSettingToggle groundToggle, SettingsTab.Visuals, CommsSection);
         NavalEnabled = chatter.ClientToggle("NavalEnabled", true,
             "Play naval traffic: carrier evacuation orders and friendly ship loss reports.",
-            "NAVAL COMMS",
+            MfdStrings.Settings.NavalComms,
             "Play naval traffic: carrier evacuation orders and ship loss reports.",
             out ClientSettingToggle navalToggle, SettingsTab.Visuals, CommsSection);
         CommandEnabled = chatter.ClientToggle("CommandEnabled", true,
             "Play theater command traffic: world events, operations, OPS perks, contracts, drones and support control.",
-            "COMMAND & HQ",
+            MfdStrings.Settings.CommandHq,
             "Play theater command traffic: world events, operations, OPS perks, contracts, drones and support.",
             out ClientSettingToggle commandToggle, SettingsTab.Visuals, CommsSection);
         TowerEnabled = chatter.ClientToggle("TowerEnabled", true,
             "Play airfield tower traffic: startup, taxi, landing clearances, takeoff calls and airfield attack alarms.",
-            "AIRFIELD TOWER",
+            MfdStrings.Settings.AirfieldTower,
             "Play airfield tower traffic: startup, taxi, takeoff and landing clearances and airfield alarms.",
             out ClientSettingToggle towerToggle, SettingsTab.Visuals, CommsSection);
         WingmenEnabled = chatter.ClientToggle("WingmenEnabled", true,
             "Play wingman traffic: order acknowledgements, weapon calls, kills, damage and fuel calls.",
-            "WINGMEN COMMS",
+            MfdStrings.Settings.WingmenComms,
             "Play wingman traffic: acknowledgements, weapon calls, kills, damage and fuel calls.",
             out ClientSettingToggle wingmenToggle, SettingsTab.Visuals, CommsSection);
         AlliedFlightsEnabled = chatter.ClientToggle("AlliedFlightsEnabled", true,
             "Play allied AI flight traffic: nearby friendly kills, ejections and thanks.",
-            "ALLIED FLIGHTS",
+            MfdStrings.Settings.AlliedFlights,
             "Play other friendly flights nearby: kills, ejections and thanks.",
             out ClientSettingToggle alliedToggle, SettingsTab.Visuals, CommsSection);
         EnemySigintEnabled = chatter.ClientToggle("EnemySigintEnabled", false,
             "Play rare intercepted enemy pilot transmissions (SIGINT) from aircraft you are fighting.",
-            "ENEMY SIGINT",
+            MfdStrings.Settings.EnemySigint,
             "Play rare intercepted transmissions from enemy pilots you are fighting.",
             out ClientSettingToggle sigintToggle, SettingsTab.Visuals, CommsSection);
         RadioEffects = chatter.ClientToggle("RadioEffects", true,
             "Process voices like real radios (band-pass, distortion, static and battlefield beds per channel). " +
             "Off plays clean, dry voices; key-up clicks and squelch tails stay.",
-            "RADIO EFFECTS",
+            MfdStrings.Settings.RadioEffects,
             "Band-pass, distortion, static and battlefield beds per channel. Off plays clean voices; key-up clicks stay.",
             SettingsTab.Visuals, CommsSection);
 
@@ -146,13 +147,10 @@ internal sealed class RadioSettings : IChatterSettings
         AlliedFlightsVolume = BindVolume(chatter, "AlliedFlightsVolume", 1f, "allied flight", "ALLIED VOLUME", alliedToggle);
         EnemySigintVolume = BindVolume(chatter, "EnemySigintVolume", 0.8f, "enemy SIGINT", "SIGINT VOLUME", sigintToggle);
 
-        TrafficDensity = chatter.ClientChoice("TrafficDensity", ChatterDensity.Standard,
+        TrafficDensity = chatter.Entry("TrafficDensity", ChatterDensity.Standard,
             "How much routine radio traffic airs. Minimal: no ambient chatter, long gaps between status calls. " +
-            "Standard: routine calls with breathing room. Full: everything, short gaps. Combat and emergency calls are not thinned.",
-            "TRAFFIC DENSITY",
-            "MINIMAL: no ambient chatter, long gaps. STANDARD: routine calls with breathing room. FULL: everything. Combat and emergency calls are never thinned.",
-            new[] { "MINIMAL", "STANDARD", "FULL" },
-            SettingsTab.Visuals, CommsSection);
+            "Standard: routine calls with breathing room. Full: everything, short gaps. Combat and emergency calls are not thinned. " +
+            "Set from the Radio panel's Military tab.");
 
         channelToggles = new[]
         {

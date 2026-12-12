@@ -339,7 +339,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         pickStats.SetShown(progOn);
         if (progOn && progression != null)
         {
-            int toNext = PerkPoints.RemainingToNext(pilotScore, progression.ScorePerPoint);
+            int toNext = AuthorizationPoints.RemainingToNext(pilotScore, progression.ScorePerPoint);
             int earned = progression.EarnedPoints, available = progression.AvailablePoints;
             bool complete = earned >= progression.MaximumPoints || toNext < 0;
             int ledger = Mix(Mix(Mix(Mix(Mix(17, toNext), bonus), available), earned), (bypass ? 1 : 0) | (complete ? 2 : 0));

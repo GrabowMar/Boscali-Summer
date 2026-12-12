@@ -22,7 +22,7 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsCore(string id) =>
             id == "mission-profile" || id == "scenario" || id == "gamemodes" || id == "pmc" || id == "session" || id == "hud" || id == "performance" ||
-            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "kr37" || id == "effects" || id == "cockpit" || id == "strategic" ||
+            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "kr37" || id == "sv78" || id == "effects" || id == "cockpit" || id == "strategic" ||
             id == "maps";
 
         public static bool IsBattlefield(string id) => Array.IndexOf(BattlefieldModules, id) >= 0;
@@ -32,7 +32,6 @@ namespace BoscaliSummer.Core.Game
         public static bool AllowsModule(string id)
         {
             if (id == null) return false;
-            if (id == "x76") return false; // X-76 Sprint held back from player releases until it is finished
             if (IsCore(id)) return true;
             if (requiredDisabled.Contains(id)) return false;
             if (remoteBattlefieldOverrideActive && IsBattlefield(id))
@@ -60,7 +59,7 @@ namespace BoscaliSummer.Core.Game
         public static string ContentOwner(string key)
         {
             if (key == null) return null;
-            if (key == "AB_Paratroopers_x16") return "urban-combat";
+            if (key == "AB_Paratroopers_x16" || key == "AB_Paratroopers_x8") return "urban-combat";
             return key.StartsWith("VG_", StringComparison.Ordinal) || key == "BS_ContainerFeeder" ? "vanguard" : null;
         }
 

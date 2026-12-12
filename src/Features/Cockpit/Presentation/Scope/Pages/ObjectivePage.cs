@@ -26,11 +26,11 @@ internal sealed class ObjectivePage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Objective;
 
-    public override string Title => "OBJECTIVE";
+    public override string Title => MfdStrings.Scope.ObjectivePageTitle;
 
-    public override string IdleWord => "NO OBJECTIVE";
+    public override string IdleWord => MfdStrings.Scope.ObjectiveIdleStatus;
 
-    public override string IdleHint => "NO CONTRACT SELECTED FOR THE HUD";
+    public override string IdleHint => MfdStrings.Scope.ObjectiveIdleHint;
 
     public override bool HasStrip => strip;
 
@@ -121,17 +121,17 @@ internal sealed class ObjectivePage : ScopePageBase
         int key;
         ScopeTone tone = Hi;
         bool flash = false;
-        if (inSam) { key = 1; text = "SAM ENV"; tone = Amber; flash = now < samAt + EnvelopeFlash; }
-        else if (line == ObjectiveLine.NoSightline) { key = 2; text = "NO LOS"; tone = Amber; flash = true; }
-        else if (line == ObjectiveLine.TooLow) { key = 3; text = "TOO LOW"; tone = Amber; flash = true; }
-        else if (line == ObjectiveLine.NoTrack) { key = 4; text = "NO TRACK"; tone = Amber; flash = true; }
-        else if (line == ObjectiveLine.ContactLost) { key = 5; text = "NO CONTACT"; tone = Amber; flash = true; }
-        else if (inGun && !inZone) { key = 6; text = "GUN ENV"; tone = Amber; flash = true; }
+        if (inSam) { key = 1; text = MfdStrings.Scope.SamEnv; tone = Amber; flash = now < samAt + EnvelopeFlash; }
+        else if (line == ObjectiveLine.NoSightline) { key = 2; text = MfdStrings.Scope.NoLos; tone = Amber; flash = true; }
+        else if (line == ObjectiveLine.TooLow) { key = 3; text = MfdStrings.Scope.TooLow; tone = Amber; flash = true; }
+        else if (line == ObjectiveLine.NoTrack) { key = 4; text = MfdStrings.Scope.NoTrack; tone = Amber; flash = true; }
+        else if (line == ObjectiveLine.ContactLost) { key = 5; text = MfdStrings.Scope.NoContact; tone = Amber; flash = true; }
+        else if (inGun && !inZone) { key = 6; text = MfdStrings.Scope.GunEnv; tone = Amber; flash = true; }
         else if (now < doneAt + DoneSeconds) { key = 7; text = doneWord; }
         else
         {
             key = 300000 + d.Current * 1024 + d.PhaseCount;
-            text = key == headlineKey ? headlineText : d.PhaseCount > 0 ? "PH " + (d.Current + 1) + "/" + d.PhaseCount : null;
+            text = key == headlineKey ? headlineText : d.PhaseCount > 0 ? MfdStrings.Scope.Ph((d.Current + 1), d.PhaseCount) : null;
             tone = Dim;
         }
         headlineText = text;

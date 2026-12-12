@@ -90,10 +90,4 @@ internal static class ShaderIds
     public static readonly int Edge = Shader.PropertyToID("_Edge");
     public static readonly int TintStrength = Shader.PropertyToID("_TintStrength");
     public static readonly int Life = Shader.PropertyToID("_Life");
-
-    // Vegetation / Sky / World
-    public static readonly int ColorLush = Shader.PropertyToID("_ColorLush");
-    public static readonly int ColorAltitude = Shader.PropertyToID("_ColorAltitude");
-    public static readonly int HueVariation = Shader.PropertyToID("_HueVariation");
-    public static readonly int ValueVariation = Shader.PropertyToID("_ValueVariation");
 }

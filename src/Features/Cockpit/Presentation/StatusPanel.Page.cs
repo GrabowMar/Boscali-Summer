@@ -14,7 +14,7 @@ internal sealed partial class StatusPanel
 {
     private readonly ScopeTransition[] transitions = { new ScopeTransition(), new ScopeTransition(), new ScopeTransition() };
 
-    private static readonly string[] SlotTitles = { "RWR", "FIRES", "WING" };
+    private static readonly string[] SlotTitles = { MfdStrings.Scope.Rwr, MfdStrings.Scope.Fires, MfdStrings.Scope.Wing };
     private int wipeSoundKey = int.MinValue;
     private readonly bool[] slotBeat = new bool[ScopeLayout.MaxSlots];
     private bool scopeBeat;
@@ -65,7 +65,7 @@ internal sealed partial class StatusPanel
         catch (Exception e)
         {
             ReportOnce(current, e);
-            g.Text("PAGE ERROR", 8f, 60f, Red);
+            g.Text(MfdStrings.Scope.PageError, 8f, 60f, Red);
         }
         g.End();
         surface.Body.Vector.Commit();
@@ -79,7 +79,7 @@ internal sealed partial class StatusPanel
         {
             g.Origin(0f, bodyH);
             try { current.PaintStrip(g, new PagePaint(w, ScopeLayout.Strip, false, 0f, now, units)); }
-            catch (Exception e) { ReportOnce(current, e); g.Text("STRIP ERROR", 8f, 13f, Red); }
+            catch (Exception e) { ReportOnce(current, e); g.Text(MfdStrings.Scope.StripError, 8f, 13f, Red); }
             g.Origin(0f, 0f);
         }
         g.End();
@@ -160,7 +160,7 @@ internal sealed partial class StatusPanel
         g.Begin(pal, unit, hp, pixel, HudType.BoardBoost);
         g.Origin(PageGrow, PageGrow);
         g.Raise(0f);
-        if (g.Furniture || flag != null) g.PageShelf(0f, 0f, slot.W, "AIRFRAME", flag, tone, HudType.Label, true, alpha);
+        if (g.Furniture || flag != null) g.PageShelf(0f, 0f, slot.W, MfdStrings.Scope.Airframe, flag, tone, HudType.Label, true, alpha);
         if (warn || caution) g.Brackets(0f, topPad, slot.W, slot.H - topPad, 8f, tone, 0.85f, HudStroke.Hairline);
         g.End();
         airframe.Vector.Commit();
@@ -170,12 +170,12 @@ internal sealed partial class StatusPanel
     {
         MissionDashboardStatus m = missionStatus;
         float x = r.X, w = r.W, right = x + w, cy = r.Y + 6f, ya = r.Y + 23f, yb = r.Y + 41f;
-        g.CaptionShelf(x, r.Y, w, "MSN");
+        g.CaptionShelf(x, r.Y, w, MfdStrings.Scope.Msn);
         if (m.HasTimer)
         {
             int seconds = Mathf.Max(0, Mathf.CeilToInt(m.RemainingSeconds));
             float tw = g.Text(ScopeStr.Cat(seconds < 600 ? "0" : "", seconds / 60, seconds % 60 < 10 ? ":0" : ":", seconds % 60, null), right, cy, m.Ready ? Hi : Amber, HudType.Label, ScopeAlign.Right, true);
-            g.Text("LEFT", right - tw - 4f, cy, Dim, HudType.Label, ScopeAlign.Right);
+            g.Text(MfdStrings.Scope.Left, right - tw - 4f, cy, Dim, HudType.Label, ScopeAlign.Right);
         }
 
         float pw = 0f;
@@ -184,11 +184,11 @@ internal sealed partial class StatusPanel
 
         if (m.HasScores)
         {
-            float bx = x + g.Text("BDF", x, yb, Dim, HudType.Label) + 4f;
+            float bx = x + g.Text(MfdStrings.Scope.Bdf, x, yb, Dim, HudType.Label) + 4f;
             bx += g.Text(ScopeStr.Int(m.Score0), bx, yb, Ink, HudType.Label, ScopeAlign.Left, true) + 4f;
             bx += g.Text(":", bx, yb, Dim, HudType.Label) + 4f;
             bx += g.Text(ScopeStr.Int(m.Score1), bx, yb, Ink, HudType.Label, ScopeAlign.Left, true) + 4f;
-            g.Text("PALA", bx, yb, Dim, HudType.Label);
+            g.Text(MfdStrings.Scope.Pala, bx, yb, Dim, HudType.Label);
         }
         else g.FitText(m.Detail, x, yb, w, Ink, HudType.Label, HudType.Label);
     }

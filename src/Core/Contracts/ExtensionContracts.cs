@@ -36,6 +36,11 @@ internal interface ICountermeasureCapacity
     int MaxAmmo { get; }
 }
 
+internal interface ICountermeasureActivity
+{
+    bool Engaged { get; }
+}
+
 internal static class MiscTabRegistry
 {
     private static readonly List<IMiscTab> tabs = new List<IMiscTab>();

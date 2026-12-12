@@ -27,9 +27,7 @@ internal static class NightjarVisuals
             name == "joystick" || name == "throttle" || name == "tacScreen" ||
             name == "warningLights" || name == "gunMuzzle" ||
             name.StartsWith("flareDoor_", StringComparison.Ordinal) ||
-            name.StartsWith("pylon_", StringComparison.Ordinal) ||
-            name.StartsWith("thrustTransform_", StringComparison.Ordinal) ||
-            name.StartsWith("afterburner_glow_", StringComparison.Ordinal);
+            name.StartsWith("pylon_", StringComparison.Ordinal);
     }
 
     internal static void Release(GameObject prefab)
@@ -316,9 +314,6 @@ internal static class NightjarVisuals
         // The Ifrit's round, ringed afterburner and its twin-petal glow never fit the Nightjar's single fixed slot, and
         // the petal glow lit the Apogee outlet below it. The stage keeps the sound, IR and fuel; its emitters stay hidden
         // and each slot shows a flat sheet plume instead. The slots are fixed, so the airframe also drops thrust vectoring.
-        var vectoring = new HashSet<Transform>();
-        foreach (Turbojet engine in aircraft.GetComponentsInChildren<Turbojet>(true))
-            if (engine.vectoringTransforms != null) vectoring.UnionWith(engine.vectoringTransforms);
         Mesh jet = null;
         Material flame = null;
         foreach (JetNozzle nozzle in aircraft.GetComponentsInChildren<JetNozzle>(true))
@@ -330,13 +325,17 @@ internal static class NightjarVisuals
             foreach (JetNozzle.Afterburner stage in nozzle.afterburners)
             {
                 if (stage == null) continue;
-                if (stage.flameRenderer != null) stage.flameRenderer.forceRenderingOff = true;
-                if (stage.nozzleGlowRenderer != null) stage.nozzleGlowRenderer.forceRenderingOff = true;
+                HideEmitter(stage.flameRenderer);
+                HideEmitter(stage.nozzleGlowRenderer);
             }
+            if (nozzle.glow != null && nozzle.glow.TryGetComponent(out ParticleSystemRenderer glow))
+                glow.enabled = false;
+            // The authored nozzle skin and its effects must travel on the same damage part.
+            Transform mount = nodes["nozzle_" + side];
             if (nozzle.heatHaze.system != null && nozzle.heatHaze.system.transform != thrust)
             {
                 Transform haze = nozzle.heatHaze.system.transform;
-                haze.SetParent(Fixed(haze), true);
+                haze.SetParent(mount, true);
                 haze.position += aperture.position - thrust.position;
             }
             if (GameManager.IsHeadless) continue;
@@ -350,15 +349,16 @@ internal static class NightjarVisuals
                 assets.OwnJet(jet, texture, flame);
             }
             // Hung on the fixed native nozzle, so damage visibility still carries the plume.
-            NightjarSlotPlume.Install(nozzle, aperture, Fixed(thrust), jet, flame);
+            NightjarSlotPlume.Install(nozzle, aperture, mount, jet, flame);
         }
 
-        Transform Fixed(Transform effect)
+        static void HideEmitter(Renderer renderer)
         {
-            Transform mount = effect;
-            for (Transform t = effect; t != null; t = t.parent)
-                if (vectoring.Contains(t)) mount = t.parent;
-            return mount;
+            if (renderer == null) return;
+            // The native stage enables its renderer on every light-up. Clearing the cloned filter also
+            // survives prefab instantiation, where forceRenderingOff can revert to its default.
+            renderer.forceRenderingOff = true;
+            if (renderer.TryGetComponent(out MeshFilter filter)) filter.sharedMesh = null;
         }
     }
     private static Transform Child(string name, Transform parent)
@@ -932,7 +932,8 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
     [SerializeField] private LandingGear gear;
     [SerializeField] private Transform slide, axle, wheel, nativeWheel;
     [SerializeField] private Quaternion rest, fold, turn, camber, nativeWheelRest;
-    [SerializeField] private Vector3 slideRest, up, spinAxis;
+    [SerializeField] private Vector3 slideRest, up, spinAxis, steeringAxis;
+    [SerializeField] private bool nose;
     [SerializeField] private float pull, reach, hand;
 
     internal static void Install(Aircraft aircraft, Dictionary<string, (Vector3 Position, Vector3 Scale)> markers,
@@ -947,6 +948,19 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
                 !markers.TryGetValue(key + "axle", out var axle) || !markers.TryGetValue(key + "wheel", out var wheel) ||
                 gear.wheels == null || gear.wheels.Length == 0)
                 throw new InvalidDataException("Missing Nightjar undercarriage for " + key);
+            bool main = Mathf.Abs(x) >= .5f;
+            if (main)
+            {
+                // Move the stock suspension, brakes and touchdown effects with the fitted wheel. The ray
+                // ends at the tyre tread and follows the oleo axis as the aircraft settles onto the mains.
+                Vector3 contact = wheel.Position - Vector3.up * gear.wheelRadius;
+                Vector3 up = (pivot.Position - end.Position).normalized;
+                Vector3 old = root.InverseTransformPoint(gear.castPoint.position);
+                gear.gearHinge.position += root.TransformVector(new Vector3(contact.x - old.x, 0f, contact.z - old.z));
+                gear.castPoint.position = root.TransformPoint(contact + up * gear.suspensionTravel);
+                gear.castPoint.rotation = Quaternion.FromToRotation(gear.castPoint.up, root.TransformDirection(up)) *
+                    gear.castPoint.rotation;
+            }
             Transform Node(string part, Transform parent, Vector3 position)
             {
                 Transform node = new GameObject(key + part).transform;
@@ -959,6 +973,12 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
             Transform trunnion = Node("pivot", gear.gearHinge.parent, pivot.Position);
             var leg = trunnion.gameObject.AddComponent<NightjarUndercarriage>();
             leg.gear = gear;
+            leg.nose = !main;
+            if (leg.nose)
+            {
+                gear.steering = true;
+                gear.steeringSpeed = 90f;
+            }
             leg.slide = Node("slide", trunnion, end.Position);
             leg.axle = Node("axle", leg.slide, axle.Position);
             leg.wheel = Node("wheel", leg.axle, wheel.Position);
@@ -973,6 +993,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
             leg.spinAxis = trunnion.InverseTransformVector(leg.nativeWheel.TransformVector(Vector3.right)).normalized;
             // A positive turn in a mirrored frame is the opposite physical turn: match the donor's wheel spin and steering.
             leg.hand = Mathf.Sign(leg.nativeWheel.localToWorldMatrix.determinant * trunnion.localToWorldMatrix.determinant);
+            leg.steeringAxis = Along(Vector3.up).normalized;
 
             // landing_gear.frames, redone in these axes. The markers carry the stowed offset (pivot),
             // the stowed axle direction (slide) and the axle (axle).
@@ -988,8 +1009,8 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
                 Vector3.Dot(square, level)) * Mathf.Rad2Deg, axis);
             leg.pull = down.magnitude - stow.magnitude;
             leg.up = -axis;
-            // The donor wheel rises straight up; the splayed piston slides farther for the same height.
-            leg.reach = 1f / Mathf.Max(.5f, (pivot.Position - end.Position).normalized.y);
+            // The nose still uses its vertical donor ray. Main-gear travel is already along the oleo.
+            leg.reach = main ? 1f : 1f / Mathf.Max(.5f, (pivot.Position - end.Position).normalized.y);
         }
     }
 
@@ -1011,6 +1032,13 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
         enabled = false;
     }
 
+    private void FixedUpdate()
+    {
+        if (!nose || gear == null || !gear.enabled) return;
+        // Limit cornering to about 0.33 g on the Nightjar's 9.3 m wheelbase, with full travel at walking speed.
+        gear.steeringLock = Mathf.Min(58f, Mathf.Atan2(3.2f * 9.3f, gear.groundSpeed * gear.groundSpeed) * Mathf.Rad2Deg);
+    }
+
     private void LateUpdate()
     {
         if (gear == null) return;
@@ -1019,9 +1047,12 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
         float lift = Mathf.Clamp(gear.compressionDistance, 0f, gear.suspensionTravel) * reach;
         slide.localPosition = slideRest + up * (pull * Smooth(0f, .35f, t) + lift);
         // Nose steering centres before the leg starts turning into its well.
-        slide.localRotation = Quaternion.Slerp(Quaternion.identity, turn, swing) *
-            Quaternion.AngleAxis(hand * gear.steeringAngle * (1f - Smooth(0f, .1f, t)), up);
+        float steer = hand * gear.steeringAngle * (1f - Smooth(0f, .1f, t));
+        Quaternion swivel = Quaternion.AngleAxis(steer, up);
+        slide.localRotation = Quaternion.Slerp(Quaternion.identity, turn, swing) * swivel;
         axle.localRotation = Quaternion.Slerp(Quaternion.identity, camber, swing);
+        if (nose)
+            axle.localRotation = Quaternion.Inverse(swivel) * Quaternion.AngleAxis(steer, steeringAxis) * axle.localRotation;
         Quaternion spin = Quaternion.Inverse(nativeWheelRest) * nativeWheel.localRotation;
         wheel.localRotation = Quaternion.AngleAxis(hand * 2f * Mathf.Atan2(spin.x, spin.w) * Mathf.Rad2Deg, spinAxis);
     }

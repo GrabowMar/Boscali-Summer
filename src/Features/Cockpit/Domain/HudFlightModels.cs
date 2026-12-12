@@ -283,6 +283,7 @@ internal static class HudCm
         if ((mask & IrMask) != 0) return "IR";
         if ((mask & RadarMask) != 0) return chargeable ? "JAM" : "RDR";
         if (string.IsNullOrEmpty(name)) return "CM";
+        if (chargeable && name == "TAC CAMO") return "CAMO";
         string upper = name.Trim().ToUpperInvariant();
         return upper.Length <= 3 ? upper : upper.Substring(0, 3);
     }

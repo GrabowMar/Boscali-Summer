@@ -31,11 +31,11 @@ internal sealed partial class StrikePage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Strike;
 
-    public override string Title => "STRIKE";
+    public override string Title => MfdStrings.Scope.StrikePageTitle;
 
-    public override string IdleWord => "NO STRIKES";
+    public override string IdleWord => MfdStrings.Scope.StrikeIdleStatus;
 
-    public override string IdleHint => "NO STRIKE, SAT PASS OR INTRUSION UP";
+    public override string IdleHint => MfdStrings.Scope.StrikeIdleHint;
 
     public override bool Fast => live;
 
@@ -64,7 +64,7 @@ internal sealed partial class StrikePage : ScopePageBase
     {
         state = LampState.Caution;
         flash = true;
-        text = "DNGR";
+        text = MfdStrings.Scope.Dngr;
         if (live && danger && legend == "MSL") return true;
         state = LampState.Dark;
         flash = false;
@@ -141,24 +141,24 @@ internal sealed partial class StrikePage : ScopePageBase
             StrikeTrack t = d.Tracks[soon];
             int n = (int)Math.Ceiling(t.Eta);
             key = 2000000 + (int)t.Kind * 1000 + n;
-            if (key != headlineKey) text = ScopeStr.Cat(OpsScopeWords.Short(t.Kind) + " ", n, "S").ToString();
+            if (key != headlineKey) text = ScopeStr.Cat(OpsScopeWords.Short(t.Kind) + " ", n, MfdStrings.Scope.S).ToString();
             bool close = StrikeMath.Close(t);
             tone = close ? Amber : Hi;
             flash = close && n <= 4;
         }
-        else if (impact >= 0) { key = 3000000; text = "IMPACT"; }
+        else if (impact >= 0) { key = 3000000; text = MfdStrings.Scope.Impact; }
         else if (effect >= 0)
         {
             StrikeTrack t = d.Tracks[effect];
             int n = (int)Math.Ceiling(Math.Max(0f, t.Linger + t.Eta));
             key = 4000000 + (int)t.Kind * 1000 + n;
-            if (key != headlineKey) text = ScopeStr.Cat(OpsScopeWords.Short(t.Kind) + " ", n, "S").ToString();
+            if (key != headlineKey) text = ScopeStr.Cat(OpsScopeWords.Short(t.Kind) + " ", n, MfdStrings.Scope.S).ToString();
         }
         else if (d.SatOpen)
         {
             int n = (int)Math.Ceiling(d.SatLeft);
             key = 5000000 + n;
-            if (key != headlineKey) text = ScopeStr.Cat("SAT ", n, "S").ToString();
+            if (key != headlineKey) text = ScopeStr.Cat(MfdStrings.Scope.SatellitePrefix, n, MfdStrings.Scope.S).ToString();
             tone = StrikeMath.SatLate(d.SatLeft) ? Amber : Hi;
         }
         else if (d.CyberLive)
@@ -166,20 +166,20 @@ internal sealed partial class StrikePage : ScopePageBase
             int trace = (int)d.Trace;
             tone = StrikeMath.TraceTone(d.Trace);
             if (tone == Ink) tone = Hi;
-            if (tone != Hi) { key = 6000000 + trace; if (key != headlineKey) text = ScopeStr.Cat("TRACE ", trace, "%").ToString(); }
+            if (tone != Hi) { key = 6000000 + trace; if (key != headlineKey) text = ScopeStr.Cat(MfdStrings.Scope.TracePrefix, trace, "%").ToString(); }
             else if (d.CyberHopping)
             {
                 int n = (int)Math.Ceiling(d.HopLeft);
                 key = 7000000 + n;
-                if (key != headlineKey) text = ScopeStr.Cat("HOP ", n, "S").ToString();
+                if (key != headlineKey) text = ScopeStr.Cat(MfdStrings.Scope.HopPrefix, n, MfdStrings.Scope.S).ToString();
             }
-            else { key = 8000000; text = "HOLDING"; }
+            else { key = 8000000; text = MfdStrings.Scope.Holding; }
         }
         else
         {
             key = 9000000;
-            text = "ARMED";
-            for (int i = 0; i < d.PerkCount; i++) if (d.Perks[i].State == PerkPhase.Armed) { key += i + 1; text = key == headlineKey ? null : d.Perks[i].Name + " ARMED"; break; }
+            text = MfdStrings.Scope.Armed;
+            for (int i = 0; i < d.PerkCount; i++) if (d.Perks[i].State == PerkPhase.Armed) { key += i + 1; text = key == headlineKey ? null : MfdStrings.Scope.ArmedFormat(d.Perks[i].Name); break; }
         }
 
         headlineText = text ?? headlineText;
@@ -198,21 +198,21 @@ internal sealed partial class StrikePage : ScopePageBase
         int n = 0;
         if (d.HasAlloc)
         {
-            if (d.RodCost != rodSubCost) { rodSubCost = d.RodCost; rodSub = ScopeStr.Cat("ROD ", d.RodCost).ToString(); }
+            if (d.RodCost != rodSubCost) { rodSubCost = d.RodCost; rodSub = ScopeStr.Cat(MfdStrings.Scope.RodPrefix, d.RodCost).ToString(); }
             int ticks = Math.Min(d.AllocCostCount, allocTicks.Length);
             for (int i = 0; i < ticks; i++) allocTicks[i] = d.AllocCosts[i] / StrikeMath.AllocFull;
             into[n++] = new GaugeSpec
             {
-                Id = "alloc", Label = "ALLOC", Kind = GaugeKind.Bar, Value = d.Alloc / StrikeMath.AllocFull, Text = ScopeStr.Int((int)d.Alloc), Sub = d.RodCost > 0 ? rodSub : null,
+                Id = "alloc", Label = MfdStrings.Scope.Alloc, Kind = GaugeKind.Bar, Value = d.Alloc / StrikeMath.AllocFull, Text = ScopeStr.Int((int)d.Alloc), Sub = d.RodCost > 0 ? rodSub : null,
                 Tone = d.RodCost <= 0 || d.Alloc >= d.RodCost ? Ink : Dim, Ticks = allocTicks, TickCount = ticks, TickTone = Dim,
             };
         }
         if (d.HasBird)
-            into[n++] = new GaugeSpec { Id = "bird", Label = "BIRD", Kind = GaugeKind.Arc, Value = d.BirdFuel, Text = ScopeStr.Pct((int)Math.Round(d.BirdFuel * 100f)), Sub = "KINETIC", Tone = d.BirdFuel <= 0.25f ? Amber : Ink };
+            into[n++] = new GaugeSpec { Id = "bird", Label = MfdStrings.Scope.Bird, Kind = GaugeKind.Arc, Value = d.BirdFuel, Text = ScopeStr.Pct((int)Math.Round(d.BirdFuel * 100f)), Sub = "KINETIC", Tone = d.BirdFuel <= 0.25f ? Amber : Ink };
         if (d.HasSof)
             into[n++] = new GaugeSpec
             {
-                Id = "sof", Label = "SOF", Kind = GaugeKind.Ring, Value = d.SofTotal > 0f ? 1f - d.SofLeft / d.SofTotal : 0f, Inner = ScopeStr.Int((int)Math.Ceiling(d.SofLeft)), Text = d.SofName, Sub = d.SofMission, Tone = Ink,
+                Id = "sof", Label = MfdStrings.Scope.Sof, Kind = GaugeKind.Ring, Value = d.SofTotal > 0f ? 1f - d.SofLeft / d.SofTotal : 0f, Inner = ScopeStr.Int((int)Math.Ceiling(d.SofLeft)), Text = d.SofName, Sub = d.SofMission, Tone = Ink,
             };
         return n;
     }

@@ -19,7 +19,7 @@ internal sealed partial class SqdMfdPanel
     private const float StudioEmblemHeight = 136f, StudioKneeboardHeight = 96f;
     private const int ProofCount = 4;
     private const string StudioQuietLine = MfdStrings.Squadron.InsigniaSquadronNameAndFinPaintAre;
-    private const string SkillIdleTitle = MfdStrings.Squadron.NoGradeSelected, SkillHint = "Tap an open grade to read what it buys. One pick, no undo.";
+    private const string SkillIdleTitle = MfdStrings.Squadron.NoGradeSelected, SkillHint = "Tap an open grade to read what it authorizes. One pick, no undo.";
 
     private static readonly string[] LayerLabels = { MfdStrings.Squadron.Shape, MfdStrings.Squadron.Split, MfdStrings.Squadron.Mark, MfdStrings.Squadron.Trim, MfdStrings.Squadron.Field, MfdStrings.Squadron.Second, MfdStrings.Squadron.Ink, MfdStrings.Squadron.Number };
     private static readonly string[] PaintNames = { MfdStrings.Squadron.Off, MfdStrings.Squadron.Colour, MfdStrings.Squadron.LowVis };
@@ -45,7 +45,7 @@ internal sealed partial class SqdMfdPanel
     private SkillBoard skillBoard;
     private AvCard skillDetailCard;
     private AvControl skillConfirmButton;
-    private readonly List<SkillRow> skillRows = new List<SkillRow>(PerkCatalog.All.Length);
+    private readonly List<SkillRow> skillRows = new List<SkillRow>(AuthorizationCatalog.All.Length);
     private readonly List<SkillBranchRow> skillBranches = new List<SkillBranchRow>(8);
     private byte? skillAwaitingConfirmation;
     private int skillSig;
@@ -257,16 +257,16 @@ internal sealed partial class SqdMfdPanel
 
     private void CancelSkillConfirmation() => skillAwaitingConfirmation = null;
 
-    private sealed class SkillLane { public string Name; public readonly List<PerkView> Nodes = new List<PerkView>(PerkCatalog.MaximumDepth); }
+    private sealed class SkillLane { public string Name; public readonly List<AuthorizationView> Nodes = new List<AuthorizationView>(AuthorizationCatalog.MaximumDepth); }
     private sealed class SkillRow { public byte Id; public SkillNode Node; }
 
     private void BuildSkillsPage(AvFlow p)
     {
-        PerkView[] perks = progression != null ? progression.GetPerks() : Array.Empty<PerkView>();
+        AuthorizationView[] perks = progression != null ? progression.GetAuthorizations() : Array.Empty<AuthorizationView>();
         if (perks.Length == 0)
         {
             AvRow empty = p.Add(new AvRow(p.Content));
-            empty.Set(MfdStrings.Squadron.NoSkillCatalog, MfdStrings.Squadron.ThisHostHasNotConfiguredAnOps, "", AvState.Inert);
+            empty.Set(MfdStrings.Squadron.NoAuthorizations, MfdStrings.Squadron.ThisHostHasNotConfiguredOpsAuthorizations, "", AvState.Inert);
             return;
         }
         var lanes = new List<SkillLane>(4);
@@ -290,19 +290,19 @@ internal sealed partial class SqdMfdPanel
         var lane = new SkillLane { Name = name }; lanes.Add(lane); return lane;
     }
 
-    private static string CellName(PerkView view) => view.Name.ToUpperInvariant();
+    private static string CellName(AuthorizationView view) => view.Name.ToUpperInvariant();
     private void CommitSelected() { if (skillAwaitingConfirmation.HasValue) CommitSkill(skillAwaitingConfirmation.Value); }
-    private static bool IsUnlocked(PerkView[] perks, byte id) => TryFind(perks, id, out PerkView view) && view.Unlocked;
+    private static bool IsUnlocked(AuthorizationView[] perks, byte id) => TryFind(perks, id, out AuthorizationView view) && view.Unlocked;
 
-    private static PerkDefinition PerkDefinitionOf(PerkView view)
+    private static AuthorizationDef AuthorizationOf(AuthorizationView view)
     {
-        for (int i = 0; i < PerkCatalog.All.Length; i++) if (PerkCatalog.All[i].Id == view.Id) return PerkCatalog.All[i];
+        for (int i = 0; i < AuthorizationCatalog.All.Length; i++) if (AuthorizationCatalog.All[i].Id == view.Id) return AuthorizationCatalog.All[i];
         return default;
     }
 
     private void SelectSkill(byte id)
     {
-        if (!ProgressionActive || progression == null || progression.UnlockPending || !TryFind(progression.GetPerks(), id, out PerkView view) ||
+        if (!ProgressionActive || progression == null || progression.UnlockPending || !TryFind(progression.GetAuthorizations(), id, out AuthorizationView view) ||
             view.Unlocked || !view.Affordable) return;
         skillAwaitingConfirmation = id; RefreshSoon();
     }
@@ -310,16 +310,16 @@ internal sealed partial class SqdMfdPanel
     private void CommitSkill(byte id)
     {
         if (!ProgressionActive || progression == null || progression.UnlockPending || skillAwaitingConfirmation != id ||
-            !TryFind(progression.GetPerks(), id, out PerkView view) || view.Unlocked || !view.Affordable) return;
+            !TryFind(progression.GetAuthorizations(), id, out AuthorizationView view) || view.Unlocked || !view.Affordable) return;
         skillAwaitingConfirmation = null; skillIdleTitle = SkillIdleTitle; skillIdleDetail = SkillHint;
         progression.RequestUnlock(id); RefreshSoon();
     }
 
-    private static string BlockReason(PerkView view) =>
-        view.Block == PerkView.BlockGrade ? MfdStrings.Squadron.TheGradeBeforeItIsNotCommitted
+    private static string BlockReason(AuthorizationView view) =>
+        view.Block == AuthorizationView.BlockGrade ? MfdStrings.Squadron.TheGradeBeforeItIsNotCommitted
         : MfdStrings.Squadron.NoUnspentPickFlyCaptureOrRescue;
 
-    private static bool TryFind(PerkView[] perks, byte id, out PerkView view)
+    private static bool TryFind(AuthorizationView[] perks, byte id, out AuthorizationView view)
     {
         for (int i = 0; i < perks.Length; i++) if (perks[i].Id == id) { view = perks[i]; return true; }
         view = default; return false;
@@ -330,14 +330,14 @@ internal sealed partial class SqdMfdPanel
         if (skillStripTitle == null || progression == null || !ProgressionActive) return;
         bool requestPending = progression.UnlockPending;
         if (requestPending) skillAwaitingConfirmation = null;
-        PerkView[] perks = progression.GetPerks();
+        AuthorizationView[] perks = progression.GetAuthorizations();
         int sig = Mix(Mix(Mix(17, progression.AvailablePoints), skillAwaitingConfirmation ?? -1), (requestPending ? 1 : 0) | (progression.BypassRequirements ? 2 : 0));
         for (int i = 0; i < perks.Length; i++) sig = Mix(sig, (perks[i].Unlocked ? 1 : 0) | (perks[i].Affordable ? 2 : 0) | (perks[i].Block << 2));
         if (skillSigSet && sig == skillSig) return;
         skillSigSet = true; skillSig = sig;
         for (int i = 0; i < skillRows.Count; i++) PaintSkill(skillRows[i], perks);
         for (int i = 0; i < skillBranches.Count; i++) PaintLane(skillBranches[i], perks);
-        PerkView selected = default;
+        AuthorizationView selected = default;
         bool hasSelection = skillAwaitingConfirmation.HasValue && TryFind(perks, skillAwaitingConfirmation.Value, out selected);
         bool canConfirm = hasSelection && !requestPending && !selected.Unlocked && selected.Affordable;
         if (skillConfirmButton != null) { skillConfirmButton.Interactable = canConfirm; skillConfirmButton.Latched = canConfirm; }
@@ -352,10 +352,10 @@ internal sealed partial class SqdMfdPanel
         {
             Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
             skillDetailCard?.SetHighlight(picked.WithAlpha(0.55f), picked);
-            PerkDefinition definition = PerkDefinitionOf(selected);
+            AuthorizationDef definition = AuthorizationOf(selected);
             skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
             skillStripTitle.Color = picked;
-            skillStripEffect.Set(MfdStrings.Squadron.SkillGrade(definition.Lane, AvNum.Thousands(definition.Grade)));
+            skillStripEffect.Set(MfdStrings.Squadron.AuthorizationGrade(definition.Lane, AvNum.Thousands(definition.Grade), definition.Tag));
             skillStripEffect.Color = SqdTone.Text(AvState.Ready);
             skillStripDetail.Set(selected.Description);
         }
@@ -371,20 +371,20 @@ internal sealed partial class SqdMfdPanel
         }
     }
 
-    private void PaintSkill(SkillRow row, PerkView[] perks)
+    private void PaintSkill(SkillRow row, AuthorizationView[] perks)
     {
-        if (!TryFind(perks, row.Id, out PerkView perk)) return;
+        if (!TryFind(perks, row.Id, out AuthorizationView perk)) return;
         bool armed = skillAwaitingConfirmation == row.Id && !perk.Unlocked && perk.Affordable;
         SkillNodeState state = perk.Unlocked ? SkillNodeState.Held
             : armed ? SkillNodeState.Selected : perk.Affordable ? SkillNodeState.Open : SkillNodeState.Locked;
-        PerkDefinition definition = PerkDefinitionOf(perk);
+        AuthorizationDef definition = AuthorizationOf(perk);
         string help = perk.Unlocked ? perk.Name + " — held. " + perk.Description
             : perk.Affordable || armed ? perk.Name + " — " + perk.Description : perk.Name + " — " + BlockReason(perk);
         row.Node.Paint(CellName(perk), state, help);
-        row.Node.SetEffect(MfdStrings.Squadron.Grade(AvNum.Thousands(definition.Grade)));
+        row.Node.SetEffect(MfdStrings.Squadron.Grade(AvNum.Thousands(definition.Grade)) + " · " + definition.Tag);
     }
 
-    private static void PaintLane(SkillBranchRow lane, PerkView[] perks)
+    private static void PaintLane(SkillBranchRow lane, AuthorizationView[] perks)
     {
         int taken = 0;
         for (int n = 0; n < lane.Ids.Count; n++) if (IsUnlocked(perks, lane.Ids[n])) taken++;
@@ -401,7 +401,7 @@ internal sealed partial class SqdMfdPanel
         private readonly AvGaugeGraphic bar;
         private AvState state = AvState.Info;
         private float fraction;
-        public readonly List<byte> Ids = new List<byte>(PerkCatalog.MaximumDepth);
+        public readonly List<byte> Ids = new List<byte>(AuthorizationCatalog.MaximumDepth);
 
         public SkillBranchRow(RectTransform parent, string laneName)
         {
@@ -445,13 +445,13 @@ internal sealed partial class SqdMfdPanel
         public Image Connector;
         public const float EffectHeight = 70f;
 
-        public SkillNode(RectTransform parent, byte perkId, Action<byte> select)
+        public SkillNode(RectTransform parent, byte authorizationId, Action<byte> select)
         {
-            id = perkId; onSelect = select;
-            Rect = AvLay.Child(parent, "Node " + perkId);
+            id = authorizationId; onSelect = select;
+            Rect = AvLay.Child(parent, "Node " + authorizationId);
             frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
             rail = AvLay.Solid(Rect, "Rail", Color.clear);
-            icon = AvIcons.Make(Rect, IconOf(perkId), AvGridTokens.IconHead, Color.white);
+            icon = AvIcons.Make(Rect, IconOf(authorizationId), AvGridTokens.IconHead, Color.white);
             glyph = AvIcons.Make(Rect, AvIcon.Lock, AvGridTokens.IconInline, Color.white);
             label = AvText.Make(Rect, "Name", AvTextRole.Label, "", TextAlignmentOptions.TopLeft, true);
             label.characterSpacing = 1f; AvText.Fit(label, true);
@@ -472,8 +472,8 @@ internal sealed partial class SqdMfdPanel
             state = next; AvIcons.Set(glyph, GlyphFor(next), AvGridTokens.IconInline); Restyle();
         }
 
-        private static AvIcon IconOf(byte perkId) =>
-            PerkCatalog.IsDefined(perkId) && Enum.TryParse(PerkCatalog.Get(perkId).Icon, out AvIcon named) ? named : AvIcon.Star;
+        private static AvIcon IconOf(byte authorizationId) =>
+            AuthorizationCatalog.IsDefined(authorizationId) && Enum.TryParse(AuthorizationCatalog.Get(authorizationId).Icon, out AvIcon named) ? named : AvIcon.Star;
 
         private static AvIcon GlyphFor(SkillNodeState s) =>
             s == SkillNodeState.Held ? AvIcon.CircleCheck : s == SkillNodeState.Selected ? AvIcon.Target : s == SkillNodeState.Open ? AvIcon.Circle : AvIcon.Lock;

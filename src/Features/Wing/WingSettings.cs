@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -178,14 +179,14 @@ internal sealed class WingSettings
 
         ShowWmc = wmc.ClientToggle("Show", true,
             "Show the WMC panel on a map bezel button (maximized map).",
-            "WING PANEL", "The WMC wing panel on a map bezel button.", SettingsTab.Panels, "SCREENS");
+            MfdStrings.Settings.WingPanel, "The WMC wing panel on a map bezel button.", SettingsTab.Panels, "SCREENS");
         ReduceMotion = wmc.ClientToggle("ReduceMotion", false,
             "No blinking, punches or flashes on the WMC panel: every cue shows steady.",
-            "REDUCE WMC MOTION", "Keep cues steady on the WMC panel without blinking or flashes.", SettingsTab.Panels, "SCREENS");
+            MfdStrings.Settings.ReduceWingMotion, "Keep cues steady on the WMC panel without blinking or flashes.", SettingsTab.Panels, "SCREENS");
         MapMarkers = wmc.ClientChoice("MapMarkers", HighlightMode.WingAndTargets,
             "Mark wingmen (element colour and badge) and, with WingAndTargets, the wing's targets on map and HUD icons.",
-            "MAP MARKERS", "Which wing icons and targets are highlighted on the tactical map and HUD.",
-            new[] { "OFF", "WING ONLY", "WING & TARGETS" }, SettingsTab.Map, "MAP");
+            MfdStrings.Settings.MapMarkers, "Which wing icons and targets are highlighted on the tactical map and HUD.",
+            new[] { MfdStrings.Settings.Off, MfdStrings.Settings.WingOnly, MfdStrings.Settings.WingTargets }, SettingsTab.Map, "MAP");
 
         KeyCallWingman = Key(c, "CallWingman", "Call one wingman (Wing/CallAirframe, or your type).", 50);
         KeyFormUp = Key(c, "FormUp", "Every wingman rejoins now.", 49);
@@ -242,11 +243,11 @@ internal sealed class WingSettings
 
         PilotLives = squad.HostChoice(1, "PilotLives", PilotLifeMode.Respawning,
             "Pilot career mode (host authoritative). Respawning retains generated pilot and perks; OneLife retires a confirmed dead pilot.",
-            "PILOT LIVES", "Respawning keeps your career on death; One life retires the pilot and resets score progress.",
+            MfdStrings.Settings.PilotLives, "Respawning keeps your career on death; One life retires the pilot and resets score progress.",
             HostSettingsPage.Settings, tableSection: "SQUAD AND ACES");
         EnemyAceHunts = squad.HostToggle(2, "EnemyAceHunts", true,
             "Enemy aces lead escalating wings that hunt a player once enemy heat is full. Host authoritative.",
-            "ENEMY ACE HUNTS", "Enemy aces spawn and hunt pilots who build heat.",
+            MfdStrings.Settings.EnemyAceHunts, "Enemy aces spawn and hunt pilots who build heat.",
             HostSettingsPage.Settings, tableSection: "SQUAD AND ACES");
         HeatThreshold = squad.HostOnly("HeatThreshold", 24f,
             "Enemy HEAT needed before an ace wing is sent after a player.",
@@ -263,10 +264,11 @@ internal sealed class WingSettings
             null, new ConfigurationManagerAttributes { CustomDrawer = DrawDebugActions })));
 
         ProgressionEnabled = prog.Switch("Enabled", true,
-            "Enable the session-scoped Boscali perk board. Turning this off skips its Harmony patches, network handlers and the PILOT page.");
+            "Enable the session-scoped Boscali authorization board. Turning this off skips its Harmony patches, network handlers and the PILOT page. " +
+            "With it off, OPS bases need no authorizations.");
         ScorePerPoint = prog.HostNumber(1, "ScorePerPoint", 250, 50, 10000, 50,
-            "Score for the first OPS skill pick. Pick n costs n x this.",
-            "SCORE PER PICK", "Score required for the first OPS skill pick (each next pick scales up).",
+            "Score for the first OPS authorization pick. Pick n costs n x this.",
+            MfdStrings.Settings.ScorePerPick, "Score required for the first OPS authorization pick (each next pick scales up).",
             page: HostSettingsPage.Settings, tableSection: "PROGRESSION");
         MaximumPoints = prog.HostOnly("MaximumPoints", 7,
             "Most picks one player can earn in a mission.",
@@ -280,8 +282,8 @@ internal sealed class WingSettings
             "Optional PNG path used instead of the procedural emblem inside BepInEx/config/BoscaliSummer/Emblems.");
         EmblemPaint = squadron.ClientChoice("EmblemPaint", Domain.EmblemPaint.Colour,
             "Paint insignia on tail fins: your own on your aircraft and your wingmen, and each enemy ace wing's crest on that wing.",
-            "TAIL FIN PAINT", "Paint squadron and ace emblems on aircraft tail fins.",
-            new[] { "OFF", "COLOUR", "LOW-VIS" }, SettingsTab.Visuals, "SQUADRON");
+            MfdStrings.Settings.TailFinPaint, "Paint squadron and ace emblems on aircraft tail fins.",
+            new[] { MfdStrings.Settings.Off, MfdStrings.Settings.Colour, MfdStrings.Settings.LowVis }, SettingsTab.Visuals, "SQUADRON");
         PilotProfile = squadron.Entry("PilotProfile", "",
             "Callsign of a Wing Command custom pilot used as your local PILOT profile. Leave blank to show the host-generated squadron record.");
 

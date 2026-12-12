@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using System;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -43,7 +44,7 @@ internal sealed class AutopilotSettings
         IlsHud = autopilot.ClientToggle("IlsHud", true,
             "When landing gear is down near a field, show the APPROACH page (runway funnel, " +
             "localizer / glideslope, speed) on the HUD's TAC BOARD while you fly the approach by hand.",
-            "ILS APPROACH",
+            MfdStrings.Settings.IlsApproach,
             "Localizer, glideslope, crosswind and target speed on the approach page when gear is down.",
             SettingsTab.Hud, "FLIGHT AIDS");
         GlideslopeDegrees = autopilot.Entry("GlideslopeDegrees", IlsGuidance.DefaultSlope,
@@ -79,19 +80,19 @@ internal sealed class CockpitControlsSettings
             "Off (default): the game's Radial Menu binding opens the game's own wheel, and the interaction menu opens only on AceRadialKey. " +
             "On: the interaction menu takes that binding (HOTAS or gamepad button) and the native wheel stays closed; other mods that add " +
             "entries to the native wheel are then out of reach.",
-            "PAD OPENS C MENU",
+            MfdStrings.Settings.PadOpensCMenu,
             "Hold the game's radial-menu button to open the Boscali interaction menu instead of the native wheel.",
             SettingsTab.Hud, "CONTROLLER");
         AceRadialKey = autopilot.Key("AceRadialKey", KeyCode.C,
             "Keyboard key that opens the interaction menu at once (default C; None closes this way in). " +
             "Also set from SET > THIS PILOT > HUD > KEYS or the mission prompt's CONTROLS card. " +
             "Tap it to keep the menu open for clicks, or hold it, point at a row and release.",
-            "MENU KEY",
+            MfdStrings.Settings.MenuKey,
             "Opens the Boscali interaction menu. Rebindable in F1 (Autopilot > AceRadialKey).",
             onPrompt: true);
         ChaffKey = autopilot.Key("ChaffKey", KeyCode.None,
             "Keyboard key that pops one chaff salvo (default None: use the countermeasure button or the interaction menu).",
-            "CHAFF KEY",
+            MfdStrings.Settings.ChaffKey,
             "Pops chaff directly, whatever countermeasure is selected (leave unbound to share the flare key).",
             onPrompt: true);
         CinematicCamera = autopilot.Toggle("CinematicCamera", true,
@@ -154,12 +155,12 @@ internal sealed class HudSettings
         ShowStores = tac.Toggle("ShowStores", d.ShowStores, "Show the active weapon, expendables and capacitor bar across the top of the panel.");
         PageMissileCam = tac.ClientToggle("PageMissileCam", d.PageMissileCam,
             "Show the seeker view card of your last missile in flight in the bottom-right corner.",
-            "MISSILE CAM",
+            MfdStrings.Settings.MissileCam,
             "Live seeker view of your last missile in flight, bottom right.",
             SettingsTab.Hud, "FLIGHT AIDS");
         TargetCam = tac.ClientToggle("TargetCam", true,
             "Show the native target camera feed in a bottom-right visor card when locked onto a target (or in third-person).",
-            "TARGET CAM",
+            MfdStrings.Settings.TargetCam,
             "Target camera feed in a bottom-right visor card when locked on (or in third-person).",
             SettingsTab.Hud, "FLIGHT AIDS");
         ShowLamps = tac.Toggle("ShowLamps", d.ShowLamps, "Show the status lamps (RWR, fuel, gear, radar, NVG, hover, FA) on the Tac Board.");
@@ -321,7 +322,7 @@ internal sealed class PerformanceSettings
             "Adapt only Boscali-owned cosmetic effects after sustained slow flight frames. " +
             "Never changes game physics, camera distance, or graphics quality. " +
             "Applies during the current mission; no restart required.",
-            "ADAPTIVE FX",
+            MfdStrings.Settings.AdaptiveFx,
             "Automatically turns down Boscali weather particles and post-processing after sustained slow frames.",
             SettingsTab.Performance, "FRAME BUDGET", ClientPreset.Saver);
 
@@ -329,7 +330,7 @@ internal sealed class PerformanceSettings
             "Client-local Unity tuning: lower the LOD bias to at most 1.0 (game default 4) so distant " +
             "models drop to cheaper levels sooner. Restored exactly when switched off. " +
             "Applies immediately; no restart required.",
-            "LOD CAP",
+            MfdStrings.Settings.LodCap,
             "Caps Unity LOD bias at 1.0 so distant meshes drop detail sooner. Restores when switched off.",
             SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
 
@@ -337,21 +338,21 @@ internal sealed class PerformanceSettings
             "Client-local Unity tuning: cap shadow distance at 1000 m (game default 2000 m), dropping far " +
             "shadow-cascade work. Restored exactly when switched off. " +
             "Applies immediately; no restart required.",
-            "SHADOW CAP",
+            MfdStrings.Settings.ShadowCap,
             "Caps sun shadow distance at 1000 m (half the game default). Restores when switched off.",
             SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced);
 
         NoShadows = perf.ClientToggle("NoShadows", false,
             "Client-local Unity tuning: no sun shadows at all (shadow distance 0). The biggest single saving on CPU " +
             "and GPU in busy missions, at an obvious cost to the look. Restored exactly when switched off. Applies immediately.",
-            "NO SHADOWS",
+            MfdStrings.Settings.NoShadows,
             "Turns off sun shadows (shadow distance 0). The biggest single saving on CPU and GPU in busy missions.",
             SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
 
         DetailCap = perf.ClientToggle("DetailCap", false,
             "Client-local Unity tuning: no grass and trees drawn to half range (the game's own GRASS and TREE RANGE), " +
             "without touching your saved game settings. Restored exactly when switched off. Applies immediately.",
-            "DETAIL CAP",
+            MfdStrings.Settings.DetailCap,
             "Grass off and tree range halved, without altering your saved game settings.",
             SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
 
@@ -359,9 +360,9 @@ internal sealed class PerformanceSettings
             "Client-local Unity tuning: at most this many MSAA samples, whatever the game's anti-aliasing menu says " +
             "(Game leaves it alone). Measured in Escalation at 1080p: 8x -> 4x saves about 1.2 ms a frame, 8x -> 2x about 2.1 ms. " +
             "Never raises the game's setting; restored exactly when set back to Game. Applies immediately.",
-            "MSAA CAP",
+            MfdStrings.Settings.MsaaCap,
             "Caps URP MSAA sample count without touching your game settings (8x -> 4x saves ~1.2 ms, -> 2x ~2.1 ms at 1080p).",
-            new[] { "GAME", "4X", "2X", "OFF" },
+            new[] { MfdStrings.Settings.Game, MfdStrings.Settings.Value4x, MfdStrings.Settings.Value2x, MfdStrings.Settings.Off },
             SettingsTab.Performance, "BASE GAME",
             presets: new MsaaCap?[] { MsaaCap.Game, MsaaCap.Game, MsaaCap.Off },
             values: new[] { MsaaCap.Game, MsaaCap.X4, MsaaCap.X2, MsaaCap.Off });
@@ -370,7 +371,7 @@ internal sealed class PerformanceSettings
             "Client-local Unity tuning: render the 3D scene at most at RenderScale resolution and upscale it " +
             "(screen-overlay HUD stays sharp). Restored exactly when switched off. " +
             "Applies immediately; no restart required.",
-            "RENDER SCALE",
+            MfdStrings.Settings.RenderScale,
             "Render the 3D world at the RESOLUTION below and upscale it. Helps a GPU-limited machine only.",
             out ClientSettingToggle scaleToggle,
             SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced);
@@ -379,35 +380,35 @@ internal sealed class PerformanceSettings
             "Share of the screen resolution the 3D scene renders at while RenderScaleCap " +
             "is on (0.8 = 80%). Lower is faster and softer. Applies immediately.",
             0.5f, 1f, 0.05f,
-            "RESOLUTION",
+            MfdStrings.Settings.Resolution,
             "3D render scale cap while RENDER SCALE is on (HUD stays full resolution).",
             SettingsTab.Performance, "BASE GAME", requires: scaleToggle);
 
         QuietUnityLogs = perf.ClientToggle("QuietUnityLogs", false,
             "Skip stack trace generation for ordinary Unity logs and warnings. Messages still appear; " +
             "error, exception and assertion diagnostics are unchanged. Restored when switched off.",
-            "LIGHTER LOGS",
+            MfdStrings.Settings.LighterLogs,
             "Skips stack-trace capture on ordinary Unity logs and warnings (errors unchanged).",
             SettingsTab.Performance, "BASE GAME");
 
         SkipRemoteTurretSearch = perf.ClientToggle("SkipRemoteTurretSearch", true,
             "When joined to someone else's game, skip the turret datalink target search the client " +
             "runs for every unit and never uses. No effect while hosting or in single player.",
-            "SKIP IDLE SEARCH",
+            MfdStrings.Settings.SkipIdleSearch,
             "Multiplayer client only: skips unused local turret datalink target searches.",
             SettingsTab.Performance, "FAR UNITS", ClientPreset.Saver, gate: foreignSavings);
 
         ThinDistantTracers = perf.ClientToggle("ThinDistantTracers", true,
             "When joined to someone else's game, draw fewer of other units' bullets past 2.5 km " +
             "and none past 15 km. Visual only; hits are unchanged.",
-            "THIN FAR TRACERS",
+            MfdStrings.Settings.ThinFarTracers,
             "Multiplayer client only: thins distant third-party bullets beyond 2.5 km (visual only).",
             SettingsTab.Performance, "FAR UNITS", ClientPreset.Saver, gate: foreignSavings);
 
         SleepDistantUnits = perf.ClientToggle("SleepDistantUnits", false,
             "Stop drawing aircraft, vehicles and ships more than 8 km away (models, particles, lights). " +
             "The unit you fly, follow or have targeted always draws. A zoomed camera can show the gap.",
-            "SLEEP FAR UNITS",
+            MfdStrings.Settings.SleepFarUnits,
             "Hides models, particles and lights on distant units past 8 km (targeted/followed units stay drawn).",
             SettingsTab.Performance, "FAR UNITS", ClientPreset.LastResort, gate: foreignSavings);
     }
@@ -427,17 +428,17 @@ internal sealed class QoLSettings
             "Enable local quality-of-life features at startup, independently of Support and Progression.");
         ObservationEnabled = qol.ClientToggle("CameraMarks", true,
             "Mark the surface at the centre of the live native camera. One local point, expires after 120 seconds. No laser or tracking changes.",
-            "CAMERA MARKS",
+            MfdStrings.Settings.CameraMarks,
             "Mark the point under your live camera with MARK KEY to call support onto it.",
             SettingsTab.Hud, "FLIGHT AIDS");
         MarkCameraKey = qol.Key("MarkCameraKey", KeyCode.F8,
             "Capture a camera observation; ignores text entry and pause. None disables the shortcut. Also available on TGT CAMERA.",
-            "MARK KEY",
+            MfdStrings.Settings.MarkKey,
             "Marks the surface at the centre of your live native camera (for support CALL AT MARK).",
             onPrompt: false);
         GunAimAssist = qol.ClientToggle("GunAimAssist", false,
             "Gently steers fixed guns toward the lead pipper when you are already close. Strong steering overrides the assist. Applies immediately.",
-            "GUN AIM ASSIST",
+            MfdStrings.Settings.GunAimAssist,
             "Gently steers fixed guns onto the lead pipper when you are within 2 degrees; strong stick movement overrides it.",
             SettingsTab.Hud, "FLIGHT AIDS");
     }

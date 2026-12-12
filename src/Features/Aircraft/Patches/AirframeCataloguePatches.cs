@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Runtime;
 
@@ -26,8 +27,8 @@ internal static class AirframesEncyclopediaPatch
             // Vanilla rebuilds the network index from sorted lists. Re-append our entries after that rebuild.
             if (NightjarTemplate.Definition != null) __instance.aircraft.Remove(NightjarTemplate.Definition);
             __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == NightjarBooster.Key);
-            GigaflyTemplate.Unlist(__instance);
-            X76Template.Unlist(__instance);
+            GigaflyArsenal.Unlist(__instance);
+            Sv78Template.Unlist(__instance);
             Kr37Template.Unlist(__instance);
         }
         catch (Exception e)
@@ -52,7 +53,7 @@ internal static class AirframesEncyclopediaPatch
             MegaplaneTemplate.Register(__instance);
             NightjarTemplate.Register(__instance);
             GigaflyTemplate.Register(__instance);
-            X76Template.Register(__instance);
+            Sv78Template.Register(__instance);
             Kr37Template.Register(__instance);
             ContentPack.ApplyHardpoints();
         }
@@ -60,6 +61,20 @@ internal static class AirframesEncyclopediaPatch
         {
             PatchGuard.Report(nameof(AirframesEncyclopediaPatch) + ".Postfix", e);
         }
+    }
+}
+
+[HarmonyPatch]
+internal static class GigaflyPrefabRegistrationPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.NetworkManagerRegisterPrefabs;
+    private static bool Prepare() => TargetMethod() != null;
+
+    // Gigafly is absent from the aircraft list that the game registers on each connection.
+    private static void Postfix(NetworkManagerNuclearOption __instance)
+    {
+        try { GigaflyTemplate.RegisterPrefab(__instance.ClientObjectManager); }
+        catch (Exception e) { PatchGuard.Report(nameof(GigaflyPrefabRegistrationPatch), e); }
     }
 }
 
@@ -90,8 +105,7 @@ internal static class AirframesHangarAvailabilityPatch
             SkylarkHangars.Include(__instance);
             MegaplaneHangars.Include(__instance);
             NightjarTemplate.IncludeInHangar(__instance);
-            GigaflyTemplate.IncludeInHangar(__instance);
-            X76Hangars.Include(__instance);
+            Sv78Hangars.Include(__instance);
             Kr37Hangars.Include(__instance);
         }
         catch (Exception e)
@@ -116,8 +130,7 @@ internal static class AirframesSupplyPatch
         {
             SkylarkHangars.MatchSupply(__instance);
             NightjarTemplate.MatchSupply(__instance);
-            GigaflyTemplate.MatchSupply(__instance);
-            X76Hangars.MatchSupply(__instance);
+            Sv78Hangars.MatchSupply(__instance);
             Kr37Hangars.MatchSupply(__instance);
         }
         catch (Exception e)

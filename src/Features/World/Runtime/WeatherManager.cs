@@ -522,12 +522,10 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     private void TryPrewarmShaders()
     {
-        if (prewarmAttempted || Application.isBatchMode || settings == null ||
-            !(IsEnabled || settings.TerrainDetailEnabled.Value))
+        if (prewarmAttempted || Application.isBatchMode || settings == null || !IsEnabled)
             return;
-        if (IsEnabled && settings.CinematicCloudsEnabled.Value)
-            WeatherVolumeDressing.WarmNoise();
-        if (!settings.TerrainDetailEnabled.Value && !settings.OceanWavesEnabled.Value && !settings.TerrainRainEnabled.Value &&
+        WeatherVolumeDressing.WarmNoise();
+        if (!settings.OceanWavesEnabled.Value && !settings.TerrainRainEnabled.Value &&
             !(settings.CanopyRainEnabled.Value && settings.CanopyShaderEnabled.Value))
             return;
         prewarmAttempted = true;

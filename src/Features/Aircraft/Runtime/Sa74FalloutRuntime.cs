@@ -46,28 +46,29 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private readonly Sa74FalloutTerrain terrain = new Sa74FalloutTerrain();
     private readonly List<GameObject> blasts = new List<GameObject>();
     private readonly List<GameObject> vfxHosts = new List<GameObject>();
-    private GameObject dressing, ashRoot;
+    private GameObject dressing;
+    private Sa74AshFall ashFall;
     private VolumeProfile profile;
     private Volume volume;
     private ColorAdjustments grade;
     private WhiteBalance balance;
+    private SplitToning split;
     private Bloom bloom;
     private FilmGrain radiationGrain;
     private Vignette radiationVignette;
     private float radiationGrainBase;
     private Light flashLight;
     private float flashExposure, winterBlend, falloutBlend, darkBlend, fireBlend, nightBlend;
-    private Color beforeFogColor, writtenFogColor;
+    private Color beforeFogColor, writtenFogColor, beforeSunColor, writtenSunColor;
     private float radiationStrength, beforeFog, writtenFog, beforeAmbient, writtenAmbient, beforeSun, writtenSun;
+    private static readonly int NukeSunId = Shader.PropertyToID("_NukeSun");
+    private static readonly int NukeAirId = Shader.PropertyToID("_NukeAir");
     private Light hazeSun;
     private bool hazeApplied;
     private Material beforeSkybox, falloutSkybox;
     private static readonly string[] SkyColours = { "_SkyColor", "_SkyColorAzimuth", "_SkyColorBright", "_SkyColorHorizon" };
     private readonly Color[] beforeSkyColours = new Color[SkyColours.Length];
-    private ParticleSystem ash;
-    private ParticleSystem.MainModule ashMain;
-    private ParticleSystem.EmissionModule ashEmission;
-    private ParticleSystem.VelocityOverLifetimeModule ashVelocity;
+    private Sa74LookSample look;
     private AudioSource geiger;
     private AudioClip crackle;
 
@@ -334,6 +335,10 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         balance = profile.Add<WhiteBalance>();
         balance.temperature.Override(0f);
         balance.tint.Override(0f);
+        split = profile.Add<SplitToning>();
+        split.shadows.Override(Color.grey);
+        split.highlights.Override(Color.grey);
+        split.balance.Override(0f);
         radiationGrain = profile.Add<FilmGrain>();
 
         radiationGrain.type.Override(FilmGrainLookup.Custom);
@@ -363,102 +368,23 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         flashLight.type = LightType.Directional; flashLight.shadows = LightShadows.None;
         flashLight.color = new Color(1f, .91f, .73f); flashLight.intensity = 0f;
         lightObject.AddComponent<Sa74MoonCookieLift>();
-        CreateAsh();
+        ashFall = new Sa74AshFall();
         CreateGeiger();
     }
 
-    private void CreateAsh()
+    // The fallout the observer stands in: how hard it falls where they are (the global ramp, heavier in the downwind plume and near
+    // the burst), which way the wind and the sun lie, and how much the fire and the ash have changed the light.
+    private void Snowfall(Camera camera, LevelInfo level, float plume, float nearestDistance, Light sun)
     {
-        Material source = SmokeFx.Puff;
-        if (source == null) return;
-        ashRoot = new GameObject("SA-74N permanent fallout snowfall");
-        ashRoot.transform.SetParent(Datum.origin, false);
-        ash = ashRoot.AddComponent<ParticleSystem>();
-        ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        ashMain = ash.main;
-        ashMain.playOnAwake = false;
-        ashMain.loop = true;
-        ashMain.startLifetime = new ParticleSystem.MinMaxCurve(4f, 6.5f);
-        ashMain.startSize = new ParticleSystem.MinMaxCurve(.14f, .38f);
-        ashMain.startSpeed = 0f;
-        ashMain.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        ashMain.startColor = Color.white;
-        ashMain.maxParticles = 900;
-        ashMain.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
-        ashMain.simulationSpace = ParticleSystemSimulationSpace.Custom;
-        ashMain.customSimulationSpace = Datum.origin;
+        if (ashFall == null || camera == null || Datum.origin == null) return;
 
-        var shape = ash.shape;
-        shape.enabled = true;
-        shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(110f, 36f, 110f);
-
-        ashEmission = ash.emission;
-        ashEmission.enabled = true;
-        ashEmission.rateOverTime = 140f;
-        ashEmission.rateOverTimeMultiplier = 0f;
-
-        ashVelocity = ash.velocityOverLifetime;
-        ashVelocity.enabled = true;
-        ashVelocity.space = ParticleSystemSimulationSpace.World;
-        var zeroCurve = new ParticleSystem.MinMaxCurve(0f, 0f);
-        ashVelocity.x = zeroCurve;
-        ashVelocity.y = new ParticleSystem.MinMaxCurve(-2.6f, -1.3f);
-        ashVelocity.z = zeroCurve;
-        ashVelocity.orbitalX = zeroCurve;
-        ashVelocity.orbitalY = zeroCurve;
-        ashVelocity.orbitalZ = zeroCurve;
-        ashVelocity.radial = zeroCurve;
-
-        var noise = ash.noise;
-        noise.enabled = true;
-        noise.strength = 1.4f;
-        noise.frequency = .35f;
-        noise.scrollSpeed = .2f;
-        noise.octaveCount = 2;
-
-        var fade = ash.colorOverLifetime;
-        fade.enabled = true;
-        var gradient = new Gradient();
-        gradient.SetKeys(
-            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new[]
-            {
-                new GradientAlphaKey(0f, 0f),
-                new GradientAlphaKey(1f, .15f),
-                new GradientAlphaKey(1f, .82f),
-                new GradientAlphaKey(0f, 1f)
-            });
-        fade.color = gradient;
-
-        var renderer = ash.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = source;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.maxParticleSize = .022f;
-        renderer.sortMode = ParticleSystemSortMode.Distance;
-        ash.Play();
-    }
-
-    private void Snowfall(Camera camera, LevelInfo level)
-    {
-        if (ash == null || camera == null || Datum.origin == null) return;
-
-        ashRoot.transform.position = camera.transform.position + Vector3.up * 14f;
-        GlobalPosition eye = camera.transform.position.ToGlobalPosition();
-        if (eye.y < -1f || falloutBlend < .012f)
-        {
-            ashEmission.rateOverTimeMultiplier = 0f;
-            return;
-        }
-        // Never fall straight down: a minimum drift keeps the ash visibly wind-blown.
-        Vector3 wind = level != null ? Vector3.ClampMagnitude(level.windVelocity, 14f) : Vector3.zero;
-        if (wind.sqrMagnitude < 9f) wind = new Vector3(3f, 0f, 1.2f);
-        float light = level != null ? Mathf.Clamp(level.GetAmbientLight() * 2.5f, .18f, 1f) : 1f;
-        ashMain.startColor = new Color(.44f * light, .40f * light, .34f * light, falloutBlend * .82f);
-        ashVelocity.x = new ParticleSystem.MinMaxCurve(wind.x, wind.x);
-        ashVelocity.z = new ParticleSystem.MinMaxCurve(wind.z, wind.z);
-        ashEmission.rateOverTimeMultiplier = falloutBlend * FxBus.Scales.Particles;
+        Vector3 wind = level != null ? level.windVelocity : Vector3.zero;
+        float ambient = level != null ? Mathf.Clamp01(level.GetAmbientLight() * 2.5f) : 1f;
+        Vector3 toSun = sun != null ? -sun.transform.forward : Vector3.up;
+        float sunVisible = sun != null && sun.enabled ? Mathf.Clamp01(toSun.y * 4f + .15f) * (1f - .7f * darkBlend) : 0f;
+        float intensity = Sa74Ash.Intensity(falloutBlend, plume, nearestDistance < float.MaxValue ? nearestDistance : ShockRadius);
+        var input = new Sa74AshInput(wind, intensity, fireBlend, darkBlend, ambient, toSun, sunVisible);
+        ashFall.Tick(camera, in input);
     }
 
     private void Update() => RestoreHaze();
@@ -471,6 +397,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (SameColor(RenderSettings.fogColor, writtenFogColor)) RenderSettings.fogColor = beforeFogColor;
         if (Mathf.Approximately(RenderSettings.ambientIntensity, writtenAmbient)) RenderSettings.ambientIntensity = beforeAmbient;
         if (hazeSun != null && Mathf.Approximately(hazeSun.intensity, writtenSun)) hazeSun.intensity = beforeSun;
+        if (hazeSun != null && SameColor(hazeSun.color, writtenSunColor)) hazeSun.color = beforeSunColor;
         hazeSun = null;
         hazeApplied = false;
     }
@@ -478,29 +405,59 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private static bool SameColor(Color a, Color b) => ((Vector4)a - (Vector4)b).sqrMagnitude < 1e-10f;
     private static float Luminance(Color c) => c.r * .2126f + c.g * .7152f + c.b * .0722f;
 
+    private static void PublishAftermathLight(Vector4 sun, Vector4 air)
+    {
+        Shader.SetGlobalVector(NukeSunId, sun);
+        Shader.SetGlobalVector(NukeAirId, air);
+    }
+
     private void AftermathHaze(LevelInfo level)
     {
         beforeFog = RenderSettings.fogDensity;
-        if (beforeFog > .02f) return;
+        if (beforeFog > .02f)
+        {
+            PublishAftermathLight(Vector4.zero, Vector4.zero);
+            return;
+        }
         beforeFogColor = RenderSettings.fogColor;
         beforeAmbient = RenderSettings.ambientIntensity;
         hazeSun = level != null ? level.sun : null;
-        if (hazeSun != null) beforeSun = hazeSun.intensity;
-        // Gentle twilight ash haze without creating a hard horizontal fog stripe at the horizon.
-        writtenFog = Mathf.Min(Mathf.Max(.00035f, beforeFog * (1f - winterBlend * .7f)), Mathf.Lerp(beforeFog, .00012f, winterBlend) + .000035f * fireBlend);
+        if (hazeSun != null)
+        {
+            beforeSun = hazeSun.intensity;
+            beforeSunColor = hazeSun.color;
+        }
+
+        // Thick, but never a hard fog stripe at the horizon: the density heads for a ceiling rather than multiplying a clear map's
+        // near-zero fog into nothing.
+        float thick = Mathf.Clamp01((look.FogScale - 1f) / 2.5f);
+        writtenFog = Mathf.Max(beforeFog, Mathf.Max(beforeFog * look.FogScale, Mathf.Lerp(beforeFog, .0001f, thick)));
         RenderSettings.fogDensity = writtenFog;
-        // Weather's clouds read fogColor before this runs (order 100 < 2000): keep the fog near theirs so far clouds don't
-        // seam against the terrain at the horizon; the red dusk lives in the grade and the sky tint.
+        // Weather's clouds read fogColor and the sun before this runs (order 100 < 2000), so the plume is given the same change by
+        // hand (_NukeAir, _NukeSun) and the world's fog stays near theirs: far clouds must not seam against the terrain at the
+        // horizon. The red dusk lives mostly in the light, the grade and the sky tint.
         float fogLuminance = Luminance(beforeFogColor);
         Color slateFog = new Color(fogLuminance * .48f, fogLuminance * .46f, fogLuminance * .48f, beforeFogColor.a);
         Color warmFog = new Color(fogLuminance * .60f, fogLuminance * .46f, fogLuminance * .38f, beforeFogColor.a);
-        Color ashFog = Color.Lerp(slateFog, warmFog, fireBlend * .35f);
-        writtenFogColor = Color.Lerp(beforeFogColor, ashFog, darkBlend * .42f);
+        writtenFogColor = Color.Lerp(beforeFogColor, Color.Lerp(slateFog, warmFog, look.FogWarmth), look.FogBlend);
         RenderSettings.fogColor = writtenFogColor;
-        float ease = 1f - .7f * nightBlend;
-        writtenAmbient = beforeAmbient * (1f - (.3f * darkBlend + .15f * fireBlend) * ease);
+        writtenAmbient = beforeAmbient * look.AmbientScale;
         RenderSettings.ambientIntensity = writtenAmbient;
-        if (hazeSun != null) { writtenSun = beforeSun * (1f - .55f * darkBlend - .25f * fireBlend); hazeSun.intensity = writtenSun; }
+        Vector4 sunLight = Vector4.zero;
+        if (hazeSun != null)
+        {
+            writtenSun = beforeSun * look.SunDim;
+            hazeSun.intensity = writtenSun;
+            writtenSunColor = new Color(beforeSunColor.r, beforeSunColor.g * look.SunTintG, beforeSunColor.b * look.SunTintB, beforeSunColor.a);
+            hazeSun.color = writtenSunColor;
+            sunLight = new Vector4(look.SunDim, look.SunDim * look.SunTintG, look.SunDim * look.SunTintB, look.AmbientScale);
+        }
+        Vector4 airLight = new Vector4(
+            Mathf.Clamp(writtenFog / Mathf.Max(beforeFog, 1e-6f), 1f, 8f),
+            Mathf.Clamp(writtenFogColor.r / Mathf.Max(beforeFogColor.r, 1e-3f), .2f, 3f),
+            Mathf.Clamp(writtenFogColor.g / Mathf.Max(beforeFogColor.g, 1e-3f), .2f, 3f),
+            Mathf.Clamp(writtenFogColor.b / Mathf.Max(beforeFogColor.b, 1e-3f), .2f, 3f));
+        PublishAftermathLight(sunLight, airLight);
         hazeApplied = true;
         if (falloutSkybox != null && RenderSettings.skybox == falloutSkybox)
             for (int i = 0; i < SkyColours.Length; i++)
@@ -626,8 +583,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         LevelInfo levelNow = NetworkSceneSingleton<LevelInfo>.i;
         Light sunNow = levelNow != null ? levelNow.sun : null;
         nightBlend = sunNow != null ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.08f, .15f, -sunNow.transform.forward.y)) : 0f;
+        look = Sa74Look.Evaluate(darkBlend, fireBlend, nightBlend);
         AftermathHaze(levelNow);
-        Snowfall(camera, levelNow);
+        Snowfall(camera, levelNow, maxPlume, nearest, sunNow);
         terrain.UpdateScars();
 
         if (grade != null)
@@ -637,11 +595,16 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             // Grey-brown ash winter with balanced warm firestorm dusk so anvil whites, blue lightning & embers keep contrast.
             // The fire's cast stays light: a grade has no distance falloff, so a strong one turns the far haze and horizon tan
             // (2026-12-09); the plume's glow and the flash/ember lights carry the fire's warmth.
-            Color filter = Color.Lerp(Color.white, new Color(.84f, .81f, .76f), darkBlend);
-            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .74f, .52f), fireBlend * .20f));
-            grade.contrast.Override((12f * darkBlend + 8f * fireBlend) * (1f - .6f * nightBlend));
-            grade.saturation.Override(-34f * darkBlend + 10f * fireBlend * (1f - darkBlend));
-            balance.temperature.Override(-12f * darkBlend); balance.tint.Override(-6f * darkBlend);
+            Color filter = Color.Lerp(Color.white, new Color(.85f, .82f, .78f), darkBlend);
+            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .76f, .55f), fireBlend * .18f));
+            grade.contrast.Override(look.Contrast);
+            grade.saturation.Override(look.Saturation);
+            balance.temperature.Override(look.Temperature); balance.tint.Override(-6f * darkBlend);
+            // A split tone for the cinema of it: shadows go cold and blue-grey, highlights amber. Held light on the highlights: the
+            // brightest thing in the frame is the horizon haze, and a warm cast there turns it tan.
+            split.shadows.Override(Color.Lerp(Color.grey, new Color(.40f, .54f, .84f), look.ShadowCool));
+            split.highlights.Override(Color.Lerp(Color.grey, new Color(1f, .72f, .42f), look.HighlightWarm * .55f));
+            split.balance.Override(look.SplitBalance);
 
             radiationGrainBase = .05f * combinedRadiation;
             radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
@@ -704,6 +667,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         terrain.Clear();
         if (winterCaptured && winterLevel != null) { winterLevel.conditions = beforeConditions; winterLevel.cloudHeight = beforeCloudHeight; }
         RestoreHaze();
+        PublishAftermathLight(Vector4.zero, Vector4.zero);
         if (falloutSkybox != null)
         {
             if (RenderSettings.skybox == falloutSkybox) RenderSettings.skybox = beforeSkybox;
@@ -717,11 +681,12 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         vfxHosts.Clear();
         Sa74ThermonuclearVfx.ResetShared();
         if (dressing != null) UnityEngine.Object.Destroy(dressing);
-        if (ashRoot != null) UnityEngine.Object.Destroy(ashRoot);
+        if (ashFall != null) ashFall.Dispose();
+        ashFall = null;
         if (profile != null) { foreach (VolumeComponent component in profile.components) UnityEngine.Object.Destroy(component); UnityEngine.Object.Destroy(profile); }
         FxVoiceBus.EndLoop("sa74-geiger"); FxVoiceBus.EndLoop("sa74-aftermath");
-        dressing = ashRoot = null; profile = null; volume = null; grade = null; balance = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null;
-        ash = null; geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
+        dressing = null; profile = null; volume = null; grade = null; balance = null; split = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null;
+        geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
         flashExposure = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
         Sites.Clear(); Events = 0;
         nextId = 0;

@@ -23,7 +23,7 @@ internal sealed partial class HangarConsole
     private readonly List<AvPopupEntry> entries = new List<AvPopupEntry>(24);
     private AvPopup popup;
     private AvSegmented grozaRole;
-    private AvButtons grozaBay, grozaKit;
+    private AvButtons grozaKit;
     private MegaplanePresets.MegaplanePresetStrip groza;
     private Aircraft grozaFor;
     private CellStrip strip, partStrip;
@@ -51,8 +51,6 @@ internal sealed partial class HangarConsole
         grozaRole = page.Add(new AvSegmented(page.Content, MfdStrings.Hangar.GrozaRole, new[] { MfdStrings.Hangar.Cargo, MfdStrings.Hangar.Carrier, MfdStrings.Hangar.Destroyer },
             () => groza != null ? (int)groza.Role : -1,
             i => Act(() => { if (groza != null) groza.SelectRole((MegaplaneRole)i, true); })));
-        grozaBay = page.Buttons(new AvControl.Spec(MfdStrings.Hangar.Bay, () => Act(() => { if (groza != null) groza.CycleRoleBayOption(); }),
-            AvButtonStyle.Default, AvIcon.Refresh));
         grozaKit = page.Buttons(new AvControl.Spec(MfdStrings.Hangar.FighterFit, () => Act(() => { if (groza != null) groza.CycleFighterKit(); }),
             AvButtonStyle.Default, AvIcon.Refresh));
 
@@ -85,9 +83,6 @@ internal sealed partial class HangarConsole
         MegaplaneRole role = isGroza ? groza.Role : MegaplaneRole.Cargo;
         grozaRole.SetShown(isGroza);
         if (isGroza) grozaRole.Refresh();
-        bool bay = isGroza && (role == MegaplaneRole.Carrier || role == MegaplaneRole.Destroyer);
-        grozaBay.SetShown(bay);
-        if (bay) grozaBay.Controls[0].Label = groza.FormatBayCaption();
         bool kit = isGroza && role == MegaplaneRole.Carrier;
         grozaKit.SetShown(kit);
         if (kit) grozaKit.Controls[0].Label = MfdStrings.Hangar.FighterFitFormat(MegaplanePresets.FighterKitLabel(MegaplanePresets.CurrentFighterKit));

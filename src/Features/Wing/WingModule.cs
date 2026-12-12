@@ -184,7 +184,7 @@ internal sealed class WingModule : FeatureModule
             WingRosterState.BindMapMenu(wingOn ? mapMenu : null);
             if (!wingOn) WingRosterState.ResetForScene();
 
-            ProgressionState.PerkGradeProvider = progOn ? progression.Grade : null;
+            ProgressionState.AuthorizationGradeProvider = progOn ? progression.Grade : null;
             ProgressionState.AvailablePointsProvider = progOn ? (() => progression.AvailablePoints) : null;
         }
 

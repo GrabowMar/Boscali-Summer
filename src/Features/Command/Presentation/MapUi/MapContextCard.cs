@@ -106,16 +106,9 @@ internal static class MapContextCard
         root.sizeDelta = new Vector2(Width, height);
         MfdChromeLay.Place(back.rectTransform, new Rect(0f, 0f, Width, height));
         MfdChromeLay.Place(rail.rectTransform, new Rect(1f, -10f, 3f, height - 20f));
-        bool dock = MfdTerrainRelief.IsDrawing && !MfdColumnFold.Folded && !MfdColumnFold.CardsHidden;
-        AvBind.Active(leader, !dock);
-        AvBind.Active(pin, !dock);
-        if (dock)
-        {
-            Rect map = MfdMapControls.MapArea;
-            root.anchoredPosition = new Vector2(Mathf.Max(4f, map.x - parent.rect.xMin - Width - MfdLayout.Gap),
-                Mathf.Min(parent.rect.height - 4f, map.y - parent.rect.yMin));
-        }
-        else if (ToCanvas(parent, screen, out Vector2 at))
+        AvBind.Active(leader, true);
+        AvBind.Active(pin, true);
+        if (ToCanvas(parent, screen, out Vector2 at))
         {
             bool flip = at.x + Lead + Width + 6f > parent.rect.width;
             var corner = new Vector2(Mathf.Clamp(flip ? at.x - Lead - Width : at.x + Lead, 6f, parent.rect.width - Width - 6f),

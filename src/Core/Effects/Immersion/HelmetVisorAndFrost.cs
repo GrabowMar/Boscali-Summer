@@ -19,7 +19,7 @@ internal sealed class VisorOverlay
 
     internal bool IgnoreHud { get; set; }
     private FogPulse fog;
-    private float tint, brow, sunLit, curve, reflect, light = 1f;
+    private float tint, brow, sunLit, light = 1f;
     private Vector4 sunView;
     private readonly float[] written = new float[8];
     private bool writtenValid;
@@ -29,20 +29,17 @@ internal sealed class VisorOverlay
     internal float SunLit => sunLit;
     internal float Fog => fog.Value;
     internal float Brow => brow;
-    internal float Curve => curve;
+    internal float Curve => HelmetMath.DefaultCurvature;
     internal int SortingOrder => canvas != null ? canvas.sortingOrder : 0;
     internal string HudMode => hud != null ? hud.renderMode.ToString() : "none";
 
     internal void Tick(PilotCue cues, PilotPhysiology p, float sunLit01, float light01, float temperatureC,
-        bool temperatureKnown, bool enabled, float dt, Vector3 sunViewport, float sunFacing01,
-        float curvature01, float reflection01)
+        bool temperatureKnown, bool enabled, float dt, Vector3 sunViewport, float sunFacing01)
     {
         if (!enabled || p == null || ForeignMods.HudOverlaysYielded) { Hide(); return; }
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         Light sun = level != null ? level.sun : null;
         float elevation = sun != null ? Mathf.Asin(Mathf.Clamp(-sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg : -90f;
-        curve = HelmetMath.Sanitize(curvature01, HelmetMath.DefaultCurvature);
-        reflect = HelmetMath.Sanitize(reflection01, HelmetMath.DefaultReflection);
         float targetTint = HelmetMath.ElectroTint(elevation, sunFacing01, light01);
         tint = VisorMath.Ease(tint, targetTint, dt, 2f);
 
@@ -153,8 +150,8 @@ internal sealed class VisorOverlay
     {
         Write(0, ShaderIds.Tint, tint); Write(1, ShaderIds.SunLit, sunLit);
         Write(2, ShaderIds.Fog, fog.Value); Write(3, ShaderIds.Brow, brow);
-        Write(4, ShaderIds.Light, light); Write(5, ShaderIds.Curve, curve);
-        Write(6, ShaderIds.Reflect, reflect);
+        Write(4, ShaderIds.Light, light); Write(5, ShaderIds.Curve, HelmetMath.DefaultCurvature);
+        Write(6, ShaderIds.Reflect, HelmetMath.DefaultReflection);
 
         material.SetVector(ShaderIds.SunView, sunView);
         writtenValid = true;

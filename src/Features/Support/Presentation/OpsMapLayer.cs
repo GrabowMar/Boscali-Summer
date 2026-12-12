@@ -28,6 +28,13 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     private static readonly Rgba Mission = new Rgba(1.00f, 0.74f, 0.26f, 0.94f);
     private static readonly Rgba Aim = new Rgba(1.00f, 0.95f, 0.78f, 0.98f);
 
+    private const float SiteRadiusM = WarOpsBaseView.FootprintM;
+    private static readonly Rgba Site = new Rgba(0.45f, 0.92f, 1.00f, 0.95f);
+    private static readonly Rgba SiteBuild = new Rgba(1.00f, 0.82f, 0.30f, 0.95f);
+    private static readonly Rgba Route = new Rgba(1.00f, 0.86f, 0.25f, 0.98f);
+    private static readonly List<OpsPlot> PlotScratch = new List<OpsPlot>(10);
+    private static readonly Vector2[] RoutePoints = new Vector2[4];
+
     private RectTransform mapRoot;
     private MapOverlayHost host;
     private float nextRedrawAt, nextZoomAt, lastScale = -1f, lastFactor = -1f;
@@ -115,6 +122,12 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 Rgba col = b.Side != side ? Hostile : mine ? Friendly : Friendly.WithAlpha(0.55f);
                 DrawBase(buf, b, projected, factor, px, mine ? 1f : 0.75f, b.Moving ? col.WithAlpha(0.5f) : col);
             }
+        }
+
+        if (hasOwn)
+        {
+            DrawBaseSite(buf, own, gameTime, projected, factor, px);
+            DrawTruckRoutes(buf, own, projected, factor, px);
         }
 
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
@@ -209,6 +222,81 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         }
         AvStrokes.Line(buf, cx - 1.6f * px, cy, cx + 1.6f * px, cy, 3.2f * px, col);
         DrawTier(buf, b.Doctrine.Core, cx, cy - h - 5f * px, px, col);
+    }
+
+    /// <summary>The player's FOB site: a pulsing footprint ring with corner ticks and crosshair, brighter while it is being built or moved.</summary>
+    private static void DrawBaseSite(AvQuadBuffer buf, OpsBaseWire b, float gameTime, bool projected, float factor, float px)
+    {
+        if (!Project(projected, factor, b.X, b.Z, out float cx, out float cy)) return;
+        bool building = b.Moving || b.Until > gameTime;
+        float pulse = building ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f) : 0f;
+        Rgba col = building ? SiteBuild.WithAlpha(0.65f + 0.3f * pulse) : Site;
+        Ring(buf, b.X, b.Z, SiteRadiusM, projected, factor, 2.2f * px, Casing, 40);
+        Ring(buf, b.X, b.Z, SiteRadiusM, projected, factor, 1.4f * px, col, 40);
+        if (building) Ring(buf, b.X, b.Z, SiteRadiusM * (1.15f + 0.2f * pulse), projected, factor, 1f * px, col.WithAlpha(0.45f), 48);
+        float t = 13f * px, g = 5f * px;
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sy = -1; sy <= 1; sy += 2)
+            {
+                AvStrokes.Line(buf, cx + sx * t, cy + sy * t, cx + sx * (t - 6f * px), cy + sy * t, 2.8f * px, Casing);
+                AvStrokes.Line(buf, cx + sx * t, cy + sy * t, cx + sx * t, cy + sy * (t - 6f * px), 2.8f * px, Casing);
+                AvStrokes.Line(buf, cx + sx * t, cy + sy * t, cx + sx * (t - 6f * px), cy + sy * t, 1.5f * px, col);
+                AvStrokes.Line(buf, cx + sx * t, cy + sy * t, cx + sx * t, cy + sy * (t - 6f * px), 1.5f * px, col);
+            }
+        }
+        AvStrokes.Line(buf, cx - g, cy, cx + g, cy, 1.2f * px, col);
+        AvStrokes.Line(buf, cx, cy - g, cx, cy + g, 1.2f * px, col);
+    }
+
+    /// <summary>Each of the base's inbound trucks, ringed, with its remaining route up the lane to its pad.</summary>
+    private static void DrawTruckRoutes(AvQuadBuffer buf, OpsBaseWire b, bool projected, float factor, float px)
+    {
+        PlotScratch.Clear();
+        for (int i = 0; i < b.Modules.Length; i++) PlotScratch.Add(b.Modules[i].Plot);
+        OpsBaseLayout.LaneEntry(PlotScratch, out float ex, out float ez);
+        for (int i = 0; i < b.Modules.Length && !buf.Overflowed; i++)
+        {
+            OpsModuleWire m = b.Modules[i];
+            if (m.State != OpsService.ModuleEnRoute || m.TruckId == 0u) continue;
+            if (!UnitRegistry.TryGetUnit(new PersistentID { Id = m.TruckId }, out Unit truck) || truck == null || truck.disabled) continue;
+            OpsPlot plot = m.Plot;
+            OpsBaseLayout.TurnOff(in plot, out float tx, out float tz);
+            OpsBaseLayout.Approach(in plot, out float ax, out float az);
+            OpsBaseLayout.TruckSpot(in plot, out float px0, out float pz0, out _);
+            RoutePoints[0] = BaseToWorld(b, ex, ez);
+            RoutePoints[1] = BaseToWorld(b, tx, tz);
+            RoutePoints[2] = BaseToWorld(b, ax, az);
+            RoutePoints[3] = BaseToWorld(b, px0, pz0);
+            GlobalPosition at = truck.GlobalPosition();
+            Vector2 dest = RoutePoints[3];
+            float remaining = (new Vector2(at.x, at.z) - dest).sqrMagnitude;
+            float prevX = at.x, prevZ = at.z;
+            for (int k = 0; k < RoutePoints.Length; k++)
+            {
+                // Waypoints already behind the truck are skipped.
+                if (k < RoutePoints.Length - 1 && (RoutePoints[k] - dest).sqrMagnitude >= remaining) continue;
+                if (Project(projected, factor, prevX, prevZ, out float x0, out float y0) && Project(projected, factor, RoutePoints[k].x, RoutePoints[k].y, out float x1, out float y1))
+                {
+                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 7f * px, 4f * px, 3.4f * px, Casing);
+                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 7f * px, 4f * px, 2f * px, Route);
+                }
+                prevX = RoutePoints[k].x;
+                prevZ = RoutePoints[k].y;
+            }
+            if (Project(projected, factor, dest.x, dest.y, out float dx, out float dy))
+                AvStrokes.Diamond(buf, dx, dy, 4.5f * px, 1.8f * px, Route);
+            if (!Project(projected, factor, at.x, at.z, out float cx, out float cy)) continue;
+            AvStrokes.Ring(buf, cx, cy, 8.5f * px, 20, 3.4f * px, Casing);
+            AvStrokes.Ring(buf, cx, cy, 8.5f * px, 20, 2f * px, Route);
+            Box(buf, cx, cy, 2.6f * px, 1.8f * px, Route);
+        }
+    }
+
+    private static Vector2 BaseToWorld(OpsBaseWire b, float x, float z)
+    {
+        float r = b.Heading * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r);
+        return new Vector2(b.X + x * c + z * s, b.Z - x * s + z * c);
     }
 
     /// <summary>Current pass as a line across the theater, the next one dashed, and the footprint while overhead.</summary>

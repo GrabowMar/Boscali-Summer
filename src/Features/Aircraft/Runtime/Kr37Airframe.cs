@@ -146,7 +146,8 @@ internal static class Kr37Template
         def.description =
             "Two-seat STOVL heavy strike fighter with forward-swept wings, twin tail booms, 17mm titanium cockpit tub, " +
             "four lift jets + twin 3-bearing swivel main nozzles (28.1 t VTO / 42.0 t STO), 30mm keel rotary cannon, " +
-            "and 8 dorsal VLS cells firing KRD-9 Kanyuk loitering munitions.";
+            "and 8 dorsal VLS cells firing KRD-9 Kanyuk loitering munitions. " +
+            "For a vertical takeoff, select the VAL preset and engage Vertical Lift in the Flight menu.";
         def.radarSize = Kr37Domain.RadarSize;
         def.value = Kr37Domain.ValueCredits;
         def.armorTier = Kr37Domain.ArmorTier;
@@ -301,6 +302,13 @@ internal static class Kr37Template
                 {
                     var hinge = new GameObject(spec.Name + "_Hinge");
                     hinge.transform.SetParent(part.transform, false);
+                    if (spec.Name.StartsWith("BS_KR37_Flap_", StringComparison.Ordinal) ||
+                        spec.Name.StartsWith("BS_KR37_Aileron_", StringComparison.Ordinal))
+                    {
+                        Vector3 axis = vis.right;
+                        if (Vector3.Dot(axis, aircraft.transform.right) < 0f) axis = -axis;
+                        aeroFrame = Quaternion.FromToRotation(aircraft.transform.right, axis) * aircraft.transform.rotation;
+                    }
                     hinge.transform.SetPositionAndRotation(vis.position, aeroFrame);
                     vis.SetParent(hinge.transform, true);
                     existingSurf.visibleMesh = hinge;
@@ -379,7 +387,7 @@ internal static class Kr37Template
             if (p == rootAero) continue;
             p.centerOfMass = null;
             if (p.name == "BS_KR37_Wing_In_L" || p.name == "BS_KR37_Wing_In_R")
-                p.centerOfLift = new Vector3(0f, 0f, -0.65f);
+                p.centerOfLift = new Vector3(0f, 0f, -0.65f * Kr37Domain.AirframeScale);
         }
         if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null)
         {
@@ -652,7 +660,7 @@ internal static class Kr37Template
             case "BS_KR37_Tailplane_L": surf.pitchRange = -24f; surf.rollRange = -10f; surf.servoSpeed = 180f; break;
             case "BS_KR37_Tailplane_R": surf.pitchRange = -24f; surf.rollRange = 10f; surf.servoSpeed = 180f; break;
             case "BS_KR37_Flap_L":
-            case "BS_KR37_Flap_R": surf.flap = true; surf.servoSpeed = 80f; break;
+            case "BS_KR37_Flap_R": surf.flap = true; surf.pitchRange = 35f; surf.servoSpeed = 80f; break;
             case "BS_KR37_Aileron_L": surf.rollRange = -22f; break;
             case "BS_KR37_Aileron_R": surf.rollRange = 22f; break;
             case "BS_KR37_Rudder_L":
@@ -979,6 +987,8 @@ internal sealed class Kr37SlatsAnimator : MonoBehaviour
 {
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Transform[] slats;
+    private Quaternion[] rest;
+    private float[] direction;
     private float angle;
 
     internal void Bind(Aircraft ac, Transform[] nodes)
@@ -987,17 +997,29 @@ internal sealed class Kr37SlatsAnimator : MonoBehaviour
         slats = nodes;
     }
 
+    private void Awake()
+    {
+        if (aircraft == null || slats == null) return;
+        rest = new Quaternion[slats.Length];
+        direction = new float[slats.Length];
+        for (int i = 0; i < slats.Length; i++)
+        {
+            if (slats[i] == null) continue;
+            rest[i] = slats[i].localRotation;
+            direction[i] = Vector3.Dot(slats[i].right, aircraft.transform.right) < 0f ? -1f : 1f;
+        }
+    }
+
     private void Update()
     {
-        if (aircraft == null || slats == null || slats.Length == 0) return;
+        if (aircraft == null || rest == null) return;
         bool wantDeploy = aircraft.speed < 145f || aircraft.gearDeployed;
         float target = wantDeploy ? 22f : 0f;
         if (!Mathf.Approximately(angle, target))
         {
             angle = Mathf.MoveTowards(angle, target, 45f * Time.deltaTime);
-            Vector3 euler = new Vector3(angle, 0f, 0f);
             for (int i = 0; i < slats.Length; i++)
-                if (slats[i] != null) slats[i].localEulerAngles = euler;
+                if (slats[i] != null) slats[i].localRotation = rest[i] * Quaternion.AngleAxis(angle * direction[i], Vector3.right);
         }
     }
 }

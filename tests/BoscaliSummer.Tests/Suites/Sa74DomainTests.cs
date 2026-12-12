@@ -254,6 +254,107 @@ internal static class Sa74DomainTests
             TestRunner.Assert(boost.AltitudeM > 6000f && boost.AltitudeM < 16000f, $"Gravity turn altitude at 30 s (got {boost.AltitudeM})");
         });
 
+        TestRunner.Run("Sa74Look aftermath light: identity at rest, dimmer and redder with dust, eased at night", () =>
+        {
+            Sa74LookSample none = Sa74Look.Evaluate(0f, 0f, 0f);
+            TestRunner.AssertEqual(1f, none.SunDim, "No aftermath leaves the sun alone");
+            TestRunner.AssertEqual(1f, none.SunTintG, "No sun tint (green)");
+            TestRunner.AssertEqual(1f, none.SunTintB, "No sun tint (blue)");
+            TestRunner.AssertEqual(1f, none.AmbientScale, "No ambient change");
+            TestRunner.AssertEqual(1f, none.FogScale, "No fog change");
+            TestRunner.AssertEqual(0f, none.Saturation, "No saturation change");
+            TestRunner.AssertEqual(0f, none.Contrast, "No contrast change");
+            TestRunner.AssertEqual(0f, none.Temperature, "No white-balance shift");
+
+            Sa74LookSample firestorm = Sa74Look.Evaluate(0.55f, 1f, 0f);
+            Sa74LookSample winter = Sa74Look.Evaluate(1f, 0f, 0f);
+            TestRunner.Assert(firestorm.SunDim > 0.3f && firestorm.SunDim < 0.6f, $"The firestorm dims the sun by about half (got {firestorm.SunDim})");
+            TestRunner.Assert(winter.SunDim > 0.3f && winter.SunDim < 0.6f, $"Ash winter dims it about as much (got {winter.SunDim})");
+            TestRunner.Assert(winter.SunTintB < winter.SunTintG && winter.SunTintG < 1f, "Dust takes the blue out of the sun before the green");
+            TestRunner.Assert(firestorm.Temperature > 0f && winter.Temperature < 0f, "The firestorm grades warm, ash winter cool");
+            TestRunner.Assert(winter.Saturation < firestorm.Saturation && winter.Saturation < -40f, "Ash winter is the most desaturated");
+            TestRunner.Assert(firestorm.FogWarmth > winter.FogWarmth, "Only the firestorm warms the fog");
+            TestRunner.Assert(winter.FogScale > 2.5f && firestorm.FogScale > 2.5f, "Both thicken the fog several times over");
+
+            Sa74LookSample day = Sa74Look.Evaluate(1f, 1f, 0f);
+            Sa74LookSample night = Sa74Look.Evaluate(1f, 1f, 1f);
+            TestRunner.Assert(night.AmbientScale > day.AmbientScale && night.Contrast < day.Contrast, "A night mission stays playable: the grade eases");
+
+            Sa74LookSample bad = Sa74Look.Evaluate(float.NaN, float.PositiveInfinity, float.NaN);
+            TestRunner.AssertEqual(1f, bad.SunDim, "Non-finite input reads as no aftermath");
+
+            for (float d = 0f; d <= 1.001f; d += 0.125f)
+            {
+                for (float f = 0f; f <= 1.001f; f += 0.125f)
+                {
+                    foreach (float n in new[] { 0f, 1f })
+                    {
+                        Sa74LookSample s = Sa74Look.Evaluate(d, f, n);
+                        TestRunner.Assert(s.SunDim >= 0.2f && s.SunDim <= 1f, $"Sun dimming stays in 0.2..1 (d={d}, f={f})");
+                        TestRunner.Assert(s.AmbientScale >= 0.499f && s.AmbientScale <= 1f, $"Ambient stays in 0.5..1 (d={d}, f={f}, n={n})");
+                        TestRunner.Assert(s.SunTintB >= 0.4f && s.SunTintB <= s.SunTintG && s.SunTintG <= 1f, $"Sun tint stays ordered (d={d}, f={f})");
+                        TestRunner.Assert(s.FogScale >= 1f && s.FogBlend >= 0f && s.FogBlend <= 1f, $"Fog only thickens (d={d}, f={f})");
+                        TestRunner.Assert(s.ShadowCool >= 0f && s.ShadowCool <= 1f && s.HighlightWarm >= 0f && s.HighlightWarm <= 1f,
+                            $"Split-tone strengths stay 0..1 (d={d}, f={f})");
+                    }
+                }
+            }
+        });
+
+        TestRunner.Run("Sa74Ash fallout intensity, gusts and forward scatter", () =>
+        {
+            TestRunner.AssertEqual(0f, Sa74Ash.Intensity(0f, 1f, 0f), "Nothing falls before the ramp starts");
+            TestRunner.Assert(Math.Abs(Sa74Ash.Intensity(1f, 1f, 0f) - 1f) < 1e-4f, "Full fall in the plume at ground zero");
+            float thin = Sa74Ash.Intensity(1f, 0f, 400000f);
+            TestRunner.Assert(thin > 0.29f && thin < 0.33f, $"Far from the plume it is a thin dusting that never quite stops (got {thin})");
+            TestRunner.Assert(Sa74Ash.Intensity(1f, 0.8f, 50000f) > Sa74Ash.Intensity(1f, 0.2f, 50000f), "Heavier inside the plume");
+            TestRunner.Assert(Sa74Ash.Intensity(1f, 0f, 5000f) > Sa74Ash.Intensity(1f, 0f, 90000f), "Heavier near ground zero");
+            TestRunner.Assert(Sa74Ash.Intensity(0.5f, 0.5f, 30000f) < Sa74Ash.Intensity(1f, 0.5f, 30000f), "Follows the shared ramp");
+            TestRunner.AssertEqual(0f, Sa74Ash.Intensity(float.NaN, 1f, 0f), "Non-finite input gives nothing");
+            for (float t = 0f; t < 600f; t += 0.7f)
+            {
+                float gust = Sa74Ash.Gust(t);
+                TestRunner.Assert(gust >= 0.8f - 1e-4f && gust <= 1f + 1e-4f, $"Gusts stay within 0.8..1 (t={t}, got {gust})");
+            }
+            TestRunner.Assert(Math.Abs(Sa74Ash.ForwardGain(-1f, 1f) - 1f) < 1e-4f, "No glow looking away from the sun");
+            TestRunner.Assert(Math.Abs(Sa74Ash.ForwardGain(1f, 1f) - 2.8f) < 1e-3f, "Flakes glow 2.8x straight into the sun");
+            TestRunner.Assert(Math.Abs(Sa74Ash.ForwardGain(1f, 0f) - 1f) < 1e-4f, "No glow when the sun is hidden");
+        });
+
+        TestRunner.Run("Sa74Ash flake sprites are soft shapes with a core, empty at the cell border", () =>
+        {
+            const int n = 48;
+            for (int shape = 0; shape < Sa74Ash.FlakeShapes; shape++)
+            {
+                float sum = 0f, sumSq = 0f, peak = 0f, border = 0f, ring = 0f;
+                int ringCount = 0;
+                for (int y = 0; y < n; y++)
+                {
+                    for (int x = 0; x < n; x++)
+                    {
+                        float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                        float a = Sa74Ash.FlakeAlpha(shape, u, v);
+                        TestRunner.Assert(a >= 0f && a <= 1f, $"Alpha stays 0..1 (shape {shape}, u={u}, v={v}, got {a})");
+                        sum += a;
+                        sumSq += a * a;
+                        peak = Math.Max(peak, a);
+                        if (x == 0 || y == 0 || x == n - 1 || y == n - 1) border = Math.Max(border, a);
+                        if (u * u + v * v > 0.85f * 0.85f) { ring += a; ringCount++; }
+                    }
+                }
+                float mean = sum / (n * n);
+                float spread = (float)Math.Sqrt(Math.Max(0f, sumSq / (n * n) - mean * mean));
+                // A shape that leaves any alpha on the border draws its quad's edge, and a flat one draws a square: both were what a
+                // Mathf.SmoothStep misused as a shader smoothstep gave (every cell a near-uniform 0.3..0.7).
+                TestRunner.Assert(border < 0.003f, $"Shape {shape} is empty at the cell border (got {border})");
+                TestRunner.Assert(ringCount > 0 && ring / ringCount < 0.03f, $"Shape {shape} is nearly empty in its outer ring (got {ring / Math.Max(1, ringCount)})");
+                TestRunner.Assert(peak > 0.45f, $"Shape {shape} has a visible core (peak {peak})");
+                TestRunner.Assert(mean > 0.06f && mean < 0.40f, $"Shape {shape} covers part of its cell, not all of it (mean {mean})");
+                TestRunner.Assert(spread > 0.12f, $"Shape {shape} varies across its cell (spread {spread})");
+            }
+            TestRunner.AssertEqual(0f, Sa74Ash.FlakeAlpha(0, float.NaN, 0f), "Non-finite input gives nothing");
+        });
+
         TestRunner.Run("NuclearCloudPlumes Publish, Clear, MaxPlumes cap, and HasYoungPlume", () =>
         {
             NuclearCloudPlumes.Clear();

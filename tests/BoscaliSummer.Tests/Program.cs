@@ -18,8 +18,9 @@ internal static class Program
         WarSpineTests.Run();
         OpsDomainTests.Run();
         OpsBaseTests.Run();
+        AuthorizationTests.Run();
         UiPureTests.Run();
-        X76DomainTests.Run();
+        Sv78DomainTests.Run();
         TuningDomainTests.Run();
         AnomalyDomainTests.Run();
         Sa74DomainTests.Run();

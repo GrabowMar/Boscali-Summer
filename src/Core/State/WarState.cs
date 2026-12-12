@@ -759,6 +759,76 @@ internal readonly struct WarOpsSiteView
     }
 }
 
+/// <summary>Where a FOB is in its life: what the OPS page says about it and how the map marks it.</summary>
+internal enum WarOpsBasePhase : byte
+{
+    /// <summary>At least one module stands, or is out on a mission.</summary>
+    Online = 0,
+    /// <summary>Nothing stands yet, but trucks are driving in.</summary>
+    SettingUp = 1,
+    /// <summary>The whole base is packed up and driving to new ground.</summary>
+    Moving = 2,
+    /// <summary>Nothing stands and nothing is coming: every module was lost.</summary>
+    Wrecked = 3,
+}
+
+/// <summary>A forward operating base as the map draws it, so a map layer never reaches into the Support feature.</summary>
+internal readonly struct WarOpsBaseView
+{
+    /// <summary>Metres: the ring a map draws round a base to show the ground it takes.</summary>
+    public const float FootprintM = 140f;
+
+    public readonly int Id;
+    public readonly byte Side;
+    /// <summary>The local player's own base.</summary>
+    public readonly bool Own;
+    /// <summary>An enemy base this side has found: an enemy base nobody has found never reaches the map.</summary>
+    public readonly bool Tracked;
+    public readonly int ZoneId;
+    public readonly float X;
+    public readonly float Z;
+    /// <summary>Degrees, the way the base faces (toward the front).</summary>
+    public readonly float Heading;
+    public readonly WarOpsBasePhase Phase;
+    /// <summary>Highest core step standing (0-3).</summary>
+    public readonly byte Core;
+    /// <summary>Trucks still driving in.</summary>
+    public readonly byte Inbound;
+    /// <summary>Game times (WarState.GameTime) the first and the last inbound truck should park; 0 = none.</summary>
+    public readonly float FirstEta;
+    public readonly float LastEta;
+
+    public WarOpsBaseView(
+        int id,
+        byte side,
+        bool own,
+        bool tracked,
+        int zoneId,
+        float x,
+        float z,
+        float heading,
+        WarOpsBasePhase phase,
+        byte core,
+        byte inbound,
+        float firstEta,
+        float lastEta)
+    {
+        Id = id;
+        Side = side;
+        Own = own;
+        Tracked = tracked;
+        ZoneId = zoneId;
+        X = x;
+        Z = z;
+        Heading = heading;
+        Phase = phase;
+        Core = core;
+        Inbound = inbound;
+        FirstEta = firstEta;
+        LastEta = lastEta;
+    }
+}
+
 internal readonly struct WarOpsActionChoice
 {
     public readonly WarOpsActionId ActionId;
@@ -900,6 +970,7 @@ internal static class WarState
     private static Func<string, int> removeEffectsBySource;
     private static Action<byte, int, string> emitOpsContract;
     private static Func<IReadOnlyList<WarOpsSiteView>> getOpsSites;
+    private static Func<IReadOnlyList<WarOpsBaseView>> getOpsBases;
     private static Func<int> getOpsRevision;
     private static Func<byte, int, int, int, float, float, IReadOnlyList<WarOpsActionChoice>> getOpsActionsAt;
     private static Func<byte, WarOpsActionId, int, int, int, float, float, WarOpsResult> callOpsAction;
@@ -929,6 +1000,9 @@ internal static class WarState
     public static string LastCausalSentence => lastCausalSentence;
     public static float LastCausalTime => lastCausalTime;
     public static IReadOnlyList<WarOpsSiteView> OpsSites => getOpsSites != null ? getOpsSites() : Array.Empty<WarOpsSiteView>();
+
+    /// <summary>The FOBs a map should draw: the local player's own, the side's others, and the enemy's once found.</summary>
+    public static IReadOnlyList<WarOpsBaseView> OpsBases => getOpsBases != null ? getOpsBases() : Array.Empty<WarOpsBaseView>();
     public static int OpsRevision => getOpsRevision != null ? getOpsRevision() : 0;
 
     public static WarDoctrine ActiveDoctrine => GetDoctrine(LocalSide);
@@ -1170,9 +1244,12 @@ internal static class WarState
         callOpsAction = onCallAction;
     }
 
+    public static void BindOpsBases(Func<IReadOnlyList<WarOpsBaseView>> onOpsBases) => getOpsBases = onOpsBases;
+
     public static void UnbindOps()
     {
         getOpsSites = null;
+        getOpsBases = null;
         getOpsRevision = null;
         getOpsActionsAt = null;
         callOpsAction = null;

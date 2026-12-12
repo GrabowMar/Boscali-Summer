@@ -55,7 +55,9 @@ internal sealed class CountermeasureWatch
         {
             if (partStation[i] < 0 || parts[i] == null) continue;
             frame.Cm[partStation[i]].Ammo += parts[i].ammo;
-            if (parts[i] is RadarJammer jammer && jammer.jamIntensityPrev > JamOn) frame.Cm[partStation[i]].Active = true;
+            if (parts[i] is ICountermeasureActivity { Engaged: true } ||
+                parts[i] is RadarJammer jammer && jammer.jamIntensityPrev > JamOn)
+                frame.Cm[partStation[i]].Active = true;
         }
 
         float charge = Mathf.Clamp01(aircraft.GetPowerSupply() != null ? aircraft.GetPowerSupply().GetCharge() : 0f);

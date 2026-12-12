@@ -74,7 +74,18 @@ internal static partial class MfdTerrainRelief
         if (icon is UnitMapIcon still && Unchanged(still, symbol)) return;
         Quaternion nativeRotation = symbol.localRotation;
         Vector3 native = symbol.localPosition;
-        float fixX = native.x / mapDisplayFactor, fixZ = native.y / mapDisplayFactor;
+        float fixX, fixZ;
+        if (icon is AirbaseMapIcon airbaseIcon && airbaseIcon.airbase != null && airbaseIcon.airbase.center != null)
+        {
+            GlobalPosition center = airbaseIcon.airbase.center.GlobalPosition();
+            fixX = center.x;
+            fixZ = center.z;
+        }
+        else
+        {
+            fixX = native.x / mapDisplayFactor;
+            fixZ = native.y / mapDisplayFactor;
+        }
         if (!iconFixes.TryGetValue(icon, out IconFix fix))
         {
             fix = new IconFix { Airborne = true };

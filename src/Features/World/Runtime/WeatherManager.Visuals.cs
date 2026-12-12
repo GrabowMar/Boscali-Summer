@@ -36,7 +36,7 @@ internal sealed partial class WeatherManager
         if (!Application.isBatchMode && IsEnabled) heatHaze.Update(Time.unscaledTime);
         else heatHaze.Restore();
         sunShafts.Tick(LevelInfo.i, renderView, liveWeather && settings.SunShaftsEnabled.Value && !SkyYielded, viewTransmission, atmosHaze);
-        bool wantClouds = liveWeather && settings.CinematicCloudsEnabled.Value && !SkyYielded;
+        bool wantClouds = liveWeather && !SkyYielded;
         if (wantClouds)
         {
             float cloudFlash = lightning.FlashNow;
@@ -77,21 +77,13 @@ internal sealed partial class WeatherManager
             skyHaze, atmosphere.LastNightLight);
 
         LevelInfo terrainLevel = LevelInfo.i;
-        bool wetTerrain = liveWeather && settings.TerrainRainEnabled.Value;
-        bool detailTerrain = !Application.isBatchMode && settings != null && settings.TerrainDetailEnabled.Value &&
-            terrainLevel != null && terrainLevel.LoadedMapSettings != null && view != null &&
-            GameManager.gameState != GameState.Encyclopedia;
-        if (wetTerrain || detailTerrain)
+        if (liveWeather && settings.TerrainRainEnabled.Value)
         {
-            WeatherLight groundLight = liveWeather
-                ? new WeatherLight(sunDirection, terrainSunColor, false) : WeatherLighting.Resolve(terrainLevel);
-            terrainRain.SetLighting(groundLight.Direction, groundLight.Colour, RenderSettings.fogColor * lightLevel,
+            terrainRain.SetLighting(sunDirection, terrainSunColor, RenderSettings.fogColor * lightLevel,
                 RenderSettings.fogDensity, Time.time);
             terrainRain.Update(terrainLevel.LoadedMapSettings != null ? terrainLevel.LoadedMapSettings.transform : null,
-                view, wetTerrain ? EffectiveRainIntensity() : 0f, Time.deltaTime,
-                wetTerrain ? Field : null, weatherTime, wetTerrain ? forcedRainIntensity : null,
-                wetTerrain, detailTerrain, detailTerrain ? SurfaceShaderBundle.Terrain : null,
-                detailTerrain ? SurfaceShaderBundle.Detail : null,
+                view, EffectiveRainIntensity(), Time.deltaTime,
+                Field, weatherTime, forcedRainIntensity,
                 WeatherClimate.Local != null && Field != null ? localWeather.Temperature : (float?)null,
                 snowEnabled: settings.TerrainSnowEnabled.Value);
         }

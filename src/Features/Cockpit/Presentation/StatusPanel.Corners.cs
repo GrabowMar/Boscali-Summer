@@ -258,10 +258,10 @@ internal sealed partial class StatusPanel
 
     private static void DrawMapFurniture(ScopeCanvas g, in CornerFurniture f, in CornerLayout.MapNorth north)
     {
-        g.CaptionShelf(f.ShelfX, f.ShelfY, f.ShelfW, "TAC MAP");
+        g.CaptionShelf(f.ShelfX, f.ShelfY, f.ShelfW, MfdStrings.Scope.TacMap);
         if (!north.Present) return;
         g.Line(north.X, north.Y, north.InX, north.InY, Dim);
-        g.Text("N", north.LabelX, north.LabelY, Dim, 12f, ScopeAlign.Center, true);
+        g.Text(MfdStrings.Scope.N, north.LabelX, north.LabelY, Dim, 12f, ScopeAlign.Center, true);
     }
 
     private void DestroyCorners()
@@ -328,7 +328,7 @@ internal sealed partial class StatusPanel
         ScopeCanvas g = BeginCornerLayer(logLayer, logPlan.Furniture, out _, out _);
         if (logPlan.Present)
         {
-            g.CaptionShelf(logPlan.Left, logPlan.Top, logPlan.Width, "DL EVT LOG");
+            g.CaptionShelf(logPlan.Left, logPlan.Top, logPlan.Width, MfdStrings.Scope.DlEvtLog);
             for (int i = 0; i < logCount; i++) DrawEventRow(g, logPlan, logRows[i], logPlan.RowY(i), clock);
         }
         g.End();

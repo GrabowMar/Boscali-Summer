@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.3b"><img src="https://img.shields.io/badge/release-0.2.17.3b_Consolidation_3%2F4-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.17.3b, Consolidation and Reorganization Update 3/4"></a>
+  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.3c"><img src="https://img.shields.io/badge/release-0.2.17.3c_Consolidation_3%2F4-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.17.3c, Consolidation and Reorganization Update 3/4"></a>
   <img src="https://img.shields.io/badge/status-alpha-8fb4b8?style=flat-square&labelColor=0b1b23" alt="Status: alpha">
   <img src="https://img.shields.io/badge/Nuclear_Option-0.34.6-7fd6cf?style=flat-square&labelColor=0b1b23" alt="Nuclear Option 0.34.6">
   <a href="https://github.com/BepInEx/BepInEx/releases"><img src="https://img.shields.io/badge/BepInEx-5.4.23%2B-7fd6cf?style=flat-square&labelColor=0b1b23" alt="BepInEx 5.4.23 or newer"></a>
@@ -39,6 +39,8 @@ Start with **The Tassara Job** in the mission picker's **Boscali Summer** group:
 - **WarBox** — a long combined-arms sandbox with bigger escalation thresholds, reserves and logistics, and a dynamic contract board. Victory is decided by the war's own strategic objectives, not a scoreboard.
 - **Fuzzball** — airborne team combat with equal plane access and no ground war. First to 75 kills, or the higher score at 20 minutes.
 - **Heavyweight** — cargo delivery against interception. Deliver crates for points, then teams swap roles on the same routes. Highest total wins.
+
+**0.2.17.3c** adds the SV-78 Shearwater stop-fold tiltrotor, OPS authorizations and base paths, FOB markers on the relief map, the rugged SA-74N mushroom and a leaner Visuals page.
 
 **0.2.17.3b** sharpens the relief chart, restores airport markers and fixes territorial control and folded console navigation.
 
@@ -129,7 +131,7 @@ Ordinary missions run the mod too: a prompt on the map screen asks which systems
 - **Layered skies** with volumetric cloud, in-cloud whiteout, rain on the canopy and thunder; fronts and storm cells drive the day's weather.
 - **MET OFFICE:** the host's weather console. Pin a sky, hold the weather, run a set-piece. Clients read along.
 - **Airfield and city lights** at night — runways with PAPI glide-path guides, lit windows and street lamps. A destroyed building goes dark.
-- **Image quality:** optional **CINEMATIC** colour grade (**SET → WORLD → COLOUR GRADE**), **SKY DITHER** against sky banding, and **SMAA** edge smoothing.
+- **Image quality:** optional **CINEMATIC** colour grade with its own strength, bloom, vignette and grain (**SET → VISUALS → COLOUR GRADE**).
 
 </td>
 <td width="50%" valign="top">

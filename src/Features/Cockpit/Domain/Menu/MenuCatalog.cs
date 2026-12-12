@@ -10,7 +10,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public static readonly string[] Ghosts = { "OFF", "FAINT", "CLEAR" };
         public static readonly float[] GhostSteps = { 0f, 0.35f, 0.8f };
         public static readonly string[] SkylarkDrives = { "AUTO", "EV", "HYBRID" }, SkylarkVectors = { "DRONE", "PLANE" };
-        public static readonly string[] X76Modes = { "AUTO", "HOVER", "TILT", "JET" };
+        public static readonly string[] Sv78Modes = { "AUTO", "HOVER", "TILT", "JET" };
+        public static readonly string[] Sv78EmconModes = { "PASSIVE LO", "DRFM CANCEL", "DRFM GHOST" };
 
         public static int ScopeIndex(BoardScopeMode mode) => mode == BoardScopeMode.Off ? 1 : 0;
 
@@ -820,34 +821,56 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                     F("STOW C2 MAST", "C2: ONLINE" + D + "REACH X1.5", "STOW MAST FOR LOWER RCS", "C2 MAST STOWED", MenuTone.Active), checkbox: false),
                     w.SkylarkMast ? "OUT" : "IN")));
             }
-            if (w.X76Active)
+            if (w.Sv78Active)
             {
-                int xMode = Clamp(w.X76Mode, X76Modes);
-                string phaseLead = string.IsNullOrEmpty(w.X76Phase) ? "MODE: " : w.X76Phase + D + "MODE: ";
-                MenuRow x76Mode = MenuRow.Cycle("flight/x76/mode", "skylark-mode", "X-76 MODE", phaseLead, X76Modes, xMode, "X-76 MODE: ");
-                x76Mode.Group = "AIRCRAFT";
-                x76Mode.Pill = X76Modes[xMode];
-                c.Rows.Add(b.Reg(x76Mode));
+                int sMode = Clamp(w.Sv78Mode, Sv78Modes);
+                string phaseLead = string.IsNullOrEmpty(w.Sv78Phase) ? "MODE: " : w.Sv78Phase + D + "MODE: ";
+                MenuRow sv78Mode = MenuRow.Cycle("flight/sv78/mode", "skylark-mode", "SV-78 MODE", phaseLead, Sv78Modes, sMode, "SV-78 MODE: ");
+                sv78Mode.Group = "AIRCRAFT";
+                sv78Mode.Pill = Sv78Modes[sMode];
+                c.Rows.Add(b.Reg(sv78Mode));
 
-                MenuRow hoist = MenuRow.Toggle("flight/x76/hoist", "exfil", w.X76HoistDeployed,
-                    F("RESCUE HOIST", "HOIST: STOWED", "OPEN RESCUE DOOR AND LOWER HOIST BOOM", "RESCUE HOIST DEPLOYED"),
-                    F("STOW HOIST", "HOIST: DEPLOYED", "RETRACT RESCUE HOIST AND CLOSE DOOR", "RESCUE HOIST STOWED", MenuTone.Active), checkbox: false);
-                hoist.Blocked = w.X76HoistBlock;
-                c.Rows.Add(b.Reg(In("AIRCRAFT", hoist, w.X76HoistDeployed ? "OUT" : "IN")));
+                int emconIdx = Clamp(w.Sv78EmconMode, Sv78EmconModes);
+                string emconLead = string.IsNullOrEmpty(w.Sv78EmconStatus) ? "EMCON: " : w.Sv78EmconStatus + D + "SET: ";
+                MenuRow drfm = MenuRow.Cycle("flight/sv78/emcon", "skylark-mast", "DRFM-ACS", emconLead, Sv78EmconModes, emconIdx, "DRFM-ACS: ");
+                drfm.Group = "STEALTH";
+                drfm.Pill = emconIdx == 0 ? "LO" : (emconIdx == 1 ? "CANCEL" : "GHOST");
+                c.Rows.Add(b.Reg(drfm));
 
-                MenuRow ramp = MenuRow.Toggle("flight/x76/ramp", "bay-doors", w.X76RampOpen,
-                    F("CARGO RAMP", "RAMP: CLOSED", "OPEN AFT HYDRAULIC CARGO RAMP", "CARGO RAMP OPEN"),
-                    F("CLOSE RAMP", "RAMP: OPEN", "CLOSE AFT HYDRAULIC CARGO RAMP", "CARGO RAMP CLOSED", MenuTone.Active), checkbox: false);
-                ramp.Blocked = w.X76RampBlock;
-                c.Rows.Add(b.Reg(In("AIRCRAFT", ramp, w.X76RampOpen ? "OPEN" : "SHUT")));
+                MenuRow qRotor = MenuRow.Toggle("flight/sv78/quiet", "auto-hover", w.Sv78QuietRotor,
+                    F("Q-ROTOR QUIET", "Q-ROTOR: STANDARD", "ACTIVE ACOUSTIC FLAP QUIET HOVER", "Q-ROTOR QUIET ON"),
+                    F("Q-ROTOR STD", "Q-ROTOR: QUIET INSERT", "RESTORE FULL 100% HOVER RPM", "Q-ROTOR STANDARD", MenuTone.Active), checkbox: false);
+                c.Rows.Add(b.Reg(In("STEALTH", qRotor, w.Sv78QuietRotor ? "QUIET" : "STD")));
+
+                MenuRow tfr = MenuRow.Toggle("flight/sv78/tfr", "flight-assist", w.Sv78TfrNoe,
+                    F("DVEPS TFR 35M", "TFR NOE: OFF", "ENGAGE 35M NAP-OF-EARTH TERRAIN HOLD", "DVEPS TFR 35M ON"),
+                    F("TFR NOE OFF", "TFR NOE: 35M HOLD", "RETURN TO MANUAL PITCH IN JET CRUISE", "DVEPS TFR OFF", MenuTone.Active), checkbox: false);
+                c.Rows.Add(b.Reg(In("STEALTH", tfr, w.Sv78TfrNoe ? "35M" : "OFF")));
+
+                MenuRow doors = MenuRow.Toggle("flight/sv78/doors", "bay-doors", w.Sv78DoorsOpen,
+                    F("PLUG DOORS", "DOORS: SEALED", "SLIDE BOTH CABIN PLUG DOORS OPEN", "PLUG DOORS OPEN"),
+                    F("SEAL DOORS", "DOORS: OPEN", "CLOSE AND PRESSURIZE CABIN PLUG DOORS", "PLUG DOORS SEALED", MenuTone.Active), checkbox: false);
+                doors.Blocked = w.Sv78DoorsBlock;
+                c.Rows.Add(b.Reg(In("AIRCRAFT", doors, w.Sv78DoorsOpen ? "OPEN" : "SEALED")));
+
+                MenuRow hoist = MenuRow.Toggle("flight/sv78/hoist", "exfil", w.Sv78HoistDeployed,
+                    F("RESCUE HOIST", "HOIST: STOWED", "EXTEND DUAL HOISTS & FAST-ROPE BARS", "RESCUE HOIST OUT"),
+                    F("STOW HOIST", "HOIST: DEPLOYED", "RETRACT HOIST BOOMS AND CABLES", "RESCUE HOIST STOWED", MenuTone.Active), checkbox: false);
+                hoist.Blocked = w.Sv78HoistBlock;
+                c.Rows.Add(b.Reg(In("AIRCRAFT", hoist, w.Sv78HoistDeployed ? "OUT" : "IN")));
             }
 
             if (w.Kr37Active)
             {
+                MenuRow vector = MenuRow.Toggle("flight/kr37/vector", "auto-hover", w.Kr37VerticalSelected,
+                    F("VERTICAL LIFT", "FORWARD", "USE VAL PRESET FOR VERTICAL TAKEOFF", "VERTICAL LIFT SELECTED"),
+                    F("FORWARD FLIGHT", "VERTICAL", "RETURN NOZZLES TO CRUISE", "FORWARD FLIGHT SELECTED", MenuTone.Active), checkbox: false);
+                if (w.Kr37VectoringBlocked) vector.Blocked = "HIGH AIRSPEED";
+                c.Rows.Add(b.Reg(In("AIRCRAFT", vector, w.Kr37VerticalSelected ? "VERTICAL" : "FORWARD")));
                 MenuRow fold = MenuRow.Toggle("flight/kr37/wingfold", "skylark-mast", w.Kr37WingFolded,
                     F("FOLD WINGS", "WINGS: SPREAD", "FOLD OUTER WINGS 95 DEG FOR DECK", "FOLDING WINGS"),
                     F("SPREAD WINGS", "WINGS: FOLDED", "SPREAD OUTER WINGS FOR FLIGHT", "SPREADING WINGS", MenuTone.Active), checkbox: false);
-                if (!string.IsNullOrEmpty(w.Kr37WingFoldBlock)) fold.Blocked = Cut(w.Kr37WingFoldBlock, MaxState);
+                if (!w.Kr37WingFolded && !string.IsNullOrEmpty(w.Kr37WingFoldBlock)) fold.Blocked = Cut(w.Kr37WingFoldBlock, MaxState);
                 c.Rows.Add(b.Reg(In("AIRCRAFT", fold, w.Kr37WingFolded ? "FOLDED" : "SPREAD")));
             }
             if (w.HasHover && !w.SkylarkActive)
@@ -897,7 +920,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (!w.Airborne) Badge(c, "GROUND", show: true);
             else if (w.AutolandEngaged) Badge(c, "AUTOLAND", show: true);
             else if (w.SkylarkActive) Badge(c, SkylarkVectors[Clamp(w.SkylarkVector, SkylarkVectors)]);
-            else if (w.X76Active) Badge(c, string.IsNullOrEmpty(w.X76Phase) ? X76Modes[Clamp(w.X76Mode, X76Modes)] : w.X76Phase);
+            else if (w.Sv78Active) Badge(c, string.IsNullOrEmpty(w.Sv78Phase) ? Sv78Modes[Clamp(w.Sv78Mode, Sv78Modes)] : w.Sv78Phase);
             else if (w.HasHover && w.Hover) Badge(c, "HOVER ON", show: true);
             else if (w.HasAssist) Badge(c, w.Assist ? "ASSIST" : "FA OFF", show: !w.Assist, alert: !w.Assist);
             else Badge(c, w.HasHover ? "HOVER OFF" : "");

@@ -20,7 +20,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         internal Color32 Ink;
         internal MapIcon Icon;
         internal int Priority, Group, Team, Alternate;
-        internal bool Selected, Own;
+        internal bool Selected, Own, Dim;
     }
 
     private static SatelliteOverlay active;
@@ -35,6 +35,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         active.observer == active.map.HQ && active.side == MapUiAccess.StrategicSide(active.map);
     private static bool CurrentOps => Mode == SatelliteMode.Ops && CurrentView;
     internal static int OpsSiteCount => CurrentOps ? active.ink.OpsSiteCount : 0;
+    internal static int OpsBaseCount => CurrentOps ? active.ink.OpsBaseCount : 0;
     internal static int OpsEffectCount => CurrentOps ? active.ink.OpsEffectCount : 0;
     internal static int OpsMissionCount => CurrentOps ? active.ink.OpsMissionCount : 0;
     internal static int DrawnOpsMask => CurrentOps ? active.ink.DrawnOpsMask : 0;
@@ -44,6 +45,13 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         return CurrentOps && !MapUiPointer.OverControls() &&
             RectTransformUtility.ScreenPointToLocalPointInRectangle(active.ink.rectTransform, Input.mousePosition,
                 MapUiPointer.UiCamera(active.map.maximizedMapCanvas), out Vector2 at) && active.ink.InspectOps(at, out site);
+    }
+    internal static bool TryInspectBase(out WarOpsBaseView fob)
+    {
+        fob = default;
+        return CurrentOps && !MapUiPointer.OverControls() &&
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(active.ink.rectTransform, Input.mousePosition,
+                MapUiPointer.UiCamera(active.map.maximizedMapCanvas), out Vector2 at) && active.ink.InspectBase(at, out fob);
     }
     internal static int VisibleUnits => CurrentView ? active.unitCount : 0;
     internal static int Groups => CurrentView ? active.marks.Count : 0;
@@ -206,23 +214,23 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         Matrix4x4 toLocal = rectTransform.worldToLocalMatrix;
         GameManager.GetLocalAircraft(out Aircraft own);
         bool tactical = Mode == SatelliteMode.Tactical;
-        int iconCount = Mode == SatelliteMode.Ops ? 0 : map.mapIcons.Count;
+        int iconCount = map.mapIcons.Count;
         for (int i = 0; i < iconCount; i++)
         {
             MapIcon icon = map.mapIcons[i];
             if (icon == null || icon.iconImage == null || !icon.iconImage.isActiveAndEnabled || icon.iconImage.color.a < .02f) continue;
-            if (!tactical && (!(icon is UnitMapIcon transport) || !LogisticsMapOverlay.IsKnownTransport(transport, map.HQ))) continue;
+            bool dim = !tactical && !(Mode == SatelliteMode.Logistics && icon is UnitMapIcon transport && LogisticsMapOverlay.IsKnownTransport(transport, map.HQ));
             Image image = icon.iconImage;
             Vector2 point = toLocal.MultiplyPoint3x4(image.transform.position);
             if (!bounds.Contains(point)) continue;
-            var mark = new Contact { Point = point, Icon = icon, Group = 1, Ink = Neutral };
+            var mark = new Contact { Point = point, Icon = icon, Group = 1, Ink = Neutral, Dim = dim };
             FactionHQ faction;
             if (icon is UnitMapIcon track && track.unit != null && !track.unit.disabled)
             {
                 Unit unit = track.unit;
                 faction = unit.NetworkHQ;
-                mark.Own = own != null && unit == own;
-                mark.Selected = track.isSelected;
+                mark.Own = !dim && own != null && unit == own;
+                mark.Selected = !dim && track.isSelected;
                 // The native icon already carries the game's last reported position and orientation.
                 mark.Heading = image.transform.eulerAngles.z;
                 mark.Shape = Shape.Unknown;
@@ -243,7 +251,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
                             MapGlyph.Artillery => Shape.Artillery, _ => Shape.Vehicle
                         };
                 }
-                unitCount++;
+                if (!dim) unitCount++;
             }
             else { mark.Shape = Shape.Unknown; faction = null; }
             FactionMode side = DynamicMap.GetFactionMode(faction, true);
@@ -366,7 +374,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         Contact first = marks[index];
         int group = first.Group + 1, slot = first.Alternate;
         bool selected = first.Selected || candidate.Selected;
-        if ((candidate.Selected && !first.Selected) || (candidate.Selected == first.Selected && candidate.Priority > first.Priority))
+        if ((first.Dim && !candidate.Dim) || (first.Dim == candidate.Dim && candidate.Selected && !first.Selected) || (first.Dim == candidate.Dim && candidate.Selected == first.Selected && candidate.Priority > first.Priority))
             (first, candidate) = (candidate, first);
         // A mixed cell can retain two actual mobile contacts. Static sites and unidentified tracks stay quiet.
         if (allowPair && first.Priority >= 3 && candidate.Priority >= 3 && first.Shape != candidate.Shape)
@@ -494,6 +502,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         {
             bool accent = i >= regular;
             Contact c = marks[accent ? highlighted[i - regular] : i];
+            if (c.Dim) continue;
             if (!accent && (c.Selected || c.Own || c.Shape == Shape.Airfield)) continue;
             if (c.Icon == null || c.Icon.iconImage == null || (!c.Selected && c.Shape != Shape.Airfield && !c.Icon.iconImage.raycastTarget)) continue;
             float distance = (point - c.Point).sqrMagnitude;
@@ -545,8 +554,10 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         bool detailed = !dense || c.Own || (c.Selected && highlighted.Count <= 120);
         Color32 ink = c.Own ? Gold : c.Ink;
         if (quiet) ink.a = (byte)(c.Shape == Shape.Site ? 180 : 232);
+        else if (c.Dim) ink.a = 96;
         if (!detailed && c.Selected) ink = Gold;
         Color32 casing = quiet ? QuietKeyline : Keyline;
+        if (c.Dim) casing.a = 60;
         float size = c.Shape switch { Shape.Site => 2.2f, Shape.Vehicle => 4.1f, Shape.Missile => 4.6f,
             Shape.Airfield => 7.8f, Shape.Unknown => 4.4f, _ => 6.1f };
         if (c.Own || c.Selected) size *= 1.24f;
@@ -674,7 +685,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         Vector2 n = new Vector2(-v.y, v.x) * (.5f * width / v.magnitude);
         Quad(vh, a+n, b+n, b-n, a-n, color);
     }
-    private static void Tri(VertexHelper vh, Vector2 a, Vector2 b, Vector2 c, Color32 color)
+    internal static void Tri(VertexHelper vh, Vector2 a, Vector2 b, Vector2 c, Color32 color)
     {
         int n = vh.currentVertCount;
         vh.AddVert(a, color, Vector2.zero); vh.AddVert(b, color, Vector2.zero); vh.AddVert(c, color, Vector2.zero);

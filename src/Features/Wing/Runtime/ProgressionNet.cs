@@ -314,18 +314,18 @@ internal sealed class ProgressionNet : MonoBehaviour
         Crests.Set(state.Owner, design, paint);
     }
 
-    public void Submit(byte perkId)
+    public void Submit(byte authorizationId)
     {
         if (!ProgressionActive) return;
         if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null) { manager.ReportOffline(); return; }
-        if (GameAccess.IsServer()) { manager.Apply(manager.Handle(local, perkId), PlayerIdentity.Of(local)); return; }
+        if (GameAccess.IsServer()) { manager.Apply(manager.Handle(local, authorizationId), PlayerIdentity.Of(local)); return; }
         NetworkClient client = Client();
         if (NetHub.Live == null || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
         { manager.ReportOffline(); return; }
         requestedPlayer = PlayerIdentity.Of(local); requestedHq = local.HQ;
         NetHub.Live.SendToServer(new ProgressionSubmit
         {
-            Protocol = ProtocolVersion, Perk = perkId, Scene = scene, Token = ++token, Generation = manager.Generation(local),
+            Protocol = ProtocolVersion, Perk = authorizationId, Scene = scene, Token = ++token, Generation = manager.Generation(local),
         });
     }
 
@@ -336,7 +336,7 @@ internal sealed class ProgressionNet : MonoBehaviour
         ulong playerId = PlayerIdentity.Of(player);
         if (playerId == PlayerIdentity.None || !Allow(submit.Perk == QueryOnly ? nextQuery : nextIntent, playerId,
                 submit.Perk == QueryOnly ? QueryInterval : IntentInterval)) return;
-        if (submit.Protocol != ProtocolVersion || (submit.Perk != QueryOnly && !PerkCatalog.IsDefined(submit.Perk))) return;
+        if (submit.Protocol != ProtocolVersion || (submit.Perk != QueryOnly && !AuthorizationCatalog.IsDefined(submit.Perk))) return;
         bool oldCareer = submit.Perk != QueryOnly && submit.Generation != manager.Generation(player);
         ProgressionSnapshot snapshot = manager.Handle(player, oldCareer ? QueryOnly : submit.Perk);
         if (oldCareer) snapshot.Result = ProgressionSnapshot.Denied;

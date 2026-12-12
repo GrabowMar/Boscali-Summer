@@ -563,12 +563,12 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(LoadoutSelector __instance, Aircraft ___aircraft, Transform ___backgroundTransform,
-            List<WeaponSelector> ___weaponSelectors, TMP_Dropdown ___liveryDropdown)
+            List<WeaponSelector> ___weaponSelectors)
         {
             try
             {
                 MegaplanePresets.AttachToLoadoutSelector(__instance, ___aircraft, ___backgroundTransform,
-                    ___weaponSelectors, ___liveryDropdown);
+                    ___weaponSelectors);
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.PresetMenu", e); }
         }

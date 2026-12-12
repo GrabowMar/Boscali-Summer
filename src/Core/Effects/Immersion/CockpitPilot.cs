@@ -60,8 +60,7 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
     {
         latestAmbient = ambient; latestForce = forceG; latestChestLift = chestLift01;
         bool wantBody = settings != null && settings.Enabled.Value && settings.PilotBodyEnabled.Value;
-        bool wantReflect = settings != null && settings.Enabled.Value && settings.PilotReflectionEnabled.Value &&
-            HelmetMath.Sanitize(settings.HelmetReflection.Value, HelmetMath.DefaultReflection) > 0f;
+        bool wantReflect = settings != null && settings.Enabled.Value && settings.PilotReflectionEnabled.Value;
         active = cockpitView && aircraft != null && !aircraft.disabled && camera != null && (wantBody || wantReflect);
         if (!active)
         {
@@ -98,9 +97,8 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         bool comfort = settings != null && settings.ComfortMotionEnabled.Value;
         rig.Pose(yaw, latestForce, latestChestLift, look, Time.deltaTime, motion, comfort);
         if (pendingLight) { rig.SetLight(latestAmbient); pendingLight = false; }
-        bool reflect = settings != null && settings.PilotReflectionEnabled.Value &&
-            HelmetMath.Sanitize(settings.HelmetReflection.Value, HelmetMath.DefaultReflection) > 0f;
-        reflection.Tick(rig, cockpit, eye, CockpitCamera(cameras, eye), latestAmbient, reflect, settings != null ? settings.HelmetReflection.Value : 1f);
+        bool reflect = settings != null && settings.PilotReflectionEnabled.Value;
+        reflection.Tick(rig, cockpit, eye, CockpitCamera(cameras, eye), latestAmbient, reflect);
     }
 
     // The game draws the cockpit layer, where the body lives, with its own cockpit camera rather than the main one.

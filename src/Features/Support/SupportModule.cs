@@ -52,7 +52,7 @@ internal sealed class SupportModule : FeatureModule
         OpsNet opsNet = ctx.AddSceneService<OpsNet>(57);
         OpsService opsService = ctx.AddSceneService<OpsService>(58);
         opsNet.Configure(opsService);
-        opsService.Configure(enabled, opsNet, ctx.Logger);
+        opsService.Configure(enabled, opsNet, ctx.Logger, ctx.Registry.Diagnostics.BypassRequirements);
         opsService.RegisterHandler(new CyberOpsHandler());
         opsService.RegisterHandler(new SofOpsHandler());
         opsService.RegisterHandler(new FiresOpsHandler());
@@ -80,6 +80,8 @@ internal sealed class SupportModule : FeatureModule
 
         if (!Application.isBatchMode)
         {
+            SupportMapMode.ReadOrbit = OpsMapLayer.ReadOrbit;
+            ctx.OnTeardown(() => SupportMapMode.ReadOrbit = null);
             ctx.AddMfdPage(new OpsSitesPanel(enabled));
             ctx.AddSceneService<OpsMapLayer>(59);
             ctx.AddSceneService<OpsBaseVisual>(60);

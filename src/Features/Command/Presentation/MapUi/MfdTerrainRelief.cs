@@ -512,6 +512,8 @@ internal static partial class MfdTerrainRelief
 
         if (opening && map.mapIcons != null)
             foreach (MapIcon icon in map.mapIcons) ProjectIcon(icon, map.mapDisplayFactor);
+        if (opening && map.airbaseIconLookup != null)
+            foreach (AirbaseMapIcon icon in map.airbaseIconLookup.Values) ProjectIcon(icon, map.mapDisplayFactor);
         // Vanilla refreshes icons on a stagger. Reproject the entire set only when the view changes.
         bool viewChanged = opening || (renderNow && cameraMoved) || hierarchyMoved || selectionChanged;
         float iconSize = MapSymbology.SizeFactor();

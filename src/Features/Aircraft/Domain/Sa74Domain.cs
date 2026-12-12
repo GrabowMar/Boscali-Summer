@@ -334,6 +334,152 @@ internal static class Sa74Flash
     }
 }
 
+// The aftermath's light as one set of numbers: the sun, the sky's fill, the fog and the colour grade all read it, so they move
+// together. Identity (nothing changed) at dark = fire = 0.
+internal readonly struct Sa74LookSample
+{
+    public readonly float SunDim;          // multiplier on the sun's intensity
+    public readonly float SunTintG;        // multiplier on the sun's green: dust takes the blue out of the sun first, then the green
+    public readonly float SunTintB;
+    public readonly float AmbientScale;    // multiplier on ambient intensity
+    public readonly float FogScale;        // multiplier on the fog density, >= 1
+    public readonly float FogBlend;        // 0..1 toward the dust colour of the fog
+    public readonly float FogWarmth;       // 0..1: how warm that dust colour is (firestorm) against slate (ash)
+    public readonly float Saturation;      // URP colour adjustments, -100..100
+    public readonly float Contrast;
+    public readonly float Temperature;     // URP white balance, -100..100
+    public readonly float ShadowCool;      // 0..1 split toning: shadows toward blue
+    public readonly float HighlightWarm;   // 0..1 split toning: highlights toward amber
+    public readonly float SplitBalance;    // -100..100
+
+    public Sa74LookSample(float sunDim, float sunTintG, float sunTintB, float ambientScale, float fogScale, float fogBlend,
+        float fogWarmth, float saturation, float contrast, float temperature, float shadowCool, float highlightWarm, float splitBalance)
+    {
+        SunDim = sunDim;
+        SunTintG = sunTintG;
+        SunTintB = sunTintB;
+        AmbientScale = ambientScale;
+        FogScale = fogScale;
+        FogBlend = fogBlend;
+        FogWarmth = fogWarmth;
+        Saturation = saturation;
+        Contrast = contrast;
+        Temperature = temperature;
+        ShadowCool = shadowCool;
+        HighlightWarm = highlightWarm;
+        SplitBalance = splitBalance;
+    }
+}
+
+internal static class Sa74Look
+{
+    // dark: how far ash has darkened the day (0..1); fire: the firestorm's share (0..1); night: how dark the real sky already is
+    // (0..1), which eases the grade so a night mission stays playable without goggles.
+    public static Sa74LookSample Evaluate(float dark, float fire, float night)
+    {
+        float d = IsFinite(dark) ? Clamp01(dark) : 0f;
+        float f = IsFinite(fire) ? Clamp01(fire) : 0f;
+        float n = IsFinite(night) ? Clamp01(night) : 0f;
+        float ease = 1f - 0.7f * n;
+        float dust = Clamp01(0.55f * d + 0.45f * f);
+
+        return new Sa74LookSample(
+            sunDim: System.Math.Max(0.20f, 1f - 0.58f * d - 0.24f * f),
+            sunTintG: Lerp(1f, 0.72f, dust),
+            sunTintB: Lerp(1f, 0.48f, dust),
+            ambientScale: 1f - (0.34f * d + 0.16f * f) * ease,
+            fogScale: 1f + 0.9f * f + 1.6f * d,
+            fogBlend: Clamp01(0.42f * d + 0.20f * f),
+            fogWarmth: Clamp01(f * 0.55f * (1f - 0.6f * d)),
+            saturation: -52f * d + 8f * f * (1f - d),
+            contrast: (16f * d + 9f * f) * (1f - 0.6f * n),
+            temperature: 18f * f * (1f - 0.5f * d) - 14f * d,
+            shadowCool: Clamp01(0.50f * d + 0.18f * f) * ease,
+            highlightWarm: Clamp01(0.55f * f + 0.28f * d) * ease,
+            splitBalance: 18f * f - 12f * d);
+    }
+}
+
+// Fallout as an observer meets it. Pure, so the curves are tested; Sa74AshFall reads them every frame.
+internal static class Sa74Ash
+{
+    // 0..1: how hard it falls where the observer stands. `fallout` is Sa74Flash.Fallout(age), the ramp every observer shares;
+    // the downwind plume (Sa74Plume.Exposure01) and the ground near the burst carry the heavy fall, anywhere else it is a thin
+    // dusting that still never quite stops.
+    public static float Intensity(float fallout, float plume01, float distance)
+    {
+        if (!IsFinite(fallout) || !IsFinite(plume01) || !IsFinite(distance)) return 0f;
+        float d = System.Math.Max(0f, distance) / 60000f;
+        float near = 1f / (1f + d * d);
+        float carry = System.Math.Max(Clamp01(plume01), near);
+        return Clamp01(fallout) * (0.30f + 0.70f * carry);
+    }
+
+    // Slow gusts: the fall surges and thins over tens of seconds, 0.8..1.
+    public static float Gust(float seconds)
+    {
+        if (!IsFinite(seconds)) return 1f;
+        float wave = 0.5f + 0.5f * (float)System.Math.Sin(seconds * 0.19f + 0.6f * (float)System.Math.Sin(seconds * 0.071f));
+        return 0.80f + 0.20f * wave;
+    }
+
+    // Flakes between the eye and the sun catch its light edge-on and glow: the gain on their colour for a view direction whose
+    // dot with the direction to the sun is `cosSun`, 1 away from the sun and up to 2.8 straight into it.
+    public static float ForwardGain(float cosSun, float sunVisible)
+    {
+        if (!IsFinite(cosSun) || !IsFinite(sunVisible)) return 1f;
+        float k = Clamp01((cosSun - 0.35f) / 0.65f);
+        return 1f + 1.8f * k * k * Clamp01(sunVisible);
+    }
+
+    public const int FlakeShapes = 4;
+
+    // The alpha of one flake sprite at (u, v), each running -1..1 across its cell of the sheet. Four shapes: a soft disc, a clump of
+    // three blobs, a ragged disc and a turned ellipse. Every one peaks near its core and is exactly zero before the cell's border, so
+    // the quad never shows its own edge and a speck a few pixels wide is a round dot instead of a little square.
+    public static float FlakeAlpha(int shape, float u, float v)
+    {
+        if (!IsFinite(u) || !IsFinite(v)) return 0f;
+        float r2 = u * u + v * v;
+        float r = (float)System.Math.Sqrt(r2);
+        float core = (float)System.Math.Exp(-r2 * 2.0);
+        switch (shape)
+        {
+            case 0:
+                return 1f - SmoothStep(0.22f, 0.94f, r);
+            case 1:
+            {
+                float blobs = System.Math.Max(FlakeBlob(u, v, -0.30f, -0.14f, 0.44f),
+                    System.Math.Max(FlakeBlob(u, v, 0.28f, 0.20f, 0.40f), FlakeBlob(u, v, 0.02f, -0.36f, 0.34f)));
+                return blobs * (0.60f + 0.40f * core);
+            }
+            case 2:
+            {
+                float th = (float)System.Math.Atan2(v, u);
+                float edge = 0.62f + 0.12f * (float)System.Math.Sin(3f * th + 0.7f) + 0.08f * (float)System.Math.Sin(5f * th + 2.1f)
+                    + 0.04f * (float)System.Math.Sin(9f * th + 0.3f);
+                return (1f - SmoothStep(edge - 0.30f, edge + 0.10f, r)) * (0.55f + 0.45f * core);
+            }
+            default:
+            {
+                // An ellipse turned 35 degrees, with a ragged edge.
+                const float cos = 0.819f, sin = 0.574f;
+                float pu = u * cos - v * sin, pv = u * sin + v * cos;
+                float re = (float)System.Math.Sqrt((pu / 0.40f) * (pu / 0.40f) + (pv / 0.80f) * (pv / 0.80f));
+                float th = (float)System.Math.Atan2(pv, pu);
+                float edge = 0.92f + 0.08f * (float)System.Math.Sin(4f * th + 1f) + 0.05f * (float)System.Math.Sin(7f * th);
+                return (1f - SmoothStep(edge - 0.40f, edge + 0.10f, re)) * (0.55f + 0.45f * core);
+            }
+        }
+    }
+
+    private static float FlakeBlob(float u, float v, float cx, float cy, float radius)
+    {
+        float d = (float)System.Math.Sqrt((u - cx) * (u - cx) + (v - cy) * (v - cy));
+        return 1f - SmoothStep(radius - 0.26f, radius + 0.04f, d);
+    }
+}
+
 internal readonly struct Sa74CloudSample
 {
     public readonly float FireballRadius;

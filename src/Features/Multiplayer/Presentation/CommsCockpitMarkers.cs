@@ -158,7 +158,7 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
             CommsItem ping = pings[i];
             PingKind kind = CommsCatalog.Pings[ping.Style];
             float range = Scalar.Distance2D(ping.X, ping.Z, self.x, self.z);
-            string who = ping.Author == manager.LocalId ? "YOU" : ping.AuthorName;
+            string who = ping.Author == manager.LocalId ? MfdStrings.Comms.You : ping.AuthorName;
             float fade = Mathf.Clamp01((ping.Expires - now) / 5f);
             Color colour = CommsMesh.Tone(ping.Faction == manager.LocalFaction ? kind.Tone : CommsTone.Caution);
             colour.a *= fade;

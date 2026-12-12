@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.2.17.3c — SV-78 Shearwater, OPS authorizations and FOB markers
+
+### Aircraft
+
+- New aircraft: the SV-78 Shearwater, a stop-fold tiltrotor transport. It takes off and lands like a tiltrotor, then stops its rotors and folds them back to fly as a jet. It comes in four liveries and carries a stealth and electronic-warfare suite with PASSIVE LO, DRFM CANCEL and DRFM GHOST modes. This is an early version of the aircraft: expect rough edges.
+- More work on aircraft presentation: updated KR-37, Nightjar and Skylark visuals, new MFD plates and text, and an updated satellite console on the command map.
+- The Groza's role presets use the game's own loadout dropdowns.
+
+### OPS
+
+- Skill picks are now authorizations. Grades 1-3 of SPACE, CYBER and SOF clear tiers 1-3 of that branch, to build and to task (grade 1 is free); FIRES is never gated. Grades 4-6 are mastery: they improve cooldown, cost, duration and reach, and add one extra module slot. Authorizations with no matching mission yet (STARFALL, ORBITAL ROD, SIPHON, EMP and TIER ONE) give an interim bonus that says so. In multiplayer the host decides, so everyone plays by the same grades. Your picks and saves carry over, and the pilot panel's SKILLS tab is now called AUTHORIZATIONS.
+- A base grows along three paths: COMMAND (core, FIRES and SOF), OPS (SPACE and CYBER) and a new SKILL line of three buildings (AID STATION, FLIGHT SCHOOL and TACTICS CELL) that give wing perks to your own aircraft and your wing. The FOB tab shows the paths, the cleared tiers and mastery, and the skill buildings, and a locked tier says why it is locked.
+- A FOB you order is on the relief map straight away. The OPS view marks it with a flag in a square, one pip for each core step that stands, and a ring round its ground. It is gold while its trucks are still driving in or the base is moving, so a base you just ordered shows before its first truck arrives. In the OPS overview your side's other FOBs and any enemy FOB you have found are marked too, and the bottom bar counts them. Point at a marker to read the base, its state and when its trucks arrive.
+- FOBs and OPS targets are placed with the right mouse button, like every other map tool. Esc cancels, and the left button keeps panning and selecting. The map banner and the OPS page now say so, and if another map tool already holds the map the OPS page tells you instead of doing nothing.
+- The FOB tab says what to do next. The place button names its price (PLACE FOB 30P) or what you are short of, turns into CANCEL while you choose ground, and the footer walks a new player through it. A base whose trucks are still on the road reads "Setting up · 3 trucks inbound · first in 2:27" instead of naming a core building that has not arrived. The core and skill build rows now sit right under the FOB card; the path, authorization and synergy summaries follow them.
+
+### War
+
+- Trench lines are dug along the front and garrisoned for ground forces to fight from. In multiplayer everyone sees the host's trenches, and the command map draws them.
+
+### SA-74N
+
+- The SA-74N mushroom is rugged instead of smooth. The stem and the dust skirt billow and twist in lumps of every size, the head carries bubbles down to its smallest folds (most visibly on its underside), and pale fallout streamers hang from its rim in the minutes after the burst.
+- A broken bank of dust rolls out along the ground around the foot of the stem, so the skirt melts into the land instead of standing on it with a flat edge.
+- Haze reaches the plume. A distant column fades into the horizon haze and keeps a little of its own folds, the high cloud takes the sky's blue, and the whole plume sits in the dusty air of the aftermath instead of standing crisp in front of it.
+- The aftermath is one lighting change instead of several: the sun dims and reddens through the firestorm, then the day goes to a cold grey dusk with warm highlights, cool shadows and a fog that thickens with the ash. The cloud is lit by the same dusk.
+- Ash falls as flakes of every size around the camera, lit by the sun's forward scatter and warmed by the fire, with embers while the firestorm burns. The fall follows the camera, so it still reads from a fast cockpit.
+
+### Visuals page
+
+- Fewer options on **SET > VISUALS**. Gone: the cinematic **LOOK** choice (the grade keeps the Atmospheric look), **SKY DITHER**, **EDGE SMOOTHING**, **SHARPENING** and **SHARPEN STRENGTH**, **VISOR CURVE** and **REFLECTIONS** (the visor keeps its default curve and full reflections), the **CINEMATIC CLOUDS** switch, the **GROUND** group (**FOREST VARIETY**, **GROUND VEGETATION**, **TERRAIN DETAIL**) and **TRAFFIC DENSITY**, which you still set on the Radio panel's Military tab.
+- The dither, sharpening and SMAA passes no longer run, and neither do the forest, ground-vegetation and terrain-detail passes. Settings saved for them are ignored.
+- Volumetric clouds always draw while the weather runs, so cloud quality and detail sit together in one **CLOUDS** group. **SKY OPTICS** joins the rest of the sky, **MISSILE BOOM** and **BATTLE AUDIO** join the other sounds in one **AUDIO** group, and the groups always appear in the same order.
+
+Replace `BoscaliSummer.dll` with the release download. Players joining the same multiplayer lobby should all use **0.2.17.3c**. Some wing radio and Tassara prologue lines still play as text only.
+
 ## 0.2.17.3b — Relief map and console bugfix
 
 - The relief chart uses more of the aerial imagery’s color detail on all six maps. At 720p and 1080p the terrain can fill the folded viewport at native resolution.

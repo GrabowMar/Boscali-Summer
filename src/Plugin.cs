@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
     public const string PluginName = "Boscali Summer";
     // BepInEx 5 parses a numeric System.Version. The UI and lobby handshake use the full release label.
     internal const string LoaderVersion = "0.2.17.3";
-    public const string PluginVersion = "0.2.17.3b";
+    public const string PluginVersion = "0.2.17.3c";
 
     internal static new ManualLogSource Logger { get; private set; }
     internal static SettingsRegistry Settings { get; private set; }

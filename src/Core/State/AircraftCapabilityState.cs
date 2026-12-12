@@ -376,84 +376,90 @@ internal static class AircraftCapabilityState
         }
     }
 
-    internal static class Gigafly
-    {
-        private static Func<bool> getHangarAvailable;
-        private static Action<bool> setHangarAvailable;
-
-        public static bool Available => getHangarAvailable != null;
-        public static bool HangarAvailable => getHangarAvailable != null && getHangarAvailable();
-        public static void SetHangarAvailable(bool value) => setHangarAvailable?.Invoke(value);
-
-        public static void Bind(Func<bool> onGetHangarAvailable, Action<bool> onSetHangarAvailable)
-        {
-            getHangarAvailable = onGetHangarAvailable;
-            setHangarAvailable = onSetHangarAvailable;
-        }
-
-        public static void Unbind()
-        {
-            getHangarAvailable = null;
-            setHangarAvailable = null;
-        }
-    }
-
-    internal static class X76
+    internal static class Sv78
     {
         private static Func<bool> active;
         private static Func<int> mode;
         private static Func<string> phase;
+        private static Func<bool> doorsOpen;
+        private static Func<string> doorsBlock;
         private static Func<bool> hoistDeployed;
         private static Func<string> hoistBlock;
-        private static Func<bool> rampOpen;
-        private static Func<string> rampBlock;
+        private static Func<int> emconMode;
+        private static Func<string> emconStatus;
+        private static Func<bool> quietRotor;
+        private static Func<bool> tfrNoe;
         private static Action<int> setMode;
+        private static Action toggleDoors;
         private static Action toggleHoist;
-        private static Action toggleRamp;
+        private static Action<int> setEmcon;
+        private static Action toggleQuietRotor;
+        private static Action toggleTfrNoe;
 
         public static bool Available => active != null;
         public static bool Active => active != null && active();
         public static int Mode => mode != null ? mode() : 0;
         public static string Phase => phase != null ? phase() : string.Empty;
+        public static bool DoorsOpen => doorsOpen != null && doorsOpen();
+        public static string DoorsBlock => doorsBlock != null ? doorsBlock() : null;
         public static bool HoistDeployed => hoistDeployed != null && hoistDeployed();
         public static string HoistBlock => hoistBlock != null ? hoistBlock() : null;
-        public static bool RampOpen => rampOpen != null && rampOpen();
-        public static string RampBlock => rampBlock != null ? rampBlock() : null;
+        public static int EmconMode => emconMode != null ? emconMode() : 0;
+        public static string EmconStatus => emconStatus != null ? emconStatus() : string.Empty;
+        public static bool QuietRotor => quietRotor != null && quietRotor();
+        public static bool TfrNoe => tfrNoe != null && tfrNoe();
         public static void SetMode(int value) => setMode?.Invoke(value);
+        public static void ToggleDoors() => toggleDoors?.Invoke();
         public static void ToggleHoist() => toggleHoist?.Invoke();
-        public static void ToggleRamp() => toggleRamp?.Invoke();
+        public static void SetEmcon(int value) => setEmcon?.Invoke(value);
+        public static void ToggleQuietRotor() => toggleQuietRotor?.Invoke();
+        public static void ToggleTfrNoe() => toggleTfrNoe?.Invoke();
 
         public static void Bind(
             Func<bool> onActive,
             Func<int> onMode,
             Func<string> onPhase,
+            Func<bool> onDoorsOpen,
+            Func<string> onDoorsBlock,
             Func<bool> onHoistDeployed,
             Func<string> onHoistBlock,
-            Func<bool> onRampOpen,
-            Func<string> onRampBlock,
+            Func<int> onEmconMode,
+            Func<string> onEmconStatus,
+            Func<bool> onQuietRotor,
+            Func<bool> onTfrNoe,
             Action<int> onSetMode,
+            Action onToggleDoors,
             Action onToggleHoist,
-            Action onToggleRamp)
+            Action<int> onSetEmcon,
+            Action onToggleQuietRotor,
+            Action onToggleTfrNoe)
         {
             active = onActive;
             mode = onMode;
             phase = onPhase;
+            doorsOpen = onDoorsOpen;
+            doorsBlock = onDoorsBlock;
             hoistDeployed = onHoistDeployed;
             hoistBlock = onHoistBlock;
-            rampOpen = onRampOpen;
-            rampBlock = onRampBlock;
+            emconMode = onEmconMode;
+            emconStatus = onEmconStatus;
+            quietRotor = onQuietRotor;
+            tfrNoe = onTfrNoe;
             setMode = onSetMode;
+            toggleDoors = onToggleDoors;
             toggleHoist = onToggleHoist;
-            toggleRamp = onToggleRamp;
+            setEmcon = onSetEmcon;
+            toggleQuietRotor = onToggleQuietRotor;
+            toggleTfrNoe = onToggleTfrNoe;
         }
 
         public static void Unbind()
         {
-            active = hoistDeployed = rampOpen = null;
-            mode = null;
-            phase = hoistBlock = rampBlock = null;
-            setMode = null;
-            toggleHoist = toggleRamp = null;
+            active = doorsOpen = hoistDeployed = quietRotor = tfrNoe = null;
+            mode = emconMode = null;
+            phase = doorsBlock = hoistBlock = emconStatus = null;
+            setMode = setEmcon = null;
+            toggleDoors = toggleHoist = toggleQuietRotor = toggleTfrNoe = null;
         }
     }
 
@@ -465,6 +471,9 @@ internal static class AircraftCapabilityState
         private static Action toggleWingFold;
         private static Func<float> getNozzleDeg;
         private static Func<bool> isAfterburnerLocked;
+        private static Func<bool> verticalSelected;
+        private static Func<bool> vectoringBlocked;
+        private static Action toggleVectoring;
 
         public static bool Available => isActive != null;
         public static bool Active => isActive != null && isActive();
@@ -473,6 +482,9 @@ internal static class AircraftCapabilityState
         public static float NozzleDeg => getNozzleDeg != null ? getNozzleDeg() : 0f;
         public static bool AfterburnerLocked => isAfterburnerLocked != null && isAfterburnerLocked();
         public static void ToggleWingFold() => toggleWingFold?.Invoke();
+        public static bool VerticalSelected => verticalSelected != null && verticalSelected();
+        public static bool VectoringBlocked => vectoringBlocked != null && vectoringBlocked();
+        public static void ToggleVectoring() => toggleVectoring?.Invoke();
 
         public static void Bind(
             Func<bool> onActive,
@@ -480,7 +492,10 @@ internal static class AircraftCapabilityState
             Func<string> onWingFoldBlock,
             Action onToggleWingFold,
             Func<float> onNozzleDeg,
-            Func<bool> onAfterburnerLocked)
+            Func<bool> onAfterburnerLocked,
+            Func<bool> onVerticalSelected,
+            Func<bool> onVectoringBlocked,
+            Action onToggleVectoring)
         {
             isActive = onActive;
             getWingFolded = onWingFolded;
@@ -488,6 +503,9 @@ internal static class AircraftCapabilityState
             toggleWingFold = onToggleWingFold;
             getNozzleDeg = onNozzleDeg;
             isAfterburnerLocked = onAfterburnerLocked;
+            verticalSelected = onVerticalSelected;
+            vectoringBlocked = onVectoringBlocked;
+            toggleVectoring = onToggleVectoring;
         }
 
         public static void Unbind()
@@ -498,6 +516,8 @@ internal static class AircraftCapabilityState
             toggleWingFold = null;
             getNozzleDeg = null;
             isAfterburnerLocked = null;
+            verticalSelected = vectoringBlocked = null;
+            toggleVectoring = null;
         }
     }
 
@@ -511,12 +531,11 @@ internal static class AircraftCapabilityState
         OrbitalCapableProvider = null;
         OrbitalBoosterFittedProvider = null;
         Skylark.Unbind();
-        X76.Unbind();
+        Sv78.Unbind();
         Skywell.Unbind();
         CarrierBay.Unbind();
         Groza.Unbind();
         TargetCycle.Unbind();
-        Gigafly.Unbind();
         Kr37.Unbind();
         Drones.Unbind();
     }

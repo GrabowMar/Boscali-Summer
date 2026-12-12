@@ -188,7 +188,8 @@ internal static class Kr37Visuals
         GameObject art = Object.Instantiate(airframePrefab, root, false);
         art.name = "KR37Art";
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        art.transform.localScale = Vector3.one;
+        // Scale the authored meshes and anchors together before the game binds physics and cockpit systems.
+        art.transform.localScale = Vector3.one * Kr37Domain.AirframeScale;
 
         // Destroy root-level LODGroup on KR37Art so per-AeroPart 2-level LODGroups do not trigger duplicate-registration errors.
         foreach (LODGroup artLod in art.GetComponents<LODGroup>())

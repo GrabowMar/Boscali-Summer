@@ -20,16 +20,20 @@ internal static partial class MenuGame
         w.SkylarkBattery = AircraftCapabilityState.Skylark.Battery ?? "";
     }
 
-    private static void ReadX76(MenuWorld w)
+    private static void ReadSv78(MenuWorld w)
     {
-        if (!AircraftCapabilityState.X76.Available || !AircraftCapabilityState.X76.Active) return;
-        w.X76Active = true;
-        w.X76Mode = AircraftCapabilityState.X76.Mode;
-        w.X76Phase = AircraftCapabilityState.X76.Phase ?? "";
-        w.X76HoistDeployed = AircraftCapabilityState.X76.HoistDeployed;
-        w.X76HoistBlock = AircraftCapabilityState.X76.HoistBlock;
-        w.X76RampOpen = AircraftCapabilityState.X76.RampOpen;
-        w.X76RampBlock = AircraftCapabilityState.X76.RampBlock;
+        if (!AircraftCapabilityState.Sv78.Available || !AircraftCapabilityState.Sv78.Active) return;
+        w.Sv78Active = true;
+        w.Sv78Mode = AircraftCapabilityState.Sv78.Mode;
+        w.Sv78Phase = AircraftCapabilityState.Sv78.Phase ?? "";
+        w.Sv78DoorsOpen = AircraftCapabilityState.Sv78.DoorsOpen;
+        w.Sv78DoorsBlock = AircraftCapabilityState.Sv78.DoorsBlock;
+        w.Sv78HoistDeployed = AircraftCapabilityState.Sv78.HoistDeployed;
+        w.Sv78HoistBlock = AircraftCapabilityState.Sv78.HoistBlock;
+        w.Sv78EmconMode = AircraftCapabilityState.Sv78.EmconMode;
+        w.Sv78EmconStatus = AircraftCapabilityState.Sv78.EmconStatus ?? "";
+        w.Sv78QuietRotor = AircraftCapabilityState.Sv78.QuietRotor;
+        w.Sv78TfrNoe = AircraftCapabilityState.Sv78.TfrNoe;
     }
 
     private static void ReadKr37(MenuWorld w)
@@ -38,6 +42,8 @@ internal static partial class MenuGame
         w.Kr37Active = true;
         w.Kr37WingFolded = AircraftCapabilityState.Kr37.WingFolded;
         w.Kr37WingFoldBlock = AircraftCapabilityState.Kr37.WingFoldBlocked;
+        w.Kr37VerticalSelected = AircraftCapabilityState.Kr37.VerticalSelected;
+        w.Kr37VectoringBlocked = AircraftCapabilityState.Kr37.VectoringBlocked;
     }
 
     private static void ReadSupport(MenuWorld w)
@@ -181,10 +187,14 @@ internal static partial class MenuGame
             case "flight/sk/drive": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetDrive((AircraftCapabilityState.Skylark.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
             case "flight/sk/vector": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetVector((AircraftCapabilityState.Skylark.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
             case "flight/sk/mast": return () => AircraftCapabilityState.Skylark.ToggleMast();
-            case "flight/x76/mode": return () => { if (AircraftCapabilityState.X76.Available) AircraftCapabilityState.X76.SetMode((AircraftCapabilityState.X76.Mode + 1) % MenuCatalog.X76Modes.Length); };
-            case "flight/x76/hoist": return () => AircraftCapabilityState.X76.ToggleHoist();
-            case "flight/x76/ramp": return () => AircraftCapabilityState.X76.ToggleRamp();
+            case "flight/sv78/mode": return () => { if (AircraftCapabilityState.Sv78.Available) AircraftCapabilityState.Sv78.SetMode((AircraftCapabilityState.Sv78.Mode + 1) % MenuCatalog.Sv78Modes.Length); };
+            case "flight/sv78/emcon": return () => { if (AircraftCapabilityState.Sv78.Available) AircraftCapabilityState.Sv78.SetEmcon((AircraftCapabilityState.Sv78.EmconMode + 1) % MenuCatalog.Sv78EmconModes.Length); };
+            case "flight/sv78/quiet": return () => AircraftCapabilityState.Sv78.ToggleQuietRotor();
+            case "flight/sv78/tfr": return () => AircraftCapabilityState.Sv78.ToggleTfrNoe();
+            case "flight/sv78/doors": return () => AircraftCapabilityState.Sv78.ToggleDoors();
+            case "flight/sv78/hoist": return () => AircraftCapabilityState.Sv78.ToggleHoist();
             case "flight/kr37/wingfold": return () => AircraftCapabilityState.Kr37.ToggleWingFold();
+            case "flight/kr37/vector": return () => AircraftCapabilityState.Kr37.ToggleVectoring();
             case "support/skywell": return () => AircraftCapabilityState.Skywell.Toggle();
             case "support/pit/cycle": return () => { if (AircraftCapabilityState.Skywell.Available) AircraftCapabilityState.Skywell.SetPitMode((byte)((AircraftCapabilityState.Skywell.PitMode + 1) % 3)); };
             case "support/pit/both": return () => AircraftCapabilityState.Skywell.SetPitMode(0);

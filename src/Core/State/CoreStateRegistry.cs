@@ -17,6 +17,7 @@ internal static class CoreStateRegistry
         RadioState.ResetForScene();
         MissionState.ResetForScene();
         ProgressionState.ResetForScene();
+        BaseBenefitState.ResetForScene();
         SecondaryObjectivesState.ResetForScene();
         LandingZoneState.ResetForScene();
         ObservationState.ResetForScene();
@@ -41,6 +42,7 @@ internal static class CoreStateRegistry
         RadioState.ClearBindings();
         MissionState.ClearBindings();
         ProgressionState.ClearBindings();
+        BaseBenefitState.ClearBindings();
         SecondaryObjectivesState.ClearBindings();
         LandingZoneState.ClearBindings();
         ObservationState.ClearBindings();

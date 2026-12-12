@@ -203,31 +203,68 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
 
     private void DrawSupplyLinks(SatelliteInk target)
     {
-        int perLink = Mathf.Clamp(640 / Mathf.Max(1, linkCount), 3, 32);
+        // Road bends decide where a route runs, so keep every bend and merge only points that sit a few pixels apart.
+        int budget = Mathf.Max(150, 1100 - target.Segments);
+        float step = 2.5f * target.Pixel;
+        for (int guard = 0; guard < 8; guard++, step *= 1.6f)
+        {
+            int count = 0;
+            for (int i = 0; i < linkCount; i++)
+                if (!supplyLinks[i].Link.IsSeaOrAirFallback) count += WalkRoad(target, supplyLinks[i].Link, step, default);
+            if (count <= budget) break;
+        }
         for (int i = 0; i < linkCount; i++)
         {
             var entry = supplyLinks[i];
             WarLinkView link = entry.Link;
-            bool fallback = link.IsSeaOrAirFallback, weak = link.SupplyFlow <= .30f;
+            bool weak = link.SupplyFlow <= .30f;
             Color32 ink = weak ? new Color32(213, 163, 128, 199) : new Color32(157, 199, 193, 205);
             int before = target.Segments;
-            WarPoint[] road = link.RoadPath;
-            int steps = fallback ? 10 : Mathf.Min(road.Length - 1, perLink);
-            Vector2 a = default;
-            bool started = false;
-            for (int j = 0; j <= steps; j++)
+            if (!link.IsSeaOrAirFallback) WalkRoad(target, link, step, ink, true);
+            else
             {
-                float t = j / (float)steps;
-                WarPoint world = fallback ? new WarPoint(Mathf.Lerp(entry.A.X, entry.B.X, t), Mathf.Lerp(entry.A.Z, entry.B.Z, t))
-                    : road[(int)((long)j * (road.Length - 1) / steps)];
-                if (!target.Project(world.X, world.Z, out Vector2 b)) { started = false; continue; }
-                if (started && (!fallback || (j & 1) == 1)) target.Add(a, b, fallback ? 1.1f : 1.25f + .7f * Mathf.Clamp01(link.SupplyFlow), ink);
-                a = b; started = true;
+                Vector2 a = default;
+                bool started = false;
+                for (int j = 0; j <= 10; j++)
+                {
+                    float t = j / 10f;
+                    if (!target.Project(Mathf.Lerp(entry.A.X, entry.B.X, t), Mathf.Lerp(entry.A.Z, entry.B.Z, t), out Vector2 b))
+                    { started = false; continue; }
+                    if (started && (j & 1) == 1) target.Add(a, b, 1.1f, ink);
+                    a = b; started = true;
+                }
             }
             if (target.Segments > before) visibleLinks++;
         }
     }
 
+    private static int WalkRoad(SatelliteInk target, WarLinkView link, float step, Color32 ink, bool draw = false)
+    {
+        WarPoint[] road = link.RoadPath;
+        float sq = step * step, width = 1.25f + .7f * Mathf.Clamp01(link.SupplyFlow);
+        Vector2 a = default, last = default;
+        bool started = false, pending = false;
+        int segments = 0;
+        for (int j = 0; j < road.Length; j++)
+        {
+            if (!target.Project(road[j].X, road[j].Z, out Vector2 b))
+            {
+                if (pending) { if (draw) target.Add(a, last, width, ink); segments++; }
+                started = pending = false;
+                continue;
+            }
+            if (!started) { a = last = b; started = true; pending = false; continue; }
+            last = b;
+            pending = true;
+            if ((b - a).sqrMagnitude < sq && j != road.Length - 1) continue;
+            if (draw) target.Add(a, b, width, ink);
+            segments++;
+            a = b;
+            pending = false;
+        }
+        if (pending) { if (draw) target.Add(a, last, width, ink); segments++; }
+        return segments;
+    }
     internal static bool TryKind(BuildingType type, out SiteKind kind)
     {
         switch (type)

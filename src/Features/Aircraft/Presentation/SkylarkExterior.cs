@@ -16,7 +16,6 @@ internal static class SkylarkExterior
     internal static void Refit(Transform aircraft, Dictionary<string, Transform> nodes)
     {
         float size = SkylarkTemplate.Scale / 1.15f;
-        SkylarkCanopyProfile.Refit(aircraft, nodes, size);
         FitChin(aircraft, nodes, size);
         FitOptics(aircraft, nodes, size);
         FitEnginePanels(aircraft, nodes, size);
@@ -240,19 +239,29 @@ internal static class SkylarkExterior
         foreach (string side in new[] { "L", "R" })
         {
             float sign = side == "L" ? -1f : 1f;
-            Vector3 sillPos = cockpit.position + aircraft.TransformVector(new Vector3(sign * .46f, .30f, .24f) * size);
-            Vector3 bowPos = cockpit.position + aircraft.TransformVector(new Vector3(sign * .45f, .44f, .62f) * size);
+            Vector3 sillPos = aircraft.TransformPoint(new Vector3(sign * .679f, .280f, .66f) * size);
+            Vector3 bowPos = aircraft.TransformPoint(new Vector3(sign * .662f, .327f, 1.19f) * size);
             Transform sillPin = SkylarkTemplate.Empty("CanopyStrutBase_" + side, cockpit, sillPos);
             Transform bowPin = SkylarkTemplate.Empty("CanopyStrutLug_" + side, canopyFrame, bowPos);
+            sillPin.rotation = bowPin.rotation = aircraft.rotation;
             sillPin.gameObject.layer = bowPin.gameObject.layer = extLayer;
 
             Transform barrel = SkylarkMeshKit.Part("CanopyStrutBarrel_" + side, sillPin, Vector3.zero, Quaternion.identity, Vector3.one * size,
-                SkylarkMeshKit.DarkAlloy, extLayer, b => b.Cylinder(Vector3.zero, Vector3.forward * .32f, .013f, .013f, 8), castShadows: false);
-            barrel.gameObject.SetActive(false);
+                SkylarkMeshKit.DarkAlloy, extLayer, b => b.Cylinder(Vector3.zero, Vector3.forward * .49f, .013f, .013f, 10), castShadows: false);
 
             Transform piston = SkylarkMeshKit.Part("CanopyStrutRod_" + side, bowPin, Vector3.zero, Quaternion.identity, Vector3.one * size,
-                SkylarkMeshKit.Chrome, extLayer, b => b.Cylinder(Vector3.zero, Vector3.forward * .30f, .008f, .008f, 8), castShadows: false);
-            piston.gameObject.SetActive(false);
+                SkylarkMeshKit.Chrome, extLayer, b => b.Cylinder(Vector3.zero, Vector3.forward * .49f, .008f, .008f, 10), castShadows: false);
+            barrel.LookAt(bowPos, aircraft.up);
+            piston.LookAt(sillPos, aircraft.up);
+
+            Transform hingePin = SkylarkTemplate.Empty("CanopyHingePin_" + side, cockpit,
+                aircraft.TransformPoint((SkylarkCockpit.CanopyPivot + Vector3.right * (sign * .275f)) * size));
+            hingePin.rotation = aircraft.rotation;
+            SkylarkMeshKit.Part("CanopyHingeKnuckle_" + side, hingePin, Vector3.zero, Quaternion.identity, Vector3.one * size,
+                SkylarkMeshKit.DarkAlloy, extLayer, b => b.Cylinder(Vector3.left * .038f, Vector3.right * .038f, .014f, .014f, 12));
+            foreach (Transform pin in new[] { sillPin, bowPin })
+                SkylarkMeshKit.Part("CanopyStrutClevis", pin, Vector3.zero, Quaternion.identity, Vector3.one * size,
+                    SkylarkMeshKit.DarkAlloy, extLayer, b => b.Cylinder(Vector3.left * .019f, Vector3.right * .019f, .018f, .018f, 10));
 
             nodes["CanopyStrutBarrel_" + side] = barrel;
             nodes["CanopyStrutRod_" + side] = piston;
@@ -1470,6 +1479,9 @@ internal static class SkylarkAirframeMeshes
                     indices[k] = reader.ReadInt32();
 
                 if (!byMeshName.TryGetValue(meshName, out List<MeshFilter> targets)) continue;
+                // The native camera switches the canopy and frame as a pair. Extra LOD children have no
+                // LODGroup here and would stay visible over the profiled glass, including in the pilot view.
+                if (tier != 0 && (meshName == "Canopy" || meshName == "Canopy_Frame")) continue;
 
                 var mesh = new Mesh
                 {

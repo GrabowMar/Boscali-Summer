@@ -825,10 +825,10 @@ internal static class WingSearchAndRescue
             if (!survivor.EscapeRolled)
             {
                 survivor.EscapeRolled = true;
-                SarDecisionRules.TryRollEscape(WingSurvivalPerks.Has(survivor.Pilot, PilotPerk.Commando),
+                SarDecisionRules.TryRollEscape(WingSurvivalPerks.HasOnWing(survivor.Pilot, PilotPerk.Commando),
                     Random.value, Time.timeSinceLevelLoad, out survivor.EscapeAt);
             }
-            if (Time.timeSinceLevelLoad < survivor.EscapeAt || !WingSurvivalPerks.Has(survivor.Pilot, PilotPerk.Commando)) continue;
+            if (Time.timeSinceLevelLoad < survivor.EscapeAt || !WingSurvivalPerks.HasOnWing(survivor.Pilot, PilotPerk.Commando)) continue;
             survivor.EscapeCompleting = true;
             native.NetworkunitState = Unit.UnitState.Returned;
             native.Networkdisabled = true;
@@ -909,7 +909,8 @@ internal static class SarRules
 
 internal static class WingSurvivalPerks
 {
-    private sealed class MissileRolls { public readonly Dictionary<WingPilot, Vector3> Offsets = new Dictionary<WingPilot, Vector3>(); }
+    // Keyed by the pilot, or by the aircraft when a human flies it (they have no WingPilot), so each flyer rolls once per missile.
+    private sealed class MissileRolls { public readonly Dictionary<object, Vector3> Offsets = new Dictionary<object, Vector3>(); }
     private static ConditionalWeakTable<Missile, MissileRolls> rolls = new ConditionalWeakTable<Missile, MissileRolls>();
     private static readonly Dictionary<Aircraft, WingPilot> aces = new Dictionary<Aircraft, WingPilot>();
     private static readonly PilotPerk[] acePerks = { PilotPerk.Toughness, PilotPerk.Countermeasures, PilotPerk.NotchExpert, PilotPerk.Ghost };
@@ -940,12 +941,49 @@ internal static class WingSurvivalPerks
     public static void Reset() { rolls = new ConditionalWeakTable<Missile, MissileRolls>(); ClearAces(); }
 
     public static bool Has(WingPilot pilot, PilotPerk perk) =>
-        pilot != null && !pilot.Lost && WingSettings.Instance != null &&
-        WingSettings.Instance.PilotProgression.Value && WingSettings.Instance.RankEffect.Value > 0f &&
-        pilot.Perks.Contains(perk);
+        pilot != null && !pilot.Lost && PerksOn && pilot.Perks.Contains(perk);
 
     public static bool Has(Aircraft aircraft, PilotPerk perk) =>
-        aircraft != null && !aircraft.disabled && aircraft.IsServer && aircraft.LocalSim && Has(PilotOf(aircraft), perk);
+        aircraft != null && !aircraft.disabled && aircraft.IsServer && aircraft.LocalSim &&
+        (Has(PilotOf(aircraft), perk) || BaseGrants(OwnerOf(aircraft), perk));
+
+    /// <summary>The perk for a pilot of the local player's own wing: their own, or one the player's OPS base grants.</summary>
+    public static bool HasOnWing(WingPilot pilot, PilotPerk perk) =>
+        pilot != null && (Has(pilot, perk) || (!pilot.Lost && BaseGrants(LocalOwner(), perk)));
+
+    /// <summary>
+    /// A wing pilot's perks with the ones the player's OPS base grants (the SKILL path) added; the pilot's own list when
+    /// the base grants none that apply.
+    /// </summary>
+    public static List<PilotPerk> WithBasePerks(List<PilotPerk> own)
+    {
+        if (!BaseBenefitState.AnyPerks || !PerksOn) return own;
+        uint mask = BaseBenefitState.PerkMask(LocalOwner());
+        if (mask == 0u) return own;
+        var merged = new List<PilotPerk>(own);
+        for (int i = 0; i < PilotPerks.Count; i++)
+            if ((mask & (1u << i)) != 0u && !merged.Contains((PilotPerk)i)) merged.Add((PilotPerk)i);
+        return merged;
+    }
+
+    // A base's perks follow the same switches as every pilot perk: a host that turned perks off turned the base's off too.
+    private static bool PerksOn =>
+        WingSettings.Instance != null && WingSettings.Instance.PilotProgression.Value && WingSettings.Instance.RankEffect.Value > 0f;
+
+    private static bool BaseGrants(ulong owner, PilotPerk perk) =>
+        BaseBenefitState.AnyPerks && PerksOn && BaseBenefitState.Has(owner, (BasePerk)perk);
+
+    private static ulong LocalOwner() =>
+        GameManager.GetLocalPlayer(out Player local) && local != null ? PlayerIdentity.Of(local) : PlayerIdentity.None;
+
+    // shortcut: every wing aircraft counts as the local player's (the wing runs on the host for its own player); upgrade when a wing can belong to a remote player.
+    /// <summary>Whose base speaks for the aircraft: the human flying it, or the local player when it is one of their wing's.</summary>
+    private static ulong OwnerOf(Aircraft aircraft)
+    {
+        if (aircraft == null || !BaseBenefitState.AnyPerks) return PlayerIdentity.None;
+        if (aircraft.Player != null) return PlayerIdentity.Of(aircraft.Player);
+        return WingPilotRoster.Of(aircraft) != null ? LocalOwner() : PlayerIdentity.None;
+    }
 
     internal static void ProtectPilotDamage(Aircraft aircraft, ref float pierce, ref float blast, ref float fire, ref float impact)
     {
@@ -958,14 +996,15 @@ internal static class WingSurvivalPerks
 
     internal static void BiasGuidance(Missile missile, ref GlobalPosition aimPoint)
     {
-        if (aces.Count == 0 && !WingPilotRoster.AnyAssigned) return;
+        if (aces.Count == 0 && !WingPilotRoster.AnyAssigned && !BaseBenefitState.AnyPerks) return;
         if (missile == null || !missile.IsServer || !missile.LocalSim || missile.disabled ||
             !UnitRegistry.TryGetUnit(missile.targetID, out Unit target) || !(target is Aircraft aircraft) ||
             aircraft.disabled) return;
-        WingPilot pilot = PilotOf(aircraft);
+        WingPilot owned = PilotOf(aircraft);
+        object flyer = owned != null ? owned : (object)aircraft;
         if (!Has(aircraft, PilotPerk.Ghost) && !Has(aircraft, PilotPerk.NotchExpert)) return;
         MissileRolls perMissile = rolls.GetValue(missile, _ => new MissileRolls());
-        if (!perMissile.Offsets.TryGetValue(pilot, out Vector3 offset))
+        if (!perMissile.Offsets.TryGetValue(flyer, out Vector3 offset))
         {
             offset = Vector3.zero;
             string seeker = missile.GetSeekerType();
@@ -981,7 +1020,7 @@ internal static class WingSurvivalPerks
                 if (sideways.sqrMagnitude < 0.01f) sideways = Vector3.right;
                 offset = sideways.normalized * PilotPerks.GuidanceOffset;
             }
-            perMissile.Offsets.Add(pilot, offset);
+            perMissile.Offsets.Add(flyer, offset);
         }
         aimPoint += offset;
     }

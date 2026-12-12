@@ -15,7 +15,7 @@ internal sealed class SystemsPage : ScopePageBase
     private bool ready, primed, abnormal;
     private float now;
     private SystemsHeadline headline = SystemsHeadline.Nominal;
-    private string headlineText = "NOMINAL";
+    private string headlineText = MfdStrings.Scope.Nominal;
     private int headlineKey = -1;
     private float headlineAt = float.NegativeInfinity;
     private DamageState prev;
@@ -30,7 +30,7 @@ internal sealed class SystemsPage : ScopePageBase
 
     public override ScopePage Id => ScopePage.Systems;
 
-    public override string Title => "SYSTEMS";
+    public override string Title => MfdStrings.Scope.SystemsPageTitle;
 
     public override bool Ready => ready;
 
@@ -80,7 +80,7 @@ internal sealed class SystemsPage : ScopePageBase
             env.Notice?.Invoke("fuel", HudTone.Caution, "JOKER - " + SystemsMath.Percent(d.Fuel.Level) + "%", null);
     }
 
-    private static string SideWord(byte mask) => (mask & (byte)ZoneSide.Left) != 0 ? "LEFT" : (mask & (byte)ZoneSide.Right) != 0 ? "RIGHT" : "CENTRE";
+    private static string SideWord(byte mask) => (mask & (byte)ZoneSide.Left) != 0 ? MfdStrings.Scope.Left : (mask & (byte)ZoneSide.Right) != 0 ? MfdStrings.Scope.Right : MfdStrings.Scope.Centre;
 
     public override ScopeHeadline Headline()
     {
@@ -101,7 +101,7 @@ internal sealed class SystemsPage : ScopePageBase
             gaugeSub = "LIM " + (int)d.GLimit;
         }
         float share = Math.Max(0f, d.G) / d.GLimit;
-        into[0] = new GaugeSpec { Id = "g", Label = "G", Kind = GaugeKind.Arc, Value = share, Text = gaugeText, Sub = gaugeSub, Tone = share >= 0.8f ? Amber : Ink };
+        into[0] = new GaugeSpec { Id = "g", Label = MfdStrings.Scope.G, Kind = GaugeKind.Arc, Value = share, Text = gaugeText, Sub = gaugeSub, Tone = share >= 0.8f ? Amber : Ink };
         return 1;
     }
 
@@ -112,7 +112,7 @@ internal sealed class SystemsPage : ScopePageBase
         if (!ready) return;
         now = t;
         float x = r.X, y = r.Y, right = x + r.W, r1 = y + ScopeLayout.R1, r2 = y + ScopeLayout.R2, r3 = y + ScopeLayout.R3, tx = x + 22f;
-        if (g.Furniture) g.Text("INFO", x, y + ScopeLayout.ShelfY, Dim, HudType.Label, bold: true);
+        if (g.Furniture) g.Text(MfdStrings.Scope.Info, x, y + ScopeLayout.ShelfY, Dim, HudType.Label, bold: true);
 
         float cx = x + 8f;
         float tod = d.TodH;
@@ -132,16 +132,16 @@ internal sealed class SystemsPage : ScopePageBase
         {
             int s = (int)d.ClockS;
             if (s != clockShown) { clockShown = s; clockWords = (s / 3600) + ":" + (s / 60 % 60).ToString("00") + ":" + (s % 60).ToString("00"); }
-            float tw = ScopeCanvas.TextW("T+", HudType.Label), left = right - tw - ScopeCanvas.TextW(clockWords, HudType.Label);
+            float tw = ScopeCanvas.TextW(MfdStrings.Scope.T, HudType.Label), left = right - tw - ScopeCanvas.TextW(clockWords, HudType.Label);
             if (left >= timeEnd + 6f)
             {
-                g.Text("T+", left, r1, Dim, HudType.Label);
+                g.Text(MfdStrings.Scope.T, left, r1, Dim, HudType.Label);
                 g.Text(clockWords, left + tw, r1, Ink, HudType.Label);
             }
         }
 
         if (!d.HasWind) g.Text("--", tx, r2, Dim, HudType.Label);
-        else if (d.WindMps < 3f) g.Text("CALM", tx, r2, Dim, HudType.Label);
+        else if (d.WindMps < 3f) g.Text(MfdStrings.Scope.Calm, tx, r2, Dim, HudType.Label);
         else
         {
             float a = d.WindFromDeg + 180f - d.HeadingDeg;
@@ -155,7 +155,7 @@ internal sealed class SystemsPage : ScopePageBase
             end += 4f + g.Text(ScopeStr.SpeedUnit(units), end + 4f, r2, Dim, HudType.Label);
             if (d.GustMps >= 5f)
             {
-                ReadOnlySpan<char> gust = ScopeStr.Cat("G", (int)Math.Round(AvUnitTable.Speed(d.WindMps + d.GustMps, units)));
+                ReadOnlySpan<char> gust = ScopeStr.Cat(MfdStrings.Scope.G, (int)Math.Round(AvUnitTable.Speed(d.WindMps + d.GustMps, units)));
                 if (right - ScopeCanvas.TextW(gust, HudType.Label) >= end + 6f) g.Text(gust, right, r2, Ink, HudType.Label, ScopeAlign.Right);
             }
         }
@@ -168,13 +168,13 @@ internal sealed class SystemsPage : ScopePageBase
             ScopeTone skyTone = d.InCloud ? Hi : Ink;
             g.Ring(cx, r3, 6f, skyTone);
             if (cover > 0f) g.Arc(cx, r3, 3f, 0f, cover * 360f - 0.01f, skyTone, 1f, 6f);
-            if (d.InCloud) skyEnd += g.Text("IMC", tx, r3, Hi, HudType.Label, ScopeAlign.Left, true);
-            else if (cover <= 0f) skyEnd += g.Text("CLR", tx, r3, Dim, HudType.Label);
+            if (d.InCloud) skyEnd += g.Text(MfdStrings.Scope.Imc, tx, r3, Hi, HudType.Label, ScopeAlign.Left, true);
+            else if (cover <= 0f) skyEnd += g.Text(MfdStrings.Scope.Clr, tx, r3, Dim, HudType.Label);
             else
             {
                 bool ft = units == AvUnits.Imperial;
                 int baseH = (int)Math.Round(AvUnitTable.Altitude(d.CloudBaseM, units) / 100f) * 100;
-                skyEnd += g.Text(ScopeStr.Cat("", baseH, ft ? "FT" : "M"), tx, r3, Ink, HudType.Label);
+                skyEnd += g.Text(ScopeStr.Cat("", baseH, ft ? MfdStrings.Scope.Ft : MfdStrings.Scope.M), tx, r3, Ink, HudType.Label);
             }
             if (d.Rain01 >= 0.15f)
             {
@@ -187,13 +187,13 @@ internal sealed class SystemsPage : ScopePageBase
         {
             if (d.Turb01 >= 0.5f)
             {
-                if (right - ScopeCanvas.TextW("TURB", HudType.Label) >= skyEnd + 6f) g.Text("TURB", right, r3, Amber, HudType.Label, ScopeAlign.Right, true);
+                if (right - ScopeCanvas.TextW(MfdStrings.Scope.Turb, HudType.Label) >= skyEnd + 6f) g.Text(MfdStrings.Scope.Turb, right, r3, Amber, HudType.Label, ScopeAlign.Right, true);
             }
             else
             {
                 bool ft = units == AvUnits.Imperial;
                 int tc = (int)Math.Round(ft ? d.TempC * 1.8f + 32f : d.TempC);
-                ReadOnlySpan<char> temp = ScopeStr.Cat(tc >= 0 ? "+" : "", tc, ft ? "°F" : "°C");
+                ReadOnlySpan<char> temp = ScopeStr.Cat(tc >= 0 ? "+" : "", tc, ft ? MfdStrings.Scope.FahrenheitUnit : MfdStrings.Scope.CelsiusUnit);
                 float left = right - ScopeCanvas.TextW(temp, HudType.Label);
                 if (left - 9f >= skyEnd + 6f)
                 {

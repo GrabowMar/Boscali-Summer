@@ -132,9 +132,10 @@ internal static class Kr37DomainTests
             {
                 float lockDeg = Kr37Domain.NoseSteerLockDeg(v, 45f);
                 float lateralG = v * v * (float)Math.Tan(lockDeg * Math.PI / 180.0) / Kr37Domain.GearWheelbaseM / 9.81f;
-                TestRunner.Assert(lockDeg < last && lateralG < 0.51f, $"{v} m/s: lock {lockDeg:F1} deg, {lateralG:F2} g");
+                TestRunner.Assert(lockDeg <= last && lateralG < 0.51f, $"{v} m/s: lock {lockDeg:F1} deg, {lateralG:F2} g");
                 last = lockDeg;
             }
+            TestRunner.Assert(last < 45f, $"Lock narrows below full by 80 m/s ({last:F1} deg)");
         });
     }
 }

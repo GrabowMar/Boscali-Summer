@@ -16,7 +16,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     private readonly RunwaySurfaceFx runway = new RunwaySurfaceFx();
     private readonly AirfieldLights airfield = new AirfieldLights();
     private readonly CityLights city = new CityLights();
-    private readonly VegetationDressing vegetation = new VegetationDressing();
     private readonly Vapour vapour = new Vapour();
     private readonly SkyOptics optics = new SkyOptics();
     private readonly MissileBoom boom = new MissileBoom();
@@ -73,7 +72,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         runway.Reset();
         airfield.Reset();
         city.Reset();
-        vegetation.Reset();
         vapour.Reset();
         optics.Reset();
         boom.Reset();
@@ -161,7 +159,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         bool airfieldOn = settings.AirfieldLightsEnabled.Value && !ForeignMods.AirfieldYielded;
         airfield.Tick(eyeGlobal, airfieldOn, fieldLight, Time.time);
         city.Tick(eyeGlobal, settings.CityLightsEnabled.Value, night);
-        vegetation.Tick(eye, settings.ForestVariationEnabled.Value, settings.UnderbrushEnabled.Value);
 
         vapour.Tick(eyeLocal, settings.VapourEnabled.Value, humidity, light);
         optics.Tick(eye, settings.SkyOpticsEnabled.Value, haveSky, sky, rainAhead, at.y, dt);
@@ -178,8 +175,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         state["fxRunwaySurface"] = runway.Particles;
         state["fxAirfields"] = airfield.Fields;
         state["fxCityLights"] = city.Lights;
-        state["fxForests"] = vegetation.StyledForests;
-        state["fxGrass"] = vegetation.StyledGrass;
         state["fxVapour"] = vapour.Tracked;
         state["fxVapourCone"] = vapour.PeakCone;
         state["fxVapourTip"] = vapour.PeakTip;

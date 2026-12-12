@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 
 internal static class MapAirfields
 {
-    private const float PavingHeight = .12f;
+    private const float PavingHeight = .30f; // the bake's PaveUp and mapgen.civil.PAVE_UP
 
     internal static void Build(MapManifest map, int index, Transform pad, Airbase donor, List<NetworkIdentity> identities, MapSettingsManager manager = null)
     {
@@ -39,11 +39,15 @@ internal static class MapAirfields
             box.center = new Vector3(b.center.x, PavingHeight - 0.5f, b.center.z);
             box.size = new Vector3(Mathf.Max(1f, b.size.x), 1f, Mathf.Max(1f, b.size.z));
         }
+        // LandingGear treats any collider whose material is not the terrain's as tarmac (no dust, no sinking, taxi
+        // and brake grip), so the paved slab gets its own material while everything else keeps the ground's.
+        PhysicMaterial tarmac = Tarmac(ground);
         foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true))
             if (collider.enabled)
             {
                 collider.gameObject.layer = PhysicsLayers.Statics;
-                if (ground != null) collider.sharedMaterial = ground;
+                if (collider.transform == surfacePad && tarmac != null) collider.sharedMaterial = tarmac;
+                else if (ground != null) collider.sharedMaterial = ground;
             }
         DressPaving(pad, strip, manager);
 
@@ -108,6 +112,21 @@ internal static class MapAirfields
         int pens = BuildFacilities(map, index, pad, airbase, identities);
         MapCatalog.Log?.LogInfo($"[Maps] {saved.DisplayName}: {strip.length:F0} × {strip.width:F0} m runway, " +
             $"{airbase.taxiNetwork.roads.Count} taxi legs, {airbase.runways[0].exitPoints.Length} exits, {pens} aircraft buildings.");
+    }
+
+    private static PhysicMaterial tarmac;
+
+    private static PhysicMaterial Tarmac(PhysicMaterial ground)
+    {
+        if (tarmac != null) return tarmac;
+        if (ground == null) return null;
+        tarmac = new PhysicMaterial("bs_tarmac")
+        {
+            dynamicFriction = ground.dynamicFriction, staticFriction = ground.staticFriction, bounciness = ground.bounciness,
+            frictionCombine = ground.frictionCombine, bounceCombine = ground.bounceCombine,
+            hideFlags = HideFlags.DontUnloadUnusedAsset,
+        };
+        return tarmac;
     }
 
     private static void DressPaving(Transform pad, MapManifest.Strip strip, MapSettingsManager manager)

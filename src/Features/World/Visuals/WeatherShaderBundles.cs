@@ -42,7 +42,6 @@ internal static class CanopyShaderBundle
         warmed += WarmOne(updateShader) ? 1 : 0;
         warmed += WarmOne(flightCloudShader) ? 1 : 0;
         warmed += WarmOne(flightCloudCompositeShader) ? 1 : 0;
-        warmed += WarmOne(SurfaceShaderBundle.Terrain) ? 1 : 0;
         warmed += WarmOne(SurfaceShaderBundle.Ocean) ? 1 : 0;
         watch.Stop();
         return warmed > 0 ? watch.ElapsedMilliseconds : -1;
@@ -145,13 +144,10 @@ internal static class CanopyShaderBundle
 internal static class SurfaceShaderBundle
 {
     private const string Resource = "BoscaliSummer.Weather.surfaces.bundle";
-    private static Shader terrain, ocean;
-    private static Texture2D detail;
+    private static Shader ocean;
     private static bool attempted;
 
-    internal static Shader Terrain { get { Load(); return terrain; } }
     internal static Shader Ocean { get { Load(); return ocean; } }
-    internal static Texture2D Detail { get { Load(); return detail; } }
 
     private static void Load()
     {
@@ -162,22 +158,13 @@ internal static class SurfaceShaderBundle
             AssetBundle bundle = AssetStore.Bundle(Resource, 2 * 1024 * 1024);
             if (bundle == null) return;
             foreach (Shader s in bundle.LoadAllAssets<Shader>())
-            {
-                if (s == null || !s.isSupported) continue;
-                if (s.name == "Boscali/TerrainDetail") terrain = s;
-                if (s.name == "Boscali/Ocean") ocean = s;
-            }
-            foreach (Texture2D texture in bundle.LoadAllAssets<Texture2D>())
-                if (texture != null && texture.name == "terrain-detail" && texture.width == 256 &&
-                    texture.height == 256 && texture.mipmapCount > 1) detail = texture;
-            if (detail == null) terrain = null;
-            if (terrain != null || ocean != null) return;
+                if (s != null && s.isSupported && s.name == "Boscali/Ocean") ocean = s;
+            if (ocean != null) return;
             AssetStore.ReleaseBundle(Resource, true);
         }
         catch (Exception error)
         {
-            terrain = ocean = null;
-            detail = null;
+            ocean = null;
             AssetStore.ReleaseBundle(Resource, true);
             Debug.LogWarning("[BoscaliSummer] Surface assets unavailable: " + error.Message);
         }

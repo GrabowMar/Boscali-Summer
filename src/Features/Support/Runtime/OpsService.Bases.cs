@@ -80,6 +80,8 @@ internal sealed partial class OpsService
         public readonly List<BaseModule> Modules = new List<BaseModule>(10);
         /// <summary>The base's OPS sites by <see cref="WarOpsSiteKind"/> (none for the satellite).</summary>
         public readonly ServerSite[] Sites = new ServerSite[6];
+        /// <summary>What the owner's authorizations let this base do (see <see cref="OpsService.ResolveAuthority"/>); refreshed every tick.</summary>
+        public OpsAuthority Authority = OpsAuthority.Cleared;
     }
 
     private readonly List<ServerBase> serverBases = new List<ServerBase>(8);
@@ -87,12 +89,48 @@ internal sealed partial class OpsService
     private readonly List<OpsPlot> plotScratch = new List<OpsPlot>(10);
     private readonly List<BaseModule> moduleScratch = new List<BaseModule>(10);
     private readonly List<OpsSiteRecord> ownerSites = new List<OpsSiteRecord>(8);
-    private readonly byte[] levelScratch = new byte[4];
+    private readonly byte[] levelScratch = new byte[OpsDoctrine.BranchCount];
+    // Perks each owner's standing SKILL buildings grant, published to Wing through BaseBenefitState; rebuilt each tick.
+    private readonly Dictionary<ulong, uint> perkMasks = new Dictionary<ulong, uint>(8), perkScratch = new Dictionary<ulong, uint>(8);
     private int nextBaseId = 1, truckSerial;
     private float nextAiGrowAt;
 
     /// <summary>Every base the local machine knows (own side's, and the enemy's for the world art; see Tracked).</summary>
     internal IReadOnlyList<OpsBaseWire> Bases => baseCache;
+
+    private readonly List<WarOpsBaseView> baseViews = new List<WarOpsBaseView>(8);
+    private readonly List<OpsFobModule> fobModules = new List<OpsFobModule>(10);
+    private int baseViewsRevision = -1, baseViewsCount = -1;
+    private byte baseViewsSide;
+    private ulong baseViewsOwner;
+
+    /// <summary>
+    /// The bases a map should draw: the local player's own, the side's others and the enemy's once found. Other
+    /// features read these through <see cref="WarState.OpsBases"/>; the list is rebuilt only when the OPS state moves on.
+    /// </summary>
+    internal IReadOnlyList<WarOpsBaseView> BaseViews()
+    {
+        byte side = WarState.LocalSide;
+        ulong owner = LocalOwner();
+        if (baseViewsRevision == opsRevision && baseViewsCount == baseCache.Count && baseViewsSide == side && baseViewsOwner == owner)
+            return baseViews;
+        baseViewsRevision = opsRevision;
+        baseViewsCount = baseCache.Count;
+        baseViewsSide = side;
+        baseViewsOwner = owner;
+        baseViews.Clear();
+        if (side == 0) return baseViews;
+        for (int i = 0; i < baseCache.Count; i++)
+        {
+            OpsBaseWire b = baseCache[i];
+            bool own = owner != PlayerIdentity.None && b.Side == side && b.Owner == owner;
+            if (!own && b.Side != side && !b.Tracked) continue;
+            OpsFobStatus status = b.Status(fobModules);
+            baseViews.Add(new WarOpsBaseView(b.Id, b.Side, own, b.Tracked, b.ZoneId, b.X, b.Z, b.Heading,
+                status.Phase, status.StandingCore, status.Inbound, status.FirstEta, status.LastEta));
+        }
+        return baseViews;
+    }
 
     internal static ulong LocalOwner() =>
         GameManager.GetLocalPlayer<Player>(out Player p) && p != null ? PlayerIdentity.Of(p) : PlayerIdentity.None;
@@ -140,7 +178,9 @@ internal sealed partial class OpsService
         switch (order)
         {
             case OrderFound:
-                ok = b != null ? Fail("You already have a FOB: move it instead", out sentence) : TryFoundBase(side, owner, ownerName, x, z, out sentence);
+                ok = b != null ? Fail("You already have a FOB: move it instead", out sentence)
+                    : x == 0f && z == 0f ? Fail("Pick a site for the FOB on the map", out sentence)
+                    : TryFoundBase(side, owner, ownerName, x, z, out sentence);
                 break;
             case OrderBuild:
                 ok = b == null ? Fail("Found a FOB first", out sentence)
@@ -148,7 +188,9 @@ internal sealed partial class OpsService
                     : TryBuildModule(b, (OpsModule)module, out sentence);
                 break;
             case OrderRelocate:
-                ok = b == null ? Fail("Found a FOB first", out sentence) : TryRelocateBase(b, x, z, out sentence);
+                ok = b == null ? Fail("Found a FOB first", out sentence)
+                    : x == 0f && z == 0f ? Fail("Pick the new site on the map", out sentence)
+                    : TryRelocateBase(b, x, z, out sentence);
                 break;
             case OrderDismantle:
                 ok = b == null ? Fail("Found a FOB first", out sentence)
@@ -189,7 +231,7 @@ internal sealed partial class OpsService
         var b = new ServerBase
         {
             Id = id, Owner = owner, OwnerName = string.IsNullOrEmpty(ownerName) ? "COMMAND" : ownerName, Side = side,
-            X = bx, Z = bz, Heading = heading, Seed = seed, ZoneId = zoneId,
+            X = bx, Z = bz, Heading = heading, Seed = seed, ZoneId = zoneId, Authority = ResolveAuthority(owner),
         };
         serverBases.Add(b);
         var m = new BaseModule { Module = OpsModule.CommandPost, Plot = plotScratch[0] };
@@ -206,7 +248,9 @@ internal sealed partial class OpsService
             serverBases.Remove(b);
             return Fail("Not enough Pool", out sentence);
         }
-        sentence = $"FOB founded near {ResolveZoneName(zoneId)}: command post on its way";
+        float snapped = MathF.Sqrt((bx - x) * (bx - x) + (bz - z) * (bz - z));
+        string shifted = (x != 0f || z != 0f) && snapped > 150f ? $", shifted {(int)snapped} m to open ground" : string.Empty;
+        sentence = $"FOB site marked near {ResolveZoneName(zoneId)}: building the command post ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s){shifted}";
         logger?.LogInfo($"[Support.Ops] Side-{side} FOB #{id} ({b.OwnerName}) at ({bx:0}, {bz:0}) facing {heading:0}");
         return true;
     }
@@ -221,7 +265,7 @@ internal sealed partial class OpsService
         if (!rebuild)
         {
             byte core = BuiltLevels(b, levelScratch);
-            if (!OpsDoctrine.CanBuild(core, levelScratch, module, out string why)) return Fail(why, out sentence);
+            if (!OpsDoctrine.CanBuild(core, levelScratch, module, b.Authority, out string why)) return Fail(why, out sentence);
         }
         float cost = def.Cost * (rebuild ? OpsDoctrine.RebuildFactor : 1f);
         float eff = OpsDefinitions.EffectiveCost(cost, WarState.GetOpsCostFactor(b.Side));
@@ -305,8 +349,8 @@ internal sealed partial class OpsService
         BaseModule m = FindModule(b, module);
         if (m == null) return Fail(def.Name + " is not built", out sentence);
         if (def.IsCore) return Fail("The core track stays: move the FOB instead", out sentence);
-        if (def.Level < OpsDoctrine.MaxLevel && FindModule(b, OpsDoctrine.Branch(def.Family, def.Level + 1)) != null)
-            return Fail($"Dismantle the {OpsDoctrine.Def(OpsDoctrine.Branch(def.Family, def.Level + 1)).Name} first", out sentence);
+        if (def.Level < OpsDoctrine.MaxLevel && FindModule(b, OpsDoctrine.BranchModule(def.Branch, def.Level + 1)) != null)
+            return Fail($"Dismantle the {OpsDoctrine.Def(OpsDoctrine.BranchModule(def.Branch, def.Level + 1)).Name} first", out sentence);
         if (m.Sortie != null || m.State == ModuleOut) return Fail(def.Name + " is out on a mission", out sentence);
         b.Modules.Remove(m);
         if (m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
@@ -744,7 +788,7 @@ internal sealed partial class OpsService
             {
                 BaseModule m = b.Modules[k];
                 ref readonly OpsModuleDef d = ref OpsDoctrine.Def(m.Module);
-                if (d.IsCore || d.Family != rec.Family || m.State != ModuleEnRoute || m.ReturnAt > 0f || m.Truck == null) continue;
+                if (!d.IsOpsBranch || d.Family != rec.Family || m.State != ModuleEnRoute || m.ReturnAt > 0f || m.Truck == null) continue;
                 supplying = true;
                 if (m.Truck.EtaGameTime > until) until = m.Truck.EtaGameTime;
             }
@@ -982,7 +1026,7 @@ internal sealed partial class OpsService
         return null;
     }
 
-    /// <summary>Levels built per family (lost ones too, they keep their slot); returns the core level built.</summary>
+    /// <summary>Levels built per branch line, the skill line last (lost ones too, they keep their slot); returns the core level built.</summary>
     private static byte BuiltLevels(ServerBase b, byte[] levels)
     {
         Array.Clear(levels, 0, levels.Length);
@@ -991,23 +1035,78 @@ internal sealed partial class OpsService
         {
             ref readonly OpsModuleDef d = ref OpsDoctrine.Def(b.Modules[i].Module);
             if (d.IsCore) { if (d.Level > core) core = d.Level; }
-            else if (d.Level > levels[(int)d.Family]) levels[(int)d.Family] = d.Level;
+            else if (d.Level > levels[d.Branch]) levels[d.Branch] = d.Level;
         }
         return core;
     }
 
     /// <summary>How many of a family's levels stand in a row from the first: a lost module cuts the ones above it.</summary>
-    private static byte StandingLevel(ServerBase b, WarOpsFamily family)
+    private static byte StandingLevel(ServerBase b, WarOpsFamily family) => StandingLine(b, (int)family);
+
+    /// <summary>The same count for any branch line: an OPS family's number, or the skill line's.</summary>
+    private static byte StandingLine(ServerBase b, int branch)
     {
         byte level = 0;
         for (int l = 1; l <= OpsDoctrine.MaxLevel; l++)
         {
-            BaseModule m = FindModule(b, OpsDoctrine.Branch(family, l));
+            BaseModule m = FindModule(b, OpsDoctrine.BranchModule(branch, l));
             if (m == null || m.State == ModuleLost || m.State == ModuleEnRoute && m.ReturnAt <= 0f) break;
             level = (byte)l;
         }
         return level;
     }
+
+    /// <summary>Follows the owners' grades: a pick made since the last tick changes what their bases may build and run.</summary>
+    private bool RefreshAuthorities()
+    {
+        bool changed = false;
+        for (int i = 0; i < serverBases.Count; i++)
+        {
+            ServerBase b = serverBases[i];
+            OpsAuthority now = ResolveAuthority(b.Owner);
+            if (ReferenceEquals(now, b.Authority)) continue;
+            b.Authority = now;
+            changed = true;
+            if (b.Owner != PlayerIdentity.None) NotifyOwner(b, HudTone.Info, "Authorizations updated: " + now.Summary);
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// Works out which wing perks each owner's standing SKILL buildings grant and tells Wing when that changed. A
+    /// building that is packed up, driving in or wrecked grants nothing; the owner's own aircraft and wing get the rest.
+    /// </summary>
+    private void RefreshBenefits()
+    {
+        perkScratch.Clear();
+        for (int i = 0; i < serverBases.Count; i++)
+        {
+            ServerBase b = serverBases[i];
+            if (b.Owner == PlayerIdentity.None || b.Moving) continue;
+            uint mask = 0u;
+            for (int k = 0; k < b.Modules.Count; k++)
+                if (b.Modules[k].State == ModuleStanding) mask |= OpsSkillPerks.Grants(b.Modules[k].Module);
+            if (mask == 0u) continue;
+            perkScratch.TryGetValue(b.Owner, out uint have);
+            perkScratch[b.Owner] = have | mask;
+        }
+        bool changed = perkScratch.Count != perkMasks.Count;
+        if (!changed)
+        {
+            foreach (KeyValuePair<ulong, uint> pair in perkScratch)
+            {
+                if (perkMasks.TryGetValue(pair.Key, out uint existing) && existing == pair.Value) continue;
+                changed = true;
+                break;
+            }
+        }
+        if (!changed) return;
+        perkMasks.Clear();
+        foreach (KeyValuePair<ulong, uint> pair in perkScratch) perkMasks[pair.Key] = pair.Value;
+        BaseBenefitState.Changed(perkMasks.Count > 0);
+    }
+
+    private uint PerkMaskOf(ulong owner) => perkMasks.TryGetValue(owner, out uint mask) ? mask : 0u;
 
     private static OpsDoctrineState DoctrineState(ServerBase b)
     {
@@ -1021,7 +1120,7 @@ internal sealed partial class OpsService
         int built = 0;
         for (int i = 0; i < b.Modules.Count; i++) if (!OpsDoctrine.Def(b.Modules[i].Module).IsCore) built++;
         return new OpsDoctrineState(core, StandingLevel(b, WarOpsFamily.Fires), StandingLevel(b, WarOpsFamily.Space),
-            StandingLevel(b, WarOpsFamily.Cyber), StandingLevel(b, WarOpsFamily.Sof), (byte)built);
+            StandingLevel(b, WarOpsFamily.Cyber), StandingLevel(b, WarOpsFamily.Sof), (byte)built, StandingLine(b, OpsDoctrine.SkillBranch));
     }
 
     /// <summary>A family's mission cost factor at the owner's base: a level-3 branch is a specialist's.</summary>
@@ -1192,7 +1291,7 @@ internal sealed partial class OpsService
         {
             Id = b.Id, Owner = b.Owner, OwnerName = b.OwnerName, Side = b.Side, X = b.X, Z = b.Z, Heading = b.Heading,
             Seed = b.Seed, ZoneId = b.ZoneId, Moving = b.Moving, Tracked = tracked, Until = until, Doctrine = DoctrineState(b),
-            Modules = modules, SiteIds = sites,
+            Modules = modules, SiteIds = sites, Authority = b.Authority,
         };
     }
 

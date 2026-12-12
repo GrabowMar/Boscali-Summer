@@ -24,7 +24,7 @@ internal static class CargoStationRead
         {
             string key = Key(weapon);
             if (Is(key, "VG_Hamilcar") || Is(key, "VG_HawcX") || Is(key, "VG_Kestrel")) return CargoKind.Glider;
-            if (key == "AB_Paratroopers_x16") return CargoKind.Paratroopers;
+            if (key == "AB_Paratroopers_x16" || key == "AB_Paratroopers_x8") return CargoKind.Paratroopers;
             if (weapon is MountedTroops) kind = CargoKind.Troops;
         }
         return kind;
@@ -36,7 +36,7 @@ internal static class CargoStationRead
         foreach (Weapon weapon in station.Weapons)
         {
             string key = Key(weapon);
-            if (key == "AB_Paratroopers_x16" || Is(key, "VG_Hamilcar") || Is(key, "VG_HawcX")) return true;
+            if (key == "AB_Paratroopers_x16" || key == "AB_Paratroopers_x8" || Is(key, "VG_Hamilcar") || Is(key, "VG_HawcX")) return true;
         }
         return false;
     }

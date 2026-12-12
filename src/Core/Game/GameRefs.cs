@@ -47,13 +47,6 @@ internal static class GameRefs
         public static readonly FieldInfo VolumeManagerDefaultStack = typeof(VolumeManager).GetField(
             "m_DefaultStack", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        public static readonly PropertyInfo UniversalRendererPostProcessPass = Reflect.Property(
-            typeof(UniversalRenderer), "postProcessPass");
-
-        public static readonly FieldInfo PostProcessPassData = UniversalRendererPostProcessPass != null
-            ? Reflect.Field(UniversalRendererPostProcessPass.PropertyType, "m_Data")
-            : null;
-
         public static readonly MethodInfo CameraDataGetOrCreateVolumeStack = Reflect.TryMethod(
             typeof(UniversalAdditionalCameraData), "GetOrCreateVolumeStack");
     }
@@ -123,6 +116,14 @@ internal static class GameRefs
 
         public static readonly MethodInfo MissileDetonate = Reflect.TryMethod(
             typeof(Missile), nameof(Missile.Detonate), new[] { typeof(Vector3), typeof(bool), typeof(bool) });
+
+        public static readonly FieldInfo MissileSeekerField = Reflect.Field(typeof(Missile), "seeker");
+
+        public static readonly FieldInfo IrSeekerDazzleAmount = Reflect.Field(typeof(IRSeeker), "dazzleAmount");
+
+        public static readonly FieldInfo IrSeekerIRTarget = Reflect.Field(typeof(IRSeeker), "IRTarget");
+
+        public static readonly MethodInfo IrSeekerLoseLock = Reflect.TryMethod(typeof(IRSeeker), "LoseLock", Type.EmptyTypes);
 
         public static readonly MethodInfo MissileNetworkTransformApplySnapshot = Reflect.TryMethod(
             typeof(MissileNetworkTransform), "ApplySnapshot");
@@ -451,6 +452,7 @@ internal static class GameRefs
         public static readonly Type SwivelThrusterType = AccessTools.Inner(typeof(SwivelDuctSystem), "Thruster");
 
         public static readonly FieldInfo SwivelAircraft = Reflect.Field(typeof(SwivelDuctSystem), "aircraft");
+        public static readonly FieldInfo SwivelMode = Reflect.Field(typeof(SwivelDuctSystem), "swivelDuctMode");
         public static readonly FieldInfo SwivelBearings = Reflect.Field(typeof(SwivelDuctSystem), "bearings");
         public static readonly FieldInfo SwivelLiftFans = Reflect.Field(typeof(SwivelDuctSystem), "liftFans");
         public static readonly FieldInfo SwivelMovingPanels = Reflect.Field(typeof(SwivelDuctSystem), "movingPanels");
@@ -725,8 +727,6 @@ internal static class GameRefs
         {
             Check(UrpRefs.CameraDataCachedVolumeStacks, "UniversalAdditionalCameraData.s_CachedVolumeStacks", missing);
             Check(UrpRefs.VolumeManagerDefaultStack, "VolumeManager.m_DefaultStack", missing);
-            Check(UrpRefs.UniversalRendererPostProcessPass, "UniversalRenderer.postProcessPass", missing);
-            Check(UrpRefs.PostProcessPassData, "PostProcessPass.m_Data", missing);
         }
 
         CheckReturnType(NativeCore.MapLoaderLoad, typeof(UniTask<MapLoader.LoadResult>), "MapLoader.Load", missing);
@@ -755,6 +755,10 @@ internal static class GameRefs
         CheckFieldType(NativeCore.MissileInputs, typeof(Vector3), "Missile.inputs", missing);
         CheckFieldType(NativeCore.MissileLocalAngularVel, typeof(Vector3), "Missile.localAngularVel", missing);
         Check(NativeCore.MissileDetonate, "Missile.Detonate", missing);
+        Check(NativeCore.MissileSeekerField, "Missile.seeker", missing);
+        CheckFieldType(NativeCore.IrSeekerDazzleAmount, typeof(float), "IRSeeker.dazzleAmount", missing);
+        Check(NativeCore.IrSeekerIRTarget, "IRSeeker.IRTarget", missing);
+        Check(NativeCore.IrSeekerLoseLock, "IRSeeker.LoseLock", missing);
         Check(NativeCore.MissileNetworkTransformApplySnapshot, "MissileNetworkTransform.ApplySnapshot", missing);
         Check(NativeCore.ThreatListMissileAlarmSetup, "ThreatList.MissileAlarm.Setup", missing);
         Check(NativeCore.NavLightToggle, "NavLights.NavLight.Toggle", missing);
@@ -861,6 +865,7 @@ internal static class GameRefs
         Check(AircraftRefs.SarhSeekerTargetTransform, "SARHSeeker.targetTransform", missing);
 
         Check(AircraftRefs.SwivelDuctModeType, "SwivelDuctSystem.SwivelDuctMode", missing);
+        CheckFieldType(AircraftRefs.SwivelMode, AircraftRefs.SwivelDuctModeType, "SwivelDuctSystem.swivelDuctMode", missing);
         Check(AircraftRefs.SwivelBearingType, "SwivelDuctSystem.Bearing", missing);
         Check(AircraftRefs.SwivelLiftFanType, "SwivelDuctSystem.LiftFan", missing);
         Check(AircraftRefs.SwivelMovingPanelType, "SwivelDuctSystem.MovingPanel", missing);

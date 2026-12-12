@@ -128,6 +128,43 @@ internal static class Kr37LiveryPatch
 }
 
 [HarmonyPatch]
+internal static class Kr37TakeoffButtonPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterToggleAutoHover;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft != null;
+
+    private static bool Prefix(ControlsFilter __instance, Aircraft ___aircraft)
+    {
+        try
+        {
+            if (___aircraft == null || !Kr37Template.Is(___aircraft) || !GameManager.IsLocalAircraft(___aircraft) ||
+                ___aircraft.IsAutoHoverEnabled() || (__instance.HasAutoHover() && !___aircraft.IsLanded()) ||
+                !___aircraft.TryGetComponent(out Kr37Propulsion propulsion)) return true;
+            propulsion.ToggleVectoring();
+            return false;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Kr37TakeoffButtonPatch), ex); return true; }
+    }
+}
+
+[HarmonyPatch]
+internal static class Kr37FlightCommandPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterFilter;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft != null;
+
+    private static void Prefix(Aircraft ___aircraft, Vector3 rawInputs)
+    {
+        try
+        {
+            if (___aircraft != null && ___aircraft.TryGetComponent(out Kr37Propulsion propulsion))
+                propulsion.CaptureCommand(rawInputs);
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Kr37FlightCommandPatch), ex); }
+    }
+}
+
+[HarmonyPatch]
 internal static class Kr37SwivelDuctFixedUpdatePatch
 {
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.SwivelFixedUpdate;

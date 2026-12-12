@@ -67,7 +67,7 @@ internal static class CoreEffectsModules
             ScorchDecalMaterialResolver.Diagnostics = ctx.Registry.Diagnostics;
 
             PostFxService postFx = ctx.AddSceneService<PostFxService>(15);
-            postFx.Configure(settings, ctx.Logger);
+            postFx.Configure(settings);
             ctx.AddClientEffect(postFx);
 
             FireVisualsManager visuals = ctx.AddSceneService<FireVisualsManager>(27);

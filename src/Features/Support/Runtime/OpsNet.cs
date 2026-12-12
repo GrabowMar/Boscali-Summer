@@ -54,9 +54,24 @@ internal sealed class OpsBaseWire
     public float Until;
     /// <summary>What stands, as the host counts it (returning trucks count).</summary>
     public OpsDoctrineState Doctrine;
+    /// <summary>What the owner's authorizations let this base do, as the host resolved it (grades; every tier cleared for AI).</summary>
+    public OpsAuthority Authority = OpsAuthority.Cleared;
     public OpsModuleWire[] Modules = Array.Empty<OpsModuleWire>();
     /// <summary>The base's OPS site ids by WarOpsSiteKind; 0 = none.</summary>
     public int[] SiteIds = Array.Empty<int>();
+
+    /// <summary>What the base is doing, read from its modules. <paramref name="scratch"/> is reused, so no list is allocated.</summary>
+    public OpsFobStatus Status(List<OpsFobModule> scratch)
+    {
+        scratch.Clear();
+        for (int i = 0; i < Modules.Length; i++)
+        {
+            OpsModuleWire m = Modules[i];
+            scratch.Add(new OpsFobModule((OpsModule)m.Module, m.State == OpsService.ModuleStanding || m.State == OpsService.ModuleOut,
+                m.State == OpsService.ModuleEnRoute, m.Eta));
+        }
+        return OpsFobStatus.Read(scratch, Moving);
+    }
 
     public bool TryGetModule(OpsModule module, out OpsModuleWire m)
     {
@@ -70,7 +85,7 @@ internal sealed class OpsBaseWire
         return false;
     }
 
-    /// <summary>Levels built per family, lost ones too (they keep their slot); returns the core level built.</summary>
+    /// <summary>Levels built per branch line, the skill line last, lost ones too (they keep their slot); returns the core level built.</summary>
     public byte BuiltLevels(byte[] levels)
     {
         Array.Clear(levels, 0, levels.Length);
@@ -79,7 +94,7 @@ internal sealed class OpsBaseWire
         {
             ref readonly OpsModuleDef d = ref OpsDoctrine.Def((OpsModule)Modules[i].Module);
             if (d.IsCore) { if (d.Level > core) core = d.Level; }
-            else if (d.Level > levels[(int)d.Family]) levels[(int)d.Family] = d.Level;
+            else if (d.Branch < levels.Length && d.Level > levels[d.Branch]) levels[d.Branch] = d.Level;
         }
         return core;
     }
@@ -139,7 +154,7 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 4;
+    internal const byte ProtocolVersion = 5;
 
     private const float CallIntervalSeconds = 0.35f;
     private const int MaxSites = 64;
@@ -429,6 +444,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteByte(d.Cyber);
         w.WriteByte(d.Sof);
         w.WriteByte(d.Built);
+        w.WriteByte(d.Skill);
+        OpsAuthority auth = b.Authority ?? OpsAuthority.Cleared;
+        w.WriteByte(auth.Space);
+        w.WriteByte(auth.Cyber);
+        w.WriteByte(auth.Sof);
         OpsModuleWire[] modules = b.Modules ?? Array.Empty<OpsModuleWire>();
         int mc = Math.Min(modules.Length, OpsDoctrine.ModuleCount);
         w.WriteByte((byte)mc);
@@ -469,7 +489,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         };
         byte core = Level(r.ReadByte()), fires = Level(r.ReadByte()), space = Level(r.ReadByte());
         byte cyber = Level(r.ReadByte()), sof = Level(r.ReadByte()), built = Math.Min(r.ReadByte(), (byte)OpsDoctrine.ModuleCount);
-        b.Doctrine = new OpsDoctrineState(core, fires, space, cyber, sof, built);
+        byte skill = Level(r.ReadByte());
+        b.Doctrine = new OpsDoctrineState(core, fires, space, cyber, sof, built, skill);
+        b.Authority = OpsAuthority.Of(r.ReadByte(), r.ReadByte(), r.ReadByte());
         int mc = Math.Min((int)r.ReadByte(), OpsDoctrine.ModuleCount);
         var modules = mc > 0 ? new OpsModuleWire[mc] : Array.Empty<OpsModuleWire>();
         int kept = 0;
