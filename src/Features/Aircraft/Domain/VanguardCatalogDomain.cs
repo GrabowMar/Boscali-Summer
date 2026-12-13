@@ -4,8 +4,54 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
-// Slots 8 and 9 belonged to the retired Glaive gun drones. Keep the remaining wire values stable.
-internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Screen, Scout = 10, Lander, Asat, Dispenser, Swarm }
+// Slots 8 and 9 belonged to the retired Glaive gun drones; slot 2 belonged to retired MaldJ. Keep all wire values stable; append >= 15 only.
+internal enum VanguardRole
+{
+    None = 0,
+    Decoy = 1,
+    Jammer = 2,
+    Drone = 3,
+    Glider = 4,
+    Interceptor = 5,
+    Torpedo = 6,
+    Screen = 7,
+    Scout = 10,
+    Lander = 11,
+    Asat = 12,
+    Dispenser = 13,
+    Swarm = 14,
+    Blackout = 15,
+    BaitChute = 16,
+    Penetrator = 17,
+    Obscurant = 18,
+    Thermobaric = 19,
+    AirMine = 20,
+}
+
+// Collision-free Mirage NetworkIdentity.PrefabHash FourCCs ("VG.." = 0x5647....) for Vanguard 2.0 runtime prefabs.
+internal static class VanguardPrefabHashes
+{
+    public const int BaitChute = 0x56474243;  // VGBC
+    public const int Blackout = 0x5647424C;   // VGBL
+    public const int Wasp = 0x56475753;       // VGWS
+    public const int WaspEr = 0x56475745;     // VGWE
+    public const int Hornet = 0x5647484E;     // VGHN
+    public const int Crockett = 0x5647434B;   // VGCK
+    public const int Tecton = 0x56475443;     // VGTC
+    public const int Hadrian = 0x56474844;    // VGHD
+    public const int Fenrir = 0x5647464E;     // VGFN
+    public const int FenrirAt = 0x56474641;   // VGFA
+    public const int DropTank = 0x56474454;   // VGDT
+    public const int Veil = 0x5647564C;       // VGVL
+    public const int Tempest = 0x5647544D;    // VGTM
+    public const int Skyweb = 0x56475357;     // VGSW
+
+    public static readonly int[] All =
+    {
+        BaitChute, Blackout, Wasp, WaspEr, Hornet, Crockett, Tecton,
+        Hadrian, Fenrir, FenrirAt, DropTank, Veil, Tempest, Skyweb,
+    };
+}
 
 internal static class VanguardKeys
 {
@@ -39,6 +85,60 @@ internal static class VanguardKeys
     public const string Apogee = "VG_Apogee";
     public const string ApogeeMount = "VG_Apogee_Rail";
 
+    // Vanguard 2.0 unit & munition keys
+    public const string BaitChute = "VG_BaitChute";
+    public const string Blackout = "VG_Blackout";
+    public const string Wasp = "VG_Wasp";
+    public const string WaspEr = "VG_WaspER";
+    public const string Hornet = "VG_Hornet";
+    public const string Crockett = "VG_Crockett";
+    public const string Tecton = "VG_Tecton";
+    public const string Hadrian = "VG_Hadrian";
+    public const string Fenrir = "VG_Fenrir";
+    public const string FenrirAt = "VG_FenrirAT";
+    public const string DropTank = "VG_DropTank";
+    public const string Veil = "VG_Veil";
+    public const string Tempest = "VG_Tempest";
+    public const string Skyweb = "VG_Skyweb";
+
+    // Vanguard 2.0 weapon mount keys
+    public const string BlackoutSingle = "VG_Blackout_Single";
+    public const string BlackoutBay = "VG_Blackout_Bay";
+    public const string HailstormMount = "VG_Hailstorm_Pod";
+    public const string WaspMount = "VG_Wasp_Pod";
+    public const string HornetMount = "VG_Hornet_Pod";
+    public const string CrockettSingle = "VG_Crockett_Single";
+    public const string CrockettDouble = "VG_Crockett_Double";
+    public const string TectonMount = "VG_Tecton_Mount";
+    public const string HadrianSingle = "VG_Hadrian_Single";
+    public const string HadrianTwin = "VG_Hadrian_Twin";
+    public const string HadrianBay = "VG_Hadrian_Bay";
+    public const string HadrianPallet = "VG_Hadrian_Pallet";
+    public const string DropTankLight = "VG_DropTank_Light";
+    public const string DropTankHeavy = "VG_DropTank_Heavy";
+    public const string VeilMount = "VG_Veil_Pod";
+    public const string TempestMount = "VG_Tempest_Mount";
+    public const string ViperMount = "VG_Viper_Mount";
+    public const string SkywebMount = "VG_Skyweb_Pod";
+
+    // Vanguard 2.0 WeaponInfo asset names
+    public const string WatchtowerInfo = "WI_VG_Watchtower";
+    public const string HailstormInfo = "WI_VG_Hailstorm";
+    public const string BaitChuteInfo = "WI_VG_BaitChute";
+    public const string BlackoutInfo = "WI_VG_Blackout";
+    public const string WaspInfo = "WI_VG_Wasp";
+    public const string HornetInfo = "WI_VG_Hornet";
+    public const string CrockettInfo = "WI_VG_Crockett";
+    public const string TectonInfo = "WI_VG_Tecton";
+    public const string HadrianInfo = "WI_VG_Hadrian";
+    public const string FenrirAtInfo = "WI_VG_FenrirAT";
+    public const string DropTankLightInfo = "WI_VG_DropTank_L";
+    public const string DropTankHeavyInfo = "WI_VG_DropTank_H";
+    public const string VeilInfo = "WI_VG_Veil";
+    public const string TempestInfo = "WI_VG_Tempest";
+    public const string ViperInfo = "WI_VG_Viper";
+    public const string SkywebInfo = "WI_VG_Skyweb";
+
     public static bool IsSteerable(VanguardRole role) =>
         role == VanguardRole.Decoy || role == VanguardRole.Jammer || role == VanguardRole.Drone || role == VanguardRole.Glider ||
         role == VanguardRole.Scout || role == VanguardRole.Lander;
@@ -58,8 +158,15 @@ internal static class VanguardKeys
             case Orca: return VanguardRole.Torpedo;
             case AleX: return VanguardRole.Screen;
             case Kestrel: return VanguardRole.Scout;
-            case Hamilcar: return VanguardRole.Lander;
+            case Hamilcar:
+            case Hadrian: return VanguardRole.Lander;
             case Apogee: return VanguardRole.Asat;
+            case Blackout: return VanguardRole.Blackout;
+            case BaitChute: return VanguardRole.BaitChute;
+            case Tecton: return VanguardRole.Penetrator;
+            case Veil: return VanguardRole.Obscurant;
+            case Tempest: return VanguardRole.Thermobaric;
+            case Skyweb: return VanguardRole.AirMine;
             default: return VanguardRole.None;
         }
     }
@@ -67,6 +174,9 @@ internal static class VanguardKeys
 
 internal static class VanguardPrices
 {
+    // Gun.SpawnBullet bills costPerRound per child muzzle (12 muzzles x 24 shells = $0.35M pod).
+    public const float HailstormShellCostPerMuzzle = 0.35f / (24f * 12f);
+
     public static float Munition(string jsonKey)
     {
         switch (jsonKey)
@@ -83,6 +193,39 @@ internal static class VanguardPrices
             case VanguardKeys.Hamilcar: return 2f;
             case VanguardKeys.Manta: return 6f;
             case VanguardKeys.Apogee: return 4f;
+            case VanguardKeys.Blackout: return 1.4f;
+            case VanguardKeys.Wasp:
+            case VanguardKeys.WaspEr: return 0.015f;
+            case VanguardKeys.Hornet: return 0.006f;
+            case VanguardKeys.Crockett: return 5f;
+            case VanguardKeys.Tecton: return 0.85f;
+            case VanguardKeys.Hadrian: return 0.65f;
+            case VanguardKeys.FenrirAt: return 0.02f;
+            case VanguardKeys.Veil: return 0.025f;
+            case VanguardKeys.Tempest: return 0.65f;
+            case VanguardKeys.Skyweb: return 0.05f;
+            default: return 0f;
+        }
+    }
+
+    public static float Mount(string jsonKey)
+    {
+        switch (jsonKey)
+        {
+            case VanguardKeys.WatchtowerMount: return 0.9f;
+            case VanguardKeys.HailstormMount: return 0.35f;
+            case VanguardKeys.DropTankLight: return 0.05f;
+            case VanguardKeys.DropTankHeavy: return 0.09f;
+            case VanguardKeys.ViperMount: return 0.75f;
+            default: return 0f;
+        }
+    }
+
+    public static float Vehicle(string jsonKey)
+    {
+        switch (jsonKey)
+        {
+            case VanguardKeys.Fenrir: return 0.45f;
             default: return 0f;
         }
     }
@@ -91,6 +234,7 @@ internal static class VanguardPrices
     {
         if (infoName == null) return 0f;
         if (infoName.Contains(VanguardKeys.LanceInfo)) return 0.08f;
+        if (infoName.Contains(VanguardKeys.HailstormInfo)) return HailstormShellCostPerMuzzle;
         return 0f;
     }
 }
