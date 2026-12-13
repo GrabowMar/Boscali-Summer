@@ -119,26 +119,28 @@ internal static class Kr37Cockpit
 
     private static void DisableStaticPlaceholders(Transform pilotAnchor, string seatNodeName, Dictionary<string, Transform> nodes)
     {
-        if (pilotAnchor != null)
+        StripPlaceholderVisual(pilotAnchor);
+        if (nodes != null && !string.IsNullOrEmpty(seatNodeName) &&
+            nodes.TryGetValue(seatNodeName, out Transform seatTf) && seatTf != null)
+            StripPlaceholderVisual(seatTf);
+    }
+
+    private static void StripPlaceholderVisual(Transform node)
+    {
+        if (node == null) return;
+        foreach (Renderer r in node.GetComponents<Renderer>())
         {
-            Renderer r = pilotAnchor.GetComponent<Renderer>();
-            if (r != null)
-            {
-                r.enabled = false;
-                r.forceRenderingOff = true;
-                Object.DestroyImmediate(r);
-            }
-            MeshFilter mf = pilotAnchor.GetComponent<MeshFilter>();
-            if (mf != null) Object.DestroyImmediate(mf);
+            if (r == null) continue;
+            r.enabled = false;
+            r.forceRenderingOff = true;
+            if (r is SkinnedMeshRenderer smr) smr.sharedMesh = null;
+            Object.DestroyImmediate(r);
         }
-        if (nodes.TryGetValue(seatNodeName, out Transform seatTf) && seatTf != null)
+        foreach (MeshFilter mf in node.GetComponents<MeshFilter>())
         {
-            Renderer sr = seatTf.GetComponent<Renderer>();
-            if (sr != null)
-            {
-                sr.enabled = false;
-                sr.forceRenderingOff = true;
-            }
+            if (mf == null) continue;
+            mf.sharedMesh = null;
+            Object.DestroyImmediate(mf);
         }
     }
 

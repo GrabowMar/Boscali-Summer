@@ -243,19 +243,8 @@ internal sealed class NightjarCockpit : MonoBehaviour
         foreach (MeshRenderer outer in exteriorNose)
         {
             Mesh full = outer.GetComponent<MeshFilter>().sharedMesh;
-            Vector3[] points = full.vertices;
-            int[] all = full.triangles;
-            var ahead = new List<int>();
-            for (int i = 0; i < all.Length; i += 3)
-            {
-                if (Mathf.Min(points[all[i]].z, Mathf.Min(points[all[i+1]].z, points[all[i+2]].z)) < 6.65f) continue;
-                ahead.Add(all[i]);
-                ahead.Add(all[i+1]);
-                ahead.Add(all[i+2]);
-            }
-            if (ahead.Count == 0) continue;
-            var segment = new Mesh { name = "Nightjar forward nose", vertices = points, normals = full.normals,
-                uv = full.uv, triangles = ahead.ToArray() };
+            Mesh segment = CompactForwardNose(full);
+            if (segment == null) continue;
             ownedMeshes.Add(segment);
             Transform node = Child("Nightjar forward nose", outer.transform, layer);
             node.gameObject.AddComponent<MeshFilter>().sharedMesh = segment;
@@ -265,6 +254,87 @@ internal sealed class NightjarCockpit : MonoBehaviour
             forward.Add(visible);
         }
         forwardNose = forward.ToArray();
+    }
+
+    private static Mesh CompactForwardNose(Mesh full, float minZ = 6.65f)
+    {
+        if (full == null) return null;
+        Vector3[] points = full.vertices;
+        int[] all = full.triangles;
+        if (points == null || points.Length == 0 || all == null || all.Length < 3) return null;
+
+        var ahead = new List<int>();
+        for (int i = 0; i + 2 < all.Length; i += 3)
+        {
+            int i0 = all[i], i1 = all[i + 1], i2 = all[i + 2];
+            if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= points.Length || i1 >= points.Length || i2 >= points.Length)
+                continue;
+            if (Mathf.Min(points[i0].z, Mathf.Min(points[i1].z, points[i2].z)) < minZ) continue;
+            ahead.Add(i0);
+            ahead.Add(i1);
+            ahead.Add(i2);
+        }
+        if (ahead.Count == 0) return null;
+
+        var remap = new int[points.Length];
+        for (int i = 0; i < remap.Length; i++) remap[i] = -1;
+        var kept = new List<int>();
+        var triangles = new int[ahead.Count];
+        for (int t = 0; t < ahead.Count; t++)
+        {
+            int src = ahead[t];
+            int dst = remap[src];
+            if (dst < 0)
+            {
+                dst = kept.Count;
+                remap[src] = dst;
+                kept.Add(src);
+            }
+            triangles[t] = dst;
+        }
+
+        int count = kept.Count;
+        Vector3[] srcNormals = full.normals;
+        Vector2[] srcUv = full.uv;
+        Vector2[] srcUv2 = full.uv2;
+        Vector4[] srcTangents = full.tangents;
+        Color[] srcColors = full.colors;
+
+        bool hasNormals = srcNormals != null && srcNormals.Length == points.Length;
+        bool hasUv = srcUv != null && srcUv.Length == points.Length;
+        bool hasUv2 = srcUv2 != null && srcUv2.Length == points.Length;
+        bool hasTangents = srcTangents != null && srcTangents.Length == points.Length;
+        bool hasColors = srcColors != null && srcColors.Length == points.Length;
+
+        var vertices = new Vector3[count];
+        Vector3[] normals = hasNormals ? new Vector3[count] : null;
+        Vector2[] uv = hasUv ? new Vector2[count] : null;
+        Vector2[] uv2 = hasUv2 ? new Vector2[count] : null;
+        Vector4[] tangents = hasTangents ? new Vector4[count] : null;
+        Color[] colors = hasColors ? new Color[count] : null;
+
+        for (int i = 0; i < count; i++)
+        {
+            int src = kept[i];
+            vertices[i] = points[src];
+            if (hasNormals) normals[i] = srcNormals[src];
+            if (hasUv) uv[i] = srcUv[src];
+            if (hasUv2) uv2[i] = srcUv2[src];
+            if (hasTangents) tangents[i] = srcTangents[src];
+            if (hasColors) colors[i] = srcColors[src];
+        }
+
+        var segment = new Mesh { name = "Nightjar forward nose" };
+        if (count > 65535) segment.indexFormat = IndexFormat.UInt32;
+        segment.vertices = vertices;
+        if (hasNormals) segment.normals = normals;
+        if (hasUv) segment.uv = uv;
+        if (hasUv2) segment.uv2 = uv2;
+        if (hasTangents) segment.tangents = tangents;
+        if (hasColors) segment.colors = colors;
+        segment.triangles = triangles;
+        segment.RecalculateBounds();
+        return segment;
     }
 
     private void FitMainDisplay(Renderer original, Transform warnings, Mesh mesh, Vector3[] face, Vector2[] uv)
