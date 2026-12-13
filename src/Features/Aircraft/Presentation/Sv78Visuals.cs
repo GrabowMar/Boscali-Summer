@@ -925,9 +925,8 @@ internal sealed class Sv78Animator : MonoBehaviour
             srcRenderer.sharedMaterials == null || srcRenderer.sharedMaterials.Length == 0)
             return false;
 
-        // Hide the procedural Blender placeholder mesh cleanly while reusing `Int_CabinSoldiers` as the preset toggle parent
-        foreach (Renderer r in soldierAnchor.GetComponents<Renderer>())
-            if (r != null) r.enabled = false;
+        // Strip the procedural Blender placeholder mesh & renderer cleanly while reusing `Int_CabinSoldiers` as the preset toggle parent
+        StripPlaceholderVisual(soldierAnchor);
 
         Bounds b = srcFilter.sharedMesh.bounds;
         // Uniform 0.85x scale fits 2x4 seated basegame soldiers cleanly inside SV-78's 1.95m x 1.78m x 2.29m cabin
@@ -952,6 +951,25 @@ internal sealed class Sv78Animator : MonoBehaviour
         Debug.Log("[SV78] Installed basegame soldier model '" + srcFilter.sharedMesh.name +
                   "' (" + srcFilter.sharedMesh.vertexCount + " verts) into cabin at scale " + soldierScale);
         return true;
+    }
+
+    private static void StripPlaceholderVisual(GameObject anchor)
+    {
+        if (anchor == null) return;
+        foreach (Renderer r in anchor.GetComponents<Renderer>())
+        {
+            if (r == null) continue;
+            r.enabled = false;
+            r.forceRenderingOff = true;
+            if (r is SkinnedMeshRenderer smr) smr.sharedMesh = null;
+            Object.DestroyImmediate(r);
+        }
+        foreach (MeshFilter mf in anchor.GetComponents<MeshFilter>())
+        {
+            if (mf == null) continue;
+            mf.sharedMesh = null;
+            Object.DestroyImmediate(mf);
+        }
     }
 
     private void Start()
