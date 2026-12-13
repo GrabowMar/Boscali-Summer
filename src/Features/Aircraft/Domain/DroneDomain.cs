@@ -27,9 +27,11 @@ internal static class DroneLink
         {
             case VanguardRole.Decoy: return "MALD-X";
             case VanguardRole.Jammer: return "MALD-J";
+            case VanguardRole.Blackout: return "BLACKOUT";
+            case VanguardRole.BaitChute: return "BAIT-C";
             case VanguardRole.Drone: return "REMORA";
             case VanguardRole.Glider: return "HAWC-X";
-            case VanguardRole.Scout: return "KESTREL";
+            case VanguardRole.Scout: return "SAKER";
             case VanguardRole.Lander: return "HAMILCAR";
             default: return "VANGUARD";
         }
@@ -41,9 +43,11 @@ internal static class DroneLink
         {
             case VanguardRole.Decoy: return "BAIT";
             case VanguardRole.Jammer: return "SHADOW";
+            case VanguardRole.Blackout: return "EMP";
+            case VanguardRole.BaitChute: return "DECOY";
             case VanguardRole.Drone: return "ARCHER";
             case VanguardRole.Glider: return "SKIP";
-            case VanguardRole.Scout: return "SPOTTER";
+            case VanguardRole.Scout: return "HUNTER";
             case VanguardRole.Lander: return "FREIGHT";
             default: return "";
         }
@@ -172,19 +176,36 @@ internal enum KestrelPhase : byte { Transit, Station, Depart }
 
 internal static class KestrelProfile
 {
+    public const string Name = "MQ-14 Saker";
+    public const string ShortName = "MQ-14";
+    public const string Description =
+        "Cargo-deployable hunter-killer UCAV. Unfolds after ramp exit to orbit for 12 minutes, spotting and laser-designating ground targets out to 8.5 km while carrying 4 MGR-40 Wasp precision micro-rockets for autonomous or piloted strikes.";
+
+    public const float Mass = 280f;
+    public const float Thrust = 1850f;
+    public const float Price = 2.4f;
+    public const float RadarSize = 0.08f;
     public const float FallbackRange = 3000f;
-    public const float CruiseSpeed = 80f;
-    public const float OrbitRadius = 800f;
-    public const float OrbitHeight = 1000f;
-    public const float MinAgl = 300f;
+    public const float CruiseSpeed = 95f;
+    public const float DashSpeed = 125f;
+    public const float OrbitRadius = 1200f;
+    public const float OrbitHeight = 1500f;
+    public const float MinAgl = 350f;
     public const float MaxDive = .2f, MaxClimb = .15f;
     public const float ClearSeconds = 2.5f;
-    public const float StationSeconds = 420f;
-    public const float HardCap = 900f;
+    public const float StationSeconds = 720f;
+    public const float HardCap = 1200f;
     public const float DepartSeconds = 8f;
-    public const float SpotRadius = 6500f;
+    public const float SpotRadius = 8500f;
     public const float SpotInterval = 2f;
     public const int SpotCap = 48;
+
+    // Armed Hunter-Killer payload (4x MGR-40 Wasp micro-rockets).
+    public const int Rounds = 4;
+    public const float FireRange = 6500f;
+    public const float FireCone = 55f;
+    public const float FireInterval = 2f;
+    public const float LookSeconds = 12f;
 
     private const float Scale = GlaiveProfile.OrbitRadius / OrbitRadius;
 
@@ -192,7 +213,8 @@ internal static class KestrelProfile
 
     public static bool Capture(float range, float agl, float age, float speed) => GlaiveProfile.Capture(range * Scale, agl, age, speed);
 
-    public static float Throttle(float speed) => GlaiveProfile.Throttle(speed + GlaiveProfile.CruiseSpeed - CruiseSpeed);
+    public static float Throttle(float speed, bool dashing = false) =>
+        GlaiveProfile.Throttle(speed + GlaiveProfile.CruiseSpeed - (dashing ? DashSpeed : CruiseSpeed));
 
     public static float AimHeight(float targetY, float groundY, float hereY) => Mathf.Clamp(
         Mathf.Max(targetY + OrbitHeight, groundY + MinAgl),
@@ -210,6 +232,15 @@ internal static class KestrelProfile
 
     public static bool MaySpot(float flatRange, bool vehicle, bool ship) => (vehicle || ship) && flatRange <= SpotRadius;
 
+    public static bool CanStrike(float range, float offNoseDeg, float sinceShot, int ammoLeft, bool tracked) =>
+        tracked && ammoLeft > 0 && range <= FireRange && offNoseDeg <= FireCone && sinceShot >= FireInterval;
+
+    public static float PriorityScore(bool isRadarOrSam, bool isVehicle, bool isShip, float range)
+    {
+        float weight = isRadarOrSam ? 3000f : isVehicle ? 1500f : isShip ? 1200f : 500f;
+        return weight - Mathf.Clamp(range, 0f, SpotRadius) * 0.1f;
+    }
+
     public static int LasePick(int current, List<float> ranges)
     {
         if (current >= 0 && current < ranges.Count) return current;
@@ -223,14 +254,21 @@ internal static class KestrelProfile
 
     public static string HudText(KestrelPhase phase, float stationLeft)
     {
-        if (phase == KestrelPhase.Transit) return "KESTREL INBOUND";
-        if (phase == KestrelPhase.Depart) return "KESTREL OFF STATION";
+        if (phase == KestrelPhase.Transit) return "SAKER INBOUND";
+        if (phase == KestrelPhase.Depart) return "SAKER OFF STATION";
         int seconds = Mathf.Clamp(Mathf.CeilToInt(stationLeft), 0, OnStation.Length - 1);
-        return OnStation[seconds] ??= "KESTREL ON STATION " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
+        return OnStation[seconds] ??= "SAKER ON STATION " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
     }
 
-    public static string HudDetail(int spotted, string lased) =>
-        "SPOT " + spotted.ToString(CultureInfo.InvariantCulture) + (lased != null ? "  LASE " + lased.ToUpperInvariant() : "");
+    public static string HudDetail(int spotted, string lased) => HudDetail(spotted, lased, -1);
+
+    public static string HudDetail(int spotted, string lased, int ammo)
+    {
+        string head = ammo >= 0
+            ? "WASP " + ammo.ToString(CultureInfo.InvariantCulture) + "  SPOT " + spotted.ToString(CultureInfo.InvariantCulture)
+            : "SPOT " + spotted.ToString(CultureInfo.InvariantCulture);
+        return lased != null ? head + "  LASE " + lased.ToUpperInvariant() : head;
+    }
 }
 
 internal enum RemoraPhase : byte { Escort, Engage, Ram }
@@ -239,18 +277,32 @@ internal enum AirCue : byte { Missile, Locker, Designated, Nearest }
 
 internal static class RemoraArcher
 {
+    public const string Description =
+        "High-agility stealth loyal-wingman CCA fighter drone (18 G, Mach 0.95+ dash, 10 min endurance). Carries 2 conformal AAM-2 radar missiles (26 km / 24 deg), a 220-round 20 mm nose cannon, 8 flare bursts, and 4 radar-jam bursts.";
+
+    public const float Mass = 480f;
+    public const float Thrust = 6600f;
+    public const float FinArea = 1.9f;
+    public const float SupersonicDrag = 0.65f;
+    public const float GLimit = 18f;
+    public const float TurnRate = 46f;
+    public const float BurnTime = 600f;
+    public const float Lifetime = 600f;
+    public const float RadarSize = 0.035f;
+    public const float Price = 2.8f;
+
     public const int Rounds = 2;
-    public const float FireRange = 12000f;
-    public const float FireCone = 60f;
+    public const float FireRange = 26000f;
+    public const float FireCone = 24f;
     public const float DefenceCone = 120f;
     public const float FireInterval = 1.5f;
     public const float LookSeconds = 6f;
-    public const float DefendRange = 9000f;
-    public const float GuardRange = 12000f;
-    public const float AreaRange = 8000f;
-    public const float LockerRange = 25000f;
-    public const float AiLeash = 20000f;
-    public const float SensorRange = 15000f;
+    public const float DefendRange = 12000f;
+    public const float GuardRange = 15000f;
+    public const float AreaRange = 10000f;
+    public const float LockerRange = 28000f;
+    public const float AiLeash = 26000f;
+    public const float SensorRange = 18000f;
     public const float SensorInterval = 2f;
     public const float ScanInterval = 0.5f;
     public const float RamFuseMin = 6f;
@@ -259,20 +311,20 @@ internal static class RemoraArcher
     public const float HitRadius = 40f;
     public const float ElevonLimit = 35f;
     public const float LaunchTurn = 30f;
-    public const int FlareBursts = 6;
+    public const int FlareBursts = 8;
     public const float FlareRange = 3000f;
     public const float FlareClosing = 80f;
     public const float FlareChance = 0.65f;
     public const float FlareInterval = 1f;
 
-    public const int JamBursts = 3;
+    public const int JamBursts = 4;
     public const float JamRange = 5000f;
     public const float JamChance = 0.5f;
     public const float JamInterval = 2.5f;
 
-    public const float Boost = 2f;
+    public const float Boost = 1.65f;
 
-    public const float RecoverSpeed = 110f, RecoveredSpeed = 200f;
+    public const float RecoverSpeed = 165f, RecoveredSpeed = 215f;
 
     public static int Left(int firedMask) => DroneRounds.Left(firedMask, Rounds);
 
@@ -299,12 +351,12 @@ internal static class RemoraArcher
         return toTarget + relativeVelocity * t - gravity * (.5f * t * t);
     }
 
-    public const int GunRounds = 150;
-    public const float GunRange = 1500f;
-    public const float GunCone = 4f;
-    public const float GunInterval = 0.05f;
-    public const int GunBurst = 12;
-    public const float GunPause = 0.7f;
+    public const int GunRounds = 220;
+    public const float GunRange = 1700f;
+    public const float GunCone = 6f;
+    public const float GunInterval = 0.065f;
+    public const int GunBurst = 14;
+    public const float GunPause = 0.65f;
     public const float GunSpread = 0.35f;
 
     public static bool CanGun(bool aircraft, float range, float offDeg, int ammo, float sinceShot, int burstShots) =>
@@ -365,62 +417,107 @@ internal enum GroundCue : byte { Designated, Shooter, Area }
 
 internal static class MantaRules
 {
+    public const string Description =
+        "Heavy stealth flying-wing bomber UCAV (12.8 m span, 20 min endurance, 0.015 RCS with bays closed). Dual internal bays carry 4x 250 kg glide bombs and 4x AGM-48 missiles auto-matched to target class; transitions to 22 km passive stealth recon when Winchester.";
+
     public const float Scale = 2.3f;
-    public const float Mass = 1500f;
-    public const float Thrust = 22200f;
-    public const float BurnTime = 900f;
+    public const float Length = 8.2f;
+    public const float Span = 12.8f;
+    public const float FoldedWidth = 4.35f;
+    public const float Height = 1.35f;
+    public const float Mass = 2900f;
+    public const float Thrust = 38000f;
+    public const float FinArea = 5.4f;
+    public const float SupersonicDrag = 0.90f;
+    public const float BurnTime = 1200f;
     public const float FuelFraction = 0.4f;
-    public const float RadarSize = 0.2f;
-    public const float GLimit = 9f;
-    public const float TurnRate = 24f;
+    public const float RadarSize = 0.015f;
+    public const float BayOpenRadarSize = 0.18f;
+    public const float BayOpenSeconds = 3.5f;
+    public const float GLimit = 7.5f;
+    public const float TurnRate = 22f;
+    public const float CruiseSpeed = 265f;
     public const float BlastYield = 150f;
     public const float PierceDamage = 750f;
-    public const float Lifetime = 900f;
+    public const float Lifetime = 1200f;
+    public const float Price = 9.5f;
     public const int PrefabHash = 0x56474D54;
 
-    public const int Rounds = 4;
-    public const float FireRange = 9000f;
-    public const float FireCone = 60f;
+    // Dual internal bays: bits 0..3 = 4x 250 kg glide bombs (port bay), bits 4..7 = 4x AGM1 (starboard bay).
+    public const int Rounds = 8;
+    public const int GlideBayCount = 4;
+    public const float FireRange = 16000f;
+    public const float AgmFireRange = 10000f;
+    public const float FireCone = 45f;
     public const float FireInterval = 1.5f;
     public const float LookSeconds = 10f;
-    public const float ShooterRange = 20000f;
-    public const float AreaRange = 4000f;
-    public const float AiLeash = 25000f;
+    public const float ShooterRange = 22000f;
+    public const float AreaRange = 6000f;
+    public const float AiLeash = 28000f;
     public const int FlareBursts = 12;
 
     public const float SeductionRange = 9000f;
     public const float SeductionChance = 0.5f;
 
-    public const float SensorRange = 10000f;
+    public const float SensorRange = 22000f;
     public const float SensorInterval = 2f;
     public const float ScanInterval = 0.5f;
 
+    // Option A Heavy Carriers Only: Groza, Darkreach, and heavy twin-engine jets >= 14,000 kg empty mass.
+    public const float MinCarrierMassKg = 14000f;
     public const float CentreX = 0.6f;
     public const float MaxGap = 14f;
 
     public static int Left(int firedMask) => DroneRounds.Left(firedMask, Rounds);
 
+    public static float EffectiveRadarSize(bool bayOpen) => bayOpen ? BayOpenRadarSize : RadarSize;
+
+    public static bool IsGlideRound(int roundIndex) => roundIndex >= 0 && roundIndex < GlideBayCount;
+
+    public static float RangeForRound(int roundIndex) => IsGlideRound(roundIndex) ? FireRange : AgmFireRange;
+
+    // Auto-matches internal bay munition to target class: glide bombs for hardened structures/ships, AGMs for armor/SAMs.
+    public static int PickRound(int firedMask, bool heavyTarget)
+    {
+        int startA = heavyTarget ? 0 : GlideBayCount;
+        int endA = heavyTarget ? GlideBayCount : Rounds;
+        for (int i = startA; i < endA; i++)
+            if ((firedMask & (1 << i)) == 0) return i;
+        int startB = heavyTarget ? GlideBayCount : 0;
+        int endB = heavyTarget ? Rounds : GlideBayCount;
+        for (int i = startB; i < endB; i++)
+            if ((firedMask & (1 << i)) == 0) return i;
+        return -1;
+    }
+
+    public static bool IsEligibleCarrier(string jsonKey, float emptyMassKg)
+    {
+        if (string.IsNullOrEmpty(jsonKey)) return false;
+        if (jsonKey == "BS_Megaplane" || jsonKey == "FastBomber1" || jsonKey == "Darkreach") return true;
+        return float.IsFinite(emptyMassKg) && emptyMassKg >= MinCarrierMassKg;
+    }
+
+    // Manta is a strategic stealth bomber — NEVER performs a suicide Ram dive when Winchester.
     public static RemoraPhase Decide(bool hasTarget, int left, bool designated)
     {
-        if (!hasTarget) return RemoraPhase.Escort;
-        if (left > 0) return RemoraPhase.Engage;
-        return designated ? RemoraPhase.Ram : RemoraPhase.Escort;
+        _ = designated;
+        if (!hasTarget || left <= 0) return RemoraPhase.Escort;
+        return RemoraPhase.Engage;
     }
 
     public static bool CanFire(float range, float offNoseDeg, float sinceShot, int left, bool tracked) =>
-        tracked && left > 0 && range <= FireRange && offNoseDeg <= FireCone && sinceShot >= FireInterval;
+        CanFire(range, offNoseDeg, sinceShot, left, tracked, FireRange);
+
+    public static bool CanFire(float range, float offNoseDeg, float sinceShot, int left, bool tracked, float maxRange) =>
+        tracked && left > 0 && range <= maxRange && offNoseDeg <= FireCone && sinceShot >= FireInterval;
 
     public static bool Seduces(string seekerType, float decoyRange, float roll) =>
         SeductionRule.IsRadarSeeker(seekerType) && decoyRange <= SeductionRange && roll < SeductionChance;
 
     public static string Status(int ready, int capacity, RemoraPhase worst)
     {
-        switch (worst)
-        {
-            case RemoraPhase.Ram: return "MANTA GUIDED BOMB — INBOUND";
-            case RemoraPhase.Engage: return "MANTA STRIKING " + ready + "/" + capacity;
-            default: return ready > 0 ? "MANTA " + ready + "/" + capacity + " READY" : "MANTA WINCHESTER";
-        }
+        if (worst == RemoraPhase.Engage) return "MANTA STRIKING " + ready + "/" + capacity;
+        return ready > 0 ? "MANTA STEALTH " + ready + "/" + capacity : "MANTA RECON — WINCHESTER";
     }
 
     public static int Partner(int lead, Vector3[][] sets, ICollection<int> taken)

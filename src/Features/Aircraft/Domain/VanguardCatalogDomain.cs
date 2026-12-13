@@ -181,17 +181,17 @@ internal static class VanguardPrices
     {
         switch (jsonKey)
         {
-            case VanguardKeys.MaldX: return 0.4f;
+            case VanguardKeys.MaldX: return 0.8f;
             case VanguardKeys.MaldJ: return 0.8f;
-            case VanguardKeys.Remora: return 2.4f;
+            case VanguardKeys.Remora: return 2.8f;
             case VanguardKeys.HawcX: return 3f;
             case VanguardKeys.AegisDart: return 0.2f;
             case VanguardKeys.Glaive2D: return 3.2f;
             case VanguardKeys.Orca: return 1.8f;
             case VanguardKeys.AleX: return 0.1f;
-            case VanguardKeys.Kestrel: return 1.2f;
+            case VanguardKeys.Kestrel: return 2.4f;
             case VanguardKeys.Hamilcar: return 2f;
-            case VanguardKeys.Manta: return 6f;
+            case VanguardKeys.Manta: return 9.5f;
             case VanguardKeys.Apogee: return 4f;
             case VanguardKeys.Blackout: return 1.4f;
             case VanguardKeys.Wasp:

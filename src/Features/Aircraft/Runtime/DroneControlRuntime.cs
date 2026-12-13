@@ -49,7 +49,10 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     internal float LinkQuality => Current != null && home != null
         ? DroneLink.Quality(FastMath.Distance(home.GlobalPosition(), Current.GlobalPosition()), WatchtowerPod.LinkScale(home)) : 0f;
     internal string WeaponWord => Weapon == DroneWeapon.Gun ? "CANNON"
-        : Weapon == DroneWeapon.Guided ? (RemoraBoard.IsManta(Current) ? "AGM" : "AAM") : string.Empty;
+        : Weapon == DroneWeapon.Guided
+            ? (Current != null && Current.definition != null && VanguardKeys.RoleOf(Current.definition.jsonKey) == VanguardRole.Scout
+                ? "WASP" : RemoraBoard.IsManta(Current) ? "AGM" : "AAM")
+            : string.Empty;
     internal Transform WeaponMount => weaponMount;
     private Transform weaponMount;
     private bool hasGun, hasGuided;
@@ -159,6 +162,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     internal int Ammunition()
     {
         if (Weapon == DroneWeapon.None || Current == null) return 0;
+        if (Current.TryGetComponent(out KestrelDrone saker)) return saker.AmmoLeft;
         bool hasSnapshot = RemoraBoard.Views.TryGetValue(Current.persistentID.Id, out RemoraView view);
         if (Weapon == DroneWeapon.Guided) return hasSnapshot ? RemoraBoard.Left(view) : RemoraBoard.Capacity(Current.persistentID.Id);
         return RemoraArcher.GunRounds - view.Shots;
@@ -286,7 +290,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         Gun gun = role == VanguardRole.Drone && !manta ? Current.GetComponentInChildren<Gun>(true) : null;
         weaponMount = gun != null ? gun.transform : null;
         hasGun = weaponMount != null;
-        hasGuided = role == VanguardRole.Drone;
+        hasGuided = role == VanguardRole.Drone || role == VanguardRole.Scout;
         Weapon = hasGun ? DroneWeapon.Gun : hasGuided ? DroneWeapon.Guided : DroneWeapon.None;
         MuzzleSpeed = gun != null ? gun.info.muzzleVelocity : 1100f;
         quarry = DroneLink.Quarry(role, manta);

@@ -1312,7 +1312,7 @@ internal sealed class HamilcarVisuals : MonoBehaviour
 
     internal static HamilcarVisuals Attach(Missile missile)
     {
-        if (missile == null || missile.definition == null || VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Lander) return null;
+        if (missile == null || missile.definition == null || missile.definition.jsonKey != VanguardKeys.Hamilcar) return null;
         if (missile.TryGetComponent<HamilcarVisuals>(out var view)) return view;
         view = missile.gameObject.AddComponent<HamilcarVisuals>();
         view.Bind(missile);

@@ -9,7 +9,13 @@ using BoscaliSummer.Features.Airframes.Presentation;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-internal enum DroneAction : byte { Screen, Strike, RamOn, RamOff, Share, Private, Pilot, Release, TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy }
+internal enum DroneAction : byte
+{
+    Screen, Strike, RamOn, RamOff, Share, Private, Pilot, Release,
+    TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy,
+    BaitCycleMode = 13, BaitDropChute = 14, BaitPopChaff = 15,
+    SakerOrbitHold = 16, SakerWeaponsFree = 17,
+}
 
 [NetworkMessage]
 internal struct VanguardDroneOrder
@@ -90,6 +96,7 @@ internal struct RemoraState
     public byte Protocol;
     public uint Drone, Launcher;
     public byte Fired, Phase, Flares, Jams, Shots;
+    public bool BayOpen;
 }
 
 [NetworkMessage]
@@ -107,7 +114,7 @@ internal struct Sa74State
 
 internal sealed class VanguardNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 9;
+    internal const byte ProtocolVersion = 10;
     private const float OrderInterval = 0.2f, ResendInterval = 2f, InputInterval = 0.025f;
 
     private static VanguardNet instance;
@@ -282,7 +289,9 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     internal bool SendDroneAction(Missile drone, DroneAction action)
     {
-        if (action < DroneAction.Share || action > DroneAction.Release || !DroneRoster.TryGet(drone, out DroneRoster.Entry entry) ||
+        bool valid = (action >= DroneAction.Share && action <= DroneAction.Release) ||
+            (action >= DroneAction.BaitCycleMode && action <= DroneAction.SakerWeaponsFree);
+        if (!valid || !DroneRoster.TryGet(drone, out DroneRoster.Entry entry) ||
             !GameManager.GetLocalPlayer(out Player player) || !entry.VisibleTo(player)) return false;
         if (GameAccess.IsServer()) return ApplyDroneAction(player, entry, action);
         return Send(new VanguardDroneOrder { Protocol = ProtocolVersion, Action = (byte)action, UnitId = drone.persistentID.Id });
@@ -343,11 +352,12 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
     internal static void ReceiveOrder(INetworkPlayer sender, VanguardDroneOrder message)
     {
         if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("vanguard") || instance == null ||
-            !TrySender(sender, message.Protocol, out Player player) || message.Action > (byte)DroneAction.RadarDecoy) return;
+            !TrySender(sender, message.Protocol, out Player player) || message.Action > (byte)DroneAction.SakerWeaponsFree) return;
         DroneAction action = (DroneAction)message.Action;
 
         if (action != DroneAction.Release && !instance.throttle.Allow(DroneRoster.PlayerId(player), Time.unscaledTime, OrderInterval)) return;
-        if (action >= DroneAction.Share && action <= DroneAction.Release)
+        if ((action >= DroneAction.Share && action <= DroneAction.Release) ||
+            (action >= DroneAction.BaitCycleMode && action <= DroneAction.SakerWeaponsFree))
         {
             if (FindDrone(message.UnitId, out DroneRoster.Entry entry)) ApplyDroneAction(player, entry, action);
             return;
@@ -401,6 +411,16 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
                 if (!entry.ControlledBy(player)) return false;
                 entry.SetPilot(null);
                 break;
+            case DroneAction.BaitCycleMode:
+                return entry.Role == VanguardRole.Decoy && MaldxService.RequestCycleMode(entry.Missile);
+            case DroneAction.BaitDropChute:
+                return entry.Role == VanguardRole.Decoy && MaldxService.RequestDropChute(entry.Missile);
+            case DroneAction.BaitPopChaff:
+                return entry.Role == VanguardRole.Decoy && MaldxService.RequestPopChaff(entry.Missile);
+            case DroneAction.SakerOrbitHold:
+                return entry.Role == VanguardRole.Scout && KestrelDrone.ToggleOrbitHold(entry.Missile);
+            case DroneAction.SakerWeaponsFree:
+                return entry.Role == VanguardRole.Scout && KestrelDrone.ToggleWeaponsFree(entry.Missile);
             default:
                 return false;
         }
@@ -928,7 +948,7 @@ internal sealed class LanceNet : MonoBehaviour, ISceneService
 
 internal sealed class RemoraNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 4;
+    internal const byte ProtocolVersion = 5;
     private const float ResendInterval = 2f;
     private static RemoraNet instance;
     private float nextResend;
@@ -949,6 +969,7 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
         w.WriteByte(v.Flares);
         w.WriteByte(v.Jams);
         w.WriteByte(v.Shots);
+        w.WriteBoolean(v.BayOpen);
     }
 
     internal static RemoraState ReadState(NetworkReader r)
@@ -959,6 +980,7 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
         {
             Protocol = protocol, Drone = r.ReadPackedUInt32(), Launcher = r.ReadPackedUInt32(),
             Fired = r.ReadByte(), Phase = r.ReadByte(), Flares = r.ReadByte(), Jams = r.ReadByte(), Shots = r.ReadByte(),
+            BayOpen = r.ReadBoolean(),
         };
     }
 
@@ -981,6 +1003,7 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
     {
         Protocol = ProtocolVersion, Drone = view.Drone, Launcher = view.Launcher,
         Fired = view.Fired, Phase = (byte)view.Phase, Flares = view.Flares, Jams = view.Jams, Shots = view.Shots,
+        BayOpen = view.BayOpen,
     };
 
     private static void Broadcast(RemoraView view)
@@ -1002,7 +1025,7 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
     internal static void Receive(INetworkPlayer _, RemoraState state)
     {
         if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer() ||
-            state.Fired > 15 || state.Phase > (byte)RemoraPhase.Ram ||
+            state.Phase > (byte)RemoraPhase.Ram ||
             state.Flares > MantaRules.FlareBursts || state.Jams > RemoraArcher.JamBursts) return;
         RemoraBoard.Views[state.Drone] = new RemoraView
         {
@@ -1010,6 +1033,7 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
             Flares = state.Flares,
             Jams = state.Jams,
             Shots = state.Shots,
+            BayOpen = state.BayOpen,
         };
     }
 

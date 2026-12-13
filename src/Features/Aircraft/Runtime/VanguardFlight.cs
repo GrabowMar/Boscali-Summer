@@ -419,7 +419,7 @@ internal sealed partial class VanguardFlight
         switch (role)
         {
             case VanguardRole.Decoy: return MaldxRules.Lifetime;
-            case VanguardRole.Drone: return manta ? MantaRules.Lifetime : 480f;
+            case VanguardRole.Drone: return manta ? MantaRules.Lifetime : RemoraArcher.Lifetime;
             case VanguardRole.Interceptor: return AegisLifetime();
             case VanguardRole.Torpedo: return OrcaLifetime();
             case VanguardRole.Glider: return 900f;

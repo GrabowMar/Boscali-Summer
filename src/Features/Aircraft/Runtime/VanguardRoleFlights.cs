@@ -684,32 +684,70 @@ internal sealed partial class VanguardFlight
 {
     private bool baitAnnounced;
     private bool baitOrbiting;
+    private bool baitTuned;
     private GlobalPosition chaffAt;
+    private GlobalPosition chuteAt;
+    private int baitChaffLeft = BaitRules.ChaffBursts;
+    private int baitChutesLeft = BaitRules.ChuteCapacity;
+    private float baitLastChuteAt = -99f;
+    private BaitDrfmMode baitMode = BaitDrfmMode.Fighter;
+    private float baitCharge = 1f;
     private Missile baitThreat;
-    private float baitBreakStarted, baitBreakSide;
 
     private void PlanBait(GlobalPosition pos)
     {
-        if (!baitAnnounced || !FastMath.InRange(pos, chaffAt, MaldxRules.ChaffSpacing))
+        if (missile.timeSinceSpawn >= BaitRules.Lifetime)
         {
-            if (!baitAnnounced) MaldxService.Launched(missile, launcher);
-            baitAnnounced = true;
-            chaffAt = pos;
-            MaldxService.Seed(missile, pos);
-        }
-        if (missile.timeSinceSpawn >= MaldxRules.SpoofDelay)
-            missile.RCS = MaldxRules.SpoofSignature(launcher != null ? launcher.RCS : 0f);
-        bool evading = baitThreat != null && !baitThreat.disabled && baitThreat.targetID == missile.persistentID;
-        missile.SetThrottle(MaldxRules.Throttle(missile.speed, evading));
-        if (evading)
-        {
-            Vector3 escape = MaldxRules.EvasiveDirection(pos - baitThreat.GlobalPosition(),
-                missile.transform.forward, baitBreakSide, Time.timeSinceLevelLoad - baitBreakStarted);
-            GlobalPosition jink = pos + escape * MaldxRules.EvasionLookahead;
-            jink.y = Mathf.Max(jink.y, pos.y - missile.radarAlt + MaldxRules.MinClearance);
-            missile.SetAimpoint(jink, Vector3.zero);
+            Detonate();
             return;
         }
+        if (!baitTuned)
+        {
+            baitTuned = true;
+            missile.gLimit = BaitRules.GLimit;
+        }
+        float now = Time.timeSinceLevelLoad;
+        if (!baitAnnounced)
+        {
+            baitAnnounced = true;
+            chaffAt = pos;
+            chuteAt = pos;
+            MaldxService.Launched(missile, launcher, baitMode, baitChaffLeft, baitChutesLeft);
+        }
+
+        // Consume player MFD commands queued through VanguardNet.
+        if (MaldxService.ConsumeCycleMode(missile))
+        {
+            baitMode = BaitRules.CycleMode(baitMode);
+            MaldxService.UpdateTelemetry(missile, baitMode, baitCharge, baitChaffLeft, baitChutesLeft, notifyMode: true);
+        }
+        if (MaldxService.ConsumePopChaff(missile) && baitChaffLeft > 0)
+        {
+            DispenseBaitChaff(pos);
+        }
+        if (MaldxService.ConsumeDropChute(missile) && baitChutesLeft > 0)
+        {
+            DropBaitChute(pos, now);
+        }
+
+        // Step finite DRFM repeater capacitor & apply live RCS.
+        baitCharge = BaitRules.StepCharge(baitCharge, baitMode, PlanInterval);
+        if (baitCharge <= 0f && baitMode != BaitDrfmMode.Passive)
+        {
+            baitMode = BaitDrfmMode.Passive;
+            MaldxService.UpdateTelemetry(missile, baitMode, baitCharge, baitChaffLeft, baitChutesLeft, notifyMode: true);
+        }
+        else
+        {
+            MaldxService.UpdateTelemetry(missile, baitMode, baitCharge, baitChaffLeft, baitChutesLeft, notifyMode: false);
+        }
+
+        missile.RCS = missile.timeSinceSpawn >= BaitRules.SpoofDelay
+            ? BaitRules.RcsForMode(baitMode, baitCharge)
+            : BaitRules.PassiveRcs;
+
+        bool underThreat = baitThreat != null && !baitThreat.disabled && baitThreat.targetID == missile.persistentID;
+        missile.SetThrottle(BaitRules.Throttle(missile.speed, dashing: underThreat));
 
         Vector3 flown = pos - launchPos;
         float travelled = new Vector2(flown.x, flown.z).magnitude;
@@ -725,11 +763,22 @@ internal sealed partial class VanguardFlight
             toLure = lurePos - pos;
             toLure.y = 0f;
         }
-        float orbitRange = baitOrbiting ? MaldxRules.OrbitEnter + DecoyRoute.Lookahead * 0.25f : MaldxRules.OrbitEnter;
+        float orbitRange = baitOrbiting ? BaitRules.OrbitEnter + DecoyRoute.Lookahead * 0.25f : BaitRules.OrbitEnter;
         baitOrbiting = lure != null && toLure.sqrMagnitude <= orbitRange * orbitRange;
+
+        bool inTargetZone = baitOrbiting || (lure != null && toLure.sqrMagnitude <= (BaitRules.OrbitEnter * 1.5f) * (BaitRules.OrbitEnter * 1.5f)) || travelled >= 8000f;
+        float distSinceChute = FastMath.Distance(pos, chuteAt);
+        if (BaitRules.ShouldAutoDropChute(baitChutesLeft, distSinceChute, now - baitLastChuteAt, inTargetZone, underThreat))
+            DropBaitChute(pos, now);
+
+        // Finite corridor chaff: only dispense when under radar threat or spacing near friendly aircraft.
+        if (baitChaffLeft > 0 && !FastMath.InRange(pos, chaffAt, BaitRules.ChaffAutoSpacing) &&
+            (underThreat || HasNearbyFriendlyAircraft(pos, 5000f)))
+            DispenseBaitChaff(pos);
+
         if (baitOrbiting)
         {
-            Vector2 off = MaldxRules.OrbitOffset(new Vector2(-toLure.x, -toLure.z), MaldxRules.OrbitRadius, MaldxRules.OrbitLeadDeg);
+            Vector2 off = MaldxRules.OrbitOffset(new Vector2(-toLure.x, -toLure.z), BaitRules.OrbitRadius, BaitRules.OrbitLeadDeg);
             point = lurePos + new Vector3(off.x, 0f, off.y);
         }
         else
@@ -738,8 +787,47 @@ internal sealed partial class VanguardFlight
             Vector3 right = new Vector3(dir.z, 0f, -dir.x);
             point = pos + dir * DecoyRoute.Lookahead + right * DecoyRoute.Lateral(travelled, seed);
         }
-        point.y = MaldxRules.CruiseAltitude(launchPos.y, pos.y - missile.radarAlt);
+        point.y = BaitRules.CruiseAltitude(launchPos.y, pos.y - missile.radarAlt);
         missile.SetAimpoint(point, Vector3.zero);
+    }
+
+    private void DispenseBaitChaff(GlobalPosition pos)
+    {
+        baitChaffLeft--;
+        chaffAt = pos;
+        MaldxService.Seed(missile, pos);
+        MaldxService.UpdateTelemetry(missile, baitMode, baitCharge, baitChaffLeft, baitChutesLeft, notifyMode: false);
+    }
+
+    private void DropBaitChute(GlobalPosition pos, float now)
+    {
+        MissileDefinition chuteDef = BaitChuteStore.Definition;
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        if (chuteDef == null || spawner == null) return;
+        baitChutesLeft--;
+        baitLastChuteAt = now;
+        chuteAt = pos;
+        Vector3 spawnPos = missile.transform.position - Vector3.up * 1.2f;
+        Vector3 vel = missile.rb != null ? missile.rb.velocity * 0.35f + Vector3.down * 4f : Vector3.down * 4f;
+        Unit owner = launcher != null && !launcher.disabled ? launcher : missile;
+        spawner.SpawnMissile(chuteDef, spawnPos, Quaternion.LookRotation(Vector3.forward, Vector3.up), vel, null, owner);
+        MaldxService.UpdateTelemetry(missile, baitMode, baitCharge, baitChaffLeft, baitChutesLeft, notifyMode: false);
+        MaldxNet.Send(MaldxNet.ChuteDropped, missile, launcher, 0u, baitChutesLeft, (byte)baitMode, (byte)baitChaffLeft, (byte)baitChutesLeft);
+    }
+
+    private bool HasNearbyFriendlyAircraft(GlobalPosition pos, float rangeM)
+    {
+        FactionHQ hq = missile.NetworkHQ;
+        if (hq == null) return false;
+        float rangeSq = rangeM * rangeM;
+        List<Aircraft> all = UnitRegistry.allAircraft;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Aircraft a = all[i];
+            if (a != null && !a.disabled && a.NetworkHQ == hq && (a.GlobalPosition() - pos).sqrMagnitude <= rangeSq)
+                return true;
+        }
+        return false;
     }
 
     private Unit BaitLure()
@@ -755,58 +843,20 @@ internal sealed partial class VanguardFlight
 
     private void CountDrawn()
     {
+        // Expendable missile sponge: track inbound threats (for auto-chute & shooter expose), NO ShedDecoy invincibility!
         ThreatScan.Inbound(missile, inbound);
         Missile closest = null;
-        float rangeLimit = MaldxRules.EvasionRange;
-        foreach (Missile threat in inbound)
+        float rangeLimit = BaitRules.SpoofMaxRange;
+        for (int i = 0; i < inbound.Count; i++)
         {
+            Missile threat = inbound[i];
             if (!Hostile(threat, missile.NetworkHQ)) continue;
             float closing = ClosingOn(threat, out float distance);
             if (closing <= 20f || distance >= rangeLimit) continue;
             closest = threat;
             rangeLimit = distance;
         }
-        if (closest != baitThreat)
-        {
-            baitThreat = closest;
-            if (closest != null)
-            {
-                Vector3 away = missile.GlobalPosition() - closest.GlobalPosition();
-                Vector3 across = Vector3.Cross(Vector3.up, away);
-                baitBreakSide = Vector3.Dot(across, missile.transform.forward) >= 0f ? 1f : -1f;
-                baitBreakStarted = Time.timeSinceLevelLoad;
-            }
-        }
-        ShedDecoy();
-    }
-
-    private int shedCharges = MaldxRules.ShedCharges;
-    private float lastShed = -99f;
-
-    private void ShedDecoy()
-    {
-        float now = Time.timeSinceLevelLoad;
-        if (shedCharges <= 0 || now - lastShed < MaldxRules.ShedInterval) return;
-        GlobalPosition self = missile.GlobalPosition();
-        bool shed = false;
-        for (int i = 0; i < inbound.Count && !shed; i++)
-        {
-            Missile threat = inbound[i];
-            if (threat.NetworkHQ == missile.NetworkHQ) continue;
-            float closing = ClosingOn(threat, out float range);
-            shed = MaldxRules.ShouldShed(SeductionRule.IsRadarSeeker(threat.GetSeekerType()), range, closing, shedCharges, now - lastShed);
-        }
-        if (!shed) return;
-        shedCharges--;
-        lastShed = now;
-        MaldxService.Seed(missile, self);
-        for (int i = 0; i < inbound.Count; i++)
-        {
-            Missile threat = inbound[i];
-            if (threat.NetworkHQ == missile.NetworkHQ || !SeductionRule.IsRadarSeeker(threat.GetSeekerType()) ||
-                !FastMath.InRange(threat.GlobalPosition(), self, MaldxRules.ShedRange)) continue;
-            if (UnityEngine.Random.value < MaldxRules.ShedBreak) { SeekerCapture.Drop(threat); }
-        }
+        baitThreat = closest;
     }
 }
 
@@ -817,6 +867,11 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
         public Missile Missile;
         public Unit Launcher;
         public int Blinded, Drawn;
+        public BaitDrfmMode Mode = BaitDrfmMode.Fighter;
+        public float Charge = 1f;
+        public int ChaffLeft = BaitRules.ChaffBursts;
+        public int ChutesLeft = BaitRules.ChuteCapacity;
+        public bool PendingCycleMode, PendingDropChute, PendingPopChaff;
     }
 
     private struct Cloud
@@ -829,8 +884,10 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
 
     private static readonly List<Bait> Baits = new List<Bait>();
     private static readonly List<Cloud> Clouds = new List<Cloud>();
-    private readonly HashSet<Missile> diverted = new HashSet<Missile>();
-    private static readonly Dictionary<FactionHQ, MaldxLedger> Ledgers = new Dictionary<FactionHQ, MaldxLedger>();
+    private static readonly Dictionary<uint, BaitDrfmMode> ClientModes = new Dictionary<uint, BaitDrfmMode>();
+    private static readonly Dictionary<FactionHQ, BaitExposureLedger> Ledgers = new Dictionary<FactionHQ, BaitExposureLedger>();
+    private readonly Dictionary<Missile, float> nextRollAt = new Dictionary<Missile, float>();
+    private readonly List<Missile> staleRolls = new List<Missile>();
     private readonly List<Radar> emitters = new List<Radar>();
     private readonly HashSet<Radar> unique = new HashSet<Radar>();
     private readonly List<uint> live = new List<uint>();
@@ -839,24 +896,114 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         MaldxChaff.Clear();
+        BaitChuteRegistry.Clear();
         Baits.Clear();
         Clouds.Clear();
-        diverted.Clear();
+        ClientModes.Clear();
+        nextRollAt.Clear();
+        staleRolls.Clear();
         Ledgers.Clear();
         nextScan = nextScreen = 0f;
     }
 
+    internal static BaitDrfmMode ModeOf(Missile missile)
+    {
+        if (missile == null) return BaitDrfmMode.Passive;
+        for (int i = 0; i < Baits.Count; i++)
+            if (ReferenceEquals(Baits[i].Missile, missile)) return Baits[i].Mode;
+        return ClientModes.TryGetValue(missile.persistentID.Id, out BaitDrfmMode mode) ? mode : BaitDrfmMode.Fighter;
+    }
+
+    internal static void MirrorClientMode(uint baitId, BaitDrfmMode mode)
+    {
+        if (baitId != 0u) ClientModes[baitId] = mode;
+    }
+
+    internal static bool RequestCycleMode(Missile missile)
+    {
+        Bait bait = FindBait(missile);
+        if (bait == null) return false;
+        bait.PendingCycleMode = true;
+        return true;
+    }
+
+    internal static bool RequestDropChute(Missile missile)
+    {
+        Bait bait = FindBait(missile);
+        if (bait == null || bait.ChutesLeft <= 0) return false;
+        bait.PendingDropChute = true;
+        return true;
+    }
+
+    internal static bool RequestPopChaff(Missile missile)
+    {
+        Bait bait = FindBait(missile);
+        if (bait == null || bait.ChaffLeft <= 0) return false;
+        bait.PendingPopChaff = true;
+        return true;
+    }
+
+    internal static bool ConsumeCycleMode(Missile missile)
+    {
+        Bait bait = FindBait(missile);
+        if (bait == null || !bait.PendingCycleMode) return false;
+        bait.PendingCycleMode = false;
+        return true;
+    }
+
+    internal static bool ConsumeDropChute(Missile missile)
+    {
+        Bait bait = FindBait(missile);
+        if (bait == null || !bait.PendingDropChute) return false;
+        bait.PendingDropChute = false;
+        return true;
+    }
+
+    internal static bool ConsumePopChaff(Missile missile)
+    {
+        Bait bait = FindBait(missile);
+        if (bait == null || !bait.PendingPopChaff) return false;
+        bait.PendingPopChaff = false;
+        return true;
+    }
+
+    internal static void UpdateTelemetry(Missile missile, BaitDrfmMode mode, float charge, int chaffLeft, int chutesLeft, bool notifyMode)
+    {
+        Bait bait = FindBait(missile);
+        if (bait == null) return;
+        bait.Mode = mode;
+        bait.Charge = charge;
+        bait.ChaffLeft = chaffLeft;
+        bait.ChutesLeft = chutesLeft;
+        if (notifyMode && IsPlayer(bait.Launcher))
+            MaldxNet.Send(MaldxNet.ModeChanged, missile, bait.Launcher, 0u, Mathf.RoundToInt(charge * 100f), (byte)mode, (byte)chaffLeft, (byte)chutesLeft);
+    }
+
+    private static Bait FindBait(Missile missile)
+    {
+        if (missile == null) return null;
+        for (int i = 0; i < Baits.Count; i++)
+            if (ReferenceEquals(Baits[i].Missile, missile)) return Baits[i];
+        return null;
+    }
+
     public static void Seed(Missile missile, GlobalPosition at)
     {
-        Bait bait = Baits.Find(b => b.Missile == missile);
+        Bait bait = FindBait(missile);
         if (bait == null || missile.NetworkHQ == null) return;
-        Clouds.Add(new Cloud { At = at, Until = Time.timeSinceLevelLoad + MaldxRules.ChaffSeconds, Hq = missile.NetworkHQ, Source = bait });
+        Clouds.Add(new Cloud { At = at, Until = Time.timeSinceLevelLoad + BaitRules.ChaffSeconds, Hq = missile.NetworkHQ, Source = bait });
     }
 
     private void Defend(float now)
     {
-        Clouds.RemoveAll(c => c.Until <= now || c.Hq == null);
-        diverted.RemoveWhere(threat => threat == null || threat.disabled);
+        for (int i = Clouds.Count - 1; i >= 0; i--)
+            if (Clouds[i].Until <= now || Clouds[i].Hq == null) Clouds.RemoveAt(i);
+
+        staleRolls.Clear();
+        foreach (KeyValuePair<Missile, float> pair in nextRollAt)
+            if (pair.Key == null || pair.Key.disabled) staleRolls.Add(pair.Key);
+        for (int i = 0; i < staleRolls.Count; i++) nextRollAt.Remove(staleRolls[i]);
+
         List<Missile> missiles = ThreatScan.ActiveMissiles();
         for (int i = 0; i < missiles.Count; i++)
         {
@@ -865,35 +1012,83 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
                 !SeductionRule.IsRadarSeeker(threat.GetSeekerType())) continue;
             if (!UnitRegistry.TryGetUnit(threat.targetID, out Unit target) || target is not Aircraft ||
                 target == null || target.disabled || target.NetworkHQ == null || target.NetworkHQ == threat.NetworkHQ) continue;
-            if (!TrySpoof(threat, target)) Screen(threat, target);
+            if (!TrySpoof(threat, target, now)) Screen(threat, target);
         }
     }
 
-    private bool TrySpoof(Missile threat, Unit target)
+    private bool TrySpoof(Missile threat, Unit target, float now)
     {
-        if (threat.seekerMode != Missile.SeekerMode.activeLock || threat.rb == null || diverted.Contains(threat)) return false;
+        if (threat.seekerMode != Missile.SeekerMode.activeLock || threat.rb == null) return false;
+        if (nextRollAt.TryGetValue(threat, out float readyAt) && now < readyAt) return false;
+
         GlobalPosition from = threat.GlobalPosition();
         Vector3 toAircraft = target.GlobalPosition() - from;
         Vector3 forward = threat.transform.forward;
-        Bait strongest = null;
-        float nearest = float.PositiveInfinity;
-        foreach (Bait bait in Baits)
+        float targetRcs = Mathf.Max(target.RCS, 0.5f);
+
+        Missile bestDecoy = null;
+        Bait bestBait = null;
+        Unit bestLauncher = null;
+        float bestChance = 0f;
+
+        // Evaluate live ADM-160X Baits (<= 2.0 km, <= 18 deg, 35-65% chance).
+        for (int i = 0; i < Baits.Count; i++)
         {
+            Bait bait = Baits[i];
             Missile decoy = bait.Missile;
             if (decoy == null || decoy.disabled || decoy.rb == null || decoy.NetworkHQ != target.NetworkHQ ||
-                decoy.timeSinceSpawn < MaldxRules.SpoofDelay) continue;
+                decoy.timeSinceSpawn < BaitRules.SpoofDelay || bait.Mode == BaitDrfmMode.Passive || bait.Charge <= 0f) continue;
             Vector3 toBait = decoy.GlobalPosition() - from;
-            if (toBait.sqrMagnitude >= nearest) continue;
-            float closing = Vector3.Dot(threat.rb.velocity - decoy.rb.velocity, toBait.normalized);
-            if (!MaldxRules.SpoofOpportunity(toAircraft, toBait, forward, closing) ||
-                Physics.Linecast(threat.transform.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
-            strongest = bait;
-            nearest = toBait.sqrMagnitude;
+            float dist = toBait.magnitude;
+            if (dist <= 1f) continue;
+            float closing = Vector3.Dot(threat.rb.velocity - decoy.rb.velocity, toBait / dist);
+            if (!BaitRules.CanSeduce(toAircraft, toBait, forward, closing, decoy.RCS, targetRcs, isChute: false, out float chance)) continue;
+            if (chance <= bestChance) continue;
+            if (Physics.Linecast(threat.transform.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
+            bestChance = chance;
+            bestDecoy = decoy;
+            bestBait = bait;
+            bestLauncher = bait.Launcher;
         }
-        if (strongest == null || !TryCapture(threat, strongest.Missile)) return false;
-        diverted.Add(threat);
-        strongest.Drawn++;
-        MaldxNet.Send(MaldxNet.Spoofed, strongest.Missile, strongest.Launcher, target.persistentID.Id, strongest.Drawn);
+
+        // Evaluate floating VG_BaitChute parachute decoys (<= 2.5 km, <= 20 deg, 40-65% chance).
+        IReadOnlyList<BaitChuteRegistry.Entry> chutes = BaitChuteRegistry.Live;
+        for (int i = 0; i < chutes.Count; i++)
+        {
+            BaitChuteRegistry.Entry entry = chutes[i];
+            Missile decoy = entry.Missile;
+            if (decoy == null || decoy.disabled || decoy.rb == null || decoy.NetworkHQ != target.NetworkHQ) continue;
+            Vector3 toChute = decoy.GlobalPosition() - from;
+            float dist = toChute.magnitude;
+            if (dist <= 1f) continue;
+            float closing = Vector3.Dot(threat.rb.velocity - decoy.rb.velocity, toChute / dist);
+            if (!BaitRules.CanSeduce(toAircraft, toChute, forward, closing, decoy.RCS, targetRcs, isChute: true, out float chance)) continue;
+            if (chance <= bestChance) continue;
+            if (Physics.Linecast(threat.transform.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
+            bestChance = chance;
+            bestDecoy = decoy;
+            bestBait = null;
+            bestLauncher = entry.Launcher;
+        }
+
+        if (bestDecoy == null) return false;
+        nextRollAt[threat] = now + BaitRules.SeduceCooldownSeconds;
+        if (UnityEngine.Random.value >= bestChance) return false;
+        if (!TryCapture(threat, bestDecoy)) return false;
+
+        int drawn = 1;
+        byte mode = (byte)BaitDrfmMode.Heavy;
+        byte chaffLeft = 0;
+        byte chutesLeft = 0;
+        if (bestBait != null)
+        {
+            bestBait.Drawn++;
+            drawn = bestBait.Drawn;
+            mode = (byte)bestBait.Mode;
+            chaffLeft = (byte)bestBait.ChaffLeft;
+            chutesLeft = (byte)bestBait.ChutesLeft;
+        }
+        MaldxNet.Send(MaldxNet.Spoofed, bestDecoy, bestLauncher, target.persistentID.Id, drawn, mode, chaffLeft, chutesLeft);
         return true;
     }
 
@@ -901,16 +1096,26 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     {
         if (Clouds.Count == 0) return;
         GlobalPosition from = threat.GlobalPosition();
-        Vector3 toTarget = target.GlobalPosition() - from;
-        bool needsLiveBait = threat.GetComponent<ARHSeeker>() == null;
-        int hit = Clouds.FindIndex(c => c.Hq == target.NetworkHQ && c.Hq != threat.NetworkHQ &&
-            (!needsLiveBait || (c.Source.Missile != null && !c.Source.Missile.disabled)) && MaldxRules.Screens(c.At - from, toTarget));
-        if (hit < 0) return;
-        Bait bait = Clouds[hit].Source;
-        if (!(needsLiveBait ? TryCapture(threat, bait.Missile) : SeekerCapture.Blind(threat, bait.Missile))) return;
-        Clouds.RemoveAt(hit);
-        bait.Blinded++;
-        MaldxNet.Send(MaldxNet.Chaffed, bait.Missile, bait.Launcher, target.persistentID.Id, bait.Blinded);
+        GlobalPosition targetPos = target.GlobalPosition();
+        Vector3 toTarget = targetPos - from;
+        float targetDist = toTarget.magnitude;
+        for (int i = 0; i < Clouds.Count; i++)
+        {
+            Cloud cloud = Clouds[i];
+            if (cloud.Hq != target.NetworkHQ || cloud.Hq == threat.NetworkHQ) continue;
+            if (!BaitRules.ScreensCloud(cloud.At - from, toTarget)) continue;
+            float jamDelta = BaitRules.NotchJamDelta(targetDist, BaitRules.ChaffMaxSeekerRange, toTarget, targetPos - cloud.At);
+            if (jamDelta <= 0.02f) continue;
+            Unit source = cloud.Source != null && cloud.Source.Missile != null && !cloud.Source.Missile.disabled ? cloud.Source.Missile : null;
+            threat.Jam(new Unit.JamEventArgs { jammingUnit = source, jamAmount = jamDelta });
+            if (jamDelta >= 0.20f && cloud.Source != null)
+            {
+                cloud.Source.Blinded++;
+                MaldxNet.Send(MaldxNet.Chaffed, cloud.Source.Missile, cloud.Source.Launcher, target.persistentID.Id, cloud.Source.Blinded,
+                    (byte)cloud.Source.Mode, (byte)cloud.Source.ChaffLeft, (byte)cloud.Source.ChutesLeft);
+            }
+            return;
+        }
     }
 
     private static bool TryCapture(Missile threat, Missile decoy)
@@ -918,7 +1123,6 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
         if (threat.TryGetComponent(out SARHSeeker seeker))
         {
             if (GameRefs.AircraftRefs.SarhSeekerTargetTransform?.FieldType != typeof(Transform)) return false;
-            // The native semi-active seeker retains its own aim transform after a target-ID change.
             GameRefs.AircraftRefs.SarhSeekerTargetTransform.SetValue(seeker, decoy.transform);
         }
         SeekerCapture.Retarget(threat, decoy);
@@ -927,13 +1131,14 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
 
     private static readonly Action<Unit> OnBaitDisabled = OnMissileDisabled;
 
-    public static void Launched(Missile missile, Unit launcher)
+    public static void Launched(Missile missile, Unit launcher, BaitDrfmMode mode = BaitDrfmMode.Fighter, int chaffLeft = BaitRules.ChaffBursts, int chutesLeft = BaitRules.ChuteCapacity)
     {
         if (missile == null || !missile.IsServer) return;
-        var bait = new Bait { Missile = missile, Launcher = launcher };
+        var bait = new Bait { Missile = missile, Launcher = launcher, Mode = mode, ChaffLeft = chaffLeft, ChutesLeft = chutesLeft };
         Baits.Add(bait);
         missile.onDisableUnit += OnBaitDisabled;
-        if (IsPlayer(launcher)) MaldxNet.Send(MaldxNet.Airborne, missile, launcher, 0u, 0);
+        if (IsPlayer(launcher))
+            MaldxNet.Send(MaldxNet.Airborne, missile, launcher, 0u, 0, (byte)mode, (byte)chaffLeft, (byte)chutesLeft);
     }
 
     private static void OnMissileDisabled(Unit unit)
@@ -950,7 +1155,9 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     private static void Down(Bait bait)
     {
         if (!Baits.Remove(bait)) return;
-        if (IsPlayer(bait.Launcher)) MaldxNet.Send(MaldxNet.Down, bait.Missile, bait.Launcher, 0u, bait.Drawn);
+        if (bait.Missile != null) ClientModes.Remove(bait.Missile.persistentID.Id);
+        if (IsPlayer(bait.Launcher))
+            MaldxNet.Send(MaldxNet.Down, bait.Missile, bait.Launcher, 0u, bait.Drawn, (byte)bait.Mode, (byte)bait.ChaffLeft, (byte)bait.ChutesLeft);
     }
 
     private static bool IsPlayer(Unit unit) => unit is Aircraft a && a.Player != null;
@@ -959,36 +1166,99 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     {
         if (!GameAccess.IsServer()) return;
         float now = Time.timeSinceLevelLoad;
-        if ((Baits.Count > 0 || Clouds.Count > 0 || diverted.Count > 0) && now >= nextScreen)
+        bool anyDecoys = Baits.Count > 0 || BaitChuteRegistry.Live.Count > 0;
+        if ((anyDecoys || Clouds.Count > 0 || nextRollAt.Count > 0) && now >= nextScreen)
         {
-            nextScreen = now + MaldxRules.ChaffInterval;
+            nextScreen = now + BaitRules.ChaffInterval;
             Defend(now);
         }
         if (now < nextScan) return;
-        nextScan = now + MaldxRules.ScanInterval;
-        if (Baits.Count > 0) Scan(now);
+        nextScan = now + BaitRules.ScanInterval;
+        if (anyDecoys) Scan(now);
         Refresh(now);
     }
 
     private void Scan(float now)
     {
+        // 1) Immediate shooter exposure whenever hostile SAM/SHORAD/fighter fires at a Bait or BaitChute!
+        List<Missile> activeMissiles = ThreatScan.ActiveMissiles();
+        for (int i = 0; i < activeMissiles.Count; i++)
+        {
+            Missile shot = activeMissiles[i];
+            if (shot == null || shot.disabled || shot.owner == null || shot.owner.disabled || shot.owner.NetworkHQ == null) continue;
+            if (!UnitRegistry.TryGetUnit(shot.targetID, out Unit targeted) || targeted is not Missile decoy || decoy.NetworkHQ == null) continue;
+            if (decoy.NetworkHQ == shot.owner.NetworkHQ) continue;
+            VanguardRole role = decoy.definition != null ? VanguardKeys.RoleOf(decoy.definition.jsonKey) : VanguardRole.None;
+            if (role != VanguardRole.Decoy && role != VanguardRole.BaitChute) continue;
+            ExposeShooter(decoy.NetworkHQ, decoy, decoy.owner, shot.owner, now);
+        }
+
+        // 2) Active radar lock-on shooter expose + 2-decoy cross-fix triangulation (>= 20 deg baseline).
         CollectEmitters();
         foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
         {
             if (hq == null) continue;
-            MaldxLedger ledger = null;
             for (int i = 0; i < emitters.Count; i++)
             {
-                Unit site = emitters[i].GetAttachedUnit();
-                if (site.NetworkHQ == hq) continue;
-                Bait seen = SeenBy(emitters[i], site, hq);
-                if (seen == null) continue;
-                if (ledger == null && !Ledgers.TryGetValue(hq, out ledger)) Ledgers[hq] = ledger = new MaldxLedger();
-                if (!ledger.See(site.persistentID.Id, now, MaldxRules.ScanInterval)) continue;
-                Plugin.Logger?.LogInfo("[Vanguard] MALD-X exposed " + site.definition.unitName + " to " + (hq.faction != null ? hq.faction.factionName : null));
-                MaldxNet.Send(MaldxNet.Exposed, seen.Missile, seen.Launcher, site.persistentID.Id, ledger.Exposed(now));
+                Radar radar = emitters[i];
+                Unit site = radar.GetAttachedUnit();
+                if (site == null || site.NetworkHQ == hq || radar.IsJammed()) continue;
+                ScanEmitterAgainstDecoys(radar, site, hq, now);
             }
         }
+    }
+
+    private void ScanEmitterAgainstDecoys(Radar radar, Unit site, FactionHQ hq, float now)
+    {
+        Transform scan = radar.GetScanPoint();
+        if (scan == null) scan = site.transform;
+        GlobalPosition from = scan.GlobalPosition();
+        float range = radar.GetRadarRange();
+        float rangeSq = range * range;
+
+        for (int i = 0; i < Baits.Count; i++)
+            CheckObserver(radar, site, hq, scan, from, rangeSq, Baits[i].Missile, Baits[i].Launcher, now);
+
+        IReadOnlyList<BaitChuteRegistry.Entry> chutes = BaitChuteRegistry.Live;
+        for (int i = 0; i < chutes.Count; i++)
+            CheckObserver(radar, site, hq, scan, from, rangeSq, chutes[i].Missile, chutes[i].Launcher, now);
+    }
+
+    private void CheckObserver(Radar radar, Unit site, FactionHQ hq, Transform scan, GlobalPosition from, float rangeSq, Missile decoy, Unit launcher, float now)
+    {
+        if (decoy == null || decoy.disabled || decoy.NetworkHQ != hq) return;
+        GlobalPosition at = decoy.GlobalPosition();
+        Vector3 to = at - from;
+        if (to.sqrMagnitude > rangeSq) return;
+        if (!MaldxRules.AboveHorizon(from.y, at.y, new Vector2(to.x, to.z).magnitude)) return;
+        if (Physics.Linecast(scan.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) return;
+
+        BaitExposureLedger ledger = LedgerFor(hq);
+        bool exposed = radar.CheckIsTarget(decoy)
+            ? ledger.RecordShooter(site.persistentID.Id, now)
+            : ledger.RecordObservation(site.persistentID.Id, decoy.persistentID.Id, to, now);
+        if (!exposed) return;
+
+        hq.RpcUpdateTrackingInfo(site.persistentID);
+        Plugin.Logger?.LogInfo("[Vanguard] BAIT exposed shooter/cross-fix " + site.definition.unitName + " to " + (hq.faction != null ? hq.faction.factionName : null));
+        MaldxNet.Send(MaldxNet.Exposed, decoy, launcher, site.persistentID.Id, ledger.ExposedCount(now),
+            (byte)ModeOf(decoy), 0, 0);
+    }
+
+    private void ExposeShooter(FactionHQ hq, Missile decoy, Unit launcher, Unit shooter, float now)
+    {
+        BaitExposureLedger ledger = LedgerFor(hq);
+        if (!ledger.RecordShooter(shooter.persistentID.Id, now)) return;
+        hq.RpcUpdateTrackingInfo(shooter.persistentID);
+        MaldxNet.Send(MaldxNet.Exposed, decoy, launcher, shooter.persistentID.Id, ledger.ExposedCount(now),
+            (byte)ModeOf(decoy), 0, 0);
+    }
+
+    private static BaitExposureLedger LedgerFor(FactionHQ hq)
+    {
+        if (!Ledgers.TryGetValue(hq, out BaitExposureLedger ledger))
+            Ledgers[hq] = ledger = new BaitExposureLedger();
+        return ledger;
     }
 
     private void CollectEmitters()
@@ -1017,31 +1287,10 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
         if (unique.Add(radar)) emitters.Add(radar);
     }
 
-    private static Bait SeenBy(Radar radar, Unit site, FactionHQ hq)
-    {
-        if (radar.IsJammed()) return null;
-        Transform scan = radar.GetScanPoint();
-        if (scan == null) scan = site.transform;
-        GlobalPosition from = scan.GlobalPosition();
-        float range = radar.GetRadarRange();
-        for (int i = 0; i < Baits.Count; i++)
-        {
-            Missile m = Baits[i].Missile;
-            if (m == null || m.disabled || m.NetworkHQ != hq) continue;
-            GlobalPosition at = m.GlobalPosition();
-            Vector3 to = at - from;
-            if (to.sqrMagnitude > range * range) continue;
-            if (!MaldxRules.AboveHorizon(from.y, at.y, new Vector2(to.x, to.z).magnitude)) continue;
-            if (Physics.Linecast(scan.position, m.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
-            return Baits[i];
-        }
-        return null;
-    }
-
     private void Refresh(float now)
     {
         if (Ledgers.Count == 0) return;
-        foreach (KeyValuePair<FactionHQ, MaldxLedger> pair in Ledgers)
+        foreach (KeyValuePair<FactionHQ, BaitExposureLedger> pair in Ledgers)
         {
             if (pair.Key == null) continue;
             pair.Value.Live(now, live);
@@ -1060,131 +1309,33 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
 
 internal sealed partial class VanguardFlight
 {
-    private float shadowNextJam;
-    private float shadowNextPlan;
-
+    // Legacy VG_MaldJ (VanguardRole.Jammer = 2) is retired in Vanguard 2.0 and replaced in-place by CBU-94 Blackout.
     private void TickShadow()
     {
-        if (!missile.IsServer) return;
-        float age = missile.timeSinceSpawn;
-        GlobalPosition here = missile.GlobalPosition();
-        if (target is Missile || missile.NetworkHQ == null || !Hostile(target, missile.NetworkHQ))
-        {
-            if (age >= MaldjShadow.ArmDelay)
-            {
-                MaldjNet.Send(MaldjNet.TargetLost, launcher, target, here);
-                RemoveQuietly(missile);
-            }
-            return;
-        }
-
-        GlobalPosition targetAt = target.GlobalPosition();
-        Vector3 relative = targetAt - here;
-        Vector3 targetVelocity = target.rb != null ? target.rb.velocity : Vector3.zero;
-        float now = Time.timeSinceLevelLoad;
-        float rangeSquared = relative.sqrMagnitude;
-        bool terminal = rangeSquared <= MaldjShadow.TerminalRange * MaldjShadow.TerminalRange;
-        bool inJamRange = MaldjShadow.Jamming(age, rangeSquared);
-        Vector3 step = (missile.rb.velocity - targetVelocity) * Time.fixedDeltaTime;
-
-        if (inJamRange && MaldjShadow.TryBurst(relative, step, out float fraction) && CanSeeShadowTarget())
-        {
-            GlobalPosition burstAt = here + missile.rb.velocity * (fraction * Time.fixedDeltaTime);
-            MaldjService.Discharge(target, launcher);
-            MaldjNet.Send(MaldjNet.Burst, launcher, target, burstAt);
-            RemoveQuietly(missile);
-            return;
-        }
-
-        if (inJamRange && now >= shadowNextJam)
-        {
-            shadowNextJam = now + MaldjShadow.JamInterval;
-            if (CanSeeShadowTarget()) MaldjService.Jam(target, missile);
-        }
-
-        if (terminal)
-        {
-            missile.SetThrottle(MaldjShadow.Throttle(missile.speed));
-            missile.SetAimpoint(targetAt + targetVelocity * Mathf.Min(1.2f,
-                Mathf.Sqrt(rangeSquared) / Mathf.Max(missile.speed, 100f)), targetVelocity);
-        }
-        else if (now >= shadowNextPlan)
-        {
-            shadowNextPlan = now + PlanInterval;
-            GlobalPosition aim = TargetPosition(out _);
-            if (missile.TryGetComponent(out OpticalSeekerCruiseMissile seeker)) aim = seeker.TerrainWaypoint(aim);
-            missile.SetThrottle(MaldjShadow.Throttle(missile.speed));
-            missile.SetAimpoint(aim, Vector3.zero);
-        }
+        if (missile != null && missile.IsServer) RemoveQuietly(missile);
     }
-
-    private bool CanSeeShadowTarget() => target.LineOfSight(missile.transform.position, 1000f);
 }
 
+// Legacy compatibility shell kept compiling until Phase 3 removes MaldjService from AircraftModule/VanguardStores.
 internal sealed class MaldjService : MonoBehaviour, ISceneService
 {
-    private sealed class Pulse
-    {
-        public Unit Target, Source;
-        public float Until;
-    }
-
-    private static readonly List<Pulse> Bursts = new List<Pulse>();
-    private float next;
-
     internal static void Configure(WeaponInfo info)
     {
-        TargetRequirements limits = info.targetRequirements;
-        limits.maxAltitude = 12000f;
-        limits.maxSpeed = 450f;
-        info.targetRequirements = limits;
-        var roles = info.effectiveness;
-        roles.antiRadar = 1f;
-        roles.antiAir = 0.25f;
-        info.effectiveness = roles;
+        _ = info;
     }
 
-    public void ResetForScene()
+    public void ResetForScene() { }
+
+    public static void Jam(Unit target, Unit source)
     {
-        Bursts.Clear();
-        next = 0f;
+        _ = target;
+        _ = source;
     }
-
-    private void OnDestroy() => Bursts.Clear();
-
-    public static void Jam(Unit target, Unit source) => target.Jam(new Unit.JamEventArgs
-    {
-        jammingUnit = source,
-        jamAmount = MaldjShadow.JamAmount,
-    });
 
     public static void Discharge(Unit target, Unit source)
     {
-        if (!GameAccess.IsServer()) return;
-        Jam(target, source);
-        Pulse pulse = Bursts.Find(active => active.Target == target);
-        if (pulse == null)
-        {
-            pulse = new Pulse { Target = target };
-            Bursts.Add(pulse);
-        }
-        pulse.Source = source;
-        pulse.Until = Time.timeSinceLevelLoad + MaldjShadow.BurstSeconds;
-    }
-
-    private void Update()
-    {
-        if (Bursts.Count == 0 || !GameAccess.IsServer()) return;
-        float now = Time.timeSinceLevelLoad;
-        if (now < next) return;
-        next = now + MaldjShadow.JamInterval;
-        for (int i = Bursts.Count - 1; i >= 0; i--)
-        {
-            Pulse pulse = Bursts[i];
-            if (pulse.Target == null || pulse.Target.disabled || now >= pulse.Until)
-                Bursts.RemoveAt(i);
-            else Jam(pulse.Target, pulse.Source != null ? pulse.Source : null);
-        }
+        _ = target;
+        _ = source;
     }
 }
 
