@@ -1,0 +1,224 @@
+using System;
+using System.Reflection;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Runtime;
+using Cysharp.Threading.Tasks;
+using HarmonyLib;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Airframes.Patches;
+
+[HarmonyPatch]
+internal static class WatchtowerSalvoPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerSalvoFire;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(WeaponManager __instance, ref UniTask __result)
+    {
+        try
+        {
+            if (__instance == null || !Watchtower2Store.IsWatchtowerStation(__instance.currentWeaponStation))
+                return true;
+            __instance.currentWeaponStation.SalvoInProgress = false;
+            __result = UniTask.CompletedTask;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(WatchtowerSalvoPatch), ex);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class WatchtowerTargetCamZoomPatch
+{
+    private static float lastWrittenFov = float.NaN;
+    private static TargetCam lastCam;
+
+    internal static void Reset()
+    {
+        lastWrittenFov = float.NaN;
+        lastCam = null;
+    }
+
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TargetCamAimCamera;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.TargetCamTargetFov != null;
+
+    private static void Prefix(TargetCam __instance)
+    {
+        try
+        {
+            if (__instance == null || !MissionProfile.AllowsModule("vanguard")) return;
+            if (!GameManager.GetLocalAircraft(out Aircraft me) || !Watchtower2Service.HasPod(me))
+            {
+                if (__instance == lastCam) Reset();
+                return;
+            }
+            object raw = GameRefs.AircraftRefs.TargetCamTargetFov.GetValue(__instance);
+            if (!(raw is float currentFov) || !float.IsFinite(currentFov)) return;
+            if (__instance == lastCam && Mathf.Approximately(currentFov, lastWrittenFov)) return;
+
+            float zoomed = WatchtowerDomain.ZoomedTargetCamFov(currentFov, fitted: true);
+            GameRefs.AircraftRefs.TargetCamTargetFov.SetValue(__instance, zoomed);
+            lastCam = __instance;
+            lastWrittenFov = zoomed;
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(WatchtowerTargetCamZoomPatch), ex);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(Gun), nameof(Gun.AttachToHardpoint))]
+internal static class HailstormAttachPatch
+{
+    private static void Postfix(Gun __instance, Hardpoint hardpoint)
+    {
+        try
+        {
+            if (!HailstormStore.IsHailstorm(__instance) || hardpoint == null) return;
+            if (__instance.TryGetComponent(out HailstormMassTracker tracker))
+                tracker.OnAttached(__instance, hardpoint);
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(HailstormAttachPatch), ex);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class HailstormSpawnBulletPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunSpawnBullet;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(Gun __instance)
+    {
+        try
+        {
+            if (!HailstormStore.IsHailstorm(__instance)) return;
+            if (__instance.TryGetComponent(out HailstormMassTracker tracker))
+                tracker.OnShotFired(__instance);
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(HailstormSpawnBulletPatch), ex);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class VeilLineOfSightPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitLineOfSight;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(Unit __instance, Vector3 origin, ref bool __result)
+    {
+        if (!VeilCloudRegistry.HasActive) return true;
+        try
+        {
+            if (__instance == null) return true;
+            if (VeilCloudRegistry.IsObscured(origin, __instance.transform.position))
+            {
+                __result = false;
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(VeilLineOfSightPatch), ex);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class VeilLaserTrackPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.LaserSeekerTrackLaser;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(LaserSeeker __instance, ref bool __result)
+    {
+        if (!VeilCloudRegistry.HasActive) return true;
+        try
+        {
+            if (__instance == null || __instance.targetUnit == null) return true;
+            if (VeilCloudRegistry.IsObscured(__instance.transform.position, __instance.targetUnit.transform.position))
+            {
+                __result = false;
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(VeilLaserTrackPatch), ex);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class VeilOpticalCheckPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.OpticalSeekerOpticalCheck;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(OpticalSeeker __instance)
+    {
+        if (!VeilCloudRegistry.HasActive) return;
+        try
+        {
+            if (__instance == null || __instance.targetUnit == null) return;
+            if (VeilCloudRegistry.IsObscured(__instance.transform.position, __instance.targetUnit.transform.position))
+            {
+                __instance.hasVisual = false;
+                __instance.targetObstructed = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(VeilOpticalCheckPatch), ex);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class VeilIrLockCheckPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.IrSeekerIRLockCheck;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.NativeCore.IrSeekerIRTarget != null;
+
+    private static bool Prefix(IRSeeker __instance, ref bool __result)
+    {
+        if (!VeilCloudRegistry.HasActive) return true;
+        try
+        {
+            if (__instance == null) return true;
+            object rawTarget = GameRefs.NativeCore.IrSeekerIRTarget.GetValue(__instance);
+            if (!(rawTarget is IRSource irSource) || irSource == null || irSource.transform == null) return true;
+            if (VeilCloudRegistry.IsObscured(__instance.transform.position, irSource.transform.position))
+            {
+                GameRefs.NativeCore.IrSeekerLoseLock?.Invoke(__instance, null);
+                GameRefs.NativeCore.IrSeekerIRTarget.SetValue(__instance, null);
+                __result = false;
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(VeilIrLockCheckPatch), ex);
+            return true;
+        }
+    }
+}

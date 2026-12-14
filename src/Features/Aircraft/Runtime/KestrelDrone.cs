@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
@@ -25,16 +26,22 @@ internal sealed class KestrelDrone : MonoBehaviour
 {
     private const float PlanSeconds = .2f;
     private const float HudSeconds = .2f;
+    private const string FallbackStrikeKey = "AGM1";
+
     private readonly List<Unit> candidates = new List<Unit>();
     private readonly List<float> ranges = new List<float>();
+    private readonly List<Missile> liveShots = new List<Missile>();
+    private readonly List<Unit> shotTargets = new List<Unit>();
+    private readonly List<float> shotTimes = new List<float>();
+
     private Missile missile;
     private Unit objectiveUnit, lastOrder, hudLased;
     private FactionHQ markedBy;
     private GlobalPosition objective, centre;
-    private float enteredOrbit, departedAt, nextPlan, nextSense, nextSnapshot, nextHud;
-    private int cursor, hudSpotted;
-    private bool configured, held;
-    private bool zoneLocked;
+    private float enteredOrbit, departedAt, nextPlan, nextSense, nextSnapshot, nextHud, lastShotAt = -99f;
+    private int cursor, hudSpotted, hudAmmo = -1;
+    private int ammoLeft = KestrelProfile.Rounds;
+    private bool configured, held, orbitHold, weaponsFree, zoneLocked;
     private string hudKey, hudDetail;
 
     public KestrelPhase Phase { get; private set; }
@@ -44,6 +51,12 @@ internal sealed class KestrelDrone : MonoBehaviour
     public int Spotted { get; private set; }
 
     public Unit Lased { get; private set; }
+
+    public int AmmoLeft => ammoLeft;
+
+    public bool OrbitHold => orbitHold;
+
+    public bool WeaponsFree => weaponsFree;
 
     internal GlobalPosition Centre => centre;
 
@@ -69,10 +82,28 @@ internal sealed class KestrelDrone : MonoBehaviour
         return drone;
     }
 
+    internal static bool ToggleOrbitHold(Missile missile)
+    {
+        if (missile == null || !missile.TryGetComponent(out KestrelDrone drone)) return false;
+        drone.orbitHold = !drone.orbitHold;
+        if (drone.orbitHold) drone.centre = missile.GlobalPosition();
+        drone.Publish();
+        return true;
+    }
+
+    internal static bool ToggleWeaponsFree(Missile missile)
+    {
+        if (missile == null || !missile.TryGetComponent(out KestrelDrone drone)) return false;
+        drone.weaponsFree = !drone.weaponsFree;
+        drone.Publish();
+        return true;
+    }
+
     public void Configure(Unit requested, GlobalPosition launch, Vector3 bearing)
     {
         if (!missile.IsServer || configured) return;
         configured = true;
+        ApplySakerPhysics(missile);
         lastOrder = DroneOrders.StrikeTarget(missile.owner);
         objectiveUnit = GroundHostile(lastOrder) ? lastOrder : GroundHostile(requested) ? requested : null;
 
@@ -93,24 +124,94 @@ internal sealed class KestrelDrone : MonoBehaviour
 
         missile.SetTarget(null);
         missile.onDisableUnit += Unmark;
+        Publish();
+    }
+
+    internal static void ApplySakerPhysics(Missile m)
+    {
+        if (m == null) return;
+        m.mass = KestrelProfile.Mass;
+        m.RCS = KestrelProfile.RadarSize;
+        if (m.motors != null)
+            for (int i = 0; i < m.motors.Length; i++)
+            {
+                m.motors[i].thrust = KestrelProfile.Thrust;
+                m.motors[i].burnTime = KestrelProfile.HardCap;
+            }
     }
 
     public void TickHost()
     {
         if (!configured || !missile.IsServer || missile.disabled) return;
-        if (Time.time >= nextPlan) { nextPlan = Time.time + PlanSeconds; Plan(missile.timeSinceSpawn); if (missile.disabled) return; }
-        if (Phase == KestrelPhase.Station && Time.time >= nextSense) { nextSense = Time.time + KestrelProfile.SpotInterval; Sense(); }
-        if (Time.time >= nextSnapshot) { nextSnapshot = Time.time + PlanSeconds; Publish(); }
+        if (Time.time >= nextPlan)
+        {
+            nextPlan = Time.time + PlanSeconds;
+            Plan(missile.timeSinceSpawn);
+            if (missile.disabled) return;
+        }
+        if (Phase == KestrelPhase.Station && Time.time >= nextSense)
+        {
+            nextSense = Time.time + KestrelProfile.SpotInterval;
+            Sense(aroundSelf: false);
+            TryAutonomousStrike();
+        }
+        if (Time.time >= nextSnapshot)
+        {
+            nextSnapshot = Time.time + PlanSeconds;
+            Publish();
+        }
     }
 
+    // Piloted MQ-14 Saker keeps optical spotting + ref-counted laser designation ACTIVE, supports Orbit Hold, and fires 4x Wasp.
     public void TickPiloted()
     {
+        if (!configured || !missile.IsServer || missile.disabled) return;
         if (missile.timeSinceSpawn >= KestrelProfile.HardCap) { Remove(); return; }
-        if (!held && Spotted == 0) return;
-        Release();
-        Spotted = 0;
-        nextSense = 0f;
-        Publish();
+
+        if (orbitHold && Time.time >= nextPlan)
+        {
+            nextPlan = Time.time + PlanSeconds;
+            FlyOrbitHold(missile.GlobalPosition());
+        }
+
+        if (Time.time >= nextSense)
+        {
+            nextSense = Time.time + KestrelProfile.SpotInterval;
+            Sense(aroundSelf: true);
+        }
+
+        DroneWeapon trigger = DronePilot.Trigger(missile, out Unit chosen);
+        if (chosen != null && CanLase(chosen, missile.transform.position, aroundSelf: true))
+            SetLased(chosen);
+
+        if (trigger == DroneWeapon.Guided && ammoLeft > 0)
+        {
+            Unit fireTarget = chosen != null && GroundHostile(chosen) ? chosen : Lased;
+            if (fireTarget != null && GroundHostile(fireTarget))
+            {
+                if (!ReferenceEquals(fireTarget, Lased) && CanLase(fireTarget, missile.transform.position, aroundSelf: true))
+                    SetLased(fireTarget);
+                TryFireWasp(fireTarget, manual: true);
+            }
+        }
+
+        if (Time.time >= nextSnapshot)
+        {
+            nextSnapshot = Time.time + PlanSeconds;
+            Publish();
+        }
+    }
+
+    private void FlyOrbitHold(GlobalPosition here)
+    {
+        missile.UpdateRadarAlt();
+        Vector3 nose = missile.transform.forward; nose.y = 0f;
+        nose = nose.sqrMagnitude > .01f ? nose.normalized : Vector3.forward;
+        Vector3 step = KestrelProfile.OrbitOffset(here - centre, nose);
+        GlobalPosition waypoint = here + step;
+        waypoint.y = KestrelProfile.AimHeight(centre.y, here.y - missile.radarAlt, here.y);
+        missile.SetThrottle(KestrelProfile.Throttle(missile.speed));
+        missile.SetAimpoint(waypoint, Vector3.zero);
     }
 
     private void Plan(float age)
@@ -119,7 +220,8 @@ internal sealed class KestrelDrone : MonoBehaviour
         missile.UpdateRadarAlt();
         if (GlaiveProfile.Crashing(missile.radarAlt, age)) { Remove(); return; }
         Designate();
-        if (GroundHostile(objectiveUnit) && missile.NetworkHQ.TryGetKnownPosition(objectiveUnit, out GlobalPosition seen)) objective = seen;
+        if (GroundHostile(objectiveUnit) && missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(objectiveUnit, out GlobalPosition seen))
+            objective = seen;
         Vector3 toObjective = objective - here; toObjective.y = 0f;
         float flat = toObjective.magnitude;
         float onStation = Phase == KestrelPhase.Station ? Time.time - enteredOrbit : 0f;
@@ -139,7 +241,8 @@ internal sealed class KestrelDrone : MonoBehaviour
             : flat > 1f ? toObjective * (GlaiveProfile.Lookahead / flat) : nose * GlaiveProfile.Lookahead;
         GlobalPosition waypoint = here + step;
         waypoint.y = coast ? here.y : KestrelProfile.AimHeight(centre.y, here.y - missile.radarAlt, here.y);
-        missile.SetThrottle(age < KestrelProfile.ClearSeconds ? 0f : KestrelProfile.Throttle(missile.speed));
+        bool dashing = Phase == KestrelPhase.Transit && flat > KestrelProfile.OrbitRadius * 2f;
+        missile.SetThrottle(age < KestrelProfile.ClearSeconds ? 0f : KestrelProfile.Throttle(missile.speed, dashing));
         missile.SetAimpoint(waypoint, Vector3.zero);
     }
 
@@ -166,18 +269,20 @@ internal sealed class KestrelDrone : MonoBehaviour
 
     private bool Hostile(Unit unit) => unit != null && unit.definition != null && !unit.disabled &&
         missile.NetworkHQ != null && unit.NetworkHQ != null && unit.NetworkHQ != missile.NetworkHQ;
+
     private bool GroundHostile(Unit unit) => Hostile(unit) && !(unit is Aircraft) && !(unit is Missile);
 
-    private float DistanceFromCentre(Unit unit)
+    private float DistanceFromOrigin(Unit unit, bool aroundSelf)
     {
-        Vector3 offset = unit.GlobalPosition() - centre;
+        GlobalPosition anchor = aroundSelf ? missile.GlobalPosition() : centre;
+        Vector3 offset = unit.GlobalPosition() - anchor;
         return new Vector2(offset.x, offset.z).magnitude;
     }
 
-    private bool CanLase(Unit unit, Vector3 eye) => GroundHostile(unit) &&
-        DistanceFromCentre(unit) <= KestrelProfile.SpotRadius && unit.LineOfSight(eye, 1000f);
+    private bool CanLase(Unit unit, Vector3 eye, bool aroundSelf) => GroundHostile(unit) &&
+        DistanceFromOrigin(unit, aroundSelf) <= KestrelProfile.SpotRadius && unit.LineOfSight(eye, 1000f);
 
-    private void Sense()
+    private void Sense(bool aroundSelf)
     {
         FactionHQ hq = missile.NetworkHQ;
         if (hq == null) return;
@@ -189,29 +294,125 @@ internal sealed class KestrelDrone : MonoBehaviour
         {
             Unit unit = all[(cursor + scanned) % all.Count];
             if (unit == null || unit.disabled || unit.NetworkHQ == null || unit.NetworkHQ == hq) continue;
-            float range = DistanceFromCentre(unit);
+            float range = DistanceFromOrigin(unit, aroundSelf);
             if (!KestrelProfile.MaySpot(range, unit is GroundVehicle, unit is Ship) || !unit.LineOfSight(eye, 1000f)) continue;
             hq.RpcUpdateTrackingInfo(unit.persistentID);
             sent++;
-            if (unit is GroundVehicle) { candidates.Add(unit); ranges.Add(range); }
+            if (unit is GroundVehicle || unit is Ship) { candidates.Add(unit); ranges.Add(range); }
         }
         cursor = all.Count > 0 ? (cursor + scanned) % all.Count : 0;
         Spotted = sent;
 
-        Unit pick = CanLase(objectiveUnit, eye) ? objectiveUnit : CanLase(Lased, eye) ? Lased : null;
-        if (pick == null)
+        Unit pick = CanLase(objectiveUnit, eye, aroundSelf) ? objectiveUnit : CanLase(Lased, eye, aroundSelf) ? Lased : null;
+        if (pick == null) pick = PickPriorityCandidate();
+        SetLased(pick);
+    }
+
+    private Unit PickPriorityCandidate()
+    {
+        Unit best = null;
+        float bestScore = float.NegativeInfinity;
+        for (int i = 0; i < candidates.Count; i++)
         {
-            int nearest = KestrelProfile.LasePick(-1, ranges);
-            pick = nearest < 0 ? null : candidates[nearest];
+            Unit u = candidates[i];
+            bool radarOrSam = u.radar != null || u.weaponStations.Count > 0;
+            float score = KestrelProfile.PriorityScore(radarOrSam, u is GroundVehicle, u is Ship, ranges[i]);
+            if (score <= bestScore) continue;
+            bestScore = score;
+            best = u;
         }
+        return best;
+    }
+
+    private void SetLased(Unit pick)
+    {
         if (held && ReferenceEquals(pick, Lased)) return;
         Release();
-        if (pick == null) return;
-
-        markedBy = hq;
-        hq.UpdateLasedState(pick, true);
-        Lased = pick; held = true;
+        if (pick == null || missile.NetworkHQ == null) return;
+        markedBy = missile.NetworkHQ;
+        markedBy.UpdateLasedState(pick, true);
+        Lased = pick;
+        held = true;
         pick.onDisableUnit += Unmark;
+    }
+
+    private void TryAutonomousStrike()
+    {
+        if (ammoLeft <= 0) return;
+        bool hasDesignate = GroundHostile(objectiveUnit);
+        if (!hasDesignate && !weaponsFree) return;
+        Unit strikeTarget = hasDesignate ? objectiveUnit : Lased;
+        if (strikeTarget == null || !GroundHostile(strikeTarget)) return;
+        TryFireWasp(strikeTarget, manual: false);
+    }
+
+    private void TryFireWasp(Unit strikeTarget, bool manual)
+    {
+        if (ammoLeft <= 0 || strikeTarget == null || strikeTarget.disabled) return;
+        float now = Time.timeSinceLevelLoad;
+        Vector3 toTarget = strikeTarget.GlobalPosition() - missile.GlobalPosition();
+        float range = toTarget.magnitude;
+        float offNose = Vector3.Angle(missile.transform.forward, toTarget);
+        bool tracked = missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(strikeTarget, out _);
+        float allowedCone = manual ? 90f : KestrelProfile.FireCone;
+        if (!tracked || range > KestrelProfile.FireRange || offNose > allowedCone || now - lastShotAt < KestrelProfile.FireInterval) return;
+
+        float sinceTargetShot = SinceShotAt(strikeTarget, now);
+        if (!manual && sinceTargetShot < KestrelProfile.LookSeconds) return;
+
+        MissileDefinition roundDef = ResolveWaspOrFallback();
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        if (roundDef == null || spawner == null) return;
+
+        int slotIndex = KestrelProfile.Rounds - ammoLeft;
+        float side = (slotIndex & 1) == 0 ? -0.85f : 0.85f;
+        Transform t = missile.transform;
+        Vector3 launchPos = t.position + t.right * side - t.up * 0.35f;
+        Quaternion launchRot = toTarget.sqrMagnitude > 1f
+            ? Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(toTarget, t.up), 35f)
+            : t.rotation;
+        Vector3 inheritedVel = missile.rb != null ? missile.rb.velocity : t.forward * KestrelProfile.CruiseSpeed;
+        Unit owner = missile.owner != null && !missile.owner.disabled ? missile.owner : missile;
+
+        Missile shot = spawner.SpawnMissile(roundDef, launchPos, launchRot, inheritedVel, strikeTarget, owner);
+        if (shot == null) return;
+
+        ammoLeft--;
+        lastShotAt = now;
+        liveShots.Add(shot);
+        shotTargets.Add(strikeTarget);
+        shotTimes.Add(now);
+        Plugin.Logger?.LogInfo("[Vanguard] SAKER fired " + roundDef.jsonKey + " (" + ammoLeft + " left) at " + strikeTarget.unitName);
+        Publish();
+    }
+
+    private float SinceShotAt(Unit targetUnit, float now)
+    {
+        float since = float.MaxValue;
+        for (int i = liveShots.Count - 1; i >= 0; i--)
+        {
+            if (liveShots[i] == null || liveShots[i].disabled)
+            {
+                liveShots.RemoveAt(i);
+                shotTargets.RemoveAt(i);
+                shotTimes.RemoveAt(i);
+            }
+            else if (shotTargets[i] == targetUnit)
+                since = Mathf.Min(since, now - shotTimes[i]);
+        }
+        return since;
+    }
+
+    private static MissileDefinition ResolveWaspOrFallback()
+    {
+        if (Encyclopedia.Lookup != null)
+        {
+            if (Encyclopedia.Lookup.TryGetValue(VanguardKeys.Wasp, out UnitDefinition waspDef) && waspDef is MissileDefinition wasp && wasp.unitPrefab != null)
+                return wasp;
+            if (Encyclopedia.Lookup.TryGetValue(FallbackStrikeKey, out UnitDefinition agmDef) && agmDef is MissileDefinition agm && agm.unitPrefab != null)
+                return agm;
+        }
+        return null;
     }
 
     private void Unmark(Unit _) => Release();
@@ -221,8 +422,8 @@ internal sealed class KestrelDrone : MonoBehaviour
         if (!held) return;
         held = false;
         Unit unit = Lased; Lased = null;
-        unit.onDisableUnit -= Unmark;
-        if (markedBy != null) markedBy.UpdateLasedState(unit, false);
+        if (unit != null) unit.onDisableUnit -= Unmark;
+        if (markedBy != null && unit != null) markedBy.UpdateLasedState(unit, false);
         markedBy = null;
     }
 
@@ -232,12 +433,22 @@ internal sealed class KestrelDrone : MonoBehaviour
         VanguardFlight.RemoveQuietly(missile);
     }
 
-    private void Publish() { if (NetHub.Live != null) NetHub.Live.Broadcast(new KestrelState
+    private void Publish()
     {
-        Protocol = KestrelNet.ProtocolVersion, MissileId = missile.persistentID.Id, Phase = (byte)Phase,
-        StationLeft = (uint)Mathf.CeilToInt(StationLeft), Spotted = (byte)Spotted,
-        LasedId = Lased != null ? Lased.persistentID.Id : 0u,
-    }, excludeLocalPlayer: true); }
+        if (NetHub.Live == null) return;
+        byte flags = (byte)((orbitHold ? 1 : 0) | (weaponsFree ? 2 : 0));
+        NetHub.Live.Broadcast(new KestrelState
+        {
+            Protocol = KestrelNet.ProtocolVersion,
+            MissileId = missile.persistentID.Id,
+            Phase = (byte)Phase,
+            StationLeft = (uint)Mathf.CeilToInt(StationLeft),
+            Spotted = (byte)Spotted,
+            LasedId = Lased != null ? Lased.persistentID.Id : 0u,
+            WaspAmmo = (byte)Mathf.Clamp(ammoLeft, 0, KestrelProfile.Rounds),
+            Flags = flags,
+        }, excludeLocalPlayer: true);
+    }
 
     public void Receive(KestrelState state)
     {
@@ -246,6 +457,9 @@ internal sealed class KestrelDrone : MonoBehaviour
         StationLeft = Mathf.Min(state.StationLeft, KestrelProfile.StationSeconds);
         Spotted = Mathf.Min(state.Spotted, KestrelProfile.SpotCap);
         Lased = state.LasedId != 0 && UnitRegistry.TryGetUnit(new PersistentID { Id = state.LasedId }, out Unit unit) ? unit : null;
+        ammoLeft = Mathf.Min(state.WaspAmmo, KestrelProfile.Rounds);
+        orbitHold = (state.Flags & 1) != 0;
+        weaponsFree = (state.Flags & 2) != 0;
     }
 
     private void Update()
@@ -253,12 +467,14 @@ internal sealed class KestrelDrone : MonoBehaviour
         if (missile == null || missile.disabled || Time.unscaledTime < nextHud) return;
         nextHud = Time.unscaledTime + HudSeconds;
         if (missile.persistentID.Id == 0 || !GameManager.GetLocalAircraft(out Aircraft me) || me == null || missile.owner != me) return;
-        if (hudDetail == null || hudSpotted != Spotted || !ReferenceEquals(hudLased, Lased))
+        if (hudDetail == null || hudSpotted != Spotted || hudAmmo != ammoLeft || !ReferenceEquals(hudLased, Lased))
         {
-            hudSpotted = Spotted; hudLased = Lased;
+            hudSpotted = Spotted;
+            hudAmmo = ammoLeft;
+            hudLased = Lased;
             hudDetail = Lased != null && Lased.definition != null
-                ? "LASE " + Lased.definition.unitName.ToUpperInvariant()
-                : KestrelProfile.HudDetail(Spotted, null);
+                ? "WASP " + ammoLeft + "  LASE " + Lased.definition.unitName.ToUpperInvariant()
+                : KestrelProfile.HudDetail(Spotted, null, ammoLeft);
         }
         KestrelHud.Show(hudKey ??= missile.persistentID.Id.ToString(), Phase, StationLeft, hudDetail);
     }

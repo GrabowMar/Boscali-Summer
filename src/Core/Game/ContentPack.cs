@@ -30,8 +30,8 @@ internal static class ContentPack
     // The shipped containers carry the pack. Cheap, and valid as soon as AssetStore is mounted.
     internal static bool Present => AssetStore.Has(EntryName);
 
-    // Bump when runtime adaptation changes the network catalogue without changing the source bundle.
-    private const long CatalogueRevision = 1;
+    // Bump when runtime adaptation changes the network catalogue without changing the source bundle (2 = Vanguard 2.0).
+    private const long CatalogueRevision = 2;
     // shortcut: byte length stands in for a hash; hash the entry if two builds ever share a length.
     internal static long Signature => Present ? (CatalogueRevision << 48) | AssetStore.StreamBytes(EntryName) : 0L;
 
@@ -76,6 +76,7 @@ internal static class ContentPack
     {
         if (encyclopedia == null || entries.Count == 0) return;
         encyclopedia.missiles.RemoveAll(d => entries.Contains(d));
+        encyclopedia.vehicles.RemoveAll(d => entries.Contains(d));
         encyclopedia.ships.RemoveAll(d => entries.Contains(d));
         encyclopedia.weaponMounts.RemoveAll(m => entries.Contains(m));
     }

@@ -55,7 +55,24 @@ internal static class RuntimeStores
         if (!Recipes.Exists(r => r.Key == recipe.Key)) Recipes.Add(recipe);
     }
 
+    // Registers a deterministic missile-only / standalone build step (no donor WeaponMount) in the same strict IndexLookup sequence.
+    public static void AddStep(string key, Func<bool> ready)
+    {
+        Add(new StoreRecipe { Key = key, Donor = null, Ready = ready });
+    }
+
     public static WeaponMount Mount(string key) => key != null && Built.TryGetValue(key, out WeaponMount mount) ? mount : null;
+
+    // Every recipe has cloned its donor: a donor mount edited after this does not leak into a runtime store.
+    public static bool Settled => next >= Recipes.Count;
+
+    // Settled for one donor: no unbuilt recipe will clone it, whatever later, unrelated recipes still wait on.
+    public static bool DonorSettled(string donorKey)
+    {
+        for (int i = next; i < Recipes.Count; i++)
+            if (Recipes[i].Donor == donorKey) return false;
+        return true;
+    }
 
     public static bool AiSkips(WeaponMount mount) => mount != null && AiSkipped.Contains(mount);
 
@@ -101,6 +118,16 @@ internal static class RuntimeStores
         AppendIndexLookup(e, definition);
     }
 
+    public static void AppendVehicle(VehicleDefinition definition)
+    {
+        Encyclopedia e = GameAccess.EncyclopediaOrNull;
+        if (e == null || definition == null || e.vehicles.Contains(definition)) return;
+        definition.CacheMass();
+        e.vehicles.Add(definition);
+        if (Encyclopedia.Lookup != null) Encyclopedia.Lookup[definition.jsonKey] = definition;
+        AppendIndexLookup(e, definition);
+    }
+
     internal static void AppendIndexLookup(Encyclopedia e, INetworkDefinition definition)
     {
         definition.LookupIndex = e.IndexLookup.Count;
@@ -130,6 +157,25 @@ internal static class RuntimeStores
         while (next < Recipes.Count)
         {
             StoreRecipe recipe = Recipes[next];
+            if (recipe.Donor == null)
+            {
+                bool done = false;
+                try { done = recipe.Ready == null || recipe.Ready(); }
+                catch (Exception error) { PatchGuard.Report("Vanguard.RuntimeStores." + recipe.Key, error); done = true; }
+                if (!done)
+                {
+                    if (waitingSince < 0f) waitingSince = Time.unscaledTime;
+                    else if (waitingSince > 0f && Time.unscaledTime - waitingSince > WarnSeconds)
+                    {
+                        Debug.LogWarning("[Vanguard] runtime store step " + recipe.Key + " is still waiting; it and later stores are not built");
+                        waitingSince = 0f;
+                    }
+                    return;
+                }
+                waitingSince = -1f;
+                next++;
+                continue;
+            }
             WeaponMount existing = FindMount(recipe.Key);
             if (existing != null)
             {
@@ -239,12 +285,14 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
     }
 
     private int labelledMounts;
+    private bool labelledSettled;
 
     private bool Drifted()
     {
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
         if (encyclopedia == null) return false;
-        if (encyclopedia.weaponMounts.Count != labelledMounts) return true;
+        // Settling re-labels once: the Remora rack art waits for the stores that clone its mount.
+        if (encyclopedia.weaponMounts.Count != labelledMounts || RuntimeStores.Settled != labelledSettled) return true;
         foreach (MissileDefinition def in encyclopedia.missiles)
             if (def != null && def.jsonKey == VanguardKeys.MaldX)
                 return def.value != VanguardPrices.Munition(VanguardKeys.MaldX) || def.unitName != VanguardLabels.MaldXName;
@@ -256,6 +304,7 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
         if (encyclopedia == null) return;
         WeaponInfo[] allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
+        labelledSettled = RuntimeStores.Settled;
         VanguardLabels.Apply(encyclopedia, allWeaponInfos);
         labelledMounts = encyclopedia.weaponMounts.Count;
         foreach (MissileDefinition def in encyclopedia.missiles)
@@ -305,7 +354,7 @@ internal static class VanguardLabels
         ["WI_VG_Orca"] = new Label("AGT-80 Orca", "AGT-80", "Orca"),
         ["WI_VG_AleX"] = new Label("ALE-X Flare and ECM Pod", "ALE-X", "AleXPod",
             "Select ALE-X in the countermeasure menu. Each cartridge hangs behind the aircraft for ten seconds, drawing heat seekers and disrupting radar-guided missiles."),
-        ["WI_VG_Kestrel"] = new Label("KS-01 Kestrel", "KS-01", "Kestrel"),
+        ["WI_VG_Kestrel"] = new Label("KS-01 Kestrel", "KS-01", "Saker"),
         ["WI_VG_Hamilcar"] = new Label("CG-9 Hamilcar", "CG-9", "Hamilcar"),
         ["WI_VG_Skywell"] = new Label("Skywell Service Kit", "SERVICE KIT", "SkywellKit"),
         ["WI_VG_Torch"] = new Label("SRB-2 Torch", "SRB-2", "Torch"),
@@ -331,6 +380,7 @@ internal static class VanguardLabels
         foreach (WeaponMount mount in e.weaponMounts)
         {
             KestrelVisuals.FitMountedModel(mount);
+            RemoraVisuals.FitMountedModel(mount);
             HawcxVisuals.FitMountedPair(mount);
             if (mount == null || mount.info == null || !Write(mount.info)) continue;
             if (mount.jsonKey == AlexScreenProfile.MountKey) mount.countermeasure = true;
@@ -339,6 +389,9 @@ internal static class VanguardLabels
         }
         if (allWeaponInfos == null) allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
         foreach (WeaponInfo info in allWeaponInfos) Write(info);
+        Vanguard2EwWiring.ApplyLabels(e, allWeaponInfos);
+        Vanguard2OrdnanceWiring.ApplyLabels(e, allWeaponInfos);
+        Vanguard2GroundWiring.ApplyLabels(e, allWeaponInfos);
     }
 
     private static bool Write(WeaponInfo info)
@@ -366,8 +419,17 @@ internal static class VanguardLabels
 internal static class StoreArt
 {
     public const string Torch = "Torch", Sunspear = "Sunspear", Stormcell = "Stormcell", Watchtower = "Watchtower", Manta = "Manta", Apogee = "Apogee";
+    public const string Remora = "Remora", Saker = "Saker", Blackout = "Blackout", BaitChute = "BaitChute";
+    public const string Hailstorm = "Hailstorm", WaspPod = "WaspPod", Wasp = "Wasp", HornetPod = "HornetPod", Hornet = "Hornet";
+    public const string Crockett = "Crockett", Tecton = "Tecton", Hadrian = "Hadrian", Fenrir = "Fenrir";
+    public const string Albatross = "Albatross", Veil = "Veil", Tempest = "Tempest", Viper = "Viper", Skyweb = "Skyweb";
     private const string Resource = "BoscaliSummer.Vanguard.vanguard-stores.bundle";
     private static readonly string[] Names = { Torch, Sunspear, Stormcell, Watchtower, Manta, Apogee };
+    private static readonly string[] OptionalV2Names =
+    {
+        Remora, Saker, Blackout, BaitChute, Hailstorm, WaspPod, Wasp, HornetPod, Hornet,
+        Crockett, Tecton, Hadrian, Fenrir, Albatross, Veil, Tempest, Viper, Skyweb,
+    };
     private static Dictionary<string, GameObject> prefabs;
 
     public static GameObject Prefab(string name)
@@ -443,7 +505,7 @@ internal static class StoreArt
             }
             foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
             {
-                if (Array.IndexOf(Names, go.name) < 0) continue;
+                if (Array.IndexOf(Names, go.name) < 0 && Array.IndexOf(OptionalV2Names, go.name) < 0) continue;
                 AssetStore.UseGameShaders(go);
                 found[go.name] = go;
             }

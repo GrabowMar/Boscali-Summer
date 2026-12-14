@@ -15,6 +15,7 @@ internal static class VanguardArticulationPatch
         try
         {
             if (!MissionProfile.AllowsModule("vanguard") || __instance == null || __instance.definition == null) return;
+            Vanguard2EwWiring.SwapStoreArt(__instance);
             WeaponArticulation.Attach(__instance);
             MaldxChaff.Attach(__instance);
             OrcaVisuals.Attach(__instance);
@@ -25,6 +26,9 @@ internal static class VanguardArticulationPatch
             KestrelDrone.Attach(__instance);
             HamilcarVisuals.Attach(__instance);
             AlexScreen.Attach(__instance);
+            Vanguard2EwWiring.AttachMissile(__instance);
+            Vanguard2OrdnanceWiring.AttachMissile(__instance);
+            Vanguard2GroundWiring.AttachMissile(__instance);
             DroneRoster.Track(__instance);
         }
         catch (Exception ex) { PatchGuard.Report(nameof(VanguardArticulationPatch), ex); }
@@ -161,7 +165,9 @@ internal static class TorpedoCollisionsPatch
     {
         try
         {
-            if (__instance == null || !VanguardRegistry.TryGet(__instance, out VanguardFlight flight)) return true;
+            if (__instance == null) return true;
+            if (Vanguard2OrdnanceWiring.OwnsCollision(__instance) || Vanguard2GroundWiring.OwnsGroundContact(__instance)) return false;
+            if (!VanguardRegistry.TryGet(__instance, out VanguardFlight flight)) return true;
             return flight.Role == VanguardRole.Torpedo ? !flight.SwimTick() : !flight.OwnsGroundContact;
         }
         catch (Exception ex) { PatchGuard.Report(nameof(TorpedoCollisionsPatch), ex); return true; }

@@ -192,6 +192,9 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Sa74BuildingRegistrationPatch),
                 typeof(Sa74MapBuildingRegistrationPatch),
                 });
+                types.AddRange(Vanguard2EwWiring.PatchTypes);
+                types.AddRange(Vanguard2OrdnanceWiring.PatchTypes);
+                types.AddRange(Vanguard2GroundWiring.PatchTypes);
             }
 
             return types.ToArray();
@@ -368,10 +371,14 @@ internal sealed class AircraftModule : FeatureModule
         TorchBoost.Register(ctx);
         SunspearPod.Register(ctx);
         StormcellPod.Register(ctx);
-        WatchtowerPod.Register(ctx);
+        if (!Vanguard2OrdnanceWiring.ReplaceLegacyWatchtower) WatchtowerPod.Register(ctx);
         MantaStore.Register(ctx);
         ApogeeStore.Register();
         Sa74Store.Register(ctx);
+        // Fixed Vanguard 2.0 RuntimeStores order (identical on host and clients): EW -> Ordnance/Utilities -> Ground/Glider.
+        Vanguard2EwWiring.RegisterStores(ctx);
+        Vanguard2OrdnanceWiring.RegisterStores(ctx);
+        Vanguard2GroundWiring.RegisterStores(ctx);
 
         ctx.AddSceneService<RuntimeStoreService>(55);
         ctx.AddSceneService<VanguardPricing>(60);
@@ -412,6 +419,9 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<MaldjEvent>(MaldjNet.Write, MaldjNet.Read, onClient: MaldjNet.Receive);
         ctx.AddNetMessage<MaldxEvent>(MaldxNet.Write, MaldxNet.Read, onClient: MaldxNet.Receive);
         ctx.AddNetMessage<OrcaNotice>(OrcaNet.Write, OrcaNet.Read, onClient: OrcaNet.Receive);
+        Vanguard2EwWiring.RegisterNet(ctx);
+        Vanguard2OrdnanceWiring.RegisterNet(ctx);
+        Vanguard2GroundWiring.RegisterNet(ctx);
 
         if (ctx.Net != null)
         {
@@ -461,6 +471,9 @@ internal sealed class AircraftModule : FeatureModule
             ThreatScan.Clear();
             SkywellBoard.Clear();
             SkywellStations.Clear();
+            Vanguard2EwWiring.OnTeardown(ctx);
+            Vanguard2OrdnanceWiring.OnTeardown(ctx);
+            Vanguard2GroundWiring.OnTeardown(ctx);
         });
     }
 }

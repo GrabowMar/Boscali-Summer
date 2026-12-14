@@ -291,8 +291,12 @@ internal sealed partial class VanguardFlight
         if ((role == VanguardRole.Glider || role == VanguardRole.Lander) &&
             LandingZones.TryGet(launcher, out GlobalPosition zone)) landingZone = zone;
         if (role == VanguardRole.Scout) InitScout(target);
-        if (role == VanguardRole.Lander) InitHamilcar();
+        if (role == VanguardRole.Lander && !Vanguard2GroundWiring.InitLander(missile, target, launchPos, bearing, landingZone)) InitHamilcar();
         if (role == VanguardRole.Asat) InitAsat();
+        if (role is VanguardRole.Blackout or VanguardRole.BaitChute)
+            Vanguard2EwWiring.InitRole(missile, role, target, aimpoint, launchPos, bearing);
+        if (role is VanguardRole.Penetrator or VanguardRole.Obscurant or VanguardRole.Thermobaric or VanguardRole.AirMine)
+            Vanguard2OrdnanceWiring.InitRole(missile, role, target, aimpoint, launchPos, bearing);
     }
 
     public VanguardRole Role => role;
@@ -346,7 +350,17 @@ internal sealed partial class VanguardFlight
         }
         if (role == VanguardRole.Lander)
         {
-            TickHamilcar();
+            if (!Vanguard2GroundWiring.TickLander(missile)) TickHamilcar();
+            return;
+        }
+        if (role is VanguardRole.Blackout or VanguardRole.BaitChute)
+        {
+            Vanguard2EwWiring.TickRole(missile, role);
+            return;
+        }
+        if (role is VanguardRole.Penetrator or VanguardRole.Obscurant or VanguardRole.Thermobaric or VanguardRole.AirMine)
+        {
+            Vanguard2OrdnanceWiring.TickRole(missile, role);
             return;
         }
         if (role == VanguardRole.Interceptor)
@@ -381,6 +395,17 @@ internal sealed partial class VanguardFlight
         if (missile.disabled) return;
         missile.UpdateRadarAlt();
         if (role == VanguardRole.Screen || role == VanguardRole.Jammer) return;
+        if (role is VanguardRole.Blackout or VanguardRole.BaitChute)
+        {
+            Vanguard2EwWiring.SlowCheckRole(missile, role);
+            return;
+        }
+        if (role is VanguardRole.Penetrator or VanguardRole.Obscurant or VanguardRole.Thermobaric or VanguardRole.AirMine)
+        {
+            Vanguard2OrdnanceWiring.SlowCheckRole(missile, role);
+            return;
+        }
+        if (role == VanguardRole.Lander && Vanguard2GroundWiring.SlowCheckLander(missile)) return;
         float age = missile.timeSinceSpawn;
         if (!missile.IsTangible() && age > (role == VanguardRole.Scout ? KestrelProfile.ClearSeconds : role == VanguardRole.Lander ? 2.5f : 1.5f)) missile.SetTangible(true);
         if (role == VanguardRole.Scout) return;
@@ -394,7 +419,7 @@ internal sealed partial class VanguardFlight
         switch (role)
         {
             case VanguardRole.Decoy: return MaldxRules.Lifetime;
-            case VanguardRole.Drone: return manta ? MantaRules.Lifetime : 480f;
+            case VanguardRole.Drone: return manta ? MantaRules.Lifetime : RemoraArcher.Lifetime;
             case VanguardRole.Interceptor: return AegisLifetime();
             case VanguardRole.Torpedo: return OrcaLifetime();
             case VanguardRole.Glider: return 900f;

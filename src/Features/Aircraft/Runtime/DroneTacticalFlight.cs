@@ -15,6 +15,7 @@ internal struct RemoraView
     public byte Flares;
     public byte Jams;
     public byte Shots;
+    public bool BayOpen;
 }
 
 internal static class RemoraBoard
@@ -83,11 +84,16 @@ internal sealed partial class VanguardFlight
     private int gunAmmo = RemoraArcher.GunRounds, gunShots;
     private float lastGunShot = -99f, lastShotPublish = -99f;
 
+    private float mantaBayOpenUntil;
+    private float mantaBayRcsDelta;
+    private bool mantaBayOpen;
+
     public int Slot => slot;
     internal bool HasAirWeapons => role == VanguardRole.Drone && !manta && (RemoraArcher.Left(archerFired) > 0 || GunUsable);
 
     private void PlanDrone(GlobalPosition pos)
     {
+        UpdateMantaBayWindow();
         if (launcher == null || launcher.disabled)
         {
             EscortDrone();
@@ -374,28 +380,32 @@ internal sealed partial class VanguardFlight
         float now = Time.timeSinceLevelLoad;
         float range = toTarget.magnitude, offNose = Vector3.Angle(missile.transform.forward, toTarget);
 
+        int round = manta
+            ? MantaRules.PickRound(archerFired, target is Building || target is Ship)
+            : DroneRounds.Next(archerFired, rounds);
+        float maxRange = manta ? MantaRules.RangeForRound(round) : RemoraArcher.FireRange;
         bool canFire = manta
-            ? MantaRules.CanFire(range, offNose, now - archerLastShot, left, tracked)
+            ? MantaRules.CanFire(range, offNose, now - archerLastShot, left, tracked, maxRange)
             : RemoraArcher.CanFire(range, offNose, now - archerLastShot, left, tracked, target is Missile ? RemoraArcher.DefenceCone : RemoraArcher.FireCone);
         if (!canFire || (!manual && (launcher == null || launcher.disabled))) return;
         float since = SinceRound(target, now);
 
         if (!(target is Missile) && DroneRounds.HoldForResult(since < float.MaxValue, since, manta ? MantaRules.LookSeconds : RemoraArcher.LookSeconds)) return;
-        int round = DroneRounds.Next(archerFired, rounds);
-        MissileDefinition def = manta ? StrikeRound() : ArcherRound();
+        MissileDefinition def = manta ? StrikeRoundFor(round) : ArcherRound();
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         if (round < 0 || def == null || spawner == null) return;
-        int pylon = DroneRounds.PylonOf(round);
+        int pylon = manta ? (MantaRules.IsGlideRound(round) ? 0 : 1) : DroneRounds.PylonOf(round);
         float scale = manta ? MantaRules.Scale : 1f;
         Transform t = missile.transform;
         Transform rail = RemoraVisuals.Pylon(missile, pylon);
 
-        Vector3 from = (rail != null ? rail.position : t.position + (pylon == 0 ? -1.2f : 1.2f) * scale * t.right) - t.up * (0.5f * scale);
+        Vector3 from = (rail != null ? rail.position : t.position + (pylon == 0 ? -1.0f : 1.0f) * t.right) - t.up * (manta ? 0.8f : 0.5f * scale);
 
         Quaternion launchRot = toTarget.sqrMagnitude > 1f
             ? Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(toTarget, t.up), RemoraArcher.LaunchTurn)
             : t.rotation;
 
+        if (manta) OpenMantaBay(now);
         Missile shot = spawner.SpawnMissile(def, from, launchRot, missile.rb.velocity, target, missile);
         if (shot == null) return;
         archerFired |= 1 << round;
@@ -609,6 +619,7 @@ internal sealed partial class VanguardFlight
             Flares = (byte)flareBursts,
             Jams = (byte)(manta ? 0 : jamBursts),
             Shots = (byte)gunShots,
+            BayOpen = manta && mantaBayOpen,
         });
     }
 
@@ -630,23 +641,57 @@ internal sealed partial class VanguardFlight
 internal sealed partial class VanguardFlight
 {
     private const string StrikeRoundKey = "AGM1";
+    private const string GlideMountKey = "bomb_250_glide_double";
     private const float GroundStrikeWeaponsSeconds = 70f, GroundStrikeTimeout = 110f;
     private static MissileDefinition strikeRound;
+    private static MissileDefinition glideRound;
+
+    private void OpenMantaBay(float now)
+    {
+        if (!manta) return;
+        mantaBayOpenUntil = now + MantaRules.BayOpenSeconds;
+        if (mantaBayOpen) return;
+        mantaBayOpen = true;
+        float delta = MantaRules.BayOpenRadarSize - MantaRules.RadarSize;
+        missile.ModifyRCS(delta);
+        mantaBayRcsDelta += delta;
+    }
+
+    private void UpdateMantaBayWindow()
+    {
+        if (!manta || !mantaBayOpen) return;
+        if (Time.timeSinceLevelLoad < mantaBayOpenUntil) return;
+        CloseMantaBay();
+        PublishArcher();
+    }
+
+    private void CloseMantaBay()
+    {
+        if (!mantaBayOpen) return;
+        mantaBayOpen = false;
+        if (mantaBayRcsDelta != 0f)
+        {
+            missile.ModifyRCS(-mantaBayRcsDelta);
+            mantaBayRcsDelta = 0f;
+        }
+    }
 
     private bool GroundStrike(GlobalPosition pos, Unit objective)
     {
         float now = Time.timeSinceLevelLoad;
+        int left = manta ? MantaRules.Left(archerFired) : 0;
         if (!IsGroundTarget(objective) || !Hostile(objective, missile.NetworkHQ) ||
             now - tacticalStartedAt >= GroundStrikeTimeout ||
             !FastMath.InRange(objective.GlobalPosition(), launcher.GlobalPosition(), MantaRules.AiLeash)) return FinishTacticalAssault();
 
-        int left = manta ? MantaRules.Left(archerFired) : 0;
-        bool useMissiles = left > 0 && now - tacticalStartedAt < GroundStrikeWeaponsSeconds;
-        if (useMissiles) return EngageDrone(pos, objective, RemoraPhase.Engage, left, gunReady: false);
+        if (left > 0 && now - tacticalStartedAt < GroundStrikeWeaponsSeconds)
+            return EngageDrone(pos, objective, RemoraPhase.Engage, left, gunReady: false);
 
         if (SinceRound(objective, now) < MantaRules.LookSeconds)
             return EngageDrone(pos, objective, RemoraPhase.Engage, 0, gunReady: false);
-        return EngageDrone(pos, objective, RemoraPhase.Ram, 0, gunReady: false);
+
+        // Option A: Manta never suicide-rams when Winchester; returns cleanly to stealth recon / escort.
+        return manta ? FinishTacticalAssault() : EngageDrone(pos, objective, RemoraPhase.Ram, 0, gunReady: false);
     }
 
     private void ScanGround(GlobalPosition pos)
@@ -664,6 +709,31 @@ internal sealed partial class VanguardFlight
     }
 
     private static bool IsGroundTarget(Unit unit) => unit != null && !(unit is Aircraft) && !(unit is Missile);
+
+    private static MissileDefinition StrikeRoundFor(int roundIndex)
+    {
+        if (MantaRules.IsGlideRound(roundIndex))
+        {
+            MissileDefinition glide = GlideRound();
+            if (glide != null) return glide;
+        }
+        return StrikeRound();
+    }
+
+    private static MissileDefinition GlideRound()
+    {
+        if (glideRound != null) return glideRound;
+        if (Encyclopedia.WeaponLookup != null && Encyclopedia.WeaponLookup.TryGetValue(GlideMountKey, out WeaponMount mount) &&
+            mount != null && mount.info != null && mount.info.weaponPrefab != null &&
+            mount.info.weaponPrefab.TryGetComponent(out Missile m) && m.definition is MissileDefinition glideDef)
+            return glideRound = glideDef;
+        if (Encyclopedia.Lookup != null)
+        {
+            if (Encyclopedia.Lookup.TryGetValue("bomb_250_glide", out UnitDefinition d1) && d1 is MissileDefinition m1) return glideRound = m1;
+            if (Encyclopedia.Lookup.TryGetValue("bomb_glide1", out UnitDefinition d2) && d2 is MissileDefinition m2) return glideRound = m2;
+        }
+        return null;
+    }
 
     private static MissileDefinition StrikeRound()
     {

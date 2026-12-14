@@ -275,6 +275,36 @@ internal static class GameRefs
 
         public static readonly MethodInfo ShockwaveStart = Reflect.TryMethod(
             typeof(Shockwave), "Start");
+
+        public static readonly MethodInfo UnitLineOfSight = Reflect.TryMethod(
+            typeof(Unit), nameof(Unit.LineOfSight), new[] { typeof(Vector3), typeof(float) });
+
+        public static readonly MethodInfo RadarCanSeeRadarReturn = Reflect.TryMethod(
+            typeof(Radar), nameof(Radar.CanSeeRadarReturn), new[] { typeof(IRadarReturn), typeof(float), typeof(float) });
+
+        public static readonly MethodInfo MissileDetectCollisions = Reflect.TryMethod(
+            typeof(Missile), "DetectCollisions", Type.EmptyTypes);
+
+        public static readonly MethodInfo MissilePenetrateObject = Reflect.TryMethod(
+            typeof(Missile), "PenetrateObject", new[] { typeof(IDamageable), typeof(Vector3), typeof(Vector3) });
+
+        public static readonly MethodInfo OpticalSeekerOpticalCheck = Reflect.TryMethod(
+            typeof(OpticalSeeker), "OpticalCheck", Type.EmptyTypes);
+
+        public static readonly MethodInfo LaserSeekerTrackLaser = Reflect.TryMethod(
+            typeof(LaserSeeker), nameof(LaserSeeker.TrackLaser), Type.EmptyTypes);
+
+        public static readonly MethodInfo IrSeekerIRLockCheck = Reflect.TryMethod(
+            typeof(IRSeeker), "IRLockCheck", Type.EmptyTypes);
+
+        public static readonly FieldInfo MushroomCloudYield = Reflect.Field(
+            typeof(MushroomCloud), "yield");
+
+        public static readonly FieldInfo MushroomCloudScaleAdjust = Reflect.Field(
+            typeof(MushroomCloud), "scaleAdjust");
+
+        public static readonly FieldInfo UnitPartArmorProperties = Reflect.Field(
+            typeof(UnitPart), "armorProperties");
     }
 
     internal static class AircraftRefs
@@ -541,6 +571,24 @@ internal static class GameRefs
         public static readonly FieldInfo MountedMissileBayDoors = Reflect.Field(typeof(MountedMissile), "bayDoors");
         public static readonly MethodInfo MountedMissileFire = Reflect.TryMethod(typeof(MountedMissile), nameof(MountedMissile.Fire));
         public static readonly MethodInfo MountedMissileRearm = Reflect.TryMethod(typeof(MountedMissile), nameof(MountedMissile.Rearm));
+
+        public static readonly MethodInfo WeaponManagerSalvoFire = Reflect.TryMethod(
+            typeof(WeaponManager), nameof(WeaponManager.SalvoFire), new[] { typeof(List<Unit>), typeof(float) });
+
+        public static readonly FieldInfo LaserDesignatorMaxTargets = Reflect.Field(
+            typeof(LaserDesignator), "maxTargets");
+
+        public static readonly FieldInfo LaserDesignatorRange = Reflect.Field(
+            typeof(LaserDesignator), "range");
+
+        public static readonly FieldInfo LaserDesignatorLasedTargets = Reflect.Field(
+            typeof(LaserDesignator), "lasedTargets");
+
+        public static readonly FieldInfo TargetCamTargetFov = Reflect.Field(
+            typeof(TargetCam), "targetFOV");
+
+        public static readonly MethodInfo TargetCamAimCamera = Reflect.TryMethod(
+            typeof(TargetCam), "AimCamera", Type.EmptyTypes);
     }
 
     internal static class TheaterAndAiRefs
@@ -610,6 +658,25 @@ internal static class GameRefs
 
         public static readonly MethodInfo RigidbodyVelocitySetter = AccessTools.PropertySetter(
             typeof(Rigidbody), nameof(Rigidbody.velocity));
+    }
+
+    // Isolated from NativeCore/AircraftRefs/TheaterAndAiRefs so CoreCLR offline probes (which cannot load Burst/SteeringInfo
+    // types on GroundVehicle/PathfindingAgent) do not poison outer static constructors.
+    internal static class GroundPathingRefs
+    {
+        public static readonly FieldInfo GroundVehicleWheels = Reflect.Field(typeof(GroundVehicle), "wheels");
+
+        public static readonly FieldInfo GroundVehicleTracks = Reflect.Field(typeof(GroundVehicle), "tracks");
+
+        public static readonly FieldInfo GroundVehicleSpringRate = Reflect.Field(typeof(GroundVehicle), "springRate");
+
+        public static readonly FieldInfo GroundVehicleDampingRate = Reflect.Field(typeof(GroundVehicle), "dampingRate");
+
+        public static readonly FieldInfo GroundVehicleSuspensionTravel = Reflect.Field(typeof(GroundVehicle), "suspensionTravel");
+
+        public static readonly FieldInfo GroundVehicleTopSpeedOnroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOnroad");
+
+        public static readonly FieldInfo GroundVehicleTopSpeedOffroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOffroad");
     }
 
     internal static class UiRefs
@@ -806,6 +873,16 @@ internal static class GameRefs
         Check(NativeCore.AudioSourcePlay, "AudioSource.Play", missing);
         Check(NativeCore.AudioSourcePlayDelayed, "AudioSource.PlayDelayed", missing);
         Check(NativeCore.AudioSourcePlayOneShot, "AudioSource.PlayOneShot", missing);
+        Check(NativeCore.UnitLineOfSight, "Unit.LineOfSight", missing);
+        Check(NativeCore.RadarCanSeeRadarReturn, "Radar.CanSeeRadarReturn", missing);
+        Check(NativeCore.MissileDetectCollisions, "Missile.DetectCollisions", missing);
+        CheckReturnType(NativeCore.MissilePenetrateObject, typeof(bool), "Missile.PenetrateObject", missing);
+        Check(NativeCore.OpticalSeekerOpticalCheck, "OpticalSeeker.OpticalCheck", missing);
+        CheckReturnType(NativeCore.LaserSeekerTrackLaser, typeof(bool), "LaserSeeker.TrackLaser", missing);
+        CheckReturnType(NativeCore.IrSeekerIRLockCheck, typeof(bool), "IRSeeker.IRLockCheck", missing);
+        CheckFieldType(NativeCore.MushroomCloudYield, typeof(float), "MushroomCloud.yield", missing);
+        CheckFieldType(NativeCore.MushroomCloudScaleAdjust, typeof(float), "MushroomCloud.scaleAdjust", missing);
+        CheckFieldType(NativeCore.UnitPartArmorProperties, typeof(ArmorProperties), "UnitPart.armorProperties", missing);
 
         Check(AircraftRefs.AircraftRpcDamage, "Aircraft.UserCode_RpcDamage_*", missing);
         Check(AircraftRefs.AircraftRpcJettisonCanopy, "Aircraft.UserCode_RpcJettisonCanopy_*", missing);
@@ -960,6 +1037,12 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.MountedMissileBayDoors, typeof(BayDoor[]), "MountedMissile.bayDoors", missing);
         Check(AircraftRefs.MountedMissileFire, "MountedMissile.Fire", missing);
         Check(AircraftRefs.MountedMissileRearm, "MountedMissile.Rearm", missing);
+        CheckReturnType(AircraftRefs.WeaponManagerSalvoFire, typeof(UniTask), "WeaponManager.SalvoFire", missing);
+        CheckFieldType(AircraftRefs.LaserDesignatorMaxTargets, typeof(int), "LaserDesignator.maxTargets", missing);
+        CheckFieldType(AircraftRefs.LaserDesignatorRange, typeof(float), "LaserDesignator.range", missing);
+        CheckFieldType(AircraftRefs.LaserDesignatorLasedTargets, typeof(List<Unit>), "LaserDesignator.lasedTargets", missing);
+        CheckFieldType(AircraftRefs.TargetCamTargetFov, typeof(float), "TargetCam.targetFOV", missing);
+        Check(AircraftRefs.TargetCamAimCamera, "TargetCam.AimCamera", missing);
 
         Check(TheaterAndAiRefs.HangarGetAvailableAircraft, "Hangar.GetAvailableAircraft", missing);
         Check(TheaterAndAiRefs.HangarCanSpawnAircraft, "Hangar.CanSpawnAircraft", missing);
@@ -983,6 +1066,21 @@ internal static class GameRefs
         Check(TheaterAndAiRefs.UnitRbGetter, "Unit.get_rb", missing);
         Check(TheaterAndAiRefs.Vector3ZeroGetter, "Vector3.get_zero", missing);
         Check(TheaterAndAiRefs.RigidbodyVelocitySetter, "Rigidbody.set_velocity", missing);
+
+        try
+        {
+            CheckFieldType(GroundPathingRefs.GroundVehicleWheels, typeof(GameObject[]), "GroundVehicle.wheels", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleTracks, typeof(Renderer), "GroundVehicle.tracks", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleSpringRate, typeof(float), "GroundVehicle.springRate", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleDampingRate, typeof(float), "GroundVehicle.dampingRate", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleSuspensionTravel, typeof(float), "GroundVehicle.suspensionTravel", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOffroad, typeof(float), "GroundVehicle.topSpeedOffroad", missing);
+        }
+        catch (TypeLoadException ex)
+        {
+            ModLog.WarnOnce("GameRefs.GroundPathingRefs", ex);
+        }
 
         Check(UiRefs.CombatHudDisplayCountermeasureAmmo, "CombatHUD.DisplayCountermeasureAmmo", missing);
         Check(UiRefs.CombatHudToggleAutoControl, "CombatHUD.ToggleAutoControl", missing);

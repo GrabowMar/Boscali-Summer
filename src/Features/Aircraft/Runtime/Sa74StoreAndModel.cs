@@ -30,6 +30,8 @@ internal static class Sa74Store
     public static void Register(ModuleContext context)
     {
         // VG_Sa74N_Cargo is retired from aircraft cargo hardpoints; SA-74N operates as a strategic ICBM.
+        // Build VG_Sa74N inside the deterministic RuntimeStores queue so IndexLookup order matches on every peer.
+        RuntimeStores.AddStep(Key, BuildMissile);
         context.AddSceneService<Sa74CargoService>(61);
         context.AddSceneService<Sa74IcbmService>(61);
         context.AddSceneService<Sa74Fallout>(62);
@@ -177,7 +179,6 @@ internal sealed class Sa74CargoService : MonoBehaviour, ISceneService
     private float next;
     public void ResetForScene()
     {
-        Sa74Store.BuildMissile();
         Sa74Store.Resolve();
         next = 0f;
     }
@@ -186,7 +187,6 @@ internal sealed class Sa74CargoService : MonoBehaviour, ISceneService
     {
         if (Time.unscaledTime < next) return;
         next = Time.unscaledTime + 1f;
-        Sa74Store.BuildMissile();
         Sa74Store.Resolve();
         Sa74Store.EnsureRegistered(false);
     }

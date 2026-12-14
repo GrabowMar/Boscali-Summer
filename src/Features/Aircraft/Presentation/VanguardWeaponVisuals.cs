@@ -55,10 +55,13 @@ internal sealed class WeaponArticulation : MonoBehaviour
             }
         }
 
-        if (missile.definition.jsonKey == VanguardKeys.Manta && StoreArt.Prefab(StoreArt.Manta) != null)
+        string key = missile.definition.jsonKey;
+        bool manta = key == VanguardKeys.Manta && StoreArt.Prefab(StoreArt.Manta) != null;
+        if (manta || key == VanguardKeys.Remora && StoreArt.Prefab(StoreArt.Remora) != null)
         {
+            // Bundle art is exported deployed, outer panels hinged streamwise: Manta folds under, Remora over the top.
             animation.swing = MantaFold;
-            animation.sign = -1f;
+            animation.sign = manta ? -1f : 1f;
             animation.left = RigJoint.Of(leftPart, missile.transform.forward);
             animation.right = RigJoint.Of(rightPart, missile.transform.forward);
             animation.Apply();
@@ -866,8 +869,10 @@ internal sealed class RemoraVisuals : MonoBehaviour
                 case "ElevonR": rightPart = joint; break;
             }
 
-        v.elevonL = RigJoint.Of(leftPart, missile.transform.right);
-        v.elevonR = RigJoint.Of(rightPart, missile.transform.right);
+        // Remora bundle elevons carry their swept hinge as the joint's own X axis.
+        bool ownHinge = !v.manta && StoreArt.Prefab(StoreArt.Remora) != null;
+        v.elevonL = RigJoint.Of(leftPart, ownHinge && leftPart != null ? leftPart.right : missile.transform.right);
+        v.elevonR = RigJoint.Of(rightPart, ownHinge && rightPart != null ? rightPart.right : missile.transform.right);
         v.bank = Bank(missile.transform);
         v.flares = FlareParticles(missile.transform);
         if (!v.manta && (v.gun = missile.GetComponentInChildren<Gun>(true)) != null)
@@ -881,6 +886,27 @@ internal sealed class RemoraVisuals : MonoBehaviour
     {
         var v = missile.GetComponent<RemoraVisuals>();
         return v == null ? null : pylon == 0 ? v.missileL : v.missileR;
+    }
+
+    private static readonly HashSet<WeaponMount> RackFitted = new HashSet<WeaponMount>();
+
+    // Racks carry the content-pack Remora: hang the bundle art there, outer panels folded over the top, at the same
+    // origin the flight art spawns at, so launch shows no jump. Edits a template copy, never the bundle's own prefab,
+    // and waits until the Manta/Apogee stores have cloned this mount as their donor (they align to its old art).
+    internal static void FitMountedModel(WeaponMount mount)
+    {
+        if (mount == null || mount.prefab == null || mount.info == null || mount.info.name != "WI_VG_Remora" ||
+            StoreArt.Prefab(StoreArt.Remora) == null || !RuntimeStores.DonorSettled(mount.jsonKey) || !RackFitted.Add(mount)) return;
+        if (!mount.prefab.scene.IsValid()) mount.prefab = RuntimeStores.Template(mount.prefab, mount.prefab.name);
+        foreach (MountedMissile station in mount.prefab.GetComponentsInChildren<MountedMissile>(true))
+        {
+            Transform old = station.transform.Find("VanguardVisual");
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+            GameObject art = StoreArt.Spawn(StoreArt.Remora, station.transform);
+            if (art == null) continue;
+            art.name = "VanguardVisual";
+            WeaponArticulation.FoldManta(art.transform, station.transform, 180f);
+        }
     }
 
     private static float Bank(Transform t) => Mathf.Asin(Mathf.Clamp(-t.right.y, -1f, 1f)) * Mathf.Rad2Deg;
@@ -1312,7 +1338,7 @@ internal sealed class HamilcarVisuals : MonoBehaviour
 
     internal static HamilcarVisuals Attach(Missile missile)
     {
-        if (missile == null || missile.definition == null || VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Lander) return null;
+        if (missile == null || missile.definition == null || missile.definition.jsonKey != VanguardKeys.Hamilcar) return null;
         if (missile.TryGetComponent<HamilcarVisuals>(out var view)) return view;
         view = missile.gameObject.AddComponent<HamilcarVisuals>();
         view.Bind(missile);

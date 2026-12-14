@@ -153,12 +153,12 @@ internal struct KestrelState
 {
     public byte Protocol;
     public uint MissileId, StationLeft, LasedId;
-    public byte Phase, Spotted;
+    public byte Phase, Spotted, WaspAmmo, Flags;
 }
 
 internal static class KestrelNet
 {
-    internal const byte ProtocolVersion = 1;
+    internal const byte ProtocolVersion = 2;
 
     internal static void Write(NetworkWriter w, KestrelState v)
     {
@@ -168,6 +168,8 @@ internal static class KestrelNet
         w.WritePackedUInt32(v.StationLeft);
         w.WriteByte(v.Spotted);
         w.WritePackedUInt32(v.LasedId);
+        w.WriteByte(v.WaspAmmo);
+        w.WriteByte(v.Flags);
     }
 
     internal static KestrelState Read(NetworkReader r)
@@ -178,6 +180,7 @@ internal static class KestrelNet
         {
             Protocol = protocol, MissileId = r.ReadPackedUInt32(), Phase = r.ReadByte(),
             StationLeft = r.ReadPackedUInt32(), Spotted = r.ReadByte(), LasedId = r.ReadPackedUInt32(),
+            WaspAmmo = r.ReadByte(), Flags = r.ReadByte(),
         };
     }
 
@@ -191,6 +194,8 @@ internal static class KestrelNet
     }
 }
 
+// Legacy MaldjEvent / MaldjNet retired in Vanguard 2.0 (VG_MaldJ replaced by CBU-94 Blackout / BlackoutNet v1).
+// Retained as a minimal compiling stub until Phase 3 removes its AircraftModule registration.
 [NetworkMessage]
 internal struct MaldjEvent
 {
@@ -227,40 +232,13 @@ internal static class MaldjNet
 
     internal static void Send(byte kind, Unit owner, Unit target, GlobalPosition here)
     {
-        if (!GameAccess.IsServer()) return;
-        var message = new MaldjEvent
-        {
-            Protocol = ProtocolVersion, Kind = kind, Position = here.AsVector3(),
-            Owner = owner != null ? owner.persistentID.Id : 0u,
-            Target = target != null ? target.persistentID.Id : 0u,
-        };
-        Show(message);
-        if (NetHub.Live != null) NetHub.Live.Broadcast(message, excludeLocalPlayer: true);
+        _ = kind; _ = owner; _ = target; _ = here;
     }
 
-    internal static void Receive(INetworkPlayer _, MaldjEvent message)
+    internal static void Receive(INetworkPlayer sender, MaldjEvent message)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || message.Kind > Burst || GameAccess.IsServer()) return;
-        if (message.Kind == Burst && (!float.IsFinite(message.Position.x) || !float.IsFinite(message.Position.y) ||
-            !float.IsFinite(message.Position.z))) return;
-        Show(message);
-    }
-
-    private static void Show(MaldjEvent message)
-    {
-        if (message.Kind == Burst)
-            MaldjPulse.Play(new GlobalPosition(message.Position.x, message.Position.y, message.Position.z));
-        if (!GameManager.GetLocalAircraft(out Aircraft local) || local == null || local.disabled) return;
-        bool affected = message.Kind == Burst && message.Target == local.persistentID.Id;
-        if (affected)
-            VisorEvents.EmpUntil = Mathf.Max(VisorEvents.EmpUntil, Time.time + MaldjShadow.BurstSeconds);
-        if ((affected || message.Owner == local.persistentID.Id) && HudBus.Bound)
-        {
-            VanguardHudFeeds.DeclareChannel(MaldjHud.Channel, "SHADOW");
-            HudBus.Notice(MaldjHud.Channel, affected ? HudTone.Warning : HudTone.Info,
-                affected ? "EMP DISRUPTION" : message.Kind == Burst ? "SHADOW EMP BURST" : "SHADOW TARGET LOST",
-                message.Kind == Burst && !affected ? "TARGET ELECTRONICS JAMMED" : null);
-        }
+        _ = sender;
+        _ = message;
     }
 }
 
@@ -270,12 +248,14 @@ internal struct MaldxEvent
     public byte Protocol, Kind;
     public uint Bait, Launcher, Site;
     public int Count;
+    public byte Mode, ChaffLeft, ChutesLeft;
 }
 
 internal static class MaldxNet
 {
-    internal const byte ProtocolVersion = 2;
-    internal const byte Airborne = 0, Exposed = 1, Down = 2, Chaffed = 3, Spoofed = 4;
+    internal const byte ProtocolVersion = 3;
+    internal const byte Airborne = 0, Exposed = 1, Down = 2, Chaffed = 3, Spoofed = 4, ChuteDropped = 5, ModeChanged = 6;
+    private const string Channel = "vg.maldx";
 
     internal static void Write(NetworkWriter w, MaldxEvent v)
     {
@@ -285,6 +265,9 @@ internal static class MaldxNet
         w.WritePackedUInt32(v.Launcher);
         w.WritePackedUInt32(v.Site);
         w.WritePackedInt32(v.Count);
+        w.WriteByte(v.Mode);
+        w.WriteByte(v.ChaffLeft);
+        w.WriteByte(v.ChutesLeft);
     }
 
     internal static MaldxEvent Read(NetworkReader r)
@@ -295,10 +278,11 @@ internal static class MaldxNet
         {
             Protocol = protocol, Kind = r.ReadByte(), Bait = r.ReadPackedUInt32(),
             Launcher = r.ReadPackedUInt32(), Site = r.ReadPackedUInt32(), Count = r.ReadPackedInt32(),
+            Mode = r.ReadByte(), ChaffLeft = r.ReadByte(), ChutesLeft = r.ReadByte(),
         };
     }
 
-    internal static void Send(byte kind, Missile bait, Unit launcher, uint site, int count)
+    internal static void Send(byte kind, Missile bait, Unit launcher, uint site, int count, byte mode = 0, byte chaffLeft = 0, byte chutesLeft = 0)
     {
         if (!GameAccess.IsServer()) return;
         var e = new MaldxEvent
@@ -306,15 +290,34 @@ internal static class MaldxNet
             Protocol = ProtocolVersion, Kind = kind, Site = site, Count = count,
             Bait = bait != null ? bait.persistentID.Id : 0u,
             Launcher = launcher != null ? launcher.persistentID.Id : 0u,
+            Mode = mode, ChaffLeft = chaffLeft, ChutesLeft = chutesLeft,
         };
-        MaldxHud.Show(e);
+        Display(e);
         if (NetHub.Live != null) NetHub.Live.Broadcast(e, excludeLocalPlayer: true);
     }
 
     internal static void Receive(INetworkPlayer _, MaldxEvent e)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > Spoofed) return;
-        MaldxHud.Show(e);
+        if (!MissionProfile.AllowsModule("vanguard") || e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > ModeChanged) return;
+        byte clampedMode = (byte)Mathf.Clamp((int)e.Mode, 0, (int)BaitDrfmMode.Heavy);
+        MaldxService.MirrorClientMode(e.Bait, (BaitDrfmMode)clampedMode);
+        Display(e);
+    }
+
+    private static void Display(MaldxEvent e)
+    {
+        if (e.Kind <= Spoofed)
+        {
+            MaldxHud.Show(e);
+            return;
+        }
+        if (!HudBus.Bound || !GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled) return;
+        if (e.Launcher == 0u || me.persistentID.Id != e.Launcher) return;
+        VanguardHudFeeds.DeclareChannel(Channel, "MALD-X");
+        if (e.Kind == ChuteDropped)
+            HudBus.Notice(Channel, HudTone.Info, "BAIT CHUTE DEPLOYED", e.ChutesLeft + " DECOYS LEFT");
+        else if (e.Kind == ModeChanged)
+            HudBus.Notice(Channel, HudTone.Info, "DRFM " + BaitRules.ModeLabel((BaitDrfmMode)Mathf.Clamp((int)e.Mode, 0, (int)BaitDrfmMode.Heavy)), e.Count + "% CAP");
     }
 }
 

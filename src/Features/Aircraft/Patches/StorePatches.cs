@@ -253,7 +253,8 @@ internal static class HiddenPodRegisterPatch
 {
     private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)
     {
-        if (!(weapon is StormcellUnit) && !(weapon is WatchtowerUnit)) return true;
+        bool hideWatchtower = weapon is WatchtowerUnit && !Vanguard2OrdnanceWiring.ReplaceLegacyWatchtower;
+        if (!(weapon is StormcellUnit) && !hideWatchtower) return true;
         try
         {
             if (___aircraft != null && hardpoint != null) weapon.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
@@ -285,6 +286,12 @@ internal static class StorePrefabsPatch
         catch (Exception error) { PatchGuard.Report("Vanguard.Sa74Prefabs", error); }
         try { ApogeeStore.EnsureRegistered(true); }
         catch (Exception error) { PatchGuard.Report("Vanguard.ApogeePrefabs", error); }
+        try { Vanguard2EwWiring.EnsurePrefabs(true); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.V2EwPrefabs", error); }
+        try { Vanguard2OrdnanceWiring.EnsurePrefabs(true); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.V2OrdnancePrefabs", error); }
+        try { Vanguard2GroundWiring.EnsurePrefabs(true); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.V2GroundPrefabs", error); }
     }
 }
 
@@ -299,5 +306,11 @@ internal static class StoreBlockedPatch
         if (__result) return;
         try { __result = Sa74Store.Blocks(__instance, loadout); }
         catch (Exception error) { PatchGuard.Report("Vanguard.Sa74Blocked", error); }
+        if (__result) return;
+        try { __result = Vanguard2OrdnanceWiring.Blocks(__instance, loadout); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.V2OrdnanceBlocked", error); }
+        if (__result) return;
+        try { __result = Vanguard2GroundWiring.Blocks(__instance, loadout); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.V2GroundBlocked", error); }
     }
 }

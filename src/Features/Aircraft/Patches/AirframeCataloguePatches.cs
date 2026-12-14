@@ -30,6 +30,7 @@ internal static class AirframesEncyclopediaPatch
             GigaflyArsenal.Unlist(__instance);
             Sv78Template.Unlist(__instance);
             Kr37Template.Unlist(__instance);
+            Vanguard2GroundWiring.Unlist(__instance);
         }
         catch (Exception e)
         {
@@ -48,20 +49,28 @@ internal static class AirframesEncyclopediaPatch
         try
         {
             if (__instance == null) return;
-            ContentPack.Register(__instance, GlaiveDispenserStore.Replace);
+            ContentPack.Register(__instance, AdaptContentPack);
             GlaiveDispenserStore.BindLegacyKeys();
+            Vanguard2EwWiring.BindLegacyKeys();
             SkylarkTemplate.Register(__instance);
             MegaplaneTemplate.Register(__instance);
             NightjarTemplate.Register(__instance);
             GigaflyTemplate.Register(__instance);
             Sv78Template.Register(__instance);
             Kr37Template.Register(__instance);
+            Vanguard2GroundWiring.Register(__instance);
             ContentPack.ApplyHardpoints();
         }
         catch (Exception e)
         {
             PatchGuard.Report(nameof(AirframesEncyclopediaPatch) + ".Postfix", e);
         }
+    }
+
+    private static void AdaptContentPack(List<INetworkDefinition> entries)
+    {
+        GlaiveDispenserStore.Replace(entries);
+        Vanguard2EwWiring.AdaptContentPack(entries);
     }
 }
 

@@ -635,6 +635,8 @@ internal static class ArchitectureGuardTests
             ["Features/Mission/Patches/PmcPatches.cs"] = "Mission",
             ["Features/Mission/Patches/SpooktoberPatches.cs"] = "Mission",
             ["Features/Mission/Patches/AresPatches.cs"] = "Mission",
+            // AircraftModule adds this facade's PatchTypes (types.AddRange) rather than listing the typeofs itself.
+            ["Features/Aircraft/Runtime/Vanguard2OrdnanceWiring.cs"] = "Aircraft",
         };
 
         foreach (string file in allCsFiles)

@@ -33,7 +33,7 @@ internal static class MegaplaneStores
     };
     private static readonly string[] EscortMounts =
     {
-        Manta, Remora, "VG_Kestrel_Sled", Scythe, "AAM1_double", "AAM3_double", "AAM4_double",
+        Manta, Remora, Scythe, "AAM1_double", "AAM3_double", "AAM4_double",
         "RocketPod1_single", "AGM1_single", GunPod,
     };
     // Wing cells drop single rounds on a rail (MegaplaneWingBay.SetDropRails), so only MountedMissile stores fit:
