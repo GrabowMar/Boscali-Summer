@@ -15,11 +15,11 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 internal sealed partial class StatusPanel
 {
     private const int CueQuads = 120;
+    private const float AdvisoryW = 480f, AdvisoryText = 16f;
 
     private readonly CueLog cueLog = CueFeed.Log;
     private readonly NativeCues cueNatives = new NativeCues();
     private readonly Cue[] cueShown = new Cue[CueLog.MaxShown];
-    private readonly char[] cueChars = new char[96];
     private CornerLayer cueLayer;
     private float cueBottom, cueLit;
 
@@ -49,17 +49,18 @@ internal sealed partial class StatusPanel
         for (int s = 0; s < 4; s++)
         {
             var source = (CueSource)s;
-            if (cueNatives.Held(source) && cueLog.Healthy(source, clock, cueNatives.Showing(source))) charge |= 1 << s;
+            // Default takes over every cue source (as CueFeed.Capture keeps them all); the other styles only the Action cues.
+            if ((HudLooks.Default || source == CueSource.Action) && cueNatives.Held(source) && cueLog.Healthy(source, clock, cueNatives.Showing(source))) charge |= 1 << s;
         }
         CueFeed.Charge = charge;
         BoardDeclutter level = Options.Declutter;
-        int shown = charge == 0 ? 0 : cueLog.Select(clock, level, charge, cueShown);
+        bool minimal = level == BoardDeclutter.Minimal;
+        int shown = charge == 0 || minimal ? 0 : cueLog.Select(clock, level, charge, cueShown);
         int signature = CueLog.Signature(clock, level, charge, cueShown, shown) * 31 + (int)(Mathf.Clamp01(Options.Shade) * 100f);
         Vector2 canvasSize = canvasRect.rect.size;
-        signature = signature * 31 + Mathf.RoundToInt(LeftHudStack.CueTop);
-        noticeOn = noticeHas && Options.ShowTicker && !(rwrOpen && (noticeLine.Channel == "rwr" || noticeLine.Channel == "missile"));
+        signature = (signature * 31 + Mathf.RoundToInt(AdvisoryTop())) * 31 + HudLooks.Version;
+        noticeOn = noticeHas && !minimal && Options.ShowTicker && !(rwrOpen && (noticeLine.Channel == "rwr" || noticeLine.Channel == "missile"));
         signature = signature * 31 + NoticeSignature();
-        signature = signature * 31 + (routeLive ? 1 : 0);
         if (charge != cueCharge || signature != cueSig || canvasSize != seenCueCanvas || (tick && (shown > 0 || noticeOn)))
         {
             cueCharge = charge;
@@ -101,36 +102,33 @@ internal sealed partial class StatusPanel
     private void PaintCues(float clock, int shown)
     {
         if (!EnsureCornerLayer(ref cueLayer, "BoscaliCues", "Cues", CueQuads, "scope.cues")) return;
-        float k = 1f / baseUnit;
-        float top = LeftHudStack.CueTop;
-        bool furniture = Options.Declutter == BoardDeclutter.Full;
-        ScopeCanvas g = BeginCornerLayer(cueLayer, furniture, out float canvasW, out _);
-        float inkBottom = 0f, lit = 0f;
-
-        for (int i = 0; i < shown; i++)
-        {
-            float y = Mathf.Round(top + CueLayout.Offset(cueShown, i, clock));
-            float alpha = DrawCue(g, cueShown[i], y, clock);
-            if (alpha <= 0f) continue;
-            inkBottom = Mathf.Max(inkBottom, y + CueLayout.Pitch - 3f);
-            lit = Mathf.Max(lit, alpha);
-        }
-        if (noticeOn)
-        {
-            ZoneRect zone = HudZones.Ref(HudZone.Notice, canvasW * k);
-            float noticeTop = Mathf.Round(HudZones.NoticeTop(Mathf.Max(inkBottom, LeftHudStack.CommsBottom)));
-            if (HudZones.NoticeFits(noticeTop, routeLive)) PaintNotice(g, zone.X, noticeTop, zone.W);
-        }
+        const float pitch = CueLayout.Pitch;
+        float top = AdvisoryTop();
+        BoardDeclutter level = Options.Declutter;
+        int cap = level == BoardDeclutter.Full ? CueLog.MaxShown : level == BoardDeclutter.Lean ? 1 : 0;
+        int lead = noticeOn && cap > 0 ? 1 : 0, cues = Mathf.Min(shown, cap - lead), rows = lead + cues;
+        ScopeCanvas g = BeginCornerLayer(cueLayer, level == BoardDeclutter.Full, out _, out _);
+        float widest = lead > 0 ? NoticeW() : 0f, lit = lead;
+        for (int i = 0; i < cues; i++) widest = Mathf.Max(widest, ScopeCanvas.TextW(cueShown[i].Text, HudType.Body));
+        if (rows > 0) g.Plate(0f, top - 4f, Mathf.Min(AdvisoryW, widest + 30f), rows * pitch + 8f, false, PlateCut.BottomRight);
+        if (lead > 0) PaintNotice(g, top);
+        for (int i = 0; i < cues; i++)
+            lit = Mathf.Max(lit, DrawCue(g, cueShown[i], Mathf.Round(top + lead * pitch + CueLayout.Offset(cueShown, i, clock)), clock));
         g.End();
         cueLayer.Surface.Vector.Commit();
-        cueCount = shown;
-        cueBottom = inkBottom;
+        cueCount = rows;
+        cueBottom = rows > 0 ? top + rows * pitch + 4f : 0f;
         cueLit = lit;
     }
 
+    // Same 1080-ref conversion as ChatterStrip.Top(), so the comms and the advisory stack flush under the game's feed; Default stacks them under the mod event log.
+    private float CommsTop() => HudLooks.Default ? LeftHudStack.CommsTop : LeftHudStack.NativeFeedBottomPx > 0f ? LeftHudStack.NativeFeedBottomPx * pixel / baseUnit + 6f : HudZones.Margin;
+
+    private float AdvisoryTop() => Mathf.Round(HudLooks.Default ? LeftHudStack.CueTop : Mathf.Max(LeftHudStack.CommsBottom + 8f, CommsTop()));
+
     private void PrepareTicker(in TickerLine line)
     {
-        // The text can change on a feed refresh, or at a page boundary. Flash frames reuse the prepared page.
+        // The text can change on a feed refresh, or at a page boundary. Other frames reuse the prepared page.
         int step = (int)(line.Age / NoticeTicker.PhaseSeconds);
         bool changed = tickerWords == null || tickerSourceText != line.Text || tickerSourceDetail != line.Detail || tickerSourceTone != line.Tone;
         if (!changed && tickerStep == step && tickerSourceCount == line.Count) return;
@@ -142,7 +140,9 @@ internal sealed partial class StatusPanel
             tickerSourceDetail = line.Detail;
             tickerSourcePhase = phase;
             tickerSourceTone = line.Tone;
-            tickerWords = (line.Tone == HudTone.Warning ? "WARNING · " : "") + NoticeTicker.Words(line, phase).ToUpperInvariant();
+            tickerWords = NoticeTicker.Words(line, phase);
+            // Default writes every left-column line in capitals, like its event log and comms.
+            if (HudLooks.Default) tickerWords = tickerWords.ToUpperInvariant();
         }
         if (tickerSourceCount != line.Count)
         {
@@ -152,61 +152,53 @@ internal sealed partial class StatusPanel
         tickerHash = unchecked((tickerWords.GetHashCode() * 31 + (tickerCount?.GetHashCode() ?? 0)) * 31 + (int)line.Tone);
     }
 
-    private static bool NoticeFlashOn() => ((int)(Time.unscaledTime * FlashHz * 2f) & 1) == 0;
-
     private int NoticeSignature()
     {
         if (!noticeOn) return 0;
         PrepareTicker(noticeLine);
-        bool pulse = noticeLine.Tone == HudTone.Warning || NoticeTicker.IsFresh(noticeLine);
-        return unchecked(tickerHash * 31 + (pulse ? (NoticeFlashOn() ? 2 : 1) : 0));
+        return tickerHash;
     }
 
-    private void PaintNotice(ScopeCanvas g, float x, float y, float w)
+    private float NoticeW()
     {
-        TickerLine line = noticeLine;
-        ScopeTone tone = SystemsMath.ToneOf(line.Tone);
-        bool dip = line.Tone == HudTone.Warning && !NoticeFlashOn();
-        float cy = y + 6f;
-        bool bold = line.Tone != HudTone.Info;
-        float tx = x + 12f, room = w - 16f;
-        g.ToneTick(tx - 9f, cy - 6f, tone, dip ? 0.8f : 1f);
+        float w = ScopeCanvas.TextW(tickerWords, HudType.Body);
+        return tickerCount == null ? w : w + 10f + ScopeCanvas.TextW(tickerCount, HudType.Label);
+    }
+
+    // Default lines its rows up with the event log and comms (the original 3x12 tick at x 15, words at 24); Vanilla+ keeps its tall tick.
+    private static float WordsX => HudLooks.Default ? CueLayout.Left + CueLayout.TextInset : AdvisoryText;
+
+    private static void RowTick(ScopeCanvas g, float y, ScopeTone tone, float alpha)
+    {
+        if (HudLooks.Default) g.ToneTick(CueLayout.Left + 3f, y + CueLayout.Pitch * 0.5f - 6f, tone, alpha);
+        else g.ToneTick(6f, y + 4f, tone, alpha, 4f, 18f);
+    }
+
+    // Red is reserved for the banner, so warning-tone notices share the caution amber.
+    private void PaintNotice(ScopeCanvas g, float y)
+    {
+        bool warn = noticeLine.Tone >= HudTone.Caution;
+        ScopeTone tone = warn ? Amber : Ink;
+        float cy = y + CueLayout.Pitch * 0.5f, room = AdvisoryW - WordsX - 14f;
+        if (warn) RowTick(g, y, Amber, 1f);
         if (tickerCount != null)
         {
             float countW = ScopeCanvas.TextW(tickerCount, HudType.Label), wordsRoom = room - countW - 10f, wordsW = Mathf.Min(ScopeCanvas.TextW(tickerWords, HudType.Body), wordsRoom);
-            g.Text(tickerCount, tx + wordsW + 10f, cy, tone, HudType.Label, ScopeAlign.Left, true);
+            g.Text(tickerCount, WordsX + wordsW + 10f, cy, tone, HudType.Label, ScopeAlign.Left, true);
             room = wordsRoom;
         }
-        g.FitText(tickerWords, tx, cy, room, tone, HudType.Body, HudType.Label, ScopeAlign.Left, bold, dip ? 0.8f : 1f);
+        g.FitText(tickerWords, WordsX, cy, room, tone, HudType.Body, HudType.Label, ScopeAlign.Left, warn);
     }
 
     private float DrawCue(ScopeCanvas g, Cue cue, float y, float clock)
     {
-        float age = cue.Age(clock), life = cue.Life;
-        float alpha = CueTimeline.Alpha(age, life);
-        if (alpha <= 0f) return 0f;
-        bool flash = CueTimeline.Flash(age);
-        ScopeTone words = CueTimeline.ToneOf(cue.Severity), line = cue.Severity == CueSeverity.Normal ? Dim : words;
-        if (flash) { words = CueTimeline.Raise(words); line = CueTimeline.Raise(line); }
-        float size = cue.Severity == CueSeverity.Alert ? cue.Size : Math.Min(cue.Size, HudType.Body);
-        bool bold = cue.Severity != CueSeverity.Normal;
-        int length = CueDecode.Fill(cueChars, cue.Text, age, cue.Seed);
-        if (length == 0) return 0f;
-        float textW = ScopeCanvas.TextW(cue.Text.AsSpan(0, length), size), x = CueLayout.Left, tx = x + CueLayout.TextInset;
-        float row = y + CueLayout.MessageRow, barTop = y + CueLayout.BracketTop, barBottom = y + CueLayout.BracketBottom;
-        float hugL = tx - CueLayout.HugGap, hugR = tx + textW + CueLayout.HugGap, offset = CueTimeline.BracketOffset(age, life), lBar = hugL - offset, rBar = hugR + offset;
-
-        if (age < CueTimeline.ShowSeconds || offset > 0f)
-        {
-            g.Line(lBar, barTop, lBar, barBottom, line, alpha);
-            g.Line(lBar, barTop, lBar + CueLayout.Arm, barTop, line, alpha);
-            g.Line(lBar, barBottom, lBar + CueLayout.Arm, barBottom, line, alpha);
-            g.Line(rBar, barTop, rBar, barBottom, line, alpha);
-            g.Line(rBar, barTop, rBar - CueLayout.Arm, barTop, line, alpha);
-            g.Line(rBar, barBottom, rBar - CueLayout.Arm, barBottom, line, alpha);
-        }
-        else g.ToneTick(x + 3f, row - 6f, line, alpha);
-        g.Text(new ReadOnlySpan<char>(cueChars, 0, length), tx, row, words, size, ScopeAlign.Left, bold, alpha);
+        float alpha = CueTimeline.Alpha(cue.Age(clock), cue.Life);
+        if (alpha <= 0f || string.IsNullOrEmpty(cue.Text)) return 0f;
+        bool warn = cue.Severity != CueSeverity.Normal;
+        // Default: every row carries its tick and alerts stay red.
+        ScopeTone tone = !warn ? Ink : HudLooks.Default && cue.Severity == CueSeverity.Alert ? Red : Amber;
+        if (warn || HudLooks.Default) RowTick(g, y, warn ? tone : Dim, alpha);
+        g.Text(cue.Text, WordsX, y + CueLayout.Pitch * 0.5f, tone, HudType.Body, ScopeAlign.Left, warn, alpha);
         return alpha;
     }
 
@@ -239,7 +231,7 @@ internal sealed partial class StatusPanel
     private ScopePage routeFaceDrawn;
     private float routeTop;
     private Vector2 routeCanvasSeen;
-    private int routeSig;
+    private int routeSig, routeLook = -1;
 
     private void UpdateRoute()
     {
@@ -264,13 +256,13 @@ internal sealed partial class StatusPanel
 
     private void RouteFrame(bool tick)
     {
-        if (!routeLive || canvasRect == null) { HideRoute(); return; }
+        if (!routeLive || canvasRect == null || Options.Declutter == BoardDeclutter.Minimal) { HideRoute(); return; }
         float canvasW = canvasRect.rect.width;
         ZoneRect zone = HudZones.Ref(HudZone.Route, canvasW / baseUnit);
 
         float top = Mathf.Round(zone.Y);
         Vector2 canvasSize = canvasRect.rect.size;
-        bool moved = !routeDrawn || routeFaceDrawn != routeFace || top != routeTop || canvasSize != routeCanvasSeen;
+        bool moved = !routeDrawn || routeFaceDrawn != routeFace || top != routeTop || canvasSize != routeCanvasSeen || routeLook != HudLooks.Version;
         if (!tick && !moved) return;
         try { PaintRoute(zone, top, canvasSize, moved); }
         catch (Exception e)
@@ -311,22 +303,22 @@ internal sealed partial class StatusPanel
         ScopeHeadline hl = routeFace == ScopePage.Cargo
             ? new ScopeHeadline { Text = CargoManifestRules.Status(cargo), Tone = CargoManifestRules.Light(cargo) == CargoLight.Green ? Hi : Amber }
             : HeadlineOf(pages[(int)routeFace]);
-        int beat = (int)(Time.unscaledTime * FlashHz * 2f) & 1;
-        bool beats = hl.Flash && (hl.Tone == Amber || hl.Tone == Red) || routeFace == ScopePage.Dock && dock.Phase == DockPhase.Engage;
-        sig = unchecked(((((sig * 31 + (int)routeFace) * 31 + (int)routeUnits) * 31 + (furniture ? 1 : 0)) * 31 + (hl.Text?.GetHashCode() ?? 0)) * 31 + (int)hl.Tone * 4 + (beats ? beat + 1 : 0));
+        sig = unchecked(((((sig * 31 + (int)routeFace) * 31 + (int)routeUnits) * 31 + (furniture ? 1 : 0)) * 31 + (hl.Text?.GetHashCode() ?? 0)) * 31 + (int)hl.Tone);
         if (!moved && sig == routeSig) return;
         routeSig = sig;
 
         ScopeCanvas g = BeginCornerLayer(routeLayer, furniture, out _, out _);
+        g.Plate(zone.X - 6f, top - 4f, zone.W + 12f, RouteLayout.H + 8f, false, PlateCut.BottomRight);
         g.Origin(zone.X, top);
-        HeaderShelf(g, RouteLayout.W, RouteCaption(routeFace), hl.Text, hl.Tone, hl.Flash, beat == 0);
+        HeaderShelf(g, RouteLayout.W, RouteCaption(routeFace), hl.Text, hl.Tone, hl.Flash, true);
         if (routeFace == ScopePage.Approach) PaintApproach(g, approach);
-        else if (routeFace == ScopePage.Dock) PaintDock(g, dock, beat);
+        else if (routeFace == ScopePage.Dock) PaintDock(g, dock);
         else if (routeFace == ScopePage.Cargo) PaintCargo(g, cargo);
         else PaintObjective(g, objective);
         g.End();
         routeLayer.Surface.Vector.Commit();
         routeDrawn = true;
+        routeLook = HudLooks.Version;
         routeFaceDrawn = routeFace;
         routeTop = top;
         routeCanvasSeen = canvasSize;
@@ -442,7 +434,7 @@ internal sealed partial class StatusPanel
         }
     }
 
-    private void PaintDock(ScopeCanvas g, in DockScope d, int beat)
+    private void PaintDock(ScopeCanvas g, in DockScope d)
     {
         AvUnits u = routeUnits;
         bool bad = DockPage.OutOfFunnel(d), fast = DockPage.TooFastOf(d), fuel = d.Phase == DockPhase.Transfer || d.Phase == DockPhase.Served;
@@ -459,7 +451,7 @@ internal sealed partial class StatusPanel
         {
             string call = d.ServiceZone ? "HOLD STEADY" : "HOLD BRAKE";
             float cw = g.Text(call, r3.X + 5f, r3.Y + RowMid, Hi, HudType.Value, ScopeAlign.Left, true);
-            g.Box(r3.X, r3.Y + RowMid - 13f, cw + 10f, 26f, Hi, beat == 0 ? 1f : 0.4f);
+            g.Box(r3.X, r3.Y + RowMid - 13f, cw + 10f, 26f, Hi, 1f);
         }
         else RouteRow(g, r3, MfdStrings.Scope.Offset, ScopeStr.Cat(d.RelX < 0f ? MfdStrings.Scope.OffsetLeft : MfdStrings.Scope.OffsetRight, Math.Abs(DockPage.LengthIn(d.RelX, u)), d.RelY < 0f ? MfdStrings.Scope.OffsetDownSuffix : MfdStrings.Scope.OffsetUpSuffix, Math.Abs(DockPage.LengthIn(d.RelY, u)), null), len, bad ? Amber : Ink);
         if (fuel)

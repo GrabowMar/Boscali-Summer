@@ -189,6 +189,73 @@ internal static class CockpitState
         }
     }
 
+    internal static class Markpoint
+    {
+        private static Func<bool> active;
+        private static Func<GlobalPosition> globalPos;
+        private static Func<string> label;
+        private static Action dropBoresight;
+        private static Action clear;
+
+        public static bool Available => dropBoresight != null || clear != null || active != null;
+        public static bool Active => active != null && active();
+        public static GlobalPosition GlobalPos => globalPos != null ? globalPos() : default;
+        public static string Label => label != null ? label() : string.Empty;
+
+        public static void DropBoresight() => dropBoresight?.Invoke();
+        public static void Clear() => clear?.Invoke();
+
+        public static void Bind(
+            Func<bool> onActive,
+            Func<GlobalPosition> onGlobalPos,
+            Func<string> onLabel,
+            Action onDropBoresight,
+            Action onClear)
+        {
+            active = onActive;
+            globalPos = onGlobalPos;
+            label = onLabel;
+            dropBoresight = onDropBoresight;
+            clear = onClear;
+        }
+
+        public static void Unbind()
+        {
+            active = null;
+            globalPos = null;
+            label = null;
+            dropBoresight = null;
+            clear = null;
+        }
+    }
+
+    internal static class Lighting
+    {
+        private static Func<int> mode;
+        private static Func<string> modeLabel;
+        private static Action cycleMode;
+
+        public static bool Available => mode != null || cycleMode != null;
+        public static int Mode => mode != null ? mode() : 1;
+        public static string ModeLabel => modeLabel != null ? modeLabel() : string.Empty;
+
+        public static void CycleMode() => cycleMode?.Invoke();
+
+        public static void Bind(Func<int> onMode, Func<string> onModeLabel, Action onCycleMode)
+        {
+            mode = onMode;
+            modeLabel = onModeLabel;
+            cycleMode = onCycleMode;
+        }
+
+        public static void Unbind()
+        {
+            mode = null;
+            modeLabel = null;
+            cycleMode = null;
+        }
+    }
+
     public static void ResetForScene()
     {
         RadioAftermath.Reset();
@@ -198,5 +265,7 @@ internal static class CockpitState
     {
         Autopilot.Unbind();
         Kneeboard.Unbind();
+        Markpoint.Unbind();
+        Lighting.Unbind();
     }
 }

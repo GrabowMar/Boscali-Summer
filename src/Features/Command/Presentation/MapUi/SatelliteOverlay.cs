@@ -24,6 +24,8 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     }
 
     private static SatelliteOverlay active;
+    private static RectTransform theaterLayers;
+    internal static RectTransform TheaterLayersHost => theaterLayers != null ? theaterLayers : null;
     internal static SatelliteMode Mode { get; private set; }
     internal static bool RoadsOn { get; private set; }
     internal static bool SensorsOn { get; private set; }
@@ -93,18 +95,44 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         if (active == null || active.transform.parent != image)
         {
             if (active != null) Destroy(active.gameObject);
+            if (theaterLayers != null) Destroy(theaterLayers.gameObject);
             RectTransform root = AvLay.Child(image, "NOAvionics.SatelliteContacts");
             AvLay.Fill(root);
             active = root.gameObject.AddComponent<SatelliteOverlay>();
             AvLay.Nest(root, true);
+
             RectTransform lines = AvLay.Child(image, "NOAvionics.SatelliteLayers");
             AvLay.Fill(lines);
             lines.SetAsFirstSibling();
             active.ink = lines.gameObject.AddComponent<SatelliteInk>();
             active.ink.raycastTarget = false;
+
+            theaterLayers = AvLay.Child(image, "NOAvionics.TheaterLayers");
+            AvLay.Fill(theaterLayers);
+            CanvasGroup theaterGroup = theaterLayers.gameObject.AddComponent<CanvasGroup>();
+            theaterGroup.blocksRaycasts = false;
+            theaterGroup.interactable = false;
+            theaterLayers.SetSiblingIndex(1);
+            root.SetAsLastSibling();
         }
-        // Vanilla can add marker containers during a mission. Leave their hit targets alive below the opaque image.
-        if (image.GetSiblingIndex() != image.parent.childCount - 1) image.SetAsLastSibling();
+        else if (theaterLayers != null && theaterLayers.parent == image)
+        {
+            if (active.ink != null && active.ink.transform.GetSiblingIndex() != 0)
+                active.ink.transform.SetAsFirstSibling();
+            if (theaterLayers.GetSiblingIndex() != 1)
+                theaterLayers.SetSiblingIndex(1);
+            if (active.transform.GetSiblingIndex() != image.childCount - 1)
+                active.transform.SetAsLastSibling();
+        }
+        // Keep the opaque relief chart immediately above mapImage so viewport chrome (STR toolbar, cards, pins) stays on top.
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null && map.mapImage != null && map.mapImage.transform.parent == image.parent)
+        {
+            int imgIndex = map.mapImage.transform.GetSiblingIndex();
+            int curIndex = image.GetSiblingIndex();
+            int wantIndex = curIndex > imgIndex ? imgIndex + 1 : imgIndex;
+            if (curIndex != wantIndex) image.SetSiblingIndex(wantIndex);
+        }
     }
 
     internal static void SetMode(SatelliteMode mode) => ApplyMode(mode, null);
@@ -171,7 +199,9 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         active.sampled = false;
         active.nextSample = 0f;
         if (park) return; // The owner parks the parent image.
-        Destroy(active.ink.gameObject);
+        if (active.ink != null) Destroy(active.ink.gameObject);
+        if (theaterLayers != null) Destroy(theaterLayers.gameObject);
+        theaterLayers = null;
         Destroy(active.gameObject);
         active = null;
     }
@@ -575,10 +605,23 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             Line(vh, p + c.ToAnchor, p, pixel, leader);
         }
         // Ground symbols keep a stable reading angle at overview. Aircraft and hulls follow their reported heading.
-        float heading = c.Shape == Shape.Aircraft || c.Shape == Shape.Rotor || c.Shape == Shape.Ship || c.Shape == Shape.Missile
-            ? c.Heading : 0f;
+        bool oriented = c.Shape == Shape.Aircraft || c.Shape == Shape.Rotor || c.Shape == Shape.Ship || c.Shape == Shape.Missile;
+        float heading = oriented ? c.Heading : 0f;
         if (detailed) DrawGlyph(vh, c.Shape, p, size, pixel, heading, casing, true);
         DrawGlyph(vh, c.Shape, p, size, pixel, heading, ink, false);
+        if (oriented && detailed && !c.Dim)
+        {
+            Vector2 fwd = Vector2.up;
+            if (heading != 0f)
+            {
+                float rad = heading * Mathf.Deg2Rad;
+                fwd = new Vector2(-Mathf.Sin(rad), Mathf.Cos(rad));
+            }
+            Vector2 a = p + fwd * (size * 1.12f);
+            Vector2 b = p + fwd * (size * 1.72f);
+            Line(vh, a, b, 2.2f * pixel, casing);
+            Line(vh, a, b, 1.05f * pixel, ink);
+        }
         if (c.Group > 1 && detailed)
         {
             Vector2 a = p + new Vector2(size + 2.5f * pixel, -size * .72f);
@@ -586,21 +629,40 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             Line(vh, a, a + Vector2.up * length, 2.8f * pixel, casing);
             Line(vh, a, a + Vector2.up * length, 1.25f * pixel, ink);
         }
-        if (!c.Selected || !detailed) return;
-        float span = size + 4f * pixel;
-        for (int k = 0; k < 4; k++)
+        if (!detailed) return;
+        if (c.Selected)
         {
-            float x = (k & 1) == 0 ? -1f : 1f, y = (k & 2) == 0 ? -1f : 1f;
-            Vector2 corner = p + new Vector2(x, y) * span;
-            Line(vh, corner, corner - new Vector2(x * 4f * pixel, 0), 2f * pixel, Gold);
-            Line(vh, corner, corner - new Vector2(0, y * 4f * pixel), 2f * pixel, Gold);
+            float span = size + 3.6f * pixel;
+            float arm = 4.4f * pixel;
+            float pad = .6f * pixel;
+            for (int k = 0; k < 4; k++)
+            {
+                float x = (k & 1) == 0 ? -1f : 1f, y = (k & 2) == 0 ? -1f : 1f;
+                Vector2 corner = p + new Vector2(x, y) * span;
+                Line(vh, corner + new Vector2(x * pad, 0f), corner - new Vector2(x * (arm + pad), 0f), 3.1f * pixel, Keyline);
+                Line(vh, corner + new Vector2(0f, y * pad), corner - new Vector2(0f, y * (arm + pad)), 3.1f * pixel, Keyline);
+                Line(vh, corner, corner - new Vector2(x * arm, 0f), 1.75f * pixel, Gold);
+                Line(vh, corner, corner - new Vector2(0f, y * arm), 1.75f * pixel, Gold);
+            }
+        }
+        else if (c.Own)
+        {
+            float span = size + 3.0f * pixel;
+            float arm = 2.6f * pixel;
+            for (int k = 0; k < 4; k++)
+            {
+                float x = (k & 1) == 0 ? -1f : 1f, y = (k & 2) == 0 ? -1f : 1f;
+                Vector2 corner = p + new Vector2(x, y) * span;
+                Line(vh, corner, corner - new Vector2(x * arm, 0f), 1.2f * pixel, Gold);
+                Line(vh, corner, corner - new Vector2(0f, y * arm), 1.2f * pixel, Gold);
+            }
         }
     }
 
     // One retained mesh pass for the live chart and its key. All geometry is in the caller's local units.
     internal static void DrawGlyph(VertexHelper vh, Shape shape, Vector2 p, float radius, float pixel, float heading, Color32 fill, bool casing)
     {
-        float halo = casing ? .85f * pixel : 0f;
+        float halo = casing ? .72f * pixel : 0f;
         float r = radius + halo;
         Vector2 forward = Vector2.up;
         if (heading != 0f)
@@ -609,32 +671,32 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             forward = new Vector2(-Mathf.Sin(rad), Mathf.Cos(rad));
         }
         Vector2 x = new Vector2(forward.y, -forward.x) * r, y = forward * r;
-        float stroke = Mathf.Max(1.35f * pixel, .24f * radius) + 2f * halo;
+        float stroke = Mathf.Max(1.25f * pixel, .22f * radius) + 2f * halo;
         switch (shape)
         {
             case Shape.Aircraft:
-                // The narrow fuselage extends beyond the swept wings at both ends.
-                Tri(vh, p+y*1.25f, p-y*.94f-x*.23f, p-y*.94f+x*.23f, fill);
-                Quad(vh, p+y*.38f, p+x-y*.40f, p-y*.12f, p-x-y*.40f, fill);
-                Tri(vh, p-y*.58f, p-y*.95f-x*.42f, p-y*.95f+x*.42f, fill);
+                // Sharp nose, swept delta main wings, and distinct horizontal tailplane.
+                Tri(vh, p+y*1.32f, p-y*.96f-x*.19f, p-y*.96f+x*.19f, fill);
+                Quad(vh, p+y*.42f, p+x-y*.36f, p-y*.06f, p-x-y*.36f, fill);
+                Tri(vh, p-y*.56f, p-y*.98f-x*.44f, p-y*.98f+x*.44f, fill);
                 break;
             case Shape.Rotor:
-                Line(vh, p-y*.97f, p+y*.66f, stroke*1.22f, fill);
-                Line(vh, p-x*.77f-y*.48f, p+x*.77f+y*.68f, stroke, fill);
-                Line(vh, p+x*.77f-y*.48f, p-x*.77f+y*.68f, stroke, fill);
+                Line(vh, p-y*.95f, p+y*.68f, stroke*1.18f, fill);
+                Line(vh, p-x*.80f-y*.46f, p+x*.80f+y*.70f, stroke*.95f, fill);
+                Line(vh, p+x*.80f-y*.46f, p-x*.80f+y*.70f, stroke*.95f, fill);
                 break;
             case Shape.Ship:
-                Quad(vh, p-x*.50f-y, p-x*.66f+y*.30f, p+x*.66f+y*.30f, p+x*.50f-y, fill);
-                Tri(vh, p-x*.66f+y*.30f, p+y*1.23f, p+x*.66f+y*.30f, fill);
+                Quad(vh, p-x*.48f-y, p-x*.64f+y*.32f, p+x*.64f+y*.32f, p+x*.48f-y, fill);
+                Tri(vh, p-x*.64f+y*.32f, p+y*1.28f, p+x*.64f+y*.32f, fill);
                 break;
             case Shape.Missile:
-                Tri(vh, p+y*1.25f, p-y-x*.34f, p-y+x*.34f, fill);
+                Tri(vh, p+y*1.30f, p-y-x*.32f, p-y+x*.32f, fill);
                 break;
             case Shape.Armor:
-                Line(vh, p-x*.66f-y*.75f, p-x*.66f+y*.75f, stroke*1.16f, fill);
-                Line(vh, p+x*.66f-y*.75f, p+x*.66f+y*.75f, stroke*1.16f, fill);
-                Quad(vh, p-x*.56f-y*.34f, p-x*.56f+y*.38f, p+x*.56f+y*.38f, p+x*.56f-y*.34f, fill);
-                Line(vh, p+y*.20f, p+y*1.12f, stroke, fill);
+                Line(vh, p-x*.68f-y*.74f, p-x*.68f+y*.74f, stroke*1.12f, fill);
+                Line(vh, p+x*.68f-y*.74f, p+x*.68f+y*.74f, stroke*1.12f, fill);
+                Quad(vh, p-x*.52f-y*.34f, p-x*.52f+y*.36f, p+x*.52f+y*.36f, p+x*.52f-y*.34f, fill);
+                Line(vh, p+y*.22f, p+y*1.18f, stroke*.95f, fill);
                 break;
             case Shape.Truck:
                 // Side profile: the open cab/bed joint stays visible at overview scale.
@@ -643,20 +705,21 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
                 break;
             case Shape.Radar:
                 // A dished receiver and mast, readable without a range ring.
-                Line(vh, p-x*.82f+y*.62f, p-y*.05f, stroke, fill);
-                Line(vh, p-y*.05f, p+x*.82f+y*.62f, stroke, fill);
-                Line(vh, p-y*.05f, p-y*.75f, stroke, fill);
-                Line(vh, p-x*.48f-y*.75f, p+x*.48f-y*.75f, stroke, fill);
+                Line(vh, p-x*.84f+y*.64f, p-y*.04f, stroke*.95f, fill);
+                Line(vh, p-y*.04f, p+x*.84f+y*.64f, stroke*.95f, fill);
+                Line(vh, p-y*.04f, p-y*.76f, stroke*.95f, fill);
+                Line(vh, p-x*.48f-y*.76f, p+x*.48f-y*.76f, stroke*.95f, fill);
                 break;
             case Shape.Artillery:
                 Quad(vh, p-x*.87f-y*.55f, p-x*.64f+y*.05f, p+x*.32f+y*.05f, p+x*.52f-y*.55f, fill);
-                Line(vh, p-x*.10f-y*.04f, p+x*.99f+y*.98f, stroke*1.15f, fill);
+                Line(vh, p-x*.10f-y*.04f, p+x*.99f+y*.98f, stroke*1.12f, fill);
                 break;
             case Shape.Airfield:
                 Vector2 axis = new Vector2(.48f, .88f)*r, offset = new Vector2(.88f, -.48f)*(r*.39f);
-                Line(vh, p-axis+offset, p+axis+offset, stroke, fill);
-                Line(vh, p-axis-offset, p+axis-offset, stroke, fill);
-                Line(vh, p-axis*.58f-offset, p-axis*.58f+offset, stroke*.85f, fill);
+                Line(vh, p-axis+offset, p+axis+offset, stroke*.95f, fill);
+                Line(vh, p-axis-offset, p+axis-offset, stroke*.95f, fill);
+                Line(vh, p-axis*.58f-offset, p-axis*.58f+offset, stroke*.82f, fill);
+                Line(vh, p+axis*.58f-offset, p+axis*.58f+offset, stroke*.82f, fill);
                 break;
             case Shape.Unknown:
             case Shape.Objective:

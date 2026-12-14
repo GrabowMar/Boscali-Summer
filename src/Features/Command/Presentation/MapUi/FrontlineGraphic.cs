@@ -11,11 +11,12 @@ internal sealed class FrontlineGraphic : MaskableGraphic
     private const int MaximumTraces = FrontlineTraceLimits.MaximumTraces;
 
     private const int MaximumSmooth = FrontlineTraceLimits.MaximumPoints * 4;
-    private const int MaximumSamples = 1600;
-    private const int MaximumVertices = 30000;
-    private const float StationStep = 5f;
+    private const int MaximumSamples = 2400;
+    private const int MaximumVertices = 48000;
+    private const float StationStep = 4f;
     private const float WashWidth = 7f, CasingHalf = 1.7f, CoreHalf = .65f;
     private const float HotPressure = .35f;
+    private const float MarkBaseMeters = 250f, MarkDesiredScreenPx = 32f;
 
     private static readonly Color32 Casing = new Color32(3, 8, 12, 225);
     private static readonly Color32 OwnWash = Alpha(TacticalSectorGrid.FriendlyTint, 96);
@@ -35,6 +36,7 @@ internal sealed class FrontlineGraphic : MaskableGraphic
 
     private readonly Vector2[] pass = new Vector2[FrontlineTraceLimits.MaximumPoints * 2];
     private readonly Vector2[] world = new Vector2[MaximumSmooth];
+    private readonly float[] worldArc = new float[MaximumSmooth];
     private readonly Vector2[] projected = new Vector2[MaximumSmooth];
     private readonly Vector2[] stations = new Vector2[MaximumSamples];
 
@@ -42,15 +44,23 @@ internal sealed class FrontlineGraphic : MaskableGraphic
     private ulong drawnFrontlineHash;
     private bool reliefWasDrawing;
     private int reliefRevision;
+    private float lastLossyScale = -1f;
+    private Rect lastRect;
     private int traceCount;
 
     private void LateUpdate()
     {
         bool drawing = MfdTerrainRelief.IsDrawing;
         int revision = MfdTerrainRelief.ViewRevision;
-        if (drawing == reliefWasDrawing && revision == reliefRevision) return;
+        float lossy = Mathf.Abs(transform.lossyScale.x);
+        Rect r = rectTransform.rect;
+        if (drawing == reliefWasDrawing && revision == reliefRevision &&
+            Mathf.Abs(lossy - lastLossyScale) <= 1e-4f && r == lastRect)
+            return;
         reliefWasDrawing = drawing;
         reliefRevision = revision;
+        lastLossyScale = lossy;
+        lastRect = r;
         SetVerticesDirty();
     }
 
@@ -77,7 +87,15 @@ internal sealed class FrontlineGraphic : MaskableGraphic
             int slot = smoothStart[i] = rawAt * 4;
             for (int p = 0; p < n; p++) world[slot + p] = new Vector2(raw[rawAt + p].X, raw[rawAt + p].Z);
             int once = CornerCut(world, slot, n, pass, 0, closed[i]);
-            lengths[i] = CornerCut(pass, 0, once, world, slot, closed[i]);
+            int smoothedLen = lengths[i] = CornerCut(pass, 0, once, world, slot, closed[i]);
+
+            float arc = 0f;
+            if (smoothedLen > 0) worldArc[slot] = 0f;
+            for (int p = 1; p < smoothedLen; p++)
+            {
+                arc += (world[slot + p] - world[slot + p - 1]).magnitude;
+                worldArc[slot + p] = arc;
+            }
             rawAt += n;
         }
 
@@ -138,7 +156,8 @@ internal sealed class FrontlineGraphic : MaskableGraphic
                 written = Sample(smoothStart[index], lengths[index], density, written);
             bounds[t + 1] = written;
         }
-        Paint(vh, 1f / scale);
+        float metersPerScreenPx = worldSizeX / Mathf.Max(1f, rect.width * scale);
+        Paint(vh, 1f / scale, rect, worldSizeX, worldSizeZ, scale, metersPerScreenPx);
     }
 
     private int Sample(int from, int count, float density, int written)
@@ -160,7 +179,7 @@ internal sealed class FrontlineGraphic : MaskableGraphic
         return written;
     }
 
-    private void Paint(VertexHelper vh, float toLocal)
+    private void Paint(VertexHelper vh, float toLocal, Rect rect, float worldSizeX, float worldSizeZ, float scale, float metersPerScreenPx)
     {
         for (int t = 0; t < traceCount; t++)
         {
@@ -177,48 +196,81 @@ internal sealed class FrontlineGraphic : MaskableGraphic
             }
             MapStroke.Ribbon(vh, stations, start, end, toLocal, CasingHalf, 1.2f, Casing, loop);
             MapStroke.Ribbon(vh, stations, start, end, toLocal, CoreHalf, .9f, hot ? HotCore : Ink, loop);
-            if (side != 0) PaintTacticalMarks(vh, start, end, toLocal, -side, hot);
+            if (side != 0) PaintTacticalMarks(vh, index, toLocal, -side, hot, rect, worldSizeX, worldSizeZ, scale, metersPerScreenPx);
         }
     }
 
-    private void PaintTacticalMarks(VertexHelper vh, int start, int end, float toLocal, float enemySide, bool hot)
+    private void PaintTacticalMarks(
+        VertexHelper vh, int index, float toLocal, float enemySide, bool hot,
+        Rect rect, float worldSizeX, float worldSizeZ, float scale, float metersPerScreenPx)
     {
-        float accum = 14f;
-        for (int i = start + 1; i < end - 1; i++)
+        int slot = smoothStart[index], count = lengths[index];
+        if (count < 2) return;
+        float totalMeters = worldArc[slot + count - 1];
+        if (totalMeters < 50f) return;
+
+        float targetMeters = MarkDesiredScreenPx * metersPerScreenPx;
+        float logVal = Mathf.Log(Mathf.Max(1f, targetMeters / MarkBaseMeters), 2f);
+        int octave = Mathf.FloorToInt(logVal);
+        float frac = logVal - octave;
+        float stepMeters = MarkBaseMeters * Mathf.Pow(2f, octave);
+        float oddAlpha = 1f - Mathf.SmoothStep(0.35f, 0.95f, frac);
+
+        int seg = 0;
+        for (int n = 1; ; n++)
         {
-            if (vh.currentVertCount + 36 > MaximumVertices) return;
-            Vector2 seg = stations[i] - stations[i - 1];
-            float segLen = seg.magnitude;
-            if (segLen < 0.01f) continue;
-            accum += segLen;
-            if (accum < 28f) continue;
-            accum = 0f;
+            float s = n * stepMeters;
+            if (s >= totalMeters - stepMeters * 0.2f) break;
+            if (vh.currentVertCount + 40 > MaximumVertices) return;
 
-            Vector2 away = stations[i + 1] - stations[i - 1];
-            float awayLen = away.magnitude;
-            if (awayLen < 0.01f) continue;
-            Vector2 tang = away / awayLen;
+            float alpha = (n & 1) != 0 ? oddAlpha : 1f;
+            if (alpha < 0.02f) continue;
+
+            while (seg + 1 < count - 1 && worldArc[slot + seg + 1] < s) seg++;
+            float s0 = worldArc[slot + seg];
+            float s1 = worldArc[slot + seg + 1];
+            float segLen = Mathf.Max(0.01f, s1 - s0);
+            float t = Mathf.Clamp01((s - s0) / segLen);
+
+            Vector2 wa = world[slot + seg], wb = world[slot + seg + 1];
+            Vector2 wPos = Vector2.Lerp(wa, wb, t);
+            Vector2 wTang = (wb - wa) / segLen;
+
+            Vector2 pos = ToPixels(wPos, rect, worldSizeX, worldSizeZ, scale) * toLocal;
+            Vector2 ahead = ToPixels(wPos + wTang * 100f, rect, worldSizeX, worldSizeZ, scale) * toLocal;
+            Vector2 tang = ahead - pos;
+            float tangLen = tang.magnitude;
+            if (tangLen < 1e-4f) continue;
+            tang /= tangLen;
             Vector2 outDir = new Vector2(-tang.y, tang.x) * enemySide;
-            Vector2 pos = stations[i] * toLocal;
 
+            Color32 casingCol = ScaleAlpha(Casing, alpha);
             if (hot)
             {
+                Color32 coreCol = ScaleAlpha(HotCore, alpha);
                 Vector2 tip = pos + outDir * (4.8f * toLocal);
                 Vector2 wingA = pos + outDir * (1.2f * toLocal) + tang * (2.6f * toLocal);
                 Vector2 wingB = pos + outDir * (1.2f * toLocal) - tang * (2.6f * toLocal);
-                MapStroke.Segment(vh, wingA, tip, 1.15f * toLocal, 0.8f * toLocal, Casing);
-                MapStroke.Segment(vh, wingB, tip, 1.15f * toLocal, 0.8f * toLocal, Casing);
-                MapStroke.Segment(vh, wingA, tip, 0.62f * toLocal, 0.8f * toLocal, HotCore);
-                MapStroke.Segment(vh, wingB, tip, 0.62f * toLocal, 0.8f * toLocal, HotCore);
+                MapStroke.Segment(vh, wingA, tip, 1.15f * toLocal, 0.8f * toLocal, casingCol);
+                MapStroke.Segment(vh, wingB, tip, 1.15f * toLocal, 0.8f * toLocal, casingCol);
+                MapStroke.Segment(vh, wingA, tip, 0.62f * toLocal, 0.8f * toLocal, coreCol);
+                MapStroke.Segment(vh, wingB, tip, 0.62f * toLocal, 0.8f * toLocal, coreCol);
             }
             else
             {
+                Color32 inkCol = ScaleAlpha(Ink, alpha);
                 Vector2 a = pos + outDir * (0.9f * toLocal);
                 Vector2 b = pos + outDir * (3.6f * toLocal);
-                MapStroke.Segment(vh, a, b, 1.1f * toLocal, 0.8f * toLocal, Casing);
-                MapStroke.Segment(vh, a, b, 0.58f * toLocal, 0.8f * toLocal, Ink);
+                MapStroke.Segment(vh, a, b, 1.1f * toLocal, 0.8f * toLocal, casingCol);
+                MapStroke.Segment(vh, a, b, 0.58f * toLocal, 0.8f * toLocal, inkCol);
             }
         }
+    }
+
+    private static Color32 ScaleAlpha(Color32 c, float alpha)
+    {
+        if (alpha < 0.999f) c.a = (byte)(c.a * Mathf.Clamp01(alpha));
+        return c;
     }
 
     private int VoteSide(TacticalSectorGrid source, int start, int count)

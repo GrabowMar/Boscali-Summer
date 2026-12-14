@@ -6,7 +6,7 @@ internal enum MapBoxSide { All, Hostile, Friendly }
 
 internal enum MapBoxMode { None, Add, Drop }
 
-internal enum MapRightClick { Tool, Wing, Native, Card }
+internal enum MapRightClick { Tool, StrOrder, Wing, Native, Card }
 
 internal static class MapClickRules
 {
@@ -14,7 +14,14 @@ internal static class MapClickRules
         ctrl ? MapBoxMode.Drop : shift != dragBoxes ? MapBoxMode.Add : MapBoxMode.None;
 
     public static MapRightClick RightClick(bool toolArmed, bool wingTakes, bool nativeCommand) =>
-        toolArmed ? MapRightClick.Tool : wingTakes ? MapRightClick.Wing : nativeCommand ? MapRightClick.Native : MapRightClick.Card;
+        RightClick(toolArmed, strOrder: false, wingTakes, nativeCommand);
+
+    public static MapRightClick RightClick(bool toolArmed, bool strOrder, bool wingTakes, bool nativeCommand) =>
+        toolArmed ? MapRightClick.Tool
+        : strOrder ? MapRightClick.StrOrder
+        : wingTakes ? MapRightClick.Wing
+        : nativeCommand ? MapRightClick.Native
+        : MapRightClick.Card;
 
     public static bool BoxTakes(MapBoxSide side, bool hasFaction, bool own) =>
         side == MapBoxSide.All || (hasFaction && own == (side == MapBoxSide.Friendly));

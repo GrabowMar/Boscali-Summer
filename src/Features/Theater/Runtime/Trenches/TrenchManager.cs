@@ -4,8 +4,10 @@ using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.Trenches;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
+using BoscaliSummer.Features.Theater.Runtime.War;
 using BoscaliSummer.Features.Theater.Visuals.Trenches;
 
 namespace BoscaliSummer.Features.Theater.Runtime.Trenches;
@@ -38,12 +40,28 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
     private readonly float[] tracePressure = new float[FrontlineTraceLimits.MaximumTraces];
     private readonly int[] traceOrder = new int[FrontlineTraceLimits.MaximumTraces];
     private readonly int[] traceOffset = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly int[] traceFrontIds = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly int[] traceLinkIds = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly bool[] traceIsFallback = new bool[FrontlineTraceLimits.MaximumTraces];
+    private readonly FrontlineTracePoint[] territoryPointsScratch = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
+    private readonly int[] territoryLengthsScratch = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly float[] territoryPressureScratch = new float[FrontlineTraceLimits.MaximumTraces];
     private readonly FactionHQ[] factions = new FactionHQ[MaximumFactions];
     private int factionCount;
     private int factionIndex;
     private int traceCount;
     private int traceIndex;
     private int windowStart;
+
+    private struct LineWarLink
+    {
+        public int FrontId;
+        public int LinkId;
+        public bool IsFallbackLine;
+    }
+
+    private readonly Dictionary<int, LineWarLink> lineWarLinks = new Dictionary<int, LineWarLink>(MaximumActiveLines);
+    private int lastDirectiveRevision = -1;
 
     private readonly int[] factionTrace = new int[MaximumFactions];
     private readonly int[] factionWindow = new int[MaximumFactions];
@@ -62,6 +80,9 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
     private const double PlanBudgetMs = 1.0;
     private TrenchPlanner.PlanJob planJob;
     private int planMaximum;
+    private int planFrontId;
+    private int planLinkId;
+    private bool planIsFallback;
 
     private TrenchPlanner.PlanJob growJob;
     private TrenchStage growBefore;
@@ -75,6 +96,8 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
     {
         public TrenchLine Line;
         public int Maximum, Stage;
+        public int FrontId, LinkId;
+        public bool IsFallbackLine;
         public TrenchGarrison Garrison;
     }
     private CommitJob commitJob;
@@ -212,6 +235,8 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         clientLines.Clear();
         clientLineList.Clear();
         lines.Clear();
+        lineWarLinks.Clear();
+        GroundControlBridge.TrenchDirectives.ClearLiveLines();
 
         TrenchRoadIndex.ResetForScene();
         airfieldCount = 0;
@@ -220,6 +245,12 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         factionCount = 0;
         factionIndex = 0;
         traceCount = traceIndex = windowStart = 0;
+        planFrontId = planLinkId = 0;
+        planIsFallback = false;
+        lastDirectiveRevision = -1;
+        Array.Clear(traceFrontIds, 0, traceFrontIds.Length);
+        Array.Clear(traceLinkIds, 0, traceLinkIds.Length);
+        Array.Clear(traceIsFallback, 0, traceIsFallback.Length);
         Array.Clear(factionTrace, 0, factionTrace.Length);
         Array.Clear(factionWindow, 0, factionWindow.Length);
         Array.Clear(factionIds, 0, factionIds.Length);
@@ -274,6 +305,16 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         }
         else
         {
+            int dirRev = GroundControlBridge.TrenchDirectives.DirectiveRevision;
+            if (dirRev != lastDirectiveRevision)
+            {
+                lastDirectiveRevision = dirRev;
+                nextTraceRefresh = 0f;
+                Array.Fill(factionExhaustedAt, -1f);
+                Array.Clear(factionTrace, 0, factionTrace.Length);
+                Array.Clear(factionWindow, 0, factionWindow.Length);
+                Array.Fill(factionLastOrdered, -1);
+            }
             if (Time.unscaledTime >= nextTraceRefresh)
             {
                 nextTraceRefresh = Time.unscaledTime + TraceRefreshSeconds;
@@ -405,15 +446,68 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         if (factionIndex < 0 || factionIndex >= factionCount) return;
         FactionHQ faction = factions[factionIndex];
         if (faction == null) return;
-        traceCount = territory.CopyFrontlineTraces(faction.GetInstanceID(),
-            tracePoints, traceLengths, tracePressure);
-        TrenchTraceMath.OrderByPressure(tracePressure, traceCount, traceOrder);
-        int offset = 0;
-        for (int t = 0; t < traceCount; t++)
+
+        int factionId = faction.GetInstanceID();
+        int pointCursor = 0;
+        int directiveCount = 0;
+
+        // Prioritize active STR Hold/Fallback/Player-Drawn front directives before arbitrary territory traces.
+        IReadOnlyList<TrenchFrontDirective> directives = GroundControlBridge.TrenchDirectives.Fronts;
+        for (int i = 0; i < directives.Count && traceCount < FrontlineTraceLimits.MaximumTraces; i++)
         {
-            traceOffset[t] = offset;
-            offset += traceLengths[t];
+            TrenchFrontDirective d = directives[i];
+            if (d == null || d.Points == null || d.Points.Length < 2) continue;
+            if (d.FactionHqId != factionId && d.OwnerHq != faction) continue;
+
+            int remainingPoints = tracePoints.Length - pointCursor;
+            if (remainingPoints < 2) break;
+            int copyLen = Math.Min(d.Points.Length, remainingPoints);
+            for (int p = 0; p < copyLen; p++)
+                tracePoints[pointCursor + p] = new FrontlineTracePoint(d.Points[p].X, d.Points[p].Z);
+
+            float prio = Mathf.Clamp(d.Priority, 0.25f, 0.90f);
+            if (d.IsFallbackLine || d.IsPlayerDrawn) prio = Mathf.Max(prio, 0.85f);
+            if (d.HasEngineerSupport) prio = Mathf.Min(1f, prio + 0.12f);
+
+            traceOffset[traceCount] = pointCursor;
+            traceLengths[traceCount] = copyLen;
+            tracePressure[traceCount] = Mathf.Clamp(prio, 0.55f, 1.0f);
+            traceFrontIds[traceCount] = d.FrontId;
+            traceLinkIds[traceCount] = d.LinkId;
+            traceIsFallback[traceCount] = d.IsFallbackLine;
+            pointCursor += copyLen;
+            traceCount++;
+            directiveCount++;
         }
+
+        // Append TerritoryControlView traces: full priority when directives are empty, fallback otherwise.
+        if (traceCount < FrontlineTraceLimits.MaximumTraces && pointCursor + 2 <= tracePoints.Length)
+        {
+            int rawCount = territory.CopyFrontlineTraces(factionId,
+                territoryPointsScratch, territoryLengthsScratch, territoryPressureScratch);
+            int rawOffset = 0;
+            for (int t = 0; t < rawCount; t++)
+            {
+                int len = territoryLengthsScratch[t];
+                if (len >= 2 && traceCount < FrontlineTraceLimits.MaximumTraces &&
+                    pointCursor + len <= tracePoints.Length)
+                {
+                    Array.Copy(territoryPointsScratch, rawOffset, tracePoints, pointCursor, len);
+                    traceOffset[traceCount] = pointCursor;
+                    traceLengths[traceCount] = len;
+                    float rawP = territoryPressureScratch[t];
+                    tracePressure[traceCount] = directiveCount > 0 ? Mathf.Min(rawP * 0.45f, 0.45f) : rawP;
+                    traceFrontIds[traceCount] = 0;
+                    traceLinkIds[traceCount] = 0;
+                    traceIsFallback[traceCount] = false;
+                    pointCursor += len;
+                    traceCount++;
+                }
+                rawOffset += len;
+            }
+        }
+
+        TrenchTraceMath.OrderByPressure(tracePressure, traceCount, traceOrder);
 
         int slot = factionIndex;
         if (slot < 0 || slot >= lastTraceReport.Length || lastTraceReport[slot] == traceCount) return;
@@ -421,7 +515,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         int stations = 0;
         for (int t = 0; t < traceCount; t++) stations += traceLengths[t];
         Plugin.Logger?.LogInfo($"[TRENCHES] Front traces for {factions[factionIndex].name}: " +
-            $"{traceCount} trace(s), {stations} stations.");
+            $"{traceCount} trace(s) ({directiveCount} STR directive), {stations} stations.");
     }
 
     private void TryBuildOne(int maximum)
@@ -449,7 +543,11 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         if (TrenchRoadIndex.EnsureBuilt())
             roadAt = (x, z) => TrenchRoadIndex.TryDistance(x, z, TrenchTraceMath.RoadClearDistance,
                 out float ditch) ? ditch : float.NaN;
-        planJob = TrenchPlanner.BeginPlanWindow(nextLineId, owner.name + "_Front_" + nextLineId, owner,
+        planFrontId = traceFrontIds[trace];
+        planLinkId = traceLinkIds[trace];
+        planIsFallback = traceIsFallback[trace];
+        string label = owner.name + (planIsFallback ? "_Fallback_" : "_Front_") + nextLineId;
+        planJob = TrenchPlanner.BeginPlanWindow(nextLineId, label, owner,
             tracePressure[trace], tracePoints, offset, length, windowStart, territory,
             foliageAt, roadAt, airfieldX, airfieldZ, airfieldCount);
         planMaximum = maximum;
@@ -460,6 +558,9 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         TrenchPlanner.PlanJob job = planJob;
         planJob = null;
         int maximum = planMaximum;
+        int frontId = planFrontId;
+        int linkId = planLinkId;
+        bool isFallback = planIsFallback;
         bool planned = job.Planned;
         TrenchLine line = job.Line;
         int next = job.NextStation;
@@ -480,7 +581,14 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
             return;
         }
         planRefusals = 0;
-        commitJob = new CommitJob { Line = line, Maximum = maximum };
+        commitJob = new CommitJob
+        {
+            Line = line,
+            Maximum = maximum,
+            FrontId = frontId,
+            LinkId = linkId,
+            IsFallbackLine = isFallback,
+        };
         AdvanceWindow(next);
         RotateFaction();
     }
@@ -603,14 +711,24 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         TrenchGarrison garrison = job.Garrison;
         lines.Add(line);
         garrisons.Add(line.Id, garrison);
+        if (job.FrontId > 0 || job.LinkId > 0 || job.IsFallbackLine)
+        {
+            lineWarLinks[line.Id] = new LineWarLink
+            {
+                FrontId = job.FrontId,
+                LinkId = job.LinkId,
+                IsFallbackLine = job.IsFallbackLine,
+            };
+        }
         line.OwnerHash = TrenchWire.OwnerHashFor(line.OwnerHq != null ? line.OwnerHq.name : null);
         line.DefenderCount = garrison.Alive;
         line.DugAt = Time.time;
         line.HostileSince = -1f;
-        line.NextGrowthAt = Time.time + TrenchTraceMath.GrowthInterval(settings.GrowthIntervalSeconds.Value, line.Pressure);
+        line.NextGrowthAt = Time.time + ComputeGrowthInterval(line);
         Plugin.Logger?.LogInfo($"[TRENCHES] '{line.Name}' dug at global {line.Center}: {line.Curve.Length} curve stations, {line.Anchors.Length} anchors, pressure {line.Pressure:0.00}.");
         TrenchNet.BroadcastGeometry(line);
         TrenchNet.BroadcastState(line);
+        PublishLiveTrenchStatus();
         OnLinesChanged?.Invoke();
     }
 
@@ -695,6 +813,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
                 if (visuals != null) visuals.RemoveLine(line.Id);
                 garrison.Remove();
                 garrisons.Remove(line.Id);
+                lineWarLinks.Remove(line.Id);
                 TrenchNet.BroadcastRemoved(line.Id);
                 lines.RemoveAt(i);
                 anyChanged = true;
@@ -708,7 +827,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
                 TrenchTraceMath.CanAdvance(line.Overrun, now, garrison.SuppressedUntil, line.NextGrowthAt))
             {
                 advancedOne = true;
-                line.NextGrowthAt = now + TrenchTraceMath.GrowthInterval(settings.GrowthIntervalSeconds.Value, line.Pressure);
+                line.NextGrowthAt = now + ComputeGrowthInterval(line);
                 growBefore = line.Stage;
                 growJob = TrenchPlanner.BeginGrowBelt(line, territory, airfieldX, airfieldZ, airfieldCount);
             }
@@ -721,6 +840,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
             }
         }
 
+        PublishLiveTrenchStatus();
         if (anyChanged) OnLinesChanged?.Invoke();
     }
 
@@ -744,6 +864,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
             Plugin.Logger?.LogInfo($"[TRENCHES] '{line.Name}' advanced to {line.Stage} without its {missing}: the ground refused it {TrenchTraceMath.BeltRefusalLimit} times.");
         if (visuals != null) visuals.SetLine(line, EarthTintFor(line));
         TrenchNet.BroadcastGeometry(line);
+        PublishLiveTrenchStatus();
         reinforceLine = line;
     }
 
@@ -770,7 +891,66 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         string shortfall = line.DefenderCount < desired ? $" (of {desired}; last refusal: {garrison.LastFailure})" : "";
         Plugin.Logger?.LogInfo($"[TRENCHES] '{line.Name}': {line.Stage}, {line.DefenderCount} defenders{shortfall}, {line.Curve.Length} curve stations/{line.Anchors.Length} anchors, suppressed={line.Suppressed}, overrun={line.Overrun}.");
         TrenchNet.BroadcastState(line);
+        PublishLiveTrenchStatus();
         OnLinesChanged?.Invoke();
+    }
+
+    private float ComputeGrowthInterval(TrenchLine line)
+    {
+        float baseInterval = TrenchTraceMath.GrowthInterval(settings.GrowthIntervalSeconds.Value, line.Pressure);
+        int hqId = line.OwnerHq != null ? line.OwnerHq.GetInstanceID() : 0;
+        int frontId = lineWarLinks.TryGetValue(line.Id, out LineWarLink wl) ? wl.FrontId : 0;
+        float speedMult = GroundControlBridge.TrenchDirectives.GetTrenchSpeedMult(hqId, frontId, line.Center.x, line.Center.z);
+        if (speedMult <= 0.01f) speedMult = 1f;
+        return Mathf.Max(10f, baseInterval / speedMult);
+    }
+
+    private void PublishLiveTrenchStatus()
+    {
+        TrenchWarDirectiveFeed feed = GroundControlBridge.TrenchDirectives;
+        feed.BeginLivePublish();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            TrenchLine line = lines[i];
+            int ownerHqId = line.OwnerHq != null ? line.OwnerHq.GetInstanceID() : 0;
+            int frontId = 0;
+            int linkId = 0;
+            if (lineWarLinks.TryGetValue(line.Id, out LineWarLink wl))
+            {
+                frontId = wl.FrontId;
+                linkId = wl.LinkId;
+            }
+            if (frontId == 0 && ownerHqId != 0)
+                feed.TryMatchNearestDirective(ownerHqId, line.Center.x, line.Center.z, 1800f, out frontId, out linkId);
+
+            feed.PublishLiveLine(new TrenchLiveStatus(
+                line.Id,
+                frontId,
+                linkId,
+                ownerHqId,
+                (byte)line.Stage,
+                StageProgress01(line.Stage, line.Overrun),
+                line.DefenderCount,
+                line.Suppressed,
+                line.Overrun,
+                line.Center.x,
+                line.Center.z));
+        }
+        feed.EndLivePublish();
+    }
+
+    private static float StageProgress01(TrenchStage stage, bool overrun)
+    {
+        if (overrun) return 0f;
+        return stage switch
+        {
+            TrenchStage.Scrape => 0.20f,
+            TrenchStage.FireTrench => 0.40f,
+            TrenchStage.Support => 0.65f,
+            TrenchStage.Redoubt => 0.85f,
+            TrenchStage.Saps => 1.00f,
+            _ => 0f,
+        };
     }
 
     private static string MissingBeltTrace(TrenchLine line, TrenchStage before)

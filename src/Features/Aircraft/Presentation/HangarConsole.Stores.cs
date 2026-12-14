@@ -136,6 +136,7 @@ internal sealed partial class HangarConsole
         if (AircraftTuning.Allowed)
         {
             AircraftTuning.Restore(Definition, setup.Parts);
+            ClearStaleFocusedPart(setup.Parts);
             Refit(aircraft);
         }
         if (paint >= 0 && paint < PaintCount) Paint(paint);
@@ -195,6 +196,7 @@ internal sealed partial class HangarConsole
         TuningPart part = TuningCatalog.Parts[index];
         if (!readout.Affects(part) && !TuningRules.Contains(AircraftTuning.Equipped(Definition), part.Id)) return;
         if (!AircraftTuning.Toggle(Definition, part.Id)) return;
+        lastFocusedPart = index;
         Refit(aircraft);
         RecordChange();
     }
@@ -203,6 +205,7 @@ internal sealed partial class HangarConsole
     {
         if (!AircraftTuning.Allowed) return;
         AircraftTuning.Clear(Definition);
+        lastFocusedPart = -1;
         Refit(aircraft);
         RecordChange();
     }

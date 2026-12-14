@@ -66,11 +66,19 @@ internal static class ThirdPersonHudLayout
     private static float BoxOffset(float width, float height) =>
         Math.Min(BoxOffsetXFraction * width, Math.Max(BoxWidth, height / 3f - BoxWidth * 0.5f - BarClear));
 
-    public static RectF SpeedBox(float width, float height, RectF board = default) =>
-        KeepClear(KeepClearOf(new RectF(-BoxOffset(width, height), 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
+    public static RectF SpeedBox(float width, float height, RectF board = default) => SideBox(-1f, width, height, board);
 
-    public static RectF AltitudeBox(float width, float height, RectF board = default) =>
-        KeepClear(KeepClearOf(new RectF(BoxOffset(width, height), 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
+    public static RectF AltitudeBox(float width, float height, RectF board = default) => SideBox(1f, width, height, board);
+
+    // The pair shares the lower of its two dodged heights, so the board pushing one box down never staggers SPD against ALT.
+    private static RectF SideBox(float side, float width, float height, RectF board)
+    {
+        RectF own = Dodged(side, width, height, board), other = Dodged(-side, width, height, board);
+        return own.WithCenter(own.CenterX, Math.Min(own.CenterY, other.CenterY));
+    }
+
+    private static RectF Dodged(float side, float width, float height, RectF board) =>
+        KeepClear(KeepClearOf(new RectF(side * BoxOffset(width, height), 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
 
     public static RectF HeadingBox(float width, float height, RectF board = default) =>
         KeepClear(KeepClearOf(new RectF(0f, HdgOffsetYFraction * height, HdgWidth, HdgHeight), board, GuardMargin), AircraftFrame(width, height));
@@ -209,6 +217,20 @@ internal static class HudCues
     }
 
     public static string Cardinal(float headingDeg) => Scalar.Point8(headingDeg);
+
+    public static void ClampBreakXCenter(float x, float y, float maxX, float maxY, out float cx, out float cy)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(maxX) || !float.IsFinite(maxY))
+        {
+            cx = 0f;
+            cy = 0f;
+            return;
+        }
+        float mx = Math.Max(0f, maxX);
+        float my = Math.Max(0f, maxY);
+        cx = x < -mx ? -mx : x > mx ? mx : x;
+        cy = y < -my ? -my : y > my ? my : y;
+    }
 }
 
 internal enum TapeTone : byte { Warning, Caution, Hi }

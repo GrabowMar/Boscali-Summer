@@ -18,7 +18,7 @@ internal sealed partial class StatusPanel
     private readonly ScopePageBase[] slotPages = new ScopePageBase[ScopeLayout.MaxSlots];
     private readonly bool[] slotOpen = new bool[ScopeLayout.MaxSlots];
     private readonly float[] slotHeight = new float[ScopeLayout.MaxSlots], slotFull = new float[ScopeLayout.MaxSlots];
-    private bool rwrOpen;
+    private bool rwrOpen, rwrWarn;
     private readonly bool[] pageLive = new bool[CuePriority.PageCount];
     private readonly System.Collections.Generic.HashSet<int> failed = new System.Collections.Generic.HashSet<int>();
     private int lastPhase = -1;
@@ -48,7 +48,7 @@ internal sealed partial class StatusPanel
         Array.Clear(slotPages, 0, slotPages.Length);
         Array.Clear(slotOpen, 0, slotOpen.Length);
         Array.Clear(slotHeight, 0, slotHeight.Length);
-        rwrOpen = false;
+        rwrOpen = rwrWarn = false;
         Array.Clear(pageLive, 0, pageLive.Length);
         for (int i = 0; i < transitions.Length; i++) transitions[i].Reset();
         wipeSoundKey = int.MinValue;
@@ -63,20 +63,20 @@ internal sealed partial class StatusPanel
         Array.Clear(slotPages, 0, slotPages.Length);
         Array.Clear(slotOpen, 0, slotOpen.Length);
         Array.Clear(slotBeat, 0, slotBeat.Length);
-        rwrOpen = false;
+        rwrOpen = rwrWarn = false;
         wingPainted = false;
         hasBoard = false;
         headerFault = false;
+        shellUsed = false;
+        paintedLook = -1;
         tickerWords = tickerSourceText = null;
     }
 
     private static ScopePalette Palette()
     {
-        VanillaHudStyle.Palette p = VanillaHudStyle.Colours;
-        return new ScopePalette(ToRgba(p.AllClear), ToRgba(p.Warning), ToRgba(p.Alert));
+        HudTokens t = VanillaHudStyle.Tokens;
+        return new ScopePalette(t.InkRgba, t.CautionRgba, t.WarningRgba);
     }
-
-    private static Rgba ToRgba(Color c) => new Rgba(c.r, c.g, c.b, 1f);
 
     public HudFeedStore Feed;
 
@@ -120,6 +120,7 @@ internal sealed partial class StatusPanel
 
         MeasurePixel();
 
+        ScopeCanvas.TypeScale = Math.Min(Core.Game.VanillaHudStyle.TextScale, NativeType.BoardTextMax);
         float keepBoost = ScopeCanvas.TextBoost;
         ScopeCanvas.TextBoost = HudType.BoardBoost;
         try
@@ -147,7 +148,7 @@ internal sealed partial class StatusPanel
                 pageLive[i] = PollPage(pages[i], env);
             }
             UpdateRoute();
-            PickPanels(frame.Threat.Missiles > 0);
+            PickPanels(frame.Threat);
             PollStores();
             MeasureScreen();
             boardStack = StackWanted;
@@ -168,19 +169,31 @@ internal sealed partial class StatusPanel
         CornersFrame(true, true);
     }
 
-    private void PickPanels(bool missile)
+    private void PickPanels(in ThreatPicture threat)
     {
         ushort liveMask = 0;
         for (int i = 0; i < pageLive.Length; i++) if (pageLive[i]) liveMask |= CuePriority.Bit((ScopePage)i);
-        bool on = Options.ScopeMode != BoardScopeMode.Off;
-        rwrOpen = on && ScopePick.RwrOpen(liveMask, missile);
-        bool fires = ScopePick.Fires(liveMask, out ScopePage host) && on;
-        float rwrH = on ? ScopeLayout.RwrHeight(rwrOpen) : 0f, firesH = fires ? ScopeLayout.FiresHeight(host) : 0f;
-        if (fires && pages[(int)host] is ShotPage shots) firesH = shots.Height;
-        bool wing = on && pageLive[(int)ScopePage.Wing];
-        SetSlot(ScopeLayout.SlotRwr, on ? pages[(int)ScopePage.Threat] : null, rwrH);
-        SetSlot(ScopeLayout.SlotFires, fires ? pages[(int)host] : null, firesH);
-        SetSlot(ScopeLayout.SlotWing, wing ? pages[(int)ScopePage.Wing] : null, ScopeLayout.WingH);
+        bool on = Options.ScopeMode != BoardScopeMode.Off, minimal = Options.Declutter == BoardDeclutter.Minimal;
+        if (HudLooks.Default)
+        {
+            // The RWR shelf always stands under the bar and opens for live threats; fires and wing pages stack under it.
+            rwrOpen = on && ScopePick.RwrOpen(liveMask, threat.Missiles > 0);
+            rwrWarn = rwrOpen && threat.Missiles > 0;
+            bool fires = ScopePick.Fires(liveMask, out ScopePage host) && on;
+            float rwrH = on ? ScopeLayout.RwrHeight(rwrOpen) : 0f, firesH = fires ? ScopeLayout.FiresHeight(host) : 0f;
+            if (fires && pages[(int)host] is ShotPage shots) firesH = shots.Height;
+            bool wing = on && pageLive[(int)ScopePage.Wing];
+            SetSlot(ScopeLayout.SlotRwr, on ? pages[(int)ScopePage.Threat] : null, rwrH);
+            SetSlot(ScopeLayout.SlotFires, fires ? pages[(int)host] : null, firesH);
+            SetSlot(ScopeLayout.SlotWing, wing ? pages[(int)ScopePage.Wing] : null, ScopeLayout.WingH);
+            return;
+        }
+        rwrOpen = on && ScopePick.RwrOpen(threat.Missiles, threat.SinceLock) && (!minimal || threat.Missiles > 0);
+        rwrWarn = rwrOpen && threat.Missiles > 0;
+        bool strike = on && !rwrOpen && !minimal && CuePriority.Has(liveMask, ScopePage.Strike);
+        SetSlot(ScopeLayout.SlotRwr, rwrOpen ? pages[(int)ScopePage.Threat] : null, ScopeLayout.Full);
+        SetSlot(ScopeLayout.SlotFires, strike ? pages[(int)ScopePage.Strike] : null, ScopeLayout.Full);
+        SetSlot(ScopeLayout.SlotWing, null, 0f);
     }
 
     private void SetSlot(int slot, ScopePageBase page, float height)
@@ -195,6 +208,22 @@ internal sealed partial class StatusPanel
     private bool SlotBody(int slot) => slotOpen[slot] && (slot != ScopeLayout.SlotRwr || rwrOpen);
 
     public RectF KeepClearBox => root != null && root.gameObject.activeInHierarchy ? BoardBox : default;
+
+    // Canvas units below the board's top-left: the bars' bottom, and the left of the column under them (+inf when none).
+    private float laneCut, laneLeft = float.PositiveInfinity;
+
+    /// <summary>The board box for a lane whose top is laneTop px down the screen. Default's board is an L (bar on top, page column on the right),
+    /// so a lane below the bars dodges only the column.</summary>
+    public bool TryGetLaneBox(float laneTop, out float left, out float top, out float right, out float bottom)
+    {
+        if (!TryGetScreenBox(out left, out top, out right, out bottom)) return false;
+        if (!(laneCut > 0f) || laneTop < top + laneCut / pixel) return true;
+        top += laneCut / pixel;
+        left = float.IsInfinity(laneLeft) ? right : left + laneLeft / pixel;
+        return true;
+    }
+
+    private static float ColumnX(in BoardRect r) => r.Present ? r.X : float.PositiveInfinity;
 
     /// <summary>Top of the cam-feed row (canvas units, centre origin, y up) from the last cluster frame; NaN when no feed shows.</summary>
     public float FeedTop = float.NaN;
@@ -333,7 +362,7 @@ internal sealed partial class StatusPanel
             if (wipeSoundKey != int.MinValue) BoscaliSummer.Core.Effects.Fx.VisorSound.Play(BoscaliSummer.Core.Effects.Fx.VisorClip.Wipe);
             wipeSoundKey = signature;
         }
-        if (reuse && paintedValid && WipesUnchanged())
+        if (reuse && paintedValid && paintedLook == HudLooks.Version && WipesUnchanged())
         {
             ScopePalette fastPal = Palette();
             lastPhase = (int)(now * FlashHz * 2f);
@@ -342,7 +371,7 @@ internal sealed partial class StatusPanel
             if (shellToo)
             {
                 if (paintedGeo.Info.Present) PaintStatus(fastPal, paintedGeo);
-                PaintWing(fastPal, paintedGeo, fastFlash);
+                if (HudLooks.Default) PaintWing(fastPal, paintedGeo, fastFlash);
                 if (allow.ShowSystems && !underNative) PaintAirframe(fastPal, paintedGeo, fastFlash);
                 else AvLay.Show(airframe.Rect, false);
                 PaintStores(fastPal, paintedGeo, fastFlash);
@@ -353,20 +382,35 @@ internal sealed partial class StatusPanel
         paintedValid = false;
         boardStack = StackWanted;
 
-        ScopePageBase systems = pages[(int)ScopePage.Systems];
-        bool anyLamp = false;
-        for (int i = 0; i < lamps.Length; i++) anyLamp |= lamps[i].Present;
-        float gaugesH = gaugeLines > 1 ? ScopeLayout.GaugeLine2 : gaugeLines > 0 ? ScopeLayout.GaugeLine1 : 0f;
-        // Keep the wing on the same side as the list grows and shrinks.
-        float firesBudget = slotOpen[ScopeLayout.SlotFires] && slotPages[ScopeLayout.SlotFires] is ShotPage ? ScopeLayout.ShotH : slotHeight[ScopeLayout.SlotFires];
-        bool wingSide = ScopeLayout.UseSideWing(boardStack, !allow.ShowStores, slotHeight[0], firesBudget, slotHeight[2], hasMission ? ScopeLayout.MissionRowsH : 0f, gaugesH);
-        var blocks = new BoardBlocks
+        BoardBlocks blocks;
+        if (HudLooks.Default)
         {
-            Layout = boardStack ? BoardLayout.Stack : BoardLayout.Wide, Hero = header.HasWeapon, Exp = header.HasCm, StoresHidden = !allow.ShowStores,
-            Sys = (allow.ShowLamps && anyLamp) || (header.HasCap && allow.ShowStores), Info = allow.ShowSystems && systems.Ready && !allow.ThreatLampsOnly,
-            MissionH = hasMission ? ScopeLayout.MissionRowsH : 0f, RwrH = transitions[0].Height, FiresH = transitions[1].Height, WingH = transitions[2].Height, GaugeLines = gaugeLines,
-            WingSide = wingSide,
-        };
+            // Default keeps its full bar: hero, countermeasure tiles, lamp shelf, INFO, mission rows and gauges, honouring the board options.
+            ScopePageBase systems = pages[(int)ScopePage.Systems];
+            bool anyLamp = false;
+            for (int i = 0; i < lamps.Length; i++) anyLamp |= lamps[i].Present;
+            float gaugesH = gaugeLines > 1 ? ScopeLayout.GaugeLine2 : gaugeLines > 0 ? ScopeLayout.GaugeLine1 : 0f;
+            // Keep the wing on the same side as the list grows and shrinks.
+            float firesBudget = slotOpen[ScopeLayout.SlotFires] && slotPages[ScopeLayout.SlotFires] is ShotPage ? ScopeLayout.ShotH : slotHeight[ScopeLayout.SlotFires];
+            bool wingSide = ScopeLayout.UseSideWing(boardStack, !allow.ShowStores, slotHeight[0], firesBudget, slotHeight[2], hasMission ? ScopeLayout.MissionRowsH : 0f, gaugesH);
+            blocks = new BoardBlocks
+            {
+                Layout = boardStack ? BoardLayout.Stack : BoardLayout.Wide, Hero = header.HasWeapon, Exp = header.HasCm, StoresHidden = !allow.ShowStores,
+                Sys = (allow.ShowLamps && anyLamp) || (header.HasCap && allow.ShowStores), Info = allow.ShowSystems && systems.Ready && !allow.ThreatLampsOnly,
+                MissionH = hasMission ? ScopeLayout.MissionRowsH : 0f, RwrH = transitions[0].Height, FiresH = transitions[1].Height, WingH = transitions[2].Height, GaugeLines = gaugeLines,
+                WingSide = wingSide,
+            };
+        }
+        else
+        {
+            // Vanilla+: no wing, lamp shelf or gauge row; the game keeps its own weapon block.
+            blocks = new BoardBlocks
+            {
+                Layout = BoardLayout.Wide, StoresHidden = true,
+                Strip = allow.ShowStores && header.HasStrip && Options.Declutter != BoardDeclutter.Minimal,
+                RwrH = transitions[0].Height, FiresH = transitions[1].Height, WingH = transitions[2].Height,
+            };
+        }
         BoardGeometry geo = ScopeLayout.Compute(blocks);
 
         BoardGeometry end = geo;
@@ -384,7 +428,7 @@ internal sealed partial class StatusPanel
         }
         AvLay.Show(root, true);
 
-        float availableHeight = screenH - (underNative ? Math.Max(0f, screenTop - dock.rect.yMin) : 0f);
+        float availableHeight = screenH - (underNative ? Math.Max(0f, screenTop - NativeBlockBottom()) : 0f);
         float requestedUnit = baseUnit * Mathf.Clamp(Options.Scale, BoardOptions.ScaleMin, BoardOptions.ScaleMax);
         unit = ScopeLayout.FitUnit(requestedUnit, pixel, screenW - 2f * instrumentInset, availableHeight, end.Width, end.Height);
 
@@ -395,6 +439,8 @@ internal sealed partial class StatusPanel
         Vector2 rootSize = new Vector2(Whole(geo.Width * unit), Whole(geo.Height * unit));
         if (root.sizeDelta != rootSize) root.sizeDelta = rootSize;
         BoardBox = ScopeLayout.Box(screenW, screenH, boxFromRight, fromTop, rootSize.x, rootSize.y);
+        laneCut = Math.Max(geo.Bar0.Present ? geo.Bar0.Bottom : 0f, geo.Bar1.Present ? geo.Bar1.Bottom : 0f) * unit;
+        laneLeft = Math.Min(Math.Min(ColumnX(geo.Page), ColumnX(geo.Mission)), Math.Min(Math.Min(ColumnX(geo.Slot0), ColumnX(geo.Slot1)), Math.Min(ColumnX(geo.Slot2), ColumnX(geo.Gauges)))) * unit;
         PaintShade(end, fromTop);
 
         ScopePalette pal = Palette();
@@ -411,12 +457,28 @@ internal sealed partial class StatusPanel
         if (!allow.ShowSystems || underNative) AvLay.Show(airframe.Rect, false);
         if (shellToo)
         {
-            PaintWing(pal, geo, flashOn);
+            if (HudLooks.Default) PaintWing(pal, geo, flashOn);
+            else ClearShell(pal);
             if (allow.ShowSystems && !underNative) PaintAirframe(pal, geo, flashOn);
             PaintStores(pal, geo, flashOn);
         }
         paintedGeo = geo;
+        paintedLook = HudLooks.Version;
         for (int i = 0; i < transitions.Length; i++) { paintedHeight[i] = transitions[i].Height; paintedWipe[i] = transitions[i].Wipe; }
         paintedValid = true;
+    }
+
+    private int paintedLook = -1;
+    private bool shellUsed;
+
+    // Only Default paints the shell (frames, lamp shelf, gauges); empty it once after a switch away.
+    private void ClearShell(in ScopePalette pal)
+    {
+        shellBeat = false;
+        if (!shellUsed) return;
+        shellUsed = false;
+        shellCanvas.Begin(pal, unit, 1f, pixel);
+        shellCanvas.End();
+        shellVector.Commit();
     }
 }

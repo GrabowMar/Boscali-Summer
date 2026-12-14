@@ -127,14 +127,19 @@ internal static class CommsMesh
 
     public static Color32 Tone(CommsTone tone, byte alpha = 255)
     {
+        VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
+        Color c;
         switch (tone)
         {
-            case CommsTone.Danger: return new Color32(255, 74, 61, alpha);
-            case CommsTone.Caution: return new Color32(255, 176, 46, alpha);
-            case CommsTone.Friendly: return new Color32(88, 200, 255, alpha);
-            case CommsTone.Fun: return new Color32(255, 128, 214, alpha);
-            default: return new Color32(214, 236, 246, alpha);
+            case CommsTone.Danger: c = palette.Alert; break;
+            case CommsTone.Caution: c = palette.Warning; break;
+            case CommsTone.Friendly:
+            case CommsTone.Fun: c = palette.AllClear; break;
+            default: c = palette.Warning; break;
         }
+        Color32 c32 = c;
+        c32.a = alpha;
+        return c32;
     }
 
     public static Color32 Ink(int pen, byte alpha = 255)

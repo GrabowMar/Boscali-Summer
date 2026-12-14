@@ -59,7 +59,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
                     Fill(Shift(d.RailThumb, dockX), A(P.InkHi, dockA));
                 }
             }
-            if (d.HasFooter) PaintFooter(d);
+            if (d.HasFooter && MenuLayout.FooterH > 0f) PaintFooter(d);
         }
 
         private void PaintHeader(DockLayout d, MenuRect R, MenuCategory cat)

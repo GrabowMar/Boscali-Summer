@@ -21,7 +21,9 @@ internal sealed class UrbanSiegeMapLayer : MonoBehaviour, ISceneService
     private float lastFactor = -1f, lastScreenScale = -1f;
     private ulong lastPolledHash;
     private int lastProjectionRevision = -1;
-    private bool wasVisible, polledDirty, pendingZoomSettle, hasBreaching, animWasNonEmpty, lastProjected;
+    private int lastHostsRevision = -1;
+    private bool wasVisible, polledDirty, pendingZoomSettle, hasBreaching, animWasNonEmpty, lastProjected, useSurface;
+    private Matrix4x4 imageToSurface = Matrix4x4.identity;
     private readonly List<StrongpointPip> pipBuffer = new List<StrongpointPip>(96);
 
     public void ResetForScene()
@@ -30,7 +32,9 @@ internal sealed class UrbanSiegeMapLayer : MonoBehaviour, ISceneService
         lastFactor = lastScreenScale = -1f;
         lastPolledHash = 0UL;
         lastProjectionRevision = -1;
-        wasVisible = polledDirty = pendingZoomSettle = hasBreaching = animWasNonEmpty = lastProjected = false;
+        lastHostsRevision = -1;
+        wasVisible = polledDirty = pendingZoomSettle = hasBreaching = animWasNonEmpty = lastProjected = useSurface = false;
+        imageToSurface = Matrix4x4.identity;
         pipBuffer.Clear();
         staticHost?.Destroy();
         animHost?.Destroy();
@@ -71,18 +75,31 @@ internal sealed class UrbanSiegeMapLayer : MonoBehaviour, ISceneService
 
         if (mapRoot == null && !EnsureLayer(map)) return;
         AvBind.Active(mapRoot, true);
-        if (mapRoot.parent != map.mapImage.transform) AttachToMapImage(map.mapImage.transform);
+        RectTransform targetHost = CommandOverlayState.MapProjection.TheaterVectorHost;
+        if (targetHost == null) targetHost = map.mapImage.transform as RectTransform;
+        bool onMapImage = targetHost == (map.mapImage.transform as RectTransform);
+        int hostsRev = CommandOverlayState.MapProjection.HostsRevision;
+        bool hostChanged = mapRoot.parent != targetHost || hostsRev != lastHostsRevision;
+        if (hostChanged && targetHost != null)
+        {
+            AttachToHost(targetHost, onMapImage);
+            lastHostsRevision = hostsRev;
+        }
         AvBind.SiblingLast(mapRoot);
+        useSurface = !onMapImage;
+        imageToSurface = useSurface
+            ? mapRoot.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix
+            : Matrix4x4.identity;
 
         float factor = map.mapDisplayFactor;
         float screenScale = Mathf.Abs(mapRoot.lossyScale.x);
-        if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(screenScale) || screenScale < 0.001f)
+        bool projected = CommandOverlayState.MapProjection.IsActive;
+        if ((!projected && (!float.IsFinite(factor) || factor <= 0f)) || !float.IsFinite(screenScale) || screenScale < 0.001f)
         {
             HideLayer();
             return;
         }
 
-        bool projected = CommandOverlayState.MapProjection.IsActive;
         int projRev = projected ? CommandOverlayState.MapProjection.Revision : 0;
 
         bool scaleChanged = lastScreenScale < 0f || Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.002f, lastScreenScale * 0.04f);
@@ -91,7 +108,7 @@ internal sealed class UrbanSiegeMapLayer : MonoBehaviour, ISceneService
             (Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.0005f, lastScreenScale * 0.008f) ||
              Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.008f));
 
-        bool dataDirty = !wasVisible || polledDirty || projected != lastProjected || projRev != lastProjectionRevision;
+        bool dataDirty = !wasVisible || polledDirty || hostChanged || projected != lastProjected || projRev != lastProjectionRevision;
         polledDirty = false;
 
         bool zoomDirty = false;
@@ -143,7 +160,10 @@ internal sealed class UrbanSiegeMapLayer : MonoBehaviour, ISceneService
         if (map == null || map.mapImage == null) return false;
         var rootGo = new GameObject("Boscali Strongpoints Map Layer", typeof(RectTransform));
         mapRoot = (RectTransform)rootGo.transform;
-        AttachToMapImage(map.mapImage.transform);
+        RectTransform host = CommandOverlayState.MapProjection.TheaterVectorHost;
+        if (host == null) host = map.mapImage.transform as RectTransform;
+        AttachToHost(host, host == (map.mapImage.transform as RectTransform));
+        lastHostsRevision = CommandOverlayState.MapProjection.HostsRevision;
         CanvasGroup group = rootGo.AddComponent<CanvasGroup>();
         group.blocksRaycasts = false;
         group.interactable = false;
@@ -153,11 +173,19 @@ internal sealed class UrbanSiegeMapLayer : MonoBehaviour, ISceneService
         return staticHost != null && animHost != null;
     }
 
-    private void AttachToMapImage(Transform mapImageTransform)
+    private void AttachToHost(Transform hostTransform, bool onMapImage)
     {
-        mapRoot.SetParent(mapImageTransform, false);
-        mapRoot.anchorMin = mapRoot.anchorMax = mapRoot.pivot = new Vector2(0.5f, 0.5f);
-        mapRoot.sizeDelta = mapRoot.anchoredPosition = Vector2.zero;
+        mapRoot.SetParent(hostTransform, false);
+        if (onMapImage)
+        {
+            mapRoot.anchorMin = mapRoot.anchorMax = mapRoot.pivot = new Vector2(0.5f, 0.5f);
+            mapRoot.sizeDelta = mapRoot.anchoredPosition = Vector2.zero;
+        }
+        else
+        {
+            AvLay.Fill(mapRoot);
+            mapRoot.pivot = new Vector2(0.5f, 0.5f);
+        }
         mapRoot.localScale = Vector3.one;
         mapRoot.localPosition = Vector3.zero;
     }
@@ -256,13 +284,24 @@ internal sealed class UrbanSiegeMapLayer : MonoBehaviour, ISceneService
         }
     }
 
-    private static bool TryProjectPip(in StrongpointPip pip, bool projected, float factor, out float cx, out float cy)
+    private bool TryProjectPip(in StrongpointPip pip, bool projected, float factor, out float cx, out float cy)
     {
         if (projected)
-            return CommandOverlayState.MapProjection.TryProject(pip.Position.x, pip.Position.z, out cx, out cy);
-        cx = pip.Position.x * factor;
-        cy = pip.Position.z * factor;
-        return true;
+        {
+            if (!CommandOverlayState.MapProjection.TryProject(pip.Position.x, pip.Position.z, out cx, out cy)) return false;
+        }
+        else
+        {
+            cx = pip.Position.x * factor;
+            cy = pip.Position.z * factor;
+        }
+        if (useSurface)
+        {
+            Vector3 mapped = imageToSurface.MultiplyPoint3x4(new Vector3(cx, cy, 0f));
+            cx = mapped.x;
+            cy = mapped.y;
+        }
+        return float.IsFinite(cx) && float.IsFinite(cy);
     }
 
     private static void DrawDiamond(AvQuadBuffer buf, float cx, float cy, float r, float w, Rgba color)

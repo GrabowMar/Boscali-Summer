@@ -102,7 +102,10 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public float MilitaryVolume => settings?.MilitaryVolume.Value ?? 0.9f;
     public int LocalTrackCount => localLibrary?.TrackCount ?? 0;
 
-    public void ToggleMilitary() => settings.ReceiveMilitary.Value = !ReceiveMilitary;
+    public void ToggleMilitary()
+    {
+        if (settings != null) settings.ReceiveMilitary.Value = !ReceiveMilitary;
+    }
     public void NudgeMilitaryVolume(float delta) => settings.MilitaryVolume.Value = Mathf.Clamp01(MilitaryVolume + delta);
     public string GetChannelCode(int index) => index >= 0 && index < ChannelCount ? stations[index].Code : "--";
     public string GetChannelName(int index) => index >= 0 && index < ChannelCount ? stations[index].Name : string.Empty;
@@ -226,6 +229,12 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             () => { if (IsEngaged) Stop(); else TogglePlayback(); },
             SeekStation,
             StopAll);
+        RadioState.BindExtended(
+            () => ReceiveMilitary,
+            ToggleMilitary,
+            () => ChannelCount,
+            GetChannelName,
+            SelectChannel);
     }
 
     public bool ReadScopeGauge(out GaugeSpec gauge)
@@ -322,7 +331,11 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         soundtrackCatalog = null;
         settings = null;
         log = null;
-        if (ReferenceEquals(Active, this)) Active = null;
+        if (ReferenceEquals(Active, this))
+        {
+            RadioState.UnbindRemote();
+            Active = null;
+        }
     }
 
     private void OnDisable() { if (aftermathStatic != null) aftermathStatic.Stop(); }

@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain.Scope;
 
@@ -71,6 +72,7 @@ internal struct BoardOptions
     public BoardLayout Layout;
     public float Scale, Shade;
     public BoardDeclutter Declutter;
+    public HudLook Style;
     public BoardScopeMode ScopeMode;
     public bool ShowStores;
     public bool PageMissileCam;
@@ -113,7 +115,8 @@ internal struct BoardOptions
         TextEdge = Fit(TextEdge, 0f, TextEdgeMax, d.TextEdge);
         VisorSound = Fit(VisorSound, 0f, 1f, d.VisorSound);
         if ((uint)Layout > (uint)BoardLayout.Stack) Layout = d.Layout;
-        Declutter = BoardDeclutter.Full;
+        if ((uint)Declutter > (uint)BoardDeclutter.Minimal) Declutter = d.Declutter;
+        if ((uint)Style > (uint)HudLook.VanillaPlus) Style = d.Style;
 
         if (ScopeMode != BoardScopeMode.Off) ScopeMode = BoardScopeMode.Auto;
     }
@@ -123,20 +126,55 @@ internal struct BoardOptions
 
     public readonly BoardEffective Effective()
     {
+        bool full = Declutter == BoardDeclutter.Full, minimal = Declutter == BoardDeclutter.Minimal;
+        ushort all = (ushort)((1 << CuePriority.PageCount) - 1);
+        ushort combat = (ushort)(CuePriority.Bit(ScopePage.Threat) | CuePriority.Bit(ScopePage.Shot) | CuePriority.Bit(ScopePage.Systems));
         return new BoardEffective
         {
-            Voiced = (ushort)((1 << CuePriority.PageCount) - 1),
+            Voiced = minimal ? combat : all,
             ShowStores = ShowStores,
             ShowLamps = ShowLamps,
-            DarkLamps = true,
-            ThreatLampsOnly = false,
-            SystemsCriticalOnly = false,
-            ShowGauges = ShowGauges,
-            ShowTicker = ShowTicker,
-            ShowSystems = ShowSystems,
-            Furniture = true,
+            DarkLamps = full,
+            ThreatLampsOnly = minimal,
+            SystemsCriticalOnly = !full,
+            ShowGauges = ShowGauges && !minimal,
+            ShowTicker = ShowTicker && !minimal,
+            ShowSystems = ShowSystems && !minimal,
+            Furniture = full,
         };
     }
+}
+
+internal struct VisorSway
+{
+    public const float MaxUnits = 4f;
+
+    public const float FullRate = 80f;
+
+    public const float EaseRate = 6f;
+
+    public const float CutDegrees = 6f;
+
+    public const float MaxStep = 0.25f;
+    private const float MinStep = 1e-4f;
+
+    public float X, Y;
+
+    public void Reset() { X = Y = 0f; }
+
+    public void Step(float dt, float yawDeg, float pitchUpDeg)
+    {
+        if (!(dt > MinStep)) return;
+        float turned = yawDeg * yawDeg + pitchUpDeg * pitchUpDeg;
+        if (dt > MaxStep || !(turned <= CutDegrees * CutDegrees)) { Reset(); return; }
+        float ease = 1f - System.MathF.Exp(-EaseRate * dt), perRate = MaxUnits / (FullRate * dt);
+        X += (Clamp(-yawDeg * perRate) - X) * ease;
+        Y += (Clamp(-pitchUpDeg * perRate) - Y) * ease;
+    }
+
+    private static float Clamp(float units) => units < -MaxUnits ? -MaxUnits : units > MaxUnits ? MaxUnits : units;
+
+    public static int Pixels(float units, float pixelsPerUnit) => (int)System.MathF.Round(units * pixelsPerUnit, System.MidpointRounding.AwayFromZero);
 }
 
 internal sealed class BoardFrame

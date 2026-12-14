@@ -364,51 +364,27 @@ internal sealed class TargetPresetRadialPage : IRadialMenuPage
         {
             if (!TargetPresetRuntime.WheelEnabled) return 0;
             TargetListSelector selector = SceneSingleton<TargetListSelector>.i;
-            if (!TargetPresetRuntime.Ready(selector)) return 0;
-
-            int count = 0;
-            for (int slot = 0; slot < TargetPresetLibrary.SlotCount; slot++)
-                if (Assigned(slot)) count++;
-            return count;
+            return TargetPresetRuntime.Ready(selector) ? TargetPresetRuntime.CatalogCount : 0;
         }
     }
 
     public string EntryLabel(int index)
     {
-        int slot = SlotAt(index);
-        string name = slot < 0 ? "" : TargetPresetRuntime.QuickSlotName(slot);
-        if (name.Length == 0) return "";
         TargetListSelector selector = SceneSingleton<TargetListSelector>.i;
-        return TargetPresetRuntime.ActiveName(selector) == name ? name + " [ON]" : name;
+        TargetPresetSnapshot preset = TargetPresetRuntime.CatalogAt(selector, index);
+        if (preset == null || string.IsNullOrEmpty(preset.Name)) return "";
+        return TargetPresetRuntime.ActiveName(selector) == preset.Name ? preset.Name + " [ON]" : preset.Name;
     }
 
     public bool EntryAllowed(int index) =>
-        SlotAt(index) >= 0 && TargetPresetRuntime.Ready(SceneSingleton<TargetListSelector>.i);
+        index >= 0 && index < TargetPresetRuntime.CatalogCount &&
+        TargetPresetRuntime.Ready(SceneSingleton<TargetListSelector>.i);
 
     public void InvokeEntry(int index)
     {
-        int slot = SlotAt(index);
-        if (slot < 0) return;
-        string name = TargetPresetRuntime.QuickSlotName(slot);
-        TargetPresetRuntime.TryApplyByName(SceneSingleton<TargetListSelector>.i, name);
-    }
-
-    private static bool Assigned(int slot)
-    {
-        string name = TargetPresetRuntime.QuickSlotName(slot);
-        return name.Length > 0 && TargetPresetRuntime.CatalogContains(name);
-    }
-
-    private static int SlotAt(int index)
-    {
-        if (index < 0) return -1;
-        int seen = 0;
-        for (int slot = 0; slot < TargetPresetLibrary.SlotCount; slot++)
-        {
-            if (!Assigned(slot)) continue;
-            if (seen == index) return slot;
-            seen++;
-        }
-        return -1;
+        TargetListSelector selector = SceneSingleton<TargetListSelector>.i;
+        TargetPresetSnapshot preset = TargetPresetRuntime.CatalogAt(selector, index);
+        if (preset == null || string.IsNullOrEmpty(preset.Name)) return;
+        TargetPresetRuntime.TryApplyByName(selector, preset.Name);
     }
 }

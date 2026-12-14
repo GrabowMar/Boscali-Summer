@@ -31,14 +31,14 @@ internal sealed partial class StatusPanel
             bool on = current != null && r.Present;
             AvLay.Show(pageSurfaces[i].Scope, on);
             if (!on) { slotBeat[i] = false; continue; }
-            slotBeat[i] = PaintPage(pal, r, pageSurfaces[i], transitions[i], current, SlotTitles[i], slotFull[i], pageLive[(int)current.Id], pageLive[(int)current.Id] && current.HasStrip, flashOn);
+            slotBeat[i] = PaintPage(pal, r, pageSurfaces[i], transitions[i], current, SlotTitles[i], slotFull[i], pageLive[(int)current.Id], pageLive[(int)current.Id] && current.HasStrip, flashOn, i == ScopeLayout.SlotRwr && rwrWarn);
             if (i == ScopeLayout.SlotWing && slotOpen[i]) wingPainted = true;
         }
         scopeBeat = false;
         for (int i = 0; i < slotBeat.Length; i++) scopeBeat |= slotBeat[i];
     }
 
-    private bool PaintPage(in ScopePalette pal, in BoardRect r, PageSurface surface, ScopeTransition wipe, ScopePageBase current, string title, float full, bool content, bool strip, bool flashOn)
+    private bool PaintPage(in ScopePalette pal, in BoardRect r, PageSurface surface, ScopeTransition wipe, ScopePageBase current, string title, float full, bool content, bool strip, bool flashOn, bool warn)
     {
         const bool compact = false;
         bool header = r.H <= ScopeLayout.RwrClear;
@@ -54,6 +54,8 @@ internal sealed partial class StatusPanel
         g.Furniture = allow.Furniture;
         g.Open = true;
         g.Begin(pal, unit, bp, pixel, HudType.BoardBoost);
+        // The plate sits under the page, so it goes first on the bottom canvas; the body mask clips it above a page strip.
+        g.Plate(0f, 0f, w, hS, warn, PlateCut.BottomLeft);
         g.Raise(lift);
         try
         {
@@ -74,6 +76,7 @@ internal sealed partial class StatusPanel
         g.Furniture = allow.Furniture;
         g.Open = true;
         g.Begin(pal, unit, hp, pixel, HudType.BoardBoost);
+        if (hS > bodyH) g.Plate(0f, bodyH, w, hS - bodyH, warn, PlateCut.BottomLeft);
         bool beat = PaintHeader(g, current, title, content ? null : current.IdleWord, w, flashOn);
         if (strip && content && !header && hS >= ScopeLayout.ShelfRow + ScopeLayout.Strip)
         {
@@ -100,14 +103,15 @@ internal sealed partial class StatusPanel
         return HeaderShelf(g, w, title, hl.Text, hl.Tone, hl.Flash, flashOn);
     }
 
+    // Text never blinks: the banner frame is the HUD's one flasher, so flash and flashOn are ignored and nothing here beats.
     private static bool HeaderShelf(ScopeCanvas g, float w, string title, ReadOnlySpan<char> text, ScopeTone tone, bool flash, bool flashOn)
     {
         bool red = tone == Red, hot = red || tone == Amber;
-        float a = hot && flash && !flashOn ? 0.55f : 1f, size = red ? HudType.Value : HudType.Label;
-        g.PageShelf(0f, 0f, w, title, text, hot ? tone : Dim, size, hot, a);
-        if (g.Furniture && !text.IsEmpty) g.Marker(w - ScopeCanvas.TextW(text, size) - (hot ? 12f : 10f), 6f, hot ? 5f : 4f, hot ? tone : Dim, true, a);
+        float size = red ? HudType.Value : HudType.Label;
+        g.PageShelf(0f, 0f, w, title, text, hot ? tone : Dim, size, hot, 1f);
+        if (g.Furniture && !text.IsEmpty) g.Marker(w - ScopeCanvas.TextW(text, size) - (hot ? 12f : 10f), 6f, hot ? 5f : 4f, hot ? tone : Dim, true, 1f);
         if (!g.Furniture) g.Text(title, 0f, 6f, Dim, HudType.Label, ScopeAlign.Left, true);
-        return hot && flash;
+        return false;
     }
 
     private void PaintStatus(in ScopePalette pal, in BoardGeometry geo)
@@ -148,11 +152,10 @@ internal sealed partial class StatusPanel
         bool warn = (dmg.Flags & DamageFlags.Fire) != 0 || dmg.DetachedRatio >= HudDamage.StructureWarning || dmg.EnginesOut > 0;
         bool caution = !warn && (dmg.Flags != DamageFlags.None || dmg.DetachedRatio >= HudDamage.StructureCaution);
         airframeDamaged = warn || caution;
-        if (warn) shellBeat = true;
 
         ScopeTone tone = warn ? Red : caution ? Amber : Dim;
         string flag = warn ? "CRIT" : caution ? "DMG" : null;
-        float alpha = warn && !flashOn ? 0.5f : 1f;
+        const float alpha = 1f; // HudFlash: text never blinks, so the flag holds steady.
 
         ScopeCanvas g = airframe.Canvas;
         g.Furniture = allow.Furniture;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ internal static class AresCheats
 {
     private const float OneHitScale = 50f;
 
-    public static bool God, Fuel, Ammo, Flares, NoBlackout, OneHit, Boost, LowGravity, Reveal, TimeStop, BulletTime;
+    public static bool God, Fuel, Ammo, Flares, NoBlackout, OneHit, Boost, LowGravity, Reveal, TimeStop, BulletTime, OpsWithoutFob;
 
     public static bool Active => AresHost.Active != null && AresHost.Active.CanUse;
 
@@ -29,7 +30,7 @@ internal static class AresCheats
 
     public static void ResetAll()
     {
-        God = Fuel = Ammo = Flares = NoBlackout = OneHit = Boost = LowGravity = Reveal = TimeStop = BulletTime = false;
+        God = Fuel = Ammo = Flares = NoBlackout = OneHit = Boost = LowGravity = Reveal = TimeStop = BulletTime = OpsWithoutFob = false;
     }
 }
 
@@ -71,6 +72,14 @@ internal sealed partial class AresHost
         AresCheats.BulletTime = on;
         TimeScaleManager.Scale = on ? BulletTimeScale : Speeds[SpeedIndex];
         return Say(on ? "BULLET TIME." : "Time runs at speed again.");
+    }
+
+    public string SetOpsWithoutFob(bool on)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        AresCheats.OpsWithoutFob = on;
+        SupportFrontState.SetOpsWithoutFobFromHost(on);
+        return Say(on ? "OPS WITHOUT FOB ON: all OPS branches bypass FOB gates." : "OPS WITHOUT FOB OFF.");
     }
 
     private readonly List<Unit> cheatUnitBuffer = new List<Unit>(128);
@@ -175,6 +184,7 @@ internal sealed partial class AresHost
         if (AresCheats.LowGravity) Physics.gravity = previousGravity;
         if (AresCheats.BulletTime || SpeedIndex != 2) TimeScaleManager.Scale = 1f;
         AresCheats.ResetAll();
+        SupportFrontState.SetOpsWithoutFobFromHost(false);
         SpeedIndex = 2;
         nextCheatTick = nextRevealTick = 0f;
         if (frozen.Count > 0 && GameAccess.IsServer()) ThawAll();

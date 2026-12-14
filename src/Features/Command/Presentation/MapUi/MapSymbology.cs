@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -11,19 +13,23 @@ internal static class MapSymbology
 
     internal const float PlateRatio = 1.15f;
 
-    internal const float MediumPlate = 24f;
-    private const float SelectedGrowth = 1.16f;
+    internal const float MediumPlate = 22f;
+    private const float SelectedGrowth = 1.22f;
     private const float SweepInterval = 1f;
 
     private sealed class Symbol
     {
         internal Image Plate;
         internal RectTransform PlateRect;
+        internal AvFrame Halo;
+        internal Image HeadingTick;
+        internal RectTransform TickRect;
         internal Sprite Original;
         internal Sprite GlyphSprite;
         internal float Relative = 1f;
+        internal bool HasOrient;
+        internal bool IsSelected;
         internal Vector2 PlateSize;
-        internal Vector3 PlateScale;
     }
 
     private static readonly Symbol NotApplicable = new Symbol();
@@ -55,6 +61,7 @@ internal static class MapSymbology
         if (!Enabled || icon == null || icon.iconImage == null) return false;
         if (!symbols.TryGetValue(icon, out Symbol symbol)) symbol = Prepare(icon);
         if (symbol == NotApplicable || symbol.Plate == null) return false;
+        symbol.IsSelected = selected;
         Transform transform = icon.iconImage.transform;
         var rect = transform as RectTransform;
         if (rect == null) return false;
@@ -79,7 +86,12 @@ internal static class MapSymbology
     {
         if (!symbols.TryGetValue(icon, out Symbol symbol) || symbol.PlateRect == null) return;
         symbol.PlateRect.position = position;
-        symbol.PlateRect.localScale = new Vector3(symbol.PlateScale.x * growth, symbol.PlateScale.y * growth, 1f);
+        if (symbol.PlateRect.localScale != Vector3.one) symbol.PlateRect.localScale = Vector3.one;
+        if (symbol.PlateSize.x > 0.1f)
+        {
+            float side = Mathf.Clamp(symbol.PlateSize.x * growth, 10f, 64f);
+            symbol.PlateRect.sizeDelta = new Vector2(side, side);
+        }
     }
 
     internal static void Sync(UnitMapIcon icon)
@@ -90,24 +102,44 @@ internal static class MapSymbology
         bool show = Enabled && image != null && image.enabled && icon.gameObject.activeInHierarchy;
         if (symbol.Plate.enabled != show) symbol.Plate.enabled = show;
         if (symbol.Plate.raycastTarget != show) symbol.Plate.raycastTarget = show;
-        if (!show) return;
+        if (!show)
+        {
+            if (symbol.Halo != null && symbol.Halo.enabled) symbol.Halo.enabled = false;
+            if (symbol.HeadingTick != null && symbol.HeadingTick.enabled) symbol.HeadingTick.enabled = false;
+            return;
+        }
         Transform transform = image.transform;
         var glyphRect = transform as RectTransform;
         RectTransform plate = symbol.PlateRect;
         if (plate.position != transform.position) plate.position = transform.position;
         if (plate.rotation != Quaternion.identity) plate.rotation = Quaternion.identity;
+        // Keep PlateRect at unit scale so child Halo brackets and HeadingTick stay exact pixel size
+        // instead of blowing up 40-50x when a vanilla icon scales a tiny rect via localScale.
+        if (plate.localScale != Vector3.one) plate.localScale = Vector3.one;
         float ratio = Mathf.Abs(transform.lossyScale.x) / Mathf.Max(.0001f, Mathf.Abs(layer.lossyScale.x));
-        Vector3 scale = new Vector3(ratio, ratio, 1f);
-        symbol.PlateScale = scale;
-        if (plate.localScale != scale) plate.localScale = scale;
         if (glyphRect != null)
         {
-            float side = Mathf.Max(glyphRect.rect.width, glyphRect.rect.height) * PlateRatio;
+            float side = Mathf.Clamp(Mathf.Max(glyphRect.rect.width, glyphRect.rect.height) * PlateRatio * ratio, 10f, 64f);
             if (!Mathf.Approximately(symbol.PlateSize.x, side))
             {
                 symbol.PlateSize = new Vector2(side, side);
                 plate.sizeDelta = symbol.PlateSize;
             }
+        }
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        bool selected = symbol.IsSelected || (map != null && map.selectedIcons.Contains(icon));
+        if (symbol.Halo != null && symbol.Halo.enabled != selected) symbol.Halo.enabled = selected;
+        if (symbol.HeadingTick != null && symbol.TickRect != null)
+        {
+            if (!symbol.HeadingTick.enabled) symbol.HeadingTick.enabled = true;
+            Vector3 up = transform.rotation * Vector3.up;
+            float offset = Mathf.Max(8f, symbol.PlateSize.x * 0.5f + 1.5f);
+            symbol.TickRect.anchoredPosition = new Vector2(up.x, up.y) * offset;
+            symbol.TickRect.localRotation = transform.rotation;
+            Color32 tickColor = image.color;
+            if (selected) tickColor = AvTheme.Picked;
+            else if (tickColor.a < 220) tickColor.a = 220;
+            symbol.HeadingTick.color = tickColor;
         }
     }
 
@@ -119,6 +151,9 @@ internal static class MapSymbology
             if (symbol.Plate.enabled) symbol.Plate.enabled = false;
             if (symbol.Plate.raycastTarget) symbol.Plate.raycastTarget = false;
         }
+        if (symbol.Halo != null && symbol.Halo.enabled) symbol.Halo.enabled = false;
+        if (symbol.HeadingTick != null && symbol.HeadingTick.enabled) symbol.HeadingTick.enabled = false;
+        symbol.IsSelected = false;
         Image image = icon.iconImage;
         if (image != null && symbol.GlyphSprite != null && image.sprite == symbol.GlyphSprite &&
             symbol.Original != null) image.sprite = symbol.Original;
@@ -139,6 +174,7 @@ internal static class MapSymbology
         Unit contact = icon.unit;
         if (contact == null || icon.iconImage == null || !EnsurePlate(symbol, icon)) return symbol;
         Image image = icon.iconImage;
+        if (!image.preserveAspect) image.preserveAspect = true;
         if (symbol.GlyphSprite != null && image.sprite != symbol.GlyphSprite &&
             (image.sprite == symbol.Original || image.sprite == null)) image.sprite = symbol.GlyphSprite;
         return symbol;
@@ -146,7 +182,11 @@ internal static class MapSymbology
 
     private static Symbol Classify(Unit unit)
     {
-        var symbol = new Symbol { Original = unit.definition != null ? unit.definition.mapIcon : null };
+        var symbol = new Symbol
+        {
+            Original = unit.definition != null ? unit.definition.mapIcon : null,
+            HasOrient = unit.definition != null && unit.definition.mapOrient,
+        };
         float scale = unit.definition != null ? unit.definition.mapIconSize : 1f;
         symbol.Relative = Mathf.Clamp(scale <= 0f ? 1f : scale, .85f, 1.35f);
 
@@ -200,6 +240,34 @@ internal static class MapSymbology
         symbol.Plate.enabled = false;
         symbol.PlateRect = symbol.Plate.rectTransform;
         symbol.PlateSize = Vector2.zero;
+
+        AvFrame halo = AvFrame.Add(symbol.PlateRect, "NOAvionics.MapHalo", default(AvChamfer));
+        halo.Fill = false;
+        halo.Stroke = 0f;
+        halo.SetBracket(5.5f, AvTheme.Picked);
+        RectTransform haloRect = halo.rectTransform;
+        haloRect.anchorMin = Vector2.zero;
+        haloRect.anchorMax = Vector2.one;
+        haloRect.offsetMin = new Vector2(-2f, -2f);
+        haloRect.offsetMax = new Vector2(2f, 2f);
+        halo.enabled = false;
+        symbol.Halo = halo;
+
+        if (symbol.HasOrient)
+        {
+            var tickGo = new GameObject("NOAvionics.MapTick", typeof(RectTransform), typeof(Image));
+            tickGo.transform.SetParent(symbol.PlateRect, false);
+            Image tick = tickGo.GetComponent<Image>();
+            tick.raycastTarget = false;
+            tick.color = Color.clear;
+            tick.enabled = false;
+            RectTransform tr = tick.rectTransform;
+            tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0.5f);
+            tr.pivot = new Vector2(0.5f, 0f);
+            tr.sizeDelta = new Vector2(2f, 5.5f);
+            symbol.HeadingTick = tick;
+            symbol.TickRect = tr;
+        }
         return true;
     }
 

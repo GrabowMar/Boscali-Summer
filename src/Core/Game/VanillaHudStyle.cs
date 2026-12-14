@@ -17,6 +17,7 @@ internal static class VanillaHudStyle
 
     private static CockpitStyle cockpit;
     private static bool cockpitReady;
+    private static bool cockpitSearched;
     private static float nextAttempt;
 
     internal struct CockpitStyle
@@ -48,6 +49,16 @@ internal static class VanillaHudStyle
         return font != null;
     }
 
+    internal static bool TryNativeAdditiveFont(out TMP_FontAsset font, out Material nativeMaterial)
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        WeaponStatus status = hud != null ? hud.weaponStatus : null;
+        TextMeshProUGUI label = status != null ? status.nameText : null;
+        font = label != null ? label.font : null;
+        nativeMaterial = label != null ? label.fontSharedMaterial : null;
+        return font != null && nativeMaterial != null;
+    }
+
     internal const string GlitchTextShader = "NOA/TMP/VisorGlitchSDF";
 
     internal static void UseStockText(bool stock)
@@ -62,7 +73,7 @@ internal static class VanillaHudStyle
 
     internal const float HaloAlpha = 0.42f, HaloDilate = HudGlow.TextDilate, HaloSoftness = HudGlow.TextSoftness, FaceDilate = -0.045f;
     internal const float EdgeDefault = 0.16f, EdgeMax = 0.25f, EdgeFaceBack = 1.1f;
-    private static readonly Color EdgeColour = new Color(HudInk.TextEdge.R, HudInk.TextEdge.G, HudInk.TextEdge.B, HudInk.TextEdge.A);
+    private static Color EdgeColour => new Color(HudInk.TextEdge.R, HudInk.TextEdge.G, HudInk.TextEdge.B, HudInk.TextEdge.A);
     internal static float Edge { get; private set; } = EdgeDefault;
 
     internal static void SetEdge(float width)
@@ -96,8 +107,7 @@ internal static class VanillaHudStyle
         if (glows.TryGetValue(native, out Material m) && m != null) return m;
         m = new Material(native) { name = native.name + " (Boscali AR glow)", hideFlags = HideFlags.HideAndDontSave };
 
-        Shader sdf = AvBundle.Shader(GlitchTextShader);
-        if (sdf == null) sdf = Shader.Find("TextMeshPro/Distance Field");
+        Shader sdf = Shader.Find("TextMeshPro/Distance Field");
         if (sdf != null) m.shader = sdf;
         // The native additive font has a 1.5x HDR face. Normal blending needs a neutral
         // face so the same vertex tint matches the vector gauges instead of clipping.
@@ -141,29 +151,90 @@ internal static class VanillaHudStyle
             ThemeGroup group = ThemeManager.Active;
             if (group == null) group = ThemeManager.Vanilla;
             ColorTheme theme = group != null ? group.ColorTheme : null;
-            if (theme != null) return ResolvePalette(theme.AllClear, theme.Warning, theme.Alert);
+            if (theme != null)
+            {
+                SetHostile(true, theme.HudUnitHostile);
+                return ResolvePalette(theme.AllClear, theme.Warning, theme.Alert);
+            }
         }
         catch (Exception ex)
         {
             ModLog.WarnOnce("VanillaHudStyle.ReadColours", ex);
         }
 
+        SetHostile(false, default);
         return ResolvePalette(VanillaGreen, VanillaYellow, VanillaRed);
     }
 
+    private static int paletteLook = -1;
+
     private static Palette ResolvePalette(Color ink, Color caution, Color alert)
     {
-        if (paletteReady && ink == colours.NativeInk && caution == baseCaution && alert == baseAlert) return colours;
+        if (paletteReady && paletteLook == HudLooks.Version && ink == colours.NativeInk && caution == baseCaution && alert == baseAlert) return colours;
+        if (paletteLook != HudLooks.Version)
+            foreach (Material m in glows.Values) if (m != null) ApplyEdge(m);
         baseCaution = caution;
         baseAlert = alert;
         paletteReady = true;
+        tokensReady = false;
+        paletteLook = HudLooks.Version;
+        // Default washes the theme toward the visor's mint-cyan; Vanilla+ passes the game's colours through.
+        if (HudLooks.Default)
+            return new Palette
+            {
+                NativeInk = ink,
+                AllClear = ToColor(HudInk.DefaultInk(ToRgba(ink))),
+                Warning = ToColor(HudInk.DefaultCaution(ToRgba(caution))),
+                Alert = ToColor(HudInk.DefaultWarning(ToRgba(alert)))
+            };
+        // The theme's Warning carries a low alpha (~0.3): as text it read dark olive and blanked the game's own missile tag, so Vanilla+ draws it opaque.
         return new Palette
         {
             NativeInk = ink,
-            AllClear = Washed(ink),
-            Warning = ToColor(HudInk.Caution(ToRgba(caution))),
-            Alert = ToColor(HudInk.Warning(ToRgba(alert)))
+            AllClear = ink,
+            Warning = new Color(caution.r, caution.g, caution.b, 1f),
+            Alert = alert
         };
+    }
+
+    /// <summary>The HUD roles from the live theme, contrast-floored: recomputed only when the theme changes.</summary>
+    internal static HudTokens Tokens
+    {
+        get
+        {
+            Palette p = Colours;
+            if (!tokensReady)
+            {
+                tokens = new HudTokens(ToRgba(p.AllClear), ToRgba(p.Warning), ToRgba(p.Alert), hasHostile, ToRgba(hostileColour));
+                tokensReady = true;
+            }
+            return tokens;
+        }
+    }
+
+    private static HudTokens tokens;
+    private static bool tokensReady, hasHostile;
+    private static Color hostileColour;
+
+    private static void SetHostile(bool has, Color c)
+    {
+        if (has == hasHostile && (!has || c == hostileColour)) return;
+        hasHostile = has;
+        hostileColour = c;
+        tokensReady = false;
+    }
+
+    /// <summary>The game's HUD text-size setting as a multiplier (the game's default 40 is 1x).</summary>
+    internal static float TextScale => NativeType.Scale(PlayerSettings.hudTextSize);
+
+    /// <summary>The game's message-bar font (LiberationSans), so mod comms read as its twin.</summary>
+    internal static bool TryMessageFont(out TMP_FontAsset font, out Material material)
+    {
+        MessageUI ui = SceneSingleton<MessageUI>.i;
+        TextMeshProUGUI label = ui != null ? ui.messageText : null;
+        font = label != null ? label.font : null;
+        material = label != null ? label.fontSharedMaterial : null;
+        return font != null && material != null;
     }
 
     internal static Color Ink => Colours.AllClear;
@@ -172,7 +243,6 @@ internal static class VanillaHudStyle
     internal static Color Caution => Colours.Warning;
     internal static Color WarningRed => Colours.Alert;
 
-    private static Color Washed(Color theme) => ToColor(HudInk.Ink(ToRgba(theme)));
     private static Rgba ToRgba(Color c) => new Rgba(c.r, c.g, c.b, 1f);
     private static Color ToColor(Rgba c) => new Color(c.R, c.G, c.B, c.A);
 
@@ -180,7 +250,9 @@ internal static class VanillaHudStyle
     {
         coloursFrame = -1;
         paletteReady = false;
+        tokensReady = false;
         cockpitReady = false;
+        cockpitSearched = false;
         cockpit = default;
         nextAttempt = 0f;
     }
@@ -208,7 +280,13 @@ internal static class VanillaHudStyle
         style = default;
         try
         {
-            ObjectiveOverlayManager manager = UnityEngine.Object.FindObjectOfType<ObjectiveOverlayManager>();
+            CombatHUD hud = SceneSingleton<CombatHUD>.i;
+            ObjectiveOverlayManager manager = hud != null ? hud.objectiveOverlay : null;
+            if (manager == null && !cockpitSearched)
+            {
+                cockpitSearched = true;
+                manager = UnityEngine.Object.FindObjectOfType<ObjectiveOverlayManager>();
+            }
             ObjectiveOverlay prefab = manager != null ? manager.overlayPrefab : null;
             if (prefab == null) return false;
 
@@ -241,4 +319,26 @@ internal static class VanillaHudStyle
 
     private static float Scale(RectTransform rect, float fallback) =>
         rect != null && rect.localScale.x > 0.01f && rect.localScale.x <= 4f ? rect.localScale.x : fallback;
+}
+
+/// <summary>Ink, Hi, Dim, Caution, Warning and Hostile from one theme. Red and amber carry meaning only; Hi is a lift, not a new hue.</summary>
+internal readonly struct HudTokens
+{
+    public const float HiLift = 0.35f, WarningLift = 0.25f, HostileAlpha = 0.70f;
+
+    public readonly Rgba InkRgba, HiRgba, DimRgba, CautionRgba, WarningRgba, HostileRgba;
+    public readonly Color Ink, Hi, Dim, Caution, Warning, Hostile;
+
+    public HudTokens(Rgba allClear, Rgba caution, Rgba alert, bool hasHostile, Rgba hostile)
+    {
+        InkRgba = HudInk.FloorY(allClear, HudInk.InkFloorY);
+        HiRgba = HudInk.Lift(InkRgba, HiLift);
+        DimRgba = InkRgba.WithAlpha(HudInk.DimText);
+        CautionRgba = HudInk.FloorY(caution, HudInk.CautionFloorY);
+        WarningRgba = HudInk.Lift(HudInk.FloorY(alert, HudInk.WarningFloorY), WarningLift);
+        HostileRgba = (hasHostile ? hostile : WarningRgba).WithAlpha(HostileAlpha);
+        Ink = C(InkRgba); Hi = C(HiRgba); Dim = C(DimRgba); Caution = C(CautionRgba); Warning = C(WarningRgba); Hostile = C(HostileRgba);
+    }
+
+    private static Color C(Rgba c) => new Color(c.R, c.G, c.B, c.A);
 }

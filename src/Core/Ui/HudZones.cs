@@ -39,8 +39,13 @@ internal static class HudZones
             case HudZone.Map: side = Side.Left; x = 12; y = 808; w = 281; h = 260; break;
             case HudZone.Lane: side = Side.Centre; x = 960f - TopCentre.Width * 0.5f; y = TopCentre.LineTop; w = TopCentre.Width; h = TopCentre.CardHeight; break;
             case HudZone.Callout: side = Side.Centre; x = 890; y = 641; w = 140; h = 38; break;
-            case HudZone.BoardTop: side = Side.Right; x = 1105; y = 12; w = 803; h = 82; break;
-            case HudZone.BoardSpine: side = Side.Right; x = 1534; y = 107; w = 374; h = SpineBottom - 107; break;
+            // Default: the wide visor bar across the top right with the threat column under it; otherwise a strip under the game's weapon panel.
+            case HudZone.BoardTop:
+                side = Side.Right;
+                if (HudLooks.Default) { x = 1105; y = 12; w = 803; h = 82; }
+                else { x = 1534; y = 152; w = 374; h = 30; }
+                break;
+            case HudZone.BoardSpine: side = Side.Right; x = 1534; y = HudLooks.Default ? 107 : 190; w = 374; h = SpineBottom - y; break;
             case HudZone.Feeds: side = Side.Right; x = 1644; y = 714; w = 264; h = 342; break;
             default: side = Side.Centre; x = 960f - CentreW * 0.5f; y = 324; w = CentreW; h = 432; break;
         }
@@ -61,8 +66,8 @@ internal static class HudZones
         float centreW = System.Math.Max(0f, System.Math.Min(CentreW, refW - 2f * (Margin + StackW + Gutter))), centreLeft = refW * 0.5f - centreW * 0.5f;
         switch (zone)
         {
-            case HudZone.BoardTop: return new ZoneRect(refW - Margin - StackW, Margin, StackW, StackTopH);
-            case HudZone.BoardSpine: return new ZoneRect(refW - Margin - StackW, StackSpineTop, StackW, SpineBottom - StackSpineTop);
+            case HudZone.BoardTop when HudLooks.Default: return new ZoneRect(refW - Margin - StackW, Margin, StackW, StackTopH);
+            case HudZone.BoardSpine when HudLooks.Default: return new ZoneRect(refW - Margin - StackW, StackSpineTop, StackW, SpineBottom - StackSpineTop);
             case HudZone.Centre: return new ZoneRect(centreLeft, y, centreW, h);
             case HudZone.Notice: return new ZoneRect(x, y, System.Math.Min(w, centreLeft - Gutter - Margin), h);
         }
@@ -124,12 +129,12 @@ internal static class FeedCorner
         AvStrokes.Line(b, left, picTop, right, picTop, HudStroke.Hairline, ink.WithAlpha(HudInk.LineMid));
     }
 
-    public static float StripPt(float width) => HudType.Label;
+    public static float StripPt(float width) => NativeType.Label;
 }
 
 internal static class LeftHudStack
 {
-    public const float Left = HudZones.Margin, Width = HudZones.WideLog, Inset = 12f, HeaderSize = HudType.Label, BodySize = HudType.Body;
+    public const float Left = HudZones.Margin, Width = HudZones.WideLog, Inset = 12f, HeaderSize = NativeType.Label, BodySize = NativeType.Body;
     public static float LogBottom, CommsBottom;
     public static float NativeFeedBottomPx;
     public static float BootAlpha = 1f;
@@ -144,16 +149,20 @@ internal static class LeftHudStack
 
 internal static class TopCentre
 {
-    public const float Width = 312f, MaxWidth = 400f, Gap = 12f;
-    public const float LineTop = 144f, LineHeight = 40f, CardHeight = 66f;
-    public const float Pad = 10f, RowTop = 8f, RowHeight = 28f, WordGap = 12f, CallGap = 16f;
-    public const float ExternalLift = 100f;
+    public const float Width = 312f, MaxWidth = 480f, Gap = 12f;
+    public const float LineHeight = 52f, CardHeight = 66f, ChipHeight = 28f;
+    // The lane sits above the RANK popup (y 128) and well clear of the heading tape (y 232) in every view; Default keeps it under its top bar.
+    public static float LineTop => HudLooks.Default ? 144f : 48f;
+    public const float Pad = 14f, RowTop = 8f, RowHeight = 28f, WordGap = 12f, CallGap = 16f;
+    public static float ExternalLift => HudLooks.Default ? 100f : 0f;
     public static float Lift;
     public static bool CardUp;
     public static bool LineUp;
+    /// <summary>A warning (not a caution) holds the banner: comms dim and queue under it.</summary>
+    public static bool WarningUp;
 
     public const float Stroke = HudStroke.Standard, Arm = 6f;
-    public const float NamePt = HudType.Emphasis, DetailPt = HudType.Body, LabelPt = HudType.Label, ValuePt = HudType.Value;
+    public const float NamePt = NativeType.Emphasis, DetailPt = NativeType.Body, LabelPt = NativeType.Label, ValuePt = NativeType.Value, WarnPt = NativeType.Warning;
     public const float EnterS = 0.18f, ExitS = 0.12f, TypeS = 0.03f, OnsetS = 1f, BlinkHz = 2f, UrgentHz = 3f;
 
     public static bool Lit(float t, float hz) => t < 0f || t * hz % 1f < 0.62f;

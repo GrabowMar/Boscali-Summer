@@ -23,6 +23,7 @@ internal sealed partial class StatusPanel
 
     private BoardRect mapBox;
     private bool mapBoxed;
+    private int seenLook = -1;
 
     private CornerFurniture mapFurniture;
 
@@ -57,13 +58,14 @@ internal sealed partial class StatusPanel
         Vector2 feedSize = feedUp ? screenCorners.FeedBox.rect.size : default, mapSize = mapUp ? screenCorners.MapPlate.rect.size : default;
         Vector3 feedAt = feedUp ? screenCorners.FeedBox.position : default, mapAt = mapUp ? screenCorners.MapPlate.position : default;
 
-        bool charge = LogInCharge(feedUp);
+        // Default swaps the game's message bar for the mod event log; the other styles leave the bar to the game.
+        bool charge = HudLooks.Default && LogInCharge(feedUp);
         int signature = charge ? eventLog.Signature(Time.timeSinceLevelLoad, Options.Declutter) : 0;
-        bool moved = feedUp != seenFeedUp || mapUp != seenMapUp || feedSize != seenFeedSize || mapSize != seenMapSize || feedAt != seenFeedAt || mapAt != seenMapAt || charge != logCharge || signature != logSig;
+        bool moved = feedUp != seenFeedUp || mapUp != seenMapUp || feedSize != seenFeedSize || mapSize != seenMapSize || feedAt != seenFeedAt || mapAt != seenMapAt || charge != logCharge || signature != logSig || seenLook != HudLooks.Version;
         if (tick || moved)
         {
             seenFeedUp = feedUp; seenMapUp = mapUp; seenFeedSize = feedSize; seenMapSize = mapSize; seenFeedAt = feedAt; seenMapAt = mapAt;
-            logCharge = charge; logSig = signature;
+            logCharge = charge; logSig = signature; seenLook = HudLooks.Version;
 
             try { PaintCorners(feedUp, mapUp); }
             catch (System.Exception e) { StandDownCorners(); PatchGuard.Report("Hud.Corners", e); }
@@ -98,7 +100,6 @@ internal sealed partial class StatusPanel
         if (canvasRect == null) return false;
         if (cornerShade != null) UnityEngine.Object.Destroy(cornerShade.gameObject);
         cornerShade = CornerRoot("BoscaliCornerShade", HudLayer.Ensure() ? HudLayer.Under : canvasRect);
-        cornerShade.gameObject.AddComponent<VisorGlitchExempt>();
         cornerShade.SetAsFirstSibling();
         leftShadow = ShadeChild<Image>(cornerShade, "LeftStackShadow");
         HudSprites.Slice(leftShadow, HudSprites.Feather);
@@ -222,12 +223,12 @@ internal sealed partial class StatusPanel
         }
         if (LeftHudStack.CommsBottom > 0f)
         {
-            top = Mathf.Min(top, LeftHudStack.CommsTop);
+            top = Mathf.Min(top, CommsTop());
             bottom = Mathf.Max(bottom, LeftHudStack.CommsBottom); lit = 1f;
         }
         if (cueCount > 0 && cueLit > 0f)
         {
-            top = Mathf.Min(top, LeftHudStack.CueTop);
+            top = Mathf.Min(top, AdvisoryTop() - 4f);
             bottom = Mathf.Max(bottom, cueBottom); lit = Mathf.Max(lit, cueLit);
         }
         float alpha = HudSprites.Backdrop * lit;
@@ -245,9 +246,10 @@ internal sealed partial class StatusPanel
         AvLay.Show(cornerShade, true);
     }
 
+    // Default swaps the game's map plate for a feathered backdrop; the other styles keep the plate.
     private void PaintMapBackdrop(bool mapUp)
     {
-        bool on = mapUp && mapBoxed;
+        bool on = HudLooks.Default && mapUp && mapBoxed;
         screenCorners.HideMapPlate(on);
         if (!on || HudSprites.Backdrop <= 0.001f || !EnsureCornerTree())
         {
@@ -319,7 +321,7 @@ internal sealed partial class StatusPanel
         float clock = Time.timeSinceLevelLoad;
         BoardDeclutter level = Options.Declutter;
         float columnWidth = HudZones.ColumnWidth(canvasRect.rect.width / baseUnit);
-        int lineChars = EventLogLayout.LineChars(columnWidth);
+        int lineChars = EventLogLayout.LineChars(columnWidth, level == BoardDeclutter.Full);
         if (lineChars != EventFeed.LineChars) { EventFeed.LineChars = lineChars; eventLog.Refit(lineChars, EventFeed.OwnPlayer(), EventFeed.OwnAircraft()); }
         logCount = eventLog.Select(clock, level, logRows);
         int widest = 0;

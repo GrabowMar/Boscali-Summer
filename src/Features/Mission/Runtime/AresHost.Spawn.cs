@@ -10,7 +10,24 @@ internal sealed partial class AresHost
 {
     private const int MaxBatches = 256;
 
+    private readonly struct AllEntry
+    {
+        public readonly AresKind Kind;
+        public readonly int Index;
+        public readonly string Name;
+        public readonly string Detail;
+
+        public AllEntry(AresKind kind, int index, string name, string detail)
+        {
+            Kind = kind;
+            Index = index;
+            Name = name;
+            Detail = detail;
+        }
+    }
+
     public int Side { get; set; }
+    public bool AllKinds { get; set; }
     public AresKind Kind { get; set; } = AresKind.Ground;
     public int Item { get; set; }
     public int Count { get => count; set => count = Mathf.Clamp(value, 1, 8); }
@@ -19,6 +36,7 @@ internal sealed partial class AresHost
     private float altitude = 1500f;
 
     private readonly Dictionary<AresKind, List<UnitDefinition>> catalogs = new Dictionary<AresKind, List<UnitDefinition>>();
+    private List<AllEntry> allCatalog;
     private readonly List<List<Unit>> batches = new List<List<Unit>>();
 
     public int Spawned
@@ -60,10 +78,44 @@ internal sealed partial class AresHost
         return list;
     }
 
-    public int ItemCount => Kind == AresKind.Kit ? AresMath.Kits.Length : Catalog(Kind).Count;
+    private List<AllEntry> AllCatalog()
+    {
+        if (allCatalog != null && catalogs.Count > 0) return allCatalog;
+        var entries = new List<AllEntry>(64);
+        foreach (AresKind kind in new[] { AresKind.Air, AresKind.Ground, AresKind.Naval, AresKind.Structure })
+        {
+            List<UnitDefinition> list = Catalog(kind);
+            for (int i = 0; i < list.Count; i++)
+            {
+                UnitDefinition def = list[i];
+                entries.Add(new AllEntry(kind, i, (def.unitName ?? def.jsonKey ?? "?").ToUpperInvariant(), def.jsonKey ?? ""));
+            }
+        }
+        for (int i = 0; i < AresMath.Kits.Length; i++)
+            entries.Add(new AllEntry(AresKind.Kit, i, AresMath.Kits[i].Name, AresMath.Kits[i].Blurb));
+        entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        allCatalog = entries;
+        return allCatalog;
+    }
+
+    public AresKind SelectedKind => AllKinds ? ItemKind(Item) : Kind;
+
+    public AresKind ItemKind(int index)
+    {
+        if (!AllKinds) return Kind;
+        List<AllEntry> all = AllCatalog();
+        return index >= 0 && index < all.Count ? all[index].Kind : AresKind.Ground;
+    }
+
+    public int ItemCount => AllKinds ? AllCatalog().Count : Kind == AresKind.Kit ? AresMath.Kits.Length : Catalog(Kind).Count;
 
     public string ItemName(int index)
     {
+        if (AllKinds)
+        {
+            List<AllEntry> all = AllCatalog();
+            return index >= 0 && index < all.Count ? all[index].Name : "";
+        }
         if (Kind == AresKind.Kit) return index >= 0 && index < AresMath.Kits.Length ? AresMath.Kits[index].Name : "";
         List<UnitDefinition> list = Catalog(Kind);
         return index >= 0 && index < list.Count ? (list[index].unitName ?? list[index].jsonKey ?? "?").ToUpperInvariant() : "";
@@ -71,6 +123,11 @@ internal sealed partial class AresHost
 
     public string ItemDetail(int index)
     {
+        if (AllKinds)
+        {
+            List<AllEntry> all = AllCatalog();
+            return index >= 0 && index < all.Count ? all[index].Detail : "";
+        }
         if (Kind == AresKind.Kit) return index >= 0 && index < AresMath.Kits.Length ? AresMath.Kits[index].Blurb : "";
         List<UnitDefinition> list = Catalog(Kind);
         return index >= 0 && index < list.Count ? list[index].jsonKey ?? "" : "";
@@ -80,6 +137,15 @@ internal sealed partial class AresHost
     private float confirmClearUntil;
     public bool ConfirmingClear => Time.unscaledTime < confirmClearUntil;
 
+    public string EnsureArmedPlace()
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (Item < 0 || Item >= ItemCount) return Say("Select a unit or kit first.");
+        if (SideHq(Side) == null) return Say("Select an available side.");
+        return Arm("PLACE", ItemName(Item) + " · Right-click to place, right-drag to face. Esc stops placement.",
+            true, (at, heading) => PlaceAt(at, heading));
+    }
+
     public string TogglePlace()
     {
         if (!Host(out string refusal)) return Say(refusal);
@@ -88,10 +154,7 @@ internal sealed partial class AresHost
             Disarm();
             return Say("Placement stopped.");
         }
-        if (Item < 0 || Item >= ItemCount) return Say("Select a unit or kit first.");
-        if (SideHq(Side) == null) return Say("Select an available side.");
-        return Arm("PLACE", ItemName(Item) + " · Right-click to place, right-drag to face. Esc stops placement.",
-            true, (at, heading) => PlaceAt(at, heading));
+        return EnsureArmedPlace();
     }
 
     public string PlaceAt(GlobalPosition at, float heading)
@@ -101,12 +164,21 @@ internal sealed partial class AresHost
         FactionHQ hq = SideHq(Side);
         if (spawner == null) return Say("No spawner in this scene.");
         if (hq == null) return Say("This mission has no " + SideName(Side) + " side.");
+        AresKind targetKind = Kind;
+        int targetItem = Item;
+        if (AllKinds)
+        {
+            List<AllEntry> all = AllCatalog();
+            if (Item < 0 || Item >= all.Count) return Say("Pick a unit first.");
+            targetKind = all[Item].Kind;
+            targetItem = all[Item].Index;
+        }
         var batch = new List<Unit>();
         string problem = null;
-        if (Kind == AresKind.Kit)
+        if (targetKind == AresKind.Kit)
         {
-            if (Item < 0 || Item >= AresMath.Kits.Length) return Say("Pick a kit first.");
-            AresKit kit = AresMath.Kits[Item];
+            if (targetItem < 0 || targetItem >= AresMath.Kits.Length) return Say("Pick a kit first.");
+            AresKit kit = AresMath.Kits[targetItem];
             int missing = 0;
             foreach (AresKitMember member in kit.Members)
             {
@@ -118,10 +190,10 @@ internal sealed partial class AresHost
             if (missing > 0) problem = missing + " kit member(s) are not in this game build.";
             return Finish(batch, kit.Name, problem);
         }
-        List<UnitDefinition> list = Catalog(Kind);
-        if (Item < 0 || Item >= list.Count) return Say("Pick a unit first.");
-        UnitDefinition chosen = list[Item];
-        float spacing = Kind == AresKind.Air ? 140f : Kind == AresKind.Naval ? 360f : Kind == AresKind.Structure ? 45f : 22f;
+        List<UnitDefinition> list = Catalog(targetKind);
+        if (targetItem < 0 || targetItem >= list.Count) return Say("Pick a unit first.");
+        UnitDefinition chosen = list[targetItem];
+        float spacing = targetKind == AresKind.Air ? 140f : targetKind == AresKind.Naval ? 360f : targetKind == AresKind.Structure ? 45f : 22f;
         for (int i = 0; i < count; i++)
         {
             AresMath.Slot(i, count, spacing, out float right, out float forward);

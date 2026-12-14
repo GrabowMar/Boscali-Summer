@@ -164,6 +164,8 @@ internal sealed class AceRadialInputSource
     private readonly List<KeyCode> radialKeys = new List<KeyCode>(2);
     private readonly List<int> radialMouse = new List<int>(1);
     private Vector2 lastMouse;
+    private float lastRawStickX, lastRawStickY, stickActiveUntil;
+    private bool stickInit;
 
     public void Prime()
     {
@@ -251,7 +253,17 @@ internal sealed class AceRadialInputSource
                 bool u = hatUp.Step(pad.GetButton(PadVertical), now), d = hatDown.Step(pad.GetNegativeButton(PadVertical), now);
                 if (l || r || u || d) { i.Left |= l; i.Right |= r; i.Up |= u; i.Down |= d; i.FromPad = true; }
             }
-            else { i.StickX = pad.GetAxis(PadHorizontal); i.StickY = pad.GetAxis(PadVertical); }
+            else
+            {
+                float rx = pad.GetAxis(PadHorizontal), ry = pad.GetAxis(PadVertical);
+                if (!stickInit) { lastRawStickX = rx; lastRawStickY = ry; stickInit = true; }
+                else
+                {
+                    if (Mathf.Abs(rx - lastRawStickX) + Mathf.Abs(ry - lastRawStickY) > 0.08f) stickActiveUntil = now + 0.5f;
+                    lastRawStickX = rx; lastRawStickY = ry;
+                }
+                if (padHeld || now < stickActiveUntil) { i.StickX = rx; i.StickY = ry; }
+            }
         }
         i.CHeld = keyHeld || rawHeld || padHeld;
         if (padHeld && !keyHeld) i.FromPad = true;

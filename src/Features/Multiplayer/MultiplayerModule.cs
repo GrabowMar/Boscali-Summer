@@ -72,6 +72,34 @@ internal sealed class MultiplayerModule : FeatureModule
             () => CommsCatalog.Calls.Length,
             index => CommsCatalog.ValidCall(index) ? CommsCatalog.Calls[index].Code : string.Empty,
             index => { if (comms != null) comms.Call(index); });
+        CommsState.Pings.Bind(
+            () => comms != null && comms.CanQuickCall,
+            (code, gx, gy, gz) =>
+            {
+                if (comms == null || !float.IsFinite(gx) || !float.IsFinite(gz)) return;
+                int style = 0;
+                if (!string.IsNullOrEmpty(code))
+                {
+                    for (int i = 0; i < CommsCatalog.Pings.Length; i++)
+                    {
+                        if (string.Equals(CommsCatalog.Pings[i].Code, code, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(CommsCatalog.Pings[i].Glyph, code, StringComparison.OrdinalIgnoreCase))
+                        {
+                            style = i;
+                            break;
+                        }
+                    }
+                }
+                comms.Submit(new CommsIntent
+                {
+                    Op = CommsOp.Place,
+                    Kind = (byte)CommsItemKind.Ping,
+                    Channel = CommsChannel.Team,
+                    Style = (byte)style,
+                    Points = StrokeCodec.Point(gx, gz),
+                });
+            });
+        ctx.OnTeardown(CommsState.Pings.Unbind);
         ctx.OnTeardown(CommsState.ClearBindings);
 
         if (Application.isBatchMode) return;

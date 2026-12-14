@@ -68,6 +68,7 @@ internal static class StoreShapes
 
     public static void Draw(ScopeCanvas g, StoreClass cls, float cx, float cy, float len, float half, ScopeTone tone, float alpha = 1f, bool mini = false, bool dashed = false)
     {
+        if (len < 32f && !mini) return;
         Part[] parts = Shapes[(int)cls];
         float hx = len / 2f;
         for (int i = 0; i < parts.Length; i++)

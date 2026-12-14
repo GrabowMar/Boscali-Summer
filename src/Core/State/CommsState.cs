@@ -81,6 +81,30 @@ internal static class CommsState
         }
     }
 
+    internal static class Pings
+    {
+        private static Func<bool> canPing;
+        private static Action<string, float, float, float> sendWorldPing;
+
+        public static bool Available => sendWorldPing != null;
+        public static bool CanPing => canPing != null && canPing();
+
+        public static void SendWorldPing(string code, float gx, float gy, float gz) =>
+            sendWorldPing?.Invoke(code, gx, gy, gz);
+
+        public static void Bind(Func<bool> onCanPing, Action<string, float, float, float> onSendWorldPing)
+        {
+            canPing = onCanPing;
+            sendWorldPing = onSendWorldPing;
+        }
+
+        public static void Unbind()
+        {
+            canPing = null;
+            sendWorldPing = null;
+        }
+    }
+
     public static void ResetForScene()
     {
     }
@@ -90,5 +114,6 @@ internal static class CommsState
         BoxSelectionBlocked = null;
         PlotScreen.Unbind();
         QuickCalls.Unbind();
+        Pings.Unbind();
     }
 }

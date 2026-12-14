@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
     internal enum WarFrontSource : byte { Auto = 0, Look = 1, Map = 2, Manual = 3 }
 
-    internal enum OpsTargetSource : byte { None = 0, Mark = 1, Map = 2, Look = 3, Near = 4 }
+    internal enum OpsTargetSource : byte { None = 0, Hud = 1, Mark = 2, Map = 3, Look = 4, Near = 5 }
 
     internal sealed class WorldOpsAction
     {
@@ -130,6 +130,9 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public GearPhase Gear = GearPhase.Up;
         public bool GearAllowedOnGround;
         public bool HasAssist, Assist, HasHover, Hover;
+        public bool HasAoaLimiter, AoaOverrideEngaged, AoaOverrideLatched;
+        public float AoaLimiterDeg;
+        public string AoaKeyLabel = "";
         public bool HasAutoland, AutolandEngaged;
 
         public string AutolandBlock;
@@ -154,6 +157,19 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool GunsLinked;
         public bool HasTurrets;
         public bool TurretAuto;
+
+        public bool HasJettisonStores, JettisonHostAllowed = true;
+        public int JettisonStoreCount;
+        public bool HasSlingload, SlingloadDeployed;
+        public string SlingloadState = "";
+        public bool HasLaser, LaserArmed = true;
+        public bool HasJammer, JammerActive;
+        public bool HasCockpitLights;
+        public int CockpitLightMode = 1;
+
+        public bool AutopilotAvailable, AutopilotEngaged, AutopilotNavActive;
+        public string AutopilotStatus = "";
+        public bool HasVanillaVtol, VanillaVtolUp;
 
         public bool HasBayDoors, BayDoorsOpen;
         public bool HasFighterBay;
@@ -220,6 +236,11 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool BoardOn;
 
         public int BoardScope;
+        public int BoardDeclutter;
+        public int BoardStyle;
+        public bool TargetCamOn = true, MissileCamOn = true;
+        public bool MarkpointAvailable, MarkpointActive;
+        public string MarkpointLabel = "MK1";
 
         public int BoardShade, BoardSize = 1;
         public bool BoardSway = true, CentreAlerts = true;
@@ -237,7 +258,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public int OpsTargetUnitId;
         public float OpsTargetX;
         public float OpsTargetZ;
-        public readonly List<WorldOpsAction> OpsActions = new List<WorldOpsAction>(4);
+        public readonly List<WorldOpsAction> OpsActions = new List<WorldOpsAction>(16);
 
         public bool SkywellCarried, SkywellDeployed;
         public bool SkywellWingman, SkywellRequested;
@@ -263,9 +284,14 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public bool CallsAvailable, CanCall;
         public List<string> CallLabels = new List<string>();
+        public bool PingsAvailable, CanPing;
+        public string PingTargetLabel = "";
+        public bool MilitaryChatterAvailable, MilitaryChatterOn;
 
         public int Wingmen;
         public string Shape = "";
+        public bool WingExtendedAvailable, CanCallWingman, HasParkedWing, HasSecondElement, WingRescueAvailable;
+        public string WingLaunchField = "", WingSpacing = "";
 
         public List<WorldShape> Shapes = new List<WorldShape>();
 

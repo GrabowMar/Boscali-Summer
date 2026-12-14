@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
@@ -8,26 +9,7 @@ namespace BoscaliSummer.Features.Support.Presentation;
 
 internal sealed partial class OpsSitesPanel
 {
-    private readonly AvControl[,] modeButtons = new AvControl[TabCount, ActionsPerTab];
     private readonly byte[] modes = new byte[OpsDefinitions.AllActions.Count];
-    private WarOpsActionId? confirmAction;
-    private float confirmReady, confirmUntil;
-    private int confirmZone;
-
-    private static string OrderVerb(WarOpsActionId id) => id switch
-    {
-        WarOpsActionId.ReconPass => "SCAN",
-        WarOpsActionId.MoverTracking => "TRACK",
-        WarOpsActionId.AsatLaunch or WarOpsActionId.TungstenRod => "ARM",
-        WarOpsActionId.JamRadar => "JAM",
-        WarOpsActionId.CommsBlackout => "CUT",
-        WarOpsActionId.AdNetDown => "BLIND",
-        WarOpsActionId.WatchPost => "POST",
-        WarOpsActionId.Lase => "MARK",
-        WarOpsActionId.Sabotage => "RAID",
-        WarOpsActionId.SmokeEmp => "COVER",
-        _ => "FIRE",
-    };
 
     private static string ModeName(in OpsActionDef d) => d.ActionId switch
     {
@@ -46,70 +28,196 @@ internal sealed partial class OpsSitesPanel
         _ => "ORBIT",
     };
 
+    private static string EffectSummary(in OpsActionDef d) => d.ActionId switch
+    {
+        WarOpsActionId.ReconPass => d.Mode == 0
+            ? "9 km AoE · reveals enemy units along pass (60s)"
+            : "18 km AoE · wide orbital snapshot frame (15s)",
+        WarOpsActionId.MoverTracking => d.Mode == 0
+            ? "12 km AoE · GMTI tracks moving vehicles (60s)"
+            : "12 km AoE · locks onto nearest moving convoy (45s)",
+        WarOpsActionId.AsatLaunch => "Destroys enemy satellite · 45s space denial",
+        WarOpsActionId.TungstenRod => d.Mode == 0
+            ? "Hostile sector · -35% strength on impact (6s drop)"
+            : "Hostile sector · severs supply links on impact (6s drop)",
+        WarOpsActionId.JamRadar => d.Mode == 0
+            ? "6 km AoE · enemy radar -45%, +4s lock delay (45s)"
+            : "12 km AoE · wide-area radar jam burst (18s)",
+        WarOpsActionId.CommsBlackout => d.Mode == 0
+            ? "5.5 km AoE · severs enemy C2 and datalink (35s)"
+            : "5.5 km AoE · cuts target + linked enemy sector (20s)",
+        WarOpsActionId.AdNetDown => d.Mode == 0
+            ? "6 km AoE · blocks enemy SAM/AAA launches (35s)"
+            : "6 km AoE · blocks SAMs + severs datalink (18s)",
+        WarOpsActionId.WatchPost => d.Mode == 0
+            ? "5.5 km AoE · SOF heli drops team, spots units (90s)"
+            : "8.3 km AoE · tracks moving ground patrols (120s)",
+        WarOpsActionId.Lase => d.Mode == 0
+            ? "4.5 km AoE · SOF laser-designates SAM or radar (40s)"
+            : "4.5 km AoE · SOF laser-designates moving armor (40s)",
+        WarOpsActionId.Sabotage => d.Mode == 0
+            ? "5 km AoE · damages enemy site & cuts supply (50s)"
+            : "5 km AoE · covert supply route raid (75s)",
+        WarOpsActionId.Barrage => d.Mode == 0
+            ? "4 km AoE · 8-shell barrage suppresses zone (25s)"
+            : "3 km AoE · 4-shell rapid fire mission (14s)",
+        WarOpsActionId.SmokeEmp => d.Mode == 0
+            ? "6 km AoE · smoke & EMP degrades sensors (30s)"
+            : "3 km AoE · dense long-duration EMP screen (50s)",
+        WarOpsActionId.PrecisionStrike => d.Mode == 0
+            ? "2.5 km AoE · guided round hits top SAM/radar (10s)"
+            : "1.2 km AoE · guided round strikes aimpoint (10s)",
+        _ => d.EffectNote,
+    };
+
+    private static float ActionAoeRadiusM(in OpsActionDef d) => d.ActionId switch
+    {
+        WarOpsActionId.ReconPass => d.Mode == 0 ? 9000f : 18000f,
+        WarOpsActionId.MoverTracking => 12000f,
+        WarOpsActionId.TungstenRod => 6000f,
+        WarOpsActionId.JamRadar => d.Mode == 0 ? 6000f : 12000f,
+        WarOpsActionId.CommsBlackout => 5500f,
+        WarOpsActionId.AdNetDown => 6000f,
+        WarOpsActionId.WatchPost => d.Mode == 0 ? 5500f : 8250f,
+        WarOpsActionId.Lase => 4500f,
+        WarOpsActionId.Sabotage => 5000f,
+        WarOpsActionId.Barrage => d.Mode == 0 ? 4000f : 3000f,
+        WarOpsActionId.SmokeEmp => d.Mode == 0 ? 6000f : 3000f,
+        WarOpsActionId.PrecisionStrike => d.Mode == 0 ? 2500f : 1200f,
+        _ => 5000f,
+    };
+
     private void ChangeMode(int tab, int slot)
     {
         WarOpsActionId id = TabActions[tab, slot];
-        bool cancel = confirmAction == id;
-        CancelArmedAndPick(cancel);
-        if (!cancel)
+        if (id == WarOpsActionId.AsatLaunch)
         {
-            if (id == WarOpsActionId.AsatLaunch)
+            Vector2 span = TheaterFrame.Resolve();
+            var sites = WarState.OpsSites;
+            for (int i = 0; i < sites.Count; i++)
             {
-                Vector2 span = TheaterFrame.Resolve();
-                var sites = WarState.OpsSites;
-                for (int i = 0; i < sites.Count; i++)
+                WarOpsSiteView sat = sites[i];
+                if (!sat.Alive || sat.Kind != WarOpsSiteKind.Satellite || sat.Side == 0 || sat.Side == WarState.LocalSide) continue;
+                if (!OpsOrbit.GroundPoint(sat.Side, WarState.GameTime, span.x, span.y, out float x, out float z))
                 {
-                    WarOpsSiteView sat = sites[i];
-                    if (!sat.Alive || sat.Kind != WarOpsSiteKind.Satellite || sat.Side == 0 || sat.Side == WarState.LocalSide) continue;
-                    if (!OpsOrbit.GroundPoint(sat.Side, WarState.GameTime, span.x, span.y, out float x, out float z))
-                    {
-                        OpsOrbit.TrackFor(sat.Side, OpsOrbit.PassIndex(sat.Side, WarState.GameTime) + 1,
-                            span.x, span.y, out float ax, out float az, out float bx, out float bz);
-                        x = (ax + bx) * 0.5f;
-                        z = (az + bz) * 0.5f;
-                    }
-                    CommandOverlayState.MapProjection.Focus(x, z);
-                    break;
+                    OpsOrbit.TrackFor(sat.Side, OpsOrbit.PassIndex(sat.Side, WarState.GameTime) + 1,
+                        span.x, span.y, out float ax, out float az, out float bx, out float bz);
+                    x = (ax + bx) * 0.5f;
+                    z = (az + bz) * 0.5f;
                 }
+                CommandOverlayState.MapProjection.Focus(x, z);
+                break;
             }
-            else modes[(int)id] ^= 1;
             AvUiSound.Play(AvUiCue.Press);
+            Refresh();
+            return;
         }
+
+        modes[(int)id] ^= 1;
+        AvUiSound.Play(AvUiCue.Press);
         Refresh();
     }
 
-    private Eval EvaluateDrop(in OpsActionDef def, in Ctx c)
+    private void PublishAimPreview(in Ctx c)
     {
-        if (def.Mode == 1 && Authority.Space < 4)
-            return new Eval(Cta.Off, AvState.Inert, "AUTH", "Starfall requires Space 4");
-        if (c.SpaceDenied || !FeedLinked)
-            return new Eval(Cta.Off, AvState.Inert, "LINK", "Link the satellite image above");
-        if (!OpsOrders.Hostile(c.Side, c.Target))
-            return new Eval(Cta.Aim, AvState.Caution, "AIM", "Select an enemy sector");
-        float wait = OpsOrbit.SecondsUntilOverhead(c.Side, c.GameTime, c.Span.x, c.Span.y, c.Target.X, c.Target.Z);
-        if (wait != 0f)
-            return new Eval(Cta.Off, AvState.Info, "WAIT", wait < 0f ? "Outside the next passes" : "Window in " + Clock(wait));
-        float remaining = OpsOrbit.SecondsOverheadLeft(c.Side, c.GameTime, c.Span.x, c.Span.y, c.Target.X, c.Target.Z);
-        return new Eval(Cta.Fire, AvState.Ready, "ARM", "Window open · " + Sec(remaining) + " left");
+        if (!armed || !OpsDefinitions.TryGetAction(armedId, out OpsActionDef stock))
+        {
+            SupportFrontState.ClearAimPreview();
+            return;
+        }
+        OpsActionDef def = OpsOrders.Configure(stock, modes[(int)armedId]);
+        OpsActionDef scaled = Authority.Apply(def);
+        bool hasOrigin = false;
+        float ox = 0f, oz = 0f;
+        float maxRangeM = c.NoFob || def.Family == WarOpsFamily.Space ? 0f : scaled.RangeM;
+        float passEta = 0f;
+
+        if (def.Family == WarOpsFamily.Space)
+        {
+            if (OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out float sx, out float sz))
+            {
+                hasOrigin = true;
+                ox = sx;
+                oz = sz;
+            }
+            else if (TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) && pad.Alive)
+            {
+                hasOrigin = true;
+                ox = pad.X;
+                oz = pad.Z;
+            }
+            float t = 1f;
+            if (!hasOrigin || def.RequiredSite == WarOpsSiteKind.Satellite)
+            {
+                while (t <= OpsOrbit.PeriodS && !OpsOrbit.GroundPoint(c.Side, c.GameTime + t, c.Span.x, c.Span.y, out _, out _))
+                    t += 1f;
+                if (!OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out _, out _))
+                    passEta = t;
+            }
+        }
+        else if (TryBestSite(def.RequiredSite, out WarOpsSiteView site) && site.Alive)
+        {
+            hasOrigin = true;
+            ox = site.X;
+            oz = site.Z;
+        }
+        else if (hasOwnBase)
+        {
+            hasOrigin = true;
+            ox = ownBase.X;
+            oz = ownBase.Z;
+        }
+        else if (c.NoFob)
+        {
+            hasOrigin = TryResolveClientOrigin(c.Side, out ox, out oz);
+        }
+
+        SupportFrontState.SetAimPreview(new OpsAimPreview(
+            active: true,
+            family: (byte)def.Family,
+            actionId: (byte)def.ActionId,
+            hasOrigin: hasOrigin,
+            originX: ox,
+            originZ: oz,
+            maxRangeM: maxRangeM,
+            aoeRadiusM: ActionAoeRadiusM(in def),
+            passEtaSeconds: passEta,
+            title: MixedTitle(def.Label)));
     }
 
-    // Both steps are explicit clicks. Neither the countdown nor a map click can submit the order.
-    private bool ConfirmLaunch(WarOpsActionId id)
+    private static bool TryResolveClientOrigin(byte side, out float ox, out float oz)
     {
-        float now = Time.unscaledTime;
-        if (confirmAction == id)
+        if (GameManager.GetLocalAircraft(out Aircraft ac) && ac != null && !ac.disabled)
         {
-            if (now < confirmReady) return false;
-            confirmAction = null;
+            GlobalPosition gp = ac.GlobalPosition();
+            ox = gp.x;
+            oz = gp.z;
             return true;
         }
-        CancelArmedAndPick(false);
-        confirmAction = id;
-        confirmZone = selectedZoneId;
-        confirmReady = now + OpsOrders.ArmSeconds;
-        confirmUntil = now + 12f;
-        AvUiSound.Play(AvUiCue.Engage);
-        Refresh();
+        if (WarState.Available)
+        {
+            IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+            for (int i = 0; i < zones.Count; i++)
+            {
+                if (zones[i].Owner == side && zones[i].Kind == WarZoneKind.Airbase)
+                {
+                    ox = zones[i].X;
+                    oz = zones[i].Z;
+                    return true;
+                }
+            }
+            for (int i = 0; i < zones.Count; i++)
+            {
+                if (zones[i].Owner == side)
+                {
+                    ox = zones[i].X;
+                    oz = zones[i].Z;
+                    return true;
+                }
+            }
+        }
+        ox = 0f;
+        oz = 0f;
         return false;
     }
 }

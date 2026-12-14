@@ -80,6 +80,19 @@ internal sealed class AlertBoard
         kind = default;
         return false;
     }
+
+    public bool Chip(float now, out AlertKind kind)
+    {
+        for (int k = 0; k < Count; k++)
+        {
+            kind = (AlertKind)k;
+            if ((active >> k & 1) == 0) continue;
+            if (IsWarning(kind)) break;
+            if (now - since[k] >= SpotlightS) return true;
+        }
+        kind = default;
+        return false;
+    }
 }
 
 internal static class AlertText
@@ -96,12 +109,7 @@ internal static class AlertText
         return float.IsNaN(s) || float.IsInfinity(s) ? float.NaN : Math.Max(0f, Math.Min(1f, s / CountdownS));
     }
 
-    public static bool Lit(AlertKind kind, float age, float ttiS)
-    {
-        if (age < TopCentre.OnsetS) return TopCentre.Lit(age, TopCentre.UrgentHz);
-        if (kind != AlertKind.Missile) return true;
-        return TopCentre.Lit(age, ttiS < 3f ? TopCentre.UrgentHz : TopCentre.BlinkHz);
-    }
+    public static bool Lit(AlertKind kind, float age, float ttiS) => !AlertBoard.IsWarning(kind) || !HudFlash.Window(age, ttiS) || HudFlash.On(age);
 
     public static ThreatCue MissileCall(string seeker, float ttiS)
     {
@@ -123,7 +131,6 @@ internal static class AlertText
                 break;
             case AlertKind.PullUp:
                 n = AvNumFormat.Append(b, n, "TERRAIN");
-                if (Finite(a.GroundS)) { n = AvNumFormat.Write(b, Sep(b, n), Math.Max(0f, a.GroundS), 0); n = AvNumFormat.Append(b, n, "S"); }
                 break;
             case AlertKind.Fire:
                 n = AvNumFormat.Append(b, n, "AIRFRAME");
@@ -145,10 +152,6 @@ internal static class AlertText
         return n;
     }
 
-    private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
-
-    private static int Sep(char[] b, int n) => n == 0 ? 0 : AvNumFormat.Append(b, n, " · ");
-
     private static int Up(char[] b, int n, string s)
     {
         for (int i = 0; i < s.Length && n < b.Length; i++) b[n++] = char.ToUpperInvariant(s[i]);
@@ -164,15 +167,20 @@ internal static class ThreatRing
 
     public static bool Place(float x, float y, float z, float sx, float sy, float rx, float ry, float halfW, float halfH, out float angleDeg)
     {
-        angleDeg = -90f;
         if (z > 0f)
         {
             float ey = sy < 0f ? ry * BelowRatio : ry;
-            if (Math.Abs(sx) <= halfW && Math.Abs(sy) <= halfH && (sx / rx) * (sx / rx) + (sy / ey) * (sy / ey) <= 1f) return false;
+            if (Math.Abs(sx) <= halfW && Math.Abs(sy) <= halfH && (sx / rx) * (sx / rx) + (sy / ey) * (sy / ey) <= 1f)
+            {
+                angleDeg = 0f;
+                return false;
+            }
             angleDeg = (float)(Math.Atan2(sy, sx) * 180.0 / Math.PI);
             return true;
         }
-        if (x * x + y * y > 1e-6f) angleDeg = (float)(Math.Atan2(y, x) * 180.0 / Math.PI);
+        angleDeg = x * x + y * y > 1e-6f
+            ? (float)(Math.Atan2(y, x) * 180.0 / Math.PI)
+            : -90f;
         return true;
     }
 
@@ -183,6 +191,25 @@ internal static class ThreatRing
     }
 
     public static float Size(float ttiS) => float.IsNaN(ttiS) ? 14f : 14f + 20f * (1f - Math.Max(0f, Math.Min(1f, (ttiS - 2f) / 10f)));
+
+    /// <summary>A label row's centre y moved clear of the rows already placed (spans x0s..x1s, centres ys): one row beyond each clash, up above the horizon and down below it.</summary>
+    public static float Stack(float x0, float x1, float y, float rowH, float[] x0s, float[] x1s, float[] ys, int count)
+    {
+        float step = y >= 0f ? rowH : -rowH;
+        // Each move passes one row for good, so count + 1 passes always settle.
+        for (int pass = 0; pass <= count; pass++)
+        {
+            bool moved = false;
+            for (int j = 0; j < count; j++)
+                if (x0 < x1s[j] && x1 > x0s[j] && Math.Abs(y - ys[j]) < rowH)
+                {
+                    y = ys[j] + step;
+                    moved = true;
+                }
+            if (!moved) break;
+        }
+        return y;
+    }
 
     public const float EdgeS = 6f, EdgeMax = 0.70f;
 
@@ -196,8 +223,6 @@ internal static class ThreatRing
         ey = (float)(s * t);
         return tx <= ty;
     }
-
-    public static bool Lit(float ttiS, float now) => !(ttiS < 3f) || TopCentre.Lit(now, TopCentre.UrgentHz);
 }
 
 internal enum CalloutKind : byte { None, Missed, Decoyed, Hit, Destroyed }
@@ -257,9 +282,6 @@ internal static class ArRules
 
     public const float SpinS = 0.35f, SpinFadeS = 0.12f, SpinStartPx = 64f, SpinGapPx = 6f;
 
-    public const float GlitchS = 0.28f, GlitchGapS = 0.6f, GlitchJitterPx = 5f;
-    public const int GlitchBars = 4;
-
     public static bool HomeWanted(bool joker, bool bingo, DamageFlags damage, int enginesOut, float detached) =>
         joker || bingo || damage != DamageFlags.None || enginesOut > 0 || detached > 0.02f;
 
@@ -284,28 +306,6 @@ internal static class ArRules
         const float c1 = 1f, c3 = c1 + 1f;
         float u = t - 1f;
         return 1f + c3 * u * u * u + c1 * u * u;
-    }
-
-    public static float Jitter(float age, int seed)
-    {
-        if (age < 0f || age >= GlitchS) return 0f;
-        return Noise(seed, (int)(age * 30f)) * GlitchJitterPx * (1f - age / GlitchS);
-    }
-
-    public static void Bar(int seed, int index, out float share, out float thickness)
-    {
-        share = 0.5f + 0.45f * Noise(seed, 101 + index);
-        thickness = 2f + 2f * (1f + Noise(seed, 211 + index));
-    }
-
-    public static float Noise(int seed, int n)
-    {
-        unchecked
-        {
-            uint h = (uint)seed * 0x9E3779B1u ^ (uint)n * 0x85EBCA77u;
-            h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
-            return (h & 0xFFFFFF) / (float)0x7FFFFF - 1f;
-        }
     }
 }
 

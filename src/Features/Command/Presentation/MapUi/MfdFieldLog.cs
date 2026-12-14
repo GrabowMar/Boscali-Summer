@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -11,30 +12,37 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-// Four pooled rows below the docked console. Each message has room for a second line.
+// Scrollable tactical event feed below the docked console; collapsed header toggles open/shut.
 internal static class MfdFieldLog
 {
     private const float CollapsedH = 36f;
-    private const float OpenH = 168f;
-    private const float HeadH = 40f;
-    private const float RowH = 30f;
-    private const float PadX = 12f;
+    private const float OpenH = 258f;
+    private const float HeadH = 34f;
+    private const float MinRowH = 23f;
+    private const float RowGap = 1f;
+    private const float PadX = 10f;
     private const float SegWidth = 198f;
-    private const float SegHeight = 28f;
-    private const int RowCount = 4;
+    private const float SegHeight = 24f;
+    private const float ScrollbarReserve = 14f;
+    private const int MaxRows = 80;
 
     private static readonly string[] Filters = { MfdStrings.Map.LogAll, MfdStrings.Map.LogCombat, MfdStrings.Map.LogWire };
 
     private sealed class RowSlot
     {
         public RectTransform Rect;
-        public TMP_Text Stamp;
+        public AvFrame Back;
         public TMP_Text Icon;
-        public AvFrame TagPill;
-        public TMP_Text Tag;
+        public TMP_Text Stamp;
         public TMP_Text Message;
+        public TMP_Text Locate;
+        public AvHit Hit;
         public AvState Tone;
         public bool Important;
+        public bool Hover;
+        public bool HasPlace;
+        public float WorldX;
+        public float WorldZ;
     }
 
     private sealed class SegButton
@@ -47,20 +55,23 @@ internal static class MfdFieldLog
         public bool Active;
     }
 
-    private static RectTransform root, headerRoot, collapsedRoot;
-    private static AvFrame back, headerBand, badgePill, segWell, collapsedBadge;
+    private static RectTransform root, headerRoot, collapsedRoot, scrollHost;
+    private static AvFrame back, headerBand, badgePill, segWell, collapsedHitFrame, collapsedBadge;
+    private static AvScrollView scrollView;
     private static TMP_Text titleIcon, titleLabel, badgeText;
     private static TMP_Text collapsedIcon, collapsedStamp, collapsedMessage, collapsedBadgeText;
     private static AvControl foldBtn, collapsedFoldBtn;
     private static readonly SegButton[] filterButtons = new SegButton[3];
-    private static readonly RowSlot[] rows = new RowSlot[RowCount];
+    private static readonly List<RowSlot> rows = new List<RowSlot>(MaxRows);
 
     private static bool folded;
+    private static bool collapsedHover;
     private static int filter;
     private static int revision = int.MinValue;
     private static int lastStyleGen = -1;
-    private static int lastFxGen = -1;
+    private static int lastMotionGen = -1;
     private static float width = -1f;
+    private static float listHeight = 1f;
 
     internal static bool Hidden { get; set; }
 
@@ -91,7 +102,7 @@ internal static class MfdFieldLog
             Apply();
             revision = int.MinValue;
         }
-        if (lastStyleGen != AvStyleHost.FuiGeneration || lastFxGen != AvFxDriver.Revision)
+        if (lastStyleGen != AvStyleHost.FuiGeneration || lastMotionGen != AvMotion.Revision)
         {
             Restyle();
         }
@@ -111,7 +122,7 @@ internal static class MfdFieldLog
         }
         if (!Shown) return;
 
-        if (lastStyleGen != AvStyleHost.FuiGeneration || lastFxGen != AvFxDriver.Revision) Restyle();
+        if (lastStyleGen != AvStyleHost.FuiGeneration || lastMotionGen != AvMotion.Revision) Restyle();
 
         int now = TacticalLog.Revision;
         if (now == revision) return;
@@ -146,7 +157,7 @@ internal static class MfdFieldLog
             if (chosen != null)
             {
                 AvState tone = LogLine.Tone(chosen.Text);
-                AvIcons.Set(collapsedIcon, IconFor(chosen.Category), 13f);
+                AvIcons.Set(collapsedIcon, IconFor(chosen.Category), 14f);
                 collapsedIcon.color = ToneColor(tone);
                 AvText.Set(collapsedStamp, chosen.Stamp);
                 AvText.Set(collapsedMessage, StrUiKit.Sentence(chosen.Text));
@@ -168,51 +179,164 @@ internal static class MfdFieldLog
             return;
         }
 
+        if (scrollView == null) return;
+
+        float w = width > 0f ? width : AvTokens.PanelWidth;
+        float rowW = Mathf.Max(80f, w - ScrollbarReserve);
+        float y = 2f;
         int shown = 0;
+
         for (int i = 0; i < total; i++)
         {
             TacticalLogEntry e = entries[i];
             if (!Passes(e)) continue;
             matched++;
-            if (shown >= RowCount) continue;
+            if (shown >= MaxRows) continue;
 
-            RowSlot slot = rows[shown];
+            RowSlot slot = EnsureRow(shown);
             AvState tone = LogLine.Tone(e.Text);
             slot.Rect.gameObject.SetActive(true);
             slot.Tone = tone;
             slot.Important = tone != AvState.Inert || shown == 0;
+            slot.HasPlace = e.HasPlace;
+            slot.WorldX = e.X;
+            slot.WorldZ = e.Z;
+            slot.Hit.Interactable = e.HasPlace;
+            slot.Hit.Cue = e.HasPlace ? AvUiCue.Navigate : AvUiCue.Press;
+            AvTip.Set(slot.Rect, e.HasPlace ? "Click to focus map on this event." : "");
+            AvIcons.Set(slot.Icon, IconFor(e.Category), 14f);
             AvText.Set(slot.Stamp, e.Stamp);
-            AvIcons.Set(slot.Icon, IconFor(e.Category), 13f);
-            AvText.Set(slot.Tag, TagFor(e.Category));
             AvText.Set(slot.Message, StrUiKit.Sentence(e.Text));
+            slot.Locate.gameObject.SetActive(e.HasPlace);
+            if (!e.HasPlace) slot.Hover = false;
+
+            float rowH = LayoutRow(slot, rowW, y);
             PaintRow(slot);
+            y += rowH + RowGap;
             shown++;
         }
 
         if (matched == 0)
         {
-            RowSlot first = rows[0];
+            RowSlot first = EnsureRow(0);
             first.Rect.gameObject.SetActive(true);
             first.Tone = AvState.Inert;
             first.Important = false;
+            first.HasPlace = false;
+            first.Hover = false;
+            first.Hit.Interactable = false;
+            AvTip.Set(first.Rect, "");
+            AvIcons.Set(first.Icon, AvIcon.Broadcast, 14f);
             AvText.Set(first.Stamp, "--:--");
-            AvIcons.Set(first.Icon, AvIcon.Broadcast, 13f);
-            AvText.Set(first.Tag, filter == 1 ? MfdStrings.Map.Combat : filter == 2 ? MfdStrings.Map.Wire : MfdStrings.Map.Feed);
             AvText.Set(first.Message, filter == 0
                 ? MfdStrings.Map.NoEventsYet
                 : filter == 1
                     ? MfdStrings.Map.NoCombatEventsYet
                     : MfdStrings.Map.NoTheaterNewsYet);
+            first.Locate.gameObject.SetActive(false);
+
+            float rowH = LayoutRow(first, rowW, y);
             PaintRow(first);
+            y += rowH + RowGap;
             shown = 1;
         }
 
-        for (int i = shown; i < RowCount; i++)
+        for (int i = shown; i < rows.Count; i++)
             rows[i].Rect.gameObject.SetActive(false);
+
+        float contentH = Mathf.Max(listHeight, y);
+        RectTransform content = scrollView.Content;
+        float maxScroll = Mathf.Max(0f, contentH - listHeight);
+        float offset = Mathf.Clamp(content.anchoredPosition.y, 0f, maxScroll);
+        content.anchorMin = content.anchorMax = content.pivot = new Vector2(0f, 1f);
+        content.sizeDelta = new Vector2(w, contentH);
+        content.anchoredPosition = new Vector2(0f, offset);
+        scrollView.Scroll.vertical = contentH > listHeight + 0.5f;
 
         bool showOpenBadge = matched > 0;
         if (badgePill != null) badgePill.gameObject.SetActive(showOpenBadge);
         if (showOpenBadge) AvText.Set(badgeText, AvNum.Fixed(matched, 0));
+    }
+
+    private static float LayoutRow(RowSlot slot, float rowW, float y)
+    {
+        const float iconX = 11f;
+        const float stampX = 29f;
+        const float stampW = 40f;
+        const float msgX = 72f;
+        float rightPad = slot.HasPlace ? 22f : 8f;
+        float msgW = Mathf.Max(40f, rowW - msgX - rightPad);
+        float textH = AvText.Height(slot.Message, msgW);
+        float rowH = Mathf.Max(MinRowH, textH + 6f);
+
+        MfdChromeLay.Place(slot.Rect, new Rect(0f, -y, rowW, rowH));
+        MfdChromeLay.Place(slot.Icon.rectTransform, new Rect(iconX, -4f, 14f, 14f));
+        MfdChromeLay.Place(slot.Stamp.rectTransform, new Rect(stampX, -3f, stampW, 16f));
+        MfdChromeLay.Place(slot.Message.rectTransform, new Rect(msgX, -3f, msgW, textH));
+        MfdChromeLay.Place(slot.Locate.rectTransform, new Rect(rowW - 18f, -5f, 13f, 13f));
+        return rowH;
+    }
+
+    private static RowSlot EnsureRow(int index)
+    {
+        while (rows.Count <= index)
+            rows.Add(CreateRow(rows.Count));
+        return rows[index];
+    }
+
+    private static RowSlot CreateRow(int index)
+    {
+        RectTransform rowRt = AvLay.Child(scrollView.Content, "Row " + index);
+        AvFrame rowBack = AvFrame.Add(rowRt, "Back", default);
+        rowBack.Radius = 0f;
+        rowBack.Stroke = 0f;
+        rowBack.Bracket = 0f;
+        rowBack.Shadow = 0f;
+        rowBack.Shade = 0f;
+        AvLay.Fill(rowBack.rectTransform);
+
+        TMP_Text icon = AvIcons.Make(rowRt, AvIcon.Burst, 14f, Color.white);
+        icon.raycastTarget = false;
+
+        TMP_Text stamp = AvText.Make(rowRt, "Stamp", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft);
+        AvText.Fit(stamp, false);
+        stamp.raycastTarget = false;
+
+        TMP_Text msg = AvText.Make(rowRt, "Msg", AvTextRole.Prose, "", TextAlignmentOptions.TopLeft, wrap: true);
+        AvText.Fit(msg, true);
+        msg.overflowMode = TextOverflowModes.Overflow;
+        msg.raycastTarget = false;
+
+        TMP_Text locate = AvIcons.Make(rowRt, AvIcon.ChevronRight, 13f, Color.white);
+        locate.raycastTarget = false;
+
+        var slot = new RowSlot
+        {
+            Rect = rowRt,
+            Back = rowBack,
+            Icon = icon,
+            Stamp = stamp,
+            Message = msg,
+            Locate = locate,
+        };
+
+        AvHit hit = AvHit.On(rowBack);
+        hit.Refuses = false;
+        hit.Cue = AvUiCue.Navigate;
+        hit.Hover = on => { slot.Hover = on; PaintRow(slot); };
+        hit.Click = e =>
+        {
+            if (e.button == PointerEventData.InputButton.Left && slot.HasPlace)
+                FocusEntry(slot.WorldX, slot.WorldZ);
+        };
+        slot.Hit = hit;
+        return slot;
+    }
+
+    private static void FocusEntry(float worldX, float worldZ)
+    {
+        if (!DynamicMap.mapMaximized) return;
+        MapFocus.To(worldX, worldZ, zoomIn: true);
     }
 
     private static AvIcon IconFor(string category)
@@ -221,13 +345,6 @@ internal static class MfdFieldLog
         if (category == TacticalLogEntry.RadioTraffic) return AvIcon.Antenna;
         if (category == TacticalLogEntry.Air) return AvIcon.Plane;
         return AvIcon.Burst;
-    }
-
-    private static string TagFor(string category)
-    {
-        if (category == TacticalLogEntry.News) return MfdStrings.Map.Wire;
-        if (category == TacticalLogEntry.RadioTraffic) return MfdStrings.Map.RadioChannel;
-        return category;
     }
 
     private static Color ToneColor(AvState tone)
@@ -259,12 +376,12 @@ internal static class MfdFieldLog
 
         BuildHeader();
         BuildCollapsed();
-        BuildRows();
+        BuildScrollList();
 
         MapUiPointer.Register(root);
         revision = int.MinValue;
         lastStyleGen = -1;
-        lastFxGen = -1;
+        lastMotionGen = -1;
         width = -1f;
         Latch();
         Restyle();
@@ -331,7 +448,19 @@ internal static class MfdFieldLog
     {
         collapsedRoot = AvLay.Child(root, "Collapsed");
 
-        collapsedIcon = AvIcons.Make(collapsedRoot, AvIcon.Broadcast, 13f, Color.white);
+        collapsedHitFrame = AvFrame.Add(collapsedRoot, "Hit", default);
+        collapsedHitFrame.Radius = 0f;
+        collapsedHitFrame.Stroke = 0f;
+        collapsedHitFrame.Bracket = 0f;
+        collapsedHitFrame.Shadow = 0f;
+        collapsedHitFrame.Shade = 0f;
+        AvLay.Fill(collapsedHitFrame.rectTransform);
+        AvHit headerHit = AvHit.On(collapsedHitFrame);
+        headerHit.Cue = AvUiCue.Navigate;
+        headerHit.Hover = on => { collapsedHover = on; PaintCollapsed(); };
+        headerHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) Fold(); };
+
+        collapsedIcon = AvIcons.Make(collapsedRoot, AvIcon.Broadcast, 14f, Color.white);
         collapsedIcon.raycastTarget = false;
 
         collapsedStamp = AvText.Make(collapsedRoot, "Stamp", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
@@ -356,43 +485,10 @@ internal static class MfdFieldLog
         collapsedFoldBtn.Flat = true;
     }
 
-    private static void BuildRows()
+    private static void BuildScrollList()
     {
-        for (int i = 0; i < RowCount; i++)
-        {
-            RectTransform rowRt = AvLay.Child(root, "Row " + i);
-            TMP_Text stamp = AvText.Make(rowRt, "Stamp", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(stamp, false);
-            stamp.raycastTarget = false;
-
-            AvFrame tagPill = AvFrame.Add(rowRt, "TagPill", default);
-            tagPill.Radius = 0f;
-            tagPill.Stroke = 0f;
-            tagPill.Bracket = 0f;
-            tagPill.raycastTarget = false;
-            tagPill.Shade = 0f;
-
-            TMP_Text icon = AvIcons.Make(rowRt, AvIcon.Burst, 13f, Color.white);
-            icon.raycastTarget = false;
-            TMP_Text tag = AvText.Make(rowRt, "Tag", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(tag, false);
-            tag.raycastTarget = false;
-
-            TMP_Text msg = AvText.Make(rowRt, "Msg", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(msg, true);
-            msg.overflowMode = TextOverflowModes.Ellipsis;
-            msg.raycastTarget = false;
-
-            rows[i] = new RowSlot
-            {
-                Rect = rowRt,
-                Stamp = stamp,
-                Icon = icon,
-                TagPill = tagPill,
-                Tag = tag,
-                Message = msg,
-            };
-        }
+        scrollHost = AvLay.Child(root, "ScrollHost");
+        scrollView = new AvScrollView(scrollHost, withContent: true);
     }
 
     private static void Apply()
@@ -405,6 +501,7 @@ internal static class MfdFieldLog
 
         headerRoot.gameObject.SetActive(!folded);
         collapsedRoot.gameObject.SetActive(folded);
+        if (scrollHost != null) scrollHost.gameObject.SetActive(!folded);
 
         if (folded)
         {
@@ -418,43 +515,31 @@ internal static class MfdFieldLog
             float msgX = 78f;
             float msgW = Mathf.Max(20f, w - 34f - 6f - badgeW - 8f - msgX);
             MfdChromeLay.Place(collapsedMessage.rectTransform, new Rect(msgX, 0f, msgW, CollapsedH));
-            for (int i = 0; i < RowCount; i++) rows[i].Rect.gameObject.SetActive(false);
+            for (int i = 0; i < rows.Count; i++) rows[i].Rect.gameObject.SetActive(false);
         }
         else
         {
             MfdChromeLay.Place(headerRoot, new Rect(0f, 0f, w, HeadH));
-            MfdChromeLay.Place(titleIcon.rectTransform, new Rect(PadX, -(HeadH - 18f) * 0.5f, 18f, 18f));
-            float foldX = w - 34f;
-            MfdChromeLay.Place(foldBtn.Rect, new Rect(foldX, -7f, 26f, 26f));
+            MfdChromeLay.Place(titleIcon.rectTransform, new Rect(PadX, -(HeadH - 16f) * 0.5f, 16f, 16f));
+            float foldX = w - 32f;
+            MfdChromeLay.Place(foldBtn.Rect, new Rect(foldX, -(HeadH - 24f) * 0.5f, 24f, 24f));
             float segW = Mathf.Min(SegWidth, Mathf.Max(120f, w * .44f));
             float segX = foldX - 6f - segW;
-            float titleX = PadX + 24f;
+            float titleX = PadX + 22f;
             float titleW = Mathf.Clamp(AvText.Width(titleLabel) + 2f, 32f, Mathf.Max(32f, segX - titleX - 34f));
             MfdChromeLay.Place(titleLabel.rectTransform, new Rect(titleX, 0f, titleW, HeadH));
-            MfdChromeLay.Place(badgePill.rectTransform, new Rect(titleX + titleW + 5f, -11f, 26f, 18f));
+            MfdChromeLay.Place(badgePill.rectTransform, new Rect(titleX + titleW + 5f, -(HeadH - 18f) * 0.5f, 26f, 18f));
             AvLay.Fill(badgeText.rectTransform);
 
-            MfdChromeLay.Place(segWell.rectTransform, new Rect(segX, -6f, segW, SegHeight));
+            MfdChromeLay.Place(segWell.rectTransform, new Rect(segX, -(HeadH - SegHeight) * 0.5f, segW, SegHeight));
             float segItemW = (segW - 8f) / 3f;
             for (int i = 0; i < filterButtons.Length; i++)
                 MfdChromeLay.Place(filterButtons[i].Rect, new Rect(2f + i * (segItemW + 2f), -2f, segItemW, SegHeight - 4f));
 
-            float rowY = HeadH + 4f;
-            bool compact = w < 380f;
-            float tagX = PadX + 44f;
-            float tagW = compact ? 22f : 72f;
-            for (int i = 0; i < RowCount; i++)
-            {
-                RowSlot slot = rows[i];
-                MfdChromeLay.Place(slot.Rect, new Rect(0f, -(rowY + i * RowH), w, RowH));
-                MfdChromeLay.Place(slot.Stamp.rectTransform, new Rect(PadX, 0f, 36f, RowH));
-                MfdChromeLay.Place(slot.TagPill.rectTransform, new Rect(tagX, -(RowH - 20f) * .5f, tagW, 20f));
-                MfdChromeLay.Place(slot.Icon.rectTransform, new Rect(tagX + 5f, -(RowH - 14f) * .5f, 14f, 14f));
-                AvBind.Active(slot.Tag.gameObject, !compact);
-                MfdChromeLay.Place(slot.Tag.rectTransform, new Rect(tagX + 23f, 0f, 45f, RowH));
-                float msgX = tagX + tagW + 10f;
-                MfdChromeLay.Place(slot.Message.rectTransform, new Rect(msgX, 0f, Mathf.Max(20f, w - PadX - msgX), RowH));
-            }
+            float listY = HeadH + 2f;
+            listHeight = Mathf.Max(1f, h - listY - 4f);
+            MfdChromeLay.Place(scrollHost, new Rect(0f, -listY, w, listHeight));
+            scrollView.Place(w, listHeight);
         }
     }
 
@@ -462,7 +547,7 @@ internal static class MfdFieldLog
     {
         if (root == null) return;
         lastStyleGen = AvStyleHost.FuiGeneration;
-        lastFxGen = AvFxDriver.Revision;
+        lastMotionGen = AvMotion.Revision;
 
         MfdChromeLay.PaintSurface(back);
         Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
@@ -477,32 +562,45 @@ internal static class MfdFieldLog
         badgePill.Paint(neutralBadge, Color.clear);
         badgeText.color = select;
         segWell.Paint(sunken, Color.clear);
+        if (scrollView != null) scrollView.Restyle();
 
         for (int i = 0; i < filterButtons.Length; i++) PaintSeg(filterButtons[i]);
         if (foldBtn != null) foldBtn.Restyle();
 
+        PaintCollapsed();
         collapsedStamp.color = dim;
         collapsedBadge.Paint(neutralBadge, Color.clear);
         collapsedBadgeText.color = select;
         if (collapsedFoldBtn != null) collapsedFoldBtn.Restyle();
 
-        for (int i = 0; i < RowCount; i++)
+        for (int i = 0; i < rows.Count; i++)
             if (rows[i].Rect.gameObject.activeSelf) PaintRow(rows[i]);
 
         if (folded) Fill();
+    }
+
+    private static void PaintCollapsed()
+    {
+        if (collapsedHitFrame == null) return;
+        Color hoverFill = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised).WithAlpha(0.4f);
+        collapsedHitFrame.Paint(collapsedHover ? hoverFill : Color.clear, Color.clear);
     }
 
     private static void PaintRow(RowSlot slot)
     {
         Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color raised = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
         Color toneColor = ToneColor(slot.Tone);
         bool toned = slot.Tone != AvState.Inert;
+
+        slot.Back.Paint(slot.Hover && slot.HasPlace ? raised.WithAlpha(0.65f) : Color.clear, Color.clear);
+        slot.Back.SetLeftBar(3f, toned ? toneColor : AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
         slot.Stamp.color = dim;
         slot.Icon.color = toned ? toneColor : dim;
-        slot.Tag.color = toned ? toneColor : dim;
-        slot.TagPill.Paint(toned ? toneColor.WithAlpha(.12f) : AvInk.Raised.WithAlpha(.65f), Color.clear);
-        slot.Message.color = slot.Important ? ink : dim;
+        slot.Message.color = slot.Important || (slot.Hover && slot.HasPlace) ? ink : dim;
+        slot.Locate.color = slot.Hover ? select : dim;
     }
 
     private static void PaintSeg(SegButton seg)
@@ -532,6 +630,11 @@ internal static class MfdFieldLog
     {
         filter = index;
         Latch();
+        if (scrollView != null && scrollView.Content != null)
+        {
+            scrollView.Scroll.StopMovement();
+            scrollView.Content.anchoredPosition = new Vector2(0f, 0f);
+        }
         revision = int.MinValue;
         Fill();
     }
@@ -549,6 +652,8 @@ internal static class MfdFieldLog
     private static void Fold()
     {
         folded = !folded;
+        collapsedHover = false;
+        if (scrollView != null) scrollView.Scroll.StopMovement();
         Apply();
         revision = int.MinValue;
         Fill();
@@ -567,19 +672,22 @@ internal static class MfdFieldLog
             MapUiPointer.Unregister(root);
             Object.Destroy(root.gameObject);
         }
-        root = headerRoot = collapsedRoot = null;
-        back = headerBand = badgePill = segWell = collapsedBadge = null;
+        root = headerRoot = collapsedRoot = scrollHost = null;
+        back = headerBand = badgePill = segWell = collapsedHitFrame = collapsedBadge = null;
+        scrollView = null;
         titleIcon = titleLabel = badgeText = null;
         collapsedIcon = collapsedStamp = collapsedMessage = collapsedBadgeText = null;
         foldBtn = collapsedFoldBtn = null;
         for (int i = 0; i < filterButtons.Length; i++) filterButtons[i] = null;
-        for (int i = 0; i < rows.Length; i++) rows[i] = null;
+        rows.Clear();
         folded = false;
+        collapsedHover = false;
         filter = 0;
         Hidden = false;
         revision = int.MinValue;
         lastStyleGen = -1;
-        lastFxGen = -1;
+        lastMotionGen = -1;
         width = -1f;
+        listHeight = 1f;
     }
 }

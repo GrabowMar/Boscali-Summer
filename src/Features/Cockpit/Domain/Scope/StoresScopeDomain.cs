@@ -192,6 +192,7 @@ internal static partial class StoresLayout
 
     public static float NumeralSize(int digits, int maxDigits)
     {
+        // Widths as drawn on the Default hero (board boost on, original label scale).
         float slash = maxDigits > 0 ? MaxGap + (1 + maxDigits) * Advance * HudType.Label * HudType.BoardBoost : 0f, room = ArmWordX - NumeralX - NumeralGap - slash;
         return Math.Max(1, digits) * Advance * HudType.Emphasis * HudType.BoardBoost <= room ? HudType.Emphasis : HudType.Value;
     }
@@ -213,7 +214,7 @@ internal static partial class StoresLayout
     public const float SelRuleW = 2f;
 
     public const int PipMax = 8;
-    public const float PipPitch = 11f, PipSize = 6f, SpentPip = 4f, TgtW = 56f, PipGap = 8f, ArtGap = 10f;
+    public const float PipPitch = 11f, PipSize = 6f, SpentPip = 4f, TgtW = 74f, PipGap = 8f, ArtGap = 10f;
 }
 
 internal static partial class StoresLayout

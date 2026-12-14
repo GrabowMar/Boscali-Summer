@@ -230,9 +230,17 @@ internal sealed class MfdPageHost : MonoBehaviour, ISceneService
         return false;
     }
 
-    private static void TickActive() => MfdPages.Tick();
+    private static void TickActive()
+    {
+        AvConsole.ParkHidden();
+        MfdPages.Tick();
+    }
 
-    private static void TickIdle() => MfdPages.Tick();
+    private static void TickIdle()
+    {
+        AvConsole.ParkHidden();
+        MfdPages.Tick();
+    }
 
     private void OnDisable()
     {
@@ -258,9 +266,7 @@ internal sealed class MfdPageHost : MonoBehaviour, ISceneService
         OnDisable();
         MfdPages.ResetAll();
         HudLayer.Teardown();
-        AvBlurSource.Teardown();
         AvConsole.ClearRegistry();
-        AvDisplayGlass.Teardown();
         AvLabelPool.ClearCache();
         BoscaliSummer.Core.Game.MfdBezel.ClearBoundButtons();
     }

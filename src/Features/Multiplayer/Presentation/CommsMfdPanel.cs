@@ -23,8 +23,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
     private float plotWantedUntil;
 
     public CommsMfdPanel(CommsSettings config, CommsService service)
-        : base(MfdSlots.Comms, Title, "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp,
-            (AvIcon.Headset, "Calls"), (AvIcon.ListDetails, "Log"))
+        : base(MfdSlots.Comms, Title, "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp)
     {
         Rail = new MfdRailInfo(MfdStrings.Comms.Title, AvIcon.Headset, MfdRailGroup.Map, 0);
         settings = config;
@@ -34,12 +33,12 @@ internal sealed partial class CommsMfdPanel : MfdPage
     public override bool Enabled => settings.Enabled.Value && MissionProfile.AllowsModule("comms");
     protected override float RefreshInterval => 0.2f;
 
-    internal AvPart[] BuildPlotPage(AvFlow page) => BuildMapPage(page);
+    internal AvPart[] BuildPlotPage(AvFlow page) => Array.Empty<AvPart>();
 
     internal void RefreshPlot()
     {
         plotWantedUntil = Time.unscaledTime + PlotWantedFor;
-        RefreshMap();
+        RefreshSoon();
     }
 
     protected override void Clear()
@@ -70,10 +69,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
         console = con;
         con.SetEyebrow(MfdStrings.Comms.Map);
         chips = con.Chips(1);
-        con.SetTabTip(0, "Pick an audience, then send a quick call. Pin icons mark calls that share your position.");
-        con.SetTabTip(1, "Review recent calls and place a label on the map.");
         BuildCommsPage(con.Page(0));
-        BuildLogPage(con.Page(1));
     }
 
     private void BuildCommsPage(AvFlow p)
@@ -91,6 +87,8 @@ internal sealed partial class CommsMfdPanel : MfdPage
 
         p.Add(new CommsBrevityGrid(p.Content, call => { if (comms != null) comms.Call(call); }));
 
+        BuildMapPage(p);
+        BuildLogPage(p);
         BuildNetPage(p);
     }
 
@@ -111,6 +109,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
         if (audienceCard != null)
             audienceCard.Set(comms.Channel == CommsChannel.All, settings == null || settings.AllowAllChannel.Value);
 
+        RefreshMap();
         RefreshLog();
 
         string alert = comms.HostSilent

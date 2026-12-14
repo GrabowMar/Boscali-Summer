@@ -42,7 +42,12 @@ internal sealed class WarGeneralAi
     {
         public float NextPlanAt;
         public float NextOpsAt;
+        public float NextEconomyPlanAt;
+        public float NextGeneralPlanAt = 5f;
+        public float NextDoctrineAt = 30f;
     }
+
+    private readonly Dictionary<string, int> deficitScratch = new Dictionary<string, int>(16, StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<byte, SidePlannerState> sideStates = new Dictionary<byte, SidePlannerState>(4);
     private readonly Dictionary<int, float> offensiveTimers = new Dictionary<int, float>(8);
@@ -178,10 +183,13 @@ internal sealed class WarGeneralAi
 
         int revBefore = model.Revision;
         WarTheaterRules.EnsureFrontCommanders(model);
+        WarTheaterRules.TickGeneralTransits(model, dt);
+        WarReconIntel.DecayRecon(model, dt);
         WarTheaterRules.TickCabinetCards(model);
         WarTheaterRules.TickWorldEvents(model);
         WarSupplyLogic.TickSupplyAndPools(model, dt);
         WarTheaterRules.TickTrenches(model, dt);
+        TickFocusAndEconomy(model, dt);
         SyncRegiments(model, units);
         bool changed = UpdateReadiness(model, dt);
         changed |= TrySpendReplacements(model);
@@ -192,6 +200,17 @@ internal sealed class WarGeneralAi
         changed |= UpdateFrontSentences(model);
         if (changed && model.Revision == revBefore)
             model.MarkGeometryDirty();
+    }
+
+    private void TickFocusAndEconomy(WarModel model, float dt)
+    {
+        CollectActiveSides(model, activeSides);
+        for (int i = 0; i < activeSides.Count; i++)
+        {
+            byte side = activeSides[i];
+            WarFocusTree.TickFocus(model, side, dt);
+            WarEconomyModel.TickSide(model, side, dt, advanceFundsLocally: true);
+        }
     }
 
     public void SyncRegiments(WarModel model, IReadOnlyList<WarUnitInput> units)
@@ -411,7 +430,7 @@ internal sealed class WarGeneralAi
             switch (off.Phase)
             {
                 case WarOffensivePhase.BuildUp:
-                    if (WarTheaterRules.IsFrontPlanFrozen(model, off.FrontId) || WarSupplyLogic.GetOffensiveSupplyFactor(model, off, front) < WarSupplyLogic.StallSupplyThreshold) break;
+                    if ((front != null && !front.ExecutePlan) || WarTheaterRules.IsFrontPlanFrozen(model, off.FrontId) || WarSupplyLogic.GetOffensiveSupplyFactor(model, off, front) < WarSupplyLogic.StallSupplyThreshold) break;
                     MaybeInvokeAiOps(model, st, off);
                     off.BuildUpRemainingS = MathF.Max(0f, off.BuildUpRemainingS - dt);
                     float buildDur = MathF.Max(1f, BuildUpDurationFor(front != null ? front.Aggressiveness : WarAggressiveness.Balanced));
@@ -425,7 +444,7 @@ internal sealed class WarGeneralAi
                     }
                     break;
                 case WarOffensivePhase.Attack:
-                    if (WarTheaterRules.IsFrontPlanFrozen(model, off.FrontId)) break;
+                    if ((front != null && !front.ExecutePlan) || WarTheaterRules.IsFrontPlanFrozen(model, off.FrontId)) break;
                     float atkSupply = WarSupplyLogic.GetOffensiveSupplyFactor(model, off, front);
                     if (atkSupply < WarSupplyLogic.StallSupplyThreshold) break;
                     MaybeInvokeAiOps(model, st, off);
@@ -484,6 +503,14 @@ internal sealed class WarGeneralAi
         {
             byte side = activeSides[s];
             SidePlannerState st = GetSideState(side);
+            if (!IsPlayerSeated(side))
+            {
+                changed |= RunAiFocusAndProduction(model, side, st, deficitScratch);
+                changed |= RunAiDoctrineSelection(model, side, st);
+                changed |= RunAiGeneralAssignments(model, side, st);
+                changed |= RunAiBrigadeMissions(model, side);
+            }
+
             if (model.GameTime < st.NextPlanAt) continue;
             bool plannedAny = false;
             while (HasCapacity(model, side))
@@ -498,6 +525,212 @@ internal sealed class WarGeneralAi
             }
             st.NextPlanAt = model.GameTime + (plannedAny ? PlanIntervalS : 5f);
         }
+        return changed;
+    }
+
+    private static bool RunAiDoctrineSelection(WarModel model, byte side, SidePlannerState st)
+    {
+        if (model.GameTime < st.NextDoctrineAt) return false;
+        st.NextDoctrineAt = model.GameTime + 45f;
+        if (model.GetDoctrine(side) != WarDoctrine.None) return false;
+
+        int ownZones = 0, enemyZones = 0, ownFronts = 0;
+        for (int i = 0; i < model.Zones.Count; i++)
+        {
+            byte o = model.Zones[i].Owner;
+            if (o == side) ownZones++;
+            else if (o != 0) enemyZones++;
+        }
+        for (int i = 0; i < model.Fronts.Count; i++)
+            if (model.Fronts[i].Side == side && !model.Fronts[i].IsFallbackLine) ownFronts++;
+
+        WarDoctrine pick = ownZones < enemyZones
+            ? WarDoctrine.Fortress
+            : ownFronts >= 2 ? WarDoctrine.TotalWar : WarDoctrine.ShadowWar;
+        return WarTheaterRules.SetDoctrine(model, side, pick).Accepted;
+    }
+
+    private static bool RunAiGeneralAssignments(WarModel model, byte side, SidePlannerState st)
+    {
+        if (model.GameTime < st.NextGeneralPlanAt) return false;
+        st.NextGeneralPlanAt = model.GameTime + 15f;
+        bool changed = false;
+
+        // 1. Attach an unassigned Theater HQ officer if none holds Theater HQ.
+        if (!HasGeneralOnPost(model, side, WarGeneralAttachmentKind.TheaterHq, 0))
+        {
+            WarGeneral hqOfficer = FindUnassignedOfficer(model, side, WarGeneralAttachmentKind.TheaterHq);
+            if (hqOfficer != null && WarTheaterRules.AssignGeneral(model, side, hqOfficer.Id, WarGeneralAttachmentKind.TheaterHq, 0).Accepted)
+                changed = true;
+        }
+
+        // 2. Attach unassigned Front officers to uncovered fronts.
+        for (int i = 0; i < model.Fronts.Count; i++)
+        {
+            Front f = model.Fronts[i];
+            if (f.Side != side || f.IsFallbackLine || f.AssignedGeneralId != 0) continue;
+            WarGeneral frontOfficer = FindUnassignedOfficer(model, side, WarGeneralAttachmentKind.Front);
+            if (frontOfficer == null) break;
+            if (WarTheaterRules.AssignGeneral(model, side, frontOfficer.Id, WarGeneralAttachmentKind.Front, f.Id).Accepted)
+                changed = true;
+        }
+
+        // 3. Attach Factory / City specialists to owned factories and frontline towns.
+        WarGeneral facOfficer = FindUnassignedOfficer(model, side, WarGeneralAttachmentKind.Factory);
+        if (facOfficer != null)
+        {
+            for (int i = 0; i < model.Zones.Count; i++)
+            {
+                Zone z = model.Zones[i];
+                if (z.Owner != side || z.Kind != WarZoneKind.Factory) continue;
+                if (HasGeneralOnPost(model, side, WarGeneralAttachmentKind.Factory, z.Id)) continue;
+                if (WarTheaterRules.AssignGeneral(model, side, facOfficer.Id, WarGeneralAttachmentKind.Factory, z.Id).Accepted)
+                    changed = true;
+                break;
+            }
+        }
+
+        WarGeneral cityOfficer = FindUnassignedOfficer(model, side, WarGeneralAttachmentKind.City);
+        if (cityOfficer != null)
+        {
+            for (int i = 0; i < model.Zones.Count; i++)
+            {
+                Zone z = model.Zones[i];
+                if (z.Owner != side || (z.Kind != WarZoneKind.Town && z.Kind != WarZoneKind.Port)) continue;
+                if (HasGeneralOnPost(model, side, WarGeneralAttachmentKind.City, z.Id)) continue;
+                if (WarTheaterRules.AssignGeneral(model, side, cityOfficer.Id, WarGeneralAttachmentKind.City, z.Id).Accepted)
+                    changed = true;
+                break;
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool RunAiBrigadeMissions(WarModel model, byte side)
+    {
+        bool changed = false;
+        Front primaryFront = null;
+        for (int i = 0; i < model.Fronts.Count; i++)
+        {
+            Front f = model.Fronts[i];
+            if (f.Side != side || f.IsFallbackLine) continue;
+            if (primaryFront == null || f.Directive.Priority == WarPriority.Main)
+                primaryFront = f;
+        }
+        if (primaryFront == null) return false;
+
+        for (int i = 0; i < model.Brigades.Count; i++)
+        {
+            Brigade b = model.Brigades[i];
+            if (b.Side != side || b.HasMicroOrder || b.Mission == WarBrigadeMission.MicroOverride) continue;
+            if (b.Mission == WarBrigadeMission.Reserve && b.FrontId == 0)
+            {
+                b.FrontId = primaryFront.Id;
+                b.Mission = b.Template == WarBrigadeTemplate.ShoradSam || b.Template == WarBrigadeTemplate.UrbanAssault
+                    ? WarBrigadeMission.Garrison
+                    : WarBrigadeMission.Frontline;
+                if (b.Mission == WarBrigadeMission.Garrison && primaryFront.HqZoneId != 0)
+                    b.TargetZoneId = primaryFront.HqZoneId;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static bool HasGeneralOnPost(WarModel model, byte side, WarGeneralAttachmentKind kind, int targetId)
+    {
+        for (int i = 0; i < model.Generals.Count; i++)
+        {
+            WarGeneral g = model.Generals[i];
+            if (g.Side != side || !g.IsAlive || g.AttachmentKind != kind) continue;
+            if (kind == WarGeneralAttachmentKind.TheaterHq || g.AttachmentTargetId == targetId) return true;
+        }
+        return false;
+    }
+
+    private static WarGeneral FindUnassignedOfficer(WarModel model, byte side, WarGeneralAttachmentKind preferredRole)
+    {
+        for (int i = 0; i < model.Generals.Count; i++)
+        {
+            WarGeneral g = model.Generals[i];
+            if (g.Side == side && g.IsAlive && g.Status == WarGeneralStatus.Ready &&
+                g.AttachmentKind == WarGeneralAttachmentKind.Unassigned && g.PreferredRole == preferredRole)
+                return g;
+        }
+        return null;
+    }
+
+    private static bool RunAiFocusAndProduction(WarModel model, byte side, SidePlannerState st, Dictionary<string, int> deficits)
+    {
+        bool changed = false;
+        WarSideState sideState = model.GetOrCreateSideState(side);
+        if (sideState.Focus.ActiveFocusId == 0)
+        {
+            int nextFocus = WarFocusTree.PickNextAiFocus(side, sideState.Focus, sideState.Economy);
+            if (nextFocus != 0 && WarFocusTree.StartFocus(model, side, nextFocus).Accepted)
+                changed = true;
+        }
+
+        if (model.GameTime < st.NextEconomyPlanAt)
+            return changed;
+        st.NextEconomyPlanAt = model.GameTime + 30f;
+
+        WarSideCategoryState prod = sideState.Production;
+        WarSideEconomyState econ = sideState.Economy;
+
+        // Check resource bottlenecks first; boost Resources if any material efficiency < 85%.
+        float minEff = 1f;
+        for (int r = 0; r < econ.Resources.Length; r++)
+            if (econ.Resources[r].Efficiency < minEff) minEff = econ.Resources[r].Efficiency;
+
+        // Inspect depleted brigade replacement deficits so AI biases ArmorMech vs SamSupport accordingly.
+        WarBrigadeCatalog.ComputeBrigadeDeficits(model, side, deficits);
+        int armorDeficit = 0, samDeficit = 0;
+        foreach (KeyValuePair<string, int> kv in deficits)
+        {
+            WarProductionCategory cat = WarCategoryProduction.ClassifyUnit(isAircraft: false, massOrCost: 0f, keyOrCategory: kv.Key);
+            if (cat == WarProductionCategory.SamSupport) samDeficit += kv.Value;
+            else armorDeficit += kv.Value;
+        }
+
+        WarProductionCategory desiredIncrease;
+        if (minEff < 0.85f && prod.Points[(int)WarProductionCategory.Resources] < 6)
+            desiredIncrease = WarProductionCategory.Resources;
+        else if (prod.DamagedFactories > 0 || econ.NetCashflowPerMin < 5f)
+            desiredIncrease = WarProductionCategory.Economy;
+        else if (armorDeficit > 0 || samDeficit > 0)
+            desiredIncrease = armorDeficit >= samDeficit ? WarProductionCategory.ArmorMech : WarProductionCategory.SamSupport;
+        else if (CountSideOffensives(model, side) > 0)
+            desiredIncrease = prod.Points[(int)WarProductionCategory.ArmorMech] <= prod.Points[(int)WarProductionCategory.LightAir]
+                ? WarProductionCategory.ArmorMech
+                : WarProductionCategory.LightAir;
+        else
+            desiredIncrease = prod.Points[(int)WarProductionCategory.SamSupport] < 3
+                ? WarProductionCategory.SamSupport
+                : WarProductionCategory.HeavyRotaryAir;
+
+        // Keep total points near 14..18 by trimming the largest non-target armament bucket when total >= 16.
+        if (prod.TotalPoints() >= 16)
+        {
+            WarProductionCategory trimCat = desiredIncrease;
+            int highest = 1;
+            for (int c = 0; c < WarCategoryProduction.CategoryCount; c++)
+            {
+                if (c == (int)desiredIncrease) continue;
+                if (prod.Points[c] > highest)
+                {
+                    highest = prod.Points[c];
+                    trimCat = (WarProductionCategory)c;
+                }
+            }
+            if (trimCat != desiredIncrease && WarCategoryProduction.AdjustPoints(model, side, trimCat, -1).Accepted)
+                changed = true;
+        }
+
+        if (prod.Points[(int)desiredIncrease] < 6 && WarCategoryProduction.AdjustPoints(model, side, desiredIncrease, 1).Accepted)
+            changed = true;
+
         return changed;
     }
 
@@ -519,7 +752,7 @@ internal sealed class WarGeneralAi
         {
             Front front = model.Fronts[f];
             WarDirective plan = front.Directive;
-            if (front.Side != side || !plan.AllowsOffensive || WarTheaterRules.IsFrontPlanFrozen(model, front.Id) ||
+            if (front.Side != side || !front.ExecutePlan || front.IsFallbackLine || !plan.AllowsOffensive || WarTheaterRules.IsFrontPlanFrozen(model, front.Id) ||
                 HasSideOffensiveOnFront(model, side, front.Id)) continue;
             // Explicit objectives outrank staff proposals. Priority breaks ties between
             // fronts with the same intent. Never substitute another goal for Secure.
@@ -678,6 +911,8 @@ internal sealed class WarGeneralAi
                 WarSupplyLogic.GetOffensiveSupplyFactor(model, match, f) < WarSupplyLogic.StallSupplyThreshold;
             string nextSentence = WarTheaterRules.IsFrontPlanFrozen(model, f.Id)
                 ? $"{frontLabel} HQ destroyed — plan frozen ({FormatEta(MathF.Max(0f, f.FrozenUntilGameTime - model.GameTime))})"
+                : !f.ExecutePlan
+                ? $"{frontLabel} · plan paused (standby)"
                 : match != null
                 ? stalled ? $"{frontLabel} stalled — low supply to {target}" : match.Phase switch
                 {

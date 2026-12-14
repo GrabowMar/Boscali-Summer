@@ -92,13 +92,23 @@ internal static class OpsRadialBridge
         string targetName = string.Empty;
         OpsTargetSource source = OpsTargetSource.None;
 
-        if (TryGetCameraMark(out float markX, out float markZ))
+        if (TryGetHudTarget(out float hudX, out float hudZ, out int hudUnitId, out string hudLabel))
         {
-            tx = markX;
-            tz = markZ;
+            tx = hudX;
+            tz = hudZ;
+            unitId = hudUnitId;
+            source = OpsTargetSource.Hud;
+            zoneId = ResolveZoneNearPoint(snap, side, tx, tz, MarkZoneSnapMinM, out string zName);
+            targetName = !string.IsNullOrEmpty(hudLabel) ? hudLabel : (!string.IsNullOrEmpty(zName) ? zName : "HUD TGT");
+        }
+        else if (CockpitState.Markpoint.Available && CockpitState.Markpoint.Active)
+        {
+            GlobalPosition mp = CockpitState.Markpoint.GlobalPos;
+            tx = mp.x;
+            tz = mp.z;
             source = OpsTargetSource.Mark;
             zoneId = ResolveZoneNearPoint(snap, side, tx, tz, MarkZoneSnapMinM, out string zName);
-            targetName = !string.IsNullOrEmpty(zName) ? zName : "CAM MARK";
+            targetName = !string.IsNullOrEmpty(zName) ? zName : "MARK MK1";
         }
         else if (TryGetMapMark(out float mapX, out float mapZ, out int mapUnitId, out string mapLabel))
         {
@@ -147,40 +157,21 @@ internal static class OpsRadialBridge
         IReadOnlyList<WarOpsActionChoice> choices = WarState.GetOpsActionsAt(side, zoneId, linkId, unitId, tx, tz);
         if (choices == null || choices.Count == 0) return;
 
-        // Smart target-aware selection (<= 4):
-        // 1) If targeting a specific unit (TGP/map unit), prioritize Lase/Precision/Jam/Sabotage first.
-        if (unitId != 0)
-        {
-            TryAddActionById(w.OpsActions, choices, WarOpsActionId.Lase, availableOnly: true);
-            TryAddActionById(w.OpsActions, choices, WarOpsActionId.PrecisionStrike, availableOnly: true);
-            TryAddActionById(w.OpsActions, choices, WarOpsActionId.JamRadar, availableOnly: true);
-            TryAddActionById(w.OpsActions, choices, WarOpsActionId.Sabotage, availableOnly: true);
-        }
-
-        // 2) Balance across all 4 families (one best available per family) before filling remaining slots.
+        // Emit all 13 actions grouped by family (Fires, Space, Cyber, Sof); available first within each family.
         for (int fam = 0; fam < 4 && w.OpsActions.Count < OpsRadialPage.MaxChoices; fam++)
         {
-            for (int i = 0; i < choices.Count; i++)
+            for (int i = 0; i < choices.Count && w.OpsActions.Count < OpsRadialPage.MaxChoices; i++)
             {
                 WarOpsActionChoice c = choices[i];
                 if (!c.Available || (int)c.Family != fam || HasWorldAction(w.OpsActions, c.ActionId)) continue;
                 w.OpsActions.Add(ToWorldAction(c));
-                break;
             }
-        }
-
-        for (int i = 0; i < choices.Count && w.OpsActions.Count < OpsRadialPage.MaxChoices; i++)
-        {
-            WarOpsActionChoice c = choices[i];
-            if (!c.Available || HasWorldAction(w.OpsActions, c.ActionId)) continue;
-            w.OpsActions.Add(ToWorldAction(c));
-        }
-
-        for (int i = 0; i < choices.Count && w.OpsActions.Count < OpsRadialPage.MaxChoices; i++)
-        {
-            WarOpsActionChoice c = choices[i];
-            if (c.Available || HasWorldAction(w.OpsActions, c.ActionId)) continue;
-            w.OpsActions.Add(ToWorldAction(c));
+            for (int i = 0; i < choices.Count && w.OpsActions.Count < OpsRadialPage.MaxChoices; i++)
+            {
+                WarOpsActionChoice c = choices[i];
+                if (c.Available || (int)c.Family != fam || HasWorldAction(w.OpsActions, c.ActionId)) continue;
+                w.OpsActions.Add(ToWorldAction(c));
+            }
         }
     }
 
@@ -266,31 +257,28 @@ internal static class OpsRadialBridge
         PreviewLine = c.PreviewLine ?? string.Empty,
     };
 
-    private static bool TryGetCameraMark(out float x, out float z)
+    private static bool TryGetHudTarget(out float x, out float z, out int unitId, out string label)
     {
-        if (SupportFrontState.CameraTarget.Available && SupportFrontState.CameraTarget.HasMark)
-        {
-            ObservationPoint mark = SupportFrontState.CameraTarget.Mark;
-            if (float.IsFinite(mark.X) && float.IsFinite(mark.Z))
-            {
-                x = mark.X;
-                z = mark.Z;
-                return true;
-            }
-        }
-
-        if (ObservationState.Available && ObservationState.TryGet(out ObservationPoint obs))
-        {
-            if (float.IsFinite(obs.X) && float.IsFinite(obs.Z))
-            {
-                x = obs.X;
-                z = obs.Z;
-                return true;
-            }
-        }
-
         x = 0f;
         z = 0f;
+        unitId = 0;
+        label = string.Empty;
+
+        CombatHUD hud = CombatHUD.i;
+        List<Unit> targets = hud != null ? hud.GetTargetList() : null;
+        if (targets == null || targets.Count == 0) return false;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            Unit u = targets[i];
+            if (u == null || u.disabled) continue;
+            GlobalPosition pos = u.GlobalPosition();
+            if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) continue;
+            x = pos.x;
+            z = pos.z;
+            unitId = u.GetInstanceID();
+            label = u.definition != null ? u.definition.unitName : "HUD TGT";
+            return true;
+        }
         return false;
     }
 

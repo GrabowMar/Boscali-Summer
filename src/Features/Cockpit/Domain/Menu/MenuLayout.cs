@@ -56,14 +56,14 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public static MenuRect Of(float l, float t, float w, float h) => new MenuRect(l, t, l + w, t + h);
     }
 
-    internal struct DockRow { public int Index; public MenuRect Rect; }
+    internal struct DockRow { public int Index; public int Digit; public MenuRect Rect; }
 
     internal struct DockGroup { public string Text; public MenuRect Rect; }
 
     internal sealed class DockLayout
     {
         public MenuRect Rect, Header, Footer, ChipUp, ChipDown, RailTrack, RailThumb;
-        public int Side, Cap, Offset, Count;
+        public int Side, Cap, Offset, Count, CapN, NormalCount;
         public bool Overflow, HasFooter, Empty;
 
         public float RuleY = -1f;
@@ -76,7 +76,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
     internal sealed class MenuLayout
     {
         public const float HysteresisDeg = 5f, DeadPx = 44f, LockIn = 0.85f, LockOut = 0.6f;
-        public const float RowH = 52f, BackH = 44f, HeaderH = 44f, FooterH = 34f, GroupH = 22f, GroupMargin = 3f, ListPad = 6f;
+        public const float RowH = 52f, BackH = 44f, HeaderH = 44f, FooterH = 0f, GroupH = 22f, GroupMargin = 3f, ListPad = 6f;
+        public const float DiscHitPx = 46f;
         public const int MaxCap = 9, MinCap = 4;
 
         public const float SlopPx = 24f;
@@ -164,18 +165,34 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             return MenuRect.Of(l, DiscY[i] - PlateTwo[i] / 2f, pw, PlateTwo[i]);
         }
 
+        // A disc only owns the pointer within its own reach, never the whole ring annulus.
         public int DiscAt(float x, float y)
         {
-            float dx = x - Cx, dy = y - Cy, r2 = dx * dx + dy * dy;
-            float inner = HubR + DiscSlopPx * Rho, outer = R + Rd + RingSlopPx * Rho;
-            if (r2 <= inner * inner || r2 > outer * outer) return -1;
-            int best = -1; double bd = double.MaxValue;
+            float reach = DiscHitPx * Rho, best2 = reach * reach;
+            int best = -1;
             for (int i = 0; i < Count; i++)
             {
-                double d = Math.Sqrt((x - DiscX[i]) * (x - DiscX[i]) + (y - DiscY[i]) * (y - DiscY[i]));
-                if (d <= bd) { bd = d; best = i; }
+                float dx = x - DiscX[i], dy = y - DiscY[i], d2 = dx * dx + dy * dy;
+                if (d2 <= best2) { best2 = d2; best = i; }
             }
             return best;
+        }
+
+        // Pinned rows (the emergency shelf) sit at the end of a list and never scroll away.
+        public static int PinnedTail(IReadOnlyList<MenuRow> list)
+        {
+            int n = 0;
+            for (int i = list.Count - 1; i >= 0 && list[i].Pinned; i--) n++;
+            return n;
+        }
+
+        public static bool InTriangle(float px, float py, float ax, float ay, float bx, float by, float cx, float cy)
+        {
+            float d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+            float d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+            float d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+            bool neg = d1 < 0f || d2 < 0f || d3 < 0f, pos = d1 > 0f || d2 > 0f || d3 > 0f;
+            return !(neg && pos);
         }
 
         public static float AngleOf(float dx, float dy) => (float)(((Math.Atan2(dx, -dy) * 180.0 / Math.PI) + 360.0) % 360.0);
@@ -221,13 +238,15 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             int n = list.Count;
             float avail = H - TopMargin - BotMargin;
             float chrome = (HeaderH + 12f + FooterH) * Lg + 2f + (withBack ? BackH * Lg : 0f) + (AnyDanger(list, 0, n) ? 12f * Lg : 0f);
+            int pinned = PinnedTail(list);
             for (int c = MaxCap; c > MinCap; c--)
             {
                 int hd = 0;
-                for (int o = 0; o <= Math.Max(0, n - c); o++) hd = Math.Max(hd, HeadersIn(list, o, c));
+                int cn = Math.Max(1, c - pinned), nn = n - pinned;
+                for (int o = 0; o <= Math.Max(0, nn - cn); o++) hd = Math.Max(hd, HeadersIn(list, o, Math.Min(cn, nn - o)) + (pinned > 0 ? 1 : 0));
                 if (chrome + hd * (GroupH + GroupMargin) * Lg + Math.Min(n, c) * RowH * Lg <= avail + 0.5f) return c;
             }
-            return MinCap;
+            return Math.Max(MinCap, Math.Min(n, pinned + 1));
         }
 
         public float PillWidth(MenuRow r)
@@ -251,20 +270,26 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public void FillDock(DockLayout d, IReadOnlyList<MenuRow> list, bool withBack, int offset, bool footer, int side, bool empty)
         {
             d.Rows.Clear(); d.Groups.Clear();
-            d.Side = side; d.HasFooter = footer; d.Empty = empty; d.HasBack = withBack && !empty; d.RuleY = -1f;
+            d.Side = side; d.HasFooter = footer && FooterH > 0f; d.Empty = empty; d.HasBack = withBack && !empty; d.RuleY = -1f;
             d.Footer = default; d.ChipUp = default; d.ChipDown = default; d.RailTrack = default; d.RailThumb = default;
             int n = empty ? 0 : list.Count;
             int cap = empty ? MinCap : Cap(list, withBack);
-            offset = Math.Max(0, Math.Min(offset, Math.Max(0, n - cap)));
-            d.Cap = cap; d.Offset = offset; d.Count = n; d.Overflow = n > cap;
-            int k = Math.Min(n - offset, cap), hdrs = empty ? 0 : HeadersIn(list, offset, cap);
-            bool danger = !empty && AnyDanger(list, offset, cap);
-            int maxHdrs = hdrs;
-            if (d.Overflow) for (int o = 0; o <= n - cap; o++) maxHdrs = Math.Max(maxHdrs, HeadersIn(list, o, cap));
+            int pinned = empty ? 0 : PinnedTail(list);
+            int normalN = n - pinned;
+            int normalCap = Math.Max(1, cap - pinned);
+            offset = Math.Max(0, Math.Min(offset, Math.Max(0, normalN - normalCap)));
+            int normalK = empty ? 0 : Math.Min(normalN - offset, normalCap);
+            d.Cap = cap; d.Offset = offset; d.Count = n; d.Overflow = normalN > normalCap;
+            int visK = normalK + pinned;
 
-            float h = 2f + HeaderH * Lg + 2f * ListPad * Lg + (footer ? FooterH * Lg : 0f);
+            int hdrs = empty ? 0 : HeadersIn(list, offset, normalK);
+            if (pinned > 0 && list[normalN].Group != null && (normalK == 0 || list[normalN].Group != list[offset + normalK - 1].Group))
+                hdrs++;
+            bool danger = !empty && (AnyDanger(list, offset, normalK) || AnyDanger(list, normalN, pinned));
+
+            float h = 2f + HeaderH * Lg + 2f * ListPad * Lg + (d.HasFooter ? FooterH * Lg : 0f);
             if (empty) h += 96f * T;
-            else h += (withBack ? BackH * Lg : 0f) + maxHdrs * (GroupH + GroupMargin) * Lg + (danger ? 12f * Lg : 0f) + k * RowH * Lg;
+            else h += (withBack ? BackH * Lg : 0f) + hdrs * (GroupH + GroupMargin) * Lg + (danger ? 12f * Lg : 0f) + visK * RowH * Lg;
 
             float left = DockX(side);
             float maxTop = Math.Max(TopMargin, H - BotMargin - h);
@@ -278,8 +303,9 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             {
                 if (withBack) { d.Rows.Add(new DockRow { Index = -2, Rect = MenuRect.Of(innerL, y, innerW, BackH * Lg) }); y += BackH * Lg; }
                 string last = null; bool ruled = false;
-                for (int i = offset; i < offset + k; i++)
+                for (int step = 0; step < visK; step++)
                 {
+                    int i = step < normalK ? offset + step : normalN + (step - normalK);
                     string g = list[i].Group;
                     if (g != null && g != last)
                     {
@@ -288,24 +314,23 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                     }
                     last = g;
                     if (list[i].Kind == MenuKind.Danger && !ruled) { d.RuleY = y + 6f * Lg; y += 12f * Lg; ruled = true; }
-                    d.Rows.Add(new DockRow { Index = i, Rect = MenuRect.Of(innerL, y, innerW, RowH * Lg) });
+                    d.Rows.Add(new DockRow { Index = i, Digit = step < 9 ? step + 1 : 0, Rect = MenuRect.Of(innerL, y, innerW, RowH * Lg) });
                     y += RowH * Lg;
                 }
-                y += (maxHdrs - hdrs) * (GroupH + GroupMargin) * Lg;
             }
             else y += 96f * T;
             float listBottom = y + ListPad * Lg;
-            if (footer) d.Footer = MenuRect.Of(left + 1f, listBottom, DockW - 2f, FooterH * Lg - 1f);
+            if (d.HasFooter) d.Footer = MenuRect.Of(left + 1f, listBottom, DockW - 2f, FooterH * Lg - 1f);
             if (d.Overflow)
             {
                 float cw = 6f * T, ch = 22f * T, cy = top + 1f + 10f * Lg;
-                float wUp = metrics.Width("▲" + offset, MenuFont.Badge) * T + cw, wDn = metrics.Width("▼" + Math.Max(0, n - offset - cap), MenuFont.Badge) * T + cw;
+                float wUp = metrics.Width("▲" + offset, MenuFont.Badge) * T + cw, wDn = metrics.Width("▼" + Math.Max(0, normalN - offset - normalCap), MenuFont.Badge) * T + cw;
                 float right = left + DockW - 1f - 14f * T;
                 d.ChipDown = MenuRect.Of(right - wDn, cy, wDn, ch);
                 d.ChipUp = MenuRect.Of(right - wDn - wUp, cy, wUp, ch);
                 float trackT = listTop + ListPad * Lg, trackH = listBottom - ListPad * Lg - trackT;
                 d.RailTrack = MenuRect.Of(left + DockW - 1f - 4f, trackT, 2f, trackH);
-                d.RailThumb = MenuRect.Of(left + DockW - 1f - 4f, trackT + trackH * offset / n, 2f, trackH * cap / n);
+                d.RailThumb = MenuRect.Of(left + DockW - 1f - 4f, trackT + trackH * offset / normalN, 2f, trackH * normalCap / normalN);
             }
         }
 

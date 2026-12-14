@@ -12,6 +12,7 @@ using BoscaliSummer.Features.Theater.Patches.CombatAdjust;
 using BoscaliSummer.Features.Theater.Patches.TheaterOps;
 using BoscaliSummer.Features.Theater.Patches.Trenches;
 using BoscaliSummer.Features.Theater.Patches.UrbanCombat;
+using BoscaliSummer.Features.Theater.Presentation.Events;
 using BoscaliSummer.Features.Theater.Presentation.Trenches;
 using BoscaliSummer.Features.Theater.Presentation.UrbanCombat;
 using BoscaliSummer.Features.Theater.Presentation.War;
@@ -55,6 +56,16 @@ internal sealed class TheaterModule : FeatureModule
         typeof(MissionPositionAdvancePriorityPatch),
         typeof(MissionPositionDeliveryPriorityPatch),
         typeof(GroundFrontDepotPatch),
+        typeof(PathfindingAbeamArrivalPatch),
+        typeof(GroundVehicleBumpReverseSettlePatch),
+        typeof(RepairerAntiHijackPatch),
+        typeof(TurretStancePriorityPatch),
+        typeof(TurretControllerStancePatch),
+        typeof(FireControlSalvoStancePatch),
+        typeof(CombatAiStanceWeightPatch),
+        typeof(CaptureScaledTimePatch),
+        typeof(TurretEngagedRescanThrottlePatch),
+        typeof(FactionHqTrackingDedupPatch),
         typeof(NavalFrontChooseTargetPatch),
         typeof(AirMissionStationPatch),
         typeof(AirMissileFlarePatch),
@@ -89,7 +100,7 @@ internal sealed class TheaterModule : FeatureModule
         _ = new NationSettings(ctx);
         _ = new HighCommandSettings(ctx);
         _ = new DynamicOperationsSettings(ctx);
-        _ = new EventsSettings(ctx);
+        var eventsSettings = new EventsSettings(ctx);
         var trenchSettings = new TrenchesSettings(ctx);
         var theaterOpsSettings = new TheaterOpsSettings(ctx, WarRegimentSteerer.HasRtsCommander);
 
@@ -164,7 +175,7 @@ internal sealed class TheaterModule : FeatureModule
         WarRegimentSteerer warSteerer = ctx.AddSceneService<WarRegimentSteerer>(61);
         WarSpineService warSpine = ctx.AddSceneService<WarSpineService>(60);
         warSteerer.Configure(warSpine, () => theaterOpsSettings.FrontlineTacticsEnabled.Value);
-        warSpine.Configure(warNet, warSteerer, ctx.Logger);
+        warSpine.Configure(warNet, warSteerer, ctx.Logger, eventsSettings);
         warNet.Configure(warSpine);
         ctx.AddNetMessage<WarSnapshotMessage>(WarNet.WriteSnapshot, WarNet.ReadSnapshot, onClient: warNet.ReceiveSnapshot);
         ctx.AddNetMessage<WarDeltaMessage>(WarNet.WriteDelta, WarNet.ReadDelta, onClient: warNet.ReceiveDelta);
@@ -181,7 +192,13 @@ internal sealed class TheaterModule : FeatureModule
         UnitReportKilledPatch.AfterReport += warSpine.OnUnitKilled;
         ctx.OnTeardown(() => UnitReportKilledPatch.AfterReport -= warSpine.OnUnitKilled);
         if (!Application.isBatchMode)
+        {
             ctx.AddSceneService<WarFrontMapLayer>(68);
+            ctx.AddSceneService<EventsAlertBanner>(75).Configure(eventsSettings);
+            ctx.AddSceneService<EncyclopediaWindow>(76).Configure(eventsSettings);
+            ctx.AddMfdPage(new EventsMfdPanel(eventsSettings));
+            ctx.AddMfdPage(new EncyclopediaMfdPanel(eventsSettings));
+        }
 
         // Core.State & Core.Effects bindings (all theater layers unified via WarSpineService adapters)
         WorldFireService.IsBuildingOccupied = GarrisonOccupancy.IsOccupied;
@@ -197,6 +214,7 @@ internal sealed class TheaterModule : FeatureModule
         TheaterState.BindUrbanSiege(alarm);
         TheaterState.BindBaseDefenseAlarm(() => alarm.IsBaseUnderAttack);
         TheaterState.BindFortification(garrisons.TryFortify, garrisons.Fortify);
+        TheaterState.BindZoneUrban(garrisons.TryFortifyZone, garrisons.QueryZoneUrban);
         TheaterState.AirAssault.Bind(new AirAssaultHandler(assault, assaultNet));
         SecondaryObjectivesState.Bind(warSpine.Adapters);
         JobBoardState.RegisterSource(warSpine.Adapters.CreateJobBoardSource());
@@ -209,6 +227,7 @@ internal sealed class TheaterModule : FeatureModule
             if (warSpine != null) warSpine.TeardownReset();
             SiegeFloorPatch.Reset();
             AirMissileFlarePatch.Reset();
+            GroundControlBridge.Reset();
             TheaterState.ClearBindings();
             WarState.Unbind();
             SecondaryObjectivesState.Unbind();

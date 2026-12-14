@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
@@ -8,13 +10,55 @@ internal static class GeneralRadialPage
 {
     public const int MaxChoices = 4;
 
+    internal sealed class BrigadeEntry
+    {
+        public int Id;
+        public string Callsign = "";
+        public WarBrigadeTemplate Template;
+        public WarBrigadeMission Mission;
+        public string FrontName = "";
+        public int AliveCount;
+        public int MaxCount;
+        public bool InMicroOverride;
+        public readonly List<WorldWarDestFront> Destinations = new List<WorldWarDestFront>(MaxChoices);
+    }
+
+    internal sealed class WarExtras
+    {
+        public bool SeatLocked;
+        public readonly List<BrigadeEntry> Brigades = new List<BrigadeEntry>(MaxChoices);
+
+        public void Reset()
+        {
+            SeatLocked = false;
+            Brigades.Clear();
+        }
+    }
+
+    private static readonly ConditionalWeakTable<MenuWorld, WarExtras> extrasTable =
+        new ConditionalWeakTable<MenuWorld, WarExtras>();
+
+    internal static WarExtras ExtrasOf(MenuWorld w) => extrasTable.GetOrCreateValue(w);
+
+    internal static bool TryGetExtras(MenuWorld w, out WarExtras extras)
+    {
+        if (w != null && extrasTable.TryGetValue(w, out extras)) return true;
+        extras = null;
+        return false;
+    }
+
     public static MenuCategory Build(MenuWorld w, Func<MenuRow, Action> bind, float angle, string key)
     {
+        bool seatLocked = TryGetExtras(w, out WarExtras extras)
+            ? extras.SeatLocked
+            : (WarState.Available && w.WarSide != 0 && WarState.GetSeat(w.WarSide).SeatLocked);
+
         string frontShort = w.WarSelectedFrontName.Length > 0
             ? MenuText.Upper(w.WarSelectedFrontName, 14)
             : "NO FRONT";
-        string seatTag = w.WarSeated ? "YOU" : w.WarSeatHolder.Length > 0
-            ? MenuText.Upper(w.WarSeatHolder, 10)
+        string seatTag = w.WarSeated ? "YOU"
+            : seatLocked ? "LOCKED"
+            : w.WarSeatHolder.Length > 0 ? MenuText.Upper(w.WarSeatHolder, 10)
             : "AI";
         string lookTag = w.WarFrontSource == WarFrontSource.Look ? "LOOK: " + frontShort : frontShort;
 
@@ -22,7 +66,7 @@ internal static class GeneralRadialPage
         {
             Context = seatTag + MenuText.Dot + lookTag,
             DynamicRows = true,
-            HubNote = lookTag + MenuText.Dot + (w.WarSeated ? "SEATED" : "AI CMD"),
+            HubNote = lookTag + MenuText.Dot + (w.WarSeated ? "SEATED" : seatLocked ? "SEAT LOCKED" : "AI CMD"),
             HubWarn = !w.WarSeated,
             Reason = "NO WAR",
             EmptyTitle = "THEATER INACTIVE",
@@ -31,15 +75,36 @@ internal static class GeneralRadialPage
 
         if (!w.WarAvailable) return cat;
 
-        cat.Rows.Add(Reg(BuildSeatRow(w), bind));
-        cat.Rows.Add(Reg(BuildFrontRow(w, bind), bind));
-        cat.Rows.Add(Reg(BuildOrdersRow(w, bind, frontShort), bind));
-        cat.Rows.Add(Reg(BuildStaffRow(w, bind, frontShort), bind));
+        cat.Rows.Add(InGroup("COMMAND", Reg(BuildSeatRow(w, seatLocked), bind)));
+        cat.Rows.Add(InGroup("COMMAND", Reg(BuildFrontRow(w, bind), bind)));
+
+        WorldWarFront sel = SelectedFront(w);
+        string holdPreview = sel != null && sel.PreviewPostureHold.Length > 0 ? sel.PreviewPostureHold : "DIG IN & HOLD LINE";
+        string atkPreview = sel != null && sel.PreviewPostureAttack.Length > 0 ? sel.PreviewPostureAttack : "PRESS FORWARD ALONG FRONT";
+        string fbPreview = sel != null && sel.PreviewPostureFallBack.Length > 0 ? sel.PreviewPostureFallBack : "YIELD GROUND, CONSERVE FORCE";
+        string seatBlock = SeatBlockReason(w, seatLocked) ?? (w.WarSelectedFrontId <= 0 ? "NO FRONT" : null);
+        WarIntent intent = sel?.Directive.Intent ?? WarIntent.Auto;
+
+        cat.Rows.Add(InGroup("POSTURE", MakeVerbAction("general/verb/posture/hold", "escort", "HOLD LINE", holdPreview, intent == WarIntent.Hold, seatBlock, false, bind)));
+        cat.Rows.Add(InGroup("POSTURE", MakeVerbAction("general/verb/posture/attack", "engage", "ADVANCE FRONT", atkPreview, intent == WarIntent.Advance, seatBlock, false, bind)));
+        cat.Rows.Add(InGroup("POSTURE", MakeVerbAction("general/verb/posture/fallback", "break-off", "FALL BACK", fbPreview, intent == WarIntent.Withdraw, seatBlock, false, bind)));
+        cat.Rows.Add(InGroup("POSTURE", MakeVerbAction("general/verb/staff/delegate", "scope", "DELEGATE INTENT", "STAFF CHOOSES OBJECTIVES", intent == WarIntent.Auto, seatBlock, false, bind)));
+
+        cat.Rows.Add(InGroup("ORDERS", Reg(BuildOffensiveSubmenu(w, bind, frontShort, seatLocked), bind)));
+        cat.Rows.Add(InGroup("ORDERS", Reg(BuildAggressivenessSubmenu(w, bind, frontShort, seatLocked), bind)));
+        cat.Rows.Add(InGroup("ORDERS", Reg(BuildReassignSubmenu(w, bind, extras, seatLocked), bind)));
+        cat.Rows.Add(InGroup("ORDERS", Reg(BuildStaffRow(w, bind, frontShort, seatLocked), bind)));
 
         if (w.WarSeated)
         {
             cat.Badge = "SEAT";
             cat.BadgeShow = true;
+        }
+        else if (seatLocked)
+        {
+            cat.Badge = "LOCKED";
+            cat.BadgeShow = true;
+            cat.BadgeAlert = true;
         }
         else if (w.WarFrontSource == WarFrontSource.Look)
         {
@@ -55,7 +120,7 @@ internal static class GeneralRadialPage
         return cat;
     }
 
-    private static MenuRow BuildSeatRow(MenuWorld w)
+    private static MenuRow BuildSeatRow(MenuWorld w, bool seatLocked)
     {
         if (w.WarSeated)
         {
@@ -63,16 +128,34 @@ internal static class GeneralRadialPage
                 "general/seat/release",
                 "cockpit-view",
                 "RELEASE SEAT",
-                "STAFF ACTIVE",
+                seatLocked ? "SEAT LOCKED" + MenuText.Dot + "STAFF ACTIVE" : "STAFF ACTIVE",
                 "KEEP ORDERS AND RELEASE SEAT",
                 "SEAT RELEASED",
                 MenuTone.Active);
-            rel.Pill = "YOU";
-            rel.PreviewNote = "STANDING ORDERS STAY IN FORCE";
+            rel.Pill = seatLocked ? "LOCK" : "YOU";
+            rel.PreviewNote = seatLocked ? "SEAT LOCKED BY HOST" + MenuText.Dot + "ORDERS STAY" : "STANDING ORDERS STAY IN FORCE";
             return rel;
         }
 
         string holder = w.WarSeatHolder.Length > 0 ? MenuText.Upper(w.WarSeatHolder, 14) : "";
+        if (seatLocked)
+        {
+            MenuRow locked = MenuRow.Action(
+                "general/seat/take",
+                "ping-rally",
+                "TAKE SEAT",
+                "SEAT LOCKED",
+                holder.Length > 0 ? "SEAT LOCKED · HELD BY " + holder : "SEAT LOCKED BY HOST",
+                "SEAT TAKEN",
+                MenuTone.Caution);
+            locked.Pill = "LOCKED";
+            locked.PreviewNote = holder.Length > 0 ? "SEAT LOCKED" + MenuText.Dot + "HELD BY " + holder : "SEAT LOCKED BY HOST";
+            locked.PreviewWarn = true;
+            if (!w.WarCanTakeSeat)
+                locked.Blocked = "SEAT LOCKED";
+            return locked;
+        }
+
         MenuRow take = MenuRow.Action(
             "general/seat/take",
             "ping-rally",
@@ -158,38 +241,10 @@ internal static class GeneralRadialPage
         return frontSub;
     }
 
-    private static MenuRow BuildOrdersRow(MenuWorld w, Func<MenuRow, Action> bind, string frontShort)
-    {
-        var verbs = new List<MenuRow>(MaxChoices)
-        {
-            Reg(BuildPostureSubmenu(w, bind, frontShort), bind),
-            Reg(BuildOffensiveSubmenu(w, bind, frontShort), bind),
-            Reg(BuildReassignSubmenu(w, bind), bind),
-            Reg(BuildAggressivenessSubmenu(w, bind, frontShort), bind),
-        };
-
-        string state = w.WarSeated
-            ? frontShort + MenuText.Dot + "4 VERBS"
-            : "TAKE SEAT FIRST";
-        MenuRow orders = MenuRow.Submenu(
-            "general/orders",
-            "engage",
-            "ORDERS",
-            state,
-            "POSTURE, OFFENSIVE, REASSIGN, AGGRESSIVENESS",
-            frontShort,
-            "VERBS",
-            verbs);
-        orders.Pill = w.WarSeated ? "4" : "LOCK";
-        orders.PreviewNote = w.WarSeated ? frontShort + MenuText.Dot + "4 COMMANDS" : "TAKE SEAT TO ISSUE ORDERS";
-        orders.PreviewWarn = !w.WarSeated;
-        return orders;
-    }
-
-    private static MenuRow BuildStaffRow(MenuWorld w, Func<MenuRow, Action> bind, string frontShort)
+    private static MenuRow BuildStaffRow(MenuWorld w, Func<MenuRow, Action> bind, string frontShort, bool seatLocked)
     {
         WarDirective plan = SelectedFront(w)?.Directive ?? default;
-        string blocked = SeatBlockReason(w) ?? (w.WarSelectedFrontId <= 0 ? "NO FRONT" : null);
+        string blocked = SeatBlockReason(w, seatLocked) ?? (w.WarSelectedFrontId <= 0 ? "NO FRONT" : null);
         var choices = new List<MenuRow>(MaxChoices)
         {
             MakeVerbAction("general/verb/staff/main", "ping-rally", "MAIN EFFORT", "FIRST FOR SUPPLY AND RESERVES",
@@ -214,42 +269,9 @@ internal static class GeneralRadialPage
     private static string SupportText(WarSupport value) =>
         value == WarSupport.Opening ? "BUILDUP ONLY" : value == WarSupport.Manual ? "MANUAL" : "AUTO";
 
-    private static MenuRow BuildPostureSubmenu(MenuWorld w, Func<MenuRow, Action> bind, string frontShort)
+    private static MenuRow BuildOffensiveSubmenu(MenuWorld w, Func<MenuRow, Action> bind, string frontShort, bool seatLocked)
     {
-        WorldWarFront sel = SelectedFront(w);
-        string holdPreview = sel != null && sel.PreviewPostureHold.Length > 0 ? sel.PreviewPostureHold : "DIG IN & HOLD LINE";
-        string atkPreview = sel != null && sel.PreviewPostureAttack.Length > 0 ? sel.PreviewPostureAttack : "PRESS FORWARD ALONG FRONT";
-        string fbPreview = sel != null && sel.PreviewPostureFallBack.Length > 0 ? sel.PreviewPostureFallBack : "YIELD GROUND, CONSERVE FORCE";
-
-        string seatBlock = SeatBlockReason(w);
-        if (seatBlock == null && w.WarSelectedFrontId <= 0) seatBlock = "NO FRONT";
-
-        WarIntent intent = sel?.Directive.Intent ?? WarIntent.Auto;
-        var choices = new List<MenuRow>(MaxChoices)
-        {
-            MakeVerbAction("general/verb/posture/hold", "escort", "HOLD", holdPreview, intent == WarIntent.Hold, seatBlock, false, bind),
-            MakeVerbAction("general/verb/posture/attack", "engage", "ADVANCE", atkPreview, intent == WarIntent.Advance, seatBlock, false, bind),
-            MakeVerbAction("general/verb/posture/fallback", "break-off", "FALL BACK", fbPreview, intent == WarIntent.Withdraw, seatBlock, false, bind),
-            MakeVerbAction("general/verb/staff/delegate", "scope", "DELEGATE", "STAFF CHOOSES OBJECTIVES", intent == WarIntent.Auto, seatBlock, false, bind),
-        };
-
-        MenuRow sub = MenuRow.Submenu(
-            "general/orders/posture",
-            "escort",
-            "POSTURE",
-            "NOW: " + PostureWord(w.WarSelectedPosture),
-            "SET INTENT OR DELEGATE",
-            frontShort,
-            "POSTURE",
-            choices);
-        sub.Pill = ShortPosture(w.WarSelectedPosture);
-        sub.PreviewNote = frontShort + MenuText.Dot + "POSTURE: " + PostureWord(w.WarSelectedPosture);
-        return sub;
-    }
-
-    private static MenuRow BuildOffensiveSubmenu(MenuWorld w, Func<MenuRow, Action> bind, string frontShort)
-    {
-        string seatBlock = SeatBlockReason(w);
+        string seatBlock = SeatBlockReason(w, seatLocked);
         var choices = new List<MenuRow>(MaxChoices);
         int limit = Math.Min(w.WarTargets.Count, MaxChoices);
         for (int i = 0; i < limit; i++)
@@ -264,7 +286,7 @@ internal static class GeneralRadialPage
                 preview,
                 "TARGET: " + MenuText.Upper(t.Name, 14));
             row.Index = t.ZoneId;
-            row.Pill = t.OddsRatio > 0f ? t.OddsRatio.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "X" : "TGT";
+            row.Pill = t.OddsRatio > 0f ? t.OddsRatio.ToString("0.0", CultureInfo.InvariantCulture) + "X" : "TGT";
             row.PreviewNote = preview;
             if (seatBlock != null) row.Blocked = seatBlock;
             choices.Add(Reg(row, bind));
@@ -286,69 +308,52 @@ internal static class GeneralRadialPage
             frontShort,
             "TARGETS",
             choices);
-        sub.Pill = w.WarTargets.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        sub.Pill = w.WarTargets.Count.ToString(CultureInfo.InvariantCulture);
         sub.PreviewNote = frontShort + MenuText.Dot + (w.WarTargets.Count > 0 ? "PICK OFFENSIVE TARGET" : "NO TARGET IN 3 HOPS");
         return sub;
     }
 
-    private static MenuRow BuildReassignSubmenu(MenuWorld w, Func<MenuRow, Action> bind)
+    private static MenuRow BuildReassignSubmenu(MenuWorld w, Func<MenuRow, Action> bind, WarExtras extras, bool seatLocked)
     {
-        string seatBlock = SeatBlockReason(w);
-        var regRows = new List<MenuRow>(MaxChoices);
+        string seatBlock = SeatBlockReason(w, seatLocked);
+        if (extras != null && extras.Brigades.Count > 0)
+            return BuildBrigadeReassignSubmenu(extras.Brigades, bind, seatBlock);
+
+        var flatMoves = new List<MenuRow>(MaxChoices * 2);
         int regLimit = Math.Min(w.WarRegiments.Count, MaxChoices);
         for (int i = 0; i < regLimit; i++)
         {
             WorldWarRegiment r = w.WarRegiments[i];
-            var destRows = new List<MenuRow>(MaxChoices);
             int destLimit = Math.Min(r.Destinations.Count, MaxChoices);
             for (int j = 0; j < destLimit; j++)
             {
                 WorldWarDestFront d = r.Destinations[j];
+                string destShort = MenuText.Upper(d.Name, 11);
+                string label = MenuText.Upper("R" + r.Id + " TO " + destShort, 22);
                 string preview = d.PreviewLine.Length > 0 ? MenuText.Upper(d.PreviewLine, 30) : "MOVE TO " + MenuText.Upper(d.Name, 14);
                 MenuRow destRow = MenuRow.Action(
                     "general/verb/reassign/" + r.Id + "/" + d.FrontId,
                     "form-up",
-                    MenuText.Upper(d.Name, 18),
-                    preview,
-                    preview,
+                    label,
+                    MenuText.Upper(r.FrontName, 14) + " (" + r.UnitCount + "U)",
+                    preview.Replace(MenuText.Dot, " / "),
                     "MOVING REG " + r.Id,
                     d.HasGapWarning ? MenuTone.Caution : MenuTone.Normal);
+                destRow.Group = "REG " + r.Id + " (" + ShortRole(r.Role) + ")";
                 destRow.Index = d.FrontId;
                 destRow.Pill = d.HasGapWarning ? "GAP!" : "MOVE";
                 destRow.PreviewNote = preview;
                 destRow.PreviewWarn = d.HasGapWarning;
                 if (seatBlock != null) destRow.Blocked = seatBlock;
-                destRows.Add(Reg(destRow, bind));
+                flatMoves.Add(Reg(destRow, bind));
             }
-
-            if (destRows.Count == 0)
-            {
-                MenuRow none = MenuRow.Action("general/orders/reassign/" + r.Id + "/none", "form-up", "NO OTHER FRONT", "ONLY ONE FRONT", "NEED 2+ FRONTS TO MOVE");
-                none.Blocked = "NO DEST";
-                destRows.Add(none);
-            }
-
-            string regLabel = "REG " + r.Id + " (" + ShortRole(r.Role) + ")";
-            string regState = MenuText.Upper(r.FrontName, 14) + MenuText.Dot + r.UnitCount + "U";
-            MenuRow regSub = MenuRow.Submenu(
-                "general/orders/reassign/" + r.Id,
-                "form-up",
-                regLabel,
-                regState,
-                "PICK DESTINATION FRONT",
-                regLabel,
-                "DEST",
-                destRows);
-            regSub.Pill = r.UnitCount + "U";
-            regSub.PreviewNote = regLabel + MenuText.Dot + regState;
-            regRows.Add(Reg(regSub, bind));
         }
 
-        if (regRows.Count == 0)
+        if (flatMoves.Count == 0)
         {
-            MenuRow none = MenuRow.Action("general/orders/reassign/none", "form-up", "NO REGIMENTS", "NO FORCES ASSIGNED", "NO FRIENDLY REGIMENTS");
+            MenuRow none = MenuRow.Action("general/orders/reassign/none", "form-up", "NO MOVES AVAILABLE", "NO FORCES OR DEST", "NEED BRIGADE AND 2+ FRONTS");
             none.Blocked = "NONE";
-            regRows.Add(none);
+            flatMoves.Add(none);
         }
 
         MenuRow sub = MenuRow.Submenu(
@@ -358,21 +363,109 @@ internal static class GeneralRadialPage
             w.WarRegiments.Count > 0 ? w.WarRegiments.Count + " REGIMENTS" : "NO REGIMENTS",
             "MOVE REGIMENT TO ANOTHER FRONT",
             "REASSIGN",
-            "REGIMENTS",
-            regRows);
-        sub.Pill = w.WarRegiments.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        sub.PreviewNote = w.WarRegiments.Count > 0 ? "PICK REGIMENT TO MOVE" : "NO REGIMENTS";
+            "MOVES",
+            flatMoves);
+        sub.Pill = w.WarRegiments.Count.ToString(CultureInfo.InvariantCulture);
+        sub.PreviewNote = w.WarRegiments.Count > 0 ? "PICK REGIMENT TRANSFER" : "NO REGIMENTS";
         return sub;
     }
 
-    private static MenuRow BuildAggressivenessSubmenu(MenuWorld w, Func<MenuRow, Action> bind, string frontShort)
+    private static MenuRow BuildBrigadeReassignSubmenu(List<BrigadeEntry> brigades, Func<MenuRow, Action> bind, string seatBlock)
+    {
+        var flatMoves = new List<MenuRow>(MaxChoices * 2);
+        int brigLimit = Math.Min(brigades.Count, MaxChoices);
+        for (int i = 0; i < brigLimit; i++)
+        {
+            BrigadeEntry b = brigades[i];
+            string callsign = !string.IsNullOrEmpty(b.Callsign)
+                ? MenuText.Upper(b.Callsign, 12)
+                : "B" + b.Id.ToString(CultureInfo.InvariantCulture);
+            string tmpl = ShortTemplate(b.Template);
+            string mission = ShortMission(b.Mission);
+            int maxCount = Math.Max(b.AliveCount, b.MaxCount);
+            string strength = b.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" + maxCount.ToString(CultureInfo.InvariantCulture);
+            string group = callsign + MenuText.Dot + tmpl + " " + strength;
+            string stateBase = mission + MenuText.Dot + MenuText.Upper(b.FrontName, 10) + " (" + strength + ")";
+
+            if (b.InMicroOverride)
+            {
+                string rejoinPreview = callsign + MenuText.Dot + tmpl + MenuText.Dot + "REJOIN " + MenuText.Upper(b.FrontName, 10);
+                MenuRow rejoin = MenuRow.Action(
+                    "general/verb/brigade/rejoin/" + b.Id,
+                    "form-up",
+                    MenuText.Upper("REJOIN " + callsign, 22),
+                    stateBase,
+                    "RELEASE MICRO OVERRIDE / RETURN TO " + MenuText.Upper(b.FrontName, 14),
+                    "REJOINING " + callsign,
+                    MenuTone.Caution);
+                rejoin.Group = group;
+                rejoin.Index = b.Id;
+                rejoin.Pill = "REJOIN";
+                rejoin.PreviewNote = MenuText.Upper(rejoinPreview, 30);
+                if (seatBlock != null) rejoin.Blocked = seatBlock;
+                flatMoves.Add(Reg(rejoin, bind));
+            }
+
+            int destLimit = Math.Min(b.Destinations.Count, MaxChoices);
+            for (int j = 0; j < destLimit; j++)
+            {
+                WorldWarDestFront d = b.Destinations[j];
+                string destShort = MenuText.Upper(d.Name, 9);
+                string label = MenuText.Upper(MenuText.Upper(callsign, 9) + " TO " + destShort, 22);
+                string preview = d.PreviewLine.Length > 0 ? MenuText.Upper(d.PreviewLine, 30) : "ASSIGN TO " + MenuText.Upper(d.Name, 14);
+                MenuRow destRow = MenuRow.Action(
+                    "general/verb/reassign/" + b.Id + "/" + d.FrontId,
+                    "form-up",
+                    label,
+                    stateBase,
+                    preview.Replace(MenuText.Dot, " / "),
+                    "ASSIGNING " + callsign,
+                    d.HasGapWarning ? MenuTone.Caution : MenuTone.Normal);
+                destRow.Group = group;
+                destRow.Index = d.FrontId;
+                destRow.Pill = d.HasGapWarning ? "GAP!" : "MOVE";
+                destRow.PreviewNote = preview;
+                destRow.PreviewWarn = d.HasGapWarning;
+                if (seatBlock != null) destRow.Blocked = seatBlock;
+                flatMoves.Add(Reg(destRow, bind));
+            }
+        }
+
+        if (flatMoves.Count == 0)
+        {
+            MenuRow none = MenuRow.Action("general/orders/reassign/none", "form-up", "NO MOVES AVAILABLE", "NO FORCES OR DEST", "NEED BRIGADE AND 2+ FRONTS");
+            none.Blocked = "NONE";
+            flatMoves.Add(none);
+        }
+
+        MenuRow sub = MenuRow.Submenu(
+            "general/orders/reassign",
+            "form-up",
+            "REASSIGN",
+            brigades.Count.ToString(CultureInfo.InvariantCulture) + " BRIGADES",
+            "REASSIGN OR REJOIN BRIGADE",
+            "REASSIGN",
+            "MOVES",
+            flatMoves);
+        sub.Pill = brigades.Count.ToString(CultureInfo.InvariantCulture);
+        sub.PreviewNote = "PICK BRIGADE TRANSFER OR REJOIN";
+        return sub;
+    }
+
+    private static MenuRow InGroup(string group, MenuRow row)
+    {
+        row.Group = group;
+        return row;
+    }
+
+    private static MenuRow BuildAggressivenessSubmenu(MenuWorld w, Func<MenuRow, Action> bind, string frontShort, bool seatLocked)
     {
         WorldWarFront sel = SelectedFront(w);
         string carefulPrev = sel != null && sel.PreviewAggrCareful.Length > 0 ? sel.PreviewAggrCareful : "SLOWER LAUNCH, LOWER LOSSES";
         string balancedPrev = sel != null && sel.PreviewAggrBalanced.Length > 0 ? sel.PreviewAggrBalanced : "STANDARD LAUNCH & LOSSES";
         string rushPrev = sel != null && sel.PreviewAggrRush.Length > 0 ? sel.PreviewAggrRush : "FASTEST LAUNCH, HIGHER LOSSES";
 
-        string seatBlock = SeatBlockReason(w);
+        string seatBlock = SeatBlockReason(w, seatLocked);
         if (seatBlock == null && w.WarSelectedFrontId <= 0) seatBlock = "NO FRONT";
 
         var choices = new List<MenuRow>(3)
@@ -412,7 +505,7 @@ internal static class GeneralRadialPage
             icon,
             label,
             upperPreview,
-            upperPreview,
+            upperPreview.Replace(MenuText.Dot, " / "),
             label,
             current ? MenuTone.Active : warn ? MenuTone.Caution : MenuTone.Normal);
         row.Pill = current ? "NOW" : warn ? "RISK" : null;
@@ -435,12 +528,14 @@ internal static class GeneralRadialPage
         return w.WarFronts.Count > 0 ? w.WarFronts[0] : null;
     }
 
-    private static string SeatBlockReason(MenuWorld w)
+    private static string SeatBlockReason(MenuWorld w, bool seatLocked)
     {
         if (w.WarSeated) return null;
-        if (!w.WarCanTakeSeat && w.WarSeatHolder.Length > 0)
+        if (seatLocked) return "SEAT LOCKED";
+        if (w.WarCanTakeSeat) return null;
+        if (w.WarSeatHolder.Length > 0)
             return "SEAT HELD BY " + MenuText.Upper(w.WarSeatHolder, 12);
-        return "TAKE SEAT FIRST";
+        return "SEAT UNAVAILABLE";
     }
 
     private static string SourceWord(WarFrontSource src) => src switch
@@ -484,5 +579,31 @@ internal static class GeneralRadialPage
         WarRegimentRole.Strike => "STK",
         WarRegimentRole.Reserve => "RES",
         _ => "LINE",
+    };
+
+    private static string ShortTemplate(WarBrigadeTemplate t) => t switch
+    {
+        WarBrigadeTemplate.Armored => "ARM",
+        WarBrigadeTemplate.Mech => "MECH",
+        WarBrigadeTemplate.Recon => "REC",
+        WarBrigadeTemplate.ShoradSam => "SAM",
+        WarBrigadeTemplate.Artillery => "ART",
+        WarBrigadeTemplate.Engineer => "ENG",
+        WarBrigadeTemplate.UrbanAssault => "URB",
+        WarBrigadeTemplate.ConvoyEscort => "ESC",
+        WarBrigadeTemplate.Logistics => "LOG",
+        _ => "BRG",
+    };
+
+    private static string ShortMission(WarBrigadeMission m) => m switch
+    {
+        WarBrigadeMission.Fallback => "FALLBACK",
+        WarBrigadeMission.Garrison => "GARRISON",
+        WarBrigadeMission.Patrol => "PATROL",
+        WarBrigadeMission.ConvoyEscort => "ESCORT",
+        WarBrigadeMission.FireSupport => "FIRES",
+        WarBrigadeMission.Reserve => "RESERVE",
+        WarBrigadeMission.MicroOverride => "MICRO",
+        _ => "FRONT",
     };
 }

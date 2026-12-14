@@ -18,7 +18,7 @@ public sealed class AvCell : AvPart
     private string onWord, offWord;
     private bool on, hover, pressed, interactable = true, tileMode;
     private AvHit hit;
-    private AvFx fx;
+    private CellMotion motion;
     private AvSlot lastSlot;
     private bool placed;
     private int styledLook = -1, styledGen = -1;
@@ -55,15 +55,26 @@ public sealed class AvCell : AvPart
         c.sub = AvText.Make(c.Rect, "Sub", AvTextRole.ProseSmall, subText ?? "", tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
         c.stateWord = AvText.Make(c.Rect, "State", AvTextRole.Label, "", TextAlignmentOptions.TopRight);
         AvText.Fit(c.stateWord, false);
-        c.fx = AvFx.On(c.frame);
+        c.motion = c.Rect.gameObject.AddComponent<CellMotion>();
+        c.motion.Frame = c.frame;
+        c.motion.enabled = false;
         AvHit hit = c.hit = AvHit.On(c.frame);
         hit.Hover = h => { c.hover = h; c.Restyle(); c.Hovered?.Invoke(h); };
         hit.Press = p => { c.pressed = p; c.Restyle(); };
         hit.Click = e =>
         {
-            if (e.button == PointerEventData.InputButton.Right) { c.OnRightClick?.Invoke(); c.Refresh(); return; }
+            if (e.button == PointerEventData.InputButton.Right)
+            {
+                c.OnRightClick?.Invoke();
+                c.Refresh();
+                hit.Cue = AvUiCue.Press;
+                return;
+            }
             if (e.button != PointerEventData.InputButton.Left || c.set == null) return;
-            c.set(!c.on); c.Refresh();
+            bool was = c.on;
+            c.set(!c.on);
+            c.Refresh();
+            hit.Cue = c.on == was ? AvUiCue.Press : c.on ? AvUiCue.Engage : AvUiCue.Release;
         };
         c.Refresh();
         return c;
@@ -142,7 +153,7 @@ public sealed class AvCell : AvPart
     public void Refresh()
     {
         bool now = get != null && get();
-        if (now != on) { on = now; if (on) fx.Play(AvFxKind.Shine, 0.4f); }
+        if (now != on) on = now;
         bool hadState = stateWord.text.Length > 0;
         AvText.Set(stateWord, on ? onWord : offWord);
         if (hadState != (stateWord.text.Length > 0))
@@ -223,7 +234,7 @@ public sealed class AvCell : AvPart
         }
         if (on && interactable && hover && !pressed && edge.a > 0f) edge = Color.Lerp(edge, AvInk.Ink, .35f);
         frame.Stroke = edge.a > 0f ? 1f : 0f;
-        frame.Paint(fill, edge);
+        motion.SetTarget(fill, edge, pressed ? AvMotion.PressSeconds : AvMotion.HoverSeconds);
         title.color = AvStyleHost.Resolve(c.Color, AvTheme.TextPrimary);
         sub.color = interactable ? AvStyleHost.FuiInk("cell-sub", AvTheme.Dim) : AvInk.Muted;
         stateWord.color = AvStyleHost.FuiInk("cell-state", AvTheme.Disabled, on ? "on" : null);
@@ -242,4 +253,54 @@ public sealed class AvCell : AvPart
     private float Lead => (HasSprite || HasGlyph) ? AvGridTokens.IconTool : Led;
     private float TextWidth(float width) => Mathf.Max(1f, width - 2f * PadX - Lead - 6f -
         (stateWord.text.Length > 0 ? StateW + StateGap : 0f));
+
+    private sealed class CellMotion : MonoBehaviour
+    {
+        public AvFrame Frame;
+        private Color curFill, curEdge, targetFill, targetEdge;
+        private float duration = AvMotion.HoverSeconds;
+        private bool hasPainted;
+
+        public void SetTarget(Color fill, Color edge, float seconds)
+        {
+            targetFill = fill;
+            targetEdge = edge;
+            duration = seconds;
+            if (Frame == null) { enabled = false; return; }
+            if (!hasPainted || !Application.isPlaying || AvMotion.ReducedMotion || !isActiveAndEnabled)
+            {
+                curFill = fill; curEdge = edge;
+                hasPainted = true;
+                enabled = false;
+                Frame.Paint(curFill, curEdge);
+                return;
+            }
+            enabled = !AvMotion.ColorEqual(curFill, targetFill) || !AvMotion.ColorEqual(curEdge, targetEdge);
+        }
+
+        private void OnDisable()
+        {
+            if (hasPainted && Frame != null)
+            {
+                curFill = targetFill; curEdge = targetEdge;
+                Frame.Paint(curFill, curEdge);
+            }
+            enabled = false;
+        }
+
+        private void Update()
+        {
+            if (Frame == null) { enabled = false; return; }
+            float dt = Time.unscaledDeltaTime;
+            curFill = AvMotion.StepColor(curFill, targetFill, dt, duration);
+            curEdge = AvMotion.StepColor(curEdge, targetEdge, dt, duration);
+            Frame.Paint(curFill, curEdge);
+            if (AvMotion.ColorEqual(curFill, targetFill) && AvMotion.ColorEqual(curEdge, targetEdge))
+            {
+                curFill = targetFill; curEdge = targetEdge;
+                Frame.Paint(curFill, curEdge);
+                enabled = false;
+            }
+        }
+    }
 }

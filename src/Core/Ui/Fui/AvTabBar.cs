@@ -140,7 +140,7 @@ public sealed class AvTabBar : AvPart
 
     private void Glide(int from, int to)
     {
-        if (AvFxDriver.ReducedMotion || AvFxDriver.Tier == AvFxTier.Off) return;
+        if (AvMotion.ReducedMotion) return;
         if (glide == null)
         {
             Image bar = AvLay.Solid(Rect, "Glide", Color.clear);
@@ -166,7 +166,6 @@ public sealed class AvTabBar : AvPart
 
 internal sealed class AvTabGlide : MonoBehaviour
 {
-    private const float Seconds = .14f;
     internal Image Bar;
     private Vector3 from, to;
     private float t = 1f;
@@ -182,8 +181,8 @@ internal sealed class AvTabGlide : MonoBehaviour
 
     private void Update()
     {
-        if (AvFxDriver.ReducedMotion || AvFxDriver.Tier == AvFxTier.Off) { Stop(); return; }
-        t += Time.unscaledDeltaTime / Seconds;
+        if (AvMotion.ReducedMotion) { Stop(); return; }
+        t += Time.unscaledDeltaTime / AvMotion.TabGlideSeconds;
         Step();
         if (t >= 1f) Stop();
     }
@@ -192,14 +191,6 @@ internal sealed class AvTabGlide : MonoBehaviour
 
     private void Stop() { t = 1f; Bar.enabled = false; enabled = false; }
 
-    private void Step()
-    {
-        float lead = 1f - Mathf.Pow(1f - Mathf.Clamp01(t * 1.5f), 3f), trail = 1f - Mathf.Pow(1f - Mathf.Clamp01(t), 3f);
-        bool right = to.x >= from.x;
-        float headFrom = right ? from.x + from.z : from.x, headTo = right ? to.x + to.z : to.x;
-        float tailFrom = right ? from.x : from.x + from.z, tailTo = right ? to.x : to.x + to.z;
-        float head = Mathf.Lerp(headFrom, headTo, lead), tail = Mathf.Lerp(tailFrom, tailTo, trail);
-        float y = Mathf.Lerp(from.y, to.y, lead) + AvTabBar.TabHeight - 2f;
-        AvLay.Place((RectTransform)Bar.transform, Mathf.Min(head, tail), y, Mathf.Abs(head - tail), 2f);
-    }
+    private void Step() =>
+        AvMotion.StepTabGlide((RectTransform)Bar.transform, from, to, t, AvTabBar.TabHeight);
 }

@@ -22,6 +22,10 @@ internal sealed partial class StoresHeader
     public const int ArtSlots = CmArtStart + HudCm.MaxStations;
     private const int HeroLit = 0, HeroSpent = 1, CmArtStart = 2;
 
+    // Onset of the IN RNG box and each tile's call box, NaN while not showing: their frames flash only for HudFlash.OnsetS.
+    private float rangeAt = float.NaN;
+    private readonly float[] callAt = { float.NaN, float.NaN, float.NaN, float.NaN };
+
     public bool WeaponDrawn, CmDrawn, CapDrawn;
 
     public bool Beat { get; private set; }
@@ -31,6 +35,9 @@ internal sealed partial class StoresHeader
     public bool HasCm => live && StoresMath.HasExp(d);
 
     public bool HasCap => live && StoresMath.HasPwr(d);
+
+    // Stations only: the game's own countermeasure block sits right above the strip, and with them the line overflowed.
+    public bool HasStrip => live && d.StationCount >= 2;
 
     public void Poll(float time, byte call)
     {
@@ -58,21 +65,25 @@ internal sealed partial class StoresHeader
         live = primed = capPrimed = false;
         WeaponDrawn = CmDrawn = CapDrawn = Beat = false;
         shotAt = float.NegativeInfinity;
+        rangeAt = float.NaN;
+        Array.Fill(callAt, float.NaN);
         for (int i = 0; i < Art.Length; i++) Art[i] = default;
     }
 
+    // Vanilla+ lays out only the strip; Default lays out the hero, the countermeasure tiles and the power bar (BoardBlocks).
     public void Paint(ScopeCanvas g, in BoardGeometry geo, float clock, bool flashOn, bool storesShown)
     {
-        WeaponDrawn = CmDrawn = CapDrawn = false;
+        WeaponDrawn = CmDrawn = CapDrawn = Beat = false;
         for (int i = 0; i < Art.Length; i++) Art[i] = default;
-        bool beat = false;
-        if (!live) { Beat = false; return; }
+        if (!live) return;
         now = clock;
+        if (geo.Strip.Present) PaintStrip(g, geo.Strip);
+        bool beat = false;
         if (HasWeapon && geo.Wpn.Present)
         {
             PaintHero(g, geo.Wpn, flashOn);
             WeaponDrawn = true;
-            beat |= d.InRange;
+            beat |= Flashing(rangeAt);
         }
         if (HasCm && geo.Cm.Present)
         {
@@ -87,10 +98,75 @@ internal sealed partial class StoresHeader
         Beat = beat;
     }
 
+    private float Since(ref float at, bool on)
+    {
+        if (!on) { at = float.NaN; return float.PositiveInfinity; }
+        if (float.IsNaN(at)) at = now;
+        return now - at;
+    }
+
+    private bool Flashing(float at) => now - at < HudFlash.OnsetS;
+
     private static int Put(Span<char> buf, int n, ReadOnlySpan<char> s)
     {
         for (int i = 0; i < s.Length && n < buf.Length; i++) buf[n++] = s[i];
         return n;
+    }
+}
+
+internal sealed partial class StoresHeader
+{
+    private const string StripSep = " · ";
+    private const float StripPad = 12f, StripRuleUp = 6f, StripRuleW = 2f;
+
+    private void PaintStrip(ScopeCanvas g, in BoardRect r)
+    {
+        g.Plate(r.X, r.Y, r.W, r.H, false, PlateCut.BottomLeft);
+        float size = StripLine(g, r, HudType.Body, false) <= r.W - 2f * StripPad ? HudType.Body : HudType.Label;
+        StripLine(g, r, size, true);
+    }
+
+    private float StripLine(ScopeCanvas g, in BoardRect r, float size, bool draw)
+    {
+        Span<char> buf = stackalloc char[40];
+        float x = r.X + StripPad, right = r.Right - StripPad, cy = r.Y + r.H / 2f, sepW = ScopeCanvas.TextW(StripSep, size);
+        int count = d.StationCount;
+        for (int k = 0; k < count; k++)
+        {
+            int n = StripToken(k, buf, out int digits, out ScopeTone tone, out ScopeTone digitTone, out bool selected);
+            ReadOnlySpan<char> t = buf.Slice(0, n);
+            float lead = k > 0 ? sepW : 0f, w = ScopeCanvas.TextW(t, size), room = right - x - lead;
+            if (draw && w > room)
+            {
+                if (room >= ScopeCanvas.TextW("00", size))
+                {
+                    if (k > 0) g.Text(StripSep, x, cy, Dim, size);
+                    g.FitText(t, x + lead, cy, room, tone, size, size);
+                }
+                else g.Text("…", x, cy, Dim, size);
+                break;
+            }
+            if (draw)
+            {
+                if (k > 0) g.Text(StripSep, x, cy, Dim, size);
+                float lw = g.Text(t.Slice(0, digits), x + lead, cy, tone, size);
+                g.Text(t.Slice(digits), x + lead + lw, cy, digitTone, size);
+                if (selected) g.Fill(x + lead, r.Bottom - StripRuleUp, w, StripRuleW, Hi);
+            }
+            x += lead + w;
+        }
+        return x - r.X - StripPad;
+    }
+
+    // Token k is station k; the digits start at `digits` so they can take their own tone.
+    private int StripToken(int k, Span<char> buf, out int digits, out ScopeTone tone, out ScopeTone digitTone, out bool selected)
+    {
+        StoreStation s = d.Stations[k];
+        digits = s.Class == StoreClass.Gun ? Put(buf, 0, "Gun ") : Put(buf, Put(buf, Put(buf, Put(buf, 0, ScopeStr.Int(s.Slot)), " "), StoresMath.ClassWord(s.Class)), " ");
+        selected = k == d.Selected;
+        tone = s.Ammo <= 0 && !s.Reloading ? Dim : selected ? Hi : Ink;
+        digitTone = s.Reloading ? Amber : tone;
+        return Put(buf, digits, ScopeStr.Int(Math.Max(0, s.Ammo)));
     }
 }
 
@@ -169,9 +245,10 @@ internal sealed partial class StoresHeader
         else { tn = cls == StoreClass.Gun ? 0 : Put(tail, Put(tail, 0, ScopeStr.Cat(MfdStrings.Scope.StationPrefix, s.Slot, " ")), StoresMath.ClassWord(cls)); tailTone = Dim; }
         bool call = tailTone != Dim;
         float tw = tn > 0 ? ScopeCanvas.TextW(tail.Slice(0, tn), StoresLayout.WordSize) : 0f;
-        g.FitText(s.Name, x, ny, r.W - (tn > 0 ? StoresLayout.WordGap + tw + (inRange ? 8f : 0f) : 0f), safe ? Dim : Ink, StoresLayout.NameSize, StoresLayout.WordSize, ScopeAlign.Left);
+        g.FitText(s.Name, x, ny, r.W - (tn > 0 ? StoresLayout.WordGap + tw + (inRange ? 8f : 0f) : 0f), safe ? Dim : Ink, StoresLayout.NameSize, AvTypeScale.Floor, ScopeAlign.Left);
         if (tn > 0) g.Text(tail.Slice(0, tn), right - (inRange ? 4f : 0f), ny, tailTone, StoresLayout.WordSize, ScopeAlign.Right, call);
-        if (inRange) g.Box(right - tw - 8f, ny - 9f, tw + 8f, 18f, Hi, flashOn ? 1f : 0.4f);
+        float since = Since(ref rangeAt, inRange);
+        if (inRange) g.Box(right - tw - 8f, ny - 9f, tw + 8f, 18f, Hi, HudFlash.FrameAlpha(since, float.PositiveInfinity));
     }
 
     private void PaintArt(ScopeCanvas g, in StoreStation s, ScopeTone tone, float frac, bool magazine, float x, float by, float w)
@@ -237,7 +314,8 @@ internal sealed partial class StoresHeader
         bool call = StoresMath.Called(c, d.Call), firing = !powered && i < cmUntil.Length && now < cmUntil[i];
         bool empty = !powered && c.Ammo <= 0;
         float mid = tx + (tw - StoresLayout.TileSelInset) / 2f, cy = y + StoresLayout.TileIconY, ny = y + StoresLayout.TileNumY, gx = mid;
-        if (call) g.Box(tx - StoresLayout.TileCallPad, y + StoresLayout.TileCallTop, tw - 3f * StoresLayout.TileCallPad, StoresLayout.TileCallH, Red, flashOn ? 1f : 0.4f);
+        float since = i < callAt.Length ? Since(ref callAt[i], call) : float.PositiveInfinity;
+        if (call) g.Box(tx - StoresLayout.TileCallPad, y + StoresLayout.TileCallTop, tw - 3f * StoresLayout.TileCallPad, StoresLayout.TileCallH, Red, HudFlash.FrameAlpha(since, float.PositiveInfinity));
         if (selected) g.Line(tx, y + ScopeLayout.RuleY, tx + tw - StoresLayout.TileSelInset, y + ScopeLayout.RuleY, Hi, 1f, StoresLayout.SelRuleW);
 
         ScopeTone glyph = empty ? Faint : selected ? Hi : Dim;
@@ -250,7 +328,8 @@ internal sealed partial class StoresHeader
             breathing = c.Active;
             bool full = c.Charge >= 0.98f;
             ScopeTone tone = breathing ? Hi : full ? Ink : Dim;
-            g.FitText(ScopeStr.Cat("", (int)Math.Round(Math.Max(0f, Math.Min(1f, c.Charge)) * 100f), "%"), mid, ny, nw, tone, HudType.Emphasis, HudType.Label, ScopeAlign.Center, true, breathing ? 0.85f + 0.15f * ScopeCanvas.Pulse(now, 1.2f) : 1f);
+            // HudFlash: text never blinks, so an active jammer reads bright and steady.
+            g.FitText(ScopeStr.Cat("", (int)Math.Round(Math.Max(0f, Math.Min(1f, c.Charge)) * 100f), "%"), mid, ny, nw, tone, HudType.Emphasis, AvTypeScale.Floor, ScopeAlign.Center, true);
         }
         else
         {
@@ -259,13 +338,13 @@ internal sealed partial class StoresHeader
             else if (c.Tag == "AEG") DartPodGlyph(g, gx, cy, glyph, gs);
             else DrawCountermeasureIcon(g, i, c.Icon, gx, cy, gs, glyph);
             ScopeTone tone = firing ? Hi : StoresMath.CountTone(HudCm.Level(c), selected);
-            g.FitText(ScopeStr.Int(c.Ammo), mid, ny, nw, tone, HudType.Emphasis, HudType.Label, ScopeAlign.Center, true);
+            g.FitText(ScopeStr.Int(c.Ammo), mid, ny, nw, tone, HudType.Emphasis, AvTypeScale.Floor, ScopeAlign.Center, true);
         }
 
         string name = powered ? (c.Active ? "ON" : c.Tag) : c.Tag == "AEG" ? "AEGIS" : HudCm.Word(c);
         if (firing) g.Text(ScopeStr.Cat("-", cmFired[i]), mid, y + ScopeLayout.R3, Hi, HudType.Label, ScopeAlign.Center, true);
         else g.Text(name, mid, y + ScopeLayout.R3, selected || breathing ? Hi : Dim, HudType.Label, ScopeAlign.Center, selected || breathing);
-        return call || firing || breathing;
+        return (call && since < HudFlash.OnsetS) || firing;
     }
 
     private void DrawCountermeasureIcon(ScopeCanvas g, int index, int icon, float x, float y, float scale, ScopeTone tone)
@@ -340,7 +419,7 @@ internal sealed partial class StoresHeader
 
         JamGlyph(g, x + StoresLayout.CapGlyphX, cy, jamming ? Hi : Dim, 1f);
         string figure = ScopeStr.Int((int)Math.Round(d.CapKj));
-        g.Text(figure, x + StoresLayout.CapNumX, cy, low ? Amber : jamming ? Hi : Ink, HudType.Value, ScopeAlign.Left, true, jamming ? 0.85f + 0.15f * ScopeCanvas.Pulse(now, 1.2f) : 1f);
+        g.Text(figure, x + StoresLayout.CapNumX, cy, low ? Amber : jamming ? Hi : Ink, HudType.Value, ScopeAlign.Left, true);
         float unitX = x + StoresLayout.CapNumX + ScopeCanvas.TextW(figure, HudType.Value) + StoresLayout.UnitGap;
         g.Text(MfdStrings.Scope.Kj, unitX, cy, Dim, HudType.Label);
 

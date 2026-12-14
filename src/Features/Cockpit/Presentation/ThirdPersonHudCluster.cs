@@ -42,7 +42,7 @@ internal sealed class ThirdPersonHudCluster
 
     private bool builtActive, flightShown, hiddenClean;
     private AvVector symbols;
-    private int lastSymbols;
+    private int lastSymbols, look = -1;
     private float lastScale = 1f;
 
     private struct Box
@@ -70,6 +70,7 @@ internal sealed class ThirdPersonHudCluster
     private struct TargetCardWidgets
     {
         public RectTransform Root;
+        public Image Plate;
         public TextMeshProUGUI Name;
         public TextMeshProUGUI State;
         public TextMeshProUGUI Count;
@@ -91,9 +92,9 @@ internal sealed class ThirdPersonHudCluster
 
     private float symW, symH;
     private Color symInk;
-    private RectF symTarget, symMissile;
+    private RectF symTarget, symMissile, heading;
 
-    /// <summary>Repaints the bank pointer and slip ball between reads, on the layout the last Present placed.</summary>
+    /// <summary>Default: repaints the bank pointer and slip ball between reads, on the layout the last Present placed.</summary>
     public void Steer(float bankDeg, float slipDeg)
     {
         if (root == null || !FlightShown || symW <= 0f) return;
@@ -156,11 +157,12 @@ internal sealed class ThirdPersonHudCluster
         spd = BuildBox("SPD", "SPD");
         alt = BuildBox("ALT", "ALT");
         hdg = BuildBox("HDG", null, withBar: false);
-        card = BuildTargetCard("TargetCard", "TARGET CAM");
-        missile = BuildTargetCard("MissileCard", "MISSILE CAM");
+        card = BuildTargetCard("TargetCard", "Target cam");
+        missile = BuildTargetCard("MissileCard", "Missile cam");
 
-        symbols = AvVector.Create(root, "Symbols", 900, HudGlow.Stroke, HudGlow.Alpha);
+        symbols = AvVector.CreateHud(root, "Symbols", 900);
         lastSymbols = 0;
+        look = -1;
 
         rootObject.SetActive(false);
         builtActive = false;
@@ -187,29 +189,27 @@ internal sealed class ThirdPersonHudCluster
         rect.pivot = new Vector2(0.5f, 0.5f);
 
         bool hasSub = caption != null;
-        // Keep a soft patch of contrast directly behind the numbers over bright cloud.
-        Image shade = HudSprites.Child(rect, "Shade", HudSprites.Feather, sliced: true);
-        shade.pixelsPerUnitMultiplier = 1.6f;
-        shade.rectTransform.offsetMin = new Vector2(-19f, hasSub ? -34f : -16f);
-        shade.rectTransform.offsetMax = new Vector2(19f, 16f);
+        // The plate is the box itself: a feather-sized slab would run under the side bar and its label.
+        Image shade = HudSprites.Child(rect, "Shade", null, sliced: false);
+        shade.color = HudPlate.NavyColor;
         TextMeshProUGUI captionText = null, captionRight = null;
         if (hasSub)
         {
-            captionText = Label(rect, "Caption", TextAlignmentOptions.TopLeft, HudType.Body,
+            captionText = Label(rect, "Caption", TextAlignmentOptions.TopLeft, NativeType.Label,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(7f, -19f), new Vector2(-7f, -4f));
             captionText.characterSpacing = HudType.Tracking(HudStep.Body);
             captionText.text = caption;
-            captionText.fontStyle = FontStyles.Bold;
-            captionRight = Label(rect, "CaptionRight", TextAlignmentOptions.TopRight, HudType.Label,
+            captionRight = Label(rect, "CaptionRight", TextAlignmentOptions.TopRight, NativeType.Label,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(7f, -19f), new Vector2(-7f, -4f));
         }
 
-        TextMeshProUGUI value = Label(rect, "Value", TextAlignmentOptions.Center, HudType.Emphasis,
-            new Vector2(0f, hasSub ? 0.3f : 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, hasSub ? -17f : 0f));
-        value.fontStyle = FontStyles.Bold;
+        // 3 px lower than the 22 px value sat, so the 26 px digits clear the caption rule.
+        TextMeshProUGUI value = Label(rect, "Value", TextAlignmentOptions.Center, NativeType.Emphasis,
+            new Vector2(0f, hasSub ? 0.3f : 0f), new Vector2(1f, 1f), new Vector2(0f, hasSub ? -3f : 0f), new Vector2(0f, hasSub ? -20f : 0f));
 
+        // 3 px under its old seat: the 26 px digits above sat on it.
         TextMeshProUGUI sub = Label(rect, "SubLine", TextAlignmentOptions.Center, HudType.Body,
-            Vector2.zero, new Vector2(1f, 0.34f), new Vector2(0f, 3f), Vector2.zero);
+            Vector2.zero, new Vector2(1f, 0.34f), Vector2.zero, new Vector2(0f, -3f));
         sub.gameObject.SetActive(hasSub);
 
         RectTransform track = null;
@@ -268,20 +268,25 @@ internal sealed class ThirdPersonHudCluster
         RawImage feed = feedObject.GetComponent<RawImage>();
         feed.raycastTarget = false;
 
-        TextMeshProUGUI count = Label(feedRect, "Count", TextAlignmentOptions.BottomLeft, HudType.Emphasis,
+        TextMeshProUGUI count = Label(feedRect, "Count", TextAlignmentOptions.BottomLeft, NativeType.Emphasis,
             new Vector2(0f, 0f), new Vector2(0.6f, 0f), new Vector2(8f, 5f), new Vector2(0f, 32f));
         count.fontStyle = FontStyles.Bold;
-        TextMeshProUGUI note = Label(feedRect, "Note", TextAlignmentOptions.BottomRight, HudType.Label,
+        TextMeshProUGUI note = Label(feedRect, "Note", TextAlignmentOptions.BottomRight, NativeType.Label,
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(6f, 5f), new Vector2(-8f, 21f));
 
-        TextMeshProUGUI title = HudText.Make(rect, "Name", font, fontMaterial, TextAlignmentOptions.MidlineLeft, 12f);
+        Image plate = HudSprites.Child(rect, "HeaderPlate", null, sliced: false);
+        plate.color = HudPlate.NavyColor;
+        plate.rectTransform.anchorMin = new Vector2(0f, 1f);
+        plate.rectTransform.offsetMin = new Vector2(0f, -header);
+
+        TextMeshProUGUI title = HudText.Make(rect, "Name", font, fontMaterial, TextAlignmentOptions.MidlineLeft, NativeType.Label);
         title.rectTransform.anchorMin = title.rectTransform.anchorMax = title.rectTransform.pivot = new Vector2(0f, 1f);
         title.rectTransform.anchoredPosition = new Vector2(FeedCorner.ShelfText, 0f);
         title.rectTransform.sizeDelta = new Vector2(150f, header - 3f);
         title.text = shelfName;
         title.fontStyle = FontStyles.Bold;
 
-        TextMeshProUGUI state = HudText.Make(rect, "State", font, fontMaterial, TextAlignmentOptions.MidlineRight, 12f);
+        TextMeshProUGUI state = HudText.Make(rect, "State", font, fontMaterial, TextAlignmentOptions.MidlineRight, NativeType.Label);
         state.rectTransform.anchorMin = state.rectTransform.anchorMax = state.rectTransform.pivot = new Vector2(1f, 1f);
         state.rectTransform.anchoredPosition = new Vector2(-FeedCorner.StateInset, 0f);
         state.rectTransform.sizeDelta = new Vector2(170f, header - 3f);
@@ -291,7 +296,7 @@ internal sealed class ThirdPersonHudCluster
         var keys = new int[3];
         for (int i = 0; i < 3; i++)
         {
-            cells[i] = Label(rect, "Cell" + i, i == 0 ? TextAlignmentOptions.MidlineLeft : i == 1 ? TextAlignmentOptions.Midline : TextAlignmentOptions.MidlineRight, 12f,
+            cells[i] = Label(rect, "Cell" + i, i == 0 ? TextAlignmentOptions.MidlineLeft : i == 1 ? TextAlignmentOptions.Midline : TextAlignmentOptions.MidlineRight, NativeType.Label,
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(3f, 0f), new Vector2(-3f, strip));
             keys[i] = int.MinValue + 1;
         }
@@ -299,8 +304,8 @@ internal sealed class ThirdPersonHudCluster
         cardObject.SetActive(false);
         return new TargetCardWidgets
         {
-            Root = rect, Name = title, State = state, Count = count, Note = note, Cells = cells, CellKey = keys,
-            Feed = feed, Active = false, StripPt = HudType.Label, LastCount = -2, LastPicW = -1f, LastPicH = -1f
+            Root = rect, Plate = plate, Name = title, State = state, Count = count, Note = note, Cells = cells, CellKey = keys,
+            Feed = feed, Active = false, StripPt = NativeType.Label, LastCount = -2, LastPicW = -1f, LastPicH = -1f
         };
     }
 
@@ -318,6 +323,7 @@ internal sealed class ThirdPersonHudCluster
         }
         if (!shown) { MissileFeedCamera.CardOnScreen = true; return; }
         hiddenClean = false;
+        if (look != HudLooks.Version) Restyle();
         if (active != flightShown)
         {
             flightShown = active;
@@ -351,7 +357,8 @@ internal sealed class ThirdPersonHudCluster
             RectF altRect = ThirdPersonHudLayout.AltitudeBox(screenW, screenH, avoid);
             PositionRect(spd.Root, spdRect);
             PositionRect(alt.Root, altRect);
-            PositionRect(hdg.Root, ThirdPersonHudLayout.HeadingBox(screenW, screenH, avoid));
+            heading = HeadingRect(screenW, screenH);
+            PositionRect(hdg.Root, heading);
             PositionRect(spd.Track, ThirdPersonHudLayout.SideBar(spdRect, outwardIsLeft: true));
             PositionRect(alt.Track, ThirdPersonHudLayout.SideBar(altRect, outwardIsLeft: false));
 
@@ -382,10 +389,13 @@ internal sealed class ThirdPersonHudCluster
 
         // Feeds form the bottom row: target in the corner, missile beside it (passing the target as both column cards makes it step left onto the floor); the airframe stands on the row (FeedTop).
         RectF keepOff = active ? ThirdPersonHudLayout.AltitudeBlock(screenW, screenH, avoid) : default;
-        RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, default, avoid, keepOff);
+        // V3: the cards stand clear of the game's damage schematic and its lit failure flags (canvas px, centre origin).
+        RectF native = NativeSchematic.Box(canvasRoot);
+        RectF schematic = new RectF(native.CenterX / scale, native.CenterY / scale, native.Width / scale, native.Height / scale);
+        RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, schematic, avoid, keepOff);
         RectF missileRect = cameraTexture != null
             ? ThirdPersonHudLayout.MissileCard(screenW, screenH, targetRect, avoid, keepOff, targetRect)
-            : ThirdPersonHudLayout.MissileCard(screenW, screenH, default, avoid, keepOff);
+            : ThirdPersonHudLayout.MissileCard(screenW, screenH, schematic, avoid, keepOff);
         float rowTop = cameraTexture != null ? targetRect.Top : missileFeed != null ? missileRect.Top : float.NaN;
         FeedTop = (rowTop + ThirdPersonHudLayout.CardGap) * scale;
 
@@ -399,15 +409,61 @@ internal sealed class ThirdPersonHudCluster
         PaintSymbols(screenW, screenH, ink, symTarget, f.BankDeg, f.SlipDeg, active, symMissile);
     }
 
+    // A style switch: every plate takes the new navy; Default gets its bold digits and capital card titles back.
+    private void Restyle()
+    {
+        look = HudLooks.Version;
+        bool visor = HudLooks.Default;
+        Color navy = HudPlate.NavyColor;
+        FontStyles weight = visor ? FontStyles.Bold : FontStyles.Normal;
+        Restyle(spd, navy, weight);
+        Restyle(alt, navy, weight);
+        Restyle(hdg, navy, weight);
+        card.Plate.color = navy;
+        missile.Plate.color = navy;
+        card.Name.text = visor ? "TARGET CAM" : "Target cam";
+        missile.Name.text = visor ? "MISSILE CAM" : "Missile cam";
+    }
+
+    private static void Restyle(Box box, Color navy, FontStyles weight)
+    {
+        box.Shade.color = navy;
+        box.Value.fontStyle = weight;
+        if (box.Caption != null) box.Caption.fontStyle = weight;
+    }
+
+    // Default's bank arc and slip ball hang this far under the heading box (see BankAndSlip).
+    private const float BankDepth = 50f;
+
+    // The game's weapon hint ("OUT OF RANGE") rides about 160 px over the aim point: step the heading box, and Default's arc under it, clear.
+    private RectF HeadingRect(float screenW, float screenH)
+    {
+        RectF box = ThirdPersonHudLayout.HeadingBox(screenW, screenH, avoid);
+        if (!HintRect(out RectF hint)) return box;
+        float below = HudLooks.Default ? BankDepth : 0f;
+        RectF block = ThirdPersonHudLayout.KeepClearOf(new RectF(box.CenterX, box.CenterY - below * 0.5f, box.Width, box.Height + below), hint, ThirdPersonHudLayout.GuardMargin);
+        return box.WithCenter(block.CenterX, block.CenterY + below * 0.5f);
+    }
+
+    private bool HintRect(out RectF rect)
+    {
+        rect = default;
+        TextMeshProUGUI hint = ThirdPersonWeaponProjection.Hint(SceneSingleton<CombatHUD>.i);
+        if (hint == null || !hint.isActiveAndEnabled || string.IsNullOrEmpty(hint.text)) return false;
+        Bounds ink = hint.textBounds;
+        if (!(ink.size.x > 0f) || !(ink.size.y > 0f)) return false;
+        Vector3 low = root.InverseTransformPoint(hint.rectTransform.TransformPoint(ink.min));
+        Vector3 high = root.InverseTransformPoint(hint.rectTransform.TransformPoint(ink.max));
+        rect = new RectF((low.x + high.x) * 0.5f, (low.y + high.y) * 0.5f, Mathf.Abs(high.x - low.x), Mathf.Abs(high.y - low.y));
+        return true;
+    }
+
     private static void Style(Box box, Color ink, Color? lit)
     {
-        Color shade = HudSprites.BackdropColor;
-        shade.a *= 0.65f;
-        bool showShade = shade.a > 0.001f;
-        if (box.Shade.enabled != showShade) box.Shade.enabled = showShade;
-        if (showShade) AvBind.Color(box.Shade, shade);
-        AvBind.Color(box.Value, VanillaHudStyle.InkHi);
-        if (box.Caption != null) AvBind.Color(box.Caption, lit ?? ink);
+        HudTokens t = VanillaHudStyle.Tokens;
+        bool visor = HudLooks.Default;
+        AvBind.Color(box.Value, visor ? VanillaHudStyle.InkHi : t.Hi);
+        if (box.Caption != null) AvBind.Color(box.Caption, lit ?? (visor ? ink : t.Dim));
         if (box.CaptionRight != null) AvBind.Color(box.CaptionRight, ink);
         AvBind.Color(box.SubLine, ink);
     }
@@ -431,11 +487,13 @@ internal sealed class ThirdPersonHudCluster
 
     private void PaintSymbols(float screenW, float screenH, Color ink, RectF targetCard, float bankDeg, float slipDeg, bool flight, RectF missileCard)
     {
+        bool visor = HudLooks.Default;
         int key = (int)screenW * 7919 + (int)screenH * 31 + (int)(lastScale * 100f) * 977 + Code(ink) * 17 +
             Mathf.RoundToInt(targetCard.CenterX * 5f + targetCard.CenterY + targetCard.Height) * 11 + (flight ? 19 : 0) +
-            Mathf.RoundToInt(missileCard.CenterX * 3f + missileCard.CenterY + missileCard.Height) * 23 + Mathf.RoundToInt(bankDeg / 2f) * 104729 + Mathf.RoundToInt(slipDeg) * 7 +
+            Mathf.RoundToInt(missileCard.CenterX * 3f + missileCard.CenterY + missileCard.Height) * 23 +
             Mathf.RoundToInt(avoid.CenterX) * 15485863 + Mathf.RoundToInt(avoid.CenterY) * 32452843 + Mathf.RoundToInt(avoid.Width) * 49979687 + Mathf.RoundToInt(avoid.Height) * 67867967;
-        key += (card.Locked ? 7 : 0) * 104723;
+        key += (card.Locked ? 7 : 0) * 104723 + HudLooks.Version * 1000003 + Mathf.RoundToInt(heading.CenterX) * 131 + Mathf.RoundToInt(heading.CenterY) * 137 +
+            (visor ? Mathf.RoundToInt(bankDeg / 2f) * 104729 + Mathf.RoundToInt(slipDeg) * 7 : 0);
         if (key == lastSymbols) return;
         lastSymbols = key;
 
@@ -449,9 +507,11 @@ internal sealed class ThirdPersonHudCluster
             CaptionRule(b, altRect, ink.ToRgba());
             Scale(b, ThirdPersonHudLayout.SideBar(spdRect, outwardIsLeft: true), ink.ToRgba());
             Scale(b, ThirdPersonHudLayout.SideBar(altRect, outwardIsLeft: false), ink.ToRgba());
-            RectF heading = ThirdPersonHudLayout.HeadingBox(screenW, screenH, avoid);
-            BankAndSlip(b, heading, bankDeg, slipDeg, HudInk.TextEdge.WithAlpha(0.52f), 1f);
-            BankAndSlip(b, heading, bankDeg, slipDeg, ink.ToRgba(), 0f);
+            if (visor)
+            {
+                BankAndSlip(b, heading, bankDeg, slipDeg, HudInk.TextEdge.WithAlpha(0.52f), 1f);
+                BankAndSlip(b, heading, bankDeg, slipDeg, ink.ToRgba(), 0f);
+            }
         }
         if (targetCard.Height > 0f)
         {
@@ -582,7 +642,7 @@ internal sealed class ThirdPersonHudCluster
     private void WriteAltCaption(float radarAltM, TerrainCue terrain, AvUnits units)
     {
         bool showRadar = float.IsFinite(radarAltM) && radarAltM < HudCues.ShowRadarBelowM, low = terrain == TerrainCue.Low;
-        float key = terrain == TerrainCue.PullUp ? -2f
+        float key = HudLooks.Default && terrain == TerrainCue.PullUp ? -2f
             : showRadar ? Mathf.Round(AvUnitTable.Altitude(radarAltM, units) / 10f) * 2f + (units == AvUnits.Imperial ? 1f : 0f) + (low ? 1e6f : 0f)
             : -1f;
         if (alt.LastCaption == key) return;
@@ -667,7 +727,7 @@ internal sealed class ThirdPersonHudCluster
             card.LastCode = code;
             card.Locked = locked;
         }
-        if (!PresentCard(ref card, rect, cameraTexture, card.StateText, ink, locked ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim)) return;
+        if (!PresentCard(ref card, rect, cameraTexture, card.StateText, ink, locked ? VanillaHudStyle.InkHi : CardDim)) return;
 
         int uBit = units == AvUnits.Imperial ? 1 : 0;
         if (Changed(ref card, 0, locked ? Mathf.RoundToInt(rangeM / 100f) * 2 + uBit : int.MinValue))
@@ -690,15 +750,15 @@ internal sealed class ThirdPersonHudCluster
 
     private void PresentMissileCard(RectF rect, Color ink, AvUnits units)
     {
-        Color alert = VanillaHudStyle.WarningRed;
         if (!PresentCard(ref missile, rect, missileFeed, missileName, ink, ink)) return;
-        string note = missileLost ? "SIGNAL LOST" : "";
+        bool visor = HudLooks.Default;
+        string note = !missileLost ? "" : visor ? "SIGNAL LOST" : "Signal lost";
         if (missile.LastNote != note)
         {
             missile.Note.text = note;
             missile.LastNote = note;
         }
-        missile.Note.color = alert;
+        missile.Note.color = visor ? VanillaHudStyle.WarningRed : VanillaHudStyle.Tokens.Caution;
 
         bool tti = !missileLost && float.IsFinite(missileTtiS);
         int seconds = tti ? Mathf.Clamp(Mathf.CeilToInt(missileTtiS), 0, 999) : -1;
@@ -774,7 +834,7 @@ internal sealed class ThirdPersonHudCluster
         if (!ReferenceEquals(c.Feed.texture, feed)) c.Feed.texture = feed;
         FitPicture(ref c, rect, feed);
 
-        c.Name.color = VanillaHudStyle.InkDim;
+        c.Name.color = CardDim;
         state ??= "--";
         if (c.LastState != state)
         {
@@ -792,6 +852,8 @@ internal sealed class ThirdPersonHudCluster
         for (int i = 0; i < c.Cells.Length; i++) c.Cells[i].color = ink;
         return true;
     }
+
+    private static Color CardDim => HudLooks.Default ? VanillaHudStyle.InkDim : VanillaHudStyle.Tokens.Dim;
 
     private static void FitPicture(ref TargetCardWidgets c, RectF rect, Texture feed)
     {

@@ -118,6 +118,7 @@ internal struct OpsSnapshotMessage
 {
     public byte Protocol;
     public int Revision;
+    public bool OpsWithoutFob;
     public WarOpsSiteView[] Sites;
     public OpsJamWire[] Jams;
     public OpsBaseWire[] Bases;
@@ -162,7 +163,7 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 6;
+    internal const byte ProtocolVersion = 7;
     private const int MaxLaunches = 16;
 
     private const float CallIntervalSeconds = 0.35f;
@@ -239,6 +240,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         Protocol = ProtocolVersion,
         Revision = owner.OpsRevision,
+        OpsWithoutFob = SupportFrontState.OpsWithoutFob,
         Sites = owner.ExportSitesForSide(peerSide),
         Jams = owner.ExportActiveJams(),
         Bases = owner.ExportBasesForSide(peerSide),
@@ -295,7 +297,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (msg.Protocol != ProtocolVersion) return;
-        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches);
+        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches, msg.OpsWithoutFob);
     }
 
     internal void ReceiveCallRequest(INetworkPlayer sender, OpsCallRequestMessage msg)
@@ -385,6 +387,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         w.WriteByte(msg.Protocol);
         w.WritePackedInt32(msg.Revision);
+        w.WriteBoolean(msg.OpsWithoutFob);
 
         WarOpsSiteView[] sites = msg.Sites ?? Array.Empty<WarOpsSiteView>();
         int sc = Math.Min(sites.Length, MaxSites);
@@ -555,6 +558,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         if (protocol != ProtocolVersion) return drop;
 
         int rev = r.ReadPackedInt32();
+        bool opsWithoutFob = r.ReadBoolean();
         int sc = Math.Clamp(r.ReadPackedInt32(), 0, MaxSites);
         var sites = sc > 0 ? new WarOpsSiteView[sc] : Array.Empty<WarOpsSiteView>();
         for (int i = 0; i < sc; i++)
@@ -638,7 +642,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 Side = r.ReadByte(), X = Finite(r.ReadSingle()), Z = Finite(r.ReadSingle()),
                 Start = Finite(r.ReadSingle()), End = Finite(r.ReadSingle()),
             };
-        return new OpsSnapshotMessage { Protocol = protocol, Revision = rev, Sites = sites, Jams = jams, Bases = bases, Launches = launches };
+        return new OpsSnapshotMessage
+        {
+            Protocol = protocol, Revision = rev, OpsWithoutFob = opsWithoutFob,
+            Sites = sites, Jams = jams, Bases = bases, Launches = launches,
+        };
     }
 
     internal static void WriteCallRequest(NetworkWriter w, OpsCallRequestMessage m)

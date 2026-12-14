@@ -560,6 +560,8 @@ internal static class TheaterState
     public delegate bool MainEffortHandler(string factionName, out string objectiveLabel);
     public delegate bool FortifyRequesterHandler(Airbase airbase, FactionHQ owner, Player requester, int shells);
     public delegate bool FortifyAiHandler(Airbase airbase, FactionHQ owner, int shells);
+    public delegate bool FortifyZoneHandler(int zoneId, byte side);
+    public delegate bool QueryZoneUrbanHandler(int zoneId, out int tier, out int intactNests, out int initialNests);
 
     private static IWarView warView;
     private static IHighCommandHandler highCommand;
@@ -576,6 +578,8 @@ internal static class TheaterState
     private static Func<bool> baseUnderAttackReader;
     private static FortifyRequesterHandler fortifyPlayer;
     private static FortifyAiHandler fortifyAi;
+    private static FortifyZoneHandler fortifyZone;
+    private static QueryZoneUrbanHandler queryZoneUrban;
 
     public static IWarView War => warView;
     public static TheaterWarSnapshot Snapshot => warView?.Snapshot;
@@ -678,6 +682,31 @@ internal static class TheaterState
     public static void BindFortification(FortifyRequesterHandler player, FortifyAiHandler ai)
     { fortifyPlayer = player; fortifyAi = ai; }
 
+    public static bool TryFortifyZone(int zoneId, byte side) =>
+        fortifyZone != null && zoneId > 0 && side != 0 && fortifyZone(zoneId, side);
+
+    public static bool QueryZoneUrban(int zoneId, out int tier, out int intactNests, out int initialNests)
+    {
+        if (queryZoneUrban != null && zoneId > 0)
+            return queryZoneUrban(zoneId, out tier, out intactNests, out initialNests);
+        tier = 0;
+        intactNests = 0;
+        initialNests = 0;
+        return false;
+    }
+
+    public static void BindZoneUrban(FortifyZoneHandler fortify, QueryZoneUrbanHandler query)
+    {
+        fortifyZone = fortify;
+        queryZoneUrban = query;
+    }
+
+    public static void UnbindZoneUrban()
+    {
+        fortifyZone = null;
+        queryZoneUrban = null;
+    }
+
     public static bool IsBaseUnderAttack => baseUnderAttackReader != null && baseUnderAttackReader();
     public static void BindBaseDefenseAlarm(Func<bool> reader) => baseUnderAttackReader = reader;
 
@@ -726,6 +755,6 @@ internal static class TheaterState
         territory = null; airAssault = null; censusMeasure = null; censusLatest = null;
         contractMultiplierReader = null; moraleReader = null; shownMoraleReader = null;
         awardMorale = null; mainEffortReader = null; baseUnderAttackReader = null;
-        fortifyPlayer = null; fortifyAi = null; PoliticsWire.Clear();
+        fortifyPlayer = null; fortifyAi = null; UnbindZoneUrban(); PoliticsWire.Clear();
     }
 }

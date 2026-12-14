@@ -1,7 +1,7 @@
 using System.Globalization;
+using System.Text;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
@@ -13,14 +13,13 @@ namespace BoscaliSummer.Features.Support.Presentation;
 
 internal sealed partial class OpsSitesPanel
 {
-    // The board previews an order. Only the detail row can dispatch a truck, through the same
-    // order and validation path used by the four family tabs.
+    // The board previews an order. Only the detail row can dispatch a truck.
     private sealed class GrowthBoard : AvPart
     {
         private const float RowHeight = 29f, Gap = 4f;
         private static readonly string[] Lines = { "Core", "Space", "Cyber", "SOF", "Fires", "Skill" };
         private readonly TMP_Text[] icons = new TMP_Text[RowGroups], labels = new TMP_Text[RowGroups];
-        private readonly Image[] tracks = new Image[RowGroups];
+        private readonly UnityEngine.UI.Image[] tracks = new UnityEngine.UI.Image[RowGroups];
         private readonly AvControl[,] cells = new AvControl[RowGroups, Levels];
         private readonly AvState[,] states = new AvState[RowGroups, Levels];
         private readonly AvIcon[,] symbols = new AvIcon[RowGroups, Levels];
@@ -58,6 +57,12 @@ internal sealed partial class OpsSitesPanel
             Pack.SingleLine();
         }
 
+        public void Select(int tab, int level)
+        {
+            selectedTab = Mathf.Clamp(tab, 0, RowGroups - 1);
+            selectedLevel = Mathf.Clamp(level, 1, Levels);
+        }
+
         private static string ShortName(OpsModule module) => module switch
         {
             OpsModule.CommandPost => "Command",
@@ -76,7 +81,8 @@ internal sealed partial class OpsSitesPanel
         {
             OpsBaseWire b = panel.ownBase;
             byte core = b != null ? b.BuiltLevels(panel.levelScratch) : (byte)0;
-            int free = b != null ? OpsDoctrine.Slots(core, b.Authority) - b.Doctrine.Built : 0;
+            OpsAuthority auth = c.NoFob ? OpsAuthority.Maximum : b != null ? b.Authority : OpsAuthority.Cleared;
+            int free = b != null ? OpsDoctrine.Slots(core, auth) - b.Doctrine.Built : 0;
             panel.pathSection.SetCaption(b == null ? "" : free == 1 ? "1 FREE SLOT" :
                 free > 0 ? free.ToString(CultureInfo.InvariantCulture) + " FREE SLOTS" : "FULL");
             for (int tab = 0; tab < RowGroups; tab++)
@@ -101,7 +107,7 @@ internal sealed partial class OpsSitesPanel
                     else
                     {
                         bool allowed = b == null ? module == OpsModule.CommandPost && c.Side != 0
-                            : !b.Moving && OpsDoctrine.CanBuild(core, panel.levelScratch, module, b.Authority, out _);
+                            : !b.Moving && OpsDoctrine.CanBuild(core, panel.levelScratch, module, auth, out _);
                         symbol = allowed ? AvIcon.Plus : AvIcon.Lock;
                         state = !allowed ? AvState.Inert : c.HasPool && c.Balance >= EffectiveCost(c.Side, OpsDoctrine.Def(module).Cost)
                             ? AvState.Info : AvState.Caution;
@@ -120,7 +126,7 @@ internal sealed partial class OpsSitesPanel
                     cell.Accent = Accent(tab, i);
                 }
             }
-            panel.BindModule(selectedTab, selectedLevel, in c, ref changed, this);
+            panel.BindSelectedModule(selectedTab, selectedLevel, in c, ref changed, this);
         }
 
         public override float Measure(float width) => RowGroups * (RowHeight + Gap) - Gap;
@@ -165,6 +171,191 @@ internal sealed partial class OpsSitesPanel
         }
     }
 
+    /// <summary>Compact bottom strip on the FOB tab showing active inbound/outbound trucks and ETAs.</summary>
+    private sealed class OpsTruckStrip : AvPart
+    {
+        private readonly AvFrame frame;
+        private readonly TMP_Text icon, summary;
+        private readonly AvControl trackBtn;
+        private readonly StringBuilder sb = new StringBuilder(96);
+        private AvState state = AvState.Inert;
+        private OpsModuleWire trackTarget;
+        private bool hasTrack;
+
+        public OpsTruckStrip(RectTransform parent, OpsSitesPanel panel)
+        {
+            Rect = AvLay.Child(parent, "FobTruckStrip");
+            frame = AvFrame.Add(Rect, "Frame", default);
+            frame.Radius = 0f;
+            frame.Stroke = 0f;
+            AvLay.Fill(frame.rectTransform);
+            icon = AvIcons.Make(Rect, AvIcon.Truck, 14f, Color.white);
+            summary = AvText.Make(Rect, "Summary", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
+            trackBtn = AvControl.Make(Rect, new AvControl.Spec("TRACK", () =>
+            {
+                if (hasTrack) panel.FocusModule(in trackTarget);
+            }, AvButtonStyle.Quiet, AvIcon.Focus2));
+            trackBtn.SingleLine();
+            Restyle();
+        }
+
+        public void Bind(OpsBaseWire b, float gameTime)
+        {
+            if (b == null)
+            {
+                SetShown(false);
+                hasTrack = false;
+                return;
+            }
+            SetShown(true);
+            sb.Clear();
+            int inbound = 0, outbound = 0, lost = 0;
+            hasTrack = false;
+            float soonest = float.MaxValue;
+            for (int i = 0; i < b.Modules.Length; i++)
+            {
+                OpsModuleWire m = b.Modules[i];
+                ref readonly OpsModuleDef d = ref OpsDoctrine.Def((OpsModule)m.Module);
+                if (m.State == OpsService.ModuleEnRoute)
+                {
+                    inbound++;
+                    if (sb.Length > 0) sb.Append(" · ");
+                    float rem = m.Eta > gameTime ? m.Eta - gameTime : 0f;
+                    sb.Append(MixedTitle(d.Name)).Append(" (").Append(rem > 0f ? Clock(rem) : "arriving").Append(')');
+                    if (rem < soonest) { soonest = rem; trackTarget = m; hasTrack = true; }
+                }
+                else if (m.State == OpsService.ModuleOut)
+                {
+                    outbound++;
+                    if (!hasTrack) { trackTarget = m; hasTrack = true; }
+                }
+                else if (m.State == OpsService.ModuleLost) lost++;
+            }
+
+            AvState nextState;
+            if (b.Moving)
+            {
+                float eta = b.Until > gameTime ? b.Until - gameTime : 0f;
+                string txt = "Convoy relocating" + (eta > 0f ? " · ETA " + Clock(eta) : "") + (inbound > 0 ? " (" + inbound + " trucks)" : "");
+                AvText.Set(summary, txt);
+                nextState = AvState.Caution;
+            }
+            else if (inbound > 0)
+            {
+                AvText.Set(summary, "Inbound: " + sb);
+                nextState = AvState.Caution;
+            }
+            else if (outbound > 0)
+            {
+                AvText.Set(summary, outbound + (outbound == 1 ? " detachment" : " detachments") + " deployed in field" + (lost > 0 ? " · " + lost + " lost" : ""));
+                nextState = AvState.Info;
+            }
+            else if (lost > 0)
+            {
+                AvText.Set(summary, lost + (lost == 1 ? " module" : " modules") + " lost · select above to rebuild for 50%");
+                nextState = AvState.Danger;
+            }
+            else
+            {
+                AvText.Set(summary, "All " + b.Modules.Length + " FOB modules parked and operational");
+                nextState = AvState.Ready;
+            }
+
+            trackBtn.gameObject.SetActive(hasTrack);
+            trackBtn.Interactable = hasTrack;
+            AvTip.Set(Rect, summary.text);
+            if (nextState != state) { state = nextState; Restyle(); }
+            Changed();
+        }
+
+        public override float Measure(float width) =>
+            Mathf.Max(30f, AvText.Height(summary, Mathf.Max(40f, width - (hasTrack ? 112f : 40f))) + 12f);
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            AvLay.Place(icon.rectTransform, 10f, (s.H - 14f) * 0.5f, 14f, 14f);
+            float btnW = hasTrack ? 74f : 0f;
+            float textW = Mathf.Max(20f, s.W - 38f - (hasTrack ? btnW + 8f : 0f));
+            AvLay.Place(summary.rectTransform, 30f, 4f, textW, s.H - 8f);
+            if (hasTrack) AvLay.Place(trackBtn.Rect, s.W - btnW - 8f, (s.H - 24f) * 0.5f, btnW, 24f);
+        }
+
+        public override void Restyle()
+        {
+            Color st = state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
+            frame.Paint(AvStyleHost.FuiColor("surface-sunken", AvInk.Ground), Color.clear);
+            frame.SetLeftBar(2f, st);
+            icon.color = st;
+            summary.color = state == AvState.Inert ? AvInk.Dim : AvInk.Ink;
+            trackBtn.Restyle();
+        }
+    }
+
+    private void BindSelectedModule(int tab, int level, in Ctx c, ref bool btnChanged, GrowthBoard board)
+    {
+        OpsModule module = ModuleAt(tab, level);
+        ref readonly OpsModuleDef d = ref OpsDoctrine.Def(module);
+        OpsBadgeRow row = board.Detail;
+        AvControl build = board.Build;
+        AvControl pack = board.Pack;
+        string title = OpsPaths.Name(d.Path) + " · " + (d.IsCore ? MixedTitle(d.Name) : MixedTitle(d.Name) + " · L" + d.Level.ToString(CultureInfo.InvariantCulture));
+        string role = ModuleRole(in d);
+        AvTip.Set(row.Rect, role);
+        AvTip.Set(pack.Rect, "Pack the highest tier to free a slot.");
+        AvTip.Set(build.Rect, !hasOwnBase ? MfdStrings.Operations.PlaceFobHint : role);
+
+        if (c.Side == 0 || !hasOwnBase)
+        {
+            row.ShowControls(0);
+            btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, false);
+            row.Set(title, role, Cost(EffectiveCost(c.Side, d.Cost)), AvState.Inert);
+            return;
+        }
+        OpsBaseWire b = ownBase;
+        if (b.TryGetModule(module, out OpsModuleWire m))
+        {
+            bool top = !d.IsCore && (d.Level == OpsDoctrine.MaxLevel || !b.TryGetModule(OpsDoctrine.BranchModule(d.Branch, d.Level + 1), out _));
+            row.ShowControls(top ? 2 : 1);
+            btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, top && m.State != OpsService.ModuleOut && !b.Moving);
+            switch (m.State)
+            {
+                case OpsService.ModuleStanding:
+                    btnChanged |= SetButton(build, MfdStrings.Operations.Focus, AvButtonStyle.Quiet, true, AvIcon.Focus2);
+                    if (BlockedBy(b, in d, out string missing)) { row.Set(title, missing, "WAIT", AvState.Caution); return; }
+                    row.Set(title, role, MfdStrings.Operations.Up, AvState.Ready);
+                    return;
+                case OpsService.ModuleOut:
+                    btnChanged |= SetButton(build, "TRACK", AvButtonStyle.Default, true, AvIcon.Focus2);
+                    row.Set(title, MfdStrings.Operations.TruckOutOnAMission, MfdStrings.Operations.Out, AvState.Caution);
+                    return;
+                case OpsService.ModuleEnRoute:
+                    btnChanged |= SetButton(build, "TRACK", AvButtonStyle.Default, true, AvIcon.Focus2);
+                    row.Set(title, b.Moving ? MfdStrings.Operations.MovingWithTheFob : MfdStrings.Operations.TruckDrivingInFromTheRear,
+                        m.Eta > c.GameTime ? Clock(m.Eta - c.GameTime) : MfdStrings.Operations.Road, AvState.Caution);
+                    return;
+            }
+            float rebuild = EffectiveCost(c.Side, d.Cost * OpsDoctrine.RebuildFactor);
+            bool canRebuild = !b.Moving && c.HasPool && c.Balance >= rebuild;
+            btnChanged |= SetButton(build, MfdStrings.Operations.Rebuild(Cost(rebuild)), canRebuild ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canRebuild, AvIcon.Refresh);
+            row.Set(title, MfdStrings.Operations.TruckLostRebuildForHalf, MfdStrings.Operations.Lost, AvState.Danger);
+            return;
+        }
+        byte core = b.BuiltLevels(levelScratch);
+        OpsAuthority auth = c.NoFob ? OpsAuthority.Maximum : b.Authority;
+        bool can = OpsDoctrine.CanBuild(core, levelScratch, module, auth, out string why);
+        if (can && b.Moving) { can = false; why = "FOB on the move"; }
+        float cost = EffectiveCost(c.Side, d.Cost);
+        bool afford = c.HasPool && c.Balance >= cost;
+        row.ShowControls(1);
+        btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, false);
+        btnChanged |= SetButton(build, MfdStrings.Operations.Build, can && afford ? AvButtonStyle.Primary : AvButtonStyle.Quiet, can && afford, can ? AvIcon.Truck : AvIcon.Lock);
+        string blocked = !can ? why : !afford ? "Need " + Cost(Mathf.Ceil(cost - c.Balance)) + " more" : "";
+        AvTip.Set(build.Rect, string.IsNullOrEmpty(blocked) ? role : blocked);
+        if (!string.IsNullOrEmpty(blocked)) role = d.IsSkill ? role + "\n" + blocked : blocked;
+        row.Set(title, role, Cost(cost), can ? (afford ? AvState.Info : AvState.Caution) : AvState.Inert);
+    }
+
     private string BaseStatus(OpsBaseWire b, float now, out string value, out AvState state, out string caption)
     {
         float eta = OpsFobStatus.Remaining(fobStatus.LastEta, now);
@@ -200,6 +391,11 @@ internal sealed partial class OpsSitesPanel
     {
         if (!hasOwnBase)
         {
+            if (c.NoFob)
+            {
+                Console.Footer.Set("NO-FOB CHEAT ACTIVE · OPS ready without FOB, or place a FOB anytime", AvState.Caution);
+                return;
+            }
             float found = EffectiveCost(c.Side, OpsDoctrine.FoundCost);
             bool canFound = c.HasPool && c.Balance >= found;
             Console.Footer.Set(canFound ? MfdStrings.Operations.FooterNoFob

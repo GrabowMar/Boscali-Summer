@@ -79,15 +79,14 @@ public static class AvTextures
             rt.offsetMax = Vector2.zero;
         }
 
-        bool fxOn = AvFxDriver.Tier != AvFxTier.Off;
         raw.texture = tex;
-        raw.color = fxOn ? tint : Color.clear;
+        raw.color = tint;
         raw.uvRect = uvTiles.HasValue
             ? new Rect(0f, 0f, uvTiles.Value.x, uvTiles.Value.y)
             : new Rect(0f, 0f, 1f, 1f);
         raw.raycastTarget = false;
         raw.maskable = true;
-        raw.enabled = tex != null && tint.a > 0.001f && fxOn;
+        raw.enabled = tex != null && tint.a > 0.001f;
         return raw;
     }
 

@@ -40,6 +40,7 @@ internal sealed class RadioModule : FeatureModule
 
         RadioManager radio = ctx.AddSceneService<RadioManager>(40);
         radio.Configure(settings, ctx.Logger);
+        ctx.OnTeardown(RadioState.UnbindExtended);
         ctx.OnTeardown(RadioState.UnbindRemote);
 
         if (!Application.isBatchMode)

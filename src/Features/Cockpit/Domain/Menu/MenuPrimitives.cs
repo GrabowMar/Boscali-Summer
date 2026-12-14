@@ -50,7 +50,9 @@ internal static class MenuText
     public const string Dot = " \u00b7 ";
     public const string Times = "\u00d7";
 
-    public static string Upper(string text, int max = 22)
+    public const int LabelCap = 32, StateCap = 40;
+
+    public static string Upper(string text, int max = LabelCap)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
         string upper = text.Trim().ToUpperInvariant();

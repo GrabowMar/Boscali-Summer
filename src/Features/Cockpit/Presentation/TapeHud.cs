@@ -66,7 +66,7 @@ internal sealed class TapeHud
         for (int i = 0; i < slots.Length; i++)
         {
             var s = new Slot { Holder = HudUi.CenterHolder(root, i < TapeLayout.MaxMarks ? "Mark" : "Sweep") };
-            s.Shape = AvVector.Create(s.Holder, "Shape", 8, HudGlow.Stroke, HudGlow.Alpha);
+            s.Shape = AvVector.CreateHud(s.Holder, "Shape", 8);
             s.Text = new ScopeText(s.Holder, font, fontMaterial);
             s.Holder.gameObject.SetActive(false);
             slots[i] = s;
@@ -89,10 +89,11 @@ internal sealed class TapeHud
         on = show && aircraft != null;
         if (!on) { heardPrimed = false; marks.Clear(); return; }
         own = aircraft.transform;
-        float heading = own.eulerAngles.y;
+        float heading = LookHeading();
         marks.Clear();
         if (!tapeOk) { HearNew(); return; }
-        if (ScopeBus.TryRead(out ThreatScope threat))
+        // Default keeps its threat marks; Vanilla+ leaves threats to the RWR and the ring.
+        if (HudLooks.Default && ScopeBus.TryRead(out ThreatScope threat))
         {
             for (int i = 0; i < threat.MissileCount; i++)
             {
@@ -128,6 +129,8 @@ internal sealed class TapeHud
         HearNew();
     }
 
+    private float LookHeading() => own != null ? own.eulerAngles.y : 0f;
+
     private void HearNew()
     {
         bool fresh = false;
@@ -154,12 +157,12 @@ internal sealed class TapeHud
         bool show = tapeOk;
         if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
         if (!show) return;
-        float heading = own != null ? own.eulerAngles.y : 0f;
+        float heading = LookHeading();
         VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
         Color alert = palette.Alert, caution = palette.Warning, hi = VanillaHudStyle.InkHi, ink = palette.AllClear;
         bool booting = Boot < 1f;
         int shown = booting ? 0 : marks.Count;
-        int sig = marks.Signature() * 31 + shown;
+        int sig = (marks.Signature() * 31 + shown) * 31 + HudLooks.Version;
         bool repaint = sig != drawnSig || alert != drawnAlert || caution != drawnCaution || hi != drawnHi || ink != drawnInk;
         drawnSig = sig; drawnAlert = alert; drawnCaution = caution; drawnHi = hi; drawnInk = ink;
         for (int i = 0; i < TapeLayout.MaxMarks; i++)
@@ -178,7 +181,7 @@ internal sealed class TapeHud
                 s.Shape.color = tone;
                 s.Text.Begin();
                 bool nav = m.Tone == TapeTone.Hi;
-                s.Text.Draw(System.MemoryExtensions.AsSpan(m.Label), m.LabelDx, m.Low ? TapeLayout.LowLabelDrop : TapeLayout.LabelDrop, HudType.Label, ScopeAlign.Center, nav ? ink : tone, !nav);
+                s.Text.Draw(System.MemoryExtensions.AsSpan(m.Label), m.LabelDx, m.Low ? TapeLayout.LowLabelDrop : TapeLayout.LabelDrop, NativeType.Label, ScopeAlign.Center, nav ? ink : tone, !nav);
                 s.Text.End();
             }
         }

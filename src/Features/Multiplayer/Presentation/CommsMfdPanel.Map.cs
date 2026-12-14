@@ -68,19 +68,25 @@ internal sealed partial class CommsMfdPanel
     {
         shownTool = (CommsTool)255;
         shownPingKind = shownPenInk = shownPenWidth = -1;
-        plotSection = p.Section(AvIcon.Pencil, MfdStrings.Comms.Draw, string.Empty);
+        plotSection = p.Section(AvIcon.MapPin, MfdStrings.Comms.PingMarker, string.Empty);
         if (settings != null) AvTip.Set(plotSection.Rect, HoldHint());
+
+        pingGrid = p.Add(new PingGridPart(p.Content, CommsCatalog.PalettePings, kind =>
+        {
+            comms.PingKind = kind;
+            comms.SetTool(CommsTool.Ping);
+        }));
 
         var drawCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, brackets: false));
         AvFlow f = drawCard.Flow;
 
-        var deck = f.Add(new AvButtonGrid(f.Content, 3, AvGridTokens.Row, 4f, minColumnWidth: 88f));
+        var deck = f.Add(new AvButtonGrid(f.Content, 3, AvGridTokens.RowDense, 4f, minColumnWidth: 88f));
         toolButtons = new AvControl[ToolRow.Length + 2];
         for (int i = 0; i < ToolRow.Length; i++)
         {
             CommsTool tool = ToolRow[i];
             toolButtons[i] = deck.Add(new AvControl.Spec(ToolLabel(tool), () => comms.ToggleTool(tool), AvButtonStyle.Default, ToolIcons[i]));
-            toolButtons[i].SetGlyphSize(15f);
+            toolButtons[i].SetGlyphSize(14f);
             toolButtons[i].SetRadius(0f);
             AvTip.Set(toolButtons[i].Rect, tool switch
             {
@@ -107,14 +113,7 @@ internal sealed partial class CommsMfdPanel
         f.Add(new PlaceRowPart(f.Content, labelField, placeBtn));
         AvTip.Set(placeBtn.Rect, "Use your text as a label. Right-click the map to place it.");
 
-        AvSection markers = p.Section(AvIcon.MapPin, MfdStrings.Comms.PingMarker, string.Empty);
-        pingGrid = p.Add(new PingGridPart(p.Content, CommsCatalog.PalettePings, kind =>
-        {
-            comms.PingKind = kind;
-            comms.SetTool(CommsTool.Ping);
-        }));
-
-        var clearRow = new AvButtons(p.Content,
+        var clearRow = new AvButtons(f.Content,
             new[]
             {
                 new AvControl.Spec(MfdStrings.Comms.Undo, () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
@@ -133,8 +132,8 @@ internal sealed partial class CommsMfdPanel
         AvTip.Set(clearRow.Controls[1].Rect, "Stop drawing and clear your measurement.");
         AvTip.Set(clearRow.Controls[2].Rect, "Clear only the marks you placed.");
         AvTip.Set(clearAllButton.Rect, "Clear every player's marks. Only the host can do this.");
-        p.Add(clearRow);
-        return new AvPart[] { plotSection, drawCard, markers, pingGrid, clearRow };
+        f.Add(clearRow);
+        return new AvPart[] { plotSection, pingGrid, drawCard };
     }
 
     private void ArmLabel()
@@ -205,7 +204,7 @@ internal sealed partial class CommsMfdPanel
     private sealed class PingGridPart : AvPart
     {
         private const int Columns = 3;
-        private const float CellH = 36f, Gap = 4f, IconSize = 16f;
+        private const float CellH = 30f, Gap = 4f, IconSize = 15f;
 
         private sealed class Tile
         {

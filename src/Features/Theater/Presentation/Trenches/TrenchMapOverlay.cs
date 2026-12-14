@@ -25,6 +25,7 @@ internal sealed class TrenchMapOverlay : MonoBehaviour, ISceneService
     private FactionHQ lastHq;
     private bool lastProjectionActive;
     private int lastProjectionRevision;
+    private int lastHostsRevision = -1;
 
     public void Configure(TrenchesSettings config, TrenchManager manager)
     {
@@ -52,6 +53,7 @@ internal sealed class TrenchMapOverlay : MonoBehaviour, ISceneService
         lastHq = null;
         lastProjectionActive = false;
         lastProjectionRevision = 0;
+        lastHostsRevision = -1;
     }
 
     private void OnDestroy()
@@ -97,9 +99,21 @@ internal sealed class TrenchMapOverlay : MonoBehaviour, ISceneService
         isMapMaximized = currentMaximized;
         if (!currentMaximized) return;
 
-        if (dynamicMap.mapImage != null)
+        RectTransform targetHost = CommandOverlayState.MapProjection.TheaterVectorHost;
+        if (targetHost == null && dynamicMap.mapImage != null)
+            targetHost = dynamicMap.mapImage.transform as RectTransform;
+        int hostsRevision = CommandOverlayState.MapProjection.HostsRevision;
+        if (targetHost != null && layerObject != null &&
+            (layerObject.transform.parent != targetHost || hostsRevision != lastHostsRevision))
         {
-            float zoom = Mathf.Abs(dynamicMap.mapImage.transform.localScale.x);
+            AttachLayerToHost(targetHost);
+            lastHostsRevision = hostsRevision;
+            if (layer != null) layer.SetVerticesDirty();
+        }
+
+        if (layerObject != null)
+        {
+            float zoom = Mathf.Abs(layerObject.transform.lossyScale.x);
             if (Mathf.Abs(zoom - lastZoom) > Mathf.Max(0.0005f, Mathf.Abs(lastZoom) * 0.01f))
             {
                 lastZoom = zoom;
@@ -129,8 +143,27 @@ internal sealed class TrenchMapOverlay : MonoBehaviour, ISceneService
         if (!dynamicMap.mapImage.TryGetComponent<RectTransform>(out var mapImageRect)) return;
 
         layerObject = new GameObject("TrenchMapLayer", typeof(RectTransform));
-        layerObject.transform.SetParent(dynamicMap.mapImage.transform, false);
+        RectTransform initialHost = CommandOverlayState.MapProjection.TheaterVectorHost;
+        if (initialHost == null) initialHost = mapImageRect;
+        AttachLayerToHost(initialHost);
+        lastHostsRevision = CommandOverlayState.MapProjection.HostsRevision;
 
+        layer = layerObject.AddComponent<TrenchMapGraphic>();
+        layer.raycastTarget = false;
+        layer.SetSource(trenchManager, dynamicMap);
+
+        lastZoom = Mathf.Abs(layerObject.transform.lossyScale.x);
+        lastHq = dynamicMap.HQ;
+        initialized = true;
+        isMapMaximized = DynamicMap.mapMaximized;
+        layerObject.SetActive(isMapMaximized);
+        Plugin.Logger?.LogInfo("[TRENCHES] Tactical map overlay initialized.");
+    }
+
+    private void AttachLayerToHost(RectTransform host)
+    {
+        if (layerObject == null || host == null) return;
+        layerObject.transform.SetParent(host, false);
         RectTransform layerRect = layerObject.GetComponent<RectTransform>();
         layerRect.anchorMin = Vector2.zero;
         layerRect.anchorMax = Vector2.one;
@@ -139,19 +172,7 @@ internal sealed class TrenchMapOverlay : MonoBehaviour, ISceneService
         layerRect.pivot = new Vector2(0.5f, 0.5f);
         layerRect.localScale = Vector3.one;
         layerRect.localPosition = Vector3.zero;
-
-        layer = layerObject.AddComponent<TrenchMapGraphic>();
-        layer.raycastTarget = false;
-        layer.SetSource(trenchManager, dynamicMap);
-
         layerObject.transform.SetAsLastSibling();
-
-        lastZoom = Mathf.Abs(dynamicMap.mapImage.transform.localScale.x);
-        lastHq = dynamicMap.HQ;
-        initialized = true;
-        isMapMaximized = DynamicMap.mapMaximized;
-        layerObject.SetActive(isMapMaximized);
-        Plugin.Logger?.LogInfo("[TRENCHES] Tactical map overlay initialized.");
     }
 }
 
@@ -179,6 +200,8 @@ internal sealed class TrenchMapGraphic : MaskableGraphic
     private TrenchManager manager;
     private DynamicMap map;
     private static bool populateProjected;
+    private static bool populateUseSurface;
+    private static Matrix4x4 populateToSurface = Matrix4x4.identity;
 
     public void SetSource(TrenchManager source, DynamicMap dynamicMap)
     {
@@ -193,8 +216,13 @@ internal sealed class TrenchMapGraphic : MaskableGraphic
         if (manager == null || map == null || !isActiveAndEnabled) return;
 
         float factor = map.mapDisplayFactor;
-        if (!(factor > 0.0001f)) return;
         populateProjected = CommandOverlayState.MapProjection.IsActive;
+        if (!populateProjected && !(factor > 0.0001f)) return;
+        Transform mapImg = map.mapImage != null ? map.mapImage.transform : null;
+        populateUseSurface = mapImg != null && transform.parent != mapImg;
+        populateToSurface = populateUseSurface
+            ? rectTransform.worldToLocalMatrix * mapImg.localToWorldMatrix
+            : Matrix4x4.identity;
 
         float scale = Mathf.Abs(transform.lossyScale.x);
         if (!(scale > 1e-4f)) scale = 1f;
@@ -375,10 +403,15 @@ internal sealed class TrenchMapGraphic : MaskableGraphic
 
     private static Vector2 ToLocal(Vector3 world, float factor)
     {
+        Vector2 pt;
         if (populateProjected &&
             CommandOverlayState.MapProjection.TryProject(world.x, world.z, out float x, out float y))
-            return new Vector2(x, y);
-        return new Vector2(world.x * factor, world.z * factor);
+            pt = new Vector2(x, y);
+        else
+            pt = new Vector2(world.x * factor, world.z * factor);
+        if (populateUseSurface)
+            pt = populateToSurface.MultiplyPoint3x4(new Vector3(pt.x, pt.y, 0f));
+        return pt;
     }
 
     private static void AddRect(VertexHelper vh, Vector2 center, float half, Color32 ink)

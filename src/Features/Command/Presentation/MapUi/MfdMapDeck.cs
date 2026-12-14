@@ -17,7 +17,6 @@ internal static class MfdMapDeck
     private static GameObject tray;
 
     private static Image backdropBaseImage;
-    private static AvFrost backdropFrost;
     private static Image trayBaseImage;
 
     private static Image terrainImage;
@@ -48,24 +47,7 @@ internal static class MfdMapDeck
 
         if (backdropBaseImage != null)
         {
-            Color tint = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(opacity);
-            if (backdropFrost != null)
-            {
-                bool useFrost = opacity < 0.999f;
-                AvBind.Active(backdropFrost.gameObject, useFrost);
-                if (useFrost)
-                {
-                    backdropFrost.SetBackdrop(backdropBaseImage, tint);
-                    backdropFrost.Bleed = 1f - opacity;
-                }
-                else
-                {
-                    backdropFrost.Bleed = 0f;
-                    backdropFrost.enabled = false;
-                    backdropBaseImage.color = tint;
-                }
-            }
-            else backdropBaseImage.color = tint;
+            backdropBaseImage.color = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(opacity);
         }
 
         if (trayBaseImage != null)
@@ -141,7 +123,6 @@ internal static class MfdMapDeck
             DestroyOwned(ref backdrop);
             DestroyOwned(ref tray);
             backdropBaseImage = null;
-            backdropFrost = null;
             trayBaseImage = null;
         }
 
@@ -194,7 +175,7 @@ internal static class MfdMapDeck
         deckCanvas.overrideSorting = true;
         deckCanvas.targetDisplay = source.targetDisplay;
 
-        MfdScreenFinish.CopyScaler(source.GetComponent<CanvasScaler>(), backdrop.GetComponent<CanvasScaler>());
+        CopyScaler(source.GetComponent<CanvasScaler>(), backdrop.GetComponent<CanvasScaler>());
 
         CanvasGroup group = backdrop.GetComponent<CanvasGroup>();
         group.alpha = 1f;
@@ -243,9 +224,27 @@ internal static class MfdMapDeck
         backdropBaseImage.type = Image.Type.Simple;
         backdropBaseImage.raycastTarget = false;
         backdropBaseImage.enabled = true;
+    }
 
-        if (backdropFrost == null || backdropFrost.Rect.parent != root)
-            backdropFrost = AvFrost.Add(root, "Frost", 0f);
+    internal static void CopyScaler(CanvasScaler source, CanvasScaler destination)
+    {
+        if (destination == null) return;
+
+        if (source == null)
+        {
+            destination.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            destination.referenceResolution = new Vector2(1920f, 1080f);
+            destination.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            destination.matchWidthOrHeight = 0.5f;
+            return;
+        }
+
+        destination.uiScaleMode = source.uiScaleMode;
+        destination.scaleFactor = source.scaleFactor;
+        destination.referenceResolution = source.referenceResolution;
+        destination.screenMatchMode = source.screenMatchMode;
+        destination.matchWidthOrHeight = source.matchWidthOrHeight;
+        destination.referencePixelsPerUnit = source.referencePixelsPerUnit;
     }
 
     private static void ConfigureTray(RectTransform root, MfdLayout.Columns columns)

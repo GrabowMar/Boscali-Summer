@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
@@ -23,6 +24,12 @@ internal static class TacticalLog
 
     public static void Radio(string text) => Add(TacticalLogEntry.RadioTraffic, text);
 
+    public static void Radio(string text, float x, float z) =>
+        Add(TacticalLogEntry.RadioTraffic, text, placed: float.IsFinite(x) && float.IsFinite(z), x, z);
+
+    internal static void AddAt(string category, string text, float x, float z) =>
+        Add(category, text, placed: float.IsFinite(x) && float.IsFinite(z), x, z);
+
     internal static void Game(string rich)
     {
         string plain = TextClean.Plain(rich).Trim();
@@ -37,10 +44,62 @@ internal static class TacticalLog
     {
         text = TextClean.Plain(text).Trim();
         if (text.Length == 0) return;
+        if (!placed && TryResolvePlace(text, out float rx, out float rz))
+        {
+            placed = true;
+            x = rx;
+            z = rz;
+        }
+        else if (placed && (!float.IsFinite(x) || !float.IsFinite(z)))
+        {
+            placed = false;
+            x = z = 0f;
+        }
         string stamp = MissionTimeSource.TryNow(out float time) ? AvNum.Clock(time) : "--:--";
         entries.Insert(0, new TacticalLogEntry(stamp, category, text, placed, x, z));
         if (entries.Count > MaximumEntries) entries.RemoveAt(entries.Count - 1);
         revision++;
+    }
+
+    private static bool TryResolvePlace(string plain, out float x, out float z)
+    {
+        x = z = 0f;
+        int bestLen = 2;
+        bool found = false;
+
+        if (WarState.Available)
+        {
+            IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+            for (int i = 0; i < zones.Count; i++)
+            {
+                WarZoneView zone = zones[i];
+                string name = zone.Name;
+                if (string.IsNullOrEmpty(name) || name.Length <= bestLen) continue;
+                if (plain.IndexOf(name, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (!float.IsFinite(zone.X) || !float.IsFinite(zone.Z)) continue;
+                bestLen = name.Length;
+                x = zone.X;
+                z = zone.Z;
+                found = true;
+            }
+        }
+
+        foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
+        {
+            if (airbase == null || airbase.SavedAirbase == null || airbase.center == null) continue;
+            string name = airbase.SavedAirbase.DisplayName;
+            if (string.IsNullOrEmpty(name)) name = airbase.SavedAirbase.UniqueName;
+            if (string.IsNullOrEmpty(name) || name.Length <= bestLen) continue;
+            if (plain.IndexOf(name, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            GlobalPosition gp = airbase.center.GlobalPosition();
+            if (!float.IsFinite(gp.x) || !float.IsFinite(gp.z)) continue;
+            bestLen = name.Length;
+            x = gp.x;
+            z = gp.z;
+            found = true;
+        }
+
+        return found;
     }
 
     internal static void BeginKill(PersistentID killedId, KillType type)

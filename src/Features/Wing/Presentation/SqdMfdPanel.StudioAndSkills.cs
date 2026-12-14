@@ -64,16 +64,26 @@ internal sealed partial class SqdMfdPanel
     {
         if (WingRosterState.SquadAvailable && MissionProfile.AllowsModule("wing"))
         {
-            p.Section(AvIcon.UsersGroup, MfdStrings.Squadron.Title, null);
-            WingRosterState.BuildSquadron(TabStudio, p, Console);
+            WingRosterState.BuildSquadron(TabStudio, p, Console, BuildInsigniaSubPage);
+            return;
         }
-        else p.Add(new AvNote(p.Content, AvTextRole.Micro)).Set(MfdStrings.Squadron.SquadronTheWingModuleIsOff);
 
+        p.Add(new AvNote(p.Content, AvTextRole.Micro)).Set(MfdStrings.Squadron.SquadronTheWingModuleIsOff);
+        BuildInsigniaSubPage(p);
+        p.Section(AvIcon.UsersGroup, MfdStrings.Squadron.YourPilot, null);
+        studioFlyAs = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FlyAs,
+            () => string.IsNullOrEmpty(settings.PilotProfile.Value) ? MfdStrings.Squadron.SquadronRecord : settings.PilotProfile.Value.ToUpperInvariant(),
+            () => StepFlyAs(-1), () => StepFlyAs(1), valueMax: 160f));
+    }
+
+    private void BuildInsigniaSubPage(AvFlow p)
+    {
         float half = AvFlowMath.ColumnWidth(p.Inner, 2, AvGridTokens.Gap);
         p.Section(AvIcon.Shield, MfdStrings.Squadron.SquadronInsignia, null);
         studioEmblem = new AvPortrait(p.Content, "Emblem", MfdStrings.Squadron.NoArt, StudioEmblemHeight, 0f)
         {
-            Reticle = true
+            Reticle = true,
+            Cover = false
         };
         AvCard squadronCard = new AvCard(p.Content, Console.Ticker, half, null, true);
         studioSquadronField = squadronCard.Flow.Add(new AvField(squadronCard.Flow.Content, MfdStrings.Squadron.SquadronName, 24,
@@ -119,18 +129,14 @@ internal sealed partial class SqdMfdPanel
             p.Section(AvIcon.Pencil, MfdStrings.Squadron.Kneeboard, null);
             studioKneeboardArt = new AvPortrait(p.Content, "Kneeboard", MfdStrings.Squadron.Written, StudioKneeboardHeight, 0f)
             {
-                Reticle = true
+                Reticle = true,
+                Cover = false
             };
             studioKneeboard = new SqdStudioStepper(p.Content, AvIcon.Clipboard, MfdStrings.Squadron.Card,
                 () => CockpitState.Kneeboard.Name(CockpitState.Kneeboard.Selected),
                 () => CockpitState.Kneeboard.Selected--, () => CockpitState.Kneeboard.Selected++, valueMax: 120f);
             p.Row(studioKneeboardArt, studioKneeboard);
         }
-
-        p.Section(AvIcon.UsersGroup, MfdStrings.Squadron.YourPilot, null);
-        studioFlyAs = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FlyAs,
-            () => string.IsNullOrEmpty(settings.PilotProfile.Value) ? MfdStrings.Squadron.SquadronRecord : settings.PilotProfile.Value.ToUpperInvariant(),
-            () => StepFlyAs(-1), () => StepFlyAs(1), valueMax: 160f));
     }
 
     private static AvIcon LayerIcon(int index) => index switch
@@ -159,7 +165,7 @@ internal sealed partial class SqdMfdPanel
                 emblem.Legible ? AvState.Ready : AvState.Caution);
         }
         for (int i = 0; i < studioLayers.Length; i++) studioLayers[i].Refresh();
-        studioArt.Refresh(); studioPaint.Refresh(); studioFlyAs.Refresh();
+        studioArt.Refresh(); studioPaint.Refresh(); studioFlyAs?.Refresh();
         for (int i = 0; i < ProofCount; i++)
         {
             if (proofDrawnSet[i] && proofDrawn[i] == proofDesigns[i]) continue;

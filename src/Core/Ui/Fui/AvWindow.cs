@@ -15,11 +15,8 @@ public sealed class AvWindow
     private readonly AvFrame frame;
     private readonly Image titleBack;
     private readonly TMP_Text titleText;
-    private readonly AvFrost blur;
-    private readonly Image frost;
     private readonly GameObject host;
     private readonly Canvas canvas;
-    private bool glassy = true;
     private Color? surfaceFill, surfaceBorder;
     private readonly RectTransform bodySlot;
     private readonly AvScrollView scrollView;
@@ -59,20 +56,10 @@ public sealed class AvWindow
         canvas = go.AddComponent<Canvas>();
         canvas.overrideSorting = true; canvas.sortingOrder = order;
         if (host != null) go.AddComponent<Reaper>().Target = host;
-        canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         go.AddComponent<GraphicRaycaster>();
         Root.anchorMin = Root.anchorMax = Root.pivot = new Vector2(0.5f, 0.5f);
         Root.sizeDelta = new Vector2(w, h);
         Ticker = go.AddComponent<AvTicker>();
-
-        blur = AvFrost.Add(Root, "Blur", .14f);
-        frost = AvLay.Solid(Root, "Frost", Color.white); AvLay.Fill(frost.rectTransform);
-        Material glassMat = AvFxDriver.GlassMaterial;
-        if (glassMat != null)
-        {
-            frost.material = glassMat;
-        }
-        else frost.enabled = false;
 
         frame = AvFrame.Add(Root, "Frame", AvChamfer.Diagonal(6f)); AvLay.Fill(frame.rectTransform);
         frame.Bracket = 6f; frame.raycastTarget = true;
@@ -115,7 +102,6 @@ public sealed class AvWindow
         visible = true;
         Root.gameObject.SetActive(true);
         FitIntoCanvas(true);
-        UpdateBlur();
         Body.Relayout();
     }
 
@@ -142,10 +128,9 @@ public sealed class AvWindow
         scrollView.Place(w, h - TitleH - footerH);
         Footer.Place(new AvSlot(0f, h - footerH, w, footerH));
         FitIntoCanvas(true);
-        UpdateBlur();
     }
 
-    public bool Opaque { get => opaque; set { if (opaque == value) return; opaque = value; UpdateBlur(); Restyle(); } }
+    public bool Opaque { get => opaque; set { if (opaque == value) return; opaque = value; Restyle(); } }
 
     public void SetSurface(Color fill, Color border)
     {
@@ -154,7 +139,7 @@ public sealed class AvWindow
         Restyle();
     }
 
-    private void Refresh() { FitIntoCanvas(); UpdateBlur(); }
+    private void Refresh() => FitIntoCanvas();
 
     private void FitIntoCanvas(bool force = false)
     {
@@ -173,32 +158,12 @@ public sealed class AvWindow
         AvLay.ClampIntoCanvas(Root);
     }
 
-    private void UpdateBlur()
-    {
-        if (opaque)
-        {
-            AvBind.Active(blur, false);
-            if (frost.enabled) frost.enabled = false;
-            if (glassy) { glassy = false; Restyle(); }
-            return;
-        }
-        AvBind.Active(blur, true);
-        RenderTexture rt = AvBlurSource.Enabled ? AvBlurSource.Texture : null;
-        Material glassMat = rt == null && AvFxDriver.Tier != AvFxTier.Off ? AvFxDriver.GlassMaterial : null;
-        if (glassMat != null && frost.material != glassMat) frost.material = glassMat;
-        bool wantFrost = rt == null && glassMat != null;
-        if (frost.enabled != wantFrost) frost.enabled = wantFrost;
-
-        bool nowGlassy = rt != null || wantFrost;
-        if (nowGlassy != glassy) { glassy = nowGlassy; Restyle(); }
-    }
-
     private void Restyle()
     {
         AvStyle w = AvStyleHost.FuiStyle("window");
 
         Color fill = surfaceFill ?? AvStyleHost.Resolve(w.Background, AvTheme.Ground);
-        float alpha = opaque ? 1f : glassy ? (surfaceFill.HasValue ? fill.a : .92f) : surfaceFill.HasValue ? Mathf.Max(fill.a, .97f) : .97f;
+        float alpha = opaque ? 1f : surfaceFill.HasValue ? Mathf.Max(fill.a, .96f) : .96f;
         frame.Paint(fill.WithAlpha(alpha), surfaceBorder ?? AvStyleHost.Resolve(w.Border, AvTheme.Frame));
         scrollView?.Restyle();
         frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);

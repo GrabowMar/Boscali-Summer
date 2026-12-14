@@ -33,6 +33,8 @@ internal sealed class CommandModule : FeatureModule
         typeof(MapControlsPanelGuardPatch),
         typeof(MapBoxIconClickGuardPatch),
         typeof(MapCursorPanelGuardPatch),
+        typeof(AirbaseIconClickGuardPatch),
+        typeof(DynamicMapJumpCameraGuardPatch),
         typeof(GridLabelsPatch),
         typeof(GridLabelsOnMapChangedPatch),
         typeof(GridLabelsMinorPatch),
@@ -85,6 +87,7 @@ internal sealed class CommandModule : FeatureModule
         logistics.Configure(settings);
 
         ctx.AddSceneService<MapUiManager>(57);
+        ctx.AddSceneService<StrCommanderController>(58);
         ctx.AddMfdPage(new DroneMfdPanel());
         ctx.AddSceneService<TerrainGhostOverlay>(61).Configure(settings);
         MapHoldKey quickMap = ctx.AddSceneService<MapHoldKey>(62);
@@ -92,9 +95,7 @@ internal sealed class CommandModule : FeatureModule
         MapTool.ReadsQuickMapKeys = quickMap.HandlesKeys;
         ctx.OnTeardown(() => MapTool.ReadsQuickMapKeys = null);
 
-        StrViewHub hub = ctx.AddSceneService<StrViewHub>(55);
-        hub.Configure(settings);
-        ctx.AddMfdPage(new StrMfdPanel(settings, hub));
+        ctx.AddMfdPage(new StrMfdPanel(settings, null));
 
         CommandOverlayState.MapProjection.Bind(
             () => MfdTerrainRelief.IsDrawing,
@@ -143,6 +144,9 @@ internal sealed class CommandModule : FeatureModule
             MapSymbology.Reset();
             MapMinis.Dispose();
             TacticalLog.Reset();
+            MapControlRects.ClearDragProbes();
+            StrMapToolbar.Reset();
+            StrMapHitLayer.Reset();
         });
     }
 }

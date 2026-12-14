@@ -40,21 +40,36 @@ internal static class MfdRailCatalog
             case "WING": return new MfdRailEntry(code, MfdStrings.Rail.Wing, AvIcon.Formation, MfdRailGroup.Sortie, 0);
             case "PILOT":
             case "SQD": return new MfdRailEntry(code, MfdStrings.Rail.Pilot, AvIcon.Pilot, MfdRailGroup.Sortie, 1);
-            case "STR": return new MfdRailEntry(code, MfdStrings.Rail.Theater, AvIcon.Flag, MfdRailGroup.War, 0);
-            case "MIS": return new MfdRailEntry(code, MfdStrings.Rail.Missions, AvIcon.Clipboard, MfdRailGroup.War, 1);
+            case "STR":
+            case "THEATER": return new MfdRailEntry(code, MfdStrings.Rail.Theater, AvIcon.Flag, MfdRailGroup.War, 0);
+            case "MIS":
+            case "MISSIONS": return new MfdRailEntry(code, MfdStrings.Rail.Missions, AvIcon.Clipboard, MfdRailGroup.War, 1);
             case "OPS": return new MfdRailEntry(code, MfdStrings.Rail.Ops, AvIcon.CallDown, MfdRailGroup.War, 2);
-            case "FAC": return new MfdRailEntry(code, MfdStrings.Rail.Faction, AvIcon.Shield, MfdRailGroup.War, 3);
-            case "BDF": return new MfdRailEntry(code, MfdStrings.Rail.BoscaliHq, AvIcon.Shield, MfdRailGroup.War, 4);
-            case "PALA": return new MfdRailEntry(code, MfdStrings.Rail.PalaHq, AvIcon.Shield, MfdRailGroup.War, 5);
-            case "COM": return new MfdRailEntry(code, MfdStrings.Rail.Comms, AvIcon.Headset, MfdRailGroup.Map, 0);
+            case "FAC":
+            case "FACTION": return new MfdRailEntry(code, MfdStrings.Rail.Faction, AvIcon.Shield, MfdRailGroup.War, 3);
+            case "EVN":
+            case "EVENTS": return new MfdRailEntry(code, "Events", AvIcon.Broadcast, MfdRailGroup.War, 4);
+            case "BDF": return new MfdRailEntry(code, MfdStrings.Rail.BoscaliHq, AvIcon.Shield, MfdRailGroup.War, 5);
+            case "PALA": return new MfdRailEntry(code, MfdStrings.Rail.PalaHq, AvIcon.Shield, MfdRailGroup.War, 6);
+            case "COM":
+            case "COMMS": return new MfdRailEntry(code, MfdStrings.Rail.Comms, AvIcon.Headset, MfdRailGroup.Map, 0);
             case "MAP": return new MfdRailEntry(code, MfdStrings.Rail.Map, AvIcon.Map2, MfdRailGroup.Map, 1);
-            case "TGT": return new MfdRailEntry(code, MfdStrings.Rail.Targets, AvIcon.Target, MfdRailGroup.Map, 2);
-            case "DRN": return new MfdRailEntry(code, MfdStrings.Rail.Drones, AvIcon.Drone, MfdRailGroup.Map, 3);
-            case "SET": return new MfdRailEntry(code, MfdStrings.Rail.Settings, AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
-            case "ENV": return new MfdRailEntry(code, MfdStrings.Rail.Weather, AvIcon.Cloud, MfdRailGroup.System, 1);
-            case "RAD": return new MfdRailEntry(code, MfdStrings.Rail.Radio, AvIcon.Radio, MfdRailGroup.System, 2);
+            case "TGT":
+            case "TARGETS": return new MfdRailEntry(code, MfdStrings.Rail.Targets, AvIcon.Target, MfdRailGroup.Map, 2);
+            case "DRN":
+            case "DRONES": return new MfdRailEntry(code, MfdStrings.Rail.Drones, AvIcon.Drone, MfdRailGroup.Map, 3);
+            case "SET":
+            case "SETTINGS": return new MfdRailEntry(code, MfdStrings.Rail.Settings, AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+            case "ENV":
+            case "WEATHER": return new MfdRailEntry(code, MfdStrings.Rail.Weather, AvIcon.Cloud, MfdRailGroup.System, 1);
+            case "RAD":
+            case "RADIO": return new MfdRailEntry(code, MfdStrings.Rail.Radio, AvIcon.Radio, MfdRailGroup.System, 2);
             case "HUD":
-            case "MFD": return new MfdRailEntry(code, MfdStrings.Rail.Display, AvIcon.Focus2, MfdRailGroup.System, 3);
+            case "MFD":
+            case "DISPLAY": return new MfdRailEntry(code, MfdStrings.Rail.Display, AvIcon.Focus2, MfdRailGroup.System, 3);
+            case "ENC":
+            case "CODEX":
+            case "ENCYC": return new MfdRailEntry(code, "Encyclopedia", AvIcon.Database, MfdRailGroup.Aux, 0);
             case "MISC": return new MfdRailEntry(code, MfdStrings.Rail.Misc, AvIcon.Skull, MfdRailGroup.Aux, 1);
         }
 

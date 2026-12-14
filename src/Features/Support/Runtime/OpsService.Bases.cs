@@ -266,7 +266,8 @@ internal sealed partial class OpsService
         if (!rebuild)
         {
             byte core = BuiltLevels(b, levelScratch);
-            if (!OpsDoctrine.CanBuild(core, levelScratch, module, b.Authority, out string why)) return Fail(why, out sentence);
+            OpsAuthority auth = SupportFrontState.OpsWithoutFob ? OpsAuthority.Maximum : b.Authority;
+            if (!OpsDoctrine.CanBuild(core, levelScratch, module, auth, out string why)) return Fail(why, out sentence);
         }
         float cost = def.Cost * (rebuild ? OpsDoctrine.RebuildFactor : 1f);
         float eff = OpsDefinitions.EffectiveCost(cost, WarState.GetOpsCostFactor(b.Side));
@@ -867,6 +868,15 @@ internal sealed partial class OpsService
     /// Sends the site's truck out of the base to fire on the target; the mission runs, and is paid for, when it gets
     /// there. A truck already out and idle fires from where it stands; one heading home turns straight round.
     /// </summary>
+    private static bool CanStartSortie(ServerSite ss, in OpsActionDef def)
+    {
+        if (ss == null || ss.Base == null) return false;
+        BaseModule m = FindModule(ss.Base, AnchorOf(def.RequiredSite));
+        if (m == null || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) return false;
+        if (m.State == ModuleEnRoute && !m.Truck.Parked && m.ReturnAt <= 0f) return false;
+        return true;
+    }
+
     private WarOpsResult StartSortie(ServerSite ss, in OpsActionDef def, float cost, int zoneId, int linkId, int unitId,
         float tx, float tz, float radiusM, string targetName, bool isAi)
     {

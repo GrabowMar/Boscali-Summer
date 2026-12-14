@@ -29,6 +29,12 @@ internal sealed partial class ScopeCanvas
     public static float TextBoost = 1f;
     private float prevTextBoost = 1f;
 
+    /// <summary>The game's HUD text-size setting, capped so board text still fits its fixed rows. StatusPanel sets it each frame; pure code sees 1.</summary>
+    public static float TypeScale = 1f;
+
+    // Default draws the original visor scale (12 px labels, 22 px figures); Vanilla+ matches the game's own readouts.
+    private static float Drawn(float size) => (HudLooks.Default ? HudType.Snap(size) : NativeType.Drawn(size, TypeScale)) * TextBoost;
+
     public void Begin(in ScopePalette palette, float unit, float heightPx, float devicePixel = 1f, float textBoost = 1f)
     {
         pal = palette;
@@ -304,7 +310,7 @@ internal sealed partial class ScopeCanvas
         }
     }
 
-    public static float TextW(ReadOnlySpan<char> s, float size = 12f) => TextW0(s.Length, PageInk.Decimals(s), HudType.Snap(size) * TextBoost);
+    public static float TextW(ReadOnlySpan<char> s, float size = 12f) => TextW0(s.Length, PageInk.Decimals(s), Drawn(size));
 
     private static float TextW0(int length, int decimals, float size) => (length * ScopeText.DesignAdvance - decimals * (ScopeText.DesignAdvance - PageInk.DotAdvance)) * size;
 
@@ -314,9 +320,10 @@ internal sealed partial class ScopeCanvas
         if (Open) PageText(s, x, y, size, ref tone, ref bold, ref alpha);
         HudStep step = HudType.StepOf(size);
         bold |= HudType.Bold(step, tone == Amber || tone == Red);
-        float drawn = HudType.Of(step) * TextBoost;
-        if (tone == Ink && alpha >= 0.5f && alpha < 0.95f) tone = Dim;
-        alpha = HudInk.Text(alpha);
+        float drawn = Drawn(size);
+        // A middle alpha on ink is the dim tier at full opacity, never dim times a fade.
+        if (alpha >= HudInk.FadeBelow && alpha < HudInk.FullFrom && (tone == Ink || tone == Dim || tone == Faint)) { tone = Dim; alpha = 1f; }
+        else alpha = HudInk.Text(alpha);
         Rgba c = pal.Of(tone, alpha);
 
         float pt = drawn * u;
@@ -332,7 +339,7 @@ internal sealed partial class ScopeCanvas
         while (size > minSize && TextW(s, size) > maxW) size -= 1f;
         if (TextW(s, size) > maxW)
         {
-            int keep = Math.Max(1, (int)(maxW / (ScopeText.DesignAdvance * HudType.Snap(size) * TextBoost)) - 1);
+            int keep = Math.Max(1, (int)(maxW / (ScopeText.DesignAdvance * Drawn(size))) - 1);
             if (keep < s.Length)
             {
                 Span<char> cut = stackalloc char[keep + 1];
@@ -351,13 +358,14 @@ internal sealed partial class ScopeCanvas
 
     public const float RuleDy = 14f;
 
-    // A flat hairline and two cut marks share the three quads of one glowing line.
-    // Size the cuts in device pixels so they stay separate at small HUD scales.
+    // Vanilla+: a clean 1 px hairline. Default: the original brighter rule ending in two cut marks.
     public void SectionRule(float x, float y, float w)
     {
         if (!Furniture || w <= 0f) return;
         float left = Edge(X(x)), right = Edge(X(x + w));
         float stroke = Lw(HudStroke.Hairline), bottom = Snap(Y(y), stroke) - stroke * 0.5f;
+        if (!HudLooks.Default) { AvStrokes.Fill(q, left, bottom, right - left, stroke, C(Dim, 0.28f)); return; }
+        // Cut marks are sized in device pixels so they stay apart at small scales.
         float pitch = Math.Max(4f * pixel, Edge(5f * u));
         bool cuts = right - left >= 6f * pitch;
         float end = cuts ? right - 3f * pitch : right;
@@ -368,8 +376,7 @@ internal sealed partial class ScopeCanvas
         for (int i = 0; i < 2; i++)
         {
             float tip = right - i * pitch, foot = tip - rise;
-            q.Add(foot - stroke, bottom - rise, foot, bottom - rise,
-                tip, bottom + rise, tip - stroke, bottom + rise, ink, ink, ink, ink);
+            q.Add(foot - stroke, bottom - rise, foot, bottom - rise, tip, bottom + rise, tip - stroke, bottom + rise, ink, ink, ink, ink);
         }
     }
 
@@ -414,6 +421,13 @@ internal sealed partial class ScopeCanvas
     }
 
     public void ToneTick(float x, float y, ScopeTone tone, float alpha = 1f, float w = 3f, float h = 12f) => Fill(x, y, w, h, tone, alpha);
+
+    /// <summary>The navy text plate behind a block (y down, page units). Drawn straight to the buffer: Open mode never turns it into brackets.</summary>
+    public void Plate(float x, float y, float w, float h, bool warn, PlateCut cut = PlateCut.None)
+    {
+        if (w <= 0f || h <= 0f) return;
+        HudPlate.Fill(q, Edge(X(x)), Edge(Y(y + h)), Edge(X(x + w)), Edge(Y(y)), warn ? HudPlate.NavyWarn : HudPlate.Navy, cut, HudPlate.Chamfer * u);
+    }
 
     public ScopeRect OpenTag(ReadOnlySpan<char> s, float x, float y, ScopeTone tone = Ink, float size = 12f, ScopeAlign align = ScopeAlign.Left, float pad = 3f, float alpha = 1f)
     {

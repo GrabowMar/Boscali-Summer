@@ -39,6 +39,7 @@ internal static class MfdMapInteractions
     private static Vector2 boxStart;
     private static int boxReleaseFrame = -1;
     private static bool rightPress;
+    private static bool rightStrOrder;
     private static Vector2 rightStart;
     private static float flatClickTime = -1f;
     private static Vector2 flatClickScreen;
@@ -55,8 +56,11 @@ internal static class MfdMapInteractions
 
     internal static void ConsumeClick() => HideMenu();
 
-    internal static MapRightClick RightRule(DynamicMap map) => MapClickRules.RightClick(MapPicker.IsBusy,
-        WingRosterState.MapMenu.TakesRightClick, NativeCommands(map));
+    internal static MapRightClick RightRule(DynamicMap map) => MapClickRules.RightClick(
+        MapPicker.IsBusy,
+        StrCommanderController.TakesRightClick(map),
+        WingRosterState.MapMenu.TakesRightClick,
+        NativeCommands(map));
 
     private static bool NativeCommands(DynamicMap map)
     {
@@ -69,6 +73,7 @@ internal static class MfdMapInteractions
     internal static bool BlockNativeControls(DynamicMap map)
     {
         if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null) return false;
+        if (StrCommanderController.BlocksNativeControls(map)) return true;
         if (Input.GetMouseButtonDown(1)) return RightRule(map) != MapRightClick.Native;
         if (boxPress && (Input.GetMouseButton(0) || Input.GetMouseButtonUp(0))) return true;
         return (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0)) && BoxDrag() &&
@@ -77,7 +82,8 @@ internal static class MfdMapInteractions
     }
 
     internal static bool BlockIconClick() => DynamicMap.mapMaximized &&
-        (SelectionArea.BlockClick || (boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) ||
+        (StrCommanderController.BlocksUnitClick() || SelectionArea.BlockClick ||
+         (boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) ||
          boxReleaseFrame == Time.frameCount);
 
     internal static bool HandleUnitClick(UnitMapIcon icon, bool pointerEvent = false, Vector2? screenPoint = null)
@@ -163,6 +169,7 @@ internal static class MfdMapInteractions
         {
             HideMenu();
             rightPress = false;
+            rightStrOrder = false;
         }
         if (BoxBlocked()) CancelBox();
         if (MapTool.CancelPressed())
@@ -172,6 +179,7 @@ internal static class MfdMapInteractions
             CancelBox();
             HideMenu();
             rightPress = false;
+            rightStrOrder = false;
             return;
         }
 
@@ -181,18 +189,37 @@ internal static class MfdMapInteractions
             if (!onMenu) HideMenu();
             rightStart = Input.mousePosition;
 
-            rightPress = !onMenu && RightRule(map) == MapRightClick.Card &&
-                !MapUiPointer.OverControls() &&
+            MapRightClick rule = RightRule(map);
+            bool overMap = !onMenu && !StrCommanderController.IsOverUiChrome(rightStart) &&
                 MapUiPointer.Contains(map.mapBackground.rectTransform, rightStart);
+            rightStrOrder = overMap && rule == MapRightClick.StrOrder;
+            rightPress = overMap && rule == MapRightClick.Card && !MapUiPointer.OverControls();
         }
         if (Input.GetMouseButtonUp(1))
         {
             GlobalPosition point = default;
-            bool open = rightPress && !MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
-                MapTool.IsClick(rightStart, Input.mousePosition) &&
-                !MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out point);
-            rightPress = false;
-            if (open) ShowMenu(map, point, Input.mousePosition);
+            if (rightStrOrder)
+            {
+                rightStrOrder = false;
+                rightPress = false;
+                if (!MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
+                    MapTool.IsClick(rightStart, Input.mousePosition))
+                {
+                    if (CommandOverlayState.ActiveStrTool != StrMapTool.None || StrCommanderController.IsDragging)
+                        StrCommanderController.HandleRightClick(map, default, Input.mousePosition);
+                    else if (!StrCommanderController.IsOverUiChrome(Input.mousePosition) &&
+                             StrCommanderController.TryGetWorldAtCursor(map, out point))
+                        StrCommanderController.HandleRightClick(map, point, Input.mousePosition);
+                }
+            }
+            else
+            {
+                bool open = rightPress && !MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
+                    MapTool.IsClick(rightStart, Input.mousePosition) &&
+                    !MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out point);
+                rightPress = false;
+                if (open) ShowMenu(map, point, Input.mousePosition);
+            }
         }
 
         bool doubleClick = false;
@@ -381,6 +408,15 @@ internal static class MfdMapInteractions
             group = "DRONES";
             Add(MfdStrings.Map.OpenDronesPanel, AvIcon.Drone, () => DroneMfdPanel.OpenTrack(droneTrack));
         }
+
+        int hitFrontId = 0;
+        int hitBrigadeId = 0;
+        if (StrMapHitLayer.TryPickAt(click, out StrMapHitKind hitKind, out int hitId))
+        {
+            if (hitKind == StrMapHitKind.Front) hitFrontId = hitId;
+            else if (hitKind == StrMapHitKind.Brigade) hitBrigadeId = hitId;
+        }
+        MapContextCard.CollectCommandActions(ground.x, ground.z, hitFrontId, hitBrigadeId, actions, Closing);
 
         group = "MAP";
         if (droneIndex >= 0) Add(MfdStrings.Map.Frame, AvIcon.Focus2, () =>
@@ -1009,7 +1045,10 @@ internal static class MfdMapInteractions
     internal static bool ShiftHeld() => Input.GetKey(KeyCode.LeftShift) ||
         Input.GetKey(KeyCode.RightShift);
 
-    private static bool BoxBlocked() => CommsState.BlocksBoxSelection;
+    private static bool BoxBlocked() => CommsState.BlocksBoxSelection ||
+        StrCommanderController.IsDragging ||
+        (StrCommanderController.CommanderUiActive && StrCommanderController.LocalSeated &&
+         CommandOverlayState.ActiveStrTool != StrMapTool.None);
 
     internal static void Echo(string value)
     {
@@ -1067,6 +1106,7 @@ internal static class MfdMapInteractions
         rows.Clear();
         wingRows.Clear();
         rightPress = false;
+        rightStrOrder = false;
         flatClickTime = -1f;
         boxReleaseFrame = -1;
         candidates.Clear();

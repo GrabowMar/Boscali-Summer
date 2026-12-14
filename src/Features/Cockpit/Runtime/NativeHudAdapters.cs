@@ -101,7 +101,7 @@ internal sealed class NativeCorner
 {
 
     private CanvasGroup plate, weapon, countermeasures, capacitor;
-    private Transform panel;
+    private Transform panel, board;
     private int boxes;
 
     public void Find(CombatHUD hud, Transform topRightPanel, Transform board)
@@ -117,8 +117,6 @@ internal sealed class NativeCorner
         plate = Own(topRightPanel != null ? topRightPanel.gameObject : null, false);
         this.board = board;
     }
-
-    private Transform board;
 
     private static CanvasGroup Own(GameObject target, bool ignoreParent)
     {
@@ -136,6 +134,7 @@ internal sealed class NativeCorner
         Set(countermeasures, hideCountermeasures);
         Set(capacitor, hideCapacitor);
 
+        // Drop the game's plate only while it backs nothing but its three boxes and the board.
         bool alone = panel != null && board != null && panel.childCount == boxes + 1;
         Set(plate, alone && (hideWeapon || hideCountermeasures || hideCapacitor));
     }
@@ -808,7 +807,6 @@ internal sealed class NativeStatusDisplay : IDisposable
         {
             rect.SetParent(slot, false);
             if (lastAnchor != null) lastAnchorChildCount = lastAnchor.childCount;
-            VisorGlitch.Rescan();
             reparented = true;
         }
         Vector2 half = new Vector2(0.5f, 0.5f);
@@ -844,6 +842,7 @@ internal sealed class NativeStatusDisplay : IDisposable
         Vector2 targetPos = new Vector2(-cachedBounds.center.x * scale, -cachedBounds.center.y * scale);
         if (rect.anchoredPosition != targetPos) rect.anchoredPosition = targetPos;
 
+        // Only Default hosts the schematic in the board, and its pane flags the failures itself.
         SyncFailures();
         TintSchematic(bg, pal, damaged);
         return true;
@@ -854,7 +853,6 @@ internal sealed class NativeStatusDisplay : IDisposable
         RestoreFailures();
         if (display != null && rect != null)
         {
-            ResetGlitchMaterials(rect);
             if (hasOrigBgColor && display.aircraftBackground != null)
             {
                 display.aircraftBackground.color = origBgColor;
@@ -1024,8 +1022,13 @@ internal sealed class NativeStatusDisplay : IDisposable
     {
         if (bg != null)
         {
-            Rgba bgInk = pal.Of(ScopeTone.Ink, damaged ? 1f : 0.85f);
-            AvBind.Color(bg, new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A));
+            Color tint = Color.white;
+            if (damaged || HudLooks.Default)
+            {
+                Rgba bgInk = pal.Of(ScopeTone.Ink, damaged ? 1f : 0.85f);
+                tint = new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A);
+            }
+            AvBind.Color(bg, tint);
         }
 
         List<PartStatusDisplay> parts = display.statusDisplays;
@@ -1064,21 +1067,44 @@ internal sealed class NativeStatusDisplay : IDisposable
             }
         }
     }
+}
 
-    private static readonly List<Graphic> glitchGraphics = new List<Graphic>(16);
+/// <summary>V3: where the game's damage schematic stands in its native corner, so the mod's cam cards keep off it.</summary>
+internal static class NativeSchematic
+{
+    private static StatusDisplay seen;
+    private static readonly Vector3[] corners = new Vector3[4];
 
-    private static void ResetGlitchMaterials(Transform root)
+    /// <summary>The silhouette plus any lit failure flag, in <paramref name="space"/> units (centre origin, y up); default when absent or hosted by the Default board.</summary>
+    public static RectF Box(RectTransform space)
     {
-        Material glitch = VisorGlitch.LineArt;
-        if (glitch == null) return;
-        glitchGraphics.Clear();
-        root.GetComponentsInChildren(true, glitchGraphics);
-        for (int i = 0; i < glitchGraphics.Count; i++)
+        FlightHud fh = SceneSingleton<FlightHud>.i;
+        Transform anchor = fh != null ? fh.statusAnchor : null;
+        if (anchor == null || space == null) return default;
+        if (seen == null || !seen.transform.IsChildOf(anchor)) seen = anchor.GetComponentInChildren<StatusDisplay>(false);
+        if (seen == null || !seen.isActiveAndEnabled) return default;
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        Image bg = seen.aircraftBackground;
+        Grow(space, bg != null ? bg.rectTransform : seen.transform as RectTransform, ref x0, ref y0, ref x1, ref y1);
+        List<GameObject> flags = seen.failureIndicators;
+        if (flags != null)
+            for (int i = 0; i < flags.Count; i++)
+                if (flags[i] != null && flags[i].activeInHierarchy) Grow(space, flags[i].transform as RectTransform, ref x0, ref y0, ref x1, ref y1);
+        if (!(x1 > x0) || !(y1 > y0)) return default;
+        Vector2 c = space.rect.center;
+        return new RectF((x0 + x1) * 0.5f - c.x, (y0 + y1) * 0.5f - c.y, x1 - x0, y1 - y0);
+    }
+
+    private static void Grow(RectTransform space, RectTransform part, ref float x0, ref float y0, ref float x1, ref float y1)
+    {
+        if (part == null) return;
+        part.GetWorldCorners(corners);
+        for (int k = 0; k < 4; k++)
         {
-            Graphic g = glitchGraphics[i];
-            if (g != null && g.material == glitch) g.material = null;
+            Vector3 p = space.InverseTransformPoint(corners[k]);
+            x0 = Math.Min(x0, p.x); x1 = Math.Max(x1, p.x);
+            y0 = Math.Min(y0, p.y); y1 = Math.Max(y1, p.y);
         }
-        glitchGraphics.Clear();
     }
 }
 

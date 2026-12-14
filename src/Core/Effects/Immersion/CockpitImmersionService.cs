@@ -139,7 +139,6 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         vitals.AddHit(blast);
         if (blast >= 10f)
         {
-            AvFxDriver.Kick(.35f);
             lights.Kick(.6f);
         }
         if (settings != null && settings.Enabled.Value) foley.Hit(pierce, blast);
