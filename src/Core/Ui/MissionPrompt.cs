@@ -25,12 +25,13 @@ namespace BoscaliSummer.Core.Ui
             ("comms", MfdStrings.Mission.Comms, MfdStrings.Mission.MapPingsPollsTeamComms, MfdStrings.Mission.MapPingsPollsAndQuickTeamMessages, AvIcon.Message2),
             ("wing", MfdStrings.Mission.Wing, MfdStrings.Mission.WingmenOnYourOrders, MfdStrings.Mission.YourOwnAiWingmenTheyTaxiTake, AvIcon.Formation),
             ("strategic-command", MfdStrings.Mission.Str, MfdStrings.Mission.TheaterCommandWarMap, MfdStrings.Mission.TheaterCommandAStrategicMapWithStriped, AvIcon.Territory),
-            ("support", MfdStrings.Mission.Ops, MfdStrings.Mission.SupportCallsAndFronts, MfdStrings.Mission.SupportCallsAndTheSpaceCyberAnd, AvIcon.CallDown),
-            ("high-command", MfdStrings.Mission.HighCommand, MfdStrings.Mission.ChainOfCommandVipStaff, MfdStrings.Mission.AChainOfCommandAboveYouStaff, AvIcon.Crest),
-            ("theater-ops", MfdStrings.Mission.LivingFront, MfdStrings.Mission.AiStaffSteerGroundForces, MfdStrings.Mission.AiStaffSteerTheGroundWarThey, AvIcon.ChartArrows),
+            ("support", MfdStrings.Mission.Ops, MfdStrings.Mission.CyberFiresSofSpace, MfdStrings.Mission.OpsLaunchedFromSitesYourSideHolds, AvIcon.CallDown),
+            ("theater-ops", MfdStrings.Mission.NavalFront, MfdStrings.Mission.FleetsWorkTheSeaLanes, MfdStrings.Mission.AiFleetsTakeNavalTasks, AvIcon.Ship),
             ("progression", MfdStrings.Mission.Progression, MfdStrings.Mission.OpsAuthorizations, MfdStrings.Mission.OpsAuthorizationsYouEarnByFlyingAndWinning, AvIcon.ChartLine),
             ("squad", MfdStrings.Mission.Squad, MfdStrings.Mission.SquadronAndAceHunts, MfdStrings.Mission.YourSquadronRosterAndHuntsForNamed, AvIcon.UsersGroup),
-            ("dynamic-operations", MfdStrings.Mission.Contracts, MfdStrings.Mission.ExtraObjectivesInFlight, MfdStrings.Mission.ExtraObjectivesOfferedDuringTheMissionPaid, AvIcon.Clipboard),
+            ("skylark", MfdStrings.Mission.Skylark, MfdStrings.Mission.QuadFanVtolScout, MfdStrings.Mission.TheVs4SkylarkStealthyQuadFan, AvIcon.Plane),
+            ("tuning", MfdStrings.Mission.Tuning, MfdStrings.Mission.HangarAircraftParts, MfdStrings.Mission.HangarPartsTradeFuelForThrust, AvIcon.Gauge),
+            ("gigafly", MfdStrings.Mission.Gigafly, MfdStrings.Mission.JokeAirframeAndAnomaly, MfdStrings.Mission.TheGigaflyJokeAirframe, AvIcon.Burst),
             ("urban-combat", MfdStrings.Mission.UrbanCombat, MfdStrings.Mission.GarrisonsAirborneTroops, MfdStrings.Mission.GarrisonsHoldTownsAsStrongpointsAirborneTroops, AvIcon.Building),
             ("trenches", MfdStrings.Mission.Trenches, MfdStrings.Mission.FrontLineTrenchLines, MfdStrings.Mission.TrenchLinesDugAlongTheFrontFor, AvIcon.Shield),
             ("fire-and-destruction", MfdStrings.Mission.FireDestruction, MfdStrings.Mission.FireSpreadLastingWrecks, MfdStrings.Mission.FiresSpreadThroughForestsAndTownsAnd, AvIcon.Flame),
@@ -55,22 +56,13 @@ namespace BoscaliSummer.Core.Ui
         {
             (MfdStrings.Mission.FlightDeck, AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "qol" }),
             (MfdStrings.Mission.RadioAndWing, AvIcon.Broadcast, new[] { "radio", "chatter", "comms", "wing" }),
-            (MfdStrings.Mission.WarRoom, AvIcon.Radar2, new[] { "strategic-command", "support", "high-command", "theater-ops" }),
-            (MfdStrings.Mission.PilotCareer, AvIcon.Star, new[] { "progression", "squad", "dynamic-operations", "player-spawn-priority" }),
-            (MfdStrings.Mission.Battlespace, AvIcon.Swords, new[] { "urban-combat", "trenches", "fire-and-destruction", "combat", "sea", "air-survival", "vanguard" }),
-            (MfdStrings.Mission.SkyAndWorld, AvIcon.Cloud, new[] { "weather", "events" }),
-            (MfdStrings.Mission.Specials, AvIcon.Burst, new[] { "spooktober", "ares" }),
+            (MfdStrings.Mission.WarRoom, AvIcon.Radar2, new[] { "strategic-command", "support", "theater-ops", "events" }),
+            (MfdStrings.Mission.PilotCareer, AvIcon.Star, new[] { "progression", "squad", "player-spawn-priority" }),
+            (MfdStrings.Mission.Aircraft, AvIcon.Plane, new[] { "skylark", "vanguard", "tuning" }),
+            (MfdStrings.Mission.Battlespace, AvIcon.Swords, new[] { "urban-combat", "trenches", "fire-and-destruction", "combat", "air-survival" }),
+            (MfdStrings.Mission.SkyAndWorld, AvIcon.Cloud, new[] { "weather", "sea" }),
+            (MfdStrings.Mission.Specials, AvIcon.Burst, new[] { "spooktober", "gigafly", "ares" }),
             (MfdStrings.Mission.Core, AvIcon.ShieldLock, new[] { "strategic", "hud", "session", "scenario", "pmc", "performance" })
-        };
-
-        private static readonly (string title, string body)[] Notes =
-        {
-            ("WORLD EFFECTS", "Contrails at altitude, dust wakes on low passes, a crack on near misses, canopy-muffled sound."),
-            ("NIGHT", "Darker moonlit nights, cockpit night lighting, goggles that flip down and warm up."),
-            ("VANGUARD", "TORCH, SUNSPEAR, STORMCELL, WATCHTOWER and MANTA stores; send drones where you look."),
-            ("STR MAP", "Two-tone front lines, offensive arrows, and offensives you draw yourself."),
-            ("COCKPIT SOUND", "Softer RWR tones and missile alarm, gentler switch clicks."),
-            ("PERFORMANCE", "Lighter building damage and smoother distant clouds.")
         };
 
         private readonly HashSet<string> off = new HashSet<string>(StringComparer.Ordinal);
@@ -80,7 +72,6 @@ namespace BoscaliSummer.Core.Ui
         private AvWindow window, parkedWindow;
         private string mission, parkedMission;
         private AvChip modeChip;
-        private AvReadout tally;
         private AvHazardBar cockpitLoad, battlefieldLoad;
         private InfoHead infoHead;
         private AvNote infoBody, infoEffect;
@@ -184,7 +175,7 @@ namespace BoscaliSummer.Core.Ui
             BuildSystems(systems.Left);
             BuildSide(systems.Right, title);
             systems.SetShown(false);
-            window.Footer.Set(MfdStrings.Mission.MissionControlSelectAFactionToDeployLabel);
+            window.Footer.Set(MfdStrings.Mission.DeployHint);
             RefreshCells();
             window.Show();
             MissionProfile.Changed -= OnProfileChanged;
@@ -194,9 +185,10 @@ namespace BoscaliSummer.Core.Ui
 
         private void BuildSystems(AvFlow body)
         {
-            body.Add(new AvNote(body.Content,
-                MfdStrings.Mission.ChooseWhatBoscaliSummerRunsInThis));
-            body.Buttons(new AvControl.Spec(MfdStrings.Mission.ApplySystemsReturnToDeployment, () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck)).MinHeight = 40;
+            body.Buttons(
+                new AvControl.Spec(MfdStrings.Mission.ApplySystems, () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck),
+                new AvControl.Spec(MfdStrings.Mission.ApplyRememberMission, () => Done(true, false), icon: AvIcon.Bookmark),
+                new AvControl.Spec(MfdStrings.Mission.ApplyUseAsDefault, () => Done(false, true), icon: AvIcon.Lock)).MinHeight = 40;
             body.Buttons(
                 new AvControl.Spec(MfdStrings.Mission.EnableAvailableSystems, () => Preset(false), icon: AvIcon.CircleCheck),
                 new AvControl.Spec(MfdStrings.Mission.BattlefieldOffImmersionOnly, () => Preset(true), icon: AvIcon.Pilot));
@@ -216,11 +208,6 @@ namespace BoscaliSummer.Core.Ui
                         if (Array.FindIndex(Labels, label => label.id == module.Id) < 0)
                             AddCell(grid, module.Id, module.Id.Replace('-', ' ').ToUpperInvariant(), module.DisplayName, module.DisplayName, AvIcon.Stack2);
             }
-            body.Space(6f);
-            body.Buttons(
-                new AvControl.Spec(MfdStrings.Mission.ApplySystems, () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck),
-                new AvControl.Spec(MfdStrings.Mission.ApplyRememberMission, () => Done(true, false), icon: AvIcon.Bookmark),
-                new AvControl.Spec(MfdStrings.Mission.ApplyUseAsDefault, () => Done(false, true), icon: AvIcon.Lock));
         }
 
         private void BuildSide(AvFlow side, string title)
@@ -229,7 +216,6 @@ namespace BoscaliSummer.Core.Ui
             var version = new AvChip(side.Content);
             version.Set(MfdStrings.Mission.BoscaliSummer(Plugin.PluginVersion), AvState.Info);
             side.Row(modeChip, version);
-            tally = side.Add(new AvReadout(side.Content));
             cockpitLoad = side.Add(new AvHazardBar(side.Content, MfdStrings.Mission.CockpitSide));
             battlefieldLoad = side.Add(new AvHazardBar(side.Content, MfdStrings.Mission.BattlefieldSide));
 
@@ -247,13 +233,6 @@ namespace BoscaliSummer.Core.Ui
             {
                 var controls = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, MfdStrings.Mission.Controls));
                 foreach (ClientKeySetting key in Board.Keys) if (key.OnPrompt) KeyBindControl.Add(controls.Flow, key);
-            }
-
-            var notes = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, MfdStrings.Mission.WhatSNew));
-            foreach (var note in Notes)
-            {
-                notes.Flow.Add(new AvNote(notes.Flow.Content, AvTextRole.Label, true)).Set(note.title);
-                notes.Flow.Add(new AvNote(notes.Flow.Content)).Set(note.body);
             }
         }
 
@@ -369,7 +348,7 @@ namespace BoscaliSummer.Core.Ui
                     if (!off.Contains(id)) running++;
                 }
                 sections[c]?.SetCaption(running + " OF " + total + " ON / " +
-                    (MissionProfile.IsBattlefield(ids[0]) ? "CHANGES THE MISSION" : "LEAVES THE MISSION ALONE"));
+                    (Array.Exists(ids, MissionProfile.IsBattlefield) ? "CHANGES THE MISSION" : "LEAVES THE MISSION ALONE"));
             }
             foreach (ModuleMetadata module in Offered)
             {
@@ -382,8 +361,7 @@ namespace BoscaliSummer.Core.Ui
             bool full = off.Count == 0, immersion = !full && battlefieldOff == battlefieldTotal && off.Count == battlefieldOff;
             modeChip?.Set(full ? MfdStrings.Mission.FullExperience : immersion ? MfdStrings.Mission.ImmersionOnly : MfdStrings.Mission.CustomMix,
                 full ? AvState.Ready : immersion ? AvState.Info : AvState.Caution);
-            tally?.Set(allOn + " / " + allTotal, MfdStrings.Mission.SystemsOn,
-                off.Count == 0 ? MfdStrings.Mission.NothingSwitchedOff : MfdStrings.Mission.SwitchedOffForThisMission(off.Count));
+            if (systemsTab != null) systemsTab.Label = MfdStrings.Mission.SystemsTab(allOn, allTotal);
             int cockpitOn = allOn - (battlefieldTotal - battlefieldOff), cockpitTotal = allTotal - battlefieldTotal;
             cockpitLoad?.Set(cockpitOn / (float)Mathf.Max(1, cockpitTotal), cockpitOn + " / " + cockpitTotal,
                 cockpitOn == cockpitTotal ? AvState.Ready : AvState.Caution);

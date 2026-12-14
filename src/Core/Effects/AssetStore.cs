@@ -14,7 +14,7 @@ internal static class AssetStore
 
     private static readonly Dictionary<string, AssetBundle> bundles = new Dictionary<string, AssetBundle>(StringComparer.Ordinal);
     private static readonly Dictionary<string, Shader> shaders = new Dictionary<string, Shader>(StringComparer.Ordinal);
-    private static readonly Dictionary<(string Name, bool Mips, bool Linear), Texture2D> textures = new Dictionary<(string, bool, bool), Texture2D>();
+    private static readonly Dictionary<(string Name, bool Mips, bool Linear, bool Compress), Texture2D> textures = new Dictionary<(string, bool, bool, bool), Texture2D>();
     private static readonly Dictionary<(string Name, float Ppu), Sprite> sprites = new Dictionary<(string, float), Sprite>();
     private static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
 
@@ -157,10 +157,11 @@ internal static class AssetStore
         return found;
     }
 
-    public static Texture2D Texture(string logicalName, bool mipChain = false, bool linear = false, int maxBytes = 8 * 1024 * 1024)
+    // compress: block-compress on the CPU after decoding (DXT1/DXT5, a quarter of RGBA32), for big pictures kept for a session.
+    public static Texture2D Texture(string logicalName, bool mipChain = false, bool linear = false, int maxBytes = 8 * 1024 * 1024, bool compress = false)
     {
         if (string.IsNullOrEmpty(logicalName) || maxBytes <= 0) return null;
-        var key = (logicalName, mipChain, linear);
+        var key = (logicalName, mipChain, linear, compress);
         if (textures.TryGetValue(key, out Texture2D cached) && (cached != null || ReferenceEquals(cached, null)))
             return cached;
 
@@ -175,8 +176,15 @@ internal static class AssetStore
                 wrapMode = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave
             };
-            if (ImageConversion.LoadImage(decoded, data, true) && decoded.width == width && decoded.height == height)
+            if (ImageConversion.LoadImage(decoded, data, !compress) && decoded.width == width && decoded.height == height)
+            {
                 texture = decoded;
+                if (compress)
+                {
+                    if ((width & 3) == 0 && (height & 3) == 0 && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) decoded.Compress(false);
+                    decoded.Apply(false, true);
+                }
+            }
             else
                 UnityEngine.Object.Destroy(decoded);
         }

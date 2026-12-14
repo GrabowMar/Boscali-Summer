@@ -8,7 +8,7 @@ namespace BoscaliSummer.Core.Game
         public static readonly string[] BattlefieldModules =
         {
             "fire-and-destruction", "urban-combat", "player-spawn-priority", "squad", "progression", "support",
-            "dynamic-operations", "high-command", "theater-ops", "air-survival", "trenches", "events",
+            "theater-ops", "air-survival", "trenches", "events",
             "weather", "vanguard", "strategic-command", "combat", "sea", "tuning"
         };
 
