@@ -168,20 +168,19 @@ internal static class WarEconomyModel
         for (int r = 0; r < 4; r++)
         {
             WarResource kind = (WarResource)r;
-            int zoneBase = WarResources.Supply(in snap, side, kind);
-            // Provide a modest national reserve floor if the side controls at least one zone so tests/small maps never collapse to 0/0.
-            int baseSupply = zoneBase > 0 ? zoneBase : (towns + airbases + factories + ports > 0 ? 2 : 0);
-            int synthBonus = Math.Max(0, (int)MathF.Round(baseSupply * (yieldMult - 1f) + synthBonusBase));
-            int totalSupply = baseSupply + synthBonus;
-
             float demandFloat = kind switch
             {
                 WarResource.Oil => activeArmamentScale * (0.7f + lightShare + heavyShare + armorShare * 0.8f + samShare * 0.5f),
-                WarResource.Aluminium => activeArmamentScale * (lightShare * 1.6f + heavyShare * 2.1f),
+                WarResource.Metals => activeArmamentScale * (lightShare * 1.2f + heavyShare * 1.5f + armorShare * 1.5f + samShare * 0.8f + 0.2f),
                 WarResource.RareEarths => activeArmamentScale * (heavyShare * 0.9f + samShare * 1.7f + 0.15f),
-                _ => activeArmamentScale * (armorShare * 1.9f + samShare * 1.1f + 0.25f),
+                _ => activeArmamentScale * (armorShare * 0.6f + heavyShare * 0.4f + samShare * 0.2f + 0.1f),
             };
             int demand = Math.Max(1, (int)MathF.Round(demandFloat));
+            // Imports cover three quarters of demand, so a lost plant slows production but never stops it.
+            int imports = towns + airbases + factories + ports > 0 ? (demand * 3 + 3) / 4 : 0;
+            int baseSupply = imports + WarResources.Supply(in snap, side, kind);
+            int synthBonus = Math.Max(0, (int)MathF.Round(baseSupply * (yieldMult - 1f) + synthBonusBase));
+            int totalSupply = baseSupply + synthBonus;
             float efficiency = Math.Clamp((float)totalSupply / demand, 0.25f, 1.25f);
 
             econ.Resources[r] = new WarResourceBalanceView

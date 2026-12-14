@@ -76,7 +76,7 @@ internal static class SatelliteConsole
             Sync();
         });
         tabs.SetTip(0, "View the terrain, units and control boundaries.");
-        tabs.SetTip(1, "Inspect resource deposits, industry, supply links and transport routes.");
+        tabs.SetTip(1, "Inspect resource plants, industry, supply links and transport routes.");
         tabs.SetTip(2, "View all active operations on the map.");
         readout = new SatelliteMapReadout(body);
 

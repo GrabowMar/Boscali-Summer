@@ -54,6 +54,23 @@ namespace BoscaliSummer.Core.Game
             return Finite(point);
         }
 
+        /// <summary>Bare, dry, level terrain (no roads, roofs, water or trees) with nothing standing on the square
+        /// of half-size <paramref name="half"/>.</summary>
+        internal static bool OpenGround(Vector3 desired, float half, float maxStep, float forestRadius, out Vector3 ground)
+        {
+            if (!DryGround(desired, out ground)) return false;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 corner = ground + new Vector3((i & 1) == 0 ? -half : half, 0f, (i & 2) == 0 ? -half : half);
+                if (!DryGround(corner, out Vector3 hit) || Mathf.Abs(hit.y - ground.y) > maxStep) return false;
+            }
+            if (ObstructsAirfield(ground, half)) return false;
+            GlobalPosition at = ground.ToGlobalPosition();
+            if (ForestIndex.Shared.ContainsWithin(at.x, at.z, forestRadius)) return false;
+            return !Physics.CheckBox(ground + Vector3.up * (maxStep + 5f), new Vector3(half, 3.5f, half), Quaternion.identity,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
         internal static bool ObstructsAirfield(Vector3 point, float clearance)
         {
             if (FactionRegistry.airbaseLookup == null) return false;

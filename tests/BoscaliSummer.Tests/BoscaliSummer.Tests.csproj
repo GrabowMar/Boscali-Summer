@@ -132,6 +132,7 @@
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarReconIntel.cs" Link="Features/Theater/Domain/War/WarReconIntel.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarCategoryProduction.cs" Link="Features/Theater/Domain/War/WarCategoryProduction.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarEconomyModel.cs" Link="Features/Theater/Domain/War/WarEconomyModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarPlantSites.cs" Link="Features/Theater/Domain/War/WarPlantSites.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarFocusTree.cs" Link="Features/Theater/Domain/War/WarFocusTree.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/FrontLineGeometry.cs" Link="Features/Theater/Domain/War/FrontLineGeometry.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/ZoneCaptureRules.cs" Link="Features/Theater/Domain/War/ZoneCaptureRules.cs" />

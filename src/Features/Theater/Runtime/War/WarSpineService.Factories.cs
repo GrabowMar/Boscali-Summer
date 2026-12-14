@@ -907,7 +907,8 @@ internal sealed partial class WarSpineService
         for (int i = 0; i < all.Count; i++)
         {
             if (all[i] is not Building building || building == null || building.NetworkHQ == null) continue;
-            if (!building.TryGetComponent(out Factory factory) || factory == null) continue;
+            // Resource plants reuse stock factory halls but build nothing.
+            if (WarPlantService.IsPlant(building) || !building.TryGetComponent(out Factory factory) || factory == null) continue;
             if (factory.factoryType != Factory.FactoryType.AircraftAndVehicles) continue;
 
             byte side = sideMap.SideOf(building.NetworkHQ);

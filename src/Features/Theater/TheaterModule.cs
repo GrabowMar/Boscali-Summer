@@ -173,6 +173,7 @@ internal sealed class TheaterModule : FeatureModule
         warSteerer.Configure(warSpine, () => theaterOpsSettings.FrontlineTacticsEnabled.Value);
         warSpine.Configure(warNet, warSteerer, ctx.Logger, eventsSettings);
         warNet.Configure(warSpine);
+        ctx.AddSceneService<WarPlantService>(70).Configure(warSpine, ctx.Logger);
         ctx.AddNetMessage<WarSnapshotMessage>(WarNet.WriteSnapshot, WarNet.ReadSnapshot, onClient: warNet.ReceiveSnapshot);
         ctx.AddNetMessage<WarDeltaMessage>(WarNet.WriteDelta, WarNet.ReadDelta, onClient: warNet.ReceiveDelta);
         ctx.AddNetMessage<WarOrderMessage>(WarNet.WriteOrder, WarNet.ReadOrder, onServer: warNet.ReceiveOrder);
@@ -225,6 +226,7 @@ internal sealed class TheaterModule : FeatureModule
             GroundControlBridge.Reset();
             TheaterState.ClearBindings();
             WarState.Unbind();
+            WarResources.ClearPlants();
             SecondaryObjectivesState.Unbind();
             JobBoardState.UnregisterSource("operations");
             LandingZoneState.Unbind();
