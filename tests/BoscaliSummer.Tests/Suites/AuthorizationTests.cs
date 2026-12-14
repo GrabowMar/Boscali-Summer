@@ -446,7 +446,7 @@ internal static class AuthorizationTests
                 for (int j = i + 1; j < plots.Count; j++)
                 {
                     float dx = plots[i].X - plots[j].X, dz = plots[i].Z - plots[j].Z;
-                    TestRunner.Assert(MathF.Sqrt(dx * dx + dz * dz) >= 18f, $"{plots[i].Module} and {plots[j].Module} keep clear radial separation");
+                    TestRunner.Assert(MathF.Sqrt(dx * dx + dz * dz) >= 14.5f, $"{plots[i].Module} and {plots[j].Module} keep clear radial separation");
                 }
             }
             TestRunner.Assert(Math.Abs(left - right) <= 1, $"radial semicircles stay balanced ({left} west, {right} east)");

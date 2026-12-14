@@ -14,18 +14,36 @@ namespace BoscaliSummer.Features.Support.Visuals;
 
 internal static class SpaceBundleCache
 {
+    private readonly struct PropMeshInfo
+    {
+        public readonly Mesh Mesh;
+        public readonly Material[] Materials;
+        public readonly Vector3 Scale;
+
+        public PropMeshInfo(Mesh mesh, Material[] materials, Vector3 scale)
+        {
+            Mesh = mesh;
+            Materials = materials;
+            Scale = scale;
+        }
+    }
+
     private const int MaxBundleBytes = 32 << 20;
     private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
+    private static readonly Dictionary<string, PropMeshInfo> meshCache = new Dictionary<string, PropMeshInfo>(StringComparer.Ordinal);
     private static bool loaded;
+
+    private static void EnsureLoaded()
+    {
+        if (loaded) return;
+        loaded = true;
+        Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground", "Slv_Fairing");
+        Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
+    }
 
     internal static GameObject Spawn(string prefabName, Transform parent, string instanceName)
     {
-        if (!loaded)
-        {
-            loaded = true;
-            Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground", "Slv_Fairing");
-            Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
-        }
+        EnsureLoaded();
         if (string.IsNullOrEmpty(prefabName) || !prefabs.TryGetValue(prefabName, out GameObject src) || src == null) return null;
         GameObject go = parent != null ? UnityEngine.Object.Instantiate(src, parent, false) : UnityEngine.Object.Instantiate(src);
         go.name = string.IsNullOrEmpty(instanceName) ? prefabName : instanceName;
@@ -33,6 +51,46 @@ internal static class SpaceBundleCache
         AssetStore.UseGameShaders(go);
         ApplyEmissive(go);
         return go;
+    }
+
+    internal static bool TryGetPropMesh(string prefabName, out Mesh mesh, out Material[] materials, out Vector3 scale)
+    {
+        EnsureLoaded();
+        if (string.IsNullOrEmpty(prefabName))
+        {
+            mesh = null; materials = null; scale = Vector3.one;
+            return false;
+        }
+        if (meshCache.TryGetValue(prefabName, out PropMeshInfo cached))
+        {
+            mesh = cached.Mesh; materials = cached.Materials; scale = cached.Scale;
+            return mesh != null && materials != null && materials.Length > 0;
+        }
+        if (!prefabs.TryGetValue(prefabName, out GameObject src) || src == null)
+        {
+            mesh = null; materials = null; scale = Vector3.one;
+            return false;
+        }
+        MeshFilter mf = src.GetComponentInChildren<MeshFilter>(true);
+        MeshRenderer mr = src.GetComponentInChildren<MeshRenderer>(true);
+        Mesh m = mf != null ? mf.sharedMesh : null;
+        Material[] mats = mr != null ? mr.sharedMaterials : null;
+        Vector3 sc = mf != null ? mf.transform.localScale : src.transform.localScale;
+        meshCache[prefabName] = new PropMeshInfo(m, mats, sc);
+        mesh = m; materials = mats; scale = sc;
+        return mesh != null && materials != null && materials.Length > 0;
+    }
+
+    internal static Shader OpsLitShader()
+    {
+        EnsureLoaded();
+        if (prefabs.TryGetValue("OpsProp_hub_pad", out GameObject src) && src != null)
+        {
+            Renderer r = src.GetComponentInChildren<Renderer>(true);
+            if (r != null && r.sharedMaterial != null && r.sharedMaterial.shader != null)
+                return r.sharedMaterial.shader;
+        }
+        return Shader.Find("Universal Render Pipeline/Lit");
     }
 
     /// <summary>SA-74K payload section, base at the parent's origin and nose +Z (its root keeps the model import rotation and scale): fairing halves, stage adapter and the side's satellite on its seat.</summary>
@@ -76,7 +134,7 @@ internal static class SpaceBundleCache
                 else if (mat.name.StartsWith("OpsField_Lamp", StringComparison.Ordinal))
                 {
                     mat.EnableKeyword("_EMISSION");
-                    if (mat.HasProperty(ShaderIds.EmissionColor)) mat.SetColor(ShaderIds.EmissionColor, new Color(1.75f, 1.48f, 0.95f, 1f));
+                    if (mat.HasProperty(ShaderIds.EmissionColor)) mat.SetColor(ShaderIds.EmissionColor, new Color(2.05f, 1.68f, 1.05f, 1f));
                 }
             }
         }
