@@ -47,6 +47,7 @@ internal static class SettingsTests
                 var clientBoard = new ClientSettingsBoard();
                 var hostBoard = new HostSettingsBoard();
                 var registry = new SettingsRegistry(config);
+                int baseSwitches = registry.SwitchEntries.Count; // the registry's own (Intel.Enabled)
                 int baselineHost = registry.HostEntries.Count;
                 TestRunner.Assert(baselineHost >= 2, "baseline diagnostic host entries present");
 
@@ -81,8 +82,8 @@ internal static class SettingsTests
                 TestRunner.Assert(!registry.TryGet("TestFeature", "MissingKey", out ConfigEntry<int> _), "TryGet missing fails");
                 TestRunner.AssertEqual("TestFeature/PlainToggle", SettingsRegistry.Key(toggleEntry), "SettingsRegistry.Key format");
 
-                TestRunner.AssertEqual(1, registry.SwitchEntries.Count, "1 switch registered");
-                TestRunner.Assert(ReferenceEquals(switchEntry, registry.SwitchEntries[0]), "switch entry matches");
+                TestRunner.AssertEqual(baseSwitches + 1, registry.SwitchEntries.Count, "1 switch registered");
+                TestRunner.Assert(ReferenceEquals(switchEntry, registry.SwitchEntries[baseSwitches]), "switch entry matches");
                 TestRunner.AssertEqual(baselineHost + 3, registry.HostEntries.Count, "3 host entries added");
 
                 TestRunner.AssertEqual(3, clientBoard.Rows.Count, "3 client rows on board");
@@ -140,6 +141,7 @@ internal static class SettingsTests
                 var clientBoard = new ClientSettingsBoard();
                 var hostBoard = new HostSettingsBoard();
                 var registry = new SettingsRegistry(config);
+                int baseSwitches = registry.SwitchEntries.Count;
                 var services = new ServiceRegistry();
                 var root = new GameObject("RuntimeRoot");
                 var lifecycle = root.AddComponent<SceneLifecycle>();
@@ -161,7 +163,7 @@ internal static class SettingsTests
                 bool teardownRan = false;
                 ctx.OnTeardown(() => teardownRan = true);
 
-                TestRunner.AssertEqual(1, registry.SwitchEntries.Count, "switch registered via ModuleContext");
+                TestRunner.AssertEqual(baseSwitches + 1, registry.SwitchEntries.Count, "switch registered via ModuleContext");
                 TestRunner.AssertEqual(baseHostCount + 2, registry.HostEntries.Count, "host entries registered via ModuleContext");
                 TestRunner.AssertEqual(1, hostBoard.Tables.Count, "host table registered");
                 TestRunner.AssertEqual(1, clientBoard.Rows.Count, "client row registered");
@@ -171,7 +173,7 @@ internal static class SettingsTests
                 ctx.Rollback();
 
                 TestRunner.Assert(teardownRan, "teardown action ran on Rollback");
-                TestRunner.AssertEqual(0, registry.SwitchEntries.Count, "switch unregistered on Rollback");
+                TestRunner.AssertEqual(baseSwitches, registry.SwitchEntries.Count, "switch unregistered on Rollback");
                 TestRunner.AssertEqual(baseHostCount, registry.HostEntries.Count, "host entries restored to baseline on Rollback");
                 TestRunner.Assert(!registry.HostEntries.Contains<ConfigEntryBase>(ht) && !registry.HostEntries.Contains<ConfigEntryBase>(hn), "module host entries removed");
                 TestRunner.Assert(!registry.SwitchEntries.Contains<ConfigEntryBase>(sw), "module switch entry removed");

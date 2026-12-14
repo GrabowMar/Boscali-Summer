@@ -157,12 +157,14 @@ internal sealed class CockpitModule : FeatureModule
 
         GunAimAssistPatch.Setting = settings.GunAimAssist;
         GunAimAssistPatch.QolEnabled = settings.Enabled;
+        GunAimAssistPatch.Allowed = settings.AllowGunAimAssist;
 
         ctx.OnTeardown(() =>
         {
             CockpitState.Markpoint.Unbind();
             GunAimAssistPatch.Setting = null;
             GunAimAssistPatch.QolEnabled = null;
+            GunAimAssistPatch.Allowed = null;
         });
     }
 }

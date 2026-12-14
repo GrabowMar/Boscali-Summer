@@ -19,6 +19,7 @@ internal static class GunAimAssistPatch
 
     internal static ConfigEntry<bool> Setting { private get; set; }
     internal static ConfigEntry<bool> QolEnabled { private get; set; }
+    internal static ConfigEntry<bool> Allowed { private get; set; }
 
     private static MethodBase TargetMethod() =>
         GameRefs.TheaterAndAiRefs.PilotPlayerStatePlayerAxisControls;
@@ -30,7 +31,8 @@ internal static class GunAimAssistPatch
     [HarmonyPriority(Priority.Low)]
     private static void Postfix(PilotPlayerState __instance)
     {
-        if (Setting == null || !Setting.Value || (QolEnabled != null && !QolEnabled.Value) || !MissionProfile.AllowsModule("qol"))
+        if (Setting == null || !Setting.Value || (QolEnabled != null && !QolEnabled.Value) || (Allowed != null && !Allowed.Value) ||
+            !MissionProfile.AllowsModule("qol"))
             return;
         try
         {

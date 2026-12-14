@@ -241,11 +241,12 @@ internal sealed class MissionModule : FeatureModule
         var kaijuCfg = new KaijuConfig
         {
             Enabled = kaijuEnabledEntry,
-            Toughness = kaijuSec.Entry("HardpointToughness", 2.5f,
+            Toughness = kaijuSec.HostOnly("HardpointToughness", 2.5f,
                 "How much punishment each glowing weak spot takes, as a multiple of the small building its hitbox is cloned " +
                 "from. At 2.5 a weak spot takes 2-3 AGM-1 hits and the heart, which takes three times this, about 8. Host only.",
                 new AcceptableValueRange<float>(0.5f, 20f)),
-            WeakSpotScale = kaijuSec.Entry("WeakSpotScale", 0.6f,
+            // Host-owned: every client builds the weak-spot blisters and hitboxes at the host's size.
+            WeakSpotScale = kaijuSec.HostOnly("WeakSpotScale", 0.6f,
                 "Size of the glowing weak spots (blister and hitbox together) as a multiple of the original art. Read when " +
                 "the kaiju spawns.",
                 new AcceptableValueRange<float>(0.3f, 1.5f)),

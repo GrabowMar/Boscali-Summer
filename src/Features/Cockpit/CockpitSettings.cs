@@ -440,6 +440,7 @@ internal sealed class QoLSettings
     public ConfigEntry<bool> ObservationEnabled { get; }
     public ConfigEntry<KeyCode> MarkCameraKey { get; }
     public ConfigEntry<bool> GunAimAssist { get; }
+    public ConfigEntry<bool> AllowGunAimAssist { get; }
 
     public QoLSettings(ModuleContext ctx)
     {
@@ -458,5 +459,10 @@ internal sealed class QoLSettings
             MfdStrings.Settings.GunAimAssist,
             "Gently steers fixed guns onto the lead pipper when you are within 2 degrees; strong stick movement overrides it.",
             SettingsTab.Hud, "FLIGHT AIDS");
+        AllowGunAimAssist = qol.HostToggle(1, "AllowGunAimAssist", true,
+            "Let pilots use the gun aim assist. Off: nobody in the session gets it, whatever their own setting. Host-authoritative.",
+            MfdStrings.Settings.GunAimAssist,
+            "Let pilots turn on the gentle gun aim assist (THIS PILOT › HUD). Off: nobody in the session gets it.",
+            tableSection: "COMBAT");
     }
 }

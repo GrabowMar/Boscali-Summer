@@ -58,6 +58,10 @@ internal sealed class SettingsRegistry
 
             RegisterHostEntry(Diagnostics.BypassRequirements);
             RegisterHostEntry(Diagnostics.DisableOpsCooldowns);
+            // Each faction's fog of war: a joiner must not start the mission knowing more than the host allows.
+            RegisterHostEntry(Intel.PreWarIntel);
+            // Read at startup, so it cannot follow the host; a mismatch is warned about at join instead.
+            RegisterSwitchEntry(Intel.Enabled);
 
             ConfigMenu.Apply(config);
         }
