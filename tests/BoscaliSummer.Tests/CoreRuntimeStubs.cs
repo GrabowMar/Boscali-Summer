@@ -205,6 +205,7 @@ namespace BoscaliSummer.Core.Ui
     {
         public static SettingsMfdPanel LastCreated { get; private set; }
         public SettingsMfdPanel(SettingsRegistry r, HostSettingsBoard h, ClientSettingsBoard c) => LastCreated = this;
+        internal ModuleMetadata[] Systems { get; set; }
         public void Release() { }
     }
 

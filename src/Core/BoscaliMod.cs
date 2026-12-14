@@ -121,6 +121,7 @@ internal sealed class BoscaliMod : IDisposable
                 }
                 MissionPrompt prompt = mod.runtimeRoot.AddComponent<MissionPrompt>();
                 prompt.Offered = offered.ToArray();
+                mod.settingsPanel.Systems = prompt.Offered;
                 prompt.Board = mod.clientSettings;
             }
 

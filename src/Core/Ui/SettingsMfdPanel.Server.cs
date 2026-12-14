@@ -10,8 +10,8 @@ internal sealed partial class SettingsMfdPanel
 {
     private static readonly string[] ServerSectionOrder =
     {
-        "DYNAMIC OPERATIONS", "WORLD EVENTS", "TRENCHES", "URBAN COMBAT", "THEATER OPS",
-        "NATION", "HIGH COMMAND", "SUPPORT CALL-INS", "SQUAD AND ACES", "PROGRESSION", "COMMS",
+        "WORLD EVENTS", "TRENCHES", "URBAN COMBAT", "THEATER OPS",
+        "SUPPORT CALL-INS", "SQUAD AND ACES", "PROGRESSION", "COMMS",
         "COMBAT", "FIRE AND DESTRUCTION", "WEATHER"
     };
 
@@ -19,13 +19,10 @@ internal sealed partial class SettingsMfdPanel
     {
         switch ((section ?? "").ToUpperInvariant())
         {
-            case "DYNAMIC OPERATIONS": return AvIcon.Target;
             case "WORLD EVENTS": return AvIcon.Flag;
             case "TRENCHES": return AvIcon.Ruler2;
             case "URBAN COMBAT": return AvIcon.Shield;
             case "THEATER OPS": return AvIcon.ChartArrows;
-            case "HIGH COMMAND":
-            case "NATION": return AvIcon.Crown;
             case "SUPPORT CALL-INS": return AvIcon.Radio;
             case "SQUAD AND ACES": return AvIcon.UsersGroup;
             case "PROGRESSION": return AvIcon.Star;
@@ -41,6 +38,159 @@ internal sealed partial class SettingsMfdPanel
     {
         int i = Array.IndexOf(ServerSectionOrder, (section ?? "").ToUpperInvariant());
         return i < 0 ? int.MaxValue : i;
+    }
+
+    private void BuildSessionPage(AvFlow flow, int page)
+    {
+        flow.Section(AvIcon.UsersGroup, "Session", "Boscali Summer " + Plugin.PluginVersion);
+        AvStatRow stats = flow.Add(new AvStatRow(flow.Content, "ROLE", "PEERS", "VERSION", "SHARED"));
+        AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 18f });
+
+        flow.Section(AvIcon.Flag, "Who decides what");
+        flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall)).Set(
+            "SYSTEMS and RULES belong to the host: every player in the session runs them, and a joining player gets " +
+            "their own values back on leaving. THIS PILOT settings (display, HUD, controls, sound) stay each player's own.");
+
+        void Refresh()
+        {
+            bool server = GameAccess.IsServer();
+            bool online = GameManager.gameState == GameState.Multiplayer;
+            string off = SystemsOffText();
+            stats.Set(0, !online ? (server ? "SOLO" : "OFFLINE") : server ? "HOST" : "CLIENT");
+            if (server)
+            {
+                int odd = SessionState.PeersOnOtherVersion;
+                stats.SetKey(1, "PEERS"); stats.Set(1, online ? SessionState.Peers.ToString(CultureInfo.InvariantCulture) : "—");
+                stats.SetKey(2, "MISMATCH"); stats.Set(2, online ? odd.ToString(CultureInfo.InvariantCulture) : "—", null, odd > 0 ? AvState.Caution : AvState.Ready);
+                stats.SetKey(3, "SHARED"); stats.Set(3, (registry != null ? registry.HostEntries.Count : 0).ToString(CultureInfo.InvariantCulture), "rules");
+                status.Set(!online ? "Single player: you are the host. " + off
+                    : odd > 0 ? odd + " player(s) run another Boscali Summer version: what they see can differ. " + off
+                    : "Players with Boscali Summer follow your SYSTEMS and RULES. " + off,
+                    odd > 0 ? AvState.Caution : AvState.Inert);
+                return;
+            }
+            bool silent = SessionState.HostSilent;
+            string hostVersion = SessionState.HostVersion;
+            stats.SetKey(1, "HOST"); stats.Set(1, !online ? "—" : silent ? "NO MOD" : hostVersion.Length > 0 ? hostVersion : "…",
+                null, silent ? AvState.Caution : AvState.Ready);
+            stats.SetKey(2, "MATCH"); stats.Set(2, !online || silent || hostVersion.Length == 0 ? "—" : hostVersion == Plugin.PluginVersion ? "YES" : "NO",
+                null, online && hostVersion.Length > 0 && hostVersion != Plugin.PluginVersion ? AvState.Caution : AvState.Ready);
+            stats.SetKey(3, "SHARED"); stats.Set(3, SessionState.HostValues.ToString(CultureInfo.InvariantCulture), "rules");
+            status.Set(!online ? "Not in a session." + (off.Length > 0 ? " " + off : "")
+                : silent ? "The host runs no Boscali Summer (or one too old to answer): features that need the host stay off."
+                : "You follow the host's SYSTEMS and RULES. " + off,
+                silent ? AvState.Caution : AvState.Inert);
+        }
+        Refresh();
+        flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
+    }
+
+    private string SystemsOffText()
+    {
+        var names = new List<string>();
+        ModuleMetadata[] systems = Systems;
+        if (systems != null)
+            for (int i = 0; i < systems.Length; i++)
+                if (MissionProfile.IsBattlefield(systems[i].Id) && !MissionProfile.AllowsModule(systems[i].Id)) names.Add(systems[i].DisplayName);
+        return names.Count == 0 ? "Every system is on." : "Off: " + string.Join(", ", names) + ".";
+    }
+
+    /// <summary>The host-owned systems (the battlefield mask every client follows), staged and applied in one go.</summary>
+    private void BuildSystemsPage(AvFlow flow, int page)
+    {
+        var shown = new List<ModuleMetadata>();
+        ModuleMetadata[] systems = Systems;
+        if (systems != null)
+            for (int i = 0; i < systems.Length; i++)
+                if (systems[i] != null && MissionProfile.IsBattlefield(systems[i].Id)) shown.Add(systems[i]);
+
+        flow.Section(AvIcon.AdjustmentsHorizontal, "Systems", "every player");
+        if (shown.Count == 0)
+        {
+            flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set(MfdStrings.Settings.NoSettingsArePublishedHereTheFeatures);
+            return;
+        }
+
+        // Staged until APPLY: applying reloads the systems, which closes and rebuilds this panel.
+        var stagedOff = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < shown.Count; i++)
+            if (!MissionProfile.AllowsModule(shown[i].Id)) stagedOff.Add(shown[i].Id);
+        bool Dirty()
+        {
+            for (int i = 0; i < shown.Count; i++)
+                if (stagedOff.Contains(shown[i].Id) == MissionProfile.AllowsModule(shown[i].Id)) return true;
+            return false;
+        }
+
+        var grid = flow.Add(new SetToggleGrid(flow.Content));
+        var cells = new SetToggleBar[shown.Count];
+        for (int i = 0; i < shown.Count; i++)
+        {
+            ModuleMetadata system = shown[i];
+            cells[i] = grid.Add(new SetToggleBar(grid.Rect, system.DisplayName, () => !stagedOff.Contains(system.Id), _ =>
+            {
+                if (!HostAuthority() || MissionProfile.RequiredOff(system.Id)) return;
+                if (!stagedOff.Remove(system.Id)) stagedOff.Add(system.Id);
+                Echo(system.DisplayName + " — " + (stagedOff.Contains(system.Id) ? "OFF" : "ON") + " (apply to take effect)");
+            }));
+        }
+
+        AvNote note = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 18f });
+        AvButtons row = flow.Buttons(
+            new AvControl.Spec("APPLY", () => ApplySystems(shown, stagedOff), AvButtonStyle.Default, AvIcon.Check),
+            new AvControl.Spec("REVERT", () =>
+            {
+                stagedOff.Clear();
+                for (int i = 0; i < shown.Count; i++)
+                    if (!MissionProfile.AllowsModule(shown[i].Id)) stagedOff.Add(shown[i].Id);
+            }, AvButtonStyle.Quiet, AvIcon.X));
+        AvTip.Set(row.Controls[0].Rect, "Switch the systems now for every player and keep this as the default for the next missions. The panel reloads.");
+
+        void Refresh()
+        {
+            bool host = HostAuthority();
+            if (!host)
+            {
+                stagedOff.Clear();
+                for (int i = 0; i < shown.Count; i++)
+                    if (!MissionProfile.AllowsModule(shown[i].Id)) stagedOff.Add(shown[i].Id);
+            }
+            for (int i = 0; i < cells.Length; i++)
+            {
+                string id = shown[i].Id;
+                bool required = MissionProfile.RequiredOff(id);
+                cells[i].Interactable = host && !required;
+                AvTip.Set(cells[i].Rect, required ? "Off for this mission: it needs content or rules the mission does not have."
+                    : !host ? MfdStrings.Settings.Locked("Set by the host for every player.")
+                    : MissionProfile.AllowsModule(id) ? "Running now for every player." : "Off now for every player.");
+                cells[i].Refresh();
+            }
+            bool dirty = host && Dirty();
+            row.Controls[0].Interactable = dirty;
+            row.SetShown(host);
+            note.Set(!host ? "Set by the host. Your own choice comes back when you leave the session."
+                : dirty ? "Changes are staged. APPLY switches them for every player now."
+                : "Switch a system off to stop it for every player in this session.", dirty ? AvState.Info : AvState.Inert);
+        }
+        Refresh();
+        flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
+    }
+
+    private void ApplySystems(List<ModuleMetadata> shown, HashSet<string> stagedOff)
+    {
+        if (!HostAuthority()) return;
+        var off = new HashSet<string>(MissionProfile.Parse(MissionProfile.DisabledList), StringComparer.Ordinal);
+        for (int i = 0; i < shown.Count; i++)
+        {
+            if (stagedOff.Contains(shown[i].Id)) off.Add(shown[i].Id);
+            else off.Remove(shown[i].Id);
+        }
+        if (registry != null)
+        {
+            registry.Core.MissionDisabledModules.Value = MissionProfile.Format(off);
+            if (registry.File.SaveOnConfigSet) registry.File.Save();
+        }
+        MissionProfile.SetDisabled(off);
     }
 
     private void BuildServerPage(AvFlow flow, int page)

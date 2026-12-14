@@ -11,11 +11,12 @@ namespace BoscaliSummer.Core.Ui;
 internal sealed partial class SettingsMfdPanel : MfdPage
 {
     private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CSaves = 5;
-    private const int SRules = 0;
+    private const int SSession = 0, SSystems = 1, SRules = 2;
 
     private static bool lastServerMode;
 
     private readonly UiSettings ui;
+    private readonly SettingsRegistry registry;
     private readonly HostSettingsBoard hostBoard;
     private readonly ClientSettingsBoard clientBoard;
     private readonly ConfigFile configFile;
@@ -37,6 +38,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         : base(MfdSlots.Set, MfdStrings.Settings.Title, "BoscaliSummer.SET", false, MfdMount.Wrap)
     {
         this.ui = settings?.Ui;
+        registry = settings;
         this.hostBoard = hostBoard;
         this.clientBoard = clientBoard;
         ShortName = "SET";
@@ -44,6 +46,9 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         configFile = settings?.File;
         if (configFile != null) configFile.SettingChanged += OnSettingChanged;
     }
+
+    /// <summary>The systems a player can switch per mission, as the mission prompt offers them. The SYSTEMS tab shows the host-owned ones.</summary>
+    internal ModuleMetadata[] Systems { get; set; }
 
     public void Release()
     {
@@ -118,14 +123,26 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private AvConsole BuildConsole(RectTransform body, float height, bool server)
     {
-        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 1 : 6, AvTokens.PanelWidth, height);
+        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 3 : 6, AvTokens.PanelWidth, height);
         c.SetTitle(MfdStrings.Settings.Title);
         c.SetEyebrow(MfdStrings.Settings.System);
 
         var mode = new ModeSwitch(c.Root, SwitchMode);
         c.HeaderRight(mode, 208f);
 
-        if (server) BuildServerPage(c.Page(SRules), SRules);
+        if (server)
+        {
+            AvTabBar tabs = c.Tabs(
+                (AvIcon.UsersGroup, "Session"),
+                (AvIcon.AdjustmentsHorizontal, "Systems"),
+                (AvIcon.Flag, "Rules"));
+            tabs.SetTip(SSession, "Who is in the session and what the host decides for everyone.");
+            tabs.SetTip(SSystems, "Which Boscali Summer systems run for every player. Host only.");
+            tabs.SetTip(SRules, "Gameplay rules every player follows. Host only.");
+            BuildSessionPage(c.Page(SSession), SSession);
+            BuildSystemsPage(c.Page(SSystems), SSystems);
+            BuildServerPage(c.Page(SRules), SRules);
+        }
         else
         {
             AvTabBar tabs = c.Tabs(
