@@ -340,12 +340,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             WarOrderAction.FortifyZone => FortifyZoneHost(msg.Side, senderId, false, msg.ZoneId),
             _ => new WarOrderResult(false, "Unknown order action"),
         };
-        if (result.Accepted)
-        {
-            SyncBrigadeSteering();
-            lastStructuralHash = ComputeStructuralHash();
-            SnapshotBaseline();
-        }
+        // No re-baseline here: WarNet publishes the order's changes right after, as a delta or a snapshot.
+        if (result.Accepted) SyncBrigadeSteering();
         return result;
     }
 
@@ -1732,10 +1728,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         unchecked
         {
             int h = 17;
-            h = h * 31 + idleFactories.Count;
-            h = h * 31 + extraProducts.Count;
-            // Only what a delta cannot carry. Owners, fronts, sides, contracts, the world event, brigades and generals ride
-            // in BuildZoneDelta: hashing them here (funds and production points move every tick) sent a 13-32 KB snapshot every tick.
+            // Only what a delta cannot carry. Owners, fronts, sides, contracts, the world event, brigades and generals ride in
+            // BuildZoneDelta: hashing them here (funds and production points move every tick) sent a 13-32 KB snapshot every tick.
+            // Idle factories and extra products never reach clients, so they need no send at all.
             for (byte s = 1; s < MaxTrackedSides; s++) { GeneralSeatState seat = commands.GetOrCreateSeat(s); h = h * 31 + (seat.HasPlayerSeat ? 1 : 0) + (seat.SeatLocked ? 2 : 0) + seat.HolderPlayerId.GetHashCode(); }
             for (int i = 0; i < model.Regiments.Count; i++) { Regiment r = model.Regiments[i]; h = h * 31 + r.Id + r.FrontId * 7 + (int)r.Role * 13 + r.ZoneId + r.UnitIds.Length; }
             for (int i = 0; i < model.Offensives.Count; i++) { Offensive o = model.Offensives[i]; h = h * 31 + o.Id + o.FrontId * 7 + o.PathZoneIds.Length + (o.IsAirAssault ? 1 : 0); }
