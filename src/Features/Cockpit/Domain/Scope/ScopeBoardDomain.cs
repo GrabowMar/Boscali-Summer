@@ -26,8 +26,6 @@ internal struct BoardBlocks
 
     public bool Sys, Info;
 
-    public float MissionH;
-
     public float RwrH, FiresH, WingH;
 
     public bool WingSide;
@@ -41,7 +39,7 @@ internal struct BoardGeometry
 {
     public float Width, Height;
 
-    public BoardRect Wpn, Cm, Sys, Info, Mission, Gauges, Strip;
+    public BoardRect Wpn, Cm, Sys, Info, Gauges, Strip;
 
     public BoardRect Bar0, Bar1;
 
@@ -98,8 +96,6 @@ internal static class ScopeLayout
 
     public const float PageGap = HudZones.Gutter;
 
-    public const float MissionRowsH = 50f;
-
     public const float GaugeLine1 = 12f, GaugeLine2 = 30f, GaugePitch = 18f, GaugeSpace = 16f;
 
     public const float Full = 290f;
@@ -130,11 +126,11 @@ internal static class ScopeLayout
 
     public static float FiresHeight(ScopePage host) => host == ScopePage.Strike ? Full : ShotH;
 
-    public static bool WingFits(float barH, float rwrH, float firesH, float missionH = 0f, float gaugesH = 0f) =>
-        barH + PageGap + (missionH > 0f ? missionH + PageGap : 0f) + rwrH + PageGap + (firesH > 0f ? firesH + PageGap : 0f) + WingH + (gaugesH > 0f ? PageGap + gaugesH : 0f) <= SpineH;
+    public static bool WingFits(float barH, float rwrH, float firesH, float gaugesH = 0f) =>
+        barH + PageGap + rwrH + PageGap + (firesH > 0f ? firesH + PageGap : 0f) + WingH + (gaugesH > 0f ? PageGap + gaugesH : 0f) <= SpineH;
 
-    public static bool UseSideWing(bool stack, bool storesHidden, float rwrH, float firesH, float wingH, float missionH = 0f, float gaugesH = 0f) =>
-        !stack && !storesHidden && wingH > 0f && !WingFits(BarLinesH(false), rwrH, firesH, missionH, gaugesH);
+    public static bool UseSideWing(bool stack, bool storesHidden, float rwrH, float firesH, float wingH, float gaugesH = 0f) =>
+        !stack && !storesHidden && wingH > 0f && !WingFits(BarLinesH(false), rwrH, firesH, gaugesH);
 
     public static BoardGeometry Compute(in BoardBlocks b)
     {
@@ -169,7 +165,6 @@ internal static class ScopeLayout
         }
         if (b.Strip) g.Strip = new BoardRect(inset, 0f, headW, StripH);
         float y = g.Bar1.Present ? g.Bar1.Bottom + PageGap : g.Bar0.Present ? g.Bar0.Bottom + PageGap : g.Strip.Present ? g.Strip.Bottom + PageGap : 0f;
-        if (b.MissionH > 0f) { g.Mission = new BoardRect(spineX, y, WingW, b.MissionH); y = g.Mission.Bottom + PageGap; }
         bool sideWing = b.WingSide && !stack && !b.StoresHidden && b.WingH > 0f;
         float sideY = g.Bar0.Present ? g.Bar0.Bottom + PageGap : 0f;
         for (int i = 0; i < MaxSlots; i++)
@@ -197,7 +192,6 @@ internal static class ScopeLayout
         if (px0 < px1) g.Page = new BoardRect(px0, py0, px1 - px0, py1 - py0);
         if (b.GaugeLines > 0) g.Gauges = new BoardRect(spineX, y, WingW, b.GaugeLines > 1 ? GaugeLine2 : GaugeLine1);
 
-        if (g.Mission.Present) g.Height = g.Mission.Bottom;
         if (g.Strip.Bottom > g.Height) g.Height = g.Strip.Bottom;
         for (int i = 0; i < BoardGeometry.BlockCount; i++)
         {

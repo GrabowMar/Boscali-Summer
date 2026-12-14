@@ -134,7 +134,8 @@ internal sealed class SystemsPage : ScopePageBase
                 if (right - ScopeCanvas.TextW(ap) >= timeEnd + 6f)
                     g.Text(ap, right, r1, Hi, HudType.Label, ScopeAlign.Right, true);
             }
-            else
+            // Default drops the elapsed time and the temperature: neither changes a decision.
+            else if (!HudLooks.Default)
             {
                 ReadOnlySpan<char> elapsed = ScopeStr.Elapsed((int)d.ClockS);
                 if (right - ScopeCanvas.TextW(elapsed) >= timeEnd + 6f)
@@ -191,7 +192,7 @@ internal sealed class SystemsPage : ScopePageBase
             {
                 if (right - ScopeCanvas.TextW(MfdStrings.Scope.Turb, HudType.Label) >= skyEnd + 6f) g.Text(MfdStrings.Scope.Turb, right, r3, Amber, HudType.Label, ScopeAlign.Right, true);
             }
-            else
+            else if (!HudLooks.Default)
             {
                 bool ft = units == AvUnits.Imperial;
                 int tc = (int)Math.Round(ft ? d.TempC * 1.8f + 32f : d.TempC);

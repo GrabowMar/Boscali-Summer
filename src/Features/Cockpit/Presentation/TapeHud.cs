@@ -92,25 +92,7 @@ internal sealed class TapeHud
         float heading = LookHeading();
         marks.Clear();
         if (!tapeOk) { HearNew(); return; }
-        // Default keeps its threat marks; Vanilla+ leaves threats to the RWR and the ring.
-        if (HudLooks.Default && ScopeBus.TryRead(out ThreatScope threat))
-        {
-            for (int i = 0; i < threat.MissileCount; i++)
-            {
-                ThreatMissile m = threat.Missiles[i];
-                if (!m.Live) continue;
-                marks.Add(heading + m.BearingDeg, TapeTone.Warning, TapeLabels.Missile(m.Number), float.IsNaN(m.TtiS) ? 90f : Mathf.Min(m.TtiS, 90f));
-            }
-            // Emitters come locks first, then nearest. Every lock shows; only the nearest few search spikes do, and only the
-            // nearest carries a word: a SAM belt's worth of SPK tags crowded the tape and pushed TKR/RWY/OBJ/LZ off it.
-            int spikes = 0;
-            for (int i = 0; i < threat.EmitterCount; i++)
-            {
-                ThreatEmitter e = threat.Emitters[i];
-                if (!e.Lock && ++spikes > TapeLayout.MaxSpikes) continue;
-                marks.Add(heading + e.BearingDeg, TapeTone.Caution, e.Lock ? "LOCK" : spikes == 1 ? "SPK" : "", e.Lock ? 100f : 300f + Mathf.Min(e.RangeM * 0.001f, 99f));
-            }
-        }
+        // No threat marks: missiles and locks have the ring round the view and the RWR, so the tape stays a heading tape.
         if (WingRosterState.RosterAvailable && WingRosterState.HuntActive && WingRosterState.TryAce(out Aircraft ace, out _) && ace != null)
         {
             Vector3 d = ace.transform.position - own.position;

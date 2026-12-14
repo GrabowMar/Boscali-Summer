@@ -31,8 +31,9 @@ internal sealed partial class StatusPanel
 
     private TickerLine noticeLine;
     private bool noticeHas, noticeOn;
-    private string tickerWords, tickerCount, tickerSourceText, tickerSourceDetail;
-    private int tickerSourceCount, tickerSourcePhase, tickerStep, tickerHash;
+    private string tickerWords, tickerSecond, tickerCount, tickerSourceText, tickerSourceDetail;
+    private int tickerSourceCount, tickerSourcePhase, tickerStep, tickerHash, tickerMode = -1;
+    private bool tickerWrapped;
     private HudTone tickerSourceTone;
 
     private void CueFrame(bool tick)
@@ -106,12 +107,12 @@ internal sealed partial class StatusPanel
         float top = AdvisoryTop();
         BoardDeclutter level = Options.Declutter;
         int cap = level == BoardDeclutter.Full ? CueLog.MaxShown : level == BoardDeclutter.Lean ? 1 : 0;
-        int lead = noticeOn && cap > 0 ? 1 : 0, cues = Mathf.Min(shown, cap - lead), rows = lead + cues;
+        int lead = noticeOn && cap > 0 ? (tickerSecond != null && cap > 1 ? 2 : 1) : 0, cues = Mathf.Min(shown, cap - lead), rows = lead + cues;
         ScopeCanvas g = BeginCornerLayer(cueLayer, level == BoardDeclutter.Full, out _, out _);
         float widest = lead > 0 ? NoticeW() : 0f, lit = lead;
         for (int i = 0; i < cues; i++) widest = Mathf.Max(widest, ScopeCanvas.TextW(cueShown[i].Text, HudType.Body));
         if (rows > 0) g.Plate(0f, top - 4f, Mathf.Min(AdvisoryW, widest + 30f), rows * pitch + 8f, false, PlateCut.BottomRight);
-        if (lead > 0) PaintNotice(g, top);
+        if (lead > 0) PaintNotice(g, top, lead);
         for (int i = 0; i < cues; i++)
             lit = Mathf.Max(lit, DrawCue(g, cueShown[i], Mathf.Round(top + lead * pitch + CueLayout.Offset(cueShown, i, clock)), clock));
         g.End();
@@ -129,27 +130,42 @@ internal sealed partial class StatusPanel
     private void PrepareTicker(in TickerLine line)
     {
         // The text can change on a feed refresh, or at a page boundary. Other frames reuse the prepared page.
-        int step = (int)(line.Age / NoticeTicker.PhaseSeconds);
-        bool changed = tickerWords == null || tickerSourceText != line.Text || tickerSourceDetail != line.Detail || tickerSourceTone != line.Tone;
+        int step = (int)(line.Age / NoticeTicker.PhaseSeconds), mode = TwoRowNotice ? 1 : 0;
+        bool changed = tickerWords == null || tickerMode != mode || tickerSourceText != line.Text || tickerSourceDetail != line.Detail || tickerSourceTone != line.Tone;
         if (!changed && tickerStep == step && tickerSourceCount == line.Count) return;
         tickerStep = step;
         int phase = NoticeTicker.Phase(line);
-        if (changed || tickerSourcePhase != phase)
+        if (changed || (mode == 0 && tickerSourcePhase != phase))
         {
+            tickerMode = mode;
             tickerSourceText = line.Text;
             tickerSourceDetail = line.Detail;
             tickerSourcePhase = phase;
             tickerSourceTone = line.Tone;
-            tickerWords = NoticeTicker.Words(line, phase);
+            if (mode == 1) WrapNotice(line);
+            else { tickerWords = NoticeTicker.Words(line, phase); tickerSecond = null; }
             // Default writes every left-column line in capitals, like its event log and comms.
-            if (HudLooks.Default) tickerWords = tickerWords.ToUpperInvariant();
+            if (HudLooks.Default) { tickerWords = tickerWords.ToUpperInvariant(); tickerSecond = tickerSecond?.ToUpperInvariant(); }
         }
         if (tickerSourceCount != line.Count)
         {
             tickerSourceCount = line.Count;
             tickerCount = NoticeTicker.CountWord(line);
         }
-        tickerHash = unchecked((tickerWords.GetHashCode() * 31 + (tickerCount?.GetHashCode() ?? 0)) * 31 + (int)line.Tone);
+        tickerHash = unchecked(((tickerWords.GetHashCode() * 31 + (tickerSecond?.GetHashCode() ?? 0)) * 31 + (tickerCount?.GetHashCode() ?? 0)) * 31 + (int)line.Tone);
+    }
+
+    // Default shows a notice whole: a long line wraps onto a second row, otherwise its detail takes that row. Paging every 3 s cut sentences mid-way.
+    private bool TwoRowNotice => HudLooks.Default && Options.Declutter == BoardDeclutter.Full;
+
+    private void WrapNotice(in TickerLine line)
+    {
+        string text = line.Text ?? "";
+        int budget = Math.Max(8, (int)((AdvisoryW - WordsX - 14f) / ScopeCanvas.TextW("M", HudType.Body)));
+        int pages = NoticeTicker.PageCount(text, budget);
+        tickerWords = NoticeTicker.Page(text, 0, budget);
+        tickerWrapped = pages > 1;
+        tickerSecond = tickerWrapped ? NoticeTicker.Page(text, 1, budget) + (pages > 2 ? "…" : "") : string.IsNullOrEmpty(line.Detail) ? null : line.Detail;
     }
 
     private int NoticeSignature()
@@ -162,7 +178,8 @@ internal sealed partial class StatusPanel
     private float NoticeW()
     {
         float w = ScopeCanvas.TextW(tickerWords, HudType.Body);
-        return tickerCount == null ? w : w + 10f + ScopeCanvas.TextW(tickerCount, HudType.Label);
+        if (tickerCount != null) w += 10f + ScopeCanvas.TextW(tickerCount, HudType.Label);
+        return tickerSecond == null ? w : Mathf.Max(w, ScopeCanvas.TextW(tickerSecond, HudType.Body));
     }
 
     // Default lines its rows up with the event log and comms (the original 3x12 tick at x 15, words at 24); Vanilla+ keeps its tall tick.
@@ -175,7 +192,7 @@ internal sealed partial class StatusPanel
     }
 
     // Red is reserved for the banner, so warning-tone notices share the caution amber.
-    private void PaintNotice(ScopeCanvas g, float y)
+    private void PaintNotice(ScopeCanvas g, float y, int rows)
     {
         bool warn = noticeLine.Tone >= HudTone.Caution;
         ScopeTone tone = warn ? Amber : Ink;
@@ -188,6 +205,9 @@ internal sealed partial class StatusPanel
             room = wordsRoom;
         }
         g.FitText(tickerWords, WordsX, cy, room, tone, HudType.Body, HudType.Label, ScopeAlign.Left, warn);
+        if (rows < 2 || tickerSecond == null) return;
+        // A wrapped sentence keeps its weight; a detail row reads quieter.
+        g.FitText(tickerSecond, WordsX, cy + CueLayout.Pitch, AdvisoryW - WordsX - 14f, tickerWrapped ? tone : warn ? Amber : Dim, HudType.Body, HudType.Label, ScopeAlign.Left, warn && tickerWrapped);
     }
 
     private float DrawCue(ScopeCanvas g, Cue cue, float y, float clock)
@@ -211,7 +231,8 @@ internal sealed partial class StatusPanel
         cueBottom = cueLit = 0f;
         cueCount = cueCharge = cueSig = 0;
         noticeHas = noticeOn = false;
-        tickerWords = tickerCount = tickerSourceText = tickerSourceDetail = null;
+        tickerWords = tickerSecond = tickerCount = tickerSourceText = tickerSourceDetail = null;
+        tickerMode = -1;
         tickerSourceCount = 0;
         seenCueCanvas = default;
     }

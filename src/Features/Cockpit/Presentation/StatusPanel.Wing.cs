@@ -46,7 +46,8 @@ internal sealed partial class StatusPanel
         bootAge = frame.BootAge;
         booting = present > 0 && LampTest.Running(bootAge);
 
-        bool showDark = allow.DarkLamps || booting;
+        // Default shows a lamp only while it is lit or just changed: a row of dark legends read as faults.
+        bool showDark = (allow.DarkLamps && !HudLooks.Default) || booting;
         Array.Clear(groupCount, 0, Groups);
         if (allow.ShowLamps && present > 0)
         {
@@ -147,14 +148,14 @@ internal sealed partial class StatusPanel
         {
             BoardRect r = geo.Sys;
             if (g.Furniture) g.Text(MfdStrings.Scope.Sys, r.X, r.Y + ScopeLayout.ShelfY, Dim, HudType.Label, ScopeAlign.Left, true);
-            for (int i = 0; i < lamps.Length; i++)
+            for (int i = 0, slot = 0; i < lamps.Length; i++)
             {
                 if (!gridDrawn[i]) continue;
-                HudLamps.Slot(i, r.W, out float x, out int row);
+                // Default packs the lit lamps from the left; the full grid keeps fixed places.
+                HudLamps.Slot(HudLooks.Default ? slot++ : i, r.W, out float x, out int row);
                 DrawGridLamp(g, i, r.X + x, r.Y + (row == 0 ? ScopeLayout.R2 : ScopeLayout.R3), r.W / 4f - 4f, lamps[i], recent[i], index++, flashOn);
             }
         }
-        if (geo.Mission.Present && hasMission) PaintMissionStatus(g, geo.Mission);
         if (geo.Gauges.Present) PaintGauges(g, geo.Gauges, flashOn);
         g.End();
         shellVector.Commit();
