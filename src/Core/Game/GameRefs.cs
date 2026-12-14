@@ -886,12 +886,7 @@ internal static class GameRefs
 
         public static readonly MethodInfo GroundVehicleCheckObstacles = Reflect.TryMethod(
             typeof(GroundVehicle), "CheckObstacles", Type.EmptyTypes);
-    }
 
-    // Isolated from NativeCore/AircraftRefs/TheaterAndAiRefs so CoreCLR offline probes (which cannot load Burst/SteeringInfo
-    // types on GroundVehicle/PathfindingAgent) do not poison outer static constructors.
-    internal static class GroundPathingRefs
-    {
         public static readonly FieldInfo GroundVehicleWheels = Reflect.Field(typeof(GroundVehicle), "wheels");
 
         public static readonly FieldInfo GroundVehicleTracks = Reflect.Field(typeof(GroundVehicle), "tracks");
