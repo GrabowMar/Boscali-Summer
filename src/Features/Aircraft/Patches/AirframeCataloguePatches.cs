@@ -31,6 +31,7 @@ internal static class AirframesEncyclopediaPatch
             Sv78Template.Unlist(__instance);
             Kr37Template.Unlist(__instance);
             Vanguard2GroundWiring.Unlist(__instance);
+            GroundTemplates.Unlist(__instance);
         }
         catch (Exception e)
         {
@@ -39,8 +40,8 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly. Hardpoint options come last so the templates clone their donors first. A Blueprinter kept
-    // for other mods appends its entries after ours.
+    // Nightjar, Gigafly, SV-78, KR-37, Vanguard 2.0 ground units, ground vehicles. Hardpoint options come last so
+    // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
     [HarmonyBefore("com.nikkorap.blueprinter")]
@@ -59,6 +60,7 @@ internal static class AirframesEncyclopediaPatch
             Sv78Template.Register(__instance);
             Kr37Template.Register(__instance);
             Vanguard2GroundWiring.Register(__instance);
+            GroundTemplates.Register(__instance);
             ContentPack.ApplyHardpoints();
         }
         catch (Exception e)

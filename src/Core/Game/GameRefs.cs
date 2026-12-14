@@ -591,6 +591,184 @@ internal static class GameRefs
             typeof(TargetCam), "AimCamera", Type.EmptyTypes);
     }
 
+    // Runtime ground-vehicle templates (Features/Aircraft Ground*): config of stock vehicles, turrets, sensors and weapons.
+    internal static class GroundRefs
+    {
+        public static readonly FieldInfo VehicleMobile = Reflect.Field(typeof(GroundVehicle), "mobile");
+        public static readonly FieldInfo VehicleTopSpeedOnroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOnroad");
+        public static readonly FieldInfo VehicleTopSpeedOffroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOffroad");
+        public static readonly FieldInfo VehicleAcceleration = Reflect.Field(typeof(GroundVehicle), "acceleration");
+        public static readonly FieldInfo VehicleSuspensionTravel = Reflect.Field(typeof(GroundVehicle), "suspensionTravel");
+        public static readonly FieldInfo VehicleSpringRate = Reflect.Field(typeof(GroundVehicle), "springRate");
+        public static readonly FieldInfo VehicleDampingRate = Reflect.Field(typeof(GroundVehicle), "dampingRate");
+        public static readonly FieldInfo VehicleFrictionCoef = Reflect.Field(typeof(GroundVehicle), "frictionCoef");
+        public static readonly FieldInfo VehicleWheels = Reflect.Field(typeof(GroundVehicle), "wheels");
+        public static readonly FieldInfo VehicleWheelRadius = Reflect.Field(typeof(GroundVehicle), "wheelRadius");
+        public static readonly FieldInfo VehicleTracks = Reflect.Field(typeof(GroundVehicle), "tracks");
+        public static readonly FieldInfo VehicleWreckage = Reflect.Field(typeof(GroundVehicle), "wreckage");
+        public static readonly FieldInfo VehicleDeployableParts = Reflect.Field(typeof(GroundVehicle), "deployableParts");
+
+        public static readonly Type DeployablePartType = AccessTools.Inner(typeof(GroundVehicle), "DeployablePart");
+        public static readonly FieldInfo DeployTransform = Reflect.Field(DeployablePartType, "transform");
+        public static readonly FieldInfo DeployRate = Reflect.Field(DeployablePartType, "deployRate");
+        public static readonly FieldInfo DeployAngleStowed = Reflect.Field(DeployablePartType, "angleStowed");
+        public static readonly FieldInfo DeployAngleDeployed = Reflect.Field(DeployablePartType, "angleDeployed");
+        public static readonly FieldInfo DeployPositionStowed = Reflect.Field(DeployablePartType, "positionStowed");
+        public static readonly FieldInfo DeployPositionDeployed = Reflect.Field(DeployablePartType, "positionDeployed");
+        public static readonly FieldInfo DeployDisableWhenStowed = Reflect.Field(DeployablePartType, "disableWhenStowed");
+        public static readonly FieldInfo DeployStaysDeployed = Reflect.Field(DeployablePartType, "staysDeployed");
+        public static readonly FieldInfo DeployRadar = Reflect.Field(DeployablePartType, "radar");
+        public static readonly FieldInfo DeployTurret = Reflect.Field(DeployablePartType, "turret");
+        public static readonly FieldInfo DeployCollider = Reflect.Field(DeployablePartType, "collider");
+
+        public static readonly FieldInfo TurretAttachedUnit = Reflect.Field(typeof(Turret), "attachedUnit");
+        public static readonly FieldInfo TurretFireControl = Reflect.Field(typeof(Turret), "fireControl");
+        public static readonly FieldInfo TurretTargetDetectors = Reflect.Field(typeof(Turret), "targetDetectors");
+        public static readonly FieldInfo TurretWeaponStations = Reflect.Field(typeof(Turret), "weaponStations");
+        public static readonly FieldInfo TurretCriticalParts = Reflect.Field(typeof(Turret), "criticalParts");
+        public static readonly FieldInfo TurretTraverseRate = Reflect.Field(typeof(Turret), "traverseRate");
+        public static readonly FieldInfo TurretTraverseRange = Reflect.Field(typeof(Turret), "traverseRange");
+        public static readonly FieldInfo TurretElevationRate = Reflect.Field(typeof(Turret), "elevationRate");
+        public static readonly FieldInfo TurretMinElevation = Reflect.Field(typeof(Turret), "minElevation");
+        public static readonly FieldInfo TurretMaxElevation = Reflect.Field(typeof(Turret), "maxElevation");
+        public static readonly FieldInfo TurretElevationTransform = Reflect.Field(typeof(Turret), "elevationTransform");
+
+        public static readonly FieldInfo DetectorAttachedUnit = Reflect.Field(typeof(TargetDetector), "attachedUnit");
+        public static readonly FieldInfo DetectorScanner = Reflect.Field(typeof(TargetDetector), "scanner");
+        public static readonly FieldInfo DetectorPart = Reflect.Field(typeof(TargetDetector), "part");
+        public static readonly FieldInfo DetectorVisualRange = Reflect.Field(typeof(TargetDetector), "visualRange");
+        public static readonly FieldInfo DetectorRotators = Reflect.Field(typeof(TargetDetector), "rotators");
+        public static readonly Type RotatorType = AccessTools.Inner(typeof(TargetDetector), "Rotator");
+        public static readonly FieldInfo RotatorTransform = Reflect.Field(RotatorType, "transform");
+        public static readonly FieldInfo RotatorAxis = Reflect.Field(RotatorType, "axis");
+
+        public static readonly FieldInfo GunFireRate = Reflect.Field(typeof(Gun), "fireRate");
+        public static readonly FieldInfo GunMuzzles = Reflect.Field(typeof(Gun), "muzzles");
+        public static readonly FieldInfo GunMuzzleParticles = Reflect.Field(typeof(Gun), "muzzleParticles");
+
+        public static readonly FieldInfo LauncherFireInterval = Reflect.Field(typeof(MissileLauncher), "fireInterval");
+        public static readonly FieldInfo LauncherReloadTime = Reflect.Field(typeof(MissileLauncher), "reloadTime");
+        public static readonly FieldInfo LauncherLaunchTransforms = Reflect.Field(typeof(MissileLauncher), "launchTransforms");
+
+        private const BindingFlags DeclaredFields =
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+        public static object NewDeployablePart() =>
+            DeployablePartType == null ? null : Activator.CreateInstance(DeployablePartType, true);
+
+        public static object NewRotator(Transform transform, Vector3 axis)
+        {
+            if (RotatorType == null || RotatorTransform == null || RotatorAxis == null) return null;
+            object rotator = Activator.CreateInstance(RotatorType, true);
+            RotatorTransform.SetValue(rotator, transform);
+            RotatorAxis.SetValue(rotator, axis);
+            return rotator;
+        }
+
+        // Returns a new array of the field's element type (null entries dropped) for arrays of private nested types.
+        public static Array ToArray(FieldInfo arrayField, List<object> items)
+        {
+            Type element = arrayField?.FieldType.GetElementType();
+            if (element == null) return null;
+            int count = 0;
+            for (int i = 0; i < items.Count; i++) if (items[i] != null) count++;
+            Array array = Array.CreateInstance(element, count);
+            for (int i = 0, at = 0; i < items.Count; i++) if (items[i] != null) array.SetValue(items[i], at++);
+            return array;
+        }
+
+        // Rewrites every serialized UnityEngine.Object reference a game component holds (its fields, arrays, List<T> and
+        // [Serializable] plain classes such as WeaponStation, two levels down). map returns the replacement; a null
+        // replacement clears a field and is removed from arrays and lists. Returns how many references changed.
+        public static int RemapSerializedReferences(object target, Func<UnityEngine.Object, UnityEngine.Object> map) =>
+            target == null || map == null ? 0 : Remap(target, map, 0);
+
+        private static int Remap(object target, Func<UnityEngine.Object, UnityEngine.Object> map, int depth)
+        {
+            int changed = 0;
+            for (Type type = target.GetType(); type != null && type.Assembly == typeof(Unit).Assembly; type = type.BaseType)
+            {
+                foreach (FieldInfo field in type.GetFields(DeclaredFields))
+                {
+                    if (field.IsInitOnly || field.IsDefined(typeof(NonSerializedAttribute), false)) continue;
+                    if (!field.IsPublic && !field.IsDefined(typeof(SerializeField), false)) continue;
+                    Type fieldType = field.FieldType;
+                    object value = field.GetValue(target);
+                    if (value == null) continue;
+                    if (typeof(UnityEngine.Object).IsAssignableFrom(fieldType))
+                    {
+                        UnityEngine.Object current = (UnityEngine.Object)value;
+                        UnityEngine.Object next = Mapped(current, fieldType, map);
+                        if (!ReferenceEquals(next, current)) { field.SetValue(target, next); changed++; }
+                    }
+                    else if (fieldType.IsArray)
+                    {
+                        Array array = (Array)value;
+                        Type element = fieldType.GetElementType();
+                        if (typeof(UnityEngine.Object).IsAssignableFrom(element))
+                        {
+                            var kept = new List<object>(array.Length);
+                            int before = changed;
+                            for (int i = 0; i < array.Length; i++)
+                            {
+                                var current = array.GetValue(i) as UnityEngine.Object;
+                                UnityEngine.Object next = current == null ? null : Mapped(current, element, map);
+                                if (!ReferenceEquals(next, current)) changed++;
+                                if (next != null) kept.Add(next);
+                            }
+                            if (changed != before) field.SetValue(target, ToArray(field, kept));
+                        }
+                        else if (depth < 2 && IsPlainSerializable(element))
+                        {
+                            for (int i = 0; i < array.Length; i++)
+                            {
+                                object item = array.GetValue(i);
+                                if (item != null) changed += Remap(item, map, depth + 1);
+                            }
+                        }
+                    }
+                    else if (fieldType.IsGenericType && fieldType.GetGenericTypeDefinition() == typeof(List<>))
+                    {
+                        var list = (System.Collections.IList)value;
+                        Type element = fieldType.GetGenericArguments()[0];
+                        if (typeof(UnityEngine.Object).IsAssignableFrom(element))
+                        {
+                            for (int i = list.Count - 1; i >= 0; i--)
+                            {
+                                var current = list[i] as UnityEngine.Object;
+                                UnityEngine.Object next = current == null ? null : Mapped(current, element, map);
+                                if (ReferenceEquals(next, current)) continue;
+                                changed++;
+                                if (next == null) list.RemoveAt(i);
+                                else list[i] = next;
+                            }
+                        }
+                        else if (depth < 2 && IsPlainSerializable(element))
+                        {
+                            for (int i = 0; i < list.Count; i++)
+                                if (list[i] != null) changed += Remap(list[i], map, depth + 1);
+                        }
+                    }
+                    else if (depth < 2 && IsPlainSerializable(fieldType))
+                    {
+                        changed += Remap(value, map, depth + 1);
+                    }
+                }
+            }
+            return changed;
+        }
+
+        private static UnityEngine.Object Mapped(UnityEngine.Object current, Type expected, Func<UnityEngine.Object, UnityEngine.Object> map)
+        {
+            UnityEngine.Object next = map(current);
+            return next != null && expected.IsInstanceOfType(next) ? next : null;
+        }
+
+        private static bool IsPlainSerializable(Type type) =>
+            type.IsClass && type != typeof(string) && !typeof(UnityEngine.Object).IsAssignableFrom(type) &&
+            type.IsDefined(typeof(SerializableAttribute), false);
+    }
+
     internal static class TheaterAndAiRefs
     {
         public static readonly MethodInfo HangarGetAvailableAircraft = Reflect.TryMethod(
@@ -1043,6 +1221,58 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.LaserDesignatorLasedTargets, typeof(List<Unit>), "LaserDesignator.lasedTargets", missing);
         CheckFieldType(AircraftRefs.TargetCamTargetFov, typeof(float), "TargetCam.targetFOV", missing);
         Check(AircraftRefs.TargetCamAimCamera, "TargetCam.AimCamera", missing);
+
+        CheckFieldType(GroundRefs.VehicleMobile, typeof(bool), "GroundVehicle.mobile", missing);
+        CheckFieldType(GroundRefs.VehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);
+        CheckFieldType(GroundRefs.VehicleTopSpeedOffroad, typeof(float), "GroundVehicle.topSpeedOffroad", missing);
+        CheckFieldType(GroundRefs.VehicleAcceleration, typeof(float), "GroundVehicle.acceleration", missing);
+        CheckFieldType(GroundRefs.VehicleSuspensionTravel, typeof(float), "GroundVehicle.suspensionTravel", missing);
+        CheckFieldType(GroundRefs.VehicleSpringRate, typeof(float), "GroundVehicle.springRate", missing);
+        CheckFieldType(GroundRefs.VehicleDampingRate, typeof(float), "GroundVehicle.dampingRate", missing);
+        CheckFieldType(GroundRefs.VehicleFrictionCoef, typeof(float), "GroundVehicle.frictionCoef", missing);
+        CheckFieldType(GroundRefs.VehicleWheels, typeof(GameObject[]), "GroundVehicle.wheels", missing);
+        CheckFieldType(GroundRefs.VehicleWheelRadius, typeof(float), "GroundVehicle.wheelRadius", missing);
+        CheckFieldType(GroundRefs.VehicleTracks, typeof(Renderer), "GroundVehicle.tracks", missing);
+        CheckFieldType(GroundRefs.VehicleWreckage, typeof(GameObject), "GroundVehicle.wreckage", missing);
+        Check(GroundRefs.DeployablePartType, "GroundVehicle.DeployablePart", missing);
+        CheckFieldType(GroundRefs.VehicleDeployableParts, GroundRefs.DeployablePartType?.MakeArrayType(),
+            "GroundVehicle.deployableParts", missing);
+        CheckFieldType(GroundRefs.DeployTransform, typeof(Transform), "DeployablePart.transform", missing);
+        CheckFieldType(GroundRefs.DeployRate, typeof(float), "DeployablePart.deployRate", missing);
+        CheckFieldType(GroundRefs.DeployAngleStowed, typeof(Vector3), "DeployablePart.angleStowed", missing);
+        CheckFieldType(GroundRefs.DeployAngleDeployed, typeof(Vector3), "DeployablePart.angleDeployed", missing);
+        CheckFieldType(GroundRefs.DeployPositionStowed, typeof(Vector3), "DeployablePart.positionStowed", missing);
+        CheckFieldType(GroundRefs.DeployPositionDeployed, typeof(Vector3), "DeployablePart.positionDeployed", missing);
+        CheckFieldType(GroundRefs.DeployDisableWhenStowed, typeof(bool), "DeployablePart.disableWhenStowed", missing);
+        CheckFieldType(GroundRefs.DeployStaysDeployed, typeof(bool), "DeployablePart.staysDeployed", missing);
+        CheckFieldType(GroundRefs.DeployRadar, typeof(Radar), "DeployablePart.radar", missing);
+        CheckFieldType(GroundRefs.DeployTurret, typeof(Turret), "DeployablePart.turret", missing);
+        CheckFieldType(GroundRefs.DeployCollider, typeof(Collider), "DeployablePart.collider", missing);
+        CheckFieldType(GroundRefs.TurretAttachedUnit, typeof(Unit), "Turret.attachedUnit", missing);
+        CheckFieldType(GroundRefs.TurretFireControl, typeof(FireControl), "Turret.fireControl", missing);
+        CheckFieldType(GroundRefs.TurretTargetDetectors, typeof(List<TargetDetector>), "Turret.targetDetectors", missing);
+        CheckFieldType(GroundRefs.TurretWeaponStations, typeof(WeaponStation[]), "Turret.weaponStations", missing);
+        CheckFieldType(GroundRefs.TurretCriticalParts, typeof(UnitPart[]), "Turret.criticalParts", missing);
+        CheckFieldType(GroundRefs.TurretTraverseRate, typeof(float), "Turret.traverseRate", missing);
+        CheckFieldType(GroundRefs.TurretTraverseRange, typeof(float), "Turret.traverseRange", missing);
+        CheckFieldType(GroundRefs.TurretElevationRate, typeof(float), "Turret.elevationRate", missing);
+        CheckFieldType(GroundRefs.TurretMinElevation, typeof(float), "Turret.minElevation", missing);
+        CheckFieldType(GroundRefs.TurretMaxElevation, typeof(float), "Turret.maxElevation", missing);
+        CheckFieldType(GroundRefs.TurretElevationTransform, typeof(Transform), "Turret.elevationTransform", missing);
+        CheckFieldType(GroundRefs.DetectorAttachedUnit, typeof(Unit), "TargetDetector.attachedUnit", missing);
+        CheckFieldType(GroundRefs.DetectorScanner, typeof(Transform), "TargetDetector.scanner", missing);
+        CheckFieldType(GroundRefs.DetectorPart, typeof(UnitPart), "TargetDetector.part", missing);
+        CheckFieldType(GroundRefs.DetectorVisualRange, typeof(float), "TargetDetector.visualRange", missing);
+        Check(GroundRefs.RotatorType, "TargetDetector.Rotator", missing);
+        CheckFieldType(GroundRefs.DetectorRotators, GroundRefs.RotatorType?.MakeArrayType(), "TargetDetector.rotators", missing);
+        CheckFieldType(GroundRefs.RotatorTransform, typeof(Transform), "TargetDetector.Rotator.transform", missing);
+        CheckFieldType(GroundRefs.RotatorAxis, typeof(Vector3), "TargetDetector.Rotator.axis", missing);
+        CheckFieldType(GroundRefs.GunFireRate, typeof(float), "Gun.fireRate", missing);
+        CheckFieldType(GroundRefs.GunMuzzles, typeof(Transform[]), "Gun.muzzles", missing);
+        CheckFieldType(GroundRefs.GunMuzzleParticles, typeof(ParticleSystem[]), "Gun.muzzleParticles", missing);
+        CheckFieldType(GroundRefs.LauncherFireInterval, typeof(float), "MissileLauncher.fireInterval", missing);
+        CheckFieldType(GroundRefs.LauncherReloadTime, typeof(float), "MissileLauncher.reloadTime", missing);
+        CheckFieldType(GroundRefs.LauncherLaunchTransforms, typeof(Transform[]), "MissileLauncher.launchTransforms", missing);
 
         Check(TheaterAndAiRefs.HangarGetAvailableAircraft, "Hangar.GetAvailableAircraft", missing);
         Check(TheaterAndAiRefs.HangarCanSpawnAircraft, "Hangar.CanSpawnAircraft", missing);
