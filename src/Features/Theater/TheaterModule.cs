@@ -36,11 +36,9 @@ internal sealed class TheaterModule : FeatureModule
     public override ModuleMetadata[] SubSystems => new[]
     {
         new ModuleMetadata("strategic", "Strategic layer: territory, morale, census"),
-        new ModuleMetadata("high-command", "Chain of command and VIP staff"),
-        new ModuleMetadata("dynamic-operations", "Dynamic secondary operations"),
         new ModuleMetadata("events", "World events and their modifiers"),
         new ModuleMetadata("trenches", "Dynamic modular trench networks"),
-        new ModuleMetadata("theater-ops", "Living Front staff and ground steering"),
+        new ModuleMetadata("theater-ops", "Naval front"),
         new ModuleMetadata("air-survival", "AI combat stationing and countermeasure survival", "theater-ops"),
         new ModuleMetadata("combat", "Link discipline, track fog, missile faults, smoke, decoys, SAM EMCON"),
         new ModuleMetadata("urban-combat", "Zone garrisons, air defense camps, urban siege, air assault, warzone"),
