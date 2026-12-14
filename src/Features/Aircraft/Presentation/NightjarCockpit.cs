@@ -5,6 +5,7 @@ using System;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
@@ -102,7 +103,9 @@ internal sealed class NightjarCockpit : MonoBehaviour
         using Stream bytes = AssetStore.Open("BoscaliSummer.Nightjar.Cockpit");
         if (bytes == null) throw new InvalidDataException("Missing the Nightjar pressure cell.");
         using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
-        if (reader.ReadUInt32() != 0x31434A4E) throw new InvalidDataException("Unknown Nightjar pressure cell format.");
+        uint cockpitMagic = reader.ReadUInt32();
+        bool quantizedCockpit = cockpitMagic == 0x32434A4E; // "NJC2"
+        if (!quantizedCockpit && cockpitMagic != 0x31434A4E) throw new InvalidDataException("Unknown Nightjar pressure cell format.");
         var shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
         if (shader == null) throw new InvalidDataException("Missing lit cockpit shader.");
@@ -136,14 +139,34 @@ internal sealed class NightjarCockpit : MonoBehaviour
             var vertices = new Vector3[count];
             var normals = new Vector3[count];
             var uv = new Vector2[count];
-            for (int j = 0; j < count; j++)
+            int[] indices;
+            if (quantizedCockpit)
             {
-                vertices[j] = Vector(reader);
-                normals[j] = Vector(reader);
-                uv[j] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+                float minX = reader.ReadSingle(), minY = reader.ReadSingle(), minZ = reader.ReadSingle();
+                float spanX = reader.ReadSingle(), spanY = reader.ReadSingle(), spanZ = reader.ReadSingle();
+                CompactMeshCodec.ReadQuantizedPositions(reader, count, minX, minY, minZ, spanX, spanY, spanZ,
+                    out float[] px, out float[] py, out float[] pz);
+                CompactMeshCodec.ReadOctNormals(reader, count, out float[] nx, out float[] ny, out float[] nz);
+                CompactMeshCodec.ReadHalfUvs(reader, count, out float[] u, out float[] v);
+                for (int j = 0; j < count; j++)
+                {
+                    vertices[j] = new Vector3(px[j], py[j], pz[j]);
+                    normals[j] = new Vector3(nx[j], ny[j], nz[j]);
+                    uv[j] = new Vector2(u[j], v[j]);
+                }
+                indices = CompactMeshCodec.ReadDeltaIndices(reader, indexCount);
             }
-            var indices = new int[indexCount];
-            for (int j = 0; j < indexCount; j++) indices[j] = reader.ReadInt32();
+            else
+            {
+                for (int j = 0; j < count; j++)
+                {
+                    vertices[j] = Vector(reader);
+                    normals[j] = Vector(reader);
+                    uv[j] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+                }
+                indices = new int[indexCount];
+                for (int j = 0; j < indexCount; j++) indices[j] = reader.ReadInt32();
+            }
             var mesh = new Mesh { name = "Nightjar cockpit " + part, vertices = vertices, normals = normals, uv = uv, triangles = indices };
             ownedMeshes.Add(mesh);
             mesh.RecalculateBounds();
@@ -472,6 +495,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
         }
         if (!telemetryBound)
         {
+            NightjarCockpitFinish.EnsureDeckTextureNames(Deck);
             NightjarCockpitDisplays.Bind(aircraft, new[] { PortDisplay, StarboardDisplay });
             telemetry = PortDisplay.GetComponent<NightjarCockpitDisplays>();
             telemetryBound = true;
@@ -536,6 +560,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
 internal sealed class NightjarCockpitFinish
 {
     private readonly Dictionary<string, Texture2D> maps = new Dictionary<string, Texture2D>();
+    private readonly HashSet<Texture2D> ownedMaps = new HashSet<Texture2D>();
 
     internal void Apply(Material material, string label, float smoothness)
     {
@@ -616,6 +641,14 @@ internal sealed class NightjarCockpitFinish
     private Texture2D Map(string name, bool optional = false)
     {
         if (maps.TryGetValue(name, out Texture2D existing)) return existing;
+        Texture2D bundled = NightjarCoating.LoadFromBundle("nightjar-deck-" + name);
+        if (bundled != null)
+        {
+            bundled.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            bundled.name = "Nightjar deck " + name;
+            maps.Add(name, bundled);
+            return bundled;
+        }
         string file = "BoscaliSummer.Nightjar.nightjar-deck-" + name + ".png";
         using Stream bytes = AssetStore.Open(file);
         if (bytes == null)
@@ -638,13 +671,39 @@ internal sealed class NightjarCockpitFinish
             Object.Destroy(map);
             throw new InvalidDataException("Unreadable Nightjar cockpit map " + name);
         }
+        ownedMaps.Add(map);
         maps.Add(name, map);
         return map;
     }
 
+    internal static void EnsureDeckTextureNames(Transform deck)
+    {
+        if (deck == null) return;
+        foreach (MeshRenderer renderer in deck.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Material mat = renderer != null ? renderer.sharedMaterial : null;
+            if (mat == null) continue;
+            NormalizeDeckTextureName(mat.mainTexture);
+            if (mat.HasProperty("_BumpMap")) NormalizeDeckTextureName(mat.GetTexture("_BumpMap"));
+        }
+    }
+
+    private static void NormalizeDeckTextureName(Texture texture)
+    {
+        if (texture == null) return;
+        const string prefix = "nightjar-deck-";
+        if (texture.name != null && texture.name.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            texture.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            texture.name = "Nightjar deck " + texture.name.Substring(prefix.Length);
+        }
+    }
+
     internal void Release()
     {
-        foreach (Texture2D texture in maps.Values) Object.Destroy(texture);
+        foreach (Texture2D texture in ownedMaps)
+            if (texture != null) Object.Destroy(texture);
+        ownedMaps.Clear();
         maps.Clear();
     }
 }

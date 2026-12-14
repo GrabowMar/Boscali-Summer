@@ -71,7 +71,9 @@ internal static class RadioBroadcastSegments
         return sets;
     }
 
-    internal static string AftermathTrack() => Unpack("footsteps-in-the-ash.mp3", AftermathPrefix, MaxAftermathBytes);
+    internal static string AftermathTrack() =>
+        Unpack("footsteps-in-the-ash.ogg", AftermathPrefix, MaxAftermathBytes)
+        ?? Unpack("footsteps-in-the-ash.mp3", AftermathPrefix, MaxAftermathBytes);
 
     internal static string Unpack(string file, string prefix = Prefix, int maxBytes = MaxClipBytes)
     {

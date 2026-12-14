@@ -107,6 +107,9 @@ internal sealed partial class HangarConsole : MonoBehaviour
     private void BeginPreview()
     {
         aircraft = menu.previewAircraft;
+        hoveredPart = -1;
+        lastFocusedPart = -1;
+        ResetTuningScroll();
         undo.Clear();
         redo.Clear();
         pending = false;
@@ -146,10 +149,12 @@ internal sealed partial class HangarConsole : MonoBehaviour
                     undo.Clear();
                     redo.Clear();
                 }
+                ClearStaleFocusedPart(AircraftTuning.Equipped(Definition));
                 Refit(aircraft);
                 current = Capture();
                 Refresh();
             }
+            if (AircraftTuning.SyncLiveRcs(aircraft, ref readout) && page == 2) RefreshTuning();
             if (host.rect.size != canvasSize || !Mathf.Approximately(inventoryWidth, InventoryWidth) ||
                 rosterSize != InventoryCount) Layout();
             if (Time.unscaledTime >= nextFleetRefresh && !Input.GetMouseButton(0)) RefreshFleet();
@@ -208,7 +213,20 @@ internal sealed partial class HangarConsole : MonoBehaviour
             box.pivot = Vector2.zero;
         }
         Rect bounds = row.rect;
-        Vector3 bottomLeft = row.TransformPoint(new Vector3(bounds.xMin, bounds.yMax + 6f));
+        float xLocal = bounds.xMin;
+        if (page != 0 && panel != null && panel.gameObject.activeInHierarchy)
+        {
+            Rect pRect = panel.rect;
+            Vector3 panelRightInRow = row.InverseTransformPoint(panel.TransformPoint(new Vector3(pRect.xMax, pRect.yMin, 0f)));
+            float clearedX = panelRightInRow.x + 8f;
+            if (clearedX > xLocal)
+            {
+                float boxWInRow = Mathf.Abs(row.InverseTransformVector(box.TransformVector(new Vector3(box.rect.width, 0f, 0f))).x);
+                float maxX = Mathf.Max(bounds.xMin, bounds.xMax - boxWInRow);
+                xLocal = Mathf.Min(clearedX, maxX);
+            }
+        }
+        Vector3 bottomLeft = row.TransformPoint(new Vector3(xLocal, bounds.yMax + 6f));
         if (box.position != bottomLeft) box.position = bottomLeft;
     }
 
@@ -270,6 +288,9 @@ internal sealed partial class HangarConsole : MonoBehaviour
 
     private const float Width = 454f;
     private const float Inner = Width - 24f;
+    private const float TuningPageHeight = 414f;
+    private const float TuningPanelHeight = 464f;
+    private const float MaxDrawerSpan = 86f + TuningPanelHeight + 2f;
     private RectTransform host, overlay, bar, panel;
     private AvMenuSkin skin;
     private Vector2 canvasSize;
@@ -343,7 +364,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         for (int i = 1; i < pages.Length; i++)
         {
             pages[i] = AvLay.Child(panel, tabs[i].Label);
-            AvLay.Place(pages[i], 12, 43, Inner, i == Filters ? 68 : 224);
+            AvLay.Place(pages[i], 12, i == 2 ? 41 : 43, Inner, i == Filters ? 68 : i == 2 ? TuningPageHeight : 224);
         }
         BuildPresets(pages[1]);
         BuildTuning(pages[2]);
@@ -358,7 +379,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         if (rosterSize != count) nextFleetRefresh = 0f;
         rosterSize = count;
         canvasSize = host.rect.size;
-        float height = page switch { 1 => 246, 2 => 276, Filters => 122, _ => 0 };
+        float height = page switch { 1 => 246, 2 => TuningPanelHeight, Filters => 122, _ => 0 };
         // Reserve both sides of the centered aircraft grid, even when the drawer is closed.
         // Base its footprint on the complete roster so typing never moves the input field.
         const float inset = 2f;
@@ -367,7 +388,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         // The native fitter settles after Initialize. Re-measure it before the first click.
         inventoryWidth = InventoryWidth;
         wing = Mathf.Min(wing, (canvasSize.x - inventoryWidth) * .5f);
-        float scale = Mathf.Clamp(Mathf.Min((wing - 2 * inset) / Width, canvasSize.y * .72f / 364), .1f, 1.4f);
+        float scale = Mathf.Clamp(Mathf.Min((wing - 2 * inset) / Width, canvasSize.y * .72f / MaxDrawerSpan), .1f, 1.4f);
         AvLay.Place(bar, inset, 0, Width, 85);
         AvLay.Place(panel, inset, 86 * scale, Width, height);
         bar.localScale = panel.localScale = Vector3.one * scale;
@@ -379,10 +400,12 @@ internal sealed partial class HangarConsole : MonoBehaviour
     private void ShowPage(int next)
     {
         page = page == next ? 0 : next;
+        if (page != 2) hoveredPart = -1;
         if (page == Filters) RevealInventory();
         ClearMessage();
         Layout();
         Refresh();
+        if (live == this && isActiveAndEnabled && overlay != null && overlay.gameObject.activeSelf) PositionLog();
     }
 
     private void Message(string text, bool warn = false)

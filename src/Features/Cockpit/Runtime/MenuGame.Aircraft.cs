@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain.Menu;
 using BoscaliSummer.Features.Cockpit.Patches;
@@ -14,9 +16,13 @@ internal static partial class MenuGame
     private const float AirborneRadarAlt = 0.2f;
     private const float BayHold = 1e9f, BayHeldAbove = 1e6f;
 
-    private static Aircraft flareOwner, bayDoorOwner;
+    private static Aircraft flareOwner, bayDoorOwner, vtolOwner, slingOwner;
     private static FlareEjector[] flareEjectors;
     private static BayDoor[] bayDoors;
+    private static bool hasVanillaVtol;
+    private static SlingloadHook slingHook;
+    private static LaserDesignator laserOwner;
+    private static int laserSavedMax;
     private static readonly List<Unit> unitScratch = new List<Unit>(16);
     private static readonly List<Missile> missileScratch = new List<Missile>(16);
 
@@ -55,11 +61,37 @@ internal static partial class MenuGame
         var filter = a.GetControlsFilter();
         w.HasAssist = filter != null && filter.HasFlightAssist();
         w.Assist = a.flightAssist;
+        if (AircraftCapabilityState.Aoa.Fitted)
+        {
+            w.HasAoaLimiter = true;
+            if (AircraftCapabilityState.Aoa.TryRead(out AoaTelemetry aoa))
+            {
+                w.AoaOverrideEngaged = aoa.OverrideEngaged;
+                w.AoaOverrideLatched = aoa.OverrideLatched;
+                w.AoaLimiterDeg = aoa.LimiterDeg;
+            }
+            else
+            {
+                w.AoaOverrideEngaged = AircraftCapabilityState.Aoa.OverrideEngaged;
+                w.AoaOverrideLatched = AircraftCapabilityState.Aoa.OverrideLatched;
+            }
+            w.AoaKeyLabel = AircraftCapabilityState.Aoa.KeyLabel ?? "";
+        }
         w.HasHover = filter != null && filter.HasAutoHover();
         w.Hover = w.HasHover && a.IsAutoHoverEnabled();
         w.HasAutoland = CockpitState.Autopilot.Available;
         w.AutolandEngaged = w.HasAutoland && CockpitState.Autopilot.LandingEngaged;
         w.AutolandBlock = w.HasAutoland && CockpitState.Autopilot.CanLand ? null : "NOT AVAILABLE NOW";
+        w.AutopilotAvailable = CockpitState.Autopilot.Available;
+        w.AutopilotEngaged = w.AutopilotAvailable && CockpitState.Autopilot.Engaged;
+        w.AutopilotNavActive = w.AutopilotAvailable && CockpitState.Autopilot.NavActive;
+        w.AutopilotStatus = w.AutopilotAvailable ? (CockpitState.Autopilot.Status ?? "") : "";
+        if (HasVanillaVtolOf(a))
+        {
+            w.HasVanillaVtol = true;
+            ControlInputs inp = a.GetInputs();
+            w.VanillaVtolUp = inp != null && inp.customAxis1 >= 0.5f;
+        }
         w.Ignition = a.Ignition;
         w.CanEject = !a.HasEjected();
         w.GearAllowedOnGround = ExternalRadialBridge.GearAllowedOnGround(a);
@@ -79,6 +111,11 @@ internal static partial class MenuGame
         w.NvgOn = nvg ?? false;
         w.HasNvgGain = NightVisionLink.OwnsGain;
         w.NvgGain = NightVisionLink.GainStep;
+        if (CockpitState.Lighting.Available)
+        {
+            w.HasCockpitLights = true;
+            w.CockpitLightMode = CockpitState.Lighting.Mode;
+        }
     }
 
     private static T ActiveService<T>() where T : MonoBehaviour =>
@@ -114,6 +151,29 @@ internal static partial class MenuGame
         BayDoor[] doors = BayDoorsOf(a);
         w.HasBayDoors = doors.Length > 0;
         w.BayDoorsOpen = BayHeld(doors);
+        SlingloadHook sling = SlingOf(a);
+        if (sling != null)
+        {
+            w.HasSlingload = true;
+            w.SlingloadDeployed = sling.deployState != SlingloadHook.DeployState.Retracted;
+            w.SlingloadState = MenuText.Upper(sling.deployState.ToString(), 16);
+        }
+        HardpointSet[] hsets = wm.hardpointSets;
+        if (hsets != null)
+        {
+            int extCount = 0;
+            for (int i = 0; i < hsets.Length; i++)
+            {
+                HardpointSet hs = hsets[i];
+                if (hs != null && IsExternalStore(hs.weaponMount)) extCount++;
+            }
+            if (extCount > 0)
+            {
+                w.HasJettisonStores = true;
+                w.JettisonStoreCount = extCount;
+                w.JettisonHostAllowed = GameAccess.IsServer();
+            }
+        }
         if (AircraftCapabilityState.CarrierBay.Available && AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus status))
         {
             w.HasFighterBay = true;
@@ -176,6 +236,14 @@ internal static partial class MenuGame
         }
         w.HasRadar = a.radar != null;
         w.RadarOn = a.radar != null && a.radar.activated;
+        LaserDesignator ld = a.GetLaserDesignator();
+        if (ld != null)
+        {
+            w.HasLaser = true;
+            int curMax = ld.GetMaxTargets();
+            if (curMax > 0) { laserOwner = ld; laserSavedMax = curMax; }
+            w.LaserArmed = curMax > 0;
+        }
         w.HasDrones = AircraftCapabilityState.Drones.Available;
         if (w.HasDrones)
         {
@@ -271,28 +339,39 @@ internal static partial class MenuGame
         int index = row.Index;
         switch (row.Id)
         {
-            case "weapons/next": return With(a => a.weaponManager.NextWeaponStation());
+            case "weapons/jettison": return With(JettisonExternalStores);
+            case "weapons/slingload": return With(a => { SlingloadHook h = SlingOf(a); if (h != null) h.SetState(); });
             case "weapons/link": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.LinkGuns, a)) a.weaponManager.ToggleGunsLinked(); });
             case "weapons/turret": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.TurretAuto, a) && CombatHUD.i != null) CombatHUD.i.ToggleAutoControl(); });
             case "defence/nav": return With(a => a.ToggleNavLights());
             case "defence/light": return () => { LandingLight light = ActiveService<LandingLight>(); if (light != null) light.Cycle(); };
+            case "defence/cockpit-light": return CockpitState.Lighting.CycleMode;
+            case "defence/laser": return With(ToggleLaser);
 
-            case "view/nvg": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Nightvis, a) && GameAccess.TryGetNightVisionState(out bool on, out _)) GameAccess.SetNightVisionSelected(!on); });
+            case "view/nvg": return () => { if (GameAccess.TryGetNightVisionState(out bool on, out _)) GameAccess.SetNightVisionSelected(!on); };
             case "view/nvg-gain": return NightVisionLink.CycleGain;
             case "defence/dark": return With(GoDark);
             case "flight/gear": return With(ToggleGear);
             case "flight/assist": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.FlightAssist, a)) a.TogglePitchLimiter(); });
+            case "flight/aoa-override": return AircraftCapabilityState.Aoa.ToggleOverride;
             case "flight/hover": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.AutoHover, a)) a.GetControlsFilter().ToggleAutoHover(); });
+            case "flight/vtol-axis": return With(a => { ControlInputs inp = a.GetInputs(); if (inp != null) inp.customAxis1 = inp.customAxis1 >= 0.5f ? 0f : 1f; });
+            case "flight/ap/level": return () => CockpitState.Autopilot.Command(AutopilotCommand.Level);
+            case "flight/ap/alt": return () => CockpitState.Autopilot.Command(AutopilotCommand.Altitude);
+            case "flight/ap/hdg": return () => CockpitState.Autopilot.Command(AutopilotCommand.Heading);
+            case "flight/ap/vs": return () => CockpitState.Autopilot.Command(AutopilotCommand.VerticalSpeed);
+            case "flight/ap/spd": return () => CockpitState.Autopilot.Command(AutopilotCommand.Speed);
+            case "flight/ap/off": return () => CockpitState.Autopilot.Command(AutopilotCommand.Off);
             case "flight/autoland": return CockpitState.Autopilot.ToggleLanding;
             case "flight/engine": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Engine, a)) a.CmdToggleIgnition(); });
             case "flight/eject": return With(EjectAircraft);
             case "view/cam": return With(a => SwitchCamera(a, cockpit: InOrbit()));
             case "view/map": return OpenMap;
             case "view/cinematic": return () => { var s = CinematicViewPatch.Setting; if (s != null) s.Value = !s.Value; };
-            case "defence/flares": return With(a => { ChaffDispenser chaff = ActiveService<ChaffDispenser>(); if (chaff != null) chaff.Deselect(); a.countermeasureManager.PopFlares(); });
-            case "defence/cm": return With(a => a.countermeasureManager.NextCountermeasure());
+            case "defence/flares": return With(a => { if (a.radarAlt < AirborneRadarAlt) return; ChaffDispenser chaff = ActiveService<ChaffDispenser>(); if (chaff != null) chaff.Deselect(); if (a.countermeasureManager != null) a.countermeasureManager.PopFlares(); });
+            case "defence/cm": return With(a => { if (a.countermeasureManager != null) a.countermeasureManager.NextCountermeasure(); });
             case "defence/radar": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Radar, a)) a.CmdToggleRadar(); });
-            case "defence/chaff": return () => { ChaffDispenser chaff = ActiveService<ChaffDispenser>(); if (chaff != null) chaff.Pop(); };
+            case "defence/chaff": return With(a => { if (a.radarAlt < AirborneRadarAlt) return; ChaffDispenser chaff = ActiveService<ChaffDispenser>(); if (chaff != null) chaff.Pop(); });
             case "weapons/bay": return With(ToggleBayDoors);
             case "weapons/groza/firemode": return AircraftCapabilityState.Groza.CycleFireMode;
             case "weapons/groza/cyclefire": return AircraftCapabilityState.TargetCycle.Toggle;
@@ -307,26 +386,88 @@ internal static partial class MenuGame
             case "weapons/cargo/setzone": return SetCargoZone;
             case "weapons/cargo/clearzone": return LandingZoneState.ClearLocal;
             case "weapons/cargo/map": return () => { OpenMap(); AvConsole.Open("MAP", "TOOLS"); };
-            case "targets/threat": return With(LockNearestThreat);
-            case "targets/inbound": return With(TargetInbound);
-            case "targets/cyclefire": return AircraftCapabilityState.TargetCycle.Toggle;
-            case "targets/next": return AircraftCapabilityState.TargetCycle.Next;
-            case "targets/keep": return With(KeepNearest);
-            case "targets/droplast": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectLast(); };
-            case "targets/clear": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectAll(true); };
             case "mods/reset": return ExternalRadialBridge.ResetExternalMenu;
         }
         if (row.Id.StartsWith("mods/ext/", StringComparison.Ordinal)) return With(a => ExternalRadialBridge.TriggerExternal(index, a));
-        if (row.Id.StartsWith("weapons/select/st", StringComparison.Ordinal)) return With(a => SelectStation(a, index));
         return null;
+    }
+
+    private static bool HasVanillaVtolOf(Aircraft a)
+    {
+        if (vtolOwner != a)
+        {
+            vtolOwner = a;
+            hasVanillaVtol = a != null &&
+                (a.GetComponentInChildren<SwivelDuctSystem>(true) != null ||
+                 a.GetComponentInChildren<DuctedThrustSystem>(true) != null ||
+                 a.GetComponentInChildren<SwingWingController>(true) != null ||
+                 a.GetComponentInChildren<CompoundHeloController>(true) != null);
+        }
+        return hasVanillaVtol;
+    }
+
+    private static SlingloadHook SlingOf(Aircraft a)
+    {
+        if (slingOwner != a)
+        {
+            slingOwner = a;
+            slingHook = a != null ? a.GetComponentInChildren<SlingloadHook>(true) : null;
+        }
+        return slingHook;
+    }
+
+    private static bool IsExternalStore(WeaponMount m) =>
+        m != null && !m.turret && !m.missileBay && !m.radar && !m.tailHook && !m.slingloadHook &&
+        !m.countermeasure && !m.Cargo && !m.Troops && !m.GunAmmo && (m.info == null || !m.info.gun);
+
+    private static void JettisonExternalStores(Aircraft a)
+    {
+        if (a == null || a.disabled || a.weaponManager == null) return;
+        if (!GameAccess.IsServer()) return;
+        HardpointSet[] hsets = a.weaponManager.hardpointSets;
+        if (hsets == null) return;
+        bool removed = false;
+        for (int i = 0; i < hsets.Length; i++)
+        {
+            HardpointSet hs = hsets[i];
+            if (hs == null || !IsExternalStore(hs.weaponMount)) continue;
+            hs.RemoveMounts();
+            if (a.loadout?.weapons != null && i < a.loadout.weapons.Count) a.loadout.weapons[i] = null;
+            removed = true;
+        }
+        if (removed && a.weaponStations != null && a.weaponStations.Count > 0) a.SetActiveStation(0);
+    }
+
+    private static void ToggleLaser(Aircraft a)
+    {
+        LaserDesignator ld = a != null ? a.GetLaserDesignator() : null;
+        if (ld == null || GameRefs.AircraftRefs.LaserDesignatorMaxTargets == null) return;
+        int cur = ld.GetMaxTargets();
+        if (cur > 0)
+        {
+            laserOwner = ld;
+            laserSavedMax = cur;
+            GameRefs.AircraftRefs.LaserDesignatorMaxTargets.SetValue(ld, 0);
+        }
+        else
+        {
+            GameRefs.AircraftRefs.LaserDesignatorMaxTargets.SetValue(ld, Math.Max(1, laserOwner == ld ? laserSavedMax : 1));
+        }
     }
 
     private static void GoDark(Aircraft a)
     {
         if (a.radar != null && a.radar.activated) a.CmdToggleRadar();
+        LaserDesignator ld = a.GetLaserDesignator();
+        if (ld != null && ld.GetMaxTargets() > 0) ToggleLaser(a);
         if (CockpitStateProbe.NavLightsOn(a) == true) a.ToggleNavLights();
         LandingLight light = ActiveService<LandingLight>();
         if (light != null) light.SwitchOff();
+        if (CockpitState.Lighting.Available)
+        {
+            for (int guard = 0; guard < 3 && CockpitState.Lighting.Mode != 0; guard++)
+                CockpitState.Lighting.CycleMode();
+        }
     }
 
     private static void EjectAircraft(Aircraft a)
@@ -354,13 +495,6 @@ internal static partial class MenuGame
             ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Gear, a);
     }
 
-    private static void SelectStation(Aircraft a, int index)
-    {
-        if (a.weaponManager == null || a.weaponStations == null || index < 0 || index >= a.weaponStations.Count) return;
-        a.SetActiveStation((byte)index);
-        if (CombatHUD.i != null) CombatHUD.i.ShowWeaponStation(a.weaponStations[index]);
-    }
-
     private static bool TryCargoGroundFix(out GlobalPosition point, out string name)
     {
         point = default; name = "";
@@ -377,30 +511,6 @@ internal static partial class MenuGame
     private static void SetCargoZone()
     {
         if (TryCargoGroundFix(out GlobalPosition point, out _)) LandingZoneState.SetLocal(point);
-    }
-
-    private static void KeepNearest(Aircraft a)
-    {
-        CombatHUD hud = CombatHUD.i;
-        var targets = hud != null ? hud.GetTargetList() : null;
-        if (targets == null || targets.Count < 2) return;
-        Unit nearest = null;
-        float best = float.MaxValue;
-        for (int i = 0; i < targets.Count; i++)
-        {
-            Unit t = targets[i];
-            if (t == null) continue;
-            float d = (t.transform.position - a.transform.position).sqrMagnitude;
-            if (d < best) { best = d; nearest = t; }
-        }
-        unitScratch.Clear();
-        for (int i = 0; i < targets.Count; i++)
-        {
-            Unit t = targets[i];
-            if (t != null && t != nearest) unitScratch.Add(t);
-        }
-        for (int i = 0; i < unitScratch.Count; i++) hud.DeSelectUnit(unitScratch[i]);
-        unitScratch.Clear();
     }
 
     private static int NearestThreat(Aircraft a, out Aircraft nearest, out float metres)
@@ -421,39 +531,6 @@ internal static partial class MenuGame
             if (d < metres) { metres = d; nearest = u; }
         }
         return count;
-    }
-
-    private static void LockNearestThreat(Aircraft a)
-    {
-        CombatHUD hud = CombatHUD.i;
-        var targets = hud != null ? hud.GetTargetList() : null;
-        if (targets == null || NearestThreat(a, out Aircraft threat, out _) == 0) return;
-        if (!targets.Contains(threat)) hud.SelectUnit(threat);
-        if (!targets.Contains(threat)) return;
-        unitScratch.Clear();
-        for (int i = 0; i < targets.Count; i++)
-        {
-            Unit t = targets[i];
-            if (t != threat) unitScratch.Add(t);
-        }
-        for (int i = 0; i < unitScratch.Count; i++) hud.DeSelectUnit(unitScratch[i]);
-        unitScratch.Clear();
-    }
-
-    private static void TargetInbound(Aircraft a)
-    {
-        CombatHUD hud = CombatHUD.i;
-        MissileWarning warning = a.GetMissileWarningSystem();
-        var targets = hud != null ? hud.GetTargetList() : null;
-        if (targets == null || warning == null || warning.knownMissiles == null) return;
-        missileScratch.Clear();
-        for (int i = 0; i < warning.knownMissiles.Count; i++)
-        {
-            Missile m = warning.knownMissiles[i];
-            if (m != null && !m.disabled && !targets.Contains(m)) missileScratch.Add(m);
-        }
-        for (int i = 0; i < missileScratch.Count; i++) hud.SelectUnit(missileScratch[i]);
-        missileScratch.Clear();
     }
 
     private static BayDoor[] BayDoorsOf(Aircraft a)

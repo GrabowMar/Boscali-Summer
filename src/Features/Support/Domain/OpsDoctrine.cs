@@ -4,9 +4,11 @@ using BoscaliSummer.Core.State;
 namespace BoscaliSummer.Features.Support.Domain;
 
 /// <summary>
-/// One piece of a player's forward operating base: a step of the core track, one level of an OPS branch, or one level
-/// of the skill line. Branch modules are branch-major (<see cref="OpsDoctrine.BranchModule"/>); each OPS branch module
-/// unlocks exactly one OPS action, and each skill module grants wing perks (<see cref="OpsSkillPerks"/>).
+/// One piece of a player's forward operating base: a step of the core track, one level of an OPS branch, one level
+/// of the skill line, or a compound fortification / security defense upgrade. Branch modules are branch-major
+/// (<see cref="OpsDoctrine.BranchModule"/>); each OPS branch module unlocks one OPS action, each skill module grants
+/// wing perks (<see cref="OpsSkillPerks"/>), and fortification/security modules harden the perimeter and deploy live
+/// emplacements and air-defense units without consuming OPS branch slots.
 /// </summary>
 internal enum OpsModule : byte
 {
@@ -28,15 +30,21 @@ internal enum OpsModule : byte
     AidStation = 15,
     FlightSchool = 16,
     TacticsCell = 17,
+    PerimeterWire = 18,
+    HescoWalls = 19,
+    HardenedBastion = 20,
+    ShoradPost = 21,
+    SamRadarScreen = 22,
+    CramAirShield = 23,
 }
 
 internal readonly struct OpsModuleDef
 {
     public readonly OpsModule Module;
     public readonly bool IsCore;
-    /// <summary>Branch of an OPS branch module; meaningless for the core track and the skill line (see <see cref="Branch"/>).</summary>
+    /// <summary>Branch of an OPS branch module; meaningless for core, skill, fortification or security (see <see cref="Branch"/>).</summary>
     public readonly WarOpsFamily Family;
-    /// <summary>The line of levels the module belongs to: the family number of an OPS branch, <see cref="OpsDoctrine.SkillBranch"/> or <see cref="OpsDoctrine.CoreBranch"/>.</summary>
+    /// <summary>The line of levels the module belongs to: 0-3 OPS families, <see cref="OpsDoctrine.SkillBranch"/>, <see cref="OpsDoctrine.FortifyBranch"/>, <see cref="OpsDoctrine.SecurityBranch"/>, or <see cref="OpsDoctrine.CoreBranch"/>.</summary>
     public readonly byte Branch;
     public readonly byte Level;
     public readonly string Name;
@@ -61,24 +69,33 @@ internal readonly struct OpsModuleDef
     }
 
     public bool IsSkill => Branch == OpsDoctrine.SkillBranch;
-
-    /// <summary>One of the four OPS families' branches (Fires, Space, Cyber, SOF): not the core track, not the skill line.</summary>
+    public bool IsFortify => Branch == OpsDoctrine.FortifyBranch;
+    public bool IsSecurity => Branch == OpsDoctrine.SecurityBranch;
+    /// <summary>Compound fortification or active security defense line (does not consume OPS branch slots).</summary>
+    public bool IsDefense => IsFortify || IsSecurity;
+    /// <summary>One of the four OPS families' branches (Fires, Space, Cyber, SOF).</summary>
     public bool IsOpsBranch => Branch < OpsDoctrine.FamilyCount;
+    /// <summary>Whether building this module occupies one of the FOB's 3/5/7 (+mastery) branch slots.</summary>
+    public bool UsesBranchSlot => IsOpsBranch || IsSkill;
 
     public OpsPath Path => OpsPaths.PathOf(Subpath);
 }
 
-/// <summary>What a base has standing: the core level and each branch's level (modules whose truck is parked).</summary>
+/// <summary>What a base has standing: core, defense tracks (fortification &amp; security), OPS branches and skill line.</summary>
 internal readonly struct OpsDoctrineState
 {
     public readonly byte Core;
     public readonly byte Fires, Space, Cyber, Sof;
-    /// <summary>Branch modules built, standing or not: a lost module keeps its slot until it is rebuilt or dismantled.</summary>
+    /// <summary>OPS/Skill branch modules built, standing or not: a lost module keeps its slot until rebuilt or dismantled.</summary>
     public readonly byte Built;
     /// <summary>The skill line's standing level (0-3).</summary>
     public readonly byte Skill;
+    /// <summary>The compound fortification line's standing level (0-3).</summary>
+    public readonly byte Fortify;
+    /// <summary>The active security / air-defense line's standing level (0-3).</summary>
+    public readonly byte Security;
 
-    public OpsDoctrineState(byte core, byte fires, byte space, byte cyber, byte sof, byte built, byte skill = 0)
+    public OpsDoctrineState(byte core, byte fires, byte space, byte cyber, byte sof, byte built, byte skill = 0, byte fortify = 0, byte security = 0)
     {
         Core = core;
         Fires = fires;
@@ -87,6 +104,8 @@ internal readonly struct OpsDoctrineState
         Sof = sof;
         Built = built;
         Skill = skill;
+        Fortify = fortify;
+        Security = security;
     }
 
     public byte Level(WarOpsFamily family) => family switch
@@ -98,27 +117,33 @@ internal readonly struct OpsDoctrineState
         _ => 0,
     };
 
-    /// <summary>The standing level of any line: an OPS family's number, or the skill line's.</summary>
-    public byte LevelOf(int branch) => branch == OpsDoctrine.SkillBranch ? Skill : branch < OpsDoctrine.FamilyCount ? Level((WarOpsFamily)branch) : (byte)0;
+    /// <summary>The standing level of any branch line (OPS family, skill, fortification or security).</summary>
+    public byte LevelOf(int branch) => branch switch
+    {
+        OpsDoctrine.SkillBranch => Skill,
+        OpsDoctrine.FortifyBranch => Fortify,
+        OpsDoctrine.SecurityBranch => Security,
+        _ when branch >= 0 && branch < OpsDoctrine.FamilyCount => Level((WarOpsFamily)branch),
+        _ => 0,
+    };
 
-    /// <summary>OPS branches standing (the skill line runs no missions, so it does not count).</summary>
+    /// <summary>OPS branches standing (skill, fortification and security run no missions, so they do not count).</summary>
     public int Branches => (Fires > 0 ? 1 : 0) + (Space > 0 ? 1 : 0) + (Cyber > 0 ? 1 : 0) + (Sof > 0 ? 1 : 0);
 }
 
 /// <summary>
-/// The FOB doctrine: one base per player, grown a module at a time. The core track sets how many branch modules
-/// the base can hold (3 / 5 / 7), so a player either goes deep (a level-3 specialist branch is cheaper to use) or
-/// wide (three or four branches turn every mission round faster). A base grows along three paths (<see cref="OpsPaths"/>):
-/// COMMAND (the core track, Fires, SOF), OPS (Space, Cyber) and SKILL (the skill line); the player's authorizations
-/// (<see cref="OpsAuthority"/>) clear how far each OPS lane may go.
+/// The FOB doctrine: one base per player, grown outward from a central command post a module at a time. The core track
+/// sets branch-slot capacity (3 / 5 / 7) and unlocks higher defense tiers; dedicated Fortification and Security tracks
+/// harden the perimeter with walls/bunkers/emplacements and deploy live SHORAD, SAM, radar and C-RAM air defenses
+/// without competing for OPS branch slots.
 /// </summary>
 internal static class OpsDoctrine
 {
     public const byte MaxLevel = 3;
-    public const int ModuleCount = 18;
-    /// <summary>The OPS families a branch can belong to, then the skill line after them.</summary>
-    public const byte FamilyCount = 4, SkillBranch = 4, BranchCount = 5, CoreBranch = 255;
-    public const float FoundCost = 30f, RelocateCost = 10f, RebuildFactor = 0.5f;
+    public const int ModuleCount = 24;
+    /// <summary>0-3 OPS families, 4 Skill, 5 Fortification, 6 Security; first 5 lines share branch slots.</summary>
+    public const byte FamilyCount = 4, SkillBranch = 4, SlotBranchCount = 5, FortifyBranch = 5, SecurityBranch = 6, BranchCount = 7, CoreBranch = 255;
+    public const float FoundCost = 30f, RelocateCost = 10f, ReinforceCost = 10f, RebuildFactor = 0.5f;
     public const float SpecialistCostFactor = 0.75f, CombinedArmsCooldown3 = 0.9f, CombinedArmsCooldown4 = 0.8f;
 
     private const byte FiresLine = (byte)WarOpsFamily.Fires, SpaceLine = (byte)WarOpsFamily.Space,
@@ -126,9 +151,9 @@ internal static class OpsDoctrine
 
     private static readonly OpsModuleDef[] Defs =
     {
-        new OpsModuleDef(OpsModule.CommandPost, CoreBranch, 1, "COMMAND POST", "3 module slots", FoundCost, OpsSubpath.Strategic, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.LogisticsHub, CoreBranch, 2, "LOGISTICS HUB", "5 slots, supply dump, MG nests", 30f, OpsSubpath.Strategic, "HLT-FT", "Truck2-FT"),
-        new OpsModuleDef(OpsModule.FortifiedFob, CoreBranch, 3, "FORTIFIED FOB", "7 slots, wire, towers, AA", 40f, OpsSubpath.Strategic, "LightTruck1_AA", "Truck2-MRAP"),
+        new OpsModuleDef(OpsModule.CommandPost, CoreBranch, 1, "COMMAND POST", "Central hub · 3 branch slots", FoundCost, OpsSubpath.Strategic, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.LogisticsHub, CoreBranch, 2, "LOGISTICS HUB", "5 slots · opens L3 branches & L2 defense", 30f, OpsSubpath.Strategic, "HLT-FT", "Truck2-FT"),
+        new OpsModuleDef(OpsModule.FortifiedFob, CoreBranch, 3, "FORTIFIED FOB", "7 slots · HQ bunker, AA guard, opens L3 defense", 40f, OpsSubpath.Strategic, "LightTruck1_AA", "Truck2-MRAP"),
         new OpsModuleDef(OpsModule.Battery, FiresLine, 1, "BATTERY", "Gun truck, drives out to fire", 15f, OpsSubpath.Artillery, "HLT-MART", "Truck2-MLRS"),
         new OpsModuleDef(OpsModule.FireDirection, FiresLine, 2, "FIRE DIRECTION", "Smoke and EMP rounds", 25f, OpsSubpath.Artillery, "HLT-M", "Truck2-M"),
         new OpsModuleDef(OpsModule.PrecisionCell, FiresLine, 3, "PRECISION CELL", "Guided rounds", 35f, OpsSubpath.Artillery, "HLT-R", "Truck2-R"),
@@ -144,19 +169,27 @@ internal static class OpsDoctrine
         new OpsModuleDef(OpsModule.AidStation, SkillBranch, 1, "AID STATION", "Medics and a chute loft: survival perks", 15f, OpsSubpath.Pilot, "HLT-L", "Truck2-L"),
         new OpsModuleDef(OpsModule.FlightSchool, SkillBranch, 2, "FLIGHT SCHOOL", "Classroom and trainers: wing training perks", 25f, OpsSubpath.Wing, "HLT-FT", "Truck2-FT"),
         new OpsModuleDef(OpsModule.TacticsCell, SkillBranch, 3, "TACTICS CELL", "EW lessons: missile-defence perks", 35f, OpsSubpath.Pilot, "HLT-R", "Truck2-R"),
+        new OpsModuleDef(OpsModule.PerimeterWire, FortifyBranch, 1, "PERIMETER WIRE", "Wire & berm perimeter, gates, 2× MG nests", 15f, OpsSubpath.Fortification, "Truck2-L", "HLT-L"),
+        new OpsModuleDef(OpsModule.HescoWalls, FortifyBranch, 2, "HESCO BASTIONS", "HESCO walls, towers, pillboxes, 2× 23mm + ATGM", 25f, OpsSubpath.Fortification, "Truck2-MRAP", "HLT-FT"),
+        new OpsModuleDef(OpsModule.HardenedBastion, FortifyBranch, 3, "HARDENED BASTION", "T-walls, bunkers, 2× MANPADS + ATGM + field repair", 35f, OpsSubpath.Fortification, "AFV8_IFV", "AFV8_APC", "Truck2-MRAP"),
+        new OpsModuleDef(OpsModule.ShoradPost, SecurityBranch, 1, "SHORAD BATTERY", "Live SPAAG + AA truck picket defending base", 20f, OpsSubpath.Security, "SPAAG1", "LightTruck1_AA"),
+        new OpsModuleDef(OpsModule.SamRadarScreen, SecurityBranch, 2, "SAM & RADAR NET", "Live mobile SAM launcher + early-warning radar", 30f, OpsSubpath.Security, "AFV8_SAM", "Truck2-RSAM", "SPAAG2"),
+        new OpsModuleDef(OpsModule.CramAirShield, SecurityBranch, 3, "C-RAM / IADS SHIELD", "Live C-RAM point defense + SPAAG2 interceptor", 45f, OpsSubpath.Security, "Truck2-CRAM", "Truck2-LADS", "SPAAG2"),
     };
 
-    // AI commanders grow their bases along a fixed doctrine: one deep, one wide.
+    // AI commanders grow their bases along a fixed doctrine (including security & fortifications): one deep, one wide.
     private static readonly OpsModule[] DeepPlan =
     {
-        OpsModule.CommandPost, OpsModule.Battery, OpsModule.EwDetachment, OpsModule.FireDirection, OpsModule.LogisticsHub,
-        OpsModule.PrecisionCell, OpsModule.NetworkCell, OpsModule.FortifiedFob, OpsModule.GroundStation, OpsModule.DataCenter,
+        OpsModule.CommandPost, OpsModule.Battery, OpsModule.PerimeterWire, OpsModule.EwDetachment, OpsModule.ShoradPost,
+        OpsModule.FireDirection, OpsModule.LogisticsHub, OpsModule.HescoWalls, OpsModule.PrecisionCell, OpsModule.SamRadarScreen,
+        OpsModule.NetworkCell, OpsModule.FortifiedFob, OpsModule.GroundStation, OpsModule.DataCenter,
     };
 
     private static readonly OpsModule[] WidePlan =
     {
-        OpsModule.CommandPost, OpsModule.GroundStation, OpsModule.TeamHide, OpsModule.Battery, OpsModule.LogisticsHub,
-        OpsModule.EwDetachment, OpsModule.AirCell, OpsModule.FortifiedFob, OpsModule.TrackingArray, OpsModule.LaunchComplex,
+        OpsModule.CommandPost, OpsModule.GroundStation, OpsModule.PerimeterWire, OpsModule.TeamHide, OpsModule.ShoradPost,
+        OpsModule.Battery, OpsModule.LogisticsHub, OpsModule.HescoWalls, OpsModule.EwDetachment, OpsModule.SamRadarScreen,
+        OpsModule.AirCell, OpsModule.FortifiedFob, OpsModule.TrackingArray, OpsModule.LaunchComplex,
     };
 
     public static ref readonly OpsModuleDef Def(OpsModule module) => ref Defs[Math.Clamp((int)module, 0, Defs.Length - 1)];
@@ -166,11 +199,13 @@ internal static class OpsDoctrine
     /// <summary>The module of an OPS family's branch at a level.</summary>
     public static OpsModule Branch(WarOpsFamily family, int level) => BranchModule((int)family, level);
 
-    /// <summary>The module of any branch line (an OPS family's number, or <see cref="SkillBranch"/>) at a level.</summary>
+    /// <summary>The module of any branch line (OPS family, skill, fortification or security) at a level.</summary>
     public static OpsModule BranchModule(int branch, int level) =>
         (OpsModule)(3 + Math.Clamp(branch, 0, BranchCount - 1) * 3 + Math.Clamp(level, 1, MaxLevel) - 1);
 
     public static OpsModule SkillModule(int level) => BranchModule(SkillBranch, level);
+    public static OpsModule FortifyModule(int level) => BranchModule(FortifyBranch, level);
+    public static OpsModule SecurityModule(int level) => BranchModule(SecurityBranch, level);
 
     public static OpsModule Core(int level) => (OpsModule)(Math.Clamp(level, 1, MaxLevel) - 1);
 
@@ -193,15 +228,14 @@ internal static class OpsDoctrine
 
     /// <summary>
     /// Whether <paramref name="module"/> is the next one the base can order, for a player with every tier cleared.
-    /// <paramref name="levels"/> are the levels built per branch line (standing or lost), so a lost module blocks the
-    /// next level until it is rebuilt; a span of four leaves out the skill line.
+    /// <paramref name="levels"/> are the levels built per branch line (standing or lost).
     /// </summary>
     public static bool CanBuild(byte core, ReadOnlySpan<byte> levels, OpsModule module, out string reason) =>
         CanBuild(core, levels, module, OpsAuthority.Cleared, out reason);
 
     /// <summary>
     /// Whether <paramref name="module"/> is the next one the base can order for a player holding
-    /// <paramref name="authority"/>: the OPS lanes need their tier cleared, and mastery can add slots.
+    /// <paramref name="authority"/>: OPS lanes need clearance, defense lines gate on Core level without using branch slots.
     /// </summary>
     public static bool CanBuild(byte core, ReadOnlySpan<byte> levels, OpsModule module, OpsAuthority authority, out string reason)
     {
@@ -216,11 +250,20 @@ internal static class OpsDoctrine
             return true;
         }
         if (core == 0) { reason = "Found a base first"; return false; }
-        int built = 0;
-        for (int i = 0; i < levels.Length; i++) built += levels[i];
         int have = d.Branch < levels.Length ? levels[d.Branch] : 0;
         if (d.Level <= have) { reason = d.Name + " is built"; return false; }
         if (d.Level != have + 1) { reason = "Needs " + Def(BranchModule(d.Branch, d.Level - 1)).Name; return false; }
+
+        if (d.IsDefense)
+        {
+            if (d.Level > core) { reason = "Needs " + Def(Core(d.Level)).Name; return false; }
+            reason = string.Empty;
+            return true;
+        }
+
+        int built = 0;
+        int slotLines = Math.Min(levels.Length, SlotBranchCount);
+        for (int i = 0; i < slotLines; i++) built += levels[i];
         if (d.Level == MaxLevel && core < 2) { reason = "Needs " + Def(OpsModule.LogisticsHub).Name; return false; }
         if (d.IsOpsBranch && !authority.Clears(d.Family, d.Level)) { reason = authority.LockReason(d.Family, d.Level); return false; }
         int slots = Slots(core, authority);

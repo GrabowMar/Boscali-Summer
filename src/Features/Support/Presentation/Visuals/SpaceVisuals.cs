@@ -67,9 +67,17 @@ internal static class SpaceBundleCache
             if (r == null) continue;
             foreach (Material mat in r.sharedMaterials)
             {
-                if (mat == null || !mat.name.StartsWith("Space_PlasmaCore", StringComparison.Ordinal)) continue;
-                mat.EnableKeyword("_EMISSION");
-                if (mat.HasProperty(ShaderIds.EmissionColor)) mat.SetColor(ShaderIds.EmissionColor, new Color(2.8f, 1.35f, 0.38f, 1f));
+                if (mat == null) continue;
+                if (mat.name.StartsWith("Space_PlasmaCore", StringComparison.Ordinal))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    if (mat.HasProperty(ShaderIds.EmissionColor)) mat.SetColor(ShaderIds.EmissionColor, new Color(2.8f, 1.35f, 0.38f, 1f));
+                }
+                else if (mat.name.StartsWith("OpsField_Lamp", StringComparison.Ordinal))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    if (mat.HasProperty(ShaderIds.EmissionColor)) mat.SetColor(ShaderIds.EmissionColor, new Color(1.75f, 1.48f, 0.95f, 1f));
+                }
             }
         }
     }

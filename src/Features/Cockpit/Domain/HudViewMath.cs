@@ -209,6 +209,20 @@ internal static class HudCues
     }
 
     public static string Cardinal(float headingDeg) => Scalar.Point8(headingDeg);
+
+    public static void ClampBreakXCenter(float x, float y, float maxX, float maxY, out float cx, out float cy)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(maxX) || !float.IsFinite(maxY))
+        {
+            cx = 0f;
+            cy = 0f;
+            return;
+        }
+        float mx = Math.Max(0f, maxX);
+        float my = Math.Max(0f, maxY);
+        cx = x < -mx ? -mx : x > mx ? mx : x;
+        cy = y < -my ? -my : y > my ? my : y;
+    }
 }
 
 internal enum TapeTone : byte { Warning, Caution, Hi }

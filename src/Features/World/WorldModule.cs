@@ -40,6 +40,7 @@ internal sealed class WorldModule : FeatureModule
         typeof(MapGridPatch),
         typeof(MapLoadTimePatch),
         typeof(MapTerrainHeightBakePatch),
+        typeof(MapScatterLoadPatch),
         typeof(SeaEncyclopediaPatch),
         typeof(SeaPrefabPatch),
         typeof(SeaFacilityCategoryPatch),
@@ -64,6 +65,13 @@ internal sealed class WorldModule : FeatureModule
             var key = network != null ? network.MapKey : null;
             MapEntry entry = key.HasValue ? MapCatalog.Find(key.Value.Path) : null;
             return entry != null ? Entry(entry) : "";
+        };
+        MapBuilds.HasRelief = name => FindReliefEntry(name) != null;
+        MapBuilds.ReliefGrid = name =>
+        {
+            MapEntry entry = FindReliefEntry(name);
+            if (entry == null || entry.Field == null) return null;
+            return (513, entry.Manifest.sizeX, entry.Manifest.sizeY, 0f, entry.Field.BuildRelief513());
         };
         MapClimate.Current = () => MapCatalog.Loaded()?.Manifest.climate;
         MapScenery.Configure(ctx.Logger);
@@ -116,13 +124,29 @@ internal sealed class WorldModule : FeatureModule
             BoscaliMission.Labels -= missions.Label;
             MapLaunchPatch.Resolve = null;
             MapBuilds.Catalog = MapBuilds.Hosted = () => "";
+            MapBuilds.HasRelief = _ => false;
+            MapBuilds.ReliefGrid = _ => null;
             MapClimate.Current = () => null;
             MapTerrain.BindMode(null);
             MapScenery.Configure(null);
             MapCatalog.Log = null;
+            MapForestCache.Clear();
             MapCatalog.CloseOthers(null, null);
             MapKitCatalog.Close();
         });
+    }
+
+    private static MapEntry FindReliefEntry(string mapAssetName)
+    {
+        if (string.IsNullOrEmpty(mapAssetName) || !mapAssetName.StartsWith("bs_", StringComparison.Ordinal) ||
+            !mapAssetName.EndsWith("_map", StringComparison.Ordinal)) return null;
+        string id = mapAssetName.Substring(3, mapAssetName.Length - 7);
+        MapEntry loaded = MapCatalog.Loaded();
+        if (loaded != null && string.Equals(loaded.Manifest.id, id, StringComparison.OrdinalIgnoreCase))
+            return loaded;
+        foreach (MapEntry entry in MapCatalog.All)
+            if (string.Equals(entry.Manifest.id, id, StringComparison.OrdinalIgnoreCase)) return entry;
+        return null;
     }
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)

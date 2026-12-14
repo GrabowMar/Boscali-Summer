@@ -32,7 +32,8 @@ internal static partial class VanillaMfdRebuild
             {
                 old.Reapply();
                 bindings.Add(screen, old);
-                old.Presenter.Refresh(force: true);
+                old.Presenter?.OnRestored();
+                old.Presenter?.Refresh(force: true);
                 return true;
             }
         }
@@ -72,10 +73,7 @@ internal static partial class VanillaMfdRebuild
         foreach (Binding binding in bindings.Values)
         {
             if (binding.Screen == null || !binding.Screen.isActive)
-            {
-                if (binding.Presenter is FactionPresenter faction) faction.LeaveProduction();
                 continue;
-            }
             binding.Presenter.Refresh(force: false, now);
         }
     }
@@ -87,9 +85,14 @@ internal static partial class VanillaMfdRebuild
     {
         foreach (Binding binding in bindings.Values)
         {
-            if (binding.Presenter is FactionPresenter faction) faction.LeaveProduction();
+            binding.Presenter?.OnParked();
             binding.Restore(keepView: true);
-            if (binding.Screen != null && binding.View != null) parked[binding.Screen] = binding;
+            if (binding.Screen != null && binding.View != null)
+            {
+                if (parked.TryGetValue(binding.Screen, out Binding previous) && previous != binding && previous.View != null)
+                    UnityEngine.Object.Destroy(previous.View);
+                parked[binding.Screen] = binding;
+            }
         }
         bindings.Clear();
     }
@@ -156,6 +159,7 @@ internal static partial class VanillaMfdRebuild
         private readonly Image rootImage;
         private readonly Color rootImageColor;
         private readonly bool rootImageRaycast;
+        private readonly bool rootImageEnabled;
         private readonly List<BehaviourState> layoutDrivers = new List<BehaviourState>();
         private readonly List<GraphicState> externalGraphics = new List<GraphicState>();
         private readonly List<SelectableState> externalSelectables = new List<SelectableState>();
@@ -197,6 +201,7 @@ internal static partial class VanillaMfdRebuild
             {
                 rootImageColor = rootImage.color;
                 rootImageRaycast = rootImage.raycastTarget;
+                rootImageEnabled = rootImage.enabled;
 
                 rootImage.color = Color.clear;
                 rootImage.raycastTarget = false;
@@ -223,6 +228,7 @@ internal static partial class VanillaMfdRebuild
             {
                 rootImage.color = Color.clear;
                 rootImage.raycastTarget = false;
+                rootImage.enabled = rootImageEnabled;
             }
             for (int i = 0; i < layoutDrivers.Count; i++) layoutDrivers[i].Disable();
             for (int i = 0; i < externalGraphics.Count; i++) externalGraphics[i].Mute();
@@ -255,8 +261,7 @@ internal static partial class VanillaMfdRebuild
                 {
                     rootImage.color = rootImageColor;
                     rootImage.raycastTarget = rootImageRaycast;
-
-                    rootImage.enabled = Screen.isActive;
+                    rootImage.enabled = rootImageEnabled || Screen.isActive;
                 }
 
                 for (int i = 0; i < layoutDrivers.Count; i++) layoutDrivers[i].Restore();
@@ -289,7 +294,6 @@ internal static partial class VanillaMfdRebuild
             }
 
             if (keepView && View != null) { View.SetActive(false); return; }
-            if (Presenter != null && Presenter.Id == VanillaMfdPanelId.Hud) Screen.aircraftOnly = false;
             if (View != null) UnityEngine.Object.Destroy(View);
             View = null;
         }
@@ -315,7 +319,8 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < graphics.Length; i++)
             {
                 Graphic graphic = graphics[i];
-                if (graphic == null || graphic == rootImage || graphic.transform.IsChildOf(source) || Own(graphic.transform)) continue;
+                if (graphic == null || graphic == rootImage || graphic.transform.IsChildOf(source) || Own(graphic.transform) ||
+                    graphic.gameObject.name.StartsWith("NOAvionics.", StringComparison.Ordinal)) continue;
                 externalGraphics.Add(new GraphicState(graphic));
                 graphic.color = Color.clear;
                 graphic.raycastTarget = false;
@@ -325,7 +330,8 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < selectables.Length; i++)
             {
                 Selectable selectable = selectables[i];
-                if (selectable == null || selectable.transform.IsChildOf(source) || Own(selectable.transform)) continue;
+                if (selectable == null || selectable.transform.IsChildOf(source) || Own(selectable.transform) ||
+                    selectable.gameObject.name.StartsWith("NOAvionics.", StringComparison.Ordinal)) continue;
                 externalSelectables.Add(new SelectableState(selectable));
                 selectable.interactable = false;
             }
@@ -464,6 +470,8 @@ internal static partial class VanillaMfdRebuild
         protected abstract string AmbientStatus();
 
         protected virtual void OnPageChanged(int index) { }
+        public virtual void OnParked() { }
+        public virtual void OnRestored() { }
 
         protected AvFlow CreatePage() => Console.Page(nextPage++);
 

@@ -13,6 +13,9 @@ internal sealed class WarModel
     private readonly List<FrontLineComponent> frontLines = new List<FrontLineComponent>(8);
     private readonly List<Front> fronts = new List<Front>(16);
     private readonly List<Regiment> regiments = new List<Regiment>(32);
+    private readonly List<Brigade> brigades = new List<Brigade>(32);
+    private readonly List<WarGeneral> generals = new List<WarGeneral>(16);
+    private readonly List<WarReconZone> reconZones = new List<WarReconZone>(64);
     private readonly List<Offensive> offensives = new List<Offensive>(8);
     private readonly Dictionary<byte, Pool> pools = new Dictionary<byte, Pool>(4);
     private readonly List<Effect> effects = new List<Effect>(16);
@@ -20,6 +23,8 @@ internal sealed class WarModel
     private readonly List<WarContract> contracts = new List<WarContract>(16);
     private readonly List<WarBattleFlare> flares = new List<WarBattleFlare>(16);
     private WarWorldEvent activeWorldEvent = new WarWorldEvent();
+    private WarTheaterAssetsIntelView assetsIntel;
+    private byte localViewerSide;
 
     // Pre-allocated Core.State view caches so WarState.Snapshot reads allocate zero heap garbage.
     private readonly List<WarZoneView> zoneViews = new List<WarZoneView>(32);
@@ -32,24 +37,42 @@ internal sealed class WarModel
     private readonly List<WarContractView> contractViews = new List<WarContractView>(16);
     private readonly List<WarBattleFlareView> flareViews = new List<WarBattleFlareView>(16);
     private int cachedViewRevision = -1;
+    private byte cachedViewSide;
     private WarSnapshotView cachedView = WarSnapshotView.Empty;
     private int nextCardSerial = 1;
     private int nextFrontId = 1;
+    private int nextBrigadeId = 1;
     private int nextContractId = 1;
     private int nextInternalEffectId = 500000;
     internal float WorldEventCooldownUntil = -1f;
     internal int WorldEventSequence;
+    internal WarEventDirectorConfig EventConfig = WarEventDirectorConfig.Default;
+    internal readonly List<string> RecentEventIds = new List<string>(8);
 
     public int Revision { get; private set; }
     public int GeometryRevision { get; private set; }
     public float GameTime { get; private set; }
     public bool HasGraph => zones.Count > 0;
+    public byte LocalViewerSide
+    {
+        get => localViewerSide;
+        set
+        {
+            if (localViewerSide == value) return;
+            localViewerSide = value;
+            cachedViewRevision = -1;
+        }
+    }
 
     public IReadOnlyList<Zone> Zones => zones;
     public IReadOnlyList<Link> Links => links;
     public IReadOnlyList<FrontLineComponent> FrontLines => frontLines;
     public IReadOnlyList<Front> Fronts => fronts;
     public IReadOnlyList<Regiment> Regiments => regiments;
+    public IReadOnlyList<Brigade> Brigades => brigades;
+    public IReadOnlyList<WarGeneral> Generals => generals;
+    public IReadOnlyList<WarReconZone> ReconZones => reconZones;
+    public WarTheaterAssetsIntelView AssetsIntel => assetsIntel;
     public IReadOnlyList<Offensive> Offensives => offensives;
     public IReadOnlyDictionary<byte, Pool> Pools => pools;
     public IReadOnlyList<Effect> Effects => effects;
@@ -67,6 +90,9 @@ internal sealed class WarModel
         frontLines.Clear();
         fronts.Clear();
         regiments.Clear();
+        brigades.Clear();
+        generals.Clear();
+        reconZones.Clear();
         offensives.Clear();
         pools.Clear();
         effects.Clear();
@@ -74,12 +100,15 @@ internal sealed class WarModel
         contracts.Clear();
         flares.Clear();
         activeWorldEvent = new WarWorldEvent();
+        assetsIntel = default;
         nextCardSerial = 1;
         nextFrontId = 1;
+        nextBrigadeId = 1;
         nextContractId = 1;
         nextInternalEffectId = 500000;
         WorldEventCooldownUntil = -1f;
         WorldEventSequence = 0;
+        RecentEventIds.Clear();
         GameTime = 0f;
         GeometryRevision++;
         Revision++;
@@ -121,9 +150,23 @@ internal sealed class WarModel
 
         PopulateZoneLinkIds();
         GameTime = gameTime;
+        EnsureOwnedSideStates();
         RebuildFronts(preserveExistingFrontMeta: false);
         GeometryRevision++;
         Revision++;
+    }
+
+    private void EnsureOwnedSideStates()
+    {
+        for (int i = 0; i < zones.Count; i++)
+        {
+            byte owner = zones[i].Owner;
+            if (owner != 0)
+            {
+                WarEconomyModel.EnsureSideInitialized(this, owner);
+                WarCategoryProduction.RecomputeDerivedMetrics(this, owner);
+            }
+        }
     }
 
     public bool TryGetZone(int zoneId, out Zone zone) => zoneById.TryGetValue(zoneId, out zone);
@@ -198,6 +241,201 @@ internal sealed class WarModel
     {
         for (int i = 0; i < regiments.Count; i++)
             if (regiments[i].Id == regimentId) { regiments.RemoveAt(i); SyncRegimentLinksToFronts(); GeometryRevision++; Revision++; return true; }
+        return false;
+    }
+
+    public int AllocateFrontId()
+    {
+        while (true)
+        {
+            int cand = nextFrontId++;
+            bool used = false;
+            for (int i = 0; i < fronts.Count; i++)
+                if (fronts[i].Id == cand) { used = true; break; }
+            if (!used) return cand;
+        }
+    }
+
+    public int AllocateBrigadeId()
+    {
+        while (true)
+        {
+            int cand = nextBrigadeId++;
+            bool used = false;
+            for (int i = 0; i < brigades.Count; i++)
+                if (brigades[i].Id == cand) { used = true; break; }
+            if (!used) return cand;
+        }
+    }
+
+    public Brigade FindBrigade(int brigadeId)
+    {
+        for (int i = 0; i < brigades.Count; i++)
+            if (brigades[i].Id == brigadeId) return brigades[i];
+        return null;
+    }
+
+    public void UpsertBrigade(Brigade brigade)
+    {
+        if (brigade == null) return;
+        for (int i = 0; i < brigades.Count; i++)
+            if (brigades[i].Id == brigade.Id) { brigades[i] = brigade; GeometryRevision++; Revision++; return; }
+        if (brigade.Id >= nextBrigadeId) nextBrigadeId = brigade.Id + 1;
+        brigades.Add(brigade);
+        GeometryRevision++;
+        Revision++;
+    }
+
+    public bool RemoveBrigade(int brigadeId)
+    {
+        for (int i = 0; i < brigades.Count; i++)
+            if (brigades[i].Id == brigadeId) { brigades.RemoveAt(i); GeometryRevision++; Revision++; return true; }
+        return false;
+    }
+
+    /// <summary>
+    /// Adopts stray ground units not owned by any existing brigade into a persistent auto-adopted brigade.
+    /// </summary>
+    public Brigade AutoAdoptStrayUnits(
+        byte side,
+        int[] strayUnitIds,
+        float x,
+        float z,
+        int nearestZoneId,
+        WarBrigadeTemplate templateHint = WarBrigadeTemplate.Mech,
+        int frontId = 0)
+    {
+        if (side == 0 || strayUnitIds == null || strayUnitIds.Length == 0) return null;
+
+        var unassigned = new List<int>(strayUnitIds.Length);
+        for (int i = 0; i < strayUnitIds.Length; i++)
+        {
+            int uid = strayUnitIds[i];
+            if (uid <= 0 || IsUnitInAnyBrigade(uid)) continue;
+            unassigned.Add(uid);
+        }
+        if (unassigned.Count == 0) return null;
+
+        int sideBrigadeCount = 0;
+        for (int i = 0; i < brigades.Count; i++)
+            if (brigades[i].Side == side) sideBrigadeCount++;
+        if (sideBrigadeCount >= WarRules.MaxBrigadesPerSide) return null;
+
+        int id = AllocateBrigadeId();
+        int[] ids = unassigned.ToArray();
+        int assignedFront = frontId;
+        if (assignedFront == 0)
+        {
+            for (int i = 0; i < fronts.Count; i++)
+                if (fronts[i].Side == side && !fronts[i].IsFallbackLine) { assignedFront = fronts[i].Id; break; }
+        }
+        var brigade = new Brigade(
+            id,
+            side,
+            WarBrigadeCatalog.BuildDefaultBrigadeName(templateHint, sideBrigadeCount + 1),
+            templateHint,
+            frontId: assignedFront,
+            targetZoneId: nearestZoneId,
+            targetLinkId: 0,
+            mission: assignedFront != 0 ? WarBrigadeMission.Frontline : WarBrigadeMission.Reserve,
+            stance: WarBrigadeStance.Balanced,
+            readiness: 0.90f,
+            aliveCount: ids.Length,
+            maxCount: Math.Max(ids.Length, WarBrigadeCatalog.GetTotalUnitCount(templateHint, side)),
+            x: x,
+            z: z,
+            isAutoAdopted: true,
+            unitIds: ids);
+        UpsertBrigade(brigade);
+        return brigade;
+    }
+
+    private bool IsUnitInAnyBrigade(int unitId)
+    {
+        for (int i = 0; i < brigades.Count; i++)
+        {
+            int[] ids = brigades[i].UnitIds;
+            for (int j = 0; j < ids.Length; j++)
+                if (ids[j] == unitId) return true;
+        }
+        return false;
+    }
+
+    public WarGeneral FindGeneral(int generalId)
+    {
+        for (int i = 0; i < generals.Count; i++)
+            if (generals[i].Id == generalId) return generals[i];
+        return null;
+    }
+
+    public void UpsertGeneral(WarGeneral general)
+    {
+        if (general == null) return;
+        for (int i = 0; i < generals.Count; i++)
+            if (generals[i].Id == general.Id) { generals[i] = general; Revision++; return; }
+        generals.Add(general);
+        generals.Sort((a, b) => a.Id.CompareTo(b.Id));
+        Revision++;
+    }
+
+    public WarReconZone FindReconZone(byte viewerSide, int zoneId)
+    {
+        for (int i = 0; i < reconZones.Count; i++)
+            if (reconZones[i].ViewerSide == viewerSide && reconZones[i].ZoneId == zoneId)
+                return reconZones[i];
+        return null;
+    }
+
+    public void UpsertReconZone(WarReconZone recon)
+    {
+        if (recon == null || recon.ViewerSide == 0 || recon.ZoneId <= 0) return;
+        for (int i = 0; i < reconZones.Count; i++)
+            if (reconZones[i].ViewerSide == recon.ViewerSide && reconZones[i].ZoneId == recon.ZoneId)
+            {
+                reconZones[i] = recon;
+                Revision++;
+                return;
+            }
+        reconZones.Add(recon);
+        Revision++;
+    }
+
+    public void SetAssetsIntel(WarTheaterAssetsIntelView intel)
+    {
+        if (assetsIntel.NavalPatrols == intel.NavalPatrols &&
+            assetsIntel.NavalScreens == intel.NavalScreens &&
+            assetsIntel.FriendlyAirSorties == intel.FriendlyAirSorties &&
+            assetsIntel.EnemyAirSpotted == intel.EnemyAirSpotted &&
+            assetsIntel.ActiveTrenchLines == intel.ActiveTrenchLines &&
+            assetsIntel.ActiveUrbanSieges == intel.ActiveUrbanSieges)
+            return;
+        assetsIntel = intel;
+        Revision++;
+    }
+
+    public void UpsertPlayerFront(Front front)
+    {
+        if (front == null) return;
+        for (int i = 0; i < fronts.Count; i++)
+            if (fronts[i].Id == front.Id) { fronts[i] = front; GeometryRevision++; Revision++; return; }
+        if (front.Id >= nextFrontId) nextFrontId = front.Id + 1;
+        fronts.Add(front);
+        GeometryRevision++;
+        Revision++;
+    }
+
+    public bool RemovePlayerFront(int frontId)
+    {
+        for (int i = 0; i < fronts.Count; i++)
+        {
+            if (fronts[i].Id == frontId && fronts[i].IsPlayerDrawn)
+            {
+                fronts.RemoveAt(i);
+                GeometryRevision++;
+                Revision++;
+                return true;
+            }
+        }
         return false;
     }
 
@@ -353,6 +591,20 @@ internal sealed class WarModel
                 fronts.Add(BuildSideFront(comp.SideB, comp, previous));
         }
 
+        // Preserve player-drawn front lines and fallback lines across border rebuilds.
+        if (preserveExistingFrontMeta && previous != null)
+        {
+            for (int i = 0; i < previous.Count; i++)
+            {
+                Front pf = previous[i];
+                if (!pf.IsPlayerDrawn) continue;
+                bool duplicate = false;
+                for (int k = 0; k < fronts.Count; k++)
+                    if (fronts[k].Id == pf.Id) { duplicate = true; break; }
+                if (!duplicate) fronts.Add(pf);
+            }
+        }
+
         SyncRegimentLinksToFronts();
     }
 
@@ -366,6 +618,10 @@ internal sealed class WarModel
             Links = new WarLinkSnapshot[links.Count],
             Fronts = new WarFrontSnapshot[fronts.Count],
             Regiments = new WarRegimentSnapshot[regiments.Count],
+            Brigades = new WarBrigadeSnapshot[brigades.Count],
+            Generals = new WarGeneralSnapshot[generals.Count],
+            ReconZones = new WarReconZoneSnapshot[reconZones.Count],
+            AssetsIntel = ExportAssetsIntel(),
             Offensives = new WarOffensiveSnapshot[offensives.Count],
             Pools = new WarPoolSnapshot[pools.Count],
             Effects = new WarEffectSnapshot[effects.Count],
@@ -410,6 +666,10 @@ internal sealed class WarModel
             };
         }
 
+        for (int i = 0; i < brigades.Count; i++) snap.Brigades[i] = ExportBrigade(brigades[i]);
+        for (int i = 0; i < generals.Count; i++) snap.Generals[i] = ExportGeneral(generals[i]);
+        for (int i = 0; i < reconZones.Count; i++) snap.ReconZones[i] = ExportReconZone(reconZones[i]);
+
         for (int i = 0; i < offensives.Count; i++)
         {
             Offensive o = offensives[i];
@@ -445,12 +705,70 @@ internal sealed class WarModel
         Id = f.Id, Side = f.Side, ComponentId = f.ComponentId, LinkIds = CloneInts(f.LinkIds), RegimentIds = CloneInts(f.RegimentIds),
         Posture = f.Posture, CommanderId = f.CommanderId, HqZoneId = f.HqZoneId, Aggressiveness = f.Aggressiveness, PlanSentence = f.PlanSentence,
         CommanderName = f.CommanderName, CommanderTrait = f.CommanderTrait, HqAlive = f.HqAlive, FrozenUntilGameTime = f.FrozenUntilGameTime,
+        IsPlayerDrawn = f.IsPlayerDrawn, IsFallbackLine = f.IsFallbackLine, ControlPoints = Front.ClampControlPoints(f.ControlPoints),
+        AssignedGeneralId = f.AssignedGeneralId, EntrenchAvg01 = f.EntrenchAvg01, ExecutePlan = f.ExecutePlan,
     };
 
     private static Front ImportFront(WarFrontSnapshot fs) => new(
         fs.Id, fs.Side, fs.ComponentId, CloneInts(fs.LinkIds), CloneInts(fs.RegimentIds), fs.Posture, fs.CommanderId, fs.HqZoneId,
-        fs.Aggressiveness, fs.PlanSentence, fs.CommanderName, fs.CommanderTrait, fs.HqAlive, fs.FrozenUntilGameTime)
+        fs.Aggressiveness, fs.PlanSentence, fs.CommanderName, fs.CommanderTrait, fs.HqAlive, fs.FrozenUntilGameTime,
+        fs.IsPlayerDrawn, fs.IsFallbackLine, fs.ControlPoints, fs.AssignedGeneralId, fs.EntrenchAvg01, fs.ExecutePlan)
         { Directive = fs.Directive };
+
+    internal static WarBrigadeSnapshot ExportBrigade(Brigade b) => new()
+    {
+        Id = b.Id, Side = b.Side, Name = b.Name, Template = b.Template, FrontId = b.FrontId,
+        TargetZoneId = b.TargetZoneId, TargetLinkId = b.TargetLinkId, Mission = b.Mission, Stance = b.Stance,
+        Readiness = b.Readiness, AliveCount = b.AliveCount, MaxCount = b.MaxCount, X = b.X, Z = b.Z,
+        MicroTargetX = b.MicroTargetX, MicroTargetZ = b.MicroTargetZ, HasMicroOrder = b.HasMicroOrder,
+        FocusUnitId = b.FocusUnitId, EtaSeconds = b.EtaSeconds, IsAutoAdopted = b.IsAutoAdopted,
+        UnitIds = CloneInts(b.UnitIds),
+    };
+
+    private static Brigade ImportBrigade(WarBrigadeSnapshot bs) => new(
+        bs.Id, bs.Side, bs.Name, bs.Template, bs.FrontId, bs.TargetZoneId, bs.TargetLinkId,
+        bs.Mission, bs.Stance, bs.Readiness, bs.AliveCount, bs.MaxCount, bs.X, bs.Z,
+        bs.MicroTargetX, bs.MicroTargetZ, bs.HasMicroOrder, bs.FocusUnitId, bs.EtaSeconds, bs.IsAutoAdopted,
+        CloneInts(bs.UnitIds));
+
+    internal static WarGeneralSnapshot ExportGeneral(WarGeneral g) => new()
+    {
+        Id = g.Id, Side = g.Side, Name = g.Name, RankTitle = g.RankTitle, Trait = g.Trait,
+        BonusSummary = g.BonusSummary, PreferredRole = g.PreferredRole, AttachmentKind = g.AttachmentKind,
+        AttachmentTargetId = g.AttachmentTargetId, Status = g.Status, X = g.X, Z = g.Z,
+        DestX = g.DestX, DestZ = g.DestZ, TransitEtaS = g.TransitEtaS, PhysicalUnitId = g.PhysicalUnitId,
+        SpottedByMask = g.SpottedByMask, LastSpottedGameTime = g.LastSpottedGameTime,
+    };
+
+    private static WarGeneral ImportGeneral(WarGeneralSnapshot gs) => new(
+        gs.Id, gs.Side, gs.Name, gs.RankTitle, gs.Trait, gs.BonusSummary, gs.PreferredRole,
+        gs.AttachmentKind, gs.AttachmentTargetId, gs.Status, gs.X, gs.Z, gs.DestX, gs.DestZ,
+        gs.TransitEtaS, gs.PhysicalUnitId, gs.SpottedByMask, gs.LastSpottedGameTime);
+
+    internal static WarReconZoneSnapshot ExportReconZone(WarReconZone rz) => new()
+    {
+        ViewerSide = rz.ViewerSide, ZoneId = rz.ZoneId, EstimatedUnitsMin = rz.EstimatedUnitsMin,
+        EstimatedUnitsMax = rz.EstimatedUnitsMax, LastObservedGameTime = rz.LastObservedGameTime,
+        Confidence01 = rz.Confidence01, TrenchStage = rz.TrenchStage, UrbanTier = rz.UrbanTier,
+        IntactNests = rz.IntactNests, InitialNests = rz.InitialNests,
+    };
+
+    private static WarReconZone ImportReconZone(WarReconZoneSnapshot rs) => new(
+        rs.ViewerSide, rs.ZoneId, rs.EstimatedUnitsMin, rs.EstimatedUnitsMax, rs.LastObservedGameTime,
+        rs.Confidence01, rs.TrenchStage, rs.UrbanTier, rs.IntactNests, rs.InitialNests);
+
+    internal WarAssetsIntelSnapshot ExportAssetsIntel() => new()
+    {
+        NavalPatrols = assetsIntel.NavalPatrols,
+        NavalScreens = assetsIntel.NavalScreens,
+        FriendlyAirSorties = assetsIntel.FriendlyAirSorties,
+        EnemyAirSpotted = assetsIntel.EnemyAirSpotted,
+        ActiveTrenchLines = assetsIntel.ActiveTrenchLines,
+        ActiveUrbanSieges = assetsIntel.ActiveUrbanSieges,
+    };
+
+    private static WarTheaterAssetsIntelView ImportAssetsIntel(WarAssetsIntelSnapshot s) => new(
+        s.NavalPatrols, s.NavalScreens, s.FriendlyAirSorties, s.EnemyAirSpotted, s.ActiveTrenchLines, s.ActiveUrbanSieges);
 
     internal WarSideSnapshot[] ExportSides()
     {
@@ -509,7 +827,37 @@ internal sealed class WarModel
                 ChosenIndex = c.ChosenIndex, ChosenBy = c.ChosenBy, Choices = choices,
             };
         }
-        return new WarSideSnapshot { Side = st.Side, Morale = st.Morale, Doctrine = st.Doctrine, Card = cardSnap };
+        return new WarSideSnapshot
+        {
+            Side = st.Side,
+            Morale = st.Morale,
+            Doctrine = st.Doctrine,
+            Card = cardSnap,
+            CategoryPoints = CloneInts(st.Production.Points),
+            ActiveFocusId = st.Focus.ActiveFocusId,
+            ActiveFocusElapsed = st.Focus.ActiveElapsedSec,
+            CompletedFocusMask = st.Focus.CompletedMask,
+            IntactFactories = st.Production.IntactFactories,
+            DamagedFactories = st.Production.DamagedFactories,
+            SyntheticFactories = st.Production.SyntheticCapacity,
+            Funds = st.Economy.Funds,
+            IncomePerMin = st.Economy.IncomePerMin,
+            UpkeepPerMin = st.Economy.UpkeepPerMin,
+            GdpMillions = st.Economy.GdpMillions,
+            GdpGrowthPctPerMin = st.Economy.GdpGrowthPctPerMin,
+            IndustrialEfficiencyPct = st.Production.IndustrialEfficiencyPct,
+            ManpowerTotal = st.Economy.ManpowerTotal,
+            ManpowerFielded = st.Economy.ManpowerFielded,
+            ManpowerCasualties = st.Economy.ManpowerCasualties,
+            ManpowerReplenishPerMin = st.Economy.ManpowerReplenishPerMin,
+            CategoryStocks = CloneInts(st.Production.CategoryStocks),
+            CategoryUnitCounts = CloneInts(st.Production.CategoryUnitCounts),
+            CategoryBreakdowns = CloneStrings(st.Production.CategoryBreakdowns),
+            GdpHistory = CloneFloats(st.Economy.GdpHistory),
+            FundsHistory = CloneFloats(st.Economy.FundsHistory),
+            IndustryHistory = CloneFloats(st.Economy.IndustryHistory),
+            ManpowerHistory = CloneFloats(st.Economy.ManpowerHistory),
+        };
     }
 
     public void ApplySnapshot(WarModelSnapshot snap)
@@ -522,6 +870,9 @@ internal sealed class WarModel
         links.Clear();
         fronts.Clear();
         regiments.Clear();
+        brigades.Clear();
+        generals.Clear();
+        reconZones.Clear();
         offensives.Clear();
         pools.Clear();
         effects.Clear();
@@ -529,6 +880,7 @@ internal sealed class WarModel
         contracts.Clear();
         flares.Clear();
         activeWorldEvent = new WarWorldEvent();
+        assetsIntel = ImportAssetsIntel(snap.AssetsIntel);
 
         if (snap.Zones != null)
         {
@@ -575,6 +927,22 @@ internal sealed class WarModel
                 WarRegimentSnapshot rs = snap.Regiments[i];
                 regiments.Add(new Regiment(rs.Id, rs.Side, rs.FrontId, rs.Role, rs.Readiness, rs.ZoneId, rs.TargetFrontId, rs.EtaSeconds, CloneInts(rs.UnitIds)));
             }
+
+        if (snap.Brigades != null)
+            for (int i = 0; i < snap.Brigades.Length; i++)
+            {
+                Brigade b = ImportBrigade(snap.Brigades[i]);
+                brigades.Add(b);
+                if (b.Id >= nextBrigadeId) nextBrigadeId = b.Id + 1;
+            }
+
+        if (snap.Generals != null)
+            for (int i = 0; i < snap.Generals.Length; i++)
+                generals.Add(ImportGeneral(snap.Generals[i]));
+
+        if (snap.ReconZones != null)
+            for (int i = 0; i < snap.ReconZones.Length; i++)
+                reconZones.Add(ImportReconZone(snap.ReconZones[i]));
 
         if (snap.Offensives != null)
             for (int i = 0; i < snap.Offensives.Length; i++)
@@ -704,6 +1072,38 @@ internal sealed class WarModel
             }
         }
 
+        if (delta.BrigadeDeltas != null && delta.BrigadeDeltas.Length > 0)
+        {
+            for (int i = 0; i < delta.BrigadeDeltas.Length; i++)
+            {
+                WarBrigadeDelta bd = delta.BrigadeDeltas[i];
+                Brigade b = FindBrigade(bd.BrigadeId);
+                if (b == null) continue;
+                b.X = float.IsFinite(bd.X) ? bd.X : b.X;
+                b.Z = float.IsFinite(bd.Z) ? bd.Z : b.Z;
+                b.Readiness = Zone.Clamp01(bd.Readiness);
+                b.AliveCount = Math.Max(0, bd.AliveCount);
+                b.EtaSeconds = bd.EtaSeconds >= 0f && float.IsFinite(bd.EtaSeconds) ? bd.EtaSeconds : 0f;
+                mapStaticDirty = true;
+            }
+        }
+
+        if (delta.GeneralDeltas != null && delta.GeneralDeltas.Length > 0)
+        {
+            for (int i = 0; i < delta.GeneralDeltas.Length; i++)
+            {
+                WarGeneralDelta gd = delta.GeneralDeltas[i];
+                WarGeneral g = FindGeneral(gd.GeneralId);
+                if (g == null) continue;
+                g.Status = gd.Status;
+                g.X = float.IsFinite(gd.X) ? gd.X : g.X;
+                g.Z = float.IsFinite(gd.Z) ? gd.Z : g.Z;
+                g.TransitEtaS = gd.TransitEtaS >= 0f && float.IsFinite(gd.TransitEtaS) ? gd.TransitEtaS : 0f;
+                g.SpottedByMask = gd.SpottedByMask;
+                mapStaticDirty = true;
+            }
+        }
+
         if (delta.OffensiveDeltas != null && delta.OffensiveDeltas.Length > 0)
         {
             for (int i = 0; i < delta.OffensiveDeltas.Length; i++)
@@ -754,6 +1154,28 @@ internal sealed class WarModel
             FrontLineGeometry.BuildFrontComponents(zoneById, links, frontLines);
         }
 
+        if (delta.BrigadesChanged)
+        {
+            brigades.Clear();
+            if (delta.Brigades != null)
+                for (int i = 0; i < delta.Brigades.Length; i++) brigades.Add(ImportBrigade(delta.Brigades[i]));
+            mapStaticDirty = true;
+        }
+        if (delta.GeneralsChanged)
+        {
+            generals.Clear();
+            if (delta.Generals != null)
+                for (int i = 0; i < delta.Generals.Length; i++) generals.Add(ImportGeneral(delta.Generals[i]));
+            mapStaticDirty = true;
+        }
+        if (delta.ReconChanged)
+        {
+            reconZones.Clear();
+            if (delta.ReconZones != null)
+                for (int i = 0; i < delta.ReconZones.Length; i++) reconZones.Add(ImportReconZone(delta.ReconZones[i]));
+        }
+        if (delta.AssetsIntelChanged)
+            assetsIntel = ImportAssetsIntel(delta.AssetsIntel);
         if (delta.SidesChanged) ApplySideSnapshots(delta.Sides);
         if (delta.ContractsChanged) ApplyContractSnapshots(delta.Contracts);
         if (delta.WorldEventChanged) ApplyWorldEventSnapshot(delta.WorldEvent);
@@ -797,6 +1219,68 @@ internal sealed class WarModel
                     ChosenIndex = ss.Card.ChosenIndex, ChosenBy = ss.Card.ChosenBy, Choices = choices,
                 };
             }
+
+            if (ss.CategoryPoints != null && ss.CategoryPoints.Length == WarCategoryProduction.CategoryCount)
+            {
+                int sum = 0;
+                for (int c = 0; c < WarCategoryProduction.CategoryCount; c++)
+                {
+                    int pts = Math.Clamp(ss.CategoryPoints[c], 0, WarCategoryProduction.MaxPointsPerCategory);
+                    st.Production.Points[c] = pts;
+                    sum += pts;
+                }
+                if (sum < WarCategoryProduction.MinTotalPoints)
+                    st.Production.ResetDefaults();
+            }
+            st.Focus.ActiveFocusId = ss.ActiveFocusId;
+            st.Focus.ActiveElapsedSec = MathF.Max(0f, ss.ActiveFocusElapsed);
+            st.Focus.CompletedMask = ss.CompletedFocusMask;
+
+            st.Production.IntactFactories = Math.Max(0, ss.IntactFactories);
+            st.Production.DamagedFactories = Math.Max(0, ss.DamagedFactories);
+            st.Production.SyntheticCapacity = MathF.Max(0f, ss.SyntheticFactories);
+            if (ss.IndustrialEfficiencyPct > 0f)
+            {
+                st.Production.HasSyncedIndustrialEfficiency = true;
+                st.Production.SyncedIndustrialEfficiencyPct = ss.IndustrialEfficiencyPct;
+                st.Production.IndustrialEfficiencyPct = ss.IndustrialEfficiencyPct;
+            }
+
+            if (ss.GdpMillions > 0f)
+            {
+                st.Economy.Funds = MathF.Max(0f, ss.Funds);
+                st.Economy.IncomePerMin = MathF.Max(0f, ss.IncomePerMin);
+                st.Economy.UpkeepPerMin = MathF.Max(0f, ss.UpkeepPerMin);
+                st.Economy.NetCashflowPerMin = st.Economy.IncomePerMin - st.Economy.UpkeepPerMin;
+                st.Economy.GdpMillions = ss.GdpMillions;
+                st.Economy.GdpGrowthPctPerMin = ss.GdpGrowthPctPerMin;
+                st.Economy.ManpowerTotal = Math.Max(0, ss.ManpowerTotal);
+                st.Economy.ManpowerFielded = Math.Max(0, ss.ManpowerFielded);
+                st.Economy.ManpowerCasualties = Math.Max(0, ss.ManpowerCasualties);
+                st.Economy.ManpowerReplenishPerMin = MathF.Max(0f, ss.ManpowerReplenishPerMin);
+            }
+
+            CopyInto(ss.CategoryStocks, st.Production.CategoryStocks);
+            CopyInto(ss.CategoryUnitCounts, st.Production.CategoryUnitCounts);
+            CopyInto(ss.CategoryBreakdowns, st.Production.CategoryBreakdowns);
+            CopyInto(ss.GdpHistory, st.Economy.GdpHistory);
+            CopyInto(ss.FundsHistory, st.Economy.FundsHistory);
+            CopyInto(ss.IndustryHistory, st.Economy.IndustryHistory);
+            CopyInto(ss.ManpowerHistory, st.Economy.ManpowerHistory);
+
+            WarEconomyModel.TickSide(this, ss.Side, 0f, advanceFundsLocally: false);
+            st.Production.IntactFactories = Math.Max(0, ss.IntactFactories);
+            if (ss.IndustrialEfficiencyPct > 0f)
+                st.Production.IndustrialEfficiencyPct = ss.IndustrialEfficiencyPct;
+            if (ss.GdpMillions > 0f)
+            {
+                st.Economy.IncomePerMin = MathF.Max(0f, ss.IncomePerMin);
+                st.Economy.UpkeepPerMin = MathF.Max(0f, ss.UpkeepPerMin);
+                st.Economy.NetCashflowPerMin = st.Economy.IncomePerMin - st.Economy.UpkeepPerMin;
+                st.Economy.GdpGrowthPctPerMin = ss.GdpGrowthPctPerMin;
+                st.Economy.ManpowerFielded = Math.Max(0, ss.ManpowerFielded);
+                st.Economy.ManpowerReplenishPerMin = MathF.Max(0f, ss.ManpowerReplenishPerMin);
+            }
         }
     }
 
@@ -830,7 +1314,7 @@ internal sealed class WarModel
 
     public WarSnapshotView ToSnapshotView()
     {
-        if (cachedViewRevision == Revision)
+        if (cachedViewRevision == Revision && cachedViewSide == localViewerSide)
             return cachedView;
 
         zoneViews.Clear();
@@ -859,8 +1343,13 @@ internal sealed class WarModel
         for (int i = 0; i < fronts.Count; i++)
         {
             Front f = fronts[i];
-            frontViews.Add(new WarFrontView(f.Id, f.ComponentId, f.Side, f.Posture, f.CommanderId, f.HqZoneId, f.Aggressiveness,
-                f.PlanSentence, f.LinkIds.Length, f.RegimentIds.Length, f.CommanderName, f.CommanderTrait, f.HqAlive, f.FrozenUntilGameTime, f.Directive));
+            float entrenchAvg = ComputeFrontEntrenchAvg(f);
+            f.EntrenchAvg01 = entrenchAvg;
+            frontViews.Add(new WarFrontView(
+                f.Id, f.ComponentId, f.Side, f.Posture, f.CommanderId, f.HqZoneId, f.Aggressiveness,
+                f.PlanSentence, f.LinkIds.Length, f.RegimentIds.Length, f.CommanderName, f.CommanderTrait,
+                f.HqAlive, f.FrozenUntilGameTime, f.Directive, f.IsPlayerDrawn, f.IsFallbackLine,
+                Front.ClampControlPoints(f.ControlPoints), f.AssignedGeneralId, entrenchAvg, f.ExecutePlan));
         }
 
         regimentViews.Clear();
@@ -894,10 +1383,58 @@ internal sealed class WarModel
             if (GameTime < fl.UntilGameTime) flareViews.Add(new WarBattleFlareView(fl.X, fl.Z, fl.ZoneId, fl.Side, fl.UntilGameTime));
         }
 
+        WarBrigadeView[] brigadeArr = brigades.Count > 0 ? new WarBrigadeView[brigades.Count] : Array.Empty<WarBrigadeView>();
+        for (int i = 0; i < brigades.Count; i++) brigadeArr[i] = brigades[i].ToView();
+
+        WarGeneralView[] generalArr = generals.Count > 0 ? new WarGeneralView[generals.Count] : Array.Empty<WarGeneralView>();
+        var spottedList = new List<WarSpottedGeneralView>(8);
+        for (int i = 0; i < generals.Count; i++)
+        {
+            WarGeneral g = generals[i];
+            generalArr[i] = g.ToView(localViewerSide);
+            bool spottedForViewer = localViewerSide != 0
+                ? g.Side != localViewerSide && g.IsAlive && g.IsSpottedBy(localViewerSide)
+                : g.IsAlive && g.IsSpottedByAnyEnemy;
+            if (spottedForViewer)
+                spottedList.Add(new WarSpottedGeneralView(g.Id, g.Side, g.Name, g.X, g.Z, g.LastSpottedGameTime, g.IsInTransit));
+        }
+
+        var reconList = new List<WarReconZoneView>(reconZones.Count);
+        for (int i = 0; i < reconZones.Count; i++)
+        {
+            WarReconZone rz = reconZones[i];
+            if (localViewerSide == 0 || rz.ViewerSide == localViewerSide)
+                reconList.Add(rz.ToView());
+        }
+
         cachedViewRevision = Revision;
-        cachedView = new WarSnapshotView(Revision, GameTime, zoneViews, linkViews, frontLineViews, frontViews,
-            regimentViews, offensiveViews, effectViews, contractViews, flareViews, activeWorldEvent.ToView());
+        cachedViewSide = localViewerSide;
+        cachedView = new WarSnapshotView(
+            Revision, GameTime, zoneViews, linkViews, frontLineViews, frontViews,
+            regimentViews, offensiveViews, effectViews, contractViews, flareViews,
+            activeWorldEvent.ToView(),
+            brigadeArr,
+            generalArr,
+            reconList.Count > 0 ? reconList.ToArray() : Array.Empty<WarReconZoneView>(),
+            spottedList.Count > 0 ? spottedList.ToArray() : Array.Empty<WarSpottedGeneralView>(),
+            assetsIntel);
         return cachedView;
+    }
+
+    private float ComputeFrontEntrenchAvg(Front f)
+    {
+        if (f == null || f.LinkIds == null || f.LinkIds.Length == 0) return f != null ? f.EntrenchAvg01 : 0f;
+        float sum = 0f;
+        int n = 0;
+        for (int i = 0; i < f.LinkIds.Length; i++)
+        {
+            if (linkById.TryGetValue(f.LinkIds[i], out Link l))
+            {
+                sum += l.EntrenchProgress;
+                n++;
+            }
+        }
+        return n > 0 ? Zone.Clamp01(sum / n) : f.EntrenchAvg01;
     }
 
     public bool TryGetZoneView(int zoneId, out WarZoneView view)
@@ -959,7 +1496,7 @@ internal sealed class WarModel
 
         Front matched = FindPreviousFront(previous, side, comp.LinkIds);
         return new Front(
-            matched?.Id ?? nextFrontId++,
+            matched?.Id ?? AllocateFrontId(),
             side,
             comp.ComponentId,
             CloneInts(comp.LinkIds),
@@ -972,7 +1509,13 @@ internal sealed class WarModel
             matched != null ? matched.CommanderName : string.Empty,
             matched != null ? matched.CommanderTrait : WarCommanderTrait.None,
             matched == null || matched.HqAlive,
-            matched != null ? matched.FrozenUntilGameTime : 0f)
+            matched != null ? matched.FrozenUntilGameTime : 0f,
+            isPlayerDrawn: false,
+            isFallbackLine: false,
+            controlPoints: null,
+            assignedGeneralId: matched != null ? matched.AssignedGeneralId : 0,
+            entrenchAvg01: matched != null ? matched.EntrenchAvg01 : 0f,
+            executePlan: matched == null || matched.ExecutePlan)
         { Directive = matched?.Directive ?? default };
     }
 
@@ -985,7 +1528,7 @@ internal sealed class WarModel
         for (int i = 0; i < previous.Count; i++)
         {
             Front f = previous[i];
-            if (f.Side != side) continue;
+            if (f.Side != side || f.IsPlayerDrawn) continue;
             int score = 0;
             for (int a = 0; a < f.LinkIds.Length; a++)
             {
@@ -1030,5 +1573,42 @@ internal sealed class WarModel
         var copy = new int[src.Length];
         Array.Copy(src, copy, src.Length);
         return copy;
+    }
+
+    private static float[] CloneFloats(float[] src)
+    {
+        if (src == null || src.Length == 0) return Array.Empty<float>();
+        var copy = new float[src.Length];
+        Array.Copy(src, copy, src.Length);
+        return copy;
+    }
+
+    private static string[] CloneStrings(string[] src)
+    {
+        if (src == null || src.Length == 0) return Array.Empty<string>();
+        var copy = new string[src.Length];
+        for (int i = 0; i < src.Length; i++) copy[i] = src[i] ?? string.Empty;
+        return copy;
+    }
+
+    private static void CopyInto(int[] src, int[] dst)
+    {
+        if (src == null || dst == null) return;
+        int n = Math.Min(src.Length, dst.Length);
+        for (int i = 0; i < n; i++) dst[i] = src[i];
+    }
+
+    private static void CopyInto(float[] src, float[] dst)
+    {
+        if (src == null || dst == null) return;
+        int n = Math.Min(src.Length, dst.Length);
+        for (int i = 0; i < n; i++) dst[i] = src[i];
+    }
+
+    private static void CopyInto(string[] src, string[] dst)
+    {
+        if (src == null || dst == null) return;
+        int n = Math.Min(src.Length, dst.Length);
+        for (int i = 0; i < n; i++) dst[i] = src[i] ?? string.Empty;
     }
 }

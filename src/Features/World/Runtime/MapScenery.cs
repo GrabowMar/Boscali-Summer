@@ -76,16 +76,11 @@ internal static class MapScenery
         var materials = new List<Material>();
         bool headless = GameManager.IsHeadless;
         Shader instanceShader = MapSceneryInstances.IsSupported ? MapKitCatalog.InstanceShader : null;
-        int placed = 0, solids = 0, seated = 0;
-        for (int i = 0; i < count; i++)
+        int placed = 0, solids = 0;
+        SceneryRecord[] records = SceneryRecord.DecodeAll(bytes, entry.Field, out int seated);
+        for (int i = 0; i < records.Length; i++)
         {
-            SceneryRecord record = SceneryRecord.Read(bytes, i);
-            if (entry.Field != null)
-            {
-                float was = record.y;
-                record.y = entry.Field.Seat(record.x, record.y, record.z);
-                if (record.y != was) seated++;
-            }
+            SceneryRecord record = records[i];
             if (record.kind < names.Length && MapTowns.Place(names[record.kind], new Vector3(record.x, record.y, record.z), record.YawDegrees, i))
             {
                 placed++;

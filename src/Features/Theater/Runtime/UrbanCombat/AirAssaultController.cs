@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using NuclearOption.Networking;
+using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
@@ -47,7 +49,52 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     private static readonly RaycastHit[] DeckHitScratch = new RaycastHit[16];
     private static readonly List<MountedTroops> BenchTroopsScratch = new List<MountedTroops>(8);
 
+    private const int MaxActiveWarAssaults = 6;
+    private const float WarAssaultCruiseMps = 55f;
+    private const float WarAssaultLaunchAltM = 120f;
+    private const float WarAssaultDropRadiusM = 170f;
+    private const float WarAssaultApproachRadiusM = 380f;
+    private const float WarAssaultDropAltM = 45f;
+    private const float WarAssaultHoverDropSeconds = 20f;
+    private const float WarAssaultRtbRadiusM = 300f;
+    private const float WarAssaultRtbTimeoutS = 420f;
+    private static readonly string[] WarHeliKeys =
+    {
+        "UtilityHelo1", "UtilityHelo", "UH-90", "Ibis",
+        "VL-49", "Tarantula", "QuadVTOL", "SV-78", "Shearwater"
+    };
+
+    private enum WarAssaultStage : byte { Inserting = 0, Returning = 1 }
+
+    private sealed class WarAssaultMission
+    {
+        public int TargetZoneId;
+        public FactionHQ OwnerHq;
+        public GlobalPosition HomeGlobal;
+        public GlobalPosition LzGlobal;
+        public Aircraft Heli;
+        public WarAssaultPilotState Flight;
+        public WarAssaultStage Stage;
+        public float Deadline;
+        public float NearLzSince;
+    }
+
+    private readonly List<WarAssaultMission> warAssaults = new List<WarAssaultMission>(MaxActiveWarAssaults);
+    private Encyclopedia cachedWarEncyclopedia;
+    private AircraftDefinition cachedWarHeliDef;
+    private int warAssaultSerial;
+
     private UrbanCombatSettings urban;
+
+    internal int ActiveWarAssaultCount => warAssaults.Count;
+
+    internal bool HasActiveWarAssaultForZone(int targetZoneId)
+    {
+        for (int i = 0; i < warAssaults.Count; i++)
+            if (warAssaults[i].TargetZoneId == targetZoneId && warAssaults[i].Stage == WarAssaultStage.Inserting)
+                return true;
+        return false;
+    }
 
     internal void Configure(UrbanCombatSettings settings) => urban = settings;
 
@@ -71,12 +118,422 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         StopAllCoroutines();
+        if (GameAccess.IsServer())
+        {
+            for (int i = 0; i < warAssaults.Count; i++)
+                DespawnWarAssaultHeli(warAssaults[i].Heli);
+        }
+        warAssaults.Clear();
+        cachedWarEncyclopedia = null;
+        cachedWarHeliDef = null;
+        warAssaultSerial = 0;
         pendingDrops = 0;
         rappelWaves = 0;
         localRopeEndAt = 0f;
         localRopeExfil = false;
         nextDropTimes.Clear();
         AirAssaultVisuals.ResetForScene();
+    }
+
+    /// <summary>
+    /// Server-side War Spine air assault: spawns a real UH-90 Ibis (UtilityHelo1, with VTOL fallback)
+    /// that physically flies from launchPos to lzPos, deploys troops/encampment on arrival, and RTBs.
+    /// Fails cleanly without teleporting troops if shot down or timed out en route.
+    /// </summary>
+    internal bool TryLaunchWarAirAssault(FactionHQ hq, Vector3 launchPos, Vector3 lzPos, int targetZoneId)
+    {
+        if (!GameAccess.IsServer() || !Available || hq == null ||
+            NetworkSceneSingleton<Spawner>.i == null || Datum.origin == null)
+            return false;
+
+        if (warAssaults.Count >= MaxActiveWarAssaults)
+            return false;
+
+        AircraftDefinition def = ResolveWarHeliDefinition();
+        if (def == null || def.unitPrefab == null)
+            return false;
+
+        Vector3 lzLocal = SnapToGround(lzPos);
+        Vector3 launchLocal = launchPos;
+        Vector3 flatToLz = lzLocal - launchLocal;
+        flatToLz.y = 0f;
+        if (flatToLz.sqrMagnitude < 50f * 50f)
+        {
+            Airbase nearest = FindNearestAirbase(lzLocal, hq);
+            Vector3 backDir = nearest != null
+                ? (nearest.transform.position - lzLocal)
+                : Vector3.back;
+            backDir.y = 0f;
+            if (backDir.sqrMagnitude < 1f) backDir = Vector3.back;
+            launchLocal = lzLocal + backDir.normalized * 600f;
+            flatToLz = lzLocal - launchLocal;
+            flatToLz.y = 0f;
+        }
+
+        Vector3 homeGround = SnapToGround(launchLocal);
+        Vector3 spawnLocal = new Vector3(homeGround.x, Mathf.Max(homeGround.y, Datum.LocalSeaY) + WarAssaultLaunchAltM, homeGround.z);
+        Quaternion rot = flatToLz.sqrMagnitude > 1f
+            ? Quaternion.LookRotation(flatToLz.normalized, Vector3.up)
+            : Quaternion.identity;
+
+        GlobalPosition spawnGlobal = spawnLocal.ToGlobalPosition();
+        GlobalPosition homeGlobal = homeGround.ToGlobalPosition();
+        GlobalPosition lzGlobal = lzLocal.ToGlobalPosition();
+
+        Aircraft heli = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(
+            null,
+            def.unitPrefab,
+            PickWarAssaultLoadout(def),
+            1f,
+            default,
+            spawnGlobal,
+            rot,
+            rot * Vector3.forward * 28f,
+            null,
+            hq,
+            "BS_WAR_AIRASSAULT_" + targetZoneId + "_" + (++warAssaultSerial),
+            1f,
+            0.7f);
+
+        if (heli == null || heli.pilots == null || heli.pilots.Length == 0 || heli.pilots[0] == null)
+        {
+            DespawnWarAssaultHeli(heli);
+            return false;
+        }
+
+        var flight = new WarAssaultPilotState(heli.pilots[0]);
+        flight.SetGoal(lzGlobal, "War Air Assault");
+        flight.Keep(heli);
+
+        float routeM = FastMath.Distance(spawnGlobal, lzGlobal);
+        float deadline = Time.time + Mathf.Max(90f, routeM / WarAssaultCruiseMps * 2.0f + 90f);
+
+        warAssaults.Add(new WarAssaultMission
+        {
+            TargetZoneId = targetZoneId,
+            OwnerHq = hq,
+            HomeGlobal = homeGlobal,
+            LzGlobal = lzGlobal,
+            Heli = heli,
+            Flight = flight,
+            Stage = WarAssaultStage.Inserting,
+            Deadline = deadline,
+            NearLzSince = 0f,
+        });
+
+        Plugin.Logger?.LogInfo($"[AIR ASSAULT] Launched {def.jsonKey} for zone {targetZoneId} ({routeM:0} m to LZ).");
+        return true;
+    }
+
+    private void Update()
+    {
+        if (warAssaults.Count == 0 || !GameAccess.IsServer()) return;
+
+        float now = Time.time;
+        for (int i = warAssaults.Count - 1; i >= 0; i--)
+        {
+            WarAssaultMission m = warAssaults[i];
+            if (m.Stage == WarAssaultStage.Inserting)
+            {
+                if (m.Heli == null || m.Heli.disabled || m.OwnerHq == null || m.Heli.NetworkHQ != m.OwnerHq)
+                {
+                    Plugin.Logger?.LogInfo($"[AIR ASSAULT] Insertion helo for zone {m.TargetZoneId} lost en route — air assault failed.");
+                    warAssaults.RemoveAt(i);
+                    continue;
+                }
+                if (now >= m.Deadline)
+                {
+                    Plugin.Logger?.LogInfo($"[AIR ASSAULT] Insertion helo for zone {m.TargetZoneId} timed out — aborting to RTB.");
+                    m.Stage = WarAssaultStage.Returning;
+                    m.Flight.SetGoal(m.HomeGlobal, "Air Assault RTB");
+                    m.Flight.Keep(m.Heli);
+                    m.Deadline = now + WarAssaultRtbTimeoutS;
+                    continue;
+                }
+
+                m.Flight.Keep(m.Heli);
+                GlobalPosition pos = m.Heli.GlobalPosition();
+                float dx = pos.x - m.LzGlobal.x;
+                float dz = pos.z - m.LzGlobal.z;
+                float dSq = dx * dx + dz * dz;
+
+                if (dSq <= WarAssaultApproachRadiusM * WarAssaultApproachRadiusM)
+                {
+                    if (m.NearLzSince <= 0f) m.NearLzSince = now;
+                    bool settled = (dSq <= WarAssaultDropRadiusM * WarAssaultDropRadiusM && m.Heli.radarAlt <= WarAssaultDropAltM) ||
+                        (now - m.NearLzSince >= WarAssaultHoverDropSeconds);
+                    if (settled)
+                    {
+                        CompleteWarAirAssaultDrop(m);
+                        m.Stage = WarAssaultStage.Returning;
+                        m.Flight.SetGoal(m.HomeGlobal, "Air Assault RTB");
+                        m.Flight.Keep(m.Heli);
+                        m.Deadline = now + WarAssaultRtbTimeoutS;
+                    }
+                }
+                else
+                {
+                    m.NearLzSince = 0f;
+                }
+                continue;
+            }
+
+            if (m.Heli == null || m.Heli.disabled)
+            {
+                warAssaults.RemoveAt(i);
+                continue;
+            }
+
+            m.Flight.Keep(m.Heli);
+            GlobalPosition cur = m.Heli.GlobalPosition();
+            float hx = cur.x - m.HomeGlobal.x;
+            float hz = cur.z - m.HomeGlobal.z;
+            bool landedHome = hx * hx + hz * hz <= WarAssaultRtbRadiusM * WarAssaultRtbRadiusM && m.Heli.radarAlt <= 8f;
+            if (landedHome || now >= m.Deadline)
+            {
+                DespawnWarAssaultHeli(m.Heli);
+                warAssaults.RemoveAt(i);
+            }
+        }
+    }
+
+    private void CompleteWarAirAssaultDrop(WarAssaultMission m)
+    {
+        if (m.OwnerHq == null || m.Heli == null) return;
+
+        Vector3 dropLocal = SnapToGround(m.Heli.GlobalPosition().ToLocalPosition());
+        if (dropLocal.y <= Datum.LocalSeaY + 0.5f)
+            dropLocal = SnapToGround(m.LzGlobal.ToLocalPosition());
+
+        GlobalPosition dropGlobal = dropLocal.ToGlobalPosition();
+        Landed?.Invoke(m.OwnerHq.GetInstanceID(), dropGlobal.x, dropGlobal.z, 0);
+
+        Airbase nearestAny = FindNearestAirbase(dropLocal, m.OwnerHq);
+        ZoneGarrisonManager garrisons = ZoneGarrisonManager.Instance;
+        bool deployed = false;
+
+        if (garrisons != null)
+        {
+            if (garrisons.TryFindEnemyStrongpointNear(dropLocal, 120f, m.OwnerHq, out GameObject enemyShell) &&
+                garrisons.TryStartBreach(enemyShell, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize))
+            {
+                deployed = true;
+            }
+            if (!deployed && garrisons.TryOccupyNearbyBuilding(dropLocal, 120f, m.OwnerHq))
+                deployed = true;
+            if (garrisons.TryDeployEncampment(dropLocal, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize, 1))
+                deployed = true;
+        }
+        else
+        {
+            deployed = InfantryEncampmentBuilder.DeployRappelEncampment(dropLocal, m.OwnerHq, nearestAny);
+        }
+
+        Plugin.Logger?.LogInfo(deployed
+            ? $"[AIR ASSAULT] War helo inserted assault squad at zone {m.TargetZoneId} ({dropGlobal.x:0}, {dropGlobal.z:0})."
+            : $"[AIR ASSAULT] War helo reached zone {m.TargetZoneId} LZ but no buildable ground position was available.");
+    }
+
+    private AircraftDefinition ResolveWarHeliDefinition()
+    {
+        Encyclopedia enc = Encyclopedia.i;
+        if (enc == null || enc.aircraft == null) return null;
+        if (ReferenceEquals(enc, cachedWarEncyclopedia) && cachedWarHeliDef != null)
+            return cachedWarHeliDef;
+
+        cachedWarEncyclopedia = enc;
+        cachedWarHeliDef = null;
+
+        // Exact UtilityHelo1 key first, then Ibis/VTOL key fallback.
+        for (int k = 0; k < WarHeliKeys.Length; k++)
+        {
+            string wanted = WarHeliKeys[k];
+            for (int i = 0; i < enc.aircraft.Count; i++)
+            {
+                AircraftDefinition a = enc.aircraft[i];
+                if (a == null || a.unitPrefab == null || a.disabled) continue;
+                string key = a.jsonKey ?? string.Empty;
+                string name = a.unitName ?? string.Empty;
+                if (k == 0 && string.Equals(key, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    cachedWarHeliDef = a;
+                    return a;
+                }
+                if (key.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    cachedWarHeliDef = a;
+                    return a;
+                }
+            }
+        }
+
+        // Generic VTOL/helo fallback by near-zero takeoff speed.
+        for (int i = 0; i < enc.aircraft.Count; i++)
+        {
+            AircraftDefinition a = enc.aircraft[i];
+            if (a != null && a.unitPrefab != null && !a.disabled &&
+                a.aircraftParameters != null && a.aircraftParameters.takeoffSpeed < 5f)
+            {
+                cachedWarHeliDef = a;
+                return a;
+            }
+        }
+        return null;
+    }
+
+    private static Loadout PickWarAssaultLoadout(AircraftDefinition def)
+    {
+        StandardLoadout[] std = def != null && def.aircraftParameters != null
+            ? def.aircraftParameters.StandardLoadouts
+            : null;
+        if (std == null) return null;
+
+        Loadout firstValid = null;
+        for (int i = 0; i < std.Length; i++)
+        {
+            StandardLoadout s = std[i];
+            if (s == null || s.disabled || s.loadout == null) continue;
+            if (firstValid == null) firstValid = s.loadout;
+            string n = s.Name ?? string.Empty;
+            if (n.IndexOf("troop", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("infantry", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("assault", StringComparison.OrdinalIgnoreCase) >= 0)
+                return s.loadout;
+        }
+        return firstValid;
+    }
+
+    private static Vector3 SnapToGround(Vector3 localPos)
+    {
+        Vector3 probe = new Vector3(localPos.x, Datum.LocalSeaY + 4000f, localPos.z);
+        if (Physics.Raycast(probe, Vector3.down, out RaycastHit hit, 8000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+            return new Vector3(localPos.x, Mathf.Max(hit.point.y, Datum.LocalSeaY), localPos.z);
+        return new Vector3(localPos.x, Mathf.Max(localPos.y, Datum.LocalSeaY), localPos.z);
+    }
+
+    private static void DespawnWarAssaultHeli(Aircraft heli)
+    {
+        if (heli == null || !GameAccess.IsServer()) return;
+        if (NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return;
+        NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(heli.Identity, true);
+    }
+
+    private sealed class WarAssaultPilotState : PilotBaseState
+    {
+        private const float SettleRadiusM = 280f;
+        private const float ApproachFloorM = 35f;
+
+        private float hoverHeight = 20f;
+        private float dispenserPickedAt = -10f;
+        private bool flareThreat;
+
+        internal GlobalPosition Goal { get; private set; }
+
+        internal WarAssaultPilotState(Pilot ownerPilot)
+        {
+            Initialize(ownerPilot);
+            pilot = ownerPilot;
+        }
+
+        internal void SetGoal(GlobalPosition goal, string label)
+        {
+            Goal = goal;
+            stateDisplayName = label;
+        }
+
+        internal void Keep(Aircraft heli)
+        {
+            Pilot p = heli != null && heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
+            if (p != null && !ReferenceEquals(p.currentState, this))
+                p.SwitchState(this);
+        }
+
+        public override void EnterState(Pilot p)
+        {
+            pilot = p;
+            aircraft = p != null ? p.aircraft : null;
+            if (aircraft == null) return;
+            controlInputs = aircraft.GetInputs();
+            aircraft.SetFlightAssistToDefault();
+            aircraft.SetGear(false);
+        }
+
+        public override void UpdateState(Pilot p) { }
+
+        public override void LeaveState() { }
+
+        public override void FixedUpdateState(Pilot p)
+        {
+            if (aircraft == null || aircraft.autopilot == null) return;
+            RunCountermeasures();
+
+            Vector3 to = Goal - aircraft.GlobalPosition();
+            to.y = 0f;
+            float dist = to.magnitude;
+            AircraftParameters parms = aircraft.GetAircraftParameters();
+            float alt = parms != null ? parms.minimumRadarAlt : 50f;
+            if (dist < 1500f) alt = Mathf.Max(alt * 0.35f, ApproachFloorM);
+
+            bool gear = dist < 1000f;
+            if (aircraft.gearDeployed != gear) aircraft.SetGear(gear);
+            aircraft.SetFlightAssist(enabled: true);
+
+            if (dist >= SettleRadiusM)
+            {
+                ControlsFilter filter = aircraft.GetControlsFilter();
+                if (aircraft.IsAutoHoverEnabled() && filter != null)
+                    filter.SetAutoHover(enabled: false);
+                hoverHeight = 20f;
+                aircraft.autopilot.AutoAim(Goal, alt, Vector3.zero, Vector3.zero, followTerrain: dist > 200f);
+                return;
+            }
+
+            if (!aircraft.IsAutoHoverEnabled())
+            {
+                ControlsFilter filter = aircraft.GetControlsFilter();
+                if (filter != null) filter.SetAutoHover(enabled: true);
+                aircraft.SetFlightAssist(enabled: false);
+            }
+
+            hoverHeight = dist > 25f ? 20f : Mathf.Max(2f, hoverHeight - 2f * Time.fixedDeltaTime);
+            Vector3 facing = dist > 50f
+                ? Goal - aircraft.GlobalPosition()
+                : (aircraft.cockpit != null && aircraft.cockpit.xform != null ? aircraft.cockpit.xform.forward : aircraft.transform.forward);
+            aircraft.autopilot.Hover(Goal, hoverHeight, facing);
+
+            if (aircraft.radarAlt < 2.5f && controlInputs != null)
+            {
+                controlInputs.brake = 1f;
+                controlInputs.throttle = 0f;
+                controlInputs.pitch = 0f;
+                controlInputs.yaw = 0f;
+                controlInputs.roll = 0f;
+            }
+        }
+
+        private void RunCountermeasures()
+        {
+            MissileWarning warning = aircraft.GetMissileWarningSystem();
+            CountermeasureManager cm = aircraft.countermeasureManager;
+            if (warning == null || cm == null) return;
+
+            if (warning.knownMissiles == null || warning.knownMissiles.Count == 0)
+            {
+                if (aircraft.countermeasureTrigger)
+                    aircraft.Countermeasures(active: false, cm.activeIndex);
+                return;
+            }
+
+            if (Time.timeSinceLevelLoad - dispenserPickedAt > 2f)
+            {
+                dispenserPickedAt = Time.timeSinceLevelLoad;
+                flareThreat = cm.ChooseCountermeasure(warning.knownMissiles[0]) == "IR";
+            }
+
+            if (flareThreat && !aircraft.countermeasureTrigger)
+                aircraft.Countermeasures(active: true, cm.activeIndex);
+        }
     }
 
     internal bool IsLocalRopeActive(out float remainingSeconds, out bool isExfil)

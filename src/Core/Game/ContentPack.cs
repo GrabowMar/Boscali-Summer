@@ -176,7 +176,13 @@ internal static class ContentPack
         {
             Object asset = Load(entry.Locator, TypeOf(entry.Type));
             if ((asset is MissileDefinition || asset is ShipDefinition || asset is WeaponMount) && !string.IsNullOrWhiteSpace(Key(asset)))
+            {
                 entries.Add((INetworkDefinition)asset);
+                if (asset is UnitDefinition unit && unit.unitPrefab != null && normalized.Add(unit.unitPrefab))
+                    AssetStore.UseGameShaders(unit.unitPrefab);
+                else if (asset is WeaponMount mount && mount.prefab != null && normalized.Add(mount.prefab))
+                    AssetStore.UseGameShaders(mount.prefab);
+            }
             else
                 ModLog.WarnOnce("ContentPack.Entry." + entry.Name, "not a usable missile, ship or weapon mount definition");
         }

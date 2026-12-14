@@ -67,7 +67,6 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             P = MenuPalette.Get(); D = MenuPalette.Get(true);
             qStatic.Clear();
             if (!c.Open) return;
-            if (l.W > 0f && l.H > 0f) AvStrokes.Fill(qStatic, 0f, 0f, l.W, l.H, P.Scrim);
             AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.R + l.Rd + 10f * l.Rho, 96, 1f, P.Hair.WithAlpha(0.22f));
             AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.R, 96, 1f, P.Hair);
             AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.HubR + 10f * l.Rho, 64, 1f, P.Hair.WithAlpha(0.40f));
@@ -100,7 +99,6 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
                 if (wheel) PaintWheel(); else PaintRing();
                 PaintDwell(wheel ? c.WheelAim : c.Cat);
                 PaintHub();
-                if (!docked) PaintRootHint();
                 if (docked) PaintDock(now);
                 PaintPointer();
             }
@@ -365,55 +363,11 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             if (cat == null)
             {
                 Glyph("aircraft", l.Cx, top + box / 2f, box, P.InkHi);
-                text.Draw(c.Model.AircraftName, MenuFont.Badge, 11.5f * T, MenuRect.Of(l.Cx - l.HubR + 6f * T, top + box, 2f * l.HubR - 12f * T, lh), MenuTextPool.Align.Center, Col(P.Ink2));
+                text.Draw(c.Model.AircraftName, MenuFont.Badge, 11.5f * T, MenuRect.Of(l.Cx - 92f * T, top + box, 184f * T, lh), MenuTextPool.Align.Center, Col(P.Ink2));
                 return;
             }
             Glyph(cat.Icon, l.Cx, top + box / 2f, box, P.InkHi);
-            text.Draw(cat.Label, MenuFont.Badge, 12.5f * T, MenuRect.Of(l.Cx - l.HubR + 4f * T, top + box, 2f * l.HubR - 8f * T, lh), MenuTextPool.Align.Center, Col(P.InkHi));
-
-            if (cat.Id == "general")
-            {
-                MenuRow focused = c.FocusedRow;
-                string preview = focused != null && !string.IsNullOrEmpty(focused.PreviewNote) ? focused.PreviewNote : cat.HubNote;
-                bool warn = focused != null ? focused.PreviewWarn : cat.HubWarn;
-                PaintHubPill(preview, warn, l.Cy + l.HubR + 10f * T);
-            }
-            else if (cat.Id == "support")
-            {
-                float y = l.Cy + l.HubR + 10f * T;
-                if (!string.IsNullOrEmpty(cat.HubNote))
-                {
-                    PaintHubPill(cat.HubNote, cat.HubWarn, y);
-                    y += 26f * T;
-                }
-                MenuRow focused = c.FocusedRow;
-                if (focused != null && !string.IsNullOrEmpty(focused.PreviewNote))
-                    PaintHubPill(focused.PreviewNote, focused.PreviewWarn, y);
-            }
-        }
-
-        private void PaintHubPill(string preview, bool warn, float top)
-        {
-            if (string.IsNullOrEmpty(preview)) return;
-            float pw = Math.Max(130f * T, Math.Min(256f * T, text.Width(preview, MenuFont.Badge) * T + 20f * T));
-            float ph = 22f * T;
-            MenuRect pr = MenuRect.Of(l.Cx - pw * 0.5f, top, pw, ph);
-            Rgba col = warn ? P.Amber : P.InkHi;
-            Fill(pr, P.Panel);
-            Frame(pr, 1f, col.WithAlpha(0.75f));
-            text.Draw(preview, MenuFont.Badge, 11.5f * T, new MenuRect(pr.L + 6f * T, pr.T, pr.R - 6f * T, pr.B), MenuTextPool.Align.Center, Col(col));
-        }
-
-        private void PaintRootHint()
-        {
-            MenuHintParts h = Hint();
-            MenuRect r = l.Hint;
-            Fill(r, P.Panel); Frame(r, 1f, P.Line);
-            CornerTicks(r, P.InkHi);
-            float modeW = 92f * T, pad = 10f * T;
-            Fill(r.L + modeW, r.T + 6f * T, 1f, r.H - 12f * T, P.Hair);
-            text.Draw(h.Mode, MenuFont.Badge, 12.5f * T, MenuRect.Of(r.L + pad, r.T, modeW - 2f * pad, r.H), MenuTextPool.Align.Center, Col(P.InkHi));
-            text.Draw(h.Live, MenuFont.Badge, 12.5f * T, MenuRect.Of(r.L + modeW + pad, r.T, r.W - modeW - 2f * pad, r.H), MenuTextPool.Align.Center, Col(P.Txt));
+            text.Draw(cat.Label, MenuFont.Badge, 12.5f * T, MenuRect.Of(l.Cx - 92f * T, top + box, 184f * T, lh), MenuTextPool.Align.Center, Col(P.InkHi));
         }
 
         private MenuHintParts hint;

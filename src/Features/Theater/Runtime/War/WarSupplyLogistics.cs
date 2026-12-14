@@ -43,6 +43,50 @@ internal sealed class WarSupplyLogistics
 
     internal bool IsConvoyVehicle(int unitId) => convoyVehicleIds.Contains(unitId);
 
+    internal bool TryGetConvoyPosition(byte side, int slotHint, out float x, out float z)
+    {
+        x = 0f;
+        z = 0f;
+        if (side == 0 || convoys.Count == 0) return false;
+
+        int activeCount = 0;
+        for (int i = 0; i < convoys.Count; i++)
+        {
+            ActiveConvoy c = convoys[i];
+            if (c.Side != side) continue;
+            if (FindFirstLiveConvoyVehicle(c) != null) activeCount++;
+        }
+        if (activeCount == 0) return false;
+
+        int wanted = Math.Abs(slotHint) % activeCount;
+        int seen = 0;
+        for (int i = 0; i < convoys.Count; i++)
+        {
+            ActiveConvoy c = convoys[i];
+            if (c.Side != side) continue;
+            GroundVehicle lead = FindFirstLiveConvoyVehicle(c);
+            if (lead == null) continue;
+            if (seen++ != wanted) continue;
+            GlobalPosition pos = lead.GlobalPosition();
+            if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) return false;
+            x = pos.x;
+            z = pos.z;
+            return true;
+        }
+        return false;
+    }
+
+    private static GroundVehicle FindFirstLiveConvoyVehicle(ActiveConvoy convoy)
+    {
+        if (convoy == null) return null;
+        for (int v = 0; v < convoy.Vehicles.Count; v++)
+        {
+            GroundVehicle gv = convoy.Vehicles[v];
+            if (gv != null && !gv.disabled) return gv;
+        }
+        return null;
+    }
+
     internal int CopyActiveConvoyVehicleIds(List<int> output, byte sideFilter = 0)
     {
         output.Clear();

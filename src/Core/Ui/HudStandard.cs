@@ -47,22 +47,17 @@ internal static class HudInk
 
     public const float LineFull = 1f, LineMid = 0.7f, LineLow = 0.4f;
 
-    public static readonly Rgba TextEdge = new Rgba(3f / 255f, 14f / 255f, 21f / 255f, 1f);
+    public static readonly Rgba TextEdge = new Rgba(0f, 0.035f, 0f, 0.90f);
 
-    public static Rgba Ink(Rgba game)
-    {
-        // Reserve peak brightness for values. Non-green and neutral player themes retain their hue.
-        float green = System.Math.Max(0f, game.G - System.Math.Max(game.R, game.B));
-        return FloorY(new Rgba(game.R + green * 0.45f, game.G - green * 0.04f, game.B + green * 0.77f), InkFloorY);
-    }
+    public static Rgba Ink(Rgba game) => game.WithAlpha(1f);
 
-    public static Rgba Hi(Rgba ink) => Mix(ink.WithAlpha(1f), new Rgba(1f, 1f, 1f), HiLift);
+    public static Rgba Hi(Rgba ink) => ink.WithAlpha(1f);
 
-    public static Rgba Dim(Rgba ink) => Mix(ink.WithAlpha(1f), TextEdge, DimDarken);
+    public static Rgba Dim(Rgba ink) => ink.WithAlpha(0.62f);
 
-    public static Rgba Caution(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 0.56f, 0.48f), 0.5f), CautionFloorY);
+    public static Rgba Caution(Rgba game) => game.WithAlpha(1f);
 
-    public static Rgba Warning(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 1f, 1f), 0.36f), WarningFloorY);
+    public static Rgba Warning(Rgba game) => game.WithAlpha(1f);
 
     public static Rgba FloorY(Rgba c, float y)
     {
@@ -115,7 +110,7 @@ internal static class HudInk
 
 internal static class HudGlow
 {
-    public const float Alpha = 0.10f, Stroke = 0.70f, TextDilate = 0.12f, TextSoftness = 0.08f;
+    public const float Alpha = 0f, Stroke = 0f, TextDilate = 0.12f, TextSoftness = 0.08f;
 }
 
 internal static class HudStroke

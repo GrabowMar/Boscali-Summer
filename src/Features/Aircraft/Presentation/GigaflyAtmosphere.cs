@@ -15,7 +15,8 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 // Client only: while the local player flies a live Gigafly the world goes black and white and Steel Mandible loops.
 internal sealed class GigaflyAtmosphere : MonoBehaviour, ISceneService, IClientEffect
 {
-    private const string Track = "BoscaliSummer.Gigafly.steel-mandible.mp3";
+    private const string TrackOgg = "BoscaliSummer.Gigafly.steel-mandible.ogg";
+    private const string TrackMp3 = "BoscaliSummer.Gigafly.steel-mandible.mp3";
     private const float MusicVolume = .5f;
     private readonly HashSet<AudioSource> quieted = new HashSet<AudioSource>();
     private GameObject holder;
@@ -85,14 +86,15 @@ internal sealed class GigaflyAtmosphere : MonoBehaviour, ISceneService, IClientE
     {
         string path = Unpack();
         if (path == null) yield break;
-        using UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, AudioType.MPEG);
-        // Keep the 4 MB track compressed in memory rather than minutes of decoded PCM.
+        AudioType audioType = path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ? AudioType.OGGVORBIS : AudioType.MPEG;
+        using UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, audioType);
+        // Keep the track compressed in memory rather than minutes of decoded PCM.
         ((DownloadHandlerAudioClip)request.downloadHandler).compressed = true;
         yield return request.SendWebRequest();
         AudioClip clip = request.result == UnityWebRequest.Result.Success ? DownloadHandlerAudioClip.GetContent(request) : null;
         if (clip == null)
         {
-            Debug.LogWarning("[Gigafly] steel-mandible.mp3 could not be decoded: " + request.error);
+            Debug.LogWarning("[Gigafly] " + Path.GetFileName(path) + " could not be decoded: " + request.error);
             yield break;
         }
         if (ask != asked || !riding)
@@ -120,10 +122,16 @@ internal sealed class GigaflyAtmosphere : MonoBehaviour, ISceneService, IClientE
     {
         try
         {
-            byte[] bytes = AssetStore.Bytes(Track, 6 * 1024 * 1024);
+            string fileName = "steel-mandible.ogg";
+            byte[] bytes = AssetStore.Bytes(TrackOgg, 6 * 1024 * 1024);
+            if (bytes == null)
+            {
+                fileName = "steel-mandible.mp3";
+                bytes = AssetStore.Bytes(TrackMp3, 6 * 1024 * 1024);
+            }
             if (bytes == null) return null;
             string folder = Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer", "Gigafly");
-            string cached = Path.Combine(folder, "steel-mandible.mp3");
+            string cached = Path.Combine(folder, fileName);
             if (File.Exists(cached) && new FileInfo(cached).Length == bytes.Length) return cached;
             Directory.CreateDirectory(folder);
             File.WriteAllBytes(cached, bytes);
@@ -131,7 +139,7 @@ internal sealed class GigaflyAtmosphere : MonoBehaviour, ISceneService, IClientE
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
         {
-            Debug.LogWarning("[Gigafly] steel-mandible.mp3 could not be unpacked: " + error.Message);
+            Debug.LogWarning("[Gigafly] steel-mandible audio could not be unpacked: " + error.Message);
             return null;
         }
     }

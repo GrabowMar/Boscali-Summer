@@ -49,6 +49,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private readonly Light[] consoleFills = new Light[2];
     private Light footwellBounce;
     private readonly Texture2D[] dialFaces = new Texture2D[3];
+    private readonly bool[] ownsDialFaces = new bool[3];
     private readonly Material[] dialFinishes = new Material[3];
     private NightjarStandbyHorizon standby;
     private readonly MeshRenderer[] lamps = new MeshRenderer[3];
@@ -151,7 +152,20 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     {
         Transform face = deck.Find(part);
         if (face == null || !face.TryGetComponent(out MeshRenderer renderer)) return;
-        Texture2D texture = dialFaces[index] = LoadFace(art, 512, 512, true);
+        Texture2D texture = NightjarCoating.LoadFromBundle("nightjar-screen-" + art);
+        bool owned = false;
+        if (texture != null)
+        {
+            texture.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            texture.name = "Nightjar " + art;
+        }
+        else
+        {
+            texture = LoadFace(art, 512, 512, true);
+            owned = true;
+        }
+        dialFaces[index] = texture;
+        ownsDialFaces[index] = owned;
         var mat = dialFinishes[index] = new Material(lit) { name = "Nightjar printed " + art, mainTexture = texture };
         mat.SetColor("_BaseColor", new Color(.86f,.86f,.82f));
         mat.SetFloat("_Metallic", 0f);
@@ -488,8 +502,9 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
 
     private void OnDestroy()
     {
-        foreach (Material mat in dialFinishes) Destroy(mat);
-        foreach (Texture2D face in dialFaces) Destroy(face);
+        foreach (Material mat in dialFinishes) if (mat != null) Destroy(mat);
+        for (int i = 0; i < dialFaces.Length; i++)
+            if (ownsDialFaces[i] && dialFaces[i] != null) Destroy(dialFaces[i]);
         foreach (Light flood in panelFloods) if (flood != null) Destroy(flood.gameObject);
         foreach (Light spill in windowSpill) if (spill != null) Destroy(spill.gameObject);
         foreach (Light fill in consoleFills) if (fill != null) Destroy(fill.gameObject);

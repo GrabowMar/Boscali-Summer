@@ -70,7 +70,6 @@ internal static class MfdMapControls
     private static byte cachedLocalSide;
     private static int cachedFrontCount;
     private static string cachedVmFaction;
-    private static object cachedWarObj;
 
     private sealed class MenuOption
     {
@@ -90,10 +89,9 @@ internal static class MfdMapControls
     internal static bool Folded { get; private set; }
     internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
     internal static Rect MapArea { get; private set; }
-    internal static float LayersWidth => layers != null ? layers.sizeDelta.x : 116f;
+    internal static float LayersWidth => 0f;
     internal static float SelectionWidth => selectRoot != null ? selectRoot.sizeDelta.x : 180f;
 
-    private static float layerTextScale = 1f;
     private static Canvas mapCanvas;
     private static MfdLayout.Columns layout;
     private static bool satelliteChrome;
@@ -106,6 +104,7 @@ internal static class MfdMapControls
         if (next != satelliteChrome) PlaceMode(next);
         if (next) SatelliteConsole.Sync();
         else ReliefMapHud.Tick(map);
+        TopMapLegend.Sync(mapCanvas, layout.Map, next);
     }
 
     private static void PlaceMode(bool satellite)
@@ -118,6 +117,7 @@ internal static class MfdMapControls
             AvBind.Active(layers, false); AvBind.Active(selectRoot, false); AvBind.Active(promptRoot, false);
             ReliefMapHud.Hide();
             SatelliteConsole.Layout(mapCanvas, layout.Controls);
+            TopMapLegend.Sync(mapCanvas, layout.Map, true);
             return;
         }
         SatelliteConsole.Hide();
@@ -125,6 +125,7 @@ internal static class MfdMapControls
         PlaceSelect(layout.Map);
         PlacePrompt(layout.Map);
         ReliefMapHud.SyncLayout(mapCanvas, layout.Map);
+        TopMapLegend.Sync(mapCanvas, layout.Map, false);
     }
 
     private static float LayersTop(float mapW, float layerW) =>
@@ -139,7 +140,6 @@ internal static class MfdMapControls
         mapCanvas = canvas;
         layout = columns;
         MapArea = columns.Map;
-        layerTextScale = MfdLayout.ChartTextScale(canvas);
 
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
         root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
@@ -175,7 +175,6 @@ internal static class MfdMapControls
         ticker.Register(new AvRestyleHook(Restyle));
         ticker.Add(-1, AvTickRate.Fast, Tick);
         ticker.Frame = WatchMenu;
-        MapUiPointer.Register(layers);
         MapUiPointer.Register(selectRoot);
         lastStyleGen = -1;
         Restyle();
@@ -365,34 +364,8 @@ internal static class MfdMapControls
     private static void PlaceLayers(Rect map)
     {
         if (layers == null) return;
-        if (!layers.gameObject.activeSelf) layers.gameObject.SetActive(true);
-
-        const float headerW = 110f, cellW = 118f, pad = 8f, row = 32f, gap = 4f, groupHeader = 25f;
-        const float groupH = groupHeader + 2f * (row + gap) + 4f;
-        MfdChromeLay.Place(layersButton.Rect, new Rect(3f, -3f, headerW - 6f, LayersHeight - 6f));
-        for (int g = 0; g < layerHeadings.Length; g++)
-        {
-            float y = LayersHeight + g * groupH;
-            AvBind.Active(layerHeadings[g], layersOpen);
-            if (layersOpen)
-                MfdChromeLay.Place(layerHeadings[g].rectTransform, new Rect(pad + 3f, -y, 2f * cellW, groupHeader));
-            for (int n = 0; n < 4; n++)
-            {
-                AvControl button = layerButtons[g * 4 + n];
-                AvBind.Active(button, layersOpen);
-                if (layersOpen)
-                    MfdChromeLay.Place(button.Rect, new Rect(pad + n % 2 * (cellW + gap),
-                        -(y + groupHeader + n / 2 * (row + gap)), cellW, row));
-            }
-        }
-        layers.sizeDelta = layersOpen
-            ? new Vector2(2f * (cellW + pad) + gap, LayersHeight + layerHeadings.Length * groupH + 2f)
-            : new Vector2(headerW, LayersHeight);
-        float scale = Mathf.Min(layerTextScale, (map.width - 2f * Inset) / layers.sizeDelta.x);
-        scale = Mathf.Max(.5f, Mathf.Min(scale, (map.height - 2f * Inset - LayersHeight) / layers.sizeDelta.y));
-        layers.localScale = new Vector3(scale, scale, 1f);
-        layers.anchoredPosition = new Vector2(map.x + Inset, map.y - LayersTop(map.width, layers.sizeDelta.x * scale));
-        AvBind.SiblingLast(layers);
+        // Keep the top-left NOAvionics.MapLayers pill hidden while preserving the inactive theaterLine anchor for SimHooks.
+        if (layers.gameObject.activeSelf) layers.gameObject.SetActive(false);
     }
 
     private static void ToggleLayers() => SetLayersOpen(!layersOpen);
@@ -480,15 +453,11 @@ internal static class MfdMapControls
         }
         float available = Mathf.Max(40f, map.width - 2f * Inset);
         float w = Mathf.Clamp(AvText.Width(promptText) + 44f, Mathf.Min(200f, available), available);
-        float leftRoom = LayersWidth + Inset + 8f;
+        float top = TopMapLegend.Shown ? Inset + TopMapLegend.ReservedHeight : Inset;
+        float x = map.x + map.width * .5f;
         float rightRoom = ReliefMapHud.ViewWidth + Inset + 8f;
-        float top = Inset;
-        float x = map.x + (map.width + leftRoom - rightRoom) * .5f;
-        if (w > map.width - leftRoom - rightRoom)
-        {
-            top = LayersTop(map.width, LayersWidth) + layers.sizeDelta.y + 6f;
-            x = map.x + map.width * .5f;
-        }
+        if (x + w * .5f > map.x + map.width - rightRoom)
+            top = Mathf.Max(top, Inset + HeaderHeight + 6f);
         float h = Mathf.Max(30f, AvText.Height(promptText, w - 40f) + 10f);
         promptRoot.sizeDelta = new Vector2(w, h);
         promptRoot.anchoredPosition = new Vector2(x, map.y - top);
@@ -587,7 +556,7 @@ internal static class MfdMapControls
 
     private static void Tick()
     {
-        if (layers == null || !layers.gameObject.activeInHierarchy) return;
+        if (root == null || !root.gameObject.activeInHierarchy) return;
         if (lastStyleGen != AvStyleHost.FuiGeneration) Restyle();
         if (Time.unscaledTime < nextRead) return;
         nextRead = Time.unscaledTime + 0.12f;
@@ -687,26 +656,14 @@ internal static class MfdMapControls
 
     private static void ToggleLayer(StrLayers layer)
     {
-        StrViewHub hub = StrViewHub.Active;
-        bool next;
-        if (WarState.Available || hub == null)
-        {
-            next = layer == StrLayers.Fronts ? !CommandOverlayState.WarLayerFronts
-                 : layer == StrLayers.Operation ? !CommandOverlayState.WarLayerOperation
-                 : !CommandOverlayState.WarLayerSorties;
-            if (next && !CommandOverlayState.WarLayerEnabled)
-                CommandOverlayState.SetWarLayerEnabled(true);
-        }
-        else
-        {
-            StrUiState ui = hub.Ui;
-            bool on = layer == StrLayers.Fronts ? ui.ShowFronts : layer == StrLayers.Operation ? ui.ShowOperation : ui.ShowSorties;
-            next = !on;
-        }
+        bool next = layer == StrLayers.Fronts ? !CommandOverlayState.WarLayerFronts
+            : layer == StrLayers.Operation ? !CommandOverlayState.WarLayerOperation
+            : !CommandOverlayState.WarLayerSorties;
+        if (next && !CommandOverlayState.WarLayerEnabled)
+            CommandOverlayState.SetWarLayerEnabled(true);
         if (layer == StrLayers.Fronts) CommandOverlayState.SetWarLayerFronts(next);
         else if (layer == StrLayers.Operation) CommandOverlayState.SetWarLayerOperation(next);
         else CommandOverlayState.SetWarLayerSorties(next);
-        if (hub != null) hub.SetLayer(layer, next);
         RefreshTheaterStrip();
     }
 
@@ -714,11 +671,9 @@ internal static class MfdMapControls
     {
         if (strToggle == null || theaterLine == null) return;
         bool masterOn = CommandOverlayState.WarLayerEnabled;
-        StrViewHub hub = StrViewHub.Active;
-        StrUiState ui = hub != null ? hub.Ui : default;
-        bool frontsOn = masterOn && (WarState.Available || hub == null ? CommandOverlayState.WarLayerFronts : ui.ShowFronts);
-        bool opOn = masterOn && (WarState.Available || hub == null ? CommandOverlayState.WarLayerOperation : ui.ShowOperation);
-        bool sortiesOn = masterOn && (WarState.Available || hub == null ? CommandOverlayState.WarLayerSorties : ui.ShowSorties);
+        bool frontsOn = masterOn && CommandOverlayState.WarLayerFronts;
+        bool opOn = masterOn && CommandOverlayState.WarLayerOperation;
+        bool sortiesOn = masterOn && CommandOverlayState.WarLayerSorties;
 
         strToggle.Latched = masterOn;
         frontsToggle.Latched = frontsOn;
@@ -733,7 +688,7 @@ internal static class MfdMapControls
         if (industryToggle != null) industryToggle.Latched = log != null && log.IndustryVisible;
         if (threatToggle != null) threatToggle.Latched = settings != null && settings.ThreatHeat != null && settings.ThreatHeat.Value;
 
-        string text = BuildTheaterLine(hub != null ? hub.Current : null);
+        string text = BuildTheaterLine();
         if (text != lastTheaterLine)
         {
             lastTheaterLine = text;
@@ -741,9 +696,9 @@ internal static class MfdMapControls
         }
     }
 
-    private static string BuildTheaterLine(StrViewModel vm)
+    private static string BuildTheaterLine()
     {
-        string faction = vm != null && !string.IsNullOrEmpty(vm.FactionCode) ? vm.FactionCode : ResolveLocalFactionTag();
+        string faction = ResolveLocalFactionTag();
         if (WarState.Available)
         {
             byte side = WarState.LocalSide;
@@ -769,16 +724,10 @@ internal static class MfdMapControls
             string facPart = string.IsNullOrEmpty(faction) ? "" : " · " + faction;
             return modeText + facPart + " · " + frontCount.ToString(CultureInfo.InvariantCulture) + (frontCount == 1 ? " FRONT" : " FRONTS");
         }
-        if (TheaterState.War != null && vm != null)
-        {
-            cachedTheaterValid = false;
-            return StrPanelText.LayerLine(vm);
-        }
-        if (cachedTheaterValid && !cachedWarAvail && cachedVmFaction == faction && cachedWarObj == null)
+        if (cachedTheaterValid && !cachedWarAvail && cachedVmFaction == faction)
             return lastTheaterLine;
         cachedTheaterValid = true;
         cachedWarAvail = false;
-        cachedWarObj = null;
         cachedVmFaction = faction;
         return string.IsNullOrEmpty(faction) ? "THEATER STANDBY" : "THEATER STANDBY · " + faction;
     }
@@ -896,6 +845,7 @@ internal static class MfdMapControls
     {
         satelliteChrome = false;
         SatelliteConsole.Hide();
+        TopMapLegend.Hide();
         CloseSelectMenu();
         SetLayersOpen(false);
         if (root != null) root.gameObject.SetActive(false);
@@ -910,6 +860,7 @@ internal static class MfdMapControls
         satelliteChrome = false;
         mapCanvas = null;
         SatelliteConsole.Reset();
+        TopMapLegend.Reset();
         CloseSelectMenu();
         if (layers != null) { MapUiPointer.Unregister(layers); UnityEngine.Object.Destroy(layers.gameObject); }
         if (selectRoot != null) { MapUiPointer.Unregister(selectRoot); UnityEngine.Object.Destroy(selectRoot.gameObject); }
@@ -941,7 +892,6 @@ internal static class MfdMapControls
         cachedFactionTag = "";
         cachedTheaterValid = false;
         cachedVmFaction = null;
-        cachedWarObj = null;
         selectMenuOpen = false;
         lastStyleGen = -1;
         lastTrackCount = -1;

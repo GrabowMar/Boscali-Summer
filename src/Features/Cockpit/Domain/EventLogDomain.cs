@@ -356,7 +356,7 @@ internal static class EventParser
             string t = s.Text.TrimEnd();
             int cut = t.LastIndexOf(' ');
             if (cut > 0) { s.Text = t.Substring(0, cut); spans[last] = s; }
-            else if (spans.Count > 1) spans.RemoveAt(last);
+            else if (spans.Count > 1 && Cells(spans) - t.Length - (s.Swatch ? 1 : 0) > 0) spans.RemoveAt(last);
             else
             {
                 s.Text = t.Substring(0, Math.Min(t.Length, Math.Max(1, room - (s.Swatch ? 1 : 0))));
@@ -535,7 +535,11 @@ internal static class EventLogLayout
     public const float Pitch = 20f, Margin = 12f, TopGap = 12f, MinWidth = 280f, WidthStep = 40f, RowOffset = 8f, Indent = 12f, LeanIndent = 12f, RightPad = 8f, SpineTick = 4f;
     public const int StampChars = 6, ClassChars = 5;
 
-    public static int LineChars(float maxWidth) => Math.Max(8, (int)((maxWidth - (Indent + (StampChars + 1 + ClassChars + 2) * Advance) - RightPad) / LineAdvance));
+    public static int LineChars(float maxWidth, bool furniture = true)
+    {
+        float lead = furniture ? Indent + (StampChars + 1 + ClassChars + 2) * Advance : LeanIndent + (ClassChars + 2) * Advance;
+        return Math.Max(16, (int)((maxWidth - lead - RightPad) / LineAdvance));
+    }
 
     public static EventLogPlan Plan(float boxLeft, float boxTop, int rows, int widestChars, BoardDeclutter level, float maxWidth)
     {

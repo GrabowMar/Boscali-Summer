@@ -3,90 +3,207 @@ using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Theater.Domain.War;
 
 namespace BoscaliSummer.Features.Theater.Runtime.War;
 
 internal sealed partial class WarSpineService
 {
-    // A battle save starts the mission again. Its registry IDs may change and its building
-    // templates describe initial production, so bind the live job to the named building.
-    private JArray SaveAllocations()
-    {
-        var saved = new JArray();
-        if (!GameAccess.IsServer() || !FactoryOrdersEnabled()) return saved;
-        var headquarters = FactionRegistry.GetAllHQs();
-        if (headquarters == null) return saved;
-        float now = CurrentMissionTime();
-        CheckIdleOwnership(now);
-        WarSnapshotView snapshot = model.ToSnapshotView();
-        foreach (FactionHQ hq in headquarters)
-        {
-            byte side = sideMap.SideOf(hq);
-            if (side == 0) continue;
-            CollectFactoryRoster(side, hq, snapshot, productionLines, false);
-            foreach (WarFactoryView line in productionLines)
-            {
-                if (!ResolveLiveFactory(hq, line, out Factory factory)) continue;
-                string name = factory.attachedUnit.UniqueName;
-                if (string.IsNullOrWhiteSpace(name)) continue;
-                float fraction = line.Idle && pausedJobs.TryGetValue(line.Id, out var job)
-                    ? job.Progress : CycleProgress(factory, now);
-                saved.Add(new JObject
-                {
-                    ["name"] = name, ["owner"] = hq.faction.factionName, ["product"] = line.OutputKey,
-                    ["nominal"] = line.NominalInterval, ["idle"] = line.Idle, ["progress"] = fraction,
-                });
-            }
-        }
-        return saved;
-    }
+    private JArray SaveAllocations() => new JArray();
 
     private void RestoreAllocations(JArray saved)
     {
-        if (saved == null || !GameAccess.IsServer() || !FactoryOrdersEnabled()) return;
-        var headquarters = FactionRegistry.GetAllHQs();
-        if (headquarters == null) return;
-        idleFactories.Clear();
-        pausedJobs.Clear();
-        var named = new Dictionary<string, JObject>(StringComparer.Ordinal);
-        foreach (JToken token in saved)
-            if (token is JObject entry && entry["name"]?.Type == JTokenType.String &&
-                !string.IsNullOrWhiteSpace((string)entry["name"]))
-                named[(string)entry["name"]] = entry;
-        if (named.Count == 0) return;
+        // Legacy per-factory allocations are superseded by unified category production.
+    }
 
-        float now = CurrentMissionTime();
-        WarSnapshotView snapshot = model.ToSnapshotView();
-        foreach (FactionHQ hq in headquarters)
+    private JArray SaveDrawnFronts()
+    {
+        var arr = new JArray();
+        for (int i = 0; i < model.Fronts.Count; i++)
         {
-            byte side = sideMap.SideOf(hq);
-            if (side == 0) continue;
-            CollectFactoryRoster(side, hq, snapshot, productionLines, false);
-            foreach (WarFactoryView line in productionLines)
+            Front f = model.Fronts[i];
+            if (!f.IsPlayerDrawn || f.ControlPoints == null || f.ControlPoints.Length < 2) continue;
+            var pts = new JArray();
+            for (int p = 0; p < f.ControlPoints.Length; p++)
+                pts.Add(new JArray { f.ControlPoints[p].X, f.ControlPoints[p].Z });
+            arr.Add(new JObject
             {
-                if (!ResolveLiveFactory(hq, line, out Factory factory)) continue;
-                string name = factory.attachedUnit.UniqueName;
-                if (string.IsNullOrEmpty(name) || !named.TryGetValue(name, out JObject row) ||
-                    row["owner"]?.Type != JTokenType.String ||
-                    !string.Equals((string)row["owner"], hq.faction.factionName, StringComparison.OrdinalIgnoreCase) ||
-                    row["product"]?.Type != JTokenType.String || row["idle"]?.Type != JTokenType.Boolean ||
-                    !TryCycleNumber(row["progress"], out float progress) || progress < 0f || progress > 1f ||
-                    !TryResolveProduct(hq, (string)row["product"], out UnitDefinition product)) continue;
+                ["id"] = f.Id,
+                ["side"] = f.Side,
+                ["fallback"] = f.IsFallbackLine,
+                ["execute"] = f.ExecutePlan,
+                ["posture"] = (int)f.Posture,
+                ["tempo"] = (int)f.Aggressiveness,
+                ["points"] = pts,
+            });
+        }
+        return arr;
+    }
 
-                // A destroyed original factory may have been the last mission entry for this
-                // product. Recover its nominal duration from the surviving assignment only.
-                if (!factoryIntervals.TryGetValue(product.jsonKey, out float nominal))
-                {
-                    if (!TryCycleNumber(row["nominal"], out nominal) || nominal <= 0f) continue;
-                    RecordExtraProduct(side, product.jsonKey, nominal);
-                }
-                SetProductionCycle(factory, product, nominal, progress, now);
-                named.Remove(name);
-                if (!(bool)row["idle"]) continue;
-                idleFactories.Add(line.Id);
-                pausedJobs[line.Id] = (hq, progress);
+    private void RestoreDrawnFronts(JArray saved)
+    {
+        if (saved == null) return;
+        foreach (JToken token in saved)
+        {
+            if (token is not JObject row) continue;
+            int side = (int?)row["side"] ?? 0;
+            if (side <= 0 || side > byte.MaxValue) continue;
+            if (row["points"] is not JArray ptsArr || ptsArr.Count < 2 || ptsArr.Count > WarRules.MaxFrontControlPoints) continue;
+            var pts = new WarPoint[ptsArr.Count];
+            bool ok = true;
+            for (int p = 0; p < ptsArr.Count; p++)
+            {
+                if (ptsArr[p] is JArray pair && pair.Count >= 2 &&
+                    TryCycleNumber(pair[0], out float px) && TryCycleNumber(pair[1], out float pz))
+                    pts[p] = new WarPoint(px, pz);
+                else { ok = false; break; }
             }
-            UpdateProductionCycles(side, hq, snapshot, now, false);
+            if (!ok) continue;
+
+            int id = (int?)row["id"] ?? model.AllocateFrontId();
+            bool isFallback = (bool?)row["fallback"] ?? false;
+            bool execute = (bool?)row["execute"] ?? !isFallback;
+            var fr = new Front(
+                id,
+                (byte)side,
+                componentId: -id,
+                linkIds: Array.Empty<int>(),
+                regimentIds: Array.Empty<int>(),
+                posture: isFallback ? WarPosture.FallBack : WarPosture.Hold,
+                hqZoneId: FindNearestFriendlyZoneId((byte)side, pts[pts.Length / 2].X, pts[pts.Length / 2].Z),
+                isPlayerDrawn: true,
+                isFallbackLine: isFallback,
+                controlPoints: pts,
+                executePlan: execute);
+            model.UpsertPlayerFront(fr);
+        }
+    }
+
+    private JArray SaveGenerals()
+    {
+        var arr = new JArray();
+        for (int i = 0; i < model.Generals.Count; i++)
+        {
+            WarGeneral g = model.Generals[i];
+            arr.Add(new JObject
+            {
+                ["id"] = g.Id,
+                ["side"] = g.Side,
+                ["status"] = (int)g.Status,
+                ["attachKind"] = (int)g.AttachmentKind,
+                ["attachTarget"] = g.AttachmentTargetId,
+                ["x"] = g.X,
+                ["z"] = g.Z,
+            });
+        }
+        return arr;
+    }
+
+    private void RestoreGenerals(JArray saved)
+    {
+        if (saved == null) return;
+        WarTheaterRules.EnsureSideGeneralsAndEffects(model);
+        foreach (JToken token in saved)
+        {
+            if (token is not JObject row) continue;
+            int id = (int?)row["id"] ?? 0;
+            WarGeneral g = model.FindGeneral(id);
+            if (g == null) continue;
+            int statusVal = (int?)row["status"] ?? 0;
+            if (statusVal == (int)WarGeneralStatus.Kia)
+            {
+                g.Status = WarGeneralStatus.Kia;
+                g.AttachmentKind = WarGeneralAttachmentKind.Unassigned;
+                g.AttachmentTargetId = 0;
+                g.PhysicalUnitId = 0;
+                model.RemoveEffectsBySource(WarGeneralCatalog.EffectSourceKey(g.Id));
+                continue;
+            }
+            if (TryCycleNumber(row["x"], out float gx) && TryCycleNumber(row["z"], out float gz))
+            {
+                g.X = gx;
+                g.Z = gz;
+            }
+            int kindVal = (int?)row["attachKind"] ?? 0;
+            int targetId = (int?)row["attachTarget"] ?? 0;
+            if (kindVal > 0 && kindVal <= (int)WarGeneralAttachmentKind.TheaterHq)
+                WarTheaterRules.AssignGeneral(model, g.Side, g.Id, (WarGeneralAttachmentKind)kindVal, targetId, instant: true);
+        }
+        WarTheaterRules.EnsureSideGeneralsAndEffects(model);
+    }
+
+    private JArray SaveCategoryAndFocus()
+    {
+        var arr = new JArray();
+        foreach (KeyValuePair<byte, WarSideState> kv in model.SideStates)
+        {
+            WarSideState st = kv.Value;
+            var pts = new JArray();
+            for (int i = 0; i < WarCategoryProduction.CategoryCount; i++)
+                pts.Add(st.Production.Points[i]);
+
+            arr.Add(new JObject
+            {
+                ["side"] = st.Side,
+                ["points"] = pts,
+                ["synthetic"] = st.Production.SyntheticCapacity,
+                ["activeFocus"] = st.Focus.ActiveFocusId,
+                ["activeElapsed"] = st.Focus.ActiveElapsedSec,
+                ["completedMask"] = st.Focus.CompletedMask.ToString(CultureInfo.InvariantCulture),
+                ["gdp"] = st.Economy.GdpMillions,
+                ["mpTotal"] = st.Economy.ManpowerTotal,
+                ["mpCasualties"] = st.Economy.ManpowerCasualties,
+            });
+        }
+        return arr;
+    }
+
+    private void RestoreCategoryAndFocus(JArray saved)
+    {
+        if (saved == null) return;
+        foreach (JToken token in saved)
+        {
+            if (token is not JObject row) continue;
+            byte side = (byte)((int?)row["side"] ?? 0);
+            if (side == 0) continue;
+
+            WarSideState st = model.GetOrCreateSideState(side);
+            if (row["points"] is JArray pts && pts.Count == WarCategoryProduction.CategoryCount)
+            {
+                int sum = 0;
+                for (int i = 0; i < WarCategoryProduction.CategoryCount; i++)
+                {
+                    int v = Math.Clamp((int?)pts[i] ?? 0, 0, WarCategoryProduction.MaxPointsPerCategory);
+                    st.Production.Points[i] = v;
+                    sum += v;
+                }
+                if (sum < WarCategoryProduction.MinTotalPoints)
+                    st.Production.ResetDefaults();
+            }
+
+            if (TryCycleNumber(row["synthetic"], out float synth) && synth >= 0f)
+                st.Production.SyntheticCapacity = synth;
+
+            st.Focus.ActiveFocusId = Math.Clamp((int?)row["activeFocus"] ?? 0, 0, WarFocusTree.FocusCountPerSide);
+            if (TryCycleNumber(row["activeElapsed"], out float elapsed) && elapsed >= 0f)
+                st.Focus.ActiveElapsedSec = elapsed;
+
+            if (row["completedMask"]?.Type == JTokenType.String &&
+                ulong.TryParse((string)row["completedMask"], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong mask))
+            {
+                st.Focus.CompletedMask = mask;
+                WarFocusTree.SyncFocusEffects(model, side, mask);
+            }
+
+            if (TryCycleNumber(row["gdp"], out float gdp) && gdp > 0f)
+                st.Economy.GdpMillions = gdp;
+            int mpTotal = (int?)row["mpTotal"] ?? 0;
+            if (mpTotal > 0) st.Economy.ManpowerTotal = mpTotal;
+            int mpCas = (int?)row["mpCasualties"] ?? 0;
+            if (mpCas >= 0) st.Economy.ManpowerCasualties = mpCas;
+
+            WarCategoryProduction.RecomputeDerivedMetrics(model, side);
         }
     }
 

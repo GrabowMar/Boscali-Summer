@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.Sprites;
 using UnityEngine.UI;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Support.Domain;
@@ -40,10 +41,15 @@ internal sealed partial class OpsSitesPanel
 
     private bool CanLink(out WarOpsSiteView sat)
     {
-        return TryBestSite(WarOpsSiteKind.Satellite, out sat) && WarState.Available && sat.Alive && sat.Side == WarState.LocalSide &&
-            hasOwnBase && Authority.Clears(WarOpsFamily.Space, 2) &&
+        if (!TryBestSite(WarOpsSiteKind.Satellite, out sat) || !WarState.Available || !sat.Alive || sat.Side != WarState.LocalSide)
+            return false;
+        if (HasSpaceDenial(WarState.Snapshot.Effects, sat.Side, WarState.GameTime))
+            return false;
+        if (SupportFrontState.OpsWithoutFob)
+            return true;
+        return hasOwnBase && Authority.Clears(WarOpsFamily.Space, 2) &&
             TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) && pad.Alive && pad.Tier >= 2 &&
-            pad.Phase != WarOpsSiteView.PhaseMoving && !HasSpaceDenial(WarState.Snapshot.Effects, sat.Side, WarState.GameTime);
+            pad.Phase != WarOpsSiteView.PhaseMoving;
     }
 
     private void ToggleFeed()
@@ -54,8 +60,9 @@ internal sealed partial class OpsSitesPanel
         {
             linkedSide = sat.Side;
             linkedSatellite = sat.Id;
-            feedZone = selectedZoneId;
-            feedView = selectedZoneId == 0 ? FeedView.Pass : FeedView.Sector;
+            if (feedZone == 0 && sat.ActiveUntil > WarState.GameTime)
+                feedZone = sat.ZoneId;
+            feedView = feedZone == 0 ? FeedView.Pass : FeedView.Sector;
             nextFeedSample = 0f;
         }
         Refresh();
@@ -65,7 +72,7 @@ internal sealed partial class OpsSitesPanel
     {
         linkedSatellite = linkedSide = 0;
         feedZoom = 1;
-        feedView = FeedView.Sector;
+        feedView = FeedView.Pass;
         if (feed != null && feed.Rect != null)
         {
             feed.Disconnect();
@@ -77,9 +84,8 @@ internal sealed partial class OpsSitesPanel
     private void SelectFeedZone(float x, float z)
     {
         if (!FeedLinked || !TryFindNearestZone(x, z, out WarZoneView zone)) return;
-        // A click in the image only changes the selected zone, even while a map order is armed.
         CancelArmedAndPick(false);
-        selectedZoneId = zone.Id;
+        feedZone = zone.Id;
         ShowFeedView(FeedView.Sector);
     }
 
@@ -98,25 +104,20 @@ internal sealed partial class OpsSitesPanel
         bool linked = FeedLinked;
         feed.SetShown(linked);
         feedControls.SetShown(linked);
-        string status = !hasOwnBase ? "Found a FOB to build a Tracking Array" :
-            c.SpaceDenied ? "Signal lost · Space denied" :
-            !Authority.Clears(WarOpsFamily.Space, 2) ? Authority.LockReason(WarOpsFamily.Space, 2) :
-            !TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) || !pad.Alive || pad.Tier < 2 ? "Requires Tracking Array · Space L2" :
-            !ready ? "Waiting for satellite uplink" : SatelliteWhere(in c);
-        if (linked) status += " · Click image to select a sector";
-        feedHeader.Set(linked ? "Satellite image · Linked" : "Satellite image", status, null,
+        string status = c.SpaceDenied ? "Signal lost · Space denied"
+            : c.NoFob ? (ready ? SatelliteWhere(in c) : "Satellite link standing by")
+            : !hasOwnBase ? "Found a FOB to build a Tracking Array"
+            : !Authority.Clears(WarOpsFamily.Space, 2) ? Authority.LockReason(WarOpsFamily.Space, 2)
+            : !TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) || !pad.Alive || pad.Tier < 2 ? "Requires Tracking Array · Space L2"
+            : !ready ? "Waiting for satellite uplink" : SatelliteWhere(in c);
+        if (linked) status += " · Click image to inspect sector";
+        feedHeader.Set(linked ? "Satellite feed · Linked" : "Satellite feed", status, null,
             linked ? AvState.Ready : ready ? AvState.Info : AvState.Inert);
         if (SetButton(linkButton, linked ? "UNLINK" : "LINK", linked ? AvButtonStyle.Quiet : AvButtonStyle.Primary,
                 ready, linked ? AvIcon.Unlink : AvIcon.Link)) feedHeader.Owner.RequestRelayout();
         if (!linked) return;
-        if (feedZone != selectedZoneId)
-        {
-            feedZone = selectedZoneId;
-            feedView = c.HasTarget ? FeedView.Sector : FeedView.Pass;
-            nextFeedSample = 0f;
-        }
         AvControl[] buttons = feedControls.Controls;
-        buttons[0].Interactable = c.HasTarget;
+        buttons[0].Interactable = feedZone != 0 && WarState.TryGetZone(feedZone, out _);
         buttons[3].Label = feedZoom + "x";
         TickFeed();
     }
@@ -126,7 +127,8 @@ internal sealed partial class OpsSitesPanel
         if (!FeedLinked || Time.unscaledTime < nextFeedSample || feed.Rect == null || !feed.Rect.gameObject.activeInHierarchy) return;
         nextFeedSample = Time.unscaledTime + .2f;
         if (!CanLink(out WarOpsSiteView sat) || sat.Id != linkedSatellite) { CloseFeed(); return; }
-        TryGetSelectedZone(out WarZoneView zone);
+        WarZoneView zone = default;
+        if (feedZone != 0) WarState.TryGetZone(feedZone, out zone);
         feed.Sample(in sat, in zone, ref feedView, feedZoom);
         AvControl[] buttons = feedControls.Controls;
         for (int i = 0; i < 3; i++)
@@ -174,7 +176,7 @@ internal sealed partial class OpsSitesPanel
             Restyle();
         }
 
-        public override float Measure(float availableWidth) => Mathf.Clamp(availableWidth * .36f, 130f, 190f);
+        public override float Measure(float availableWidth) => Mathf.Clamp(availableWidth * .36f, 130f, 184f);
 
         public override void Place(AvSlot slot)
         {
@@ -224,18 +226,17 @@ internal sealed partial class OpsSitesPanel
             bool still = imaging && !gmti && sat.Mode == 1;
             Vector2 task = new Vector2(sat.TargetX, sat.TargetZ);
             float radius = gmti ? 12000f : still ? 18000f : 9000f;
-            if (zone.X == task.x && zone.Z == task.y) radius = Mathf.Max(zone.RadiusM, radius);
+            if (zone.Id != 0 && zone.X == task.x && zone.Z == task.y) radius = Mathf.Max(zone.RadiusM, radius);
             SampleMovers(map, gmti, task, radius);
             if (still && exposureTime != sat.ActiveFrom)
             {
-                // Preserve a single sighting across zoom and pan. Joining after the frame never reveals later positions.
                 exposureTime = sat.ActiveFrom;
                 exposureCount = time - sat.ActiveFrom <= 2f ? CaptureFrame(map, task, radius) : 0;
             }
-            Vector2 center = new Vector2(zone.X, zone.Z);
+            Vector2 center = zone.Id != 0 ? new Vector2(zone.X, zone.Z) : imaging ? task : Vector2.zero;
             if (view == FeedView.Sector && gmti && sat.Mode == 1 && (center - task).sqrMagnitude <= radius * radius)
                 center = task;
-            if (view == FeedView.Track && following == null) view = FeedView.Sector;
+            if (view == FeedView.Track && following == null) view = zone.Id != 0 ? FeedView.Sector : FeedView.Pass;
             if (view == FeedView.Track)
             {
                 GlobalPosition p = following.trackingInfo.lastKnownPosition;
@@ -314,7 +315,6 @@ internal sealed partial class OpsSitesPanel
                     if (DistSq(p.x, p.z, target.x, target.y) <= radius * radius) movers[moverCount++] = icon;
                 }
             if (previous > moverCount) Array.Clear(movers, moverCount, previous - moverCount);
-            // A sweep refresh takes up to five seconds. Hold the last fix between reports without sampling the unit.
             if (Array.IndexOf(movers, following, 0, moverCount) < 0 &&
                 (!gmti || following == null || following.trackingInfo == null || Time.timeSinceLevelLoad - following.trackingInfo.lastSpottedTime > 6f ||
                  following.trackingInfo.Observed())) following = null;

@@ -7,7 +7,7 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 
 internal static partial class MenuGame
 {
-    private const int MaxCalls = 12, MaxFilters = 8;
+    private const int MaxCalls = 12, MaxFilters = 16;
     private const string FilterOn = " [ON]";
 
     private static void ReadSkylark(MenuWorld w)
@@ -82,6 +82,8 @@ internal static partial class MenuGame
         w.BoardAvailable = true;
         w.BoardOn = TacBoardState.Enabled;
         w.BoardScope = MenuCatalog.ScopeIndex(TacBoardState.ScopeMode);
+        w.BoardDeclutter = (int)TacBoardState.Declutter;
+        w.MissileCamOn = TacBoardState.PageMissileCam;
     }
 
     private static void ReadCabin(MenuWorld w)
@@ -96,6 +98,12 @@ internal static partial class MenuGame
             w.TerrainAvailable = true;
             w.TerrainGhost = MenuCatalog.Nearest(MenuCatalog.GhostSteps, CommandOverlayState.TerrainGhost);
         }
+        if (CockpitState.Markpoint.Available)
+        {
+            w.MarkpointAvailable = true;
+            w.MarkpointActive = CockpitState.Markpoint.Active;
+            w.MarkpointLabel = CockpitState.Markpoint.Label ?? "MK1";
+        }
     }
 
     private static void ReadRadio(MenuWorld w)
@@ -107,31 +115,55 @@ internal static partial class MenuGame
         w.ReceiverAvailable = RadioState.ReceiverAvailable;
         w.ReceiverOn = RadioState.ReceiverOn;
         w.Station = RadioState.ReceiverStation ?? "";
+        w.MilitaryChatterAvailable = true;
+        w.MilitaryChatterOn = RadioState.MilitaryChatterOn;
     }
 
     private static void ReadComms(MenuWorld w)
     {
-        if (!CommsState.QuickCalls.Available) return;
-        w.CallsAvailable = true;
-        w.CanCall = CommsState.QuickCalls.CanCall;
-        int count = Math.Min(CommsState.QuickCalls.CallCount, MaxCalls);
-        for (int i = 0; i < count; i++) w.CallLabels.Add(CommsState.QuickCalls.CallLabel(i) ?? "");
+        if (CommsState.QuickCalls.Available)
+        {
+            w.CallsAvailable = true;
+            w.CanCall = CommsState.QuickCalls.CanCall;
+            int count = Math.Min(CommsState.QuickCalls.CallCount, MaxCalls);
+            for (int i = 0; i < count; i++) w.CallLabels.Add(CommsState.QuickCalls.CallLabel(i) ?? "");
+        }
+        if (CommsState.Pings.Available)
+        {
+            w.PingsAvailable = true;
+            w.CanPing = CommsState.Pings.CanPing;
+            if (TryGetHudTargetPos(out _, out string label)) w.PingTargetLabel = label;
+            else if (CockpitState.Markpoint.Available && CockpitState.Markpoint.Active) w.PingTargetLabel = "MARK MK1";
+            else w.PingTargetLabel = "AIRCRAFT";
+        }
     }
 
     private static void ReadWing(MenuWorld w)
     {
-        if (!WingRosterState.WingOrders.Available) return;
-        w.Wingmen = WingRosterState.WingOrders.Members;
-        w.SkywellWingman = WingRosterState.WingOrders.SkywellAvailable;
-        w.SkywellRequested = WingRosterState.WingOrders.SkywellActive;
-        w.Shape = MenuText.Upper(WingRosterState.WingOrders.Shape, 40);
-        for (int i = 0, n = WingRosterState.WingOrders.ShapeCount; i < n; i++)
-            w.Shapes.Add(new WorldShape
-            {
-                Name = WingRosterState.WingOrders.ShapeLabel(i),
-                Family = WingRosterState.WingOrders.ShapeFamily(i),
-                Active = WingRosterState.WingOrders.ShapeActive(i),
-            });
+        if (WingRosterState.WingOrders.Available)
+        {
+            w.Wingmen = WingRosterState.WingOrders.Members;
+            w.SkywellWingman = WingRosterState.WingOrders.SkywellAvailable;
+            w.SkywellRequested = WingRosterState.WingOrders.SkywellActive;
+            w.Shape = MenuText.Upper(WingRosterState.WingOrders.Shape, 40);
+            for (int i = 0, n = WingRosterState.WingOrders.ShapeCount; i < n; i++)
+                w.Shapes.Add(new WorldShape
+                {
+                    Name = WingRosterState.WingOrders.ShapeLabel(i),
+                    Family = WingRosterState.WingOrders.ShapeFamily(i),
+                    Active = WingRosterState.WingOrders.ShapeActive(i),
+                });
+        }
+        if (WingRosterState.ExtendedOrders.Available)
+        {
+            w.WingExtendedAvailable = true;
+            w.CanCallWingman = WingRosterState.ExtendedOrders.CanCallWingman;
+            w.HasParkedWing = WingRosterState.ExtendedOrders.HasParkedWing;
+            w.HasSecondElement = WingRosterState.ExtendedOrders.HasSecondElement;
+            w.WingRescueAvailable = WingRosterState.ExtendedOrders.RescueAvailable;
+            w.WingLaunchField = WingRosterState.ExtendedOrders.LaunchFieldName ?? "";
+            w.WingSpacing = WingRosterState.ExtendedOrders.SpacingLabel ?? "";
+        }
     }
 
     private static void ReadFilters(MenuWorld w)
@@ -181,11 +213,26 @@ internal static partial class MenuGame
             case "wing/rtb": return () => WingRosterState.WingOrders.ReturnToBase();
             case "wing/skywell": return () => WingRosterState.WingOrders.SkywellRearm(false);
             case "wing/skywell/cancel": return () => WingRosterState.WingOrders.SkywellRearm(true);
+            case "wing/call": return () => WingRosterState.ExtendedOrders.CallWingman();
+            case "wing/parked": return () => WingRosterState.ExtendedOrders.LaunchParked();
+            case "wing/field": return () => WingRosterState.ExtendedOrders.NextLaunchField();
+            case "wing/buddy": return () => WingRosterState.ExtendedOrders.BuddyAttack();
+            case "wing/scout": return () => WingRosterState.ExtendedOrders.ScoutAhead();
+            case "wing/orbit": return () => WingRosterState.ExtendedOrders.OrbitHere();
+            case "wing/spacing": return () => WingRosterState.ExtendedOrders.CycleSpacing();
+            case "wing/rescue": return () => WingRosterState.ExtendedOrders.OrderRescue();
             case "cockpit/music": return () => RadioState.DeckTogglePlayback();
             case "cockpit/trknext": return () => RadioState.DeckNext();
             case "cockpit/trkprev": return () => RadioState.DeckPrevious();
             case "cockpit/receiver": return () => RadioState.ReceiverToggle();
             case "cockpit/seek": return () => RadioState.ReceiverSeek(1);
+            case "cockpit/chatter": return () => RadioState.ToggleMilitaryChatter();
+            case "view/mark/drop": return () => CockpitState.Markpoint.DropBoresight();
+            case "view/mark/clear": return () => CockpitState.Markpoint.Clear();
+            case "comms/ping/attack": return () => SendPing("ATTACK");
+            case "comms/ping/defend": return () => SendPing("DEFEND");
+            case "comms/ping/watch": return () => SendPing("WATCH");
+            case "comms/ping/sead": return () => SendPing("SEAD");
             case "cockpit/kneeboard": return () => { if (CockpitState.Kneeboard.Available) CockpitState.Kneeboard.Selected = CockpitState.Kneeboard.Selected + 1; };
             case "hud/grid": return () => { if (CommandOverlayState.GetTerrainGhost != null) CommandOverlayState.TerrainGhost = Next(MenuCatalog.GhostSteps, CommandOverlayState.TerrainGhost); };
             case "flight/sk/drive": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetDrive((AircraftCapabilityState.Skylark.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
@@ -216,6 +263,8 @@ internal static partial class MenuGame
             case "view/drone-command/cover": return DroneOrder(DroneTacticalOrder.Cover);
             case "view/drone-command/radar-decoy": return DroneOrder(DroneTacticalOrder.RadarDecoy);
             case "hud/board": return OnBoard(() => TacBoardState.Enabled = !TacBoardState.Enabled);
+            case "hud/declutter": return OnBoard(() => TacBoardState.Declutter = (BoardDeclutter)(((int)TacBoardState.Declutter + 1) % 3));
+            case "hud/mslcam": return OnBoard(() => TacBoardState.PageMissileCam = !TacBoardState.PageMissileCam);
             case "hud/scope": return OnBoard(CycleScope);
             case "hud/sway": return OnBoard(() => TacBoardState.Sway = !TacBoardState.Sway);
             case "hud/reset": return OnBoard(TacBoardState.ResetToDefaults);
@@ -274,5 +323,39 @@ internal static partial class MenuGame
         int cur = 0;
         for (int i = 0; i < n; i++) if (WingRosterState.WingOrders.ShapeActive(i)) { cur = i; break; }
         WingRosterState.WingOrders.SelectShape((cur + 1) % n);
+    }
+
+    private static bool TryGetHudTargetPos(out GlobalPosition pos, out string label)
+    {
+        pos = default;
+        label = "";
+        CombatHUD hud = CombatHUD.i;
+        System.Collections.Generic.List<Unit> targets = hud != null ? hud.GetTargetList() : null;
+        for (int i = 0; targets != null && i < targets.Count; i++)
+        {
+            Unit u = targets[i];
+            if (u == null || u.disabled) continue;
+            pos = u.GlobalPosition();
+            label = u.definition != null ? u.definition.unitName : "HUD TGT";
+            return true;
+        }
+        return false;
+    }
+
+    private static void SendPing(string code)
+    {
+        if (!CommsState.Pings.Available || !CommsState.Pings.CanPing) return;
+        if (TryGetHudTargetPos(out GlobalPosition pos, out _)) { CommsState.Pings.SendWorldPing(code, pos.x, pos.y, pos.z); return; }
+        if (CockpitState.Markpoint.Available && CockpitState.Markpoint.Active)
+        {
+            GlobalPosition mp = CockpitState.Markpoint.GlobalPos;
+            CommsState.Pings.SendWorldPing(code, mp.x, mp.y, mp.z);
+            return;
+        }
+        if (TryAircraft(out Aircraft a))
+        {
+            GlobalPosition ap = a.GlobalPosition();
+            CommsState.Pings.SendWorldPing(code, ap.x, ap.y, ap.z);
+        }
     }
 }

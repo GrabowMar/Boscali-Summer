@@ -942,7 +942,8 @@ internal static class WingHudTint
             try { marker.UpdateColor(); }
             catch (Exception e) { ModLog.WarnOnce("WingHudTint.Restore", e); }
     }
-    public static void Reassert(Unit unit) { if (TryMarker(unit, out HUDUnitMarker marker)) Apply(marker); }
+
+    public static void Reassert(Unit unit) { }
 
     private static bool TryMarker(Unit unit, out HUDUnitMarker marker)
     {
@@ -951,13 +952,247 @@ internal static class WingHudTint
         return unit != null && hud != null && hud.TryGetMarker(unit, out marker) && marker != null;
     }
 
-    internal static void Apply(HUDUnitMarker marker)
+    // Keep native ColorTheme IFF colors on HUDUnitMarker; 1st-person HMD tags are drawn by WingHmdMarkers.
+    internal static void Apply(HUDUnitMarker marker) { }
+}
+
+internal sealed class WingHmdMarkers : IWingService
+{
+    private const float CosLookCone = 0.81915204f; // 35 deg half-angle look cone
+    private const int MaxMembers = 4, MaxTargetTicks = 8, MaxSarBeacons = 4;
+    private static readonly string[] MemberNumbers = { "1", "2", "3", "4" };
+
+    public string Name => "HmdMarkers";
+
+    private readonly HudMarkerCanvas canvas = new HudMarkerCanvas();
+    private readonly List<Aircraft> clientMembers = new List<Aircraft>(8);
+    private readonly List<Unit> downedScratch = new List<Unit>(8);
+    private readonly List<Unit> drawnTargets = new List<Unit>(MaxTargetTicks);
+    private TMP_Text[] memberLabels, sarLabels;
+    private AvVector vectors;
+    private bool wanted, subscribed;
+    private float nextDownedPoll;
+
+    public void Activate()
     {
-        if (ForeignMods.HudOverlaysYielded || marker.image == null || marker.selected || WingSettings.Instance.MapMarkers.Value == HighlightMode.Off) return;
-        WingMarkers.Role role = WingMarkers.RoleOf(marker.unit, out int element, out _);
-        if (role == WingMarkers.Role.None) return;
-        Color tint = WingMarkers.ColorOf(role, element);
-        marker.image.color = new Color(tint.r, tint.g, tint.b, marker.image.color.a);
+        Reset();
+        if (!subscribed) { subscribed = true; HudLayer.Paint += OnPaint; }
+    }
+
+    public void Deactivate()
+    {
+        if (subscribed) { subscribed = false; HudLayer.Paint -= OnPaint; }
+        Reset();
+    }
+
+    public void FixedTick(float dt) { }
+
+    public void Tick(float dt)
+    {
+        if (!TryGetCockpitContext(out CameraStateManager camState, out Aircraft me) ||
+            WingSettings.Instance == null || WingSettings.Instance.MapMarkers.Value == HighlightMode.Off)
+        {
+            Hide();
+            return;
+        }
+
+        bool layer = HudLayer.Enabled && HudLayer.Ensure();
+        if (canvas.Root != null && layer != canvas.InLayer) Reset();
+        if (canvas.Root == null) Build(layer);
+        if (canvas.Root == null) { wanted = false; return; }
+
+        wanted = true;
+        if (!canvas.InLayer) Render(camState.mainCamera, default, me);
+    }
+
+    private void OnPaint(HudView view)
+    {
+        if (!canvas.InLayer || !wanted || canvas.Root == null || !view.Valid || !HudLayer.Enabled) return;
+        if (!TryGetCockpitContext(out _, out Aircraft me) ||
+            WingSettings.Instance == null || WingSettings.Instance.MapMarkers.Value == HighlightMode.Off)
+        {
+            Hide();
+            return;
+        }
+        canvas.FitToLayer(view);
+        Render(view.Cam, view, me);
+    }
+
+    private static bool TryGetCockpitContext(out CameraStateManager camState, out Aircraft me)
+    {
+        camState = null;
+        me = null;
+        if (Application.isBatchMode || ForeignMods.HudOverlaysYielded || !CockpitOverlayGate.Open()) return false;
+        camState = SceneSingleton<CameraStateManager>.i;
+        if (camState == null || camState.currentState != camState.cockpitState || camState.mainCamera == null) return false;
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        me = hud != null ? hud.aircraft : null;
+        return me != null && !me.disabled && !me.HasEjected();
+    }
+
+    private void Build(bool layer)
+    {
+        canvas.Create("WingCommand_HmdMarkers", null, layer);
+        if (canvas.Root == null) return;
+        bool nativeStyle = VanillaHudStyle.TryCockpit(out VanillaHudStyle.CockpitStyle style);
+        TMP_FontAsset font = nativeStyle ? style.Font : null;
+        Material material = nativeStyle ? style.FontMaterial : null;
+        if (font == null && VanillaHudStyle.TryHudFont(out TMP_FontAsset hudFont, out Material hudMaterial))
+        {
+            font = hudFont;
+            material = hudMaterial;
+        }
+        if (font == null) font = AvType.VanillaFallback;
+
+        vectors = AvVector.Create(canvas.Root, "WingHmdVectors", 64);
+        memberLabels = new TMP_Text[MaxMembers];
+        for (int i = 0; i < MaxMembers; i++)
+            memberLabels[i] = CreateTag(canvas.Root, "WingNum" + (i + 1), font, material, 13f, TextAlignmentOptions.MidlineLeft);
+
+        sarLabels = new TMP_Text[MaxSarBeacons];
+        for (int i = 0; i < MaxSarBeacons; i++)
+            sarLabels[i] = CreateTag(canvas.Root, "WingSar" + i, font, material, 12f, TextAlignmentOptions.Bottom);
+    }
+
+    private static TMP_Text CreateTag(RectTransform parent, string name, TMP_FontAsset font, Material material, float size, TextAlignmentOptions align)
+    {
+        TextMeshProUGUI label = HudText.Make(parent, name, font, material, align, size, TextOverflowModes.Overflow);
+        RectTransform rt = label.rectTransform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(48f, 20f);
+        label.richText = false;
+        label.fontStyle = FontStyles.Bold;
+        label.gameObject.SetActive(false);
+        return label;
+    }
+
+    private void Render(Camera cam, HudView view, Aircraft me)
+    {
+        if (cam == null || canvas.Root == null) return;
+        Color allClear = VanillaHudStyle.Colours.AllClear;
+        Rgba allClearRgba = allClear.ToRgba();
+        float halfW = canvas.Root.rect.width * 0.5f - 28f;
+        float halfH = canvas.Root.rect.height * 0.5f - 28f;
+        Vector3 eye = cam.transform.position;
+        Vector3 fwd = cam.transform.forward;
+
+        AvQuadBuffer buf = vectors != null ? vectors.Buffer : null;
+        buf?.Clear();
+
+        int shownMembers = 0;
+        WingService w = WingService.Instance;
+        if (w != null)
+        {
+            for (int i = 0; i < w.Members.Count && shownMembers < MaxMembers; i++)
+            {
+                WingMember m = w.Members[i];
+                if (m.Released || !m.Alive || m.Aircraft == null || m.Aircraft.disabled || m.Number < 1 || m.Number > MaxMembers) continue;
+                Vector3 pos = m.Aircraft.transform.position;
+                if (!InCone(eye, fwd, pos) || !canvas.Project(cam, view, pos, out Vector2 local)) continue;
+                if (Mathf.Abs(local.x) > halfW || Mathf.Abs(local.y) > halfH) continue;
+                PlaceTag(memberLabels[shownMembers++], local + new Vector2(14f, 8f), MemberNumbers[m.Number - 1], allClear);
+            }
+
+            if (WingSettings.Instance.MapMarkers.Value == HighlightMode.WingAndTargets && buf != null)
+            {
+                drawnTargets.Clear();
+                for (int i = 0; i < w.Members.Count && drawnTargets.Count < MaxTargetTicks; i++)
+                {
+                    WingMember m = w.Members[i];
+                    if (m.Released || !m.Alive) continue;
+                    Unit target = WingMarkers.TargetOf(m);
+                    if (target == null || target.disabled || target.NetworkHQ == null || target.NetworkHQ == me.NetworkHQ || ContainsUnit(drawnTargets, target)) continue;
+                    drawnTargets.Add(target);
+                    if (!canvas.Project(cam, view, target.transform.position, out Vector2 local)) continue;
+                    if (Mathf.Abs(local.x) > halfW || Mathf.Abs(local.y) > halfH) continue;
+                    AvStrokes.Line(buf, local.x + 18f, local.y + 5f, local.x + 14f, local.y, 1.5f, allClearRgba);
+                    AvStrokes.Line(buf, local.x + 14f, local.y, local.x + 18f, local.y - 5f, 1.5f, allClearRgba);
+                }
+            }
+        }
+        else if (WingRosterState.Count > 0)
+        {
+            WingRosterState.ResolveAircraft(clientMembers);
+            for (int i = 0; i < clientMembers.Count && i < MaxMembers && shownMembers < MaxMembers; i++)
+            {
+                Aircraft wingman = clientMembers[i];
+                if (wingman == null || wingman.disabled || ReferenceEquals(wingman, me)) continue;
+                Vector3 pos = wingman.transform.position;
+                if (!InCone(eye, fwd, pos) || !canvas.Project(cam, view, pos, out Vector2 local)) continue;
+                if (Mathf.Abs(local.x) > halfW || Mathf.Abs(local.y) > halfH) continue;
+                PlaceTag(memberLabels[shownMembers++], local + new Vector2(14f, 8f), MemberNumbers[i], allClear);
+            }
+        }
+
+        if (Time.unscaledTime >= nextDownedPoll)
+        {
+            nextDownedPoll = Time.unscaledTime + 0.25f;
+            downedScratch.Clear();
+            WingSearchAndRescue.CollectDowned(downedScratch);
+        }
+
+        int shownSar = 0;
+        for (int i = 0; i < downedScratch.Count && shownSar < MaxSarBeacons; i++)
+        {
+            Unit pilot = downedScratch[i];
+            if (pilot == null || pilot.disabled) continue;
+            if (me.NetworkHQ != null && pilot.NetworkHQ != null && pilot.NetworkHQ != me.NetworkHQ) continue;
+            if (!canvas.Project(cam, view, pilot.transform.position, out Vector2 local)) continue;
+            if (Mathf.Abs(local.x) > halfW || Mathf.Abs(local.y) > halfH) continue;
+            if (buf != null) AvStrokes.Diamond(buf, local.x, local.y, 9f, 1.4f, allClearRgba);
+            PlaceTag(sarLabels[shownSar++], local + new Vector2(0f, 13f), "SAR", allClear);
+        }
+
+        for (int i = shownMembers; memberLabels != null && i < memberLabels.Length; i++) AvBind.Active(memberLabels[i], false);
+        for (int i = shownSar; sarLabels != null && i < sarLabels.Length; i++) AvBind.Active(sarLabels[i], false);
+        if (vectors != null) vectors.Commit();
+    }
+
+    private static bool InCone(Vector3 eye, Vector3 fwd, Vector3 pos)
+    {
+        Vector3 to = pos - eye;
+        float sqr = to.sqrMagnitude;
+        return sqr >= 1f && Vector3.Dot(fwd, to) / Mathf.Sqrt(sqr) >= CosLookCone;
+    }
+
+    private static bool ContainsUnit(List<Unit> list, Unit unit)
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (ReferenceEquals(list[i], unit)) return true;
+        return false;
+    }
+
+    private static void PlaceTag(TMP_Text label, Vector2 pos, string text, Color color)
+    {
+        if (label == null) return;
+        AvBind.Active(label, true);
+        AvBind.Text(label, text);
+        AvBind.Color(label, color);
+        RectTransform rt = label.rectTransform;
+        if (rt.anchoredPosition != pos) rt.anchoredPosition = pos;
+    }
+
+    private void Hide()
+    {
+        wanted = false;
+        if (memberLabels != null)
+            for (int i = 0; i < memberLabels.Length; i++) AvBind.Active(memberLabels[i], false);
+        if (sarLabels != null)
+            for (int i = 0; i < sarLabels.Length; i++) AvBind.Active(sarLabels[i], false);
+        if (vectors != null) { vectors.Buffer.Clear(); vectors.Commit(); }
+    }
+
+    private void Reset()
+    {
+        wanted = false;
+        nextDownedPoll = 0f;
+        downedScratch.Clear();
+        drawnTargets.Clear();
+        clientMembers.Clear();
+        canvas.Clear();
+        memberLabels = null;
+        sarLabels = null;
+        vectors = null;
     }
 }
 

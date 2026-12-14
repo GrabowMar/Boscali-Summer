@@ -128,9 +128,18 @@ internal sealed class SystemsPage : ScopePageBase
         }
         if (d.ClockS >= 0f && d.ClockS < int.MaxValue)
         {
-            ReadOnlySpan<char> elapsed = ScopeStr.Elapsed((int)d.ClockS);
-            if (right - ScopeCanvas.TextW(elapsed) >= timeEnd + 6f)
-                g.Text(elapsed, right, r1, Ink, HudType.Label, ScopeAlign.Right);
+            string ap = CockpitState.Autopilot.Available && CockpitState.Autopilot.Engaged ? CockpitState.Autopilot.Status : null;
+            if (!string.IsNullOrEmpty(ap))
+            {
+                if (right - ScopeCanvas.TextW(ap) >= timeEnd + 6f)
+                    g.Text(ap, right, r1, Hi, HudType.Label, ScopeAlign.Right, true);
+            }
+            else
+            {
+                ReadOnlySpan<char> elapsed = ScopeStr.Elapsed((int)d.ClockS);
+                if (right - ScopeCanvas.TextW(elapsed) >= timeEnd + 6f)
+                    g.Text(elapsed, right, r1, Ink, HudType.Label, ScopeAlign.Right);
+            }
         }
 
         if (!d.HasWind) g.Text("--", tx, r2, Dim, HudType.Label);

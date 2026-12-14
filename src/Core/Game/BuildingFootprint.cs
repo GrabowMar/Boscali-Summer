@@ -10,10 +10,15 @@ namespace BoscaliSummer.Core.Game
         private static readonly List<Renderer> measureRendererBuffer = new List<Renderer>(32);
 
         public static void Measure(MapBuilding building, float? streetLevel,
-            out GlobalPosition ruin, out Vector2 halfExtents, out Vector3 scar)
+            out GlobalPosition ruin, out Vector2 halfExtents, out Vector3 scar) =>
+            Measure(building, streetLevel, out ruin, out halfExtents, out scar, out _);
+
+        public static void Measure(MapBuilding building, float? streetLevel,
+            out GlobalPosition ruin, out Vector2 halfExtents, out Vector3 scar, out float height)
         {
             ruin = building.transform.GlobalPosition();
             halfExtents = new Vector2(8f, 8f);
+            height = 12f;
             measureRendererBuffer.Clear();
             building.GetComponentsInChildren(false, measureRendererBuffer);
             Bounds bounds = default;
@@ -30,6 +35,7 @@ namespace BoscaliSummer.Core.Game
             if (found)
             {
                 halfExtents = new Vector2(Mathf.Max(3f, bounds.extents.x), Mathf.Max(3f, bounds.extents.z));
+                height = Mathf.Clamp(bounds.size.y, 4f, 90f);
                 float ground = streetLevel ?? Mathf.Max(building.transform.position.y, bounds.min.y);
                 Vector3 anchor = bounds.center;
                 anchor.y = ground + 0.5f;

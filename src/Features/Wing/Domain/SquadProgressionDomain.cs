@@ -585,6 +585,7 @@ internal static class EmblemMarks
     private static byte[][] planes;
     private static int[] order;
     private static int cells, plane, count = -1, held;
+    private static bool deltaEncoded;
     private static float unit;
 
     public static void Sample(int mark, float x, float y, out float figure, out float gold, out float red, out float line)
@@ -629,6 +630,17 @@ internal static class EmblemMarks
                     while (read < art.Length && (got = inflate.Read(art, read, art.Length - read)) > 0) read += got;
                     if (read != art.Length) return null;
                 }
+                if (deltaEncoded)
+                {
+                    int rows = cells * 4;
+                    for (int row = 0; row < rows; row++)
+                    {
+                        int start = row * cells;
+                        byte prev = art[start];
+                        for (int col = 1; col < cells; col++)
+                            art[start + col] = prev = unchecked((byte)(prev + art[start + col]));
+                    }
+                }
                 if (held == Held)
                 {
                     planes[order[0]] = null;
@@ -645,8 +657,23 @@ internal static class EmblemMarks
 
     internal static string LoadError { get; private set; }
 
-    // The packed emblem art (EAR2), handed in by the runtime so this layer never touches the asset loader.
+    // The packed emblem art (EAR2/EAR3), handed in by the runtime so this layer never touches the asset loader.
     internal static Func<byte[]> Source;
+
+    internal static void Reset()
+    {
+        lock (Gate)
+        {
+            packed = null;
+            planes = null;
+            order = null;
+            cells = plane = held = 0;
+            deltaEncoded = false;
+            count = -1;
+            unit = 0f;
+            LoadError = null;
+        }
+    }
 
     private static void Open()
     {
@@ -657,8 +684,10 @@ internal static class EmblemMarks
             try
             {
                 packed = Source?.Invoke();
-                if (packed != null && packed.Length > Header && packed[0] == 'E' && packed[1] == 'A' && packed[2] == 'R' && packed[3] == '2')
+                if (packed != null && packed.Length > Header &&
+                    packed[0] == 'E' && packed[1] == 'A' && packed[2] == 'R' && (packed[3] == '2' || packed[3] == '3'))
                 {
+                    deltaEncoded = packed[3] == '3';
                     cells = packed[5] | packed[6] << 8;
                     if (cells >= 32 && packed.Length >= Header + packed[4] * 8)
                     {

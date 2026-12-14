@@ -275,9 +275,10 @@ internal static class MfdSinglePanelPatch
         if (!MfdColumnFold.Folded || !MfdPresentation.Expanded || button == null) return true;
         MFDScreen page = ScreenFor(mfd, button, left);
         if (page == null) return true;
-        if (MfdRailKey.CanSelect(button, page))
-            MfdColumnFold.Select(page);
-        return false;
+        if (!MfdRailKey.CanSelect(button, page)) return false;
+        if (page.isActive) page.CloseScreen(Screen.width * (left ? Vector3.left : Vector3.right));
+        MfdColumnFold.Unfold(page);
+        return true;
     }
 
     private static void AfterPress(VirtualMFD mfd, Button button, bool left)

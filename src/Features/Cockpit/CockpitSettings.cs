@@ -77,10 +77,10 @@ internal sealed class CockpitControlsSettings
     public CockpitControlsSettings(ModuleContext ctx)
     {
         SettingsSection autopilot = ctx.Settings("Autopilot");
-        OnRadialBinding = autopilot.ClientToggle("InteractionMenuOnRadialBinding", false,
-            "Off (default): the game's Radial Menu binding opens the game's own wheel, and the interaction menu opens only on AceRadialKey. " +
-            "On: the interaction menu takes that binding (HOTAS or gamepad button) and the native wheel stays closed; other mods that add " +
-            "entries to the native wheel are then out of reach.",
+        OnRadialBinding = autopilot.ClientToggle("InteractionMenuOnRadialBinding", true,
+            "On (default): the interaction menu takes the game's Radial Menu binding (HOTAS or gamepad button) and the native wheel stays closed; " +
+            "other mods that add entries to the native wheel are then out of reach. Off: the game's Radial Menu binding opens the game's own wheel, " +
+            "and the interaction menu opens only on AceRadialKey.",
             MfdStrings.Settings.PadOpensCMenu,
             "Hold the game's radial-menu button to open the Boscali interaction menu instead of the native wheel.",
             SettingsTab.Hud, "CONTROLLER");
@@ -110,6 +110,7 @@ internal sealed class HudSettings
     public ConfigEntry<BoardLayout> Layout { get; }
     public ConfigEntry<HudSpan> Span { get; }
     public ConfigEntry<float> Scale { get; }
+    public ConfigEntry<BoardDeclutter> Declutter { get; }
     public ConfigEntry<float> Shade { get; }
     public ConfigEntry<BoardScopeMode> ScopeMode { get; }
     public ConfigEntry<bool> ShowStores { get; }
@@ -147,6 +148,8 @@ internal sealed class HudSettings
             "Panel scale relative to the 1080p baseline (0.60 to 1.40; default 0.85). " +
             "Changeable in flight from SET > THIS PILOT > HUD > BOARD.",
             new AcceptableValueRange<float>(BoardOptions.ScaleMin, BoardOptions.ScaleMax));
+        Declutter = tac.Entry("Declutter", BoardDeclutter.Full,
+            "HUD and HMD declutter level: Full, Lean (Combat), or Minimal (Clean).");
         Shade = tac.Entry("Shade", d.Shade,
             "Opacity of the soft dark backing behind the Tac Board and left-side cards (0 off to 1; default 0). " +
             "Turn it up if text gets lost over bright clouds. Changeable in flight from SET > THIS PILOT > HUD > BOARD.",
@@ -196,7 +199,7 @@ internal sealed class HudSettings
 
         allEntries = new ConfigEntryBase[]
         {
-            Enabled, Layout, Scale, Shade, ScopeMode, ShowStores,
+            Enabled, Layout, Scale, Declutter, Shade, ScopeMode, ShowStores,
             PageMissileCam, TargetCam,
             ShowLamps, ShowGauges, ShowTicker, ShowSystems, Sway, Corners, CentreAlerts,
             ArMissiles, ArBeacons, HudFx,
@@ -209,6 +212,7 @@ internal sealed class HudSettings
         into.Enabled = Enabled.Value;
         into.Layout = Layout.Value;
         into.Scale = Scale.Value;
+        into.Declutter = Declutter.Value;
         into.Shade = Shade.Value;
         into.ScopeMode = ScopeMode.Value;
         into.ShowStores = ShowStores.Value;
@@ -242,6 +246,8 @@ internal sealed class HudSettings
         SetSpan = v => Span.Value = v,
         GetScale = () => Scale.Value,
         SetScale = v => Scale.Value = v,
+        GetDeclutter = () => Declutter.Value,
+        SetDeclutter = v => Declutter.Value = v,
         GetShade = () => Shade.Value,
         SetShade = v => Shade.Value = v,
         GetScopeMode = () => ScopeMode.Value,
@@ -433,15 +439,12 @@ internal sealed class QoLSettings
         SettingsSection qol = ctx.Settings("QoL");
         Enabled = qol.Toggle("Enabled", true,
             "Enable local quality-of-life features at startup, independently of Support and Progression.");
-        ObservationEnabled = qol.ClientToggle("CameraMarks", true,
-            "Mark the surface at the centre of the live native camera. One local point, expires after 120 seconds. No laser or tracking changes.",
-            MfdStrings.Settings.CameraMarks,
-            "Mark the point under your live camera with MARK KEY to call support onto it.",
-            SettingsTab.Hud, "FLIGHT AIDS");
+        ObservationEnabled = qol.Toggle("CameraMarks", true,
+            "Enable F8 HMD markpoint (MK1) boresight capture.");
         MarkCameraKey = qol.Key("MarkCameraKey", KeyCode.F8,
-            "Capture a camera observation; ignores text entry and pause. None disables the shortcut. Also available on TGT CAMERA.",
+            "Drop an HMD markpoint (MK1) along boresight or active target camera; ignores text entry and pause.",
             MfdStrings.Settings.MarkKey,
-            "Marks the surface at the centre of your live native camera (for support CALL AT MARK).",
+            "Drops HMD markpoint MK1 on the surface under your sight.",
             onPrompt: false);
         GunAimAssist = qol.ClientToggle("GunAimAssist", false,
             "Gently steers fixed guns toward the lead pipper when you are already close. Strong steering overrides the assist. Applies immediately.",

@@ -127,12 +127,7 @@ internal static class MfdRailPatch
 
     public static void Reconcile()
     {
-        if (!DynamicMap.mapMaximized)
-        {
-            if (MfdPresentation.Expanded) MfdScreenFinish.Park();
-            else MfdScreenFinish.Restore();
-            return;
-        }
+        if (!DynamicMap.mapMaximized) return;
         if (DynamicMap.mapMaximized && applied != MfdPresentation.Expanded)
             MaximizePostfix(SceneSingleton<DynamicMap>.i);
         else if (DynamicMap.mapMaximized && applied)
@@ -142,8 +137,6 @@ internal static class MfdRailPatch
             MfdPanelDock.FitToPage();
             MfdPanelDock.SyncGlass();
         }
-        DynamicMap display = SceneSingleton<DynamicMap>.i;
-        MfdScreenFinish.Ensure(display == null ? null : display.maximizedMapCanvas);
     }
 
     public static void OnStructureChanged(DynamicMap dynamicMap)
@@ -195,12 +188,10 @@ internal static class MfdRailPatch
             Restore(onMinimize: false);
 
             VanillaMfdRebuild.TryApply(FactionMfdMergePatch.Screen);
-            MfdScreenFinish.Ensure(__instance.maximizedMapCanvas);
             return;
         }
 
         Canvas canvas = __instance.maximizedMapCanvas;
-        MfdScreenFinish.Ensure(canvas);
         float initialWidth = MfdSinglePanelPatch.ActiveScreen != null && MfdSinglePanelPatch.ActiveScreen.isActive
             ? MfdPanelDock.VisibleWidth(MfdSinglePanelPatch.ActiveScreen)
             : AvTokens.PanelWidth;
@@ -248,7 +239,6 @@ internal static class MfdRailPatch
         MfdMapControls.Ensure(canvas, columns);
         EnsureFooter(canvas, columns);
         EnsureNewsTicker(canvas, columns);
-        MfdScreenFinish.Ensure(canvas);
 
         applied = true;
         MfdRail.Refresh();
@@ -472,7 +462,6 @@ internal static class MfdRailPatch
         MfdMapControls.Ensure(canvas, columns);
         EnsureFooter(canvas, columns);
         EnsureNewsTicker(canvas, columns);
-        MfdScreenFinish.Ensure(canvas);
     }
 
     private static void EnsureFooter(Canvas canvas, MfdLayout.Columns columns)
@@ -497,16 +486,7 @@ internal static class MfdRailPatch
 
         if (!applied)
         {
-            if (onMinimize)
-            {
-                MfdMapDeck.Restore(park: true);
-                MfdScreenFinish.Park();
-            }
-            else
-            {
-                MfdMapDeck.Restore(park: false);
-                MfdScreenFinish.Restore();
-            }
+            MfdMapDeck.Restore(park: onMinimize);
             return;
         }
 
@@ -516,7 +496,6 @@ internal static class MfdRailPatch
             MfdNewsTicker.Park();
             MfdMapFooter.Restore(park: true);
             MfdMapDeck.Restore(park: true);
-            MfdScreenFinish.Park();
             MfdPanelDock.Restore(park: true);
             if (map != null) map.RestoreFraming(dynamicMap);
         }
@@ -526,7 +505,6 @@ internal static class MfdRailPatch
             MfdNewsTicker.Restore(park: false);
             MfdMapFooter.Restore(park: false);
             MfdMapDeck.Restore(park: false);
-            MfdScreenFinish.Restore();
             MfdPanelDock.Restore(park: false);
             if (map != null) map.Restore();
         }

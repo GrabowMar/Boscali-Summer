@@ -101,24 +101,18 @@ internal sealed class NativeCorner
 {
 
     private CanvasGroup plate, weapon, countermeasures, capacitor;
-    private Transform panel;
-    private int boxes;
 
     public void Find(CombatHUD hud, Transform topRightPanel, Transform board)
     {
         Dispose();
-        panel = topRightPanel;
         WeaponStatus status = hud != null ? hud.weaponStatus : null;
         weapon = Own(status != null ? status.weaponPanel : null, true);
         countermeasures = Own(hud != null ? hud.countermeasureBackground : null, true);
         ChargeIndicator charge = topRightPanel != null ? topRightPanel.GetComponentInChildren<ChargeIndicator>(true) : null;
         capacitor = Own(charge != null ? charge.gameObject : null, true);
-        boxes = (weapon != null ? 1 : 0) + (countermeasures != null ? 1 : 0) + (capacitor != null ? 1 : 0);
         plate = Own(topRightPanel != null ? topRightPanel.gameObject : null, false);
-        this.board = board;
+        _ = board;
     }
-
-    private Transform board;
 
     private static CanvasGroup Own(GameObject target, bool ignoreParent)
     {
@@ -136,8 +130,7 @@ internal sealed class NativeCorner
         Set(countermeasures, hideCountermeasures);
         Set(capacitor, hideCapacitor);
 
-        bool alone = panel != null && board != null && panel.childCount == boxes + 1;
-        Set(plate, alone && (hideWeapon || hideCountermeasures || hideCapacitor));
+        Set(plate, hideWeapon || hideCountermeasures || hideCapacitor);
     }
 
     private static void Set(CanvasGroup group, bool hide)
@@ -160,9 +153,6 @@ internal sealed class NativeCorner
         Drop(ref countermeasures);
         Drop(ref capacitor);
         Drop(ref plate);
-        panel = null;
-        board = null;
-        boxes = 0;
     }
 
     private static void Drop(ref CanvasGroup group)
@@ -808,7 +798,6 @@ internal sealed class NativeStatusDisplay : IDisposable
         {
             rect.SetParent(slot, false);
             if (lastAnchor != null) lastAnchorChildCount = lastAnchor.childCount;
-            VisorGlitch.Rescan();
             reparented = true;
         }
         Vector2 half = new Vector2(0.5f, 0.5f);
@@ -844,17 +833,14 @@ internal sealed class NativeStatusDisplay : IDisposable
         Vector2 targetPos = new Vector2(-cachedBounds.center.x * scale, -cachedBounds.center.y * scale);
         if (rect.anchoredPosition != targetPos) rect.anchoredPosition = targetPos;
 
-        SyncFailures();
         TintSchematic(bg, pal, damaged);
         return true;
     }
 
     public void Release()
     {
-        RestoreFailures();
         if (display != null && rect != null)
         {
-            ResetGlitchMaterials(rect);
             if (hasOrigBgColor && display.aircraftBackground != null)
             {
                 display.aircraftBackground.color = origBgColor;
@@ -1024,8 +1010,13 @@ internal sealed class NativeStatusDisplay : IDisposable
     {
         if (bg != null)
         {
-            Rgba bgInk = pal.Of(ScopeTone.Ink, damaged ? 1f : 0.85f);
-            AvBind.Color(bg, new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A));
+            Color tint = Color.white;
+            if (damaged)
+            {
+                Rgba bgInk = pal.Of(ScopeTone.Ink, 1f);
+                tint = new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A);
+            }
+            AvBind.Color(bg, tint);
         }
 
         List<PartStatusDisplay> parts = display.statusDisplays;
@@ -1063,22 +1054,6 @@ internal sealed class NativeStatusDisplay : IDisposable
                     a));
             }
         }
-    }
-
-    private static readonly List<Graphic> glitchGraphics = new List<Graphic>(16);
-
-    private static void ResetGlitchMaterials(Transform root)
-    {
-        Material glitch = VisorGlitch.LineArt;
-        if (glitch == null) return;
-        glitchGraphics.Clear();
-        root.GetComponentsInChildren(true, glitchGraphics);
-        for (int i = 0; i < glitchGraphics.Count; i++)
-        {
-            Graphic g = glitchGraphics[i];
-            if (g != null && g.material == glitch) g.material = null;
-        }
-        glitchGraphics.Clear();
     }
 }
 

@@ -50,11 +50,17 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
     private void OnEnable() => HudLayer.Paint += OnPaint;
     private void OnDisable() => HudLayer.Paint -= OnPaint;
 
+    private static bool InCockpitView()
+    {
+        CameraStateManager camState = SceneSingleton<CameraStateManager>.i;
+        return camState != null && camState.currentState == camState.cockpitState;
+    }
+
     private void Update()
     {
         if (settings == null || manager == null || !settings.Enabled.Value ||
             !settings.CockpitPingMarkers.Value || !MissionProfile.AllowsModule("comms") ||
-            !CockpitOverlayGate.Open() ||
+            !InCockpitView() || !CockpitOverlayGate.Open() ||
             !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled)
         {
             Hide();
@@ -93,6 +99,11 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
     private void OnPaint(HudView view)
     {
         if (!canvas.InLayer || !wanted || canvas.Root == null || !view.Valid || !HudLayer.Enabled) return;
+        if (!InCockpitView() || !CockpitOverlayGate.Open() || ForeignMods.HudOverlaysYielded)
+        {
+            Hide();
+            return;
+        }
         canvas.FitToLayer(view);
         Render(view.Cam, view);
     }
@@ -110,19 +121,23 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
                 !CommsCatalog.ValidPing(item.Style)) continue;
 
             if (item.IsCall && item.Author == manager.LocalId) continue;
-            if (float.IsNaN(item.Height)) item.Height = GroundHeight(item.X, item.Z);
+            if (float.IsNaN(item.Height) && TryGroundHeight(item.X, item.Z, out float height)) item.Height = height;
             pings.Add(item);
         }
     }
 
-    private static float GroundHeight(float x, float z)
+    private static bool TryGroundHeight(float x, float z, out float height)
     {
         Vector3 local = new GlobalPosition(x, 0f, z).ToLocalPosition();
         Vector3 origin = new Vector3(local.x, Mathf.Max(local.y, Datum.LocalSeaY) + 8000f, local.z);
         if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 16000f,
             (int)PhysicsLayers.StaticsMask | (int)PhysicsLayers.ShipsMask))
-            return (float)hit.point.ToGlobalPosition().y;
-        return 0f;
+        {
+            height = (float)hit.point.ToGlobalPosition().y;
+            return true;
+        }
+        height = 0f;
+        return false;
     }
 
     private void Render(Camera camera, HudView view)
@@ -160,7 +175,7 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
             float range = Scalar.Distance2D(ping.X, ping.Z, self.x, self.z);
             string who = ping.Author == manager.LocalId ? MfdStrings.Comms.You : ping.AuthorName;
             float fade = Mathf.Clamp01((ping.Expires - now) / 5f);
-            Color colour = CommsMesh.Tone(ping.Faction == manager.LocalFaction ? kind.Tone : CommsTone.Caution);
+            Color colour = PingColor(ping, kind, manager.LocalFaction);
             colour.a *= fade;
             Rgba ranged = HudInk.Range(colour.ToRgba(), range);
             colour = new Color(ranged.R, ranged.G, ranged.B, ranged.A);
@@ -207,6 +222,28 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
     private static Rect CaptionBounds(Vector2 top) =>
         new Rect(top.x - CaptionWidth * .5f, top.y - CaptionHeight, CaptionWidth, CaptionHeight);
 
+    private static Color PingColor(CommsItem ping, in PingKind kind, int localFaction)
+    {
+        VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
+        if (ping.Faction != localFaction) return palette.Warning;
+        switch (kind.Glyph)
+        {
+            case "defend":
+            case "rally":
+                return palette.AllClear;
+            case "mark":
+            case "help":
+            case "spike":
+                return palette.Warning;
+            case "enemy":
+            case "sam":
+            case "attack":
+                return palette.Alert;
+            default:
+                return CommsMesh.Tone(kind.Tone);
+        }
+    }
+
     private bool Project(Camera camera, HudView hud, Vector3 world, float halfWidth, float halfHeight,
         out Vector2 at, out float bearing, out bool clamped)
     {
@@ -220,9 +257,28 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
             return true;
         }
 
-        Vector3 direction = camera.transform.InverseTransformPoint(world);
-        Vector2 flat = (Vector2)direction;
-        if (flat.sqrMagnitude < 1e-6f) flat = Vector2.down;
+        Vector2 flat;
+        if (front)
+        {
+            flat = local;
+        }
+        else
+        {
+            Vector3 direction = camera.transform.InverseTransformPoint(world);
+            if (direction.z <= 0f)
+            {
+                // Keep behind-camera markers continuously clamped to left/right edges by azimuth.
+                float horiz = Mathf.Sqrt(direction.x * direction.x + direction.z * direction.z);
+                float side = direction.x >= 0f ? 1f : -1f;
+                float maxY = halfWidth > 1e-3f ? horiz * (halfHeight / halfWidth) : horiz;
+                flat = new Vector2(side * Mathf.Max(horiz, 1e-3f), Mathf.Clamp(direction.y, -maxY, maxY));
+            }
+            else
+            {
+                flat = (Vector2)direction;
+            }
+        }
+        if (flat.sqrMagnitude < 1e-6f) flat = Vector2.right;
         flat.Normalize();
         float scale = Mathf.Min(
             Mathf.Abs(flat.x) > 1e-5f ? halfWidth / Mathf.Abs(flat.x) : float.MaxValue,

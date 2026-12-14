@@ -85,7 +85,9 @@ internal static class SqdTone
 
 internal sealed class AvPortrait : AvPart
 {
+    private const float FramePad = 2f;
     private readonly AvFrame frame;
+    private readonly RectTransform viewport;
     private readonly Image image;
     private readonly TMP_Text fallback;
     private readonly float height;
@@ -96,16 +98,19 @@ internal sealed class AvPortrait : AvPart
 
     public bool RaisedBack;
     public bool Reticle;
+    public bool Cover = true;
 
     public AvPortrait(RectTransform parent, string name, string fallbackWord = "NO VISUAL", float measuredHeight = AvGridTokens.Metric, float cornerRadius = 0f)
     {
         height = measuredHeight;
         Rect = AvLay.Child(parent, "Portrait " + name);
         frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = cornerRadius; frame.Stroke = 0f; AvLay.Fill(frame.rectTransform);
+        viewport = AvLay.Child(Rect, "Viewport");
+        viewport.gameObject.AddComponent<RectMask2D>();
         var go = new GameObject("Image", typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(Rect, false);
+        go.transform.SetParent(viewport, false);
         image = go.AddComponent<Image>();
-        image.type = Image.Type.Simple; image.preserveAspect = true; image.raycastTarget = false; image.enabled = false;
+        image.type = Image.Type.Simple; image.preserveAspect = false; image.raycastTarget = false; image.enabled = false;
         fallback = AvText.Make(Rect, "Fallback", AvTextRole.Micro, fallbackWord, TextAlignmentOptions.Center, true);
         Restyle();
     }
@@ -139,14 +144,23 @@ internal sealed class AvPortrait : AvPart
 
     private void PlaceImage()
     {
-        float w = area.x, h = area.y;
+        float areaW = area.x, areaH = area.y;
+        float w = areaW, h = areaH, x = 0f, y = 0f;
         Sprite sprite = image.sprite;
-        if (sprite != null && sprite.rect.height > 0f && w > 0f && h > 0f)
+        if (sprite != null && sprite.rect.width > 0f && sprite.rect.height > 0f && areaW > 0f && areaH > 0f)
         {
-            float aspect = sprite.rect.width / sprite.rect.height;
-            if (w / h > aspect) w = h * aspect; else h = w / aspect;
+            float natW = sprite.rect.width;
+            float natH = sprite.rect.height;
+            float scale = Cover
+                ? Mathf.Max(areaW / natW, areaH / natH)
+                : Mathf.Min(areaW / natW, areaH / natH);
+            w = natW * scale;
+            h = natH * scale;
+            x = (areaW - w) * 0.5f;
+            // Bias slightly toward the upper third so tall portraits frame the pilot's face.
+            y = Cover && h > areaH ? (areaH - h) * 0.28f : (areaH - h) * 0.5f;
         }
-        AvBind.Place((RectTransform)image.transform, 3f + (area.x - w) * .5f, 3f + (area.y - h) * .5f, w, h);
+        AvBind.Place((RectTransform)image.transform, x, y, w, h);
     }
 
     public override float Measure(float width) => height;
@@ -154,7 +168,8 @@ internal sealed class AvPortrait : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        area = new Vector2(Mathf.Max(0f, s.W - 6f), Mathf.Max(0f, s.H - 6f));
+        area = new Vector2(Mathf.Max(0f, s.W - FramePad * 2f), Mathf.Max(0f, s.H - FramePad * 2f));
+        AvLay.Place(viewport, FramePad, FramePad, area.x, area.y);
         PlaceImage();
         AvBind.Place(fallback.rectTransform, 4f, 4f, s.W - 8f, s.H - 8f);
     }

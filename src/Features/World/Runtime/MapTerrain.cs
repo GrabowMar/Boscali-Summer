@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Features.World.Domain;
@@ -27,6 +28,7 @@ internal sealed class MapTerrain : MonoBehaviour
 
     private readonly Dictionary<Camera, MapTerrainCull> cameras = new Dictionary<Camera, MapTerrainCull>();
     private readonly List<Camera> evictKeys = new List<Camera>();
+    private MapEntry ownerEntry;
     private Texture2D height;
     private bool ownsHeight;
     private Material material;
@@ -153,27 +155,97 @@ internal sealed class MapTerrain : MonoBehaviour
         MapManifest.TerrainInfo info = entry.Manifest.terrain;
         if (!Wanted(out string why))
         {
+            EnsureLazyFallback(entry, map);
             MapCatalog.Log?.LogInfo("[Maps] " + entry.Manifest.displayName + " draws its fallback ground mesh: " + why + ".");
             return;
         }
         var terrain = map.gameObject.AddComponent<MapTerrain>();
+        terrain.ownerEntry = entry;
         Transform chunks = map.Find("Terrain");
         terrain.Fallback = chunks != null ? chunks.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
+        Material groundMat = entry.GroundMaterial != null
+            ? entry.GroundMaterial
+            : terrain.Fallback.Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.name.StartsWith("BoscaliMapTerrain", StringComparison.Ordinal));
         double ms;
         try
         {
             ms = terrain.Configure(entry.HeightTexture, entry.Nodes, info.res, info.cell, info.floor, info.span);
-            terrain.Dress(terrain.Fallback.Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.name.StartsWith("BoscaliMapTerrain", StringComparison.Ordinal)), info);
+            terrain.Dress(groundMat, info);
         }
         catch (Exception error)
         {
             Object.Destroy(terrain);
+            EnsureLazyFallback(entry, map);
             MapCatalog.Log?.LogError("[Maps] " + entry.Manifest.displayName + " keeps its fallback ground mesh: the GPU terrain did not start: " + error.Message);
             return;
         }
         foreach (Renderer chunk in terrain.Fallback) chunk.forceRenderingOff = true;
         MapCatalog.Log?.LogInfo("[Maps] " + entry.Manifest.displayName + " draws the GPU terrain (" + terrain.NodeCount + " nodes, uploaded in " +
             ms.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms); " + terrain.Fallback.Length + " fallback chunks hidden.");
+    }
+
+    private static void EnsureLazyFallback(MapEntry entry, Transform map)
+    {
+        if (entry == null || entry.Field == null || entry.GroundMaterial == null || map == null) return;
+        Transform terrain = map.Find("Terrain");
+        if (terrain == null || terrain.childCount > 0) return;
+        TerrainField field = entry.Field;
+        int stride = entry.Manifest.terrain != null && entry.Manifest.terrain.fallbackStride > 0
+            ? entry.Manifest.terrain.fallbackStride : 16;
+        int cells = field.Res / stride;
+        if (cells < 4) return;
+        const int blocksPerSide = 4;
+        int blockCells = Math.Max(1, cells / blocksPerSide);
+        float half = field.Res * field.Cell * .5f;
+        int created = 0;
+        for (int bz = 0; bz < cells; bz += blockCells)
+            for (int bx = 0; bx < cells; bx += blockCells)
+            {
+                int nx = Math.Min(blockCells, cells - bx);
+                int nz = Math.Min(blockCells, cells - bz);
+                int vx = nx + 1, vz = nz + 1;
+                var verts = new Vector3[vx * vz];
+                var norms = new Vector3[vx * vz];
+                var uvs = new Vector2[vx * vz];
+                int ox = bx * stride, oz = bz * stride;
+                for (int j = 0; j < vz; j++)
+                    for (int i = 0; i < vx; i++)
+                    {
+                        int sx = Math.Min(ox + i * stride, field.Res - 1);
+                        int sz = Math.Min(oz + j * stride, field.Res - 1);
+                        int at = j * vx + i;
+                        verts[at] = new Vector3((sx - ox) * field.Cell, field.Texel(sx, sz), (sz - oz) * field.Cell);
+                        float dx = field.Texel(sx + stride, sz) - field.Texel(sx - stride, sz);
+                        float dz = field.Texel(sx, sz + stride) - field.Texel(sx, sz - stride);
+                        norms[at] = new Vector3(-dx, 2f * stride * field.Cell, -dz).normalized;
+                        uvs[at] = new Vector2((sx + .5f) / field.Res, (sz + .5f) / field.Res);
+                    }
+                var tris = new int[nx * nz * 6];
+                for (int j = 0, t = 0; j < nz; j++)
+                    for (int i = 0; i < nx; i++, t += 6)
+                    {
+                        int a = j * vx + i, b = a + 1, c = a + vx, d = c + 1;
+                        tris[t] = a; tris[t + 1] = c; tris[t + 2] = d;
+                        tris[t + 3] = a; tris[t + 4] = d; tris[t + 5] = b;
+                    }
+                var mesh = new Mesh { name = "fallback_" + bx + "_" + bz, hideFlags = HideFlags.DontUnloadUnusedAsset };
+                mesh.vertices = verts;
+                mesh.normals = norms;
+                mesh.uv = uvs;
+                mesh.triangles = tris;
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                entry.Owned.Add(mesh);
+                var go = new GameObject(mesh.name) { layer = PhysicsLayers.Statics };
+                go.transform.SetParent(terrain, false);
+                go.transform.localPosition = new Vector3(-half + (ox + .5f) * field.Cell, 0f, -half + (oz + .5f) * field.Cell);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = entry.GroundMaterial;
+                mr.renderingLayerMask |= 3;
+                created++;
+            }
+        MapCatalog.Log?.LogInfo("[Maps] Built " + created + " lazy CPU fallback chunks (stride " + stride + ") for " + entry.Manifest.displayName + ".");
     }
 
     internal static bool Wanted(out string why)
@@ -204,6 +276,9 @@ internal sealed class MapTerrain : MonoBehaviour
         void Copy(string from, string to, Texture fallback) =>
             material.SetTexture(to, ground.HasProperty(from) && ground.GetTexture(from) != null ? ground.GetTexture(from) : fallback);
         Copy("_macro_basecolor", "_BS_Macro", Texture2D.grayTexture);
+        Texture macroTex = material.GetTexture("_BS_Macro");
+        if (material.HasProperty("_BS_HasIce"))
+            material.SetFloat("_BS_HasIce", MacroHasIceAlpha(macroTex) ? 1f : 0f);
         Copy("_macro_normal", "_BS_MacroNormal", Texture2D.normalTexture);
         Copy("_macro_ao", "_BS_MacroAO", Texture2D.whiteTexture);
         foreach (string cover in new[] { "grass", "rock", "lush", "fields" })
@@ -226,6 +301,19 @@ internal sealed class MapTerrain : MonoBehaviour
         }
         material.SetVectorArray("_BS_Holes", boxes);
         material.SetFloat("_BS_HoleCount", count);
+    }
+
+    private static bool MacroHasIceAlpha(Texture macro)
+    {
+        if (macro == null) return false;
+        if (macro is Texture2D t2d)
+        {
+            TextureFormat fmt = t2d.format;
+            if (fmt == TextureFormat.DXT1 || fmt == TextureFormat.DXT1Crunched ||
+                fmt == TextureFormat.RGB24 || fmt == TextureFormat.BC6H)
+                return false;
+        }
+        return GraphicsFormatUtility.HasAlphaChannel(macro.graphicsFormat);
     }
 
     internal void Bind(MaterialPropertyBlock props)
@@ -266,6 +354,7 @@ internal sealed class MapTerrain : MonoBehaviour
         {
             MapCatalog.Log?.LogError("[Maps] GPU terrain stopped: " + error);
             enabled = false;
+            if (Fallback.Length == 0) EnsureLazyFallback(ownerEntry, transform);
             foreach (Renderer chunk in Fallback) if (chunk != null) chunk.forceRenderingOff = false;
         }
     }

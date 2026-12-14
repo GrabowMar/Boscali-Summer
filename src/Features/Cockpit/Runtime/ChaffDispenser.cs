@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
@@ -101,7 +102,8 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 
     public void Pop()
     {
-        if (ejector != null) salvoUntil = Time.timeSinceLevelLoad + ChaffRules.SalvoSeconds;
+        if (ejector != null && owner != null && !owner.disabled && owner.radarAlt >= 0.2f)
+            salvoUntil = Time.timeSinceLevelLoad + ChaffRules.SalvoSeconds;
     }
 
     public void ResetForScene()
@@ -136,7 +138,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         nextFire = now + ChaffRules.Interval;
         ejector.Fire();
         Seduce(aircraft);
-        aircraft.RequestRearm();
+        if (GameAccess.IsServer()) aircraft.RequestRearm();
 
         CountermeasureManager manager = aircraft.countermeasureManager;
         if (Selected) ShowSelected();

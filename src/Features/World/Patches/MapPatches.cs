@@ -10,6 +10,7 @@ using NuclearOption.MissionEditorScripts;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using UnityEngine;
+using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Patches;
@@ -292,5 +293,56 @@ internal static class MapTerrainHeightBakePatch
     {
         try { MapTerrainHeightBake.Bake(__instance, windowIndex); }
         catch (Exception e) { PatchGuard.Report("Maps.TerrainHeight", e); }
+    }
+}
+
+[HarmonyPatch(typeof(ScatterLoad))]
+internal static class MapScatterLoadPatch
+{
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(ScatterLoad.LoadPositionCount))]
+    private static bool CountPrefix(TextAsset binaryData, ref int __result)
+    {
+        try
+        {
+            if (binaryData == null) return true;
+            byte[] raw = binaryData.bytes;
+            if (!MapForestCodec.IsCompressed(raw)) return true;
+            __result = MapForestCodec.Count(raw);
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Maps.ScatterCount", e);
+            return true;
+        }
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(ScatterLoad.Load))]
+    private static bool LoadPrefix(TextAsset binaryData, int positionCount, GraphicsBuffer targetBuffer)
+    {
+        try
+        {
+            if (binaryData == null || targetBuffer == null) return true;
+            byte[] raw = binaryData.bytes;
+            if (!MapForestCodec.IsCompressed(raw)) return true;
+            TerrainField field = MapForestCache.FieldFor(binaryData);
+            float[] xyz = MapForestCodec.DecodeXYZ(raw, field, out int total);
+            int copy = Mathf.Min(positionCount, total);
+            if (copy > 0)
+            {
+                var positions = new Vector3[copy];
+                for (int i = 0; i < copy; i++)
+                    positions[i] = new Vector3(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]);
+                targetBuffer.SetData(positions, 0, 0, copy);
+            }
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Maps.ScatterLoad", e);
+            return true;
+        }
     }
 }

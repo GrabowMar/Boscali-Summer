@@ -100,7 +100,7 @@ public static class AvLabelPool
 
     public static FontMetrics MeasureFont(TMP_FontAsset font)
     {
-        if (font == null) return new FontMetrics(0.6f, 0f);
+        if (font == null) return new FontMetrics(0.65f, 0f);
         if (MetricsCache.TryGetValue(font, out FontMetrics cached)) return cached;
 
         var go = new GameObject("AvFontMetricProbe", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -116,7 +116,8 @@ public static class AvLabelPool
         float bold = tmp.GetPreferredValues(Sample, 0f, 0f).x / Sample.Length;
         UnityEngine.Object.Destroy(go);
 
-        float advance = normal >= 1f ? normal / 100f : 0.6f;
+        float rawAdvance = normal >= 1f ? normal / 100f : 0.65f;
+        float advance = Mathf.Max(0.65f, rawAdvance);
         float boldDelta = Mathf.Clamp(normal - bold, -20f, 0f);
         var metrics = new FontMetrics(advance, boldDelta);
         if (normal >= 1f) MetricsCache[font] = metrics;

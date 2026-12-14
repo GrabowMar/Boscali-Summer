@@ -1236,6 +1236,321 @@ internal static class WarSpineTests
             TestRunner.AssertEqual("42%", offs[1].Progress, "assault progress");
         });
 
+        TestRunner.Run("Wave2A_BrigadeCatalog_Templates_Exclusions_Deficits_And_AutoAdopt", () =>
+        {
+            TestRunner.AssertEqual(9, WarBrigadeCatalog.All.Count, "exactly 9 brigade templates");
+            // Verify BDF vs PALA authentic chassis keys and strict exclusions
+            WarBrigadeSlotDef[] bdfArmor = WarBrigadeCatalog.GetSlots(WarBrigadeTemplate.Armored, side: 1);
+            WarBrigadeSlotDef[] palaArmor = WarBrigadeCatalog.GetSlots(WarBrigadeTemplate.Armored, side: 2);
+            TestRunner.AssertEqual("MBT", bdfArmor[0].JsonKey, "BDF armored uses Type-12 MBT");
+            TestRunner.AssertEqual("MBT1", palaArmor[0].JsonKey, "PALA armored uses Spearhead MBT1");
+            TestRunner.Assert(WarBrigadeCatalog.BelongsToFactionFamily(1, "AFV8_IFV"), "AFV8 belongs to BDF");
+            TestRunner.Assert(!WarBrigadeCatalog.BelongsToFactionFamily(1, "Linebreaker_IFV"), "Linebreaker excluded from BDF");
+            TestRunner.Assert(WarBrigadeCatalog.BelongsToFactionFamily(2, "Truck2-MLRS"), "Truck2-MLRS belongs to PALA");
+            TestRunner.Assert(!WarBrigadeCatalog.BelongsToFactionFamily(2, "HLT-MART"), "HLT-MART excluded from PALA");
+            TestRunner.Assert(WarBrigadeCatalog.BelongsToFactionFamily(1, "UGVDozer1") && WarBrigadeCatalog.BelongsToFactionFamily(2, "UGVDozer1"),
+                "UGVDozer1 shared across both factions");
+
+            for (int i = 0; i < WarBrigadeCatalog.ExcludedVehicleKeys.Length; i++)
+                TestRunner.Assert(WarBrigadeCatalog.IsExcludedVehicle(WarBrigadeCatalog.ExcludedVehicleKeys[i]),
+                    $"excluded vehicle rejected: {WarBrigadeCatalog.ExcludedVehicleKeys[i]}");
+            TestRunner.Assert(!WarBrigadeCatalog.IsExcludedVehicle("MBT") && !WarBrigadeCatalog.IsExcludedVehicle("HLT-MART"),
+                "valid mobile vehicles allowed");
+
+            // Template stock status & emergency buy cost
+            var fullStock = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["MBT"] = 2, ["AFV8_IFV"] = 2, ["SPAAG2"] = 1,
+            };
+            WarBrigadeTemplateStatusView readyStatus = WarBrigadeCatalog.ComputeTemplateStatus(WarBrigadeTemplate.Armored, 1, fullStock);
+            TestRunner.Assert(readyStatus.CanDeployFromStock && readyStatus.EmergencyCost == 0f, "full stock allows zero-cost deploy");
+            TestRunner.AssertEqual(5, readyStatus.UnitCount, "Armored brigade has 5 units");
+
+            var partialStock = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["MBT"] = 1, ["AFV8_IFV"] = 2 };
+            WarBrigadeTemplateStatusView partialStatus = WarBrigadeCatalog.ComputeTemplateStatus(WarBrigadeTemplate.Armored, 1, partialStock);
+            TestRunner.Assert(!partialStatus.CanDeployFromStock && partialStatus.EmergencyCost > 0f, "missing units require emergency cost");
+            TestRunner.Assert(partialStatus.MissingSummary.Contains("MBT", StringComparison.Ordinal) &&
+                partialStatus.MissingSummary.Contains("SPAAG2", StringComparison.Ordinal), "MissingSummary lists missing keys");
+
+            // Auto-adoption, deficits, and deficit-biased factory picker
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "B-Base", WarZoneKind.Airbase, 0f, 0f, owner: 1),
+                    new Zone(2, "P-Base", WarZoneKind.Airbase, 6000f, 0f, owner: 2),
+                },
+                new[] { new Link(1, 1, 2) },
+                gameTime: 10f);
+
+            Brigade adopted = model.AutoAdoptStrayUnits(1, new[] { 501, 502 }, 500f, 0f, 1, WarBrigadeTemplate.Armored);
+            TestRunner.Assert(adopted != null && adopted.IsAutoAdopted && adopted.AliveCount == 2 && adopted.MaxCount == 5,
+                "AutoAdoptStrayUnits creates persistent depleted brigade");
+            TestRunner.Assert(model.AutoAdoptStrayUnits(1, new[] { 501, 502 }, 500f, 0f, 1) == null,
+                "already-owned stray units are not double-adopted");
+
+            Dictionary<string, int> deficits = WarBrigadeCatalog.ComputeBrigadeDeficits(model, 1);
+            TestRunner.Assert(deficits.TryGetValue("MBT", out int mbtDef) && mbtDef >= 2, "depleted Armored brigade reports MBT deficit");
+
+            int cursor = 0;
+            var candidates = new[] { "LCV45", "AFV8_APC", "MBT" };
+            int pick = WarCategoryProduction.PickDeficitBiasedIndex(candidates, deficits, ref cursor);
+            TestRunner.AssertEqual(2, pick, "deficit-biased picker selects highest-deficit MBT before round-robin");
+        });
+
+        TestRunner.Run("Wave2A_BrigadeOrders_DrawnFronts_ExecutePlan_And_SeatLock", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "B-HQ", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.8f),
+                    new Zone(2, "B-City", WarZoneKind.Town, 3000f, 0f, owner: 1, strength: 0.7f),
+                    new Zone(3, "P-City", WarZoneKind.Town, 7000f, 0f, owner: 2, strength: 0.4f),
+                },
+                new[] { new Link(1, 1, 2), new Link(2, 2, 3) },
+                gameTime: 10f);
+
+            var ai = new WarGeneralAi { BuildUpDurationS = 10f };
+            var cmd = new WarCommandController();
+
+            // Seat locking: non-host cannot lock; host locks -> blocks non-host TakeSeat
+            TestRunner.Assert(!cmd.SetSeatLocked(1, 200UL, isHost: false, locked: true).Accepted, "non-host cannot lock seat");
+            TestRunner.Assert(cmd.SetSeatLocked(1, 100UL, isHost: true, locked: true).Accepted, "host locks seat");
+            WarSeatView lockedNonHostView = cmd.GetSeatView(1, localPlayerId: 200UL, isHost: false);
+            TestRunner.Assert(lockedNonHostView.SeatLocked && !lockedNonHostView.LocalCanTake, "locked seat hides LocalCanTake for non-host");
+            TestRunner.Assert(!cmd.TakeSeat(1, 200UL, "Client", ai, isHost: false).Accepted, "non-host TakeSeat blocked while locked");
+            TestRunner.Assert(cmd.TakeSeat(1, 100UL, "Host", ai, isHost: true).Accepted, "host can take locked seat");
+
+            // Seat authority enforced on Doctrine, CabinetChoice, DeployBrigade, DrawFrontLine, FortifyZone
+            TestRunner.Assert(!cmd.SetDoctrine(model, 1, 200UL, isSingleplayer: false, WarDoctrine.TotalWar).Accepted, "non-holder SetDoctrine rejected");
+            TestRunner.Assert(cmd.SetDoctrine(model, 1, 100UL, isSingleplayer: false, WarDoctrine.TotalWar).Accepted, "seat holder SetDoctrine accepted");
+            WarTheaterRules.OpenMilestoneCard(model, 1, WarCabinetCardKind.BaseLost, "B-City");
+            int serial = model.GetCabinetCardView(1).Serial;
+            TestRunner.Assert(!cmd.PickCabinetChoice(model, 1, 200UL, isSingleplayer: false, serial, 0, "Client").Accepted, "non-holder PickCabinetChoice rejected");
+            TestRunner.Assert(cmd.PickCabinetChoice(model, 1, 100UL, isSingleplayer: false, serial, 0, "Host").Accepted, "seat holder PickCabinetChoice accepted");
+
+            // Draw front line & fallback line, verify preservation across RebuildFronts & DeleteFrontLine guard
+            var pts = new[] { new WarPoint(2500f, -1500f), new WarPoint(2800f, 0f), new WarPoint(2500f, 1500f) };
+            TestRunner.Assert(!cmd.DrawFrontLine(model, 1, 100UL, false, 0, false, new[] { new WarPoint(0f, 0f) }).Accepted, "<2 points rejected");
+            TestRunner.Assert(cmd.DrawFrontLine(model, 1, 100UL, false, 0, isFallback: true, pts).Accepted, "fallback line drawn");
+            Front drawnFront = null;
+            Front autoFront = null;
+            for (int i = 0; i < model.Fronts.Count; i++)
+            {
+                Front f = model.Fronts[i];
+                if (f.Side != 1) continue;
+                if (f.IsPlayerDrawn) drawnFront = f;
+                else autoFront = f;
+            }
+            TestRunner.Assert(drawnFront != null && drawnFront.IsFallbackLine && drawnFront.ControlPoints.Length == 3, "drawn fallback front stored with control points");
+            model.RebuildFronts(preserveExistingFrontMeta: true);
+            TestRunner.Assert(WarOrders.FindSideFront(model, 1, drawnFront.Id) != null, "player-drawn front survives RebuildFronts");
+            autoFront = WarOrders.FindSideFront(model, 1, autoFront.Id);
+            TestRunner.Assert(autoFront != null, "auto border front survives RebuildFronts");
+            TestRunner.Assert(!cmd.DeleteFrontLine(model, 1, 100UL, false, autoFront.Id, ai).Accepted, "cannot delete automatic border front");
+
+            // ExecutePlan pause prevents autoFront from launching offensives
+            TestRunner.Assert(cmd.SetFrontExecute(model, 1, 100UL, false, autoFront.Id, execute: false).Accepted, "SetFrontExecute(false) succeeds");
+            TestRunner.Assert(!autoFront.ExecutePlan, "ExecutePlan is false");
+            ai.Tick(model, new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 3000f, 0f) }, dtSeconds: 2f);
+            int side1OffsPaused = 0;
+            for (int i = 0; i < model.Offensives.Count; i++) if (model.Offensives[i].Side == 1) side1OffsPaused++;
+            TestRunner.AssertEqual(0, side1OffsPaused, "paused front (ExecutePlan=false) launches zero offensives");
+
+            // DeployBrigade, CommandBrigade (MicroOverride), RejoinFront, FortifyZone, DeleteFrontLine
+            TestRunner.Assert(cmd.DeployBrigade(model, 1, 100UL, false, WarBrigadeTemplate.Mech, spawnZoneId: 2, assignFrontId: autoFront.Id, allowEmergencyBuy: false).Accepted,
+                "DeployBrigade accepted");
+            TestRunner.AssertEqual(1, model.Brigades.Count, "brigade created");
+            Brigade brig = model.Brigades[0];
+            TestRunner.Assert(cmd.CommandBrigade(model, 1, 100UL, false, brig.Id, WarBrigadeMission.MicroOverride, 0, WarBrigadeStance.Aggressive, 5500f, 400f, 999).Accepted,
+                "CommandBrigade MicroOverride accepted");
+            TestRunner.Assert(brig.HasMicroOrder && brig.Mission == WarBrigadeMission.MicroOverride && brig.Stance == WarBrigadeStance.Aggressive && brig.FocusUnitId == 999,
+                "micro override coordinates, stance, and focus stored");
+            TestRunner.Assert(cmd.RejoinFront(model, 1, 100UL, false, brig.Id).Accepted, "RejoinFront accepted");
+            TestRunner.Assert(!brig.HasMicroOrder && brig.Mission == WarBrigadeMission.Frontline && brig.FrontId == autoFront.Id,
+                "RejoinFront clears micro override and restores Frontline");
+
+            TestRunner.Assert(cmd.FortifyZone(model, 1, 100UL, false, 2).Accepted, "FortifyZone accepted on owned zone");
+            TestRunner.Assert(model.EvaluateStat(WarEffectTargetKind.Zone, 2, "defense", 1f, out _) > 1.15f, "FortifyZone adds defense bonus");
+            TestRunner.Assert(cmd.DeleteFrontLine(model, 1, 100UL, false, drawnFront.Id, ai).Accepted, "DeleteFrontLine removes player-drawn front");
+            TestRunner.Assert(WarOrders.FindSideFront(model, 1, drawnFront.Id) == null, "deleted player front gone");
+        });
+
+        TestRunner.Run("Wave2A_FixedGenerals_TransitPause_ArrivalBonus_And_PermanentKia", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "B-HQ", WarZoneKind.Airbase, 0f, 0f, owner: 1),
+                    new Zone(2, "B-Plant", WarZoneKind.Factory, 4000f, 0f, owner: 1),
+                    new Zone(3, "P-Outpost", WarZoneKind.Town, 8000f, 0f, owner: 2),
+                },
+                new[] { new Link(1, 1, 2), new Link(2, 2, 3) },
+                gameTime: 10f);
+
+            WarTheaterRules.EnsureSideGeneralsAndEffects(model);
+            int bdfCount = 0, palaCount = 0;
+            for (int i = 0; i < model.Generals.Count; i++)
+            {
+                if (model.Generals[i].Side == 1) bdfCount++;
+                else if (model.Generals[i].Side == 2) palaCount++;
+            }
+            TestRunner.AssertEqual(7, bdfCount, "BDF has exact fixed roster of 7 officers");
+            TestRunner.AssertEqual(7, palaCount, "PALA has exact fixed roster of 7 officers");
+
+            // Assign Industrial Director (Slot 6 = id 106) to B-Plant -> enters transit, bonus paused!
+            int facGenId = WarGeneralCatalog.MakeGeneralId(1, 6);
+            WarOrderResult assignRes = WarTheaterRules.AssignGeneral(model, 1, facGenId, WarGeneralAttachmentKind.Factory, 2, requiresAirTransit: false);
+            TestRunner.Assert(assignRes.Accepted, "AssignGeneral to Factory succeeds");
+            WarGeneral facGen = model.FindGeneral(facGenId);
+            TestRunner.AssertEqual(WarGeneralStatus.InTransitRoad, facGen.Status, "general enters InTransitRoad");
+            TestRunner.AssertNear(1.0f, model.EvaluateStat(WarEffectTargetKind.Zone, 2, "factory_rate", 1f, out _), 1e-4f,
+                "bonus is paused during road transit");
+
+            // Complete transit -> status Ready, factory_rate bonus activates!
+            WarTheaterRules.CompleteGeneralTransit(model, facGenId);
+            TestRunner.AssertEqual(WarGeneralStatus.Ready, facGen.Status, "general is Ready on arrival");
+            TestRunner.AssertNear(1.20f, model.EvaluateStat(WarEffectTargetKind.Zone, 2, "factory_rate", 1f, out _), 1e-3f,
+                "Factory general grants +20% factory_rate upon arrival");
+
+            // Spot enemy general (id 202) -> VipStrike emitted; unspotted enemy general (id 203) emits ZERO VipStrike!
+            int enemyVipId = WarGeneralCatalog.MakeGeneralId(2, 2);
+            WarReconIntel.SetGeneralSpotted(model, enemyVipId, spotterSide: 1, spotted: true);
+            WarTheaterRules.TickContracts(model);
+            int vipCount = 0;
+            for (int i = 0; i < model.Contracts.Count; i++)
+                if (model.Contracts[i].Side == 1 && model.Contracts[i].Kind == WarContractKind.VipStrike) vipCount++;
+            TestRunner.AssertEqual(1, vipCount, "exactly 1 VipStrike contract emitted for the sole spotted enemy general");
+
+            // Permanent KIA: strips effects, -10 morale, +5 killer morale, opens cabinet card, completes VipStrike, rejects re-assign
+            float bdfMoraleBefore = model.GetMorale(1);
+            float palaMoraleBefore = model.GetMorale(2);
+            TestRunner.Assert(WarTheaterRules.MarkGeneralKia(model, enemyVipId, killerSide: 1), "MarkGeneralKia succeeds");
+            WarGeneral deadGen = model.FindGeneral(enemyVipId);
+            TestRunner.AssertEqual(WarGeneralStatus.Kia, deadGen.Status, "status permanently Kia");
+            TestRunner.AssertNear(palaMoraleBefore - 10f, model.GetMorale(2), 1e-3f, "victim morale drops by 10");
+            TestRunner.AssertNear(bdfMoraleBefore + 5f, model.GetMorale(1), 1e-3f, "killer morale rises by 5");
+            TestRunner.Assert(model.GetCabinetCardView(2).Valid && model.GetCabinetCardView(2).Kind == WarCabinetCardKind.HqLost,
+                "KIA general opens HqLost cabinet card");
+            bool vipCompleted = false;
+            for (int i = 0; i < model.Contracts.Count; i++)
+                if (model.Contracts[i].Side == 1 && model.Contracts[i].Kind == WarContractKind.VipStrike && model.Contracts[i].Status == WarContractStatus.Completed)
+                    vipCompleted = true;
+            TestRunner.Assert(vipCompleted, "KIA enemy general completes matching VipStrike contract");
+            TestRunner.Assert(!WarTheaterRules.AssignGeneral(model, 2, enemyVipId, WarGeneralAttachmentKind.TheaterHq, 0).Accepted,
+                "KIA general cannot be reassigned");
+        });
+
+        TestRunner.Run("Wave2A_AllOrNothing_AiDelegation_And_FowRecon_SnapshotDeltaRoundTrip", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "B-HQ", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.8f),
+                    new Zone(2, "B-Plant", WarZoneKind.Factory, 3000f, 0f, owner: 1, strength: 0.7f),
+                    new Zone(3, "P-Urban", WarZoneKind.Town, 7000f, 0f, owner: 2, strength: 0.6f),
+                    new Zone(4, "P-HQ", WarZoneKind.Airbase, 11000f, 0f, owner: 2, strength: 0.8f),
+                },
+                new[] { new Link(1, 1, 2), new Link(2, 2, 3), new Link(3, 3, 4) },
+                gameTime: 35f);
+
+            var ai = new WarGeneralAi();
+            var cmd = new WarCommandController();
+
+            // Side 1 is player-seated; Side 2 is unseated (full AI theater control)
+            TestRunner.Assert(cmd.TakeSeat(1, 100UL, "Commander", ai, isHost: true).Accepted, "side 1 seated");
+            var side1PtsBefore = (int[])model.GetOrCreateSideState(1).Production.Points.Clone();
+            TestRunner.Assert(cmd.DeployBrigade(model, 1, 100UL, false, WarBrigadeTemplate.Armored, 2, 0, false).Accepted, "deploy side 1 brigade");
+            Brigade microBrig = model.Brigades[0];
+            TestRunner.Assert(cmd.CommandBrigade(model, 1, 100UL, false, microBrig.Id, WarBrigadeMission.MicroOverride, 0, WarBrigadeStance.HoldFire, 4500f, 200f, 0).Accepted,
+                "set MicroOverride");
+
+            // Advance 10s so unseated Side 2 AI assigns generals, selects doctrine, and adjusts focus/production
+            ai.Tick(model, Array.Empty<WarUnitInput>(), dtSeconds: 10f);
+
+            // Seated Side 1: zero AI tampering with sliders, focus, doctrine, or MicroOverride brigade
+            WarSideState s1 = model.GetOrCreateSideState(1);
+            for (int c = 0; c < WarCategoryProduction.CategoryCount; c++)
+                TestRunner.AssertEqual(side1PtsBefore[c], s1.Production.Points[c], $"seated AI did not touch slider [{c}]");
+            TestRunner.AssertEqual(0, s1.Focus.ActiveFocusId, "seated AI did not pick focus");
+            TestRunner.AssertEqual(WarDoctrine.None, s1.Doctrine, "seated AI did not pick doctrine");
+            TestRunner.Assert(microBrig.HasMicroOrder && microBrig.Mission == WarBrigadeMission.MicroOverride,
+                "seated AI never overwrites MicroOverride brigade");
+
+            // Unseated Side 2: AI selected doctrine & focus and dispatched officers
+            WarSideState s2 = model.GetOrCreateSideState(2);
+            TestRunner.Assert(s2.Doctrine != WarDoctrine.None, "unseated AI picked a doctrine");
+            TestRunner.Assert(s2.Focus.ActiveFocusId != 0, "unseated AI started a national focus");
+            bool side2DispatchedAny = false;
+            for (int i = 0; i < model.Generals.Count; i++)
+                if (model.Generals[i].Side == 2 && model.Generals[i].AttachmentKind != WarGeneralAttachmentKind.Unassigned)
+                    side2DispatchedAny = true;
+            TestRunner.Assert(side2DispatchedAny, "unseated AI assigned generals");
+
+            // FOW Recon Intel + Urban SiegeSupport contract + Snapshot/Delta v8 filtering & round-trip
+            WarReconIntel.RecordObservation(model, viewerSide: 1, zoneId: 3, observedUnits: 12, confidence01: 0.92f,
+                trenchStage: 2, urbanTier: 3, intactNests: 5, initialNests: 8);
+            WarReconIntel.RecordObservation(model, viewerSide: 2, zoneId: 2, observedUnits: 6, confidence01: 0.70f);
+            model.SetAssetsIntel(new WarTheaterAssetsIntelView(2, 1, 6, 3, 4, 1));
+
+            WarTheaterRules.TickContracts(model);
+            bool hasSiege = false, hasAnyUnspottedVip = false;
+            for (int i = 0; i < model.Contracts.Count; i++)
+            {
+                WarContract c = model.Contracts[i];
+                if (c.Side == 1 && c.Kind == WarContractKind.SiegeSupport && c.TargetZoneId == 3) hasSiege = true;
+                if (c.Side == 1 && (c.Kind == WarContractKind.VipStrike || c.Kind == WarContractKind.StrikeHq)) hasAnyUnspottedVip = true;
+            }
+            TestRunner.Assert(hasSiege, "urban recon triggers SiegeSupport contract");
+            TestRunner.Assert(!hasAnyUnspottedVip, "zero unspotted VIP/HQ contracts leaked");
+
+            // Decay recon widens estimate band
+            WarReconZone rzBefore = model.FindReconZone(1, 3);
+            int spreadBefore = rzBefore.EstimatedUnitsMax - rzBefore.EstimatedUnitsMin;
+            WarReconIntel.DecayRecon(model, 240f);
+            TestRunner.Assert(rzBefore.Confidence01 < 0.50f && (rzBefore.EstimatedUnitsMax - rzBefore.EstimatedUnitsMin) > spreadBefore,
+                "recon decay lowers confidence and widens unit estimate band");
+
+            // FOW-filtered snapshot round-trip for viewer side 1
+            WarModelSnapshot rawSnap = model.ExportSnapshot();
+            WarModelSnapshot side1Snap = WarReconIntel.FilterSnapshotForViewer(rawSnap, viewerSide: 1);
+            var client = new WarModel { LocalViewerSide = 1 };
+            client.ApplySnapshot(side1Snap);
+
+            TestRunner.AssertEqual(1, client.Brigades.Count, "v8 snapshot syncs brigades");
+            TestRunner.AssertEqual(14, client.Generals.Count, "v8 snapshot syncs all fixed generals");
+            TestRunner.AssertEqual(1, client.ReconZones.Count, "FOW filter strips enemy side recon zones");
+            TestRunner.AssertEqual(4, client.AssetsIntel.ActiveTrenchLines, "v8 snapshot syncs AssetsIntel");
+
+            WarIntelFowView fow = WarReconIntel.BuildIntelFowView(client, 1);
+            TestRunner.AssertEqual(0, fow.SpottedGenerals.Length, "unspotted enemy generals hidden in FOW view");
+            for (int i = 0; i < client.Generals.Count; i++)
+                if (client.Generals[i].Side == 2)
+                    TestRunner.Assert(client.Generals[i].X == 0f && client.Generals[i].Z == 0f, "unspotted enemy general coordinates redacted on wire");
+
+            // ApplyDelta with BrigadeDelta + GeneralDelta
+            int g101 = WarGeneralCatalog.MakeGeneralId(1, 1);
+            var delta = new WarModelDelta
+            {
+                BaseRevision = client.Revision,
+                NewRevision = client.Revision + 1,
+                GameTime = client.GameTime + 1.5f,
+                BrigadeDeltas = new[] { new WarBrigadeDelta { BrigadeId = microBrig.Id, X = 4200f, Z = 150f, Readiness = 0.77f, AliveCount = 4, EtaSeconds = 22f } },
+                GeneralDeltas = new[] { new WarGeneralDelta { GeneralId = g101, Status = WarGeneralStatus.InTransitRoad, X = 1200f, Z = 50f, TransitEtaS = 14f, SpottedByMask = 0 } },
+                AssetsIntelChanged = true,
+                AssetsIntel = new WarAssetsIntelSnapshot { NavalPatrols = 3, NavalScreens = 2, FriendlyAirSorties = 8, EnemyAirSpotted = 4, ActiveTrenchLines = 5, ActiveUrbanSieges = 2 },
+            };
+            TestRunner.Assert(client.ApplyDelta(delta), "v8 delta applies cleanly");
+            Brigade syncedBrig = client.FindBrigade(microBrig.Id);
+            TestRunner.Assert(syncedBrig != null && MathF.Abs(syncedBrig.X - 4200f) < 1e-2f && syncedBrig.AliveCount == 4, "BrigadeDelta updates position and alive count");
+            WarGeneral syncedGen = client.FindGeneral(g101);
+            TestRunner.Assert(syncedGen != null && syncedGen.Status == WarGeneralStatus.InTransitRoad && MathF.Abs(syncedGen.X - 1200f) < 1e-2f, "GeneralDelta updates transit state and position");
+            TestRunner.AssertEqual(2, client.AssetsIntel.ActiveUrbanSieges, "delta updates AssetsIntel");
+        });
+
         TestRunner.EndSuite();
     }
 }

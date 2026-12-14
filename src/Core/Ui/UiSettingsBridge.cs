@@ -8,8 +8,6 @@ namespace BoscaliSummer.Core.Ui;
 internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
 {
     private UiSettings settings;
-    private float jam;
-    private float nextPoll;
     private static int cachedMissionSec = -1;
     private static string cachedMissionText = "";
     private static int cachedLocalMin = -1;
@@ -19,18 +17,10 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
     {
         settings = uiSettings;
         settings.AvionicsTheme.SettingChanged += OnChanged;
-        settings.AvionicsFxTier.SettingChanged += OnChanged;
-        settings.AvionicsBlurBehind.SettingChanged += OnChanged;
         settings.AvionicsReducedMotion.SettingChanged += OnChanged;
         settings.AvionicsCustomKeyHue.SettingChanged += OnChanged;
         settings.AvionicsCustomGlassHue.SettingChanged += OnChanged;
         settings.AvionicsCustomGlassTint.SettingChanged += OnChanged;
-        settings.DisplayEffects.SettingChanged += OnChanged;
-        settings.DisplayAutoLight.SettingChanged += OnChanged;
-        settings.DisplayGlass.SettingChanged += OnChanged;
-        settings.DisplayScanlines.SettingChanged += OnChanged;
-        settings.DisplayVignette.SettingChanged += OnChanged;
-        settings.DisplayLife.SettingChanged += OnChanged;
         settings.PanelGrid.SettingChanged += OnChanged;
         settings.PanelClock.SettingChanged += OnChanged;
         settings.PanelHoverHelp.SettingChanged += OnChanged;
@@ -39,7 +29,6 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
 
         AvUiSound.Recorded = SfxClips.Get;
         AvUiSound.Route = source => { if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer; };
-        AvFxDriver.GlitchSource = ReadGlitch;
         AvAmbient.Status = ReadStatus;
         Apply();
     }
@@ -66,15 +55,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         if (AvStyleHost.Theme != theme || AvStyleHost.FuiGeneration == 0 ||
             (prevCustomGen != AvStyleHost.CustomGeneration && theme == AvThemeId.Custom))
             AvStyleHost.SetTheme(theme);
-        AvFxDriver.Configure(settings.AvionicsFxTier.Value, settings.AvionicsReducedMotion.Value);
-        AvBlurSource.Enabled = settings.AvionicsBlurBehind.Value;
-        AvDisplayGlass.Configure(
-            settings.DisplayEffects.Value,
-            settings.DisplayGlass.Value,
-            settings.DisplayAutoLight.Value,
-            settings.DisplayScanlines.Value,
-            settings.DisplayVignette.Value);
-        AvDisplayGlass.ConfigureLife(settings.DisplayLife.Value);
+        AvMotion.Configure(settings.AvionicsReducedMotion.Value);
         AvConsoleLook.Grid = settings.PanelGrid.Value;
         AvConsoleLook.Clock = settings.PanelClock.Value;
         AvTip.Enabled = settings.PanelHoverHelp.Value;
@@ -82,18 +63,6 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         AvUiSound.Volume = settings.UiSoundVolume.Value;
         AvConsoleLook.Changed();
         CommandOverlayState.NotifyAppearanceChanged();
-    }
-
-    private float ReadGlitch()
-    {
-        if (Time.unscaledTime >= nextPoll)
-        {
-            nextPoll = Time.unscaledTime + 0.1f;
-            bool jammed = GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null
-                          && aircraft.radar is Radar radar && radar != null && radar.IsJammed();
-            jam = jammed ? 1f : Mathf.Max(0f, jam - 0.25f);
-        }
-        return jam * 0.6f;
     }
 
     private static string ReadStatus(int line)
@@ -130,21 +99,12 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
     private void OnDestroy()
     {
         if (AvAmbient.Status == (Func<int, string>)ReadStatus) AvAmbient.Status = null;
-        if (AvFxDriver.GlitchSource == (Func<float>)ReadGlitch) AvFxDriver.GlitchSource = null;
         if (settings == null) return;
         settings.AvionicsTheme.SettingChanged -= OnChanged;
-        settings.AvionicsFxTier.SettingChanged -= OnChanged;
-        settings.AvionicsBlurBehind.SettingChanged -= OnChanged;
         settings.AvionicsReducedMotion.SettingChanged -= OnChanged;
         settings.AvionicsCustomKeyHue.SettingChanged -= OnChanged;
         settings.AvionicsCustomGlassHue.SettingChanged -= OnChanged;
         settings.AvionicsCustomGlassTint.SettingChanged -= OnChanged;
-        settings.DisplayEffects.SettingChanged -= OnChanged;
-        settings.DisplayAutoLight.SettingChanged -= OnChanged;
-        settings.DisplayGlass.SettingChanged -= OnChanged;
-        settings.DisplayScanlines.SettingChanged -= OnChanged;
-        settings.DisplayVignette.SettingChanged -= OnChanged;
-        settings.DisplayLife.SettingChanged -= OnChanged;
         settings.PanelGrid.SettingChanged -= OnChanged;
         settings.PanelClock.SettingChanged -= OnChanged;
         settings.PanelHoverHelp.SettingChanged -= OnChanged;

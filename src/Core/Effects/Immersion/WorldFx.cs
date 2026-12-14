@@ -19,7 +19,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     private readonly Vapour vapour = new Vapour();
     private readonly SkyOptics optics = new SkyOptics();
     private readonly MissileBoom boom = new MissileBoom();
-    private readonly ArApproach approach = new ArApproach();
     private readonly NuclearCloudBlasts nuclearBlasts = new NuclearCloudBlasts();
     private bool active, wasActive, muffle, crackOn, parked;
     private bool enabledCached;
@@ -75,7 +74,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         vapour.Reset();
         optics.Reset();
         boom.Reset();
-        approach.Reset();
         nuclearBlasts.Reset();
         if (crack != null) crack.Reset();
         LightPoints.Release();
@@ -85,7 +83,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     public void ReleaseFx()
     {
         ResetForScene();
-        approach.Release();
         boom.Release();
         if (crack != null) { crack.Release(); crack = null; }
         active = false;
@@ -163,8 +160,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         vapour.Tick(eyeLocal, settings.VapourEnabled.Value, humidity, light);
         optics.Tick(eye, settings.SkyOpticsEnabled.Value, haveSky, sky, rainAhead, at.y, dt);
         boom.Tick(eyeLocal, settings.MissileBoomEnabled.Value && !ForeignMods.MissileBoomYielded, transform);
-        approach.Tick(eyeGlobal, CockpitImmersionService.IsCockpitActive && airfieldOn && settings.ArTunnelEnabled.Value,
-            airfield, eye);
     }
 
     public void DescribeFx(IDictionary<string, object> state)
@@ -180,7 +175,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         state["fxVapourTip"] = vapour.PeakTip;
         state["fxOptics"] = optics.Showing;
         state["fxMissileBooms"] = boom.Played;
-        state["fxArApproach"] = approach.Visible;
         state["fxNuclearCloudHoles"] = nuclearBlasts.ActiveCount;
     }
 }

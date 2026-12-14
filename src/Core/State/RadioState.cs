@@ -20,7 +20,13 @@ internal static class RadioState
     private static Action<int> receiverSeek;
     private static Action stopAll;
 
-    public static bool Available => deckAvailable != null || receiverAvailable != null;
+    private static Func<bool> militaryChatterOn;
+    private static Action toggleMilitaryChatter;
+    private static Func<int> stationCount;
+    private static Func<int, string> stationName;
+    private static Action<int> selectStation;
+
+    public static bool Available => deckAvailable != null || receiverAvailable != null || militaryChatterOn != null || stationCount != null;
     public static bool DeckAvailable => deckAvailable != null && deckAvailable();
     public static bool DeckPlaying => deckPlaying != null && deckPlaying();
     public static string DeckTitle => deckTitle != null ? deckTitle() : string.Empty;
@@ -34,6 +40,12 @@ internal static class RadioState
     public static void ReceiverToggle() => receiverToggle?.Invoke();
     public static void ReceiverSeek(int direction) => receiverSeek?.Invoke(direction);
     public static void StopAll() => stopAll?.Invoke();
+
+    public static bool MilitaryChatterOn => militaryChatterOn != null && militaryChatterOn();
+    public static void ToggleMilitaryChatter() => toggleMilitaryChatter?.Invoke();
+    public static int StationCount => stationCount != null ? stationCount() : 0;
+    public static string StationName(int index) => stationName != null ? stationName(index) : string.Empty;
+    public static void SelectStation(int index) => selectStation?.Invoke(index);
 
     public static void BindRemote(
         Func<bool> onDeckAvailable,
@@ -69,6 +81,30 @@ internal static class RadioState
         deckTitle = receiverStation = null;
         deckTogglePlayback = deckNext = deckPrevious = receiverToggle = stopAll = null;
         receiverSeek = null;
+        UnbindExtended();
+    }
+
+    public static void BindExtended(
+        Func<bool> onMilitaryChatterOn,
+        Action onToggleMilitaryChatter,
+        Func<int> onStationCount,
+        Func<int, string> onStationName,
+        Action<int> onSelectStation)
+    {
+        militaryChatterOn = onMilitaryChatterOn;
+        toggleMilitaryChatter = onToggleMilitaryChatter;
+        stationCount = onStationCount;
+        stationName = onStationName;
+        selectStation = onSelectStation;
+    }
+
+    public static void UnbindExtended()
+    {
+        militaryChatterOn = null;
+        toggleMilitaryChatter = null;
+        stationCount = null;
+        stationName = null;
+        selectStation = null;
     }
 
     public static void ResetForScene()

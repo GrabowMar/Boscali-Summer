@@ -29,20 +29,21 @@ internal struct OpsJamWire
     public float UntilGameTime;
 }
 
-/// <summary>One module of a FOB as peers see it: its plot (to lay out the field kit) and its truck.</summary>
+/// <summary>One module of a FOB as peers see it: its radial plot (to lay out the field kit) and its truck.</summary>
 internal struct OpsModuleWire
 {
     public byte Module;
     /// <summary>OpsService.ModuleEnRoute, ModuleStanding, ModuleLost or ModuleOut (out on, or back from, a mission).</summary>
     public byte State;
+    public sbyte PlotRing;
     public sbyte PlotSide;
-    public float PlotZ, PlotShift, PlotYaw;
+    public float PlotX, PlotZ, PlotYaw;
     /// <summary>Persistent id of the module's truck; 0 = none.</summary>
     public uint TruckId;
     /// <summary>Game time an inbound truck should park; 0 = not inbound.</summary>
     public float Eta;
 
-    public OpsPlot Plot => new OpsPlot((OpsModule)Module, PlotSide, PlotZ, PlotShift, PlotYaw);
+    public OpsPlot Plot => new OpsPlot((OpsModule)Module, PlotRing, PlotSide, PlotX, PlotZ, PlotYaw);
 }
 
 /// <summary>A FOB as peers see it. Every peer gets every base (their art stands in the world); Tracked says
@@ -60,6 +61,8 @@ internal sealed class OpsBaseWire
     public float Until;
     /// <summary>What stands, as the host counts it (returning trucks count).</summary>
     public OpsDoctrineState Doctrine;
+    /// <summary>Live perimeter defenders (emplacements + security escorts) currently alive vs deployed.</summary>
+    public byte DefendersAlive, DefendersTotal;
     /// <summary>What the owner's authorizations let this base do, as the host resolved it (grades; every tier cleared for AI).</summary>
     public OpsAuthority Authority = OpsAuthority.Cleared;
     public OpsModuleWire[] Modules = Array.Empty<OpsModuleWire>();
@@ -118,6 +121,7 @@ internal struct OpsSnapshotMessage
 {
     public byte Protocol;
     public int Revision;
+    public bool OpsWithoutFob;
     public WarOpsSiteView[] Sites;
     public OpsJamWire[] Jams;
     public OpsBaseWire[] Bases;
@@ -152,7 +156,7 @@ internal struct OpsBaseOrderMessage
 {
     public byte Protocol;
     public byte Side;
-    /// <summary>OpsService.OrderFound, OrderBuild, OrderRelocate or OrderDismantle.</summary>
+    /// <summary>OpsService.OrderFound, OrderBuild, OrderRelocate, OrderDismantle or OrderReinforce.</summary>
     public byte Order;
     public byte Module;
     /// <summary>Where to found or move the base; 0,0 = let the host pick.</summary>
@@ -162,7 +166,7 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 6;
+    internal const byte ProtocolVersion = 8;
     private const int MaxLaunches = 16;
 
     private const float CallIntervalSeconds = 0.35f;
@@ -239,6 +243,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         Protocol = ProtocolVersion,
         Revision = owner.OpsRevision,
+        OpsWithoutFob = SupportFrontState.OpsWithoutFob,
         Sites = owner.ExportSitesForSide(peerSide),
         Jams = owner.ExportActiveJams(),
         Bases = owner.ExportBasesForSide(peerSide),
@@ -295,7 +300,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (msg.Protocol != ProtocolVersion) return;
-        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches);
+        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches, msg.OpsWithoutFob);
     }
 
     internal void ReceiveCallRequest(INetworkPlayer sender, OpsCallRequestMessage msg)
@@ -385,6 +390,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         w.WriteByte(msg.Protocol);
         w.WritePackedInt32(msg.Revision);
+        w.WriteBoolean(msg.OpsWithoutFob);
 
         WarOpsSiteView[] sites = msg.Sites ?? Array.Empty<WarOpsSiteView>();
         int sc = Math.Min(sites.Length, MaxSites);
@@ -470,6 +476,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteByte(d.Sof);
         w.WriteByte(d.Built);
         w.WriteByte(d.Skill);
+        w.WriteByte(d.Fortify);
+        w.WriteByte(d.Security);
+        w.WriteByte(b.DefendersAlive);
+        w.WriteByte(b.DefendersTotal);
         OpsAuthority auth = b.Authority ?? OpsAuthority.Cleared;
         w.WriteByte(auth.Space);
         w.WriteByte(auth.Cyber);
@@ -482,9 +492,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             OpsModuleWire m = modules[i];
             w.WriteByte(m.Module);
             w.WriteByte(m.State);
+            w.WriteSByte(m.PlotRing);
             w.WriteSByte(m.PlotSide);
+            w.WriteSingle(FiniteOrZero(m.PlotX));
             w.WriteSingle(FiniteOrZero(m.PlotZ));
-            w.WriteSingle(FiniteOrZero(m.PlotShift));
             w.WriteSingle(FiniteOrZero(m.PlotYaw));
             w.WriteUInt32(m.TruckId);
             w.WriteSingle(FiniteOrZero(m.Eta));
@@ -514,8 +525,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         };
         byte core = Level(r.ReadByte()), fires = Level(r.ReadByte()), space = Level(r.ReadByte());
         byte cyber = Level(r.ReadByte()), sof = Level(r.ReadByte()), built = Math.Min(r.ReadByte(), (byte)OpsDoctrine.ModuleCount);
-        byte skill = Level(r.ReadByte());
-        b.Doctrine = new OpsDoctrineState(core, fires, space, cyber, sof, built, skill);
+        byte skill = Level(r.ReadByte()), fortify = Level(r.ReadByte()), security = Level(r.ReadByte());
+        b.Doctrine = new OpsDoctrineState(core, fires, space, cyber, sof, built, skill, fortify, security);
+        b.DefendersAlive = r.ReadByte();
+        b.DefendersTotal = r.ReadByte();
         b.Authority = OpsAuthority.Of(r.ReadByte(), r.ReadByte(), r.ReadByte());
         int mc = Math.Min((int)r.ReadByte(), OpsDoctrine.ModuleCount);
         var modules = mc > 0 ? new OpsModuleWire[mc] : Array.Empty<OpsModuleWire>();
@@ -526,9 +539,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             {
                 Module = r.ReadByte(),
                 State = r.ReadByte(),
+                PlotRing = r.ReadSByte(),
                 PlotSide = r.ReadSByte(),
+                PlotX = Finite(r.ReadSingle()),
                 PlotZ = Finite(r.ReadSingle()),
-                PlotShift = Finite(r.ReadSingle()),
                 PlotYaw = Finite(r.ReadSingle()),
                 TruckId = r.ReadUInt32(),
                 Eta = Finite(r.ReadSingle()),
@@ -555,6 +569,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         if (protocol != ProtocolVersion) return drop;
 
         int rev = r.ReadPackedInt32();
+        bool opsWithoutFob = r.ReadBoolean();
         int sc = Math.Clamp(r.ReadPackedInt32(), 0, MaxSites);
         var sites = sc > 0 ? new WarOpsSiteView[sc] : Array.Empty<WarOpsSiteView>();
         for (int i = 0; i < sc; i++)
@@ -638,7 +653,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 Side = r.ReadByte(), X = Finite(r.ReadSingle()), Z = Finite(r.ReadSingle()),
                 Start = Finite(r.ReadSingle()), End = Finite(r.ReadSingle()),
             };
-        return new OpsSnapshotMessage { Protocol = protocol, Revision = rev, Sites = sites, Jams = jams, Bases = bases, Launches = launches };
+        return new OpsSnapshotMessage
+        {
+            Protocol = protocol, Revision = rev, OpsWithoutFob = opsWithoutFob,
+            Sites = sites, Jams = jams, Bases = bases, Launches = launches,
+        };
     }
 
     internal static void WriteCallRequest(NetworkWriter w, OpsCallRequestMessage m)

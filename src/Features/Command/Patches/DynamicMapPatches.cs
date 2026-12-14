@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Command.Presentation;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 using BoscaliSummer.Features.Command.Runtime;
@@ -73,6 +74,8 @@ internal static class MapCursorPanelGuardPatch
     {
         try
         {
+            if (StrCommanderController.SamplingCursor && !StrCommanderController.IsOverUiChrome(Input.mousePosition))
+                return true;
             if (!MapUiPointer.OverControls()) return true;
             __result = false;
             return false;
@@ -80,6 +83,46 @@ internal static class MapCursorPanelGuardPatch
         catch (Exception e)
         {
             PatchGuard.Report("Command.MapCursorGuard", e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class AirbaseIconClickGuardPatch
+{
+    private static bool Prepare() => GameRefs.UiRefs.AirbaseMapIconClickIcon != null;
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.AirbaseMapIconClickIcon;
+
+    private static bool Prefix()
+    {
+        try
+        {
+            return !StrCommanderController.ShouldBlockAirbaseClick();
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.AirbaseIconClickGuard", e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class DynamicMapJumpCameraGuardPatch
+{
+    private static bool Prepare() => GameRefs.UiRefs.DynamicMapJumpCameraTo != null;
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.DynamicMapJumpCameraTo;
+
+    private static bool Prefix()
+    {
+        try
+        {
+            return !StrCommanderController.ShouldBlockJumpCamera();
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.DynamicMapJumpCameraGuard", e);
             return true;
         }
     }

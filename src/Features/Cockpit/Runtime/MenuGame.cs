@@ -20,6 +20,12 @@ internal static partial class MenuGame
         flareEjectors = null;
         bayDoorOwner = null;
         bayDoors = null;
+        vtolOwner = null;
+        hasVanillaVtol = false;
+        slingOwner = null;
+        slingHook = null;
+        laserOwner = null;
+        laserSavedMax = 0;
         unitScratch.Clear();
         missileScratch.Clear();
         ExternalRadialBridge.Reset();

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -17,6 +18,15 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
     private const float RemindSeconds = 15f;
     private const int MaxStickMarkers = 4;
 
+    private struct StickCaptionCache
+    {
+        public int Count;
+        public HaloPhase Phase;
+        public int RangeStep;
+        public bool Metric;
+        public string Caption;
+    }
+
     private float nextRead;
     private bool? haloIn, gliderIn;
     private float haloInsideAt, gliderInsideAt;
@@ -31,6 +41,7 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
     private float lzRange;
     private readonly List<AirAssaultVisuals.HaloStickSnapshot> activeSticks = new List<AirAssaultVisuals.HaloStickSnapshot>(MaxStickMarkers);
     private readonly List<LandingZoneMarker> stickHudMarkers = new List<LandingZoneMarker>(MaxStickMarkers);
+    private readonly StickCaptionCache[] stickHudCaptions = new StickCaptionCache[MaxStickMarkers];
     private RectTransform stickMapRoot;
     private AvVector stickTracks;
     private readonly List<LandingZoneMarker> stickMapMarkers = new List<LandingZoneMarker>(MaxStickMarkers);
@@ -43,6 +54,7 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         hudMarker = null;
         activeSticks.Clear();
         stickHudMarkers.Clear();
+        Array.Clear(stickHudCaptions, 0, stickHudCaptions.Length);
         if (stickMapRoot != null) Destroy(stickMapRoot.gameObject);
         stickMapRoot = null;
         stickTracks = null;
@@ -74,8 +86,10 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         nextRead = Time.unscaledTime + 0.25f;
 
         if (Application.isBatchMode || !MissionProfile.AllowsModule("urban-combat")) { Forget(); return; }
+        bool hasAircraft = GameManager.GetLocalAircraft(out Aircraft me) && me != null && !me.disabled && !me.HasEjected();
+        if (hasAircraft) RefreshStickCaptions(me);
         if (!LandingZoneState.TryGetLocal(out GlobalPosition zone)) { Forget(); return; }
-        if (!GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled || me.HasEjected()) { Forget(); return; }
+        if (!hasAircraft) { Forget(); return; }
 
         if (!seen || seenAircraft != me || seenX != zone.x || seenY != zone.y || seenZ != zone.z)
         {
@@ -130,6 +144,54 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         }
     }
 
+    private void RefreshStickCaptions(Aircraft me)
+    {
+        AirAssaultVisuals.CopyActiveHaloSticks(activeSticks);
+        GlobalPosition myPos = me.GlobalPosition();
+        FactionHQ myHq = me.NetworkHQ;
+        bool metric = VanillaHudStyle.Metric;
+        int shown = 0;
+        for (int i = 0; i < activeSticks.Count && shown < MaxStickMarkers; i++)
+        {
+            AirAssaultVisuals.HaloStickSnapshot snap = activeSticks[i];
+            if (myHq != null && snap.Faction != null && snap.Faction != myHq) continue;
+            float range = FastMath.Distance(snap.Centroid, myPos);
+            int rangeStep = snap.Phase == HaloPhase.Landed ? -1 : Mathf.RoundToInt(range / 100f);
+            ref StickCaptionCache entry = ref stickHudCaptions[shown];
+            if (entry.Caption == null || entry.Count != snap.Count || entry.Phase != snap.Phase ||
+                entry.RangeStep != rangeStep || entry.Metric != metric)
+            {
+                entry.Count = snap.Count;
+                entry.Phase = snap.Phase;
+                entry.RangeStep = rangeStep;
+                entry.Metric = metric;
+                entry.Caption = LandingZoneMarkerMath.StickCaption(snap.Count, snap.Phase, range, metric, true);
+            }
+            shown++;
+        }
+    }
+
+    private static bool InCockpitView()
+    {
+        CameraStateManager camState = SceneSingleton<CameraStateManager>.i;
+        return camState != null && camState.currentState == camState.cockpitState;
+    }
+
+    private static void ClampDirection(Vector3 direction, bool projected, float halfW, float halfH, out float dirX, out float dirY)
+    {
+        if (!projected && direction.z <= 0f)
+        {
+            float horiz = Mathf.Sqrt(direction.x * direction.x + direction.z * direction.z);
+            float side = direction.x >= 0f ? 1f : -1f;
+            float maxY = halfW > 1e-3f ? horiz * (halfH / halfW) : horiz;
+            dirX = side * Mathf.Max(horiz, 1e-3f);
+            dirY = Mathf.Clamp(direction.y, -maxY, maxY);
+            return;
+        }
+        dirX = direction.x;
+        dirY = direction.y;
+    }
+
     private void LateUpdate()
     {
         if (!HudLayer.Enabled) Cue(default, false);
@@ -146,7 +208,7 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         AirAssaultVisuals.CopyActiveHaloSticks(activeSticks);
         CombatHUD nativeHud = SceneSingleton<CombatHUD>.i;
         Aircraft me = nativeHud != null ? nativeHud.aircraft : null;
-        if ((!seen && activeSticks.Count == 0) || !CockpitOverlayGate.Open() || nativeHud == null || me == null || me.disabled)
+        if ((!seen && activeSticks.Count == 0) || !InCockpitView() || !CockpitOverlayGate.Open() || nativeHud == null || me == null || me.disabled)
         {
             HideHudMarkers();
             return;
@@ -175,7 +237,8 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
             Vector3 world = landing.ToLocalPosition();
             bool projected = canvas.Project(camera, view, world, out Vector2 point);
             Vector3 direction = camera.transform.InverseTransformPoint(world);
-            if (LandingZoneMarkerMath.Place(point.x, point.y, projected, direction.x, direction.y,
+            ClampDirection(direction, projected, halfW, halfH, out float dirX, out float dirY);
+            if (LandingZoneMarkerMath.Place(point.x, point.y, projected, dirX, dirY,
                 halfW, halfH, out float x, out float y, out float bearing, out bool pinned))
             {
                 Rgba ink = HudInk.Range(VanillaHudStyle.Colours.AllClear.ToRgba(), lzRange);
@@ -195,7 +258,8 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
             Vector3 world = snap.Centroid.ToLocalPosition();
             bool projected = canvas.Project(camera, view, world, out Vector2 point);
             Vector3 direction = camera.transform.InverseTransformPoint(world);
-            if (!LandingZoneMarkerMath.Place(point.x, point.y, projected, direction.x, direction.y,
+            ClampDirection(direction, projected, halfW, halfH, out float dirX, out float dirY);
+            if (!LandingZoneMarkerMath.Place(point.x, point.y, projected, dirX, dirY,
                 halfW, halfH, out float x, out float y, out float bearing, out bool pinned)) continue;
 
             while (stickHudMarkers.Count <= shown)
@@ -205,7 +269,7 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
                 : snap.Phase == HaloPhase.Landed ? VanillaHudStyle.Colours.AllClear.ToRgba()
                 : VanillaHudStyle.InkHi.ToRgba();
             Rgba ink = HudInk.Range(baseInk, range);
-            string caption = LandingZoneMarkerMath.StickCaption(snap.Count, snap.Phase, range, VanillaHudStyle.Metric, true);
+            string caption = stickHudCaptions[shown].Caption ?? string.Empty;
             stickHudMarkers[shown].Show(new Vector2(x, y), caption, new Color(ink.R, ink.G, ink.B, ink.A), pinned, bearing);
             shown++;
         }

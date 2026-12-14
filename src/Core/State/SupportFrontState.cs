@@ -14,67 +14,68 @@ internal static class CommandPlatform
     internal static bool Is(Player player) => player != null && Is(player.Aircraft);
 }
 
+internal readonly struct OpsAimPreview
+{
+    public readonly bool Active;
+    public readonly byte Family;
+    public readonly byte ActionId;
+    public readonly bool HasOrigin;
+    public readonly float OriginX;
+    public readonly float OriginZ;
+    public readonly float MaxRangeM;
+    public readonly float AoeRadiusM;
+    public readonly float PassEtaSeconds;
+    public readonly string Title;
+
+    public OpsAimPreview(
+        bool active,
+        byte family,
+        byte actionId,
+        bool hasOrigin,
+        float originX,
+        float originZ,
+        float maxRangeM,
+        float aoeRadiusM,
+        float passEtaSeconds,
+        string title)
+    {
+        Active = active;
+        Family = family;
+        ActionId = actionId;
+        HasOrigin = hasOrigin;
+        OriginX = originX;
+        OriginZ = originZ;
+        MaxRangeM = maxRangeM;
+        AoeRadiusM = aoeRadiusM;
+        PassEtaSeconds = passEtaSeconds;
+        Title = title ?? string.Empty;
+    }
+}
+
 internal static class SupportFrontState
 {
-    internal static class CameraTarget
+    private static bool opsWithoutFob;
+    private static Action<bool> setOpsWithoutFob;
+    private static OpsAimPreview aimPreview;
+
+    /// <summary>When enabled by host cheat in MISC &gt; Cheats, OPS branches and strikes bypass FOB gates.</summary>
+    public static bool OpsWithoutFob => opsWithoutFob;
+
+    public static void SyncOpsWithoutFob(bool enabled) => opsWithoutFob = enabled;
+
+    public static void SetOpsWithoutFobFromHost(bool enabled)
     {
-        private static Func<bool> available;
-        private static Func<bool> hasMark;
-        private static Func<bool> canCapture;
-        private static Func<bool> canCallAtMark;
-        private static Func<string> armedActionName;
-        private static Func<ObservationPoint> mark;
-        private static Func<float> ageSeconds;
-        private static Func<bool> capture;
-        private static Func<bool> callAtMark;
-        private static Action clear;
-
-        public static bool Available => available != null && available();
-        public static bool HasMark => hasMark != null && hasMark();
-        public static bool CanCapture => canCapture != null && canCapture();
-        public static bool CanCallAtMark => canCallAtMark != null && canCallAtMark();
-        public static string ArmedActionName => armedActionName != null ? armedActionName() : string.Empty;
-        public static ObservationPoint Mark => mark != null ? mark() : default;
-        public static float AgeSeconds => ageSeconds != null ? ageSeconds() : 0f;
-
-        public static bool Capture() => capture != null && capture();
-        public static bool CallAtMark() => callAtMark != null && callAtMark();
-        public static void Clear() => clear?.Invoke();
-
-        public static void Bind(
-            Func<bool> onAvailable,
-            Func<bool> onHasMark,
-            Func<bool> onCanCapture,
-            Func<bool> onCanCallAtMark,
-            Func<string> onArmedActionName,
-            Func<ObservationPoint> onMark,
-            Func<float> onAgeSeconds,
-            Func<bool> onCapture,
-            Func<bool> onCallAtMark,
-            Action onClear)
-        {
-            available = onAvailable;
-            hasMark = onHasMark;
-            canCapture = onCanCapture;
-            canCallAtMark = onCanCallAtMark;
-            armedActionName = onArmedActionName;
-            mark = onMark;
-            ageSeconds = onAgeSeconds;
-            capture = onCapture;
-            callAtMark = onCallAtMark;
-            clear = onClear;
-        }
-
-        public static void Unbind()
-        {
-            available = hasMark = canCapture = canCallAtMark = null;
-            armedActionName = null;
-            mark = null;
-            ageSeconds = null;
-            capture = callAtMark = null;
-            clear = null;
-        }
+        opsWithoutFob = enabled;
+        setOpsWithoutFob?.Invoke(enabled);
     }
+
+    public static void BindOpsWithoutFob(Action<bool> onChanged) => setOpsWithoutFob = onChanged;
+
+    public static OpsAimPreview ArmedAimPreview => aimPreview;
+
+    public static void SetAimPreview(OpsAimPreview preview) => aimPreview = preview;
+
+    public static void ClearAimPreview() => aimPreview = default;
 
     internal static class Perks
     {
@@ -144,13 +145,17 @@ internal static class SupportFrontState
 
     public static void ResetForScene()
     {
+        opsWithoutFob = false;
+        aimPreview = default;
     }
 
     public static void ClearBindings()
     {
         CastHandler = null;
         CommandPlatform.Provider = null;
-        CameraTarget.Unbind();
+        opsWithoutFob = false;
+        setOpsWithoutFob = null;
+        aimPreview = default;
         Perks.Unbind();
         AirAsat.Unbind();
     }

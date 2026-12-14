@@ -1,5 +1,6 @@
 using UnityEngine;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
@@ -20,13 +21,19 @@ internal sealed class CockpitLights
     private Aircraft bound;
     private Light flood, flash;
     private float flicker, level = 1f;
+    private int mode = 1;
+    private bool stateBound;
 
     public float Intensity { get; private set; }
+
+    public CockpitLights() => EnsureStateBound();
 
     public void Tick(Aircraft aircraft, Camera camera, float sunHeight, bool enabled, float dt,
         Vector4 stormFlashGlobal = default, bool reducedFlashes = false)
     {
+        EnsureStateBound();
         float night = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.12f, 0f, sunHeight));
+        float floodLevel = mode == 0 ? 0f : mode == 2 ? 1f : night;
         float burst = ExplosionFlash.Sample(Time.time, out Vector3 burstAt, out Color burstColor);
         float storm = 0f;
         Vector3 stormAt = Vector3.zero;
@@ -38,9 +45,9 @@ internal sealed class CockpitLights
 
         if (aircraft != warnedFor) { warnedFor = aircraft; warning = aircraft != null ? aircraft.GetComponent<MissileWarning>() : null; }
         bool inbound = warning != null && warning.knownMissiles != null && warning.knownMissiles.Count > 0;
-        if (!enabled || aircraft == null || camera == null || (night <= 0.001f && burst <= 0.001f && storm <= 0.001f && !inbound)) { Release(); return; }
+        if (!enabled || aircraft == null || camera == null || (floodLevel <= 0.001f && burst <= 0.001f && storm <= 0.001f && !inbound)) { ReleaseLights(); return; }
         if (aircraft != bound) Bind(aircraft, camera);
-        if (flood == null) { Release(); return; }
+        if (flood == null) { ReleaseLights(); return; }
 
         float caution = inbound ? CautionPeak * (0.55f + 0.45f * Mathf.Sin(Time.time * Mathf.PI * 4f)) : 0f;
         float combined = Mathf.Max(burst, storm);
@@ -64,7 +71,7 @@ internal sealed class CockpitLights
             flicker -= dt;
             stutter = Random.value < 0.35f ? 0.1f : 1f;
         }
-        Intensity = night * level * stutter;
+        Intensity = floodLevel * level * stutter;
         float warm = FloodPeak * Intensity, red = caution * level;
         flood.color = red > warm ? CautionColour : FloodColour;
         flood.intensity = Mathf.Max(warm, red);
@@ -82,6 +89,13 @@ internal sealed class CockpitLights
 
     public void Release()
     {
+        ReleaseLights();
+        UnbindState();
+        mode = 1;
+    }
+
+    private void ReleaseLights()
+    {
         if (flood != null) Object.Destroy(flood.gameObject);
         if (flash != null) Object.Destroy(flash.gameObject);
         flood = flash = null;
@@ -91,9 +105,32 @@ internal sealed class CockpitLights
         Intensity = 0f;
     }
 
+    private void EnsureStateBound()
+    {
+        if (stateBound) return;
+        stateBound = true;
+        CockpitState.Lighting.Bind(() => mode, () => ModeLabel(mode), CycleMode);
+    }
+
+    private void UnbindState()
+    {
+        if (!stateBound) return;
+        stateBound = false;
+        CockpitState.Lighting.Unbind();
+    }
+
+    private void CycleMode() => mode = (mode + 1) % 3;
+
+    private static string ModeLabel(int value) => value switch
+    {
+        0 => "OFF",
+        2 => "ON",
+        _ => "AUTO"
+    };
+
     private void Bind(Aircraft aircraft, Camera camera)
     {
-        Release();
+        ReleaseLights();
         bound = aircraft;
         Transform frame = aircraft.transform;
         var go = new GameObject("BoscaliCockpitFlood");

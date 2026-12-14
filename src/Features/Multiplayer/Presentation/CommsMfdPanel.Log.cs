@@ -13,12 +13,10 @@ namespace BoscaliSummer.Features.Multiplayer.Presentation;
 internal sealed partial class CommsMfdPanel
 {
     private const int PlayerRows = 10;
-    private const int FeedRows = 6;
 
     private AvSection feedSection;
     private FeedEmptyCard feedEmpty;
-    private AvPagedStack<AvRow> feedStack;
-    private AvField composeField;
+    private FeedScrollPart feedScroll;
     private readonly List<CommsFeedLine> visibleFeed = new List<CommsFeedLine>(CommsClientState.MaxFeed);
     private int feedRevision = -1;
 
@@ -37,8 +35,7 @@ internal sealed partial class CommsMfdPanel
     {
         feedSection = null;
         feedEmpty = null;
-        feedStack = null;
-        composeField = null;
+        feedScroll = null;
         visibleFeed.Clear();
         feedRevision = -1;
 
@@ -67,39 +64,8 @@ internal sealed partial class CommsMfdPanel
     {
         feedSection = page.Section(AvIcon.ListDetails, MfdStrings.Comms.TrafficFeed, MfdStrings.Comms.TeamAll);
         feedEmpty = page.Add(new FeedEmptyCard(page.Content));
-        feedStack = page.Add(new AvPagedStack<AvRow>(page.Content, page.Ticker, FeedRows,
-            AvGridTokens.Gap, MakeFeedRow, BindFeedRow, "Traffic"));
-        feedStack.SetShown(false);
-
-        page.Section(AvIcon.MapPin, MfdStrings.Comms.MapLabel, string.Empty);
-        var composeCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
-        AvFlow cf = composeCard.Flow;
-        composeField = new AvField(cf.Content, MfdStrings.Comms.MapLabelTypePlace, CommsText.MaxLabel, SubmitComposeLabel);
-        AvControl pinBtn = AvControl.Make(cf.Content, new AvControl.Spec(MfdStrings.Comms.PinLabel, SubmitComposeLabel, AvButtonStyle.Primary, AvIcon.MapPin));
-        AvTip.Set(pinBtn.Rect, "Enter a label, then right-click the map to place it.");
-        cf.Add(new ComposeRowPart(cf.Content, composeField, pinBtn));
-    }
-
-    private void SubmitComposeLabel() => SubmitComposeLabel(composeField != null ? composeField.Text : "");
-
-    private void SubmitComposeLabel(string text)
-    {
-        if (comms == null) return;
-        comms.LabelText = text ?? "";
-        if (labelField != null && labelField.Text != comms.LabelText) labelField.Text = comms.LabelText;
-        comms.SetTool(CommsTool.Label);
-        RefreshSoon();
-    }
-
-    private AvRow MakeFeedRow(RectTransform parent, int slot) => new AvRow(parent);
-
-    private void BindFeedRow(int index, AvRow row)
-    {
-        CommsFeedLine line = visibleFeed[index];
-        string ch = line.Channel == CommsChannel.All ? "[ALL] " : "";
-        string header = ch + (line.AuthorName ?? "PILOT");
-        string tag = line.Kind == CommsFeedKind.System ? "SYS" : line.HasPosition ? "PING" : "CALL";
-        row.Set(header, line.Text ?? "", tag, FeedState(line.Tone));
+        feedScroll = page.Add(new FeedScrollPart(page.Content));
+        feedScroll.SetShown(false);
     }
 
     private static AvState FeedState(CommsTone tone)
@@ -143,7 +109,7 @@ internal sealed partial class CommsMfdPanel
         if (roster == null || comms == null) return;
         CommsClientState state = comms.State;
 
-        if (feedStack != null && feedRevision != state.Revision)
+        if (feedScroll != null && feedRevision != state.Revision)
         {
             feedRevision = state.Revision;
             visibleFeed.Clear();
@@ -154,8 +120,8 @@ internal sealed partial class CommsMfdPanel
                 if (state.IsMuted(entry.Author)) continue;
                 visibleFeed.Add(entry);
             }
-            feedStack.SetCount(visibleFeed.Count);
-            feedStack.SetShown(visibleFeed.Count > 0);
+            feedScroll.SetEntries(visibleFeed);
+            feedScroll.SetShown(visibleFeed.Count > 0);
             feedEmpty.SetShown(visibleFeed.Count == 0);
             feedSection.SetCaption(visibleFeed.Count == 0 ? string.Empty : MfdStrings.Comms.Entries(AvNum.Fixed(visibleFeed.Count, 0)));
         }
@@ -358,36 +324,84 @@ internal sealed partial class CommsMfdPanel
         }
     }
 
-    private sealed class ComposeRowPart : AvPart
+    private sealed class FeedScrollPart : AvPart
     {
-        private const float BtnW = 116f, Gap = 8f, H = 32f;
-        private readonly AvField field;
-        private readonly AvControl button;
+        private const float MaxBoxH = 188f, Gap = 4f;
+        private readonly AvFrame frame;
+        private readonly AvScrollView scroll;
+        private readonly List<AvRow> rows = new List<AvRow>(16);
+        private readonly List<CommsFeedLine> entries = new List<CommsFeedLine>(CommsClientState.MaxFeed);
+        private float lastW = 460f, totalH;
 
-        public ComposeRowPart(RectTransform parent, AvField field, AvControl button)
+        public FeedScrollPart(RectTransform parent)
         {
-            this.field = field;
-            this.button = button;
-            Rect = AvLay.Child(parent, "ComposeRow");
-            field.Rect.SetParent(Rect, false);
-            button.Rect.SetParent(Rect, false);
+            Rect = AvLay.Child(parent, "FeedScroll");
+            frame = AvFrame.Add(Rect, "Frame", default);
+            frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f;
+            AvLay.Fill(frame.rectTransform);
+            scroll = new AvScrollView(Rect, withContent: true);
+            Restyle();
         }
 
-        public override float Measure(float width) => H;
+        public void SetEntries(List<CommsFeedLine> feed)
+        {
+            entries.Clear();
+            for (int i = 0; i < feed.Count; i++) entries.Add(feed[i]);
+            while (rows.Count < entries.Count) rows.Add(new AvRow(scroll.Content));
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                bool active = i < entries.Count;
+                rows[i].SetShown(active);
+                if (!active) continue;
+                CommsFeedLine line = entries[i];
+                string ch = line.Channel == CommsChannel.All ? "[ALL] " : "";
+                string header = ch + (line.AuthorName ?? "PILOT");
+                string tag = line.Kind == CommsFeedKind.System ? "SYS" : line.HasPosition ? "PING" : "CALL";
+                rows[i].Set(header, line.Text ?? "", tag, FeedState(line.Tone));
+            }
+            LayoutRows(lastW);
+            Changed();
+        }
+
+        private void LayoutRows(float width)
+        {
+            float inner = Mathf.Max(80f, width - 16f);
+            float y = 4f;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                float h = rows[i].Measure(inner);
+                rows[i].Place(new AvSlot(4f, y, inner, h));
+                y += h + Gap;
+            }
+            totalH = entries.Count == 0 ? 0f : y;
+            scroll.Content.sizeDelta = new Vector2(width, Mathf.Max(1f, totalH));
+        }
+
+        public override float Measure(float width)
+        {
+            if (entries.Count == 0) return 0f;
+            float w = width > 1f ? width : lastW;
+            float inner = Mathf.Max(80f, w - 16f);
+            float sum = 4f;
+            for (int i = 0; i < entries.Count; i++)
+                sum += rows[i].Measure(inner) + Gap;
+            return Mathf.Min(MaxBoxH, Mathf.Max(48f, sum));
+        }
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float bw = Mathf.Min(BtnW, s.W * 0.38f);
-            float fw = Mathf.Max(80f, s.W - bw - Gap);
-            field.Place(new AvSlot(0f, 0f, fw, s.H));
-            AvLay.Place(button.Rect, fw + Gap, 0f, bw, s.H);
+            lastW = s.W;
+            scroll.Place(s.W, s.H);
+            LayoutRows(s.W);
         }
 
         public override void Restyle()
         {
-            field.Restyle();
-            button.Restyle();
+            frame.Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.55f));
+            scroll.Restyle();
+            for (int i = 0; i < rows.Count; i++) rows[i].Restyle();
         }
     }
 }

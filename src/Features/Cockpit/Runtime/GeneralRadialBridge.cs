@@ -34,6 +34,7 @@ internal static class GeneralRadialBridge
     private static readonly List<FrontCandidate> frontScratch = new List<FrontCandidate>(8);
     private static readonly List<ZoneCandidate> zoneScratch = new List<ZoneCandidate>(32);
     private static readonly List<WarRegimentView> regScratch = new List<WarRegimentView>(16);
+    private static readonly List<WarBrigadeView> brigadeScratch = new List<WarBrigadeView>(16);
 
     private static int manualFrontId;
     private static int lastAutoFrontId;
@@ -54,6 +55,7 @@ internal static class GeneralRadialBridge
         frontScratch.Clear();
         zoneScratch.Clear();
         regScratch.Clear();
+        brigadeScratch.Clear();
         manualFrontId = 0;
         lastAutoFrontId = 0;
         lastMapIconId = 0;
@@ -90,6 +92,8 @@ internal static class GeneralRadialBridge
         w.WarFronts.Clear();
         w.WarTargets.Clear();
         w.WarRegiments.Clear();
+        GeneralRadialPage.WarExtras extras = GeneralRadialPage.ExtrasOf(w);
+        extras.Reset();
 
         if (!WarState.Available)
         {
@@ -111,9 +115,10 @@ internal static class GeneralRadialBridge
         w.WarAvailable = true;
         w.WarSide = side;
         w.WarSeated = seat.HasPlayerSeat && (seat.HolderPlayerId == localId || seat.LocalCanTake);
-        w.WarCanTakeSeat = seat.LocalCanTake;
+        w.WarCanTakeSeat = seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat);
         w.WarSeatHolder = seat.HolderName ?? string.Empty;
         w.WarAfterSentence = WarState.LastCausalSentence ?? string.Empty;
+        extras.SeatLocked = seat.SeatLocked;
         activeSide = side;
 
         CollectFriendlyFronts(snap, side, out float viewerX, out float viewerZ);
@@ -177,7 +182,7 @@ internal static class GeneralRadialBridge
         }
 
         PopulateTargets(w, snap, side, selectedCand);
-        PopulateRegiments(w, snap, side, selectedId);
+        PopulateRegiments(w, extras, snap, side, selectedId);
     }
 
     public static void SyncPreview(bool menuOpen, string catId, string focusedRowId)
@@ -236,16 +241,86 @@ internal static class GeneralRadialBridge
             };
         }
 
-        if (id.StartsWith("general/verb/", StringComparison.Ordinal))
+        const string RejoinPrefix = "general/verb/brigade/rejoin/";
+        if (id.StartsWith(RejoinPrefix, StringComparison.Ordinal))
         {
             return () =>
             {
+                if (!int.TryParse(id.Substring(RejoinPrefix.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out int brigadeId) || brigadeId <= 0)
+                    return;
+                TryAutoClaimSeatIfUnlocked();
+                RecordResult(WarState.RejoinFront(brigadeId));
+            };
+        }
+
+        const string ReassignPrefix = "general/verb/reassign/";
+        if (id.StartsWith(ReassignPrefix, StringComparison.Ordinal))
+        {
+            return () =>
+            {
+                if (!TryParseReassign(id.Substring(ReassignPrefix.Length), out int entityId, out int destFrontId))
+                    return;
+                byte side = activeSide != 0 ? (byte)activeSide : WarState.LocalSide;
+                TryAutoClaimSeatIfUnlocked();
+                if (side != 0 && TryFindBrigade(side, entityId, out WarBrigadeView brigade))
+                {
+                    RecordResult(WarState.CommandBrigade(brigade.Id, WarBrigadeMission.Frontline, destFrontId, brigade.Stance));
+                    return;
+                }
                 if (!TryBuildOrderForRow(id, out WarOrder order)) return;
                 RecordResult(WarState.SubmitOrder(order));
             };
         }
 
+        if (id.StartsWith("general/verb/", StringComparison.Ordinal))
+        {
+            return () =>
+            {
+                if (!TryBuildOrderForRow(id, out WarOrder order)) return;
+                TryAutoClaimSeatIfUnlocked();
+                RecordResult(WarState.SubmitOrder(order));
+            };
+        }
+
         return null;
+    }
+
+    private static void TryAutoClaimSeatIfUnlocked()
+    {
+        byte side = activeSide != 0 ? (byte)activeSide : WarState.LocalSide;
+        if (side == 0) return;
+        WarSeatView seat = WarState.GetSeat(side);
+        if (!seat.SeatLocked && (!seat.HasPlayerSeat || seat.HolderPlayerId != LocalPlayerId()) && seat.LocalCanTake)
+            WarState.TakeSeat();
+    }
+
+    private static bool TryParseReassign(string tail, out int entityId, out int destFrontId)
+    {
+        entityId = 0;
+        destFrontId = 0;
+        if (string.IsNullOrEmpty(tail)) return false;
+        int slash = tail.IndexOf('/');
+        return slash > 0 &&
+            int.TryParse(tail.Substring(0, slash), NumberStyles.Integer, CultureInfo.InvariantCulture, out entityId) &&
+            int.TryParse(tail.Substring(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out destFrontId) &&
+            entityId > 0 && destFrontId > 0;
+    }
+
+    private static bool TryFindBrigade(byte side, int brigadeId, out WarBrigadeView brigade)
+    {
+        brigade = default;
+        if (side == 0 || brigadeId <= 0 || !WarState.Available) return false;
+        WarBrigadeView[] brigades = WarState.Snapshot.Brigades;
+        if (brigades == null) return false;
+        for (int i = 0; i < brigades.Length; i++)
+        {
+            if (brigades[i].Id == brigadeId && brigades[i].Side == side)
+            {
+                brigade = brigades[i];
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void RecordResult(WarOrderResult result)
@@ -327,15 +402,25 @@ internal static class GeneralRadialBridge
             return false;
         }
 
+        const string RejoinPrefix = "general/verb/brigade/rejoin/";
+        if (rowId.StartsWith(RejoinPrefix, StringComparison.Ordinal))
+        {
+            if (int.TryParse(rowId.Substring(RejoinPrefix.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out int brigadeId) &&
+                TryFindBrigade(side, brigadeId, out WarBrigadeView b) && b.FrontId > 0)
+            {
+                WarPosture p = WarPosture.Hold;
+                for (int i = 0; i < frontScratch.Count; i++)
+                    if (frontScratch[i].Front.Id == b.FrontId) { p = frontScratch[i].Front.Posture; break; }
+                order = new WarOrder { Side = side, Verb = WarVerbKind.Posture, FrontId = b.FrontId, Posture = p };
+                return true;
+            }
+            return false;
+        }
+
         const string ReassignPrefix = "general/verb/reassign/";
         if (rowId.StartsWith(ReassignPrefix, StringComparison.Ordinal))
         {
-            string tail = rowId.Substring(ReassignPrefix.Length);
-            int slash = tail.IndexOf('/');
-            if (slash > 0 &&
-                int.TryParse(tail.Substring(0, slash), NumberStyles.Integer, CultureInfo.InvariantCulture, out int regId) &&
-                int.TryParse(tail.Substring(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int destFrontId) &&
-                regId > 0 && destFrontId > 0)
+            if (TryParseReassign(rowId.Substring(ReassignPrefix.Length), out int regId, out int destFrontId))
             {
                 order = new WarOrder { Side = side, Verb = WarVerbKind.Reassign, RegimentId = regId, TargetFrontId = destFrontId };
                 return true;
@@ -575,8 +660,107 @@ internal static class GeneralRadialBridge
         }
     }
 
-    private static void PopulateRegiments(MenuWorld w, WarSnapshotView snap, byte side, int selectedFrontId)
+    private static void PopulateRegiments(MenuWorld w, GeneralRadialPage.WarExtras extras, WarSnapshotView snap, byte side, int selectedFrontId)
     {
+        brigadeScratch.Clear();
+        WarBrigadeView[] brigades = snap.Brigades;
+        if (brigades != null)
+        {
+            for (int i = 0; i < brigades.Length; i++)
+            {
+                WarBrigadeView b = brigades[i];
+                if (b.Side == side && b.AliveCount > 0) brigadeScratch.Add(b);
+            }
+        }
+
+        if (brigadeScratch.Count > 0)
+        {
+            brigadeScratch.Sort((a, b) =>
+            {
+                bool aSel = a.FrontId == selectedFrontId;
+                bool bSel = b.FrontId == selectedFrontId;
+                if (aSel != bSel) return aSel ? -1 : 1;
+                bool aMicro = a.Mission == WarBrigadeMission.MicroOverride || a.HasMicroOrder;
+                bool bMicro = b.Mission == WarBrigadeMission.MicroOverride || b.HasMicroOrder;
+                if (aMicro != bMicro) return aMicro ? -1 : 1;
+                int cmp = b.AliveCount.CompareTo(a.AliveCount);
+                return cmp != 0 ? cmp : a.Id.CompareTo(b.Id);
+            });
+
+            int bLimit = Math.Min(brigadeScratch.Count, GeneralRadialPage.MaxChoices);
+            for (int i = 0; i < bLimit; i++)
+            {
+                WarBrigadeView b = brigadeScratch[i];
+                bool inMicro = b.Mission == WarBrigadeMission.MicroOverride || b.HasMicroOrder;
+                string frontName = FindFrontName(b.FrontId);
+                var entry = new GeneralRadialPage.BrigadeEntry
+                {
+                    Id = b.Id,
+                    Callsign = !string.IsNullOrEmpty(b.Name) ? b.Name : "B" + b.Id.ToString(CultureInfo.InvariantCulture),
+                    Template = b.Template,
+                    Mission = b.Mission,
+                    FrontName = frontName,
+                    AliveCount = b.AliveCount,
+                    MaxCount = b.MaxCount > 0 ? b.MaxCount : b.AliveCount,
+                    InMicroOverride = inMicro,
+                };
+
+                var wr = new WorldWarRegiment
+                {
+                    Id = b.Id,
+                    Role = RoleForTemplate(b.Template),
+                    FrontName = frontName,
+                    UnitCount = b.AliveCount,
+                };
+
+                for (int f = 0; f < frontScratch.Count && entry.Destinations.Count < GeneralRadialPage.MaxChoices; f++)
+                {
+                    FrontCandidate dest = frontScratch[f];
+                    if (dest.Front.Id == b.FrontId) continue;
+
+                    WarOrderPreview prev = WarState.PreviewOrder(new WarOrder
+                    {
+                        Side = side,
+                        Verb = WarVerbKind.Reassign,
+                        RegimentId = b.Id,
+                        TargetFrontId = dest.Front.Id,
+                    });
+
+                    string previewLine;
+                    bool gapWarn = false;
+                    if (prev.Valid)
+                    {
+                        string eta = FormatShortEta(prev.EtaSeconds);
+                        previewLine = prev.HasGapWarning ? eta + " \u00b7 ORIGIN GAP!" : eta + " TRAVEL";
+                        gapWarn = prev.HasGapWarning;
+                    }
+                    else
+                    {
+                        float dx = dest.Cx - b.X;
+                        float dz = dest.Cz - b.Z;
+                        float distKm = Mathf.Sqrt(dx * dx + dz * dz) / 1000f;
+                        previewLine = distKm > 0.1f
+                            ? distKm.ToString("0.0", CultureInfo.InvariantCulture) + "KM \u00b7 ASSIGN FRONT"
+                            : "ASSIGN TO " + dest.Name;
+                    }
+
+                    var destFront = new WorldWarDestFront
+                    {
+                        FrontId = dest.Front.Id,
+                        Name = dest.Name,
+                        PreviewLine = previewLine,
+                        HasGapWarning = gapWarn,
+                    };
+                    entry.Destinations.Add(destFront);
+                    wr.Destinations.Add(destFront);
+                }
+
+                extras.Brigades.Add(entry);
+                w.WarRegiments.Add(wr);
+            }
+            return;
+        }
+
         regScratch.Clear();
         IReadOnlyList<WarRegimentView> regs = snap.Regiments;
         for (int i = 0; i < regs.Count; i++)
@@ -633,6 +817,13 @@ internal static class GeneralRadialBridge
             w.WarRegiments.Add(wr);
         }
     }
+
+    private static WarRegimentRole RoleForTemplate(WarBrigadeTemplate template) => template switch
+    {
+        WarBrigadeTemplate.Armored or WarBrigadeTemplate.UrbanAssault => WarRegimentRole.Strike,
+        WarBrigadeTemplate.Logistics or WarBrigadeTemplate.Engineer or WarBrigadeTemplate.ConvoyEscort => WarRegimentRole.Reserve,
+        _ => WarRegimentRole.Line,
+    };
 
     private static string FindFrontName(int frontId)
     {

@@ -53,7 +53,7 @@ internal sealed partial class StatusPanel
         ScopeCanvas g = surface.Body.Canvas;
         g.Furniture = allow.Furniture;
         g.Open = true;
-        g.Begin(pal, unit, bp, pixel, HudType.BoardBoost);
+        g.Begin(pal, unit, bp, pixel, 1f);
         g.Raise(lift);
         try
         {
@@ -73,7 +73,7 @@ internal sealed partial class StatusPanel
         g = surface.Overlay.Canvas;
         g.Furniture = allow.Furniture;
         g.Open = true;
-        g.Begin(pal, unit, hp, pixel, HudType.BoardBoost);
+        g.Begin(pal, unit, hp, pixel, 1f);
         bool beat = PaintHeader(g, current, title, content ? null : current.IdleWord, w, flashOn);
         if (strip && content && !header && hS >= ScopeLayout.ShelfRow + ScopeLayout.Strip)
         {
@@ -86,7 +86,7 @@ internal sealed partial class StatusPanel
         surface.Overlay.Vector.Commit();
 
         g = surface.Frame.Canvas;
-        g.Begin(pal, unit, hp, pixel, HudType.BoardBoost);
+        g.Begin(pal, unit, hp, pixel, 1f);
         if (wipe.Wipe < 1f) g.Fill(wipeW - PageGrow - 1f, -PageGrow, 1f, hS + PageGrow * 2f, Hi, 0.9f);
         g.End();
         surface.Frame.Vector.Commit();
@@ -120,7 +120,7 @@ internal sealed partial class StatusPanel
         ScopeCanvas g = status.Canvas;
         g.Furniture = allow.Furniture;
         g.Open = true;
-        g.Begin(pal, unit, hp, pixel, HudType.BoardBoost);
+        g.Begin(pal, unit, hp, pixel, 1f);
         g.Origin(PageGrow, PageGrow);
         g.Raise(0f);
         try { sys.PaintInfo(g, geo.Info, now, units); }
@@ -157,7 +157,7 @@ internal sealed partial class StatusPanel
         ScopeCanvas g = airframe.Canvas;
         g.Furniture = allow.Furniture;
         g.Open = true;
-        g.Begin(pal, unit, hp, pixel, HudType.BoardBoost);
+        g.Begin(pal, unit, hp, pixel, 1f);
         g.Origin(PageGrow, PageGrow);
         g.Raise(0f);
         if (flag != null) g.PageShelf(0f, 0f, slot.W, default, flag, tone, HudType.Label, true, alpha);

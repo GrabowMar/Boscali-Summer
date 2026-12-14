@@ -158,14 +158,50 @@ internal sealed class DamageDecals
         internal float From, To, Start, Duration;
         internal bool Fading;
         internal int OwnerId;
+        internal Vector3 LocalPos;
     }
 
-    internal const int MainCount = 64, GunCount = 24;
+    internal const int MainCount = 84, GroundCount = 52, GunCount = 28;
+    private const int MaxCreatesPerFrame = 6, MaxWallPlacesPerFrame = 12, MaxGroundPlacesPerFrame = 8;
+    private const float GroundMinSpacingSq = 18f * 18f;
     private readonly Slot[] main = new Slot[MainCount];
+    private readonly Slot[] ground = new Slot[GroundCount];
     private readonly Slot[] gun = new Slot[GunCount];
-    private int mainHead, gunHead, fading;
+    private readonly Dictionary<int, int> ownerCounts = new Dictionary<int, int>(128);
+    private int mainHead, groundHead, gunHead, fading;
+    private int placeFrame = -1, createsThisFrame, wallPlacesThisFrame, groundPlacesThisFrame;
+    private int prewarmMain, prewarmGround;
     private Material material;
     private bool warmed;
+
+    internal bool WarmPoolStep(int perStep = 2)
+    {
+        const int targetMain = 12, targetGround = 12;
+        if (prewarmMain >= targetMain && prewarmGround >= targetGround) return true;
+        if (Datum.origin == null || GameAssets.i == null || GameAssets.i.scorchMarkDecal == null) return false;
+        int created = 0;
+        while (created < perStep && prewarmMain < targetMain)
+        {
+            int idx = prewarmMain++;
+            if (main[idx].Projector == null && Create(ref main[idx]))
+            {
+                main[idx].Projector.enabled = false;
+                if (material != null) main[idx].Projector.material = material;
+                created++;
+            }
+        }
+        while (created < perStep && prewarmGround < targetGround)
+        {
+            int idx = prewarmGround++;
+            if (ground[idx].Projector == null && Create(ref ground[idx]))
+            {
+                ground[idx].Projector.enabled = false;
+                if (material != null) ground[idx].Projector.material = material;
+                created++;
+            }
+        }
+        return prewarmMain >= targetMain && prewarmGround >= targetGround;
+    }
 
     internal int Active
     {
@@ -173,6 +209,7 @@ internal sealed class DamageDecals
         {
             int active = 0;
             foreach (Slot slot in main) if (slot.Projector != null && slot.Projector.enabled) active++;
+            foreach (Slot slot in ground) if (slot.Projector != null && slot.Projector.enabled) active++;
             foreach (Slot slot in gun) if (slot.Projector != null && slot.Projector.enabled) active++;
             return active;
         }
@@ -181,16 +218,63 @@ internal sealed class DamageDecals
     internal void Place(bool isGun, Vector3 centre, Vector3 outward, float width, float height, float opacity,
         float rollDegrees, float fadeIn, int ownerId = 0, bool isGround = false)
     {
-        Slot[] ring = isGun ? gun : main;
-        ref int head = ref isGun ? ref gunHead : ref mainHead;
-        int index = head;
-        head = (head + 1) % ring.Length;
-        int next = (index + 8) % ring.Length;
+        int frame = Time.frameCount;
+        if (frame != placeFrame)
+        {
+            placeFrame = frame;
+            createsThisFrame = 0;
+            wallPlacesThisFrame = 0;
+            groundPlacesThisFrame = 0;
+        }
+
+        BuildingFxBudget budget = BuildingFxBudget.For(Fx.FxBus.Scales.Particles);
+        Slot[] ring;
+        int cap;
+        int index;
+        if (isGun)
+        {
+            ring = gun;
+            cap = Mathf.Clamp(budget.GunDecals, 8, GunCount);
+            index = gunHead % cap;
+        }
+        else if (isGround)
+        {
+            if (groundPlacesThisFrame >= MaxGroundPlacesPerFrame) return;
+            cap = Mathf.Clamp(budget.GroundDecals, 8, GroundCount);
+            for (int i = 0; i < cap; i++)
+            {
+                if (ground[i].Projector == null || !ground[i].Projector.enabled) continue;
+                Vector3 d = ground[i].LocalPos - centre;
+                if (d.x * d.x + d.z * d.z < GroundMinSpacingSq) return;
+            }
+            ring = ground;
+            index = groundHead % cap;
+        }
+        else
+        {
+            if (wallPlacesThisFrame >= MaxWallPlacesPerFrame) return;
+            ring = main;
+            cap = Mathf.Clamp(budget.WallDecals, 16, MainCount);
+            index = mainHead % cap;
+        }
+
+        ref Slot slot = ref ring[index];
+        if (slot.Projector == null)
+        {
+            if (createsThisFrame >= MaxCreatesPerFrame) return;
+            if (!Create(ref slot)) return;
+            createsThisFrame++;
+        }
+
+        if (isGun) gunHead = (index + 1) % cap;
+        else if (isGround) { groundHead = (index + 1) % cap; groundPlacesThisFrame++; }
+        else { mainHead = (index + 1) % cap; wallPlacesThisFrame++; }
+
+        int lookAhead = Mathf.Min(6, cap - 1);
+        int next = (index + lookAhead) % cap;
         if (ring[next].Projector != null && ring[next].Projector.enabled)
             FadeTo(ref ring[next], 0f, 1f);
 
-        ref Slot slot = ref ring[index];
-        if (slot.Projector == null && !Create(ref slot)) return;
         DecalProjector projector = slot.Projector;
         Vector3 dir = outward.sqrMagnitude > 0.0001f ? outward.normalized : Vector3.up;
         Vector3 forward = -dir;
@@ -201,13 +285,17 @@ internal sealed class DamageDecals
         projector.transform.SetPositionAndRotation(centre - forward * (depth * 0.1f),
             Quaternion.AngleAxis(rollDegrees, forward) * Quaternion.LookRotation(forward, up));
         projector.size = new Vector3(width, height, depth);
-        projector.drawDistance = HitEscalation.DecalDrawDistance(largest);
+        projector.drawDistance = isGround
+            ? Mathf.Clamp(largest * 240f, 400f, 3400f)
+            : HitEscalation.DecalDrawDistance(largest);
         projector.startAngleFade = isGround ? 180f : 75f;
         projector.endAngleFade = isGround ? 180f : 105f;
         projector.renderingLayerMask = ~0u;
         if (material != null) projector.material = material;
         projector.enabled = true;
+        TrackOwner(slot.OwnerId, ownerId);
         slot.OwnerId = ownerId;
+        slot.LocalPos = centre;
         if (slot.Fading) { slot.Fading = false; fading--; }
         projector.fadeFactor = fadeIn > 0f ? 0f : opacity;
         if (fadeIn > 0f) FadeTo(ref slot, opacity, fadeIn);
@@ -215,9 +303,23 @@ internal sealed class DamageDecals
 
     internal void ReleaseOwner(int ownerId)
     {
-        if (ownerId == 0) return;
+        if (ownerId == 0 || !ownerCounts.ContainsKey(ownerId)) return;
         ReleaseOwnerRing(main, ownerId);
+        ReleaseOwnerRing(ground, ownerId);
         ReleaseOwnerRing(gun, ownerId);
+        ownerCounts.Remove(ownerId);
+    }
+
+    private void TrackOwner(int oldOwner, int newOwner)
+    {
+        if (oldOwner == newOwner) return;
+        if (oldOwner != 0 && ownerCounts.TryGetValue(oldOwner, out int prev))
+        {
+            if (prev <= 1) ownerCounts.Remove(oldOwner);
+            else ownerCounts[oldOwner] = prev - 1;
+        }
+        if (newOwner != 0)
+            ownerCounts[newOwner] = ownerCounts.TryGetValue(newOwner, out int cur) ? cur + 1 : 1;
     }
 
     private void ReleaseOwnerRing(Slot[] ring, int ownerId)
@@ -261,12 +363,14 @@ internal sealed class DamageDecals
             if (material != null)
             {
                 ApplyMaterial(main, material);
+                ApplyMaterial(ground, material);
                 ApplyMaterial(gun, material);
             }
         }
         if (fading == 0) return;
         float now = Time.timeSinceLevelLoad;
         Advance(main, now);
+        Advance(ground, now);
         Advance(gun, now);
     }
 
@@ -289,6 +393,7 @@ internal sealed class DamageDecals
             slot.Fading = false; fading--;
             if (slot.To <= 0f)
             {
+                TrackOwner(slot.OwnerId, 0);
                 slot.OwnerId = 0;
                 slot.Projector.enabled = false;
             }
@@ -298,8 +403,13 @@ internal sealed class DamageDecals
     internal void Clear()
     {
         Disable(main);
+        Disable(ground);
         Disable(gun);
-        mainHead = gunHead = fading = 0;
+        ownerCounts.Clear();
+        mainHead = groundHead = gunHead = fading = 0;
+        placeFrame = -1;
+        createsThisFrame = wallPlacesThisFrame = groundPlacesThisFrame = 0;
+        prewarmMain = prewarmGround = 0;
         warmed = false;
         material = null;
     }
@@ -307,8 +417,13 @@ internal sealed class DamageDecals
     internal void DestroyAll()
     {
         DestroyRing(main);
+        DestroyRing(ground);
         DestroyRing(gun);
-        mainHead = gunHead = fading = 0;
+        ownerCounts.Clear();
+        mainHead = groundHead = gunHead = fading = 0;
+        placeFrame = -1;
+        createsThisFrame = wallPlacesThisFrame = groundPlacesThisFrame = 0;
+        prewarmMain = prewarmGround = 0;
         warmed = false;
         material = null;
     }

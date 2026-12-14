@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Command.Domain;
@@ -267,5 +269,229 @@ internal static class ReliefLight
                               (2.0 * center - south - north) * sz * sz);
         double t = Math.Clamp((crest - 1.5) / 10.5, 0.0, 1.0);
         return (float)(t * t * (3.0 - 2.0 * t)) * Math.Min(1f, (coast - 1) * .5f);
+    }
+}
+
+/// <summary>Lossless codecs for MFD relief heightfields (.bmap: raw BMAP or delta-gzip BMZ1) and baked relief
+/// chart textures (.bdxt: raw BDXT or split-endpoint/index gzip BDX2).</summary>
+internal static class ReliefCodec
+{
+    internal const uint BmapMagic = 0x50414D42u; // "BMAP"
+    internal const uint Bmz1Magic = 0x315A4D42u; // "BMZ1"
+    internal const uint BdxtMagic = 0x54584442u; // "BDXT"
+    internal const uint Bdx2Magic = 0x32584442u; // "BDX2"
+
+    internal static long Dxt1Bytes(int width, int height, int mips)
+    {
+        long total = 0;
+        for (int level = 0; level < mips; level++)
+            total += (long)((Math.Max(1, width >> level) + 3) / 4) * ((Math.Max(1, height >> level) + 3) / 4) * 8;
+        return total;
+    }
+
+    internal static bool DecodeBmap(Stream stream, int expectedSide, float defaultSeaLevel,
+        out float width, out float height, out float seaLevel, out ushort[] encoded)
+    {
+        width = height = 0f;
+        seaLevel = defaultSeaLevel;
+        encoded = null;
+        if (stream == null || stream.Length < 16 || expectedSide < 2) return false;
+        using var input = new BinaryReader(stream, System.Text.Encoding.UTF8, true);
+        uint magic = input.ReadUInt32();
+        if (magic != BmapMagic && magic != Bmz1Magic) return false;
+        ushort version = input.ReadUInt16(), side = input.ReadUInt16();
+        width = input.ReadSingle();
+        height = input.ReadSingle();
+        if (side != expectedSide || !float.IsFinite(width) || !float.IsFinite(height)) return false;
+
+        int n = side * side;
+        if (magic == BmapMagic)
+        {
+            if (version != 1 && version != 2) return false;
+            seaLevel = version == 2 ? input.ReadSingle() : defaultSeaLevel;
+            int header = version == 2 ? 20 : 16;
+            if (!float.IsFinite(seaLevel) || stream.Length != header + n * 2L) return false;
+            encoded = new ushort[n];
+            for (int i = 0; i < n; i++) encoded[i] = input.ReadUInt16();
+            return true;
+        }
+
+        // BMZ1: version 2 (20-byte header) + gzipped hi/lo split zigzag 2D-avg deltas
+        if (version != 2 || stream.Length <= 20) return false;
+        seaLevel = input.ReadSingle();
+        if (!float.IsFinite(seaLevel)) return false;
+        var hi = new byte[n];
+        var lo = new byte[n];
+        try
+        {
+            using var gz = new GZipStream(stream, CompressionMode.Decompress, true);
+            ReadExact(gz, hi, 0, n);
+            ReadExact(gz, lo, 0, n);
+        }
+        catch (InvalidDataException) { return false; }
+        catch (EndOfStreamException) { return false; }
+
+        encoded = new ushort[n];
+        for (int y = 0; y < side; y++)
+        {
+            int row = y * side;
+            for (int x = 0; x < side; x++)
+            {
+                int i = row + x;
+                int pred = x == 0
+                    ? (y == 0 ? 0 : encoded[i - side])
+                    : (y == 0 ? encoded[i - 1] : (encoded[i - 1] + encoded[i - side]) >> 1);
+                uint zz = ((uint)hi[i] << 8) | lo[i];
+                short diff = unchecked((short)((zz >> 1) ^ (uint)-(int)(zz & 1u)));
+                encoded[i] = unchecked((ushort)(pred + diff));
+            }
+        }
+        return true;
+    }
+
+    internal static byte[] EncodeBmz1(int side, float width, float height, float seaLevel, ushort[] encoded)
+    {
+        if (encoded == null || side < 2 || encoded.Length != side * side)
+            throw new ArgumentException("encoded must be side x side");
+        int n = side * side;
+        var hi = new byte[n];
+        var lo = new byte[n];
+        for (int y = 0; y < side; y++)
+        {
+            int row = y * side;
+            for (int x = 0; x < side; x++)
+            {
+                int i = row + x;
+                int pred = x == 0
+                    ? (y == 0 ? 0 : encoded[i - side])
+                    : (y == 0 ? encoded[i - 1] : (encoded[i - 1] + encoded[i - side]) >> 1);
+                int diff = unchecked((short)(encoded[i] - pred));
+                ushort zz = (ushort)((diff << 1) ^ (diff >> 15));
+                hi[i] = (byte)(zz >> 8);
+                lo[i] = (byte)(zz & 0xFF);
+            }
+        }
+        using var ms = new MemoryStream(n / 2);
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, true))
+        {
+            w.Write(Bmz1Magic);
+            w.Write((ushort)2);
+            w.Write((ushort)side);
+            w.Write(width);
+            w.Write(height);
+            w.Write(seaLevel);
+        }
+        using (var gz = new GZipStream(ms, CompressionLevel.Optimal, true))
+        {
+            gz.Write(hi, 0, n);
+            gz.Write(lo, 0, n);
+        }
+        return ms.ToArray();
+    }
+
+    internal static bool DecodeBdxt(Stream stream, int expectedFormat, out int version, out int mips,
+        out int width, out int height, out byte[] rangeBytes, out byte[] rawDxt1)
+    {
+        version = mips = width = height = 0;
+        rangeBytes = null;
+        rawDxt1 = null;
+        if (stream == null || stream.Length < 20) return false;
+        using var input = new BinaryReader(stream, System.Text.Encoding.UTF8, true);
+        uint magic = input.ReadUInt32();
+        if (magic != BdxtMagic && magic != Bdx2Magic) return false;
+        version = input.ReadUInt16();
+        if (version != 1 && version != 2) return false;
+        mips = input.ReadUInt16();
+        width = input.ReadInt32();
+        height = input.ReadInt32();
+        int format = input.ReadInt32();
+        if (format != expectedFormat || width < 4 || height < 4 || width > 4096 || height > 4096 || mips < 1 || mips > 13)
+            return false;
+        long expectedBytes = Dxt1Bytes(width, height, mips);
+        int header = version == 2 ? 26 : 20;
+        if (stream.Length < header) return false;
+        if (version == 2) rangeBytes = input.ReadBytes(6);
+
+        if (magic == BdxtMagic)
+        {
+            if (stream.Length - header != expectedBytes) return false;
+            rawDxt1 = input.ReadBytes((int)expectedBytes);
+            return rawDxt1.Length == expectedBytes;
+        }
+
+        // BDX2: gzipped split 4-byte endpoints + 4-byte indices across all DXT1 blocks
+        if (expectedBytes % 8 != 0) return false;
+        var split = new byte[expectedBytes];
+        try
+        {
+            using var gz = new GZipStream(stream, CompressionMode.Decompress, true);
+            ReadExact(gz, split, 0, (int)expectedBytes);
+        }
+        catch (InvalidDataException) { return false; }
+        catch (EndOfStreamException) { return false; }
+
+        rawDxt1 = new byte[expectedBytes];
+        int blocks = (int)(expectedBytes / 8);
+        int idxBase = blocks * 4;
+        for (int b = 0; b < blocks; b++)
+        {
+            int s = b * 4, d = b * 8;
+            rawDxt1[d] = split[s];
+            rawDxt1[d + 1] = split[s + 1];
+            rawDxt1[d + 2] = split[s + 2];
+            rawDxt1[d + 3] = split[s + 3];
+            rawDxt1[d + 4] = split[idxBase + s];
+            rawDxt1[d + 5] = split[idxBase + s + 1];
+            rawDxt1[d + 6] = split[idxBase + s + 2];
+            rawDxt1[d + 7] = split[idxBase + s + 3];
+        }
+        return true;
+    }
+
+    internal static byte[] EncodeBdx2(int version, int mips, int width, int height, int format,
+        byte[] rangeBytes, byte[] rawDxt1)
+    {
+        if (rawDxt1 == null || rawDxt1.Length % 8 != 0 || (version == 2 && (rangeBytes == null || rangeBytes.Length != 6)))
+            throw new ArgumentException("invalid DXT1 payload or range header");
+        int blocks = rawDxt1.Length / 8;
+        var split = new byte[rawDxt1.Length];
+        int idxBase = blocks * 4;
+        for (int b = 0; b < blocks; b++)
+        {
+            int s = b * 8, d = b * 4;
+            split[d] = rawDxt1[s];
+            split[d + 1] = rawDxt1[s + 1];
+            split[d + 2] = rawDxt1[s + 2];
+            split[d + 3] = rawDxt1[s + 3];
+            split[idxBase + d] = rawDxt1[s + 4];
+            split[idxBase + d + 1] = rawDxt1[s + 5];
+            split[idxBase + d + 2] = rawDxt1[s + 6];
+            split[idxBase + d + 3] = rawDxt1[s + 7];
+        }
+        using var ms = new MemoryStream(rawDxt1.Length / 2);
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, true))
+        {
+            w.Write(Bdx2Magic);
+            w.Write((ushort)version);
+            w.Write((ushort)mips);
+            w.Write(width);
+            w.Write(height);
+            w.Write(format);
+            if (version == 2) w.Write(rangeBytes, 0, 6);
+        }
+        using (var gz = new GZipStream(ms, CompressionLevel.Optimal, true))
+            gz.Write(split, 0, split.Length);
+        return ms.ToArray();
+    }
+
+    private static void ReadExact(Stream stream, byte[] buffer, int offset, int count)
+    {
+        int read = 0;
+        while (read < count)
+        {
+            int n = stream.Read(buffer, offset + read, count - read);
+            if (n <= 0) throw new EndOfStreamException("unexpected end of compressed stream");
+            read += n;
+        }
     }
 }

@@ -9,16 +9,16 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 
 internal sealed partial class AresHost
 {
-    private static readonly WaitForSeconds Wait03 = new WaitForSeconds(0.3f);
-    public static readonly string[] Patterns = { "SINGLE", "BARRAGE", "CRUISE" };
+    private static readonly WaitForSeconds Wait02 = new WaitForSeconds(0.2f);
+    public static readonly string[] Patterns = { "Single", "Line", "Salvo", "Carpet" };
     public static readonly string[] OpsNames = { "ROD", "EMP", "DECOY", "SALVO" };
     public static readonly string[] Sa74ModeNames = { "FULL ARC", "TERMINAL", "INSTANT" };
     public static readonly string[] Sa74BurstNames = { "AIRBURST", "LOW AIR", "SURFACE" };
     public static readonly string[] Sa74YieldNames = { "15 MT", "50 MT", "74 MT" };
     private static readonly byte[] OpsIds = { 6, 7, 9, 31 };
 
-    private const int BarrageRounds = 8;
-    private const float BarrageRadius = 250f, LevelRadius = 200f;
+    private const int LineRounds = 6, BarrageRounds = 8, CarpetCols = 3, CarpetRows = 4;
+    private const float LineSpan = 300f, BarrageRadius = 250f, CarpetColStep = 70f, CarpetRowStep = 90f, LevelRadius = 200f;
 
     private List<MissileDefinition> munitions;
     private int munition, strikes;
@@ -42,6 +42,8 @@ internal sealed partial class AresHost
         return munitions;
     }
 
+    public int MunitionCount => Munitions().Count;
+
     public int Munition
     {
         get => munition;
@@ -52,17 +54,25 @@ internal sealed partial class AresHost
         }
     }
 
-    public string MunitionName
+    public string MunitionName => MunitionNameAt(munition);
+
+    public string MunitionNameAt(int index)
     {
-        get
-        {
-            List<MissileDefinition> list = Munitions();
-            return list.Count == 0 ? "NONE" : (list[Mathf.Clamp(munition, 0, list.Count - 1)].unitName ?? "?").ToUpperInvariant();
-        }
+        List<MissileDefinition> list = Munitions();
+        if (list.Count == 0 || index < 0 || index >= list.Count) return "NONE";
+        return (list[index].unitName ?? list[index].jsonKey ?? "?").ToUpperInvariant();
+    }
+
+    public string MunitionKeyAt(int index)
+    {
+        List<MissileDefinition> list = Munitions();
+        if (list.Count == 0 || index < 0 || index >= list.Count) return "";
+        return list[index].jsonKey ?? "";
     }
 
     public string ArmStrike() =>
-        Arm("STRIKE", "STRIKE " + MunitionName + " (" + Patterns[Pattern] + "): right-click the target.", false, (at, heading) => StrikeAt(at));
+        Arm("STRIKE", "STRIKE " + MunitionName + " (" + Patterns[Mathf.Clamp(Pattern, 0, Patterns.Length - 1)] + "): right-click the target.",
+            false, (at, heading) => StrikeAt(at));
 
     public string StrikeAt(GlobalPosition at)
     {
@@ -77,36 +87,57 @@ internal sealed partial class AresHost
         if (hq == null) GameAccess.TryGetLocalFaction(out hq);
         Vector3 target = Ground(at, out _);
         int seed = ++strikes;
-        switch (Pattern)
+        int pattern = Mathf.Clamp(Pattern, 0, Patterns.Length - 1);
+        switch (pattern)
         {
             case 1:
-                StartCoroutine(Barrage(spawner, definition, hq, target, seed));
-                return Say("BARRAGE: " + BarrageRounds + " x " + MunitionName + " inbound.");
+                StartCoroutine(Volley(spawner, definition, hq, target, seed, 1, LineRounds));
+                return Say("LINE: " + LineRounds + " x " + MunitionName + " inbound.");
             case 2:
-                float bearing = seed * 137.5f % 360f;
-                AresMath.Rotate(0f, -12000f, bearing, out float dx, out float dz);
-                var start = new Vector3(target.x + dx, 0f, target.z + dz);
-                start.y = Mathf.Max(GroundY(start), target.y) + 300f;
-                Vector3 toward = (target - start).normalized;
-                return Say(Round(spawner, definition, hq, start, toward * 250f, target, seed)
-                    ? "CRUISE: " + MunitionName + " inbound from 12 km." : "The game refused the round.");
+                StartCoroutine(Volley(spawner, definition, hq, target, seed, 2, BarrageRounds));
+                return Say("SALVO: " + BarrageRounds + " x " + MunitionName + " inbound.");
+            case 3:
+                int carpetTotal = CarpetCols * CarpetRows;
+                StartCoroutine(Volley(spawner, definition, hq, target, seed, 3, carpetTotal));
+                return Say("CARPET: " + carpetTotal + " x " + MunitionName + " inbound.");
             default:
                 return Say(Round(spawner, definition, hq, target + Vector3.up * 1500f, Vector3.down * 80f, target, seed)
                     ? "SPLASH: " + MunitionName + " falling from 1.5 km." : "The game refused the round.");
         }
     }
 
-    private IEnumerator Barrage(Spawner spawner, MissileDefinition definition, FactionHQ hq, Vector3 centre, int seed)
+    private IEnumerator Volley(Spawner spawner, MissileDefinition definition, FactionHQ hq, Vector3 centre, int seed, int pattern, int total)
     {
-        for (int i = 0; i < BarrageRounds; i++)
+        float bearing = (seed * 137.5f) % 360f;
+        for (int i = 0; i < total; i++)
         {
             if (!CanUse || spawner != NetworkSceneSingleton<Spawner>.i) yield break;
-            AresMath.Barrage(seed, i, BarrageRadius, out float x, out float z);
+            PatternOffset(pattern, seed, i, total, bearing, out float x, out float z);
             var point = new Vector3(centre.x + x, 0f, centre.z + z);
             point.y = GroundY(point);
             Round(spawner, definition, hq, point + Vector3.up * 1500f, Vector3.down * 80f, point, seed * 31 + i);
-            yield return Wait03;
+            yield return Wait02;
         }
+    }
+
+    private static void PatternOffset(int pattern, int seed, int index, int total, float bearing, out float x, out float z)
+    {
+        if (pattern == 1)
+        {
+            float t = total > 1 ? index / (float)(total - 1) - 0.5f : 0f;
+            AresMath.Rotate(0f, t * LineSpan, bearing, out x, out z);
+            return;
+        }
+        if (pattern == 3)
+        {
+            int col = index % CarpetCols;
+            int row = index / CarpetCols;
+            float right = (col - (CarpetCols - 1) * 0.5f) * CarpetColStep;
+            float forward = (row - (CarpetRows - 1) * 0.5f) * CarpetRowStep;
+            AresMath.Rotate(right, forward, bearing, out x, out z);
+            return;
+        }
+        AresMath.Barrage(seed, index, BarrageRadius, out x, out z);
     }
 
     private static bool Round(Spawner spawner, MissileDefinition definition, FactionHQ hq, Vector3 from, Vector3 velocity, Vector3 aim, int salt)

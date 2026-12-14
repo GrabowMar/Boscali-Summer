@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
@@ -70,9 +71,6 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private float lastTickNow;
     private float nextDetectPruneAt;
     private bool dirtyFlag;
-
-    private bool hasLocalMark;
-    private ObservationPoint localMark;
 
     internal int OpsRevision => opsRevision;
     internal int BlockedDetections { get; private set; }
@@ -150,6 +148,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         BaseBenefitState.Changed(false);
         nextBaseId = 1;
         truckSerial = 0;
+        defenderSerial = 0;
         nextAiGrowAt = 0f;
         detectNextAllowed.Clear();
         detectPruneList.Clear();
@@ -169,8 +168,6 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         AllowedDetections = 0;
         SitesSpawnedCount = 0;
         SitesDestroyedCount = 0;
-        hasLocalMark = false;
-        localMark = default;
         if (net != null) net.ResetForScene();
     }
 
@@ -178,7 +175,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     {
         ResetForScene();
         WarState.UnbindOps();
-        SupportFrontState.CameraTarget.Unbind();
+        SupportFrontState.BindOpsWithoutFob(null);
         SupportFrontState.AirAsat.Unbind();
         BaseBenefitState.ClearBindings();
     }
@@ -198,12 +195,16 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseCache.Clear();
         baseViews.Clear();
         baseViewsRevision = -1;
+        SupportFrontState.SyncOpsWithoutFob(false);
+        SupportFrontState.ClearAimPreview();
         opsRevision++;
     }
 
-    internal void ApplyRemoteSnapshot(int rev, WarOpsSiteView[] sites, OpsJamWire[] jams, OpsBaseWire[] bases, OpsLaunchWire[] ascents)
+    internal void ApplyRemoteSnapshot(
+        int rev, WarOpsSiteView[] sites, OpsJamWire[] jams, OpsBaseWire[] bases, OpsLaunchWire[] ascents, bool opsWithoutFob = false)
     {
         if (GameAccess.IsServer()) return;
+        SupportFrontState.SyncOpsWithoutFob(opsWithoutFob);
         launches.Clear();
         if (ascents != null) launches.AddRange(ascents);
         baseCache.Clear();
@@ -370,6 +371,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
     internal bool HasSiteOfKind(byte side, WarOpsSiteKind kind)
     {
+        if (SupportFrontState.OpsWithoutFob && side != 0 && kind == WarOpsSiteKind.LaunchPad)
+            return true;
         for (int i = 0; i < serverSites.Count; i++)
         {
             OpsSiteRecord r = serverSites[i].Record;
@@ -651,31 +654,54 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         float gameTime = WarState.GameTime;
         SyncOrbitalSites(gameTime);
+        bool noFob = SupportFrontState.OpsWithoutFob && !isAi;
         ServerBase fob = FindBase(side, owner);
-        if (fob == null && def.RequiredSite != WarOpsSiteKind.Satellite)
+        if (!noFob && fob == null && def.RequiredSite != WarOpsSiteKind.Satellite)
             return new WarOpsResult(false, isAi ? "No AI FOB" : "Found a FOB first: OPS run from your base");
 
         // The owner's authorizations clear the tier and give their mastery; the rest of the call runs the mission as they see it.
         OpsAuthority authority = fob != null ? fob.Authority : ResolveAuthority(owner);
-        if (!authority.Clears(def.Family, def.MinTier))
+        if (!noFob && !authority.Clears(def.Family, def.MinTier))
             return new WarOpsResult(false, $"{def.Label} unavailable — {authority.LockReason(def.Family, def.MinTier)}");
         if (actionId == WarOpsActionId.TungstenRod)
         {
-            if (isAi || !WarState.TryGetZone(zoneId, out WarZoneView sector) || !OpsOrders.Hostile(side, sector))
+            if (isAi || !WarState.TryGetZone(rZoneId, out WarZoneView sector) || !OpsOrders.Hostile(side, sector))
                 return new WarOpsResult(false, "Select a hostile sector for release");
-            if (mode == 1 && authority.Space < 4)
+            if (!noFob && mode == 1 && authority.Space < 4)
                 return new WarOpsResult(false, "Starfall requires Space 4");
-            if (unitId <= 0 || !TryGetSite(unitId, out OpsSiteRecord sat, out _) ||
-                sat.Kind != WarOpsSiteKind.Satellite || sat.Side != side || !sat.Alive)
+            bool hasSat = unitId > 0 && TryGetSite(unitId, out OpsSiteRecord sat, out _) &&
+                sat.Kind == WarOpsSiteKind.Satellite && sat.Side == side && sat.Alive;
+            if (!hasSat && noFob)
+            {
+                if (!TryFindAliveSite(side, WarOpsSiteKind.Satellite, out sat))
+                {
+                    Vector2 span = TheaterFrame.Resolve();
+                    OpsOrbit.GroundPoint(side, gameTime, span.x, span.y, out float sx, out float sz);
+                    sat = RegisterSite(side, WarOpsSiteKind.Satellite, 0, null, sx, sz, tracksUnit: false);
+                    sat.Tier = OpsDefinitions.MaxTier;
+                }
+                hasSat = sat != null && sat.Alive;
+            }
+            if (!hasSat)
                 return new WarOpsResult(false, "Link the satellite before release");
             tx = sector.X;
             tz = sector.Z;
         }
         def = authority.Apply(def);
 
-        List<OpsSiteRecord> own = SitesOf(side, fob != null ? fob.Id : 0);
-        if (!OpsPlanner.TrySelectSite(own, side, def, tx, tz, gameTime, out OpsSiteRecord site, out string reason))
-            return new WarOpsResult(false, $"{def.Label} unavailable — {reason}");
+        OpsSiteRecord site;
+        string reason;
+        if (!noFob)
+        {
+            List<OpsSiteRecord> own = SitesOf(side, fob != null ? fob.Id : 0);
+            if (!OpsPlanner.TrySelectSite(own, side, def, tx, tz, gameTime, out site, out reason))
+                return new WarOpsResult(false, $"{def.Label} unavailable — {reason}");
+        }
+        else
+        {
+            if (!TrySelectOrCreateCheatSite(side, owner, fob, def, rZoneId, gameTime, out site, out reason))
+                return new WarOpsResult(false, $"{def.Label} unavailable — {reason}");
+        }
 
         // The family factor rides in the base cost; the pool applies the side's own factor when it is paid.
         float cost = def.Cost * OpsPlanner.FamilyFactor(FamilyCostFactors(fob), def.Family);
@@ -688,7 +714,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         targetRadiusM = OpsOrders.Radius(def, targetRadiusM);
 
         ServerSite ss = FindServerSite(site.Id);
-        if (ss != null && ss.Base != null && Sorties(site.Kind))
+        if (ss != null && ss.Base != null && Sorties(site.Kind) && (!noFob || CanStartSortie(ss, def)))
         {
             WarOpsResult rolled = StartSortie(ss, def, cost, rZoneId, linkId, unitId, tx, tz, targetRadiusM, targetName, isAi);
             if (rolled.Accepted)
@@ -701,6 +727,17 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             return rolled;
         }
         Unit siteUnit = ss != null ? ss.Unit : null;
+        if (noFob && (siteUnit == null || siteUnit.disabled) && def.RequiredSite != WarOpsSiteKind.Satellite)
+        {
+            ResolveCheatOrigin(side, owner, out float ox, out float oz, out Unit fallbackUnit);
+            siteUnit = fallbackUnit;
+            if (ss != null && ss.Base == null)
+            {
+                ss.Unit = fallbackUnit;
+                site.X = ox;
+                site.Z = oz;
+            }
+        }
         FactionHQ ownerHq = FindHqForSide(side);
         string sourceId = SourceIdFor(site);
         float now = Time.unscaledTime;
@@ -1209,75 +1246,176 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         WarState.RegisterAiOpsPlanner(OnAiOpsPlanner);
         BaseBenefitState.PerkMaskProvider = PerkMaskOf;
         SupportFrontState.AirAsat.Bind(attacker => { if (IsEnabled) SpaceOpsHandler.Active?.AirStrike(attacker); });
-
-        SupportFrontState.CameraTarget.Bind(
-            () => IsEnabled && WarState.Available,
-            CameraHasMark,
-            CameraCanCapture,
-            CameraCanCallAtMark,
-            CameraArmedActionLabel,
-            CameraGetMark,
-            () => CameraHasMark() ? Mathf.Max(0f, Time.unscaledTime - CameraGetMark().RecordedAt) : 0f,
-            CameraCapture,
-            CameraCallAtMark,
-            CameraClear);
+        SupportFrontState.BindOpsWithoutFob(OnOpsWithoutFobChanged);
     }
 
-    private bool CameraHasMark() =>
-        ObservationState.Available ? ObservationState.TryGet(out _) : hasLocalMark;
-
-    private bool CameraCanCapture() =>
-        ObservationState.Available ? ObservationState.CanCapture : Camera.main != null;
-
-    private ObservationPoint CameraGetMark() =>
-        ObservationState.Available && ObservationState.TryGet(out ObservationPoint pt) ? pt : localMark;
-
-    private bool CameraCapture()
+    private void OnOpsWithoutFobChanged(bool enabled)
     {
-        if (ObservationState.Available) return ObservationState.Capture();
-        Camera cam = Camera.main;
-        if (cam == null) return false;
-        Ray ray = new Ray(cam.transform.position, cam.transform.forward);
-        if (Physics.Raycast(ray, out RaycastHit hit, 60000f))
+        SupportFrontState.SyncOpsWithoutFob(enabled);
+        if (GameAccess.IsServer()) MarkDirtyAndSync();
+        else opsRevision++;
+    }
+
+    private bool TryFindAliveSite(byte side, WarOpsSiteKind kind, out OpsSiteRecord site)
+    {
+        for (int i = 0; i < serverSites.Count; i++)
         {
-            GlobalPosition gp = hit.point.ToGlobalPosition();
-            localMark = new ObservationPoint(gp.x, gp.y, gp.z, Time.unscaledTime, hit.distance, "camera");
-            hasLocalMark = true;
+            OpsSiteRecord r = serverSites[i].Record;
+            if (r.Side == side && r.Kind == kind && r.Alive)
+            {
+                site = r;
+                return true;
+            }
+        }
+        site = null;
+        return false;
+    }
+
+    private bool TrySelectOrCreateCheatSite(
+        byte side, ulong owner, ServerBase fob, in OpsActionDef def, int zoneId, float gameTime,
+        out OpsSiteRecord site, out string reason)
+    {
+        site = null;
+        reason = "Site offline";
+        ServerSite best = null;
+        for (int i = 0; i < serverSites.Count; i++)
+        {
+            ServerSite ss = serverSites[i];
+            OpsSiteRecord r = ss.Record;
+            if (r.Side != side || !r.Alive || r.Kind != def.RequiredSite) continue;
+            if (fob != null && r.BaseId == fob.Id) { best = ss; break; }
+            if (best == null) best = ss;
+        }
+
+        if (best != null)
+        {
+            OpsSiteRecord r = best.Record;
+            if (r.HasActiveAction && gameTime < r.ActiveUntilGameTime)
+            {
+                reason = $"Busy {(int)MathF.Ceiling(r.ActiveUntilGameTime - gameTime)}s";
+                return false;
+            }
+            if (gameTime < r.CooldownUntilGameTime)
+            {
+                reason = $"Cooldown {(int)MathF.Ceiling(r.CooldownUntilGameTime - gameTime)}s";
+                return false;
+            }
+            if (r.Tier < def.MinTier && best.Base == null) r.Tier = Math.Max(r.Tier, def.MinTier);
+            if (best.Base == null && r.Kind != WarOpsSiteKind.Satellite)
+            {
+                ResolveCheatOrigin(side, owner, out float ox, out float oz, out Unit fallbackUnit);
+                r.X = ox;
+                r.Z = oz;
+                best.Unit = fallbackUnit;
+            }
+            site = r;
+            reason = string.Empty;
             return true;
         }
-        return false;
-    }
 
-    private void CameraClear()
-    {
-        if (ObservationState.Available) ObservationState.Clear();
-        hasLocalMark = false;
-        localMark = default;
-    }
-
-    private string CameraArmedActionLabel()
-    {
-        if (!CameraHasMark() || !WarState.Available) return string.Empty;
-        ObservationPoint pt = CameraGetMark();
-        IReadOnlyList<WarOpsActionChoice> choices = GetOpsActionsAt(WarState.LocalSide, 0, 0, 0, pt.X, pt.Z);
-        for (int i = 0; i < choices.Count; i++)
-            if (choices[i].Available) return choices[i].Label;
-        return string.Empty;
-    }
-
-    private bool CameraCanCallAtMark() => !string.IsNullOrEmpty(CameraArmedActionLabel());
-
-    private bool CameraCallAtMark()
-    {
-        if (!CameraHasMark() || !WarState.Available) return false;
-        ObservationPoint pt = CameraGetMark();
-        IReadOnlyList<WarOpsActionChoice> choices = GetOpsActionsAt(WarState.LocalSide, 0, 0, 0, pt.X, pt.Z);
-        for (int i = 0; i < choices.Count; i++)
+        if (def.RequiredSite == WarOpsSiteKind.Satellite)
         {
-            if (!choices[i].Available) continue;
-            WarOpsResult res = CallOpsAction(WarState.LocalSide, choices[i].ActionId, 0, 0, 0, pt.X, pt.Z);
-            return res.Accepted;
+            Vector2 span = TheaterFrame.Resolve();
+            OpsOrbit.GroundPoint(side, gameTime, span.x, span.y, out float sx, out float sz);
+            site = RegisterSite(side, WarOpsSiteKind.Satellite, 0, null, sx, sz, tracksUnit: false);
+            site.Tier = OpsDefinitions.MaxTier;
+            reason = string.Empty;
+            return true;
         }
-        return false;
+
+        ResolveCheatOrigin(side, owner, out float originX, out float originZ, out Unit unit);
+        site = RegisterSite(side, def.RequiredSite, zoneId, unit, originX, originZ, tracksUnit: false);
+        site.Tier = OpsDefinitions.MaxTier;
+        reason = string.Empty;
+        return true;
+    }
+
+    private void ResolveCheatOrigin(byte side, ulong owner, out float ox, out float oz, out Unit unit)
+    {
+        ox = 0f;
+        oz = 0f;
+        unit = null;
+        FactionHQ hq = FindHqForSide(side);
+        if (owner != PlayerIdentity.None && hq != null)
+        {
+            IReadOnlyList<Player> players = hq.GetPlayers(false);
+            if (players != null)
+            {
+                for (int i = 0; i < players.Count; i++)
+                {
+                    Player p = players[i];
+                    if (p == null || PlayerIdentity.Of(p) != owner) continue;
+                    if (p.Aircraft != null && !p.Aircraft.disabled)
+                    {
+                        GlobalPosition gp = p.Aircraft.GlobalPosition();
+                        ox = gp.x;
+                        oz = gp.z;
+                        unit = p.Aircraft;
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+        if (owner == LocalOwner() && GameManager.GetLocalAircraft(out Aircraft localAc) && localAc != null && !localAc.disabled)
+        {
+            GlobalPosition gp = localAc.GlobalPosition();
+            ox = gp.x;
+            oz = gp.z;
+            unit = localAc;
+            return;
+        }
+
+        if (hq != null && FactionRegistry.airbaseLookup != null)
+        {
+            foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
+            {
+                if (ab == null || ab.disabled || ab.CurrentHQ != hq) continue;
+                Transform anchor = ab.center != null ? ab.center : ab.transform;
+                if (anchor != null)
+                {
+                    GlobalPosition gp = anchor.GlobalPosition();
+                    ox = gp.x;
+                    oz = gp.z;
+                }
+                if (ab.TryGetAttachedUnit(out Unit attached) && attached != null && !attached.disabled)
+                {
+                    unit = attached;
+                    return;
+                }
+                break;
+            }
+        }
+
+        if (ox == 0f && oz == 0f && WarState.Available)
+        {
+            IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+            for (int i = 0; i < zones.Count; i++)
+            {
+                WarZoneView z = zones[i];
+                if (z.Owner != side) continue;
+                ox = z.X;
+                oz = z.Z;
+                if (z.Kind == WarZoneKind.Airbase) break;
+            }
+        }
+
+        if (hq != null && UnitRegistry.allUnits != null)
+        {
+            List<Unit> all = UnitRegistry.allUnits;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Unit u = all[i];
+                if (u == null || u.disabled || u.NetworkHQ != hq || u is Missile) continue;
+                unit = u;
+                if (ox == 0f && oz == 0f)
+                {
+                    GlobalPosition gp = u.GlobalPosition();
+                    ox = gp.x;
+                    oz = gp.z;
+                }
+                return;
+            }
+        }
     }
 }

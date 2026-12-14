@@ -3,6 +3,8 @@ using System;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain.Scope;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
@@ -144,7 +146,7 @@ internal sealed class MissileFeedCamera
     {
         if (!allowed)
         {
-            feed.Idle();
+            feed.Release();
             riding = null;
             Texture = null;
             lostAt = -1f;
@@ -157,11 +159,27 @@ internal sealed class MissileFeedCamera
 
         if (last == null)
         {
-            feed.Idle();
             riding = null;
-            if (Texture == null) { lostAt = -1f; }
-            else if (lostAt < 0f) lostAt = now;
-            else if (now - lostAt > HoldSeconds) { Texture = null; lostAt = -1f; }
+            if (Texture == null)
+            {
+                feed.Release();
+                lostAt = -1f;
+            }
+            else if (lostAt < 0f)
+            {
+                feed.Idle();
+                lostAt = now;
+            }
+            else if (now - lostAt > HoldSeconds)
+            {
+                feed.Release();
+                Texture = null;
+                lostAt = -1f;
+            }
+            else
+            {
+                feed.Idle();
+            }
             return;
         }
 
@@ -833,7 +851,6 @@ internal sealed class StoresFeed
         {
             namedFor[index] = info;
             namedCargo[index] = s.Cargo;
-            icons[index] = StoreIcons.Id(info.weaponIcon);
             names[index] = (s.Cargo ? "Cargo (" + info.weaponName + ")" : info.weaponName ?? "").ToUpperInvariant();
         }
         return names[index];
@@ -1019,5 +1036,311 @@ internal sealed class ThreatScopeFeed
         live = false;
         aircraft = null;
         stamp = -1;
+    }
+}
+
+internal sealed class ObjectiveScopeFeed
+{
+    private readonly AirDefenceRing[] rings = new AirDefenceRing[ThreatPictureLimits.MaximumRings];
+    private ObjectiveScope cache;
+    private bool live;
+    private int stamp = -1;
+    private Aircraft aircraft;
+
+    public void Update(Aircraft hud)
+    {
+        aircraft = hud;
+        stamp = -1;
+    }
+
+    public void Clear()
+    {
+        live = false;
+        aircraft = null;
+        stamp = -1;
+        cache = default;
+    }
+
+    public bool Read(out ObjectiveScope data)
+    {
+        if (stamp != Time.frameCount)
+        {
+            stamp = Time.frameCount;
+            live = Build(out cache);
+        }
+        data = cache;
+        return live;
+    }
+
+    private bool Build(out ObjectiveScope data)
+    {
+        data = default;
+        Aircraft ac = aircraft;
+        if ((ac == null || ac.disabled) && (!GameManager.GetLocalAircraft(out ac) || ac == null || ac.disabled)) return false;
+        Vector3 ownG = ac.transform.position.ToGlobalPosition().AsVector3();
+        float ownHeading = (ac.transform.eulerAngles.y % 360f + 360f) % 360f;
+        float ownAgl = Mathf.Max(0f, ac.radarAlt);
+        int ringCount = CopyRings(ac);
+
+        if (SecondaryObjectivesState.Available)
+        {
+            SecondaryObjectiveView chosen = PickObjective();
+            if (chosen != null)
+            {
+                float left = Mathf.Max(0f, chosen.SecondsRemaining);
+                float total = chosen.SecondsRemaining > 0f && chosen.Progress < 0.99f
+                    ? chosen.SecondsRemaining / Mathf.Max(0.05f, 1f - chosen.Progress)
+                    : Mathf.Max(60f, left);
+                ObjectiveTasking task = chosen.Tasking;
+                ObjectivePhase[] phases = task != null ? task.Phases : null;
+                int current = task != null && task.CurrentPhase >= 0 ? task.CurrentPhase : 0;
+
+                data = new ObjectiveScope
+                {
+                    Id = chosen.Id,
+                    Title = chosen.Title,
+                    Target = chosen.Target,
+                    Contact = task != null ? task.Contact : (chosen.HasMarker ? ObjectiveContact.Known : ObjectiveContact.Unavailable),
+                    HasMarker = chosen.HasMarker,
+                    X = chosen.X,
+                    Z = chosen.Z,
+                    Radius = chosen.Radius,
+                    OwnX = ownG.x,
+                    OwnZ = ownG.z,
+                    OwnHeading = ownHeading,
+                    OwnAgl = ownAgl,
+                    Left = left,
+                    Total = total,
+                    Money = chosen.Money,
+                    Xp = chosen.Xp,
+                    Multiplier = 1f,
+                    Phases = phases,
+                    PhaseCount = phases != null ? phases.Length : 0,
+                    Current = current,
+                    NextAction = task != null ? task.NextAction : null,
+                    Blocker = task != null ? task.Blocker : null,
+                    RingCount = ringCount,
+                    Rings = rings,
+                };
+                return true;
+            }
+        }
+
+        if (WarState.Available)
+        {
+            byte side = WarState.LocalSide;
+            IReadOnlyList<WarContractView> contracts = WarState.Contracts;
+            for (int i = 0; contracts != null && i < contracts.Count; i++)
+            {
+                WarContractView c = contracts[i];
+                if (c.Status != WarContractStatus.Active) continue;
+                if (side != 0 && c.Side != side) continue;
+                float cx = c.X, cz = c.Z;
+                if (cx == 0f && cz == 0f && c.TargetZoneId > 0 && WarState.TryGetZone(c.TargetZoneId, out WarZoneView z))
+                {
+                    cx = z.X;
+                    cz = z.Z;
+                }
+                float left = Mathf.Max(0f, c.ExpiresAt - WarState.GameTime);
+                data = new ObjectiveScope
+                {
+                    Id = c.Id,
+                    Title = c.Title,
+                    Target = c.TargetName,
+                    Contact = ObjectiveContact.Known,
+                    HasMarker = cx != 0f || cz != 0f,
+                    X = cx,
+                    Z = cz,
+                    Radius = c.RadiusM,
+                    OwnX = ownG.x,
+                    OwnZ = ownG.z,
+                    OwnHeading = ownHeading,
+                    OwnAgl = ownAgl,
+                    Left = left,
+                    Total = Mathf.Max(60f, left),
+                    Money = c.Money,
+                    Xp = c.Xp,
+                    Multiplier = 1f,
+                    NextAction = c.Detail,
+                    RingCount = ringCount,
+                    Rings = rings,
+                };
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private int CopyRings(Aircraft ac)
+    {
+        ThreatPictureService picture = ThreatPictureService.Active;
+        FactionHQ hq = ac.NetworkHQ;
+        if (picture == null || hq == null) return 0;
+        int observer = hq.GetInstanceID();
+        return picture.IsReady(observer) ? picture.CopyAirDefence(observer, rings) : 0;
+    }
+
+    private static SecondaryObjectiveView PickObjective()
+    {
+        IReadOnlyList<SecondaryObjectiveView> list = SecondaryObjectivesState.Objectives;
+        if (list == null || list.Count == 0) return null;
+        int selectedId = SecondaryObjectivesState.SelectedForHud;
+        SecondaryObjectiveView fallback = null;
+        for (int i = 0; i < list.Count; i++)
+        {
+            SecondaryObjectiveView item = list[i];
+            if (item == null || !item.IsActive || item.IsComplete) continue;
+            if (selectedId > 0 && item.Id == selectedId) return item;
+            fallback ??= item;
+        }
+        return fallback;
+    }
+}
+
+internal sealed class StrikeScopeFeed
+{
+    private readonly StrikeTrack[] tracks = new StrikeTrack[6];
+    private readonly PerkTile[] perks = new PerkTile[8];
+    private StrikeScope cache;
+    private bool live;
+    private int stamp = -1;
+    private Aircraft aircraft;
+
+    public void Update(Aircraft hud)
+    {
+        aircraft = hud;
+        stamp = -1;
+    }
+
+    public void Clear()
+    {
+        live = false;
+        aircraft = null;
+        stamp = -1;
+        cache = default;
+    }
+
+    public bool Read(out StrikeScope data)
+    {
+        if (stamp != Time.frameCount)
+        {
+            stamp = Time.frameCount;
+            live = Build(out cache);
+        }
+        data = cache;
+        return live;
+    }
+
+    private bool Build(out StrikeScope data)
+    {
+        data = default;
+        if (!WarState.Available) return false;
+        byte side = WarState.LocalSide;
+        if (side == 0) return false;
+        Aircraft ac = aircraft;
+        if ((ac == null || ac.disabled) && (!GameManager.GetLocalAircraft(out ac) || ac == null || ac.disabled)) return false;
+
+        Vector3 ownG = ac.transform.position.ToGlobalPosition().AsVector3();
+        float now = WarState.GameTime;
+        IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
+        int trackCount = 0, perkCount = 0;
+        bool satOpen = false, satCamera = false, cyberLive = false, hasSof = false;
+        float satLeft = 0f, satTotal = 1f, hopLeft = 0f, hopProgress = 0f, sofLeft = 0f, sofTotal = 1f;
+        string sofMission = null;
+
+        for (int i = 0; sites != null && i < sites.Count; i++)
+        {
+            WarOpsSiteView s = sites[i];
+            if (s.Side != side || !s.Alive) continue;
+            bool active = s.ActiveUntil > now;
+            float left = Mathf.Max(0f, s.ActiveUntil - now);
+            float dur = Mathf.Max(1f, s.ActiveUntil - s.ActiveFrom);
+            bool cooling = !active && s.CooldownUntil > now;
+            float coolLeft = Mathf.Max(0f, s.CooldownUntil - now);
+
+            if (active && s.Family == WarOpsFamily.Space &&
+                (s.ActiveAction == WarOpsActionId.ReconPass || s.ActiveAction == WarOpsActionId.MoverTracking))
+            {
+                satOpen = true;
+                satCamera = s.ActiveAction == WarOpsActionId.ReconPass;
+                satLeft = left;
+                satTotal = dur;
+            }
+            if (active && s.Family == WarOpsFamily.Cyber)
+            {
+                cyberLive = true;
+                hopLeft = left;
+                hopProgress = Mathf.Clamp01(1f - left / dur);
+            }
+            if (active && s.Family == WarOpsFamily.Sof)
+            {
+                hasSof = true;
+                sofLeft = left;
+                sofTotal = dur;
+                sofMission = s.ActiveActionLabel;
+            }
+            if (active && (s.Family == WarOpsFamily.Fires || s.ActiveAction == WarOpsActionId.TungstenRod) && trackCount < tracks.Length)
+            {
+                StrikeKind kind = s.ActiveAction switch
+                {
+                    WarOpsActionId.TungstenRod => StrikeKind.Rod,
+                    WarOpsActionId.SmokeEmp => StrikeKind.Emp,
+                    WarOpsActionId.PrecisionStrike => StrikeKind.Prsm,
+                    _ => StrikeKind.Cruise,
+                };
+                float dx = s.TargetX - ownG.x, dz = s.TargetZ - ownG.z;
+                float range = Mathf.Sqrt(dx * dx + dz * dz);
+                float brg = (Mathf.Atan2(dx, dz) * Mathf.Rad2Deg + 360f) % 360f;
+                tracks[trackCount++] = new StrikeTrack
+                {
+                    Id = s.Id,
+                    Kind = kind,
+                    Eta = s.Stage == 1 ? left : 0f,
+                    Linger = s.Stage != 1 ? left : 0f,
+                    Lead = dur,
+                    RangeM = range,
+                    BearingDeg = brg,
+                    Target = s.ActiveActionLabel,
+                };
+            }
+            if ((active || cooling) && perkCount < perks.Length)
+            {
+                PerkFront front = s.Family == WarOpsFamily.Space ? PerkFront.Space
+                    : s.Family == WarOpsFamily.Cyber ? PerkFront.Cyber
+                    : PerkFront.Sof;
+                perks[perkCount++] = new PerkTile
+                {
+                    Name = !string.IsNullOrEmpty(s.ActiveActionLabel) ? s.ActiveActionLabel : s.Kind.ToString().ToUpperInvariant(),
+                    Front = front,
+                    State = active ? PerkPhase.Armed : PerkPhase.Cooling,
+                    Cooldown = active ? left : coolLeft,
+                    Total = active ? dur : Mathf.Max(30f, coolLeft),
+                };
+            }
+        }
+
+        if (trackCount == 0 && perkCount == 0 && !satOpen && !cyberLive && !hasSof) return false;
+
+        data = new StrikeScope
+        {
+            TrackCount = trackCount,
+            Tracks = tracks,
+            PerkCount = perkCount,
+            Perks = perks,
+            SatOpen = satOpen,
+            SatCamera = satCamera,
+            SatLeft = satLeft,
+            SatTotal = satTotal,
+            CyberLive = cyberLive,
+            HopLeft = hopLeft,
+            HopProgress = hopProgress,
+            HasSof = hasSof,
+            SofLeft = sofLeft,
+            SofTotal = sofTotal,
+            SofName = hasSof ? "SOF" : null,
+            SofMission = sofMission,
+        };
+        return true;
     }
 }

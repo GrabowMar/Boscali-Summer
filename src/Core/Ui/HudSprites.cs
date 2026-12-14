@@ -7,7 +7,7 @@ internal static class HudSprites
 {
     private static Sprite bandPlain, bandFaded, feather;
 
-    public static readonly Color ShadeTint = new Color(18f / 255f, 30f / 255f, 42f / 255f, 1f);
+    public static readonly Color ShadeTint = new Color(0.012f, 0.020f, 0.012f, 0.72f);
     public static float Backdrop;
     public static Color BackdropColor => new Color(ShadeTint.r, ShadeTint.g, ShadeTint.b, Backdrop);
     public const int FeatherEdge = 40;

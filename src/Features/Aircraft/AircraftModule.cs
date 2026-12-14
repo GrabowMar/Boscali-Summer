@@ -101,6 +101,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(HangarMenuPatch),
                 typeof(HangarPreviewPatch),
                 typeof(TuningSpawnPatch),
+                typeof(TuningGlocPatch),
+                typeof(AoaFlyByWirePatch),
 
                 // VS-4 Skylark
                 typeof(SkylarkAeroInitializePatch),
@@ -217,8 +219,29 @@ internal sealed class AircraftModule : FeatureModule
             "Tuning parts fitted per aircraft. Edit these in the hangar's Tuning tab."));
         HangarConsole.SavedPresets = hangarSettings.Entry("PlayerPresets", "",
             "Named aircraft setups saved from the hangar, including loadout, fuel, livery and tuning.");
+        BepInEx.Configuration.ConfigEntry<UnityEngine.KeyCode> aoaOverrideKey = hangarSettings.Key(
+            "AoaOverrideKey", UnityEngine.KeyCode.LeftAlt,
+            "Hold while airborne with the AOA Limiter & Paddle tuning part fitted to override the carefree AoA limiter for post-stall maneuvering.",
+            "AOA PADDLE OVERRIDE",
+            "Hold in flight to engage FCS Paddle Override when the AOA Limiter & Paddle tuning part is fitted (also toggleable in the C flight menu).");
+        AoaLimiterController aoaController = ctx.AddSceneService<AoaLimiterController>(52);
+        aoaController.Configure(aoaOverrideKey);
+        AircraftCapabilityState.Aoa.Bind(
+            (out AoaTelemetry t) =>
+            {
+                if (aoaController != null) return aoaController.TryReadTelemetry(out t);
+                t = default;
+                return false;
+            },
+            () => aoaController != null && aoaController.Fitted,
+            () => aoaController != null && aoaController.OverrideEngaged,
+            () => aoaController != null && aoaController.OverrideLatched,
+            () => aoaController != null ? aoaController.KeyLabel : AircraftTuning.AoaOverrideKeyLabel,
+            () => { if (aoaController != null) aoaController.ToggleOverride(); },
+            v => { if (aoaController != null) aoaController.SetOverride(v); });
         ctx.OnTeardown(() =>
         {
+            AircraftCapabilityState.Aoa.Unbind();
             HangarConsole.CloseAll();
             HangarConsole.Enabled = null;
             HangarConsole.SavedPresets = null;

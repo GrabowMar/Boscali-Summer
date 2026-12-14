@@ -159,6 +159,7 @@ internal static class MapKitCatalog
         root = null;
         manifest = null;
         tried = dressed = false;
+        MapSharedTextures.Close();
     }
 
     private static int AtlasFlag(string kind, bool instanced)
@@ -210,6 +211,156 @@ internal static class MapKitCatalog
             tried = true;
         }
     }
+}
+
+/// <summary>Shared map texture bundle (map-shared-tex.bundle in maps-shared.bsa): holds deduplicated city plot/district
+/// textures and procedural biome ground skins so individual .bsmap bundles don't embed 4x duplicate copies.</summary>
+internal static class MapSharedTextures
+{
+    private const int MaxBytes = 32 * 1024 * 1024;
+    private static AssetBundle bundle;
+    private static bool tried;
+
+    private static AssetBundle Bundle
+    {
+        get
+        {
+            if (tried) return bundle;
+            tried = true;
+            bundle = AssetStore.OpenBundle(MapCatalog.Prefix + "map-shared-tex.bundle", MaxBytes);
+            if (bundle != null)
+                Plugin.Logger?.LogInfo("[Maps] Shared map textures opened (map-shared-tex.bundle).");
+            return bundle;
+        }
+    }
+
+    internal static Texture2D Load(string assetName)
+    {
+        AssetBundle b = Bundle;
+        return b != null && !string.IsNullOrEmpty(assetName) ? b.LoadAsset<Texture2D>(assetName) : null;
+    }
+
+    internal static bool LoadSkin(string biome, string name, out Texture2D albedo, out Texture2D normal)
+    {
+        albedo = null;
+        normal = null;
+        AssetBundle b = Bundle;
+        if (b == null || string.IsNullOrEmpty(name)) return false;
+        string canonical = CanonicalSkinName(biome, name);
+        albedo = b.LoadAsset<Texture2D>("skin_" + canonical + "_b");
+        normal = b.LoadAsset<Texture2D>("skin_" + canonical + "_n");
+        if (albedo == null && !string.Equals(canonical, name, StringComparison.Ordinal))
+        {
+            albedo = b.LoadAsset<Texture2D>("skin_" + name + "_b");
+            normal = b.LoadAsset<Texture2D>("skin_" + name + "_n");
+        }
+        return albedo != null;
+    }
+
+    internal static string CanonicalSkinName(string biome, string name)
+    {
+        if (string.Equals(name, "sand", StringComparison.Ordinal))
+            return string.Equals(biome, "tropical", StringComparison.OrdinalIgnoreCase) ? "tropical_sand" : "sand";
+        if (string.Equals(name, "dunes", StringComparison.Ordinal))
+            return string.Equals(biome, "tropical", StringComparison.OrdinalIgnoreCase) ? "tropical_dunes"
+                : string.Equals(biome, "arctic", StringComparison.OrdinalIgnoreCase) ? "arctic_dunes" : "dunes";
+        if (string.Equals(name, "rock", StringComparison.Ordinal))
+            return string.Equals(biome, "arctic", StringComparison.OrdinalIgnoreCase) ? "arctic_rock" : "rock";
+        return name;
+    }
+
+    internal static void BindPlotMaterials(Transform root, MapEntry entry)
+    {
+        if (root == null || entry == null || Bundle == null) return;
+        var clones = new Dictionary<Material, Material>();
+        foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (renderer == null) continue;
+            Material src = renderer.sharedMaterial;
+            if (src == null) continue;
+            string name = src.name;
+            bool isStreet = string.Equals(name, "MapStreet", StringComparison.Ordinal);
+            string kind = name.StartsWith("MapPlot_", StringComparison.Ordinal) ? name.Substring("MapPlot_".Length) : null;
+            if (!isStreet && string.IsNullOrEmpty(kind)) continue;
+
+            if (!clones.TryGetValue(src, out Material bound))
+            {
+                bound = new Material(src) { name = src.name, hideFlags = HideFlags.DontUnloadUnusedAsset };
+                if (isStreet)
+                {
+                    if (bound.HasProperty("_DetailTex") && bound.GetTexture("_DetailTex") == null)
+                    {
+                        Texture2D street = Load("district_street");
+                        if (street != null) bound.SetTexture("_DetailTex", street);
+                    }
+                }
+                else
+                {
+                    if (bound.HasProperty("_AtlasTex") && bound.GetTexture("_AtlasTex") == null)
+                    {
+                        Texture2D albedo = Load("plot_" + kind + "_b");
+                        if (albedo != null) bound.SetTexture("_AtlasTex", albedo);
+                    }
+                    if (bound.HasProperty("_AtlasNormal") && bound.GetTexture("_AtlasNormal") == null)
+                    {
+                        Texture2D nrm = Load("plot_" + kind + "_n");
+                        if (nrm != null) bound.SetTexture("_AtlasNormal", nrm);
+                    }
+                    if (bound.HasProperty("_DetailTex") && bound.GetTexture("_DetailTex") == null)
+                    {
+                        Texture2D dist = Load("district_" + kind);
+                        if (dist != null) bound.SetTexture("_DetailTex", dist);
+                    }
+                }
+                clones[src] = bound;
+                entry.Owned.Add(bound);
+            }
+            renderer.sharedMaterial = bound;
+        }
+    }
+
+    internal static void Close()
+    {
+        if (bundle != null) bundle.Unload(false);
+        bundle = null;
+        tried = false;
+    }
+}
+
+/// <summary>Associates compressed forest_native TextAssets with their map's TerrainField so ScatterLoad can reconstruct
+/// Y on the fly without retaining decoded Vector3[] arrays in RAM.</summary>
+internal static class MapForestCache
+{
+    private sealed class Entry
+    {
+        internal AssetBundle Owner;
+        internal TerrainField Field;
+    }
+
+    private static readonly Dictionary<TextAsset, Entry> Entries = new Dictionary<TextAsset, Entry>();
+
+    internal static void Bind(TextAsset asset, AssetBundle owner, TerrainField field)
+    {
+        if (asset == null) return;
+        Entries[asset] = new Entry { Owner = owner, Field = field };
+    }
+
+    internal static TerrainField FieldFor(TextAsset asset)
+    {
+        if (asset != null && Entries.TryGetValue(asset, out Entry e)) return e.Field;
+        return MapCatalog.Loaded()?.Field;
+    }
+
+    internal static void Remove(AssetBundle owner)
+    {
+        if (owner == null || Entries.Count == 0) return;
+        var stale = new List<TextAsset>();
+        foreach (KeyValuePair<TextAsset, Entry> kv in Entries)
+            if (kv.Key == null || kv.Value.Owner == owner) stale.Add(kv.Key);
+        for (int i = 0; i < stale.Count; i++) Entries.Remove(stale[i]);
+    }
+
+    internal static void Clear() => Entries.Clear();
 }
 
 internal sealed class MapMissions

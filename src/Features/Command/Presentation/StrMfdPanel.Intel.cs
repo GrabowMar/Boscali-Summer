@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
@@ -13,192 +12,496 @@ using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// INTEL tab (A-Theater.dc.html): Balance of forces Us-vs-Them split bars, dense Enemy fronts table, Active modifiers with On us / On them switch + pager.
+// Tab 3 — INTEL:
+// STRICTLY 100% PURE READ-ONLY SCROLLABLE DASHBOARD.
+// ZERO buttons, ZERO toggles, ZERO tab/side switchers, ZERO pagination, ZERO clickable focus rows.
+// 1. Theater Balance (Territory, Airbases/Cities, Brigades, Vehicles, Casualties, Morale, Supply)
+// 2. Frontline, Trench & Urban Siege Ledger
+// 3. Enemy Reconnaissance (Fog of War — ReadIntelFow) + Spotted Enemy Generals / Command Trucks
+// 4. Stacked Active Modifiers (Friendly + Enemy), Automated Naval/Air Posture (AssetsIntel), and World Events Feed.
 internal sealed partial class StrMfdPanel
 {
-    private static readonly string[] BalanceKeys =
+    private static readonly string[] IntelBalanceKeys =
     {
-        MfdStrings.Theater.Territory, MfdStrings.Theater.Airbases, MfdStrings.Theater.Regiments, MfdStrings.Theater.UnitsLabel, MfdStrings.Theater.Readiness, MfdStrings.Theater.Supply, MfdStrings.Theater.Morale, MfdStrings.Theater.Offensives,
+        "Territory",
+        "Bases / Cities",
+        "Brigades",
+        "Vehicles",
+        "Casualties",
+        "Morale",
+        "Supply",
     };
 
-
-    private static readonly AvIcon[] BalanceIcons =
+    private static readonly AvIcon[] IntelBalanceIcons =
     {
-        AvIcon.Territory, AvIcon.Runway, AvIcon.Shield, AvIcon.Tank,
-        AvIcon.Gauge, AvIcon.Truck, AvIcon.Flame, AvIcon.Swords,
+        AvIcon.Territory,
+        AvIcon.Runway,
+        AvIcon.Shield,
+        AvIcon.Tank,
+        AvIcon.Skull,
+        AvIcon.Flame,
+        AvIcon.Truck,
     };
 
-    private static readonly string[] ModifierSides = { MfdStrings.Theater.OnUs, MfdStrings.Theater.OnThem };
+    private readonly StrBalanceBarRow[] intelBalanceRows = new StrBalanceBarRow[7];
 
-    private AvRow cabinetAlert;
-    private StrCardBanner eventBanner;
-    private readonly StrBalanceBarRow[] balanceRows = new StrBalanceBarRow[8];
-    private StrSectionBar enemyFrontsSection;
-    private StrEnemyFrontTableDeck enemyFrontTable;
-    private AvSegmented modifierSideStrip;
-    private StrModifierTableDeck modifierTable;
-    private StrWarAssetsStrip warAssetsStrip;
+    private StrSectionBar intelFrontsSection;
+    private StrFrontSiegeLedgerPart intelFrontSiegeLedger;
+    private StrUrbanSiegeWatchPart intelUrbanWatch;
 
-    private readonly List<WarModifierRow> filteredModifiers = new List<WarModifierRow>(16);
-    private bool showEnemyModifiers;
-    private int modifierPage;
+    private StrSectionBar intelReconSection;
+    private StrReconZonesPart intelReconZones;
+    private StrSectionBar intelSpottedCmdSection;
+    private StrSpottedGeneralsPart intelSpottedGenerals;
+
+    private StrSectionBar intelFriendlyModSection;
+    private StrReadOnlyModifierList intelFriendlyMods;
+    private StrSectionBar intelEnemyModSection;
+    private StrReadOnlyModifierList intelEnemyMods;
+
+    private StrSectionBar intelPostureSection;
+    private StrTheaterPosturePart intelPosturePart;
+
+    private StrSectionBar intelEventsSection;
+    private AvNote intelCabinetInfo;
+    private StrCardBanner intelWorldEventBanner;
+    private StrReadOnlyEventFeedPart intelEventFeed;
+
+    private readonly List<UrbanZoneRowData> intelUrbanRows = new List<UrbanZoneRowData>(12);
+    private readonly List<FrontSiegeRowData> intelFrontSiegeRows = new List<FrontSiegeRowData>(12);
+    private readonly List<EventFeedLineData> intelFeedLines = new List<EventFeedLineData>(6);
+
+    private readonly struct FrontSiegeRowData
+    {
+        public readonly string Name;
+        public readonly string RatioText;
+        public readonly string TrenchText;
+        public readonly string SiegeText;
+        public readonly string SupplyText;
+        public readonly bool LowSupply;
+        public readonly bool FavorableRatio;
+        public readonly bool UnfavorableRatio;
+
+        public FrontSiegeRowData(
+            string name,
+            string ratioText,
+            string trenchText,
+            string siegeText,
+            string supplyText,
+            bool lowSupply,
+            bool favorableRatio,
+            bool unfavorableRatio)
+        {
+            Name = name;
+            RatioText = ratioText;
+            TrenchText = trenchText;
+            SiegeText = siegeText;
+            SupplyText = supplyText;
+            LowSupply = lowSupply;
+            FavorableRatio = favorableRatio;
+            UnfavorableRatio = unfavorableRatio;
+        }
+    }
+
+    private readonly struct UrbanZoneRowData
+    {
+        public readonly string ZoneName;
+        public readonly bool Friendly;
+        public readonly int Tier;
+        public readonly int IntactNests;
+        public readonly int InitialNests;
+
+        public UrbanZoneRowData(string zoneName, bool friendly, int tier, int intactNests, int initialNests)
+        {
+            ZoneName = zoneName;
+            Friendly = friendly;
+            Tier = tier;
+            IntactNests = intactNests;
+            InitialNests = initialNests;
+        }
+    }
+
+    private readonly struct EventFeedLineData
+    {
+        public readonly string Stamp;
+        public readonly string Category;
+        public readonly string Text;
+
+        public EventFeedLineData(string stamp, string category, string text)
+        {
+            Stamp = stamp;
+            Category = category;
+            Text = text;
+        }
+    }
 
     private void ComposeIntelTab(AvConsole console)
     {
         AvFlow page = console.Page(TabIntel);
 
-        cabinetAlert = Live(TabIntel, page.Add(new AvRow(page.Content)));
-        AvControl decide = cabinetAlert.AddTrailing(new AvControl.Spec(MfdStrings.Theater.Decide, () => AvConsole.Open("FAC", "POLITICS"), AvButtonStyle.Primary, AvIcon.ArrowRight, iconRight: true));
-        decide.SingleLine();
-        AvTip.Set(decide.Rect, "Open the cabinet decision in Faction.");
-
-        eventBanner = Live(TabIntel, page.Add(new StrCardBanner(page.Content)));
-        AvTip.Set(eventBanner.Rect, "The timer shows how long this event will affect the theater.");
-
+        // 1. Theater Balance (Friendly vs Enemy split bars).
         Live(TabIntel, page.Add(new StrBalanceHeader(page.Content)));
-        for (int i = 0; i < BalanceKeys.Length; i++)
-        {
-            balanceRows[i] = Live(TabIntel, page.Add(new StrBalanceBarRow(page.Content, BalanceKeys[i], BalanceIcons[i])));
-            AvTip.Set(balanceRows[i].Rect, "Your faction is on the left. The opposing faction is on the right.");
-        }
+        for (int i = 0; i < IntelBalanceKeys.Length; i++)
+            intelBalanceRows[i] = Live(TabIntel, page.Add(new StrBalanceBarRow(page.Content, IntelBalanceKeys[i], IntelBalanceIcons[i])));
 
-        enemyFrontsSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, MfdStrings.Theater.EnemyFronts, string.Empty, AvIcon.Flag)));
-        enemyFrontTable = Live(TabIntel, page.Add(new StrEnemyFrontTableDeck(page.Content, FocusEnemyFront)));
+        // 2. Frontline, Trench & Urban Siege Ledger.
+        intelFrontsSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Fronts, trenches & sieges", string.Empty, AvIcon.Shield)));
+        intelFrontSiegeLedger = Live(TabIntel, page.Add(new StrFrontSiegeLedgerPart(page.Content)));
+        intelUrbanWatch = Live(TabIntel, page.Add(new StrUrbanSiegeWatchPart(page.Content)));
 
-        modifierSideStrip = Live(TabIntel, page.Add(new AvSegmented(page.Content, MfdStrings.Theater.ActiveModifiers, ModifierSides,
-            () => showEnemyModifiers ? 1 : 0,
-            idx =>
-            {
-                showEnemyModifiers = idx == 1;
-                modifierPage = 0;
-                Refresh();
-            })));
-        modifierTable = Live(TabIntel, page.Add(new StrModifierTableDeck(page.Content, StepModifierPage)));
+        // 3. Enemy Reconnaissance (Fog of War) + Spotted Enemy Generals / Command Trucks.
+        intelReconSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Enemy reconnaissance (FOW)", string.Empty, AvIcon.Radar2)));
+        intelReconZones = Live(TabIntel, page.Add(new StrReconZonesPart(page.Content)));
 
-        warAssetsStrip = Live(TabIntel, page.Add(new StrWarAssetsStrip(page.Content)));
+        intelSpottedCmdSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Spotted enemy commanders", string.Empty, AvIcon.Skull)));
+        intelSpottedGenerals = Live(TabIntel, page.Add(new StrSpottedGeneralsPart(page.Content)));
 
+        // 4. Stacked Read-Only Modifiers, Automated Naval/Air Posture, and World Events Feed.
+        intelFriendlyModSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Friendly modifiers", string.Empty, AvIcon.Check)));
+        intelFriendlyMods = Live(TabIntel, page.Add(new StrReadOnlyModifierList(page.Content, "No active modifiers on our side.")));
+
+        intelEnemyModSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Enemy modifiers", string.Empty, AvIcon.AlertTriangle)));
+        intelEnemyMods = Live(TabIntel, page.Add(new StrReadOnlyModifierList(page.Content, "No active modifiers observed on enemy side.")));
+
+        intelPostureSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Naval & air posture", string.Empty, AvIcon.Plane)));
+        intelPosturePart = Live(TabIntel, page.Add(new StrTheaterPosturePart(page.Content)));
+
+        intelEventsSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "World events & feed", string.Empty, AvIcon.World)));
+        intelCabinetInfo = Live(TabIntel, page.Add(new AvNote(page.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true }));
+        intelWorldEventBanner = Live(TabIntel, page.Add(new StrCardBanner(page.Content)));
+        intelEventFeed = Live(TabIntel, page.Add(new StrReadOnlyEventFeedPart(page.Content)));
     }
 
     private void ClearIntelParts()
     {
-        cabinetAlert = null;
-        eventBanner = null;
-        for (int i = 0; i < balanceRows.Length; i++) balanceRows[i] = null;
-        enemyFrontsSection = null;
-        enemyFrontTable = null;
-        modifierSideStrip = null;
-        modifierTable = null;
-        warAssetsStrip = null;
-        filteredModifiers.Clear();
-        showEnemyModifiers = false;
-        modifierPage = 0;
-    }
-
-    private void StepModifierPage(int delta)
-    {
-        modifierPage = Mathf.Max(0, modifierPage + delta);
-        Refresh();
+        for (int i = 0; i < intelBalanceRows.Length; i++) intelBalanceRows[i] = null;
+        intelFrontsSection = null;
+        intelFrontSiegeLedger = null;
+        intelUrbanWatch = null;
+        intelReconSection = null;
+        intelReconZones = null;
+        intelSpottedCmdSection = null;
+        intelSpottedGenerals = null;
+        intelFriendlyModSection = null;
+        intelFriendlyMods = null;
+        intelEnemyModSection = null;
+        intelEnemyMods = null;
+        intelPostureSection = null;
+        intelPosturePart = null;
+        intelEventsSection = null;
+        intelCabinetInfo = null;
+        intelWorldEventBanner = null;
+        intelEventFeed = null;
+        intelUrbanRows.Clear();
+        intelFrontSiegeRows.Clear();
+        intelFeedLines.Clear();
     }
 
     private void RenderIntelPage(in WarSnapshotView snap, byte side)
     {
         float now = snap.GameTime;
-
-        WarCabinetCardView card = WarState.GetCabinetCard(side);
-        bool pending = card.Valid && card.ChosenIndex < 0;
-        cabinetAlert.SetShown(pending);
-        if (pending)
-            cabinetAlert.Set(MfdStrings.Theater.CabinetDecision, StrUiKit.MixedTitle(card.Title), AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, card.ExpiresAt - now))), AvState.Caution);
-
-        WarWorldEventView ev = snap.ActiveWorldEvent;
-        eventBanner.SetShown(ev.Active);
-        if (ev.Active)
-        {
-            string target = ev.TargetSide == 0 ? "Whole theater" : ev.TargetSide == side ? "Our side" : "Enemy side";
-            eventBanner.Bind(ev.PosterId, StrUiKit.MixedTitle(ev.Title), ev.Summary + " · " + target,
-                AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, ev.EndsAt - now))), AvState.Info, AvIcon.AlertTriangle);
-        }
-
         byte enemy = WarIntel.EnemyOf(in snap, side);
         bool known = enemy != 0;
+
+        // 1. Theater Balance.
         WarSideTally us = WarIntel.Tally(in snap, side);
         WarSideTally them = known ? WarIntel.Tally(in snap, enemy) : default;
+        StrGeneralSeatModel.CountSideForces(in snap, side, out int usBasesCities, out int usBrigades, out int usVehicles);
+        StrGeneralSeatModel.CountSideForces(in snap, enemy, out int themBasesCities, out int themBrigades, out int themVehicles);
+        WarEconomyTelemetryView econUs = WarState.ReadEconomyTelemetry(side);
+        WarEconomyTelemetryView econThem = known ? WarState.ReadEconomyTelemetry(enemy) : default;
         float moraleUs = WarState.GetMorale(side);
         float moraleThem = known ? WarState.GetMorale(enemy) : 0f;
 
-        BindBalance(0, us.Zones, them.Zones, Whole(us.Zones), Whole(them.Zones), known);
-        BindBalance(1, us.Airbases, them.Airbases, Whole(us.Airbases), Whole(them.Airbases), known);
-        BindBalance(2, us.Regiments, them.Regiments, Whole(us.Regiments), Whole(them.Regiments), known);
-        BindBalance(3, us.Units, them.Units, Whole(us.Units), Whole(them.Units), known);
-        BindBalance(4, us.Readiness01, them.Readiness01, AvNum.PercentWhole(us.Readiness01), AvNum.PercentWhole(them.Readiness01), known);
-        BindBalance(5, us.Supply01, them.Supply01, AvNum.PercentWhole(us.Supply01), AvNum.PercentWhole(them.Supply01), known);
-        BindBalance(6, moraleUs, moraleThem, AvNum.PercentWhole(moraleUs / 100f), AvNum.PercentWhole(moraleThem / 100f), known);
-        BindBalance(7, us.Offensives, them.Offensives, Whole(us.Offensives), Whole(them.Offensives), known);
+        BindIntelBalance(0, us.Zones, them.Zones, Whole(us.Zones), Whole(them.Zones), known, lowerIsBetter: false);
+        BindIntelBalance(1, usBasesCities, themBasesCities, Whole(usBasesCities), Whole(themBasesCities), known, lowerIsBetter: false);
+        BindIntelBalance(2, usBrigades, themBrigades, Whole(usBrigades), Whole(themBrigades), known, lowerIsBetter: false);
+        BindIntelBalance(3, usVehicles, themVehicles, Whole(usVehicles), Whole(themVehicles), known, lowerIsBetter: false);
+        BindIntelBalance(4, econUs.ManpowerCasualties, econThem.ManpowerCasualties, Whole(econUs.ManpowerCasualties), Whole(econThem.ManpowerCasualties), known, lowerIsBetter: true);
+        BindIntelBalance(5, moraleUs, moraleThem, AvNum.PercentWhole(moraleUs / 100f), AvNum.PercentWhole(moraleThem / 100f), known, lowerIsBetter: false);
+        BindIntelBalance(6, us.Supply01, them.Supply01, AvNum.PercentWhole(us.Supply01), AvNum.PercentWhole(them.Supply01), known, lowerIsBetter: false);
 
-        StrGeneralSeatModel.CollectSideFronts(in snap, enemy, scratch.EnemyFronts);
-        int enemyOff = CountActiveOffensivesForSide(in snap, enemy);
-        enemyFrontsSection.SetSummary(scratch.EnemyFronts.Count == 0 ? MfdStrings.Theater.NoneInContact
-            : enemyOff > 0 ? MfdStrings.Theater.OffensiveActive(enemyOff.ToString(CultureInfo.InvariantCulture))
-            : MfdStrings.Theater.FrontsFormat(scratch.EnemyFronts.Count.ToString(CultureInfo.InvariantCulture)));
-        enemyFrontTable.Bind(in snap, scratch.EnemyFronts);
+        // Read FOW Intel snapshot (with clean fallback to snapshot fields).
+        WarIntelFowView fow = WarState.ReadIntelFow(side);
+        WarReconZoneView[] reconArr = fow.ReconZones != null && fow.ReconZones.Length > 0 ? fow.ReconZones : snap.ReconZones;
+        WarSpottedGeneralView[] spottedArr = fow.SpottedGenerals != null && fow.SpottedGenerals.Length > 0 ? fow.SpottedGenerals : snap.SpottedGenerals;
+        WarTheaterAssetsIntelView assetsIntel = HasAssetsIntel(fow.AssetsIntel) ? fow.AssetsIntel : snap.AssetsIntel;
 
-        WarIntel.CollectModifiers(in snap, side, enemy, scratch.Modifiers);
-        filteredModifiers.Clear();
-        for (int i = 0; i < scratch.Modifiers.Count; i++)
+        // 2. Frontline, Trench & Urban Siege Ledger.
+        BuildFrontSiegeRows(in snap, side, enemy, reconArr, intelFrontSiegeRows);
+        intelFrontsSection.SetSummary(intelFrontSiegeRows.Count == 0
+            ? "No active fronts"
+            : intelFrontSiegeRows.Count.ToString(CultureInfo.InvariantCulture) + (intelFrontSiegeRows.Count == 1 ? " front" : " fronts"));
+        intelFrontSiegeLedger.Bind(intelFrontSiegeRows);
+
+        BuildUrbanSiegeWatchRows(in snap, side, reconArr, intelUrbanRows);
+        intelUrbanWatch.SetShown(intelUrbanRows.Count > 0);
+        if (intelUrbanRows.Count > 0)
+            intelUrbanWatch.Bind(intelUrbanRows);
+
+        // 3. Enemy Reconnaissance (Fog of War) + Spotted Enemy Generals.
+        scratch.ReconZones.Clear();
+        if (reconArr != null)
         {
-            if (scratch.Modifiers[i].OnEnemy == showEnemyModifiers)
-                filteredModifiers.Add(scratch.Modifiers[i]);
-        }
-        modifierSideStrip.Refresh();
-        int maxPage = Mathf.Max(0, (filteredModifiers.Count - 1) / StrModifierTableDeck.PageSize);
-        if (modifierPage > maxPage) modifierPage = maxPage;
-        modifierTable.Bind(filteredModifiers, modifierPage, snap.GameTime);
-
-        int sitesUp = 0, sitesAll = 0;
-        IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
-        if (sites != null)
-        {
-            for (int i = 0; i < sites.Count; i++)
+            for (int i = 0; i < reconArr.Length; i++)
             {
-                if (sites[i].Side != side) continue;
-                sitesAll++;
-                if (sites[i].Alive) sitesUp++;
+                WarReconZoneView r = reconArr[i];
+                if (WarState.TryGetZone(r.ZoneId, out WarZoneView z) && z.Owner == side) continue;
+                scratch.ReconZones.Add(r);
             }
         }
-        StrGeneralSeatModel.CountActiveContracts(in snap, side, out int offered, out int active);
-        WarDoctrine doc = WarState.GetDoctrine(side);
-        warAssetsStrip.Bind(sitesUp, sitesAll, active, offered,
-            doc == WarDoctrine.None ? "None" : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(doc)),
-            AvNum.PercentWhole(WarState.GetOpsCostFactor(side)), doc != WarDoctrine.None);
+        intelReconSection.SetSummary(scratch.ReconZones.Count == 0
+            ? "No sectors tracked"
+            : scratch.ReconZones.Count.ToString(CultureInfo.InvariantCulture) + " sectors");
+        intelReconZones.Bind(in snap, scratch.ReconZones, now);
 
-        int total = snap.Zones != null ? snap.Zones.Count : 0;
-        string footer = Whole(us.Zones) + " of " + Whole(total) + " zones held." +
-                        (them.Offensives > 0 ? " Enemy offensive under way." : string.Empty);
+        scratch.SpottedGenerals.Clear();
+        if (spottedArr != null)
+        {
+            for (int i = 0; i < spottedArr.Length; i++)
+            {
+                if (spottedArr[i].Side != side)
+                    scratch.SpottedGenerals.Add(spottedArr[i]);
+            }
+        }
+        intelSpottedCmdSection.SetSummary(scratch.SpottedGenerals.Count == 0
+            ? "0 tracked"
+            : scratch.SpottedGenerals.Count.ToString(CultureInfo.InvariantCulture) + " tracked");
+        intelSpottedGenerals.Bind(scratch.SpottedGenerals, now);
+
+        // 4. Stacked Read-Only Modifiers (Friendly + Enemy — ZERO side switchers, ZERO pagination).
+        WarIntel.CollectModifiers(in snap, side, enemy, scratch.Modifiers);
+        scratch.FriendlyModifiers.Clear();
+        scratch.EnemyModifiers.Clear();
+        for (int i = 0; i < scratch.Modifiers.Count; i++)
+        {
+            WarModifierRow m = scratch.Modifiers[i];
+            if (m.OnEnemy) scratch.EnemyModifiers.Add(m);
+            else scratch.FriendlyModifiers.Add(m);
+        }
+        intelFriendlyModSection.SetSummary(scratch.FriendlyModifiers.Count.ToString(CultureInfo.InvariantCulture) + " active");
+        intelFriendlyMods.Bind(scratch.FriendlyModifiers, now);
+
+        intelEnemyModSection.SetSummary(scratch.EnemyModifiers.Count.ToString(CultureInfo.InvariantCulture) + " active");
+        intelEnemyMods.Bind(scratch.EnemyModifiers, now);
+
+        // Automated Naval / Air Posture Summary.
+        WarDoctrine doc = WarState.GetDoctrine(side);
+        string docLabel = doc == WarDoctrine.None ? "None" : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(doc));
+        intelPostureSection.SetSummary(doc == WarDoctrine.None ? "No doctrine" : docLabel);
+        intelPosturePart.Bind(in assetsIntel, docLabel, AvNum.PercentWhole(WarState.GetOpsCostFactor(side)));
+
+        // World Events & Read-Only Feed.
+        WarCabinetCardView card = WarState.GetCabinetCard(side);
+        bool pendingCard = card.Valid && card.ChosenIndex < 0;
+        intelCabinetInfo.Set(
+            pendingCard
+                ? "Cabinet decision pending in FAC -> Politics: " + StrUiKit.MixedTitle(card.Title) + " (" + AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, card.ExpiresAt - now))) + ")"
+                : string.Empty,
+            AvState.Caution);
+
+        WarWorldEventView ev = snap.ActiveWorldEvent;
+        intelWorldEventBanner.SetShown(ev.Active);
+        if (ev.Active)
+        {
+            string target = ev.TargetSide == 0 ? "Whole theater" : ev.TargetSide == side ? "Our side" : "Enemy side";
+            intelWorldEventBanner.Bind(
+                ev.PosterId,
+                StrUiKit.MixedTitle(ev.Title),
+                ev.Summary + " · " + target,
+                AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, ev.EndsAt - now))),
+                AvState.Info,
+                AvIcon.AlertTriangle);
+        }
+
+        CollectReadOnlyEventFeed(intelFeedLines);
+        intelEventsSection.SetSummary(ev.Active ? "Event active" : intelFeedLines.Count.ToString(CultureInfo.InvariantCulture) + " recent");
+        intelEventFeed.Bind(intelFeedLines);
+
+        int totalZones = snap.Zones != null ? snap.Zones.Count : 0;
+        string footer = Whole(us.Zones) + " of " + Whole(totalZones) + " sectors held · Read-only intelligence dashboard.";
         Console.Footer.Set(footer, them.Offensives > 0 ? AvState.Caution : AvState.Info);
     }
 
-    private void BindBalance(int row, float ours, float theirs, string oursText, string theirsText, bool known)
+    private void BindIntelBalance(int row, float ours, float theirs, string oursText, string theirsText, bool known, bool lowerIsBetter)
     {
         float sum = ours + theirs;
         float share = !known ? 0.5f : sum > 0f ? ours / sum : 0.5f;
-        bool trailing = known && ours + 0.0001f < theirs;
-        // shortcut: no "▼" prefix, it is missing from the NOA font atlases and drew an empty box; the amber tint and the bar carry the state, restore it once the glyph is baked in.
-        balanceRows[row].Bind(oursText, known ? theirsText : "--", share, trailing, known && sum > 0f);
+        bool trailing = known && (lowerIsBetter ? ours > theirs + 0.0001f : ours + 0.0001f < theirs);
+        intelBalanceRows[row].Bind(oursText, known ? theirsText : "--", share, trailing, known && sum > 0f);
     }
 
-    private void FocusEnemyFront(int frontId)
+    private static bool HasAssetsIntel(in WarTheaterAssetsIntelView a) =>
+        a.NavalPatrols > 0 || a.NavalScreens > 0 || a.FriendlyAirSorties > 0 ||
+        a.EnemyAirSpotted > 0 || a.ActiveTrenchLines > 0 || a.ActiveUrbanSieges > 0;
+
+    private static void BuildFrontSiegeRows(
+        in WarSnapshotView snap,
+        byte side,
+        byte enemy,
+        WarReconZoneView[] reconArr,
+        List<FrontSiegeRowData> into)
     {
-        for (int i = 0; i < scratch.EnemyFronts.Count; i++)
+        into.Clear();
+        if (snap.Fronts == null) return;
+
+        for (int i = 0; i < snap.Fronts.Count; i++)
         {
-            if (scratch.EnemyFronts[i].Id != frontId) continue;
-            FocusZone(scratch.EnemyFronts[i].HqZoneId);
-            return;
+            WarFrontView f = snap.Fronts[i];
+            if (f.Side != side) continue;
+
+            string name = StrGeneralSeatModel.FrontLabel(in snap, f);
+
+            // Friendly vs enemy strength ratio on this component/front.
+            StrGeneralSeatModel.CountFrontBrigades(in snap, side, f.Id, out int frAlive, out _);
+            if (frAlive == 0) frAlive = f.RegimentCount * 4;
+            int enEst = EstimateEnemyOnComponent(in snap, f.ComponentId, enemy, reconArr);
+            string ratioText = enEst > 0
+                ? frAlive.ToString(CultureInfo.InvariantCulture) + ":" + enEst.ToString(CultureInfo.InvariantCulture)
+                : frAlive.ToString(CultureInfo.InvariantCulture) + ":?";
+            bool favorable = enEst > 0 && frAlive >= enEst;
+            bool unfavorable = enEst > 0 && frAlive * 4 < enEst * 3;
+
+            // Physical trench stage.
+            float entrench01 = StrGeneralSeatModel.ComputeFrontEntrench01(in snap, in f);
+            byte trenchStage = FindReconTrenchStage(reconArr, f.HqZoneId);
+            if (trenchStage == 0 && entrench01 >= 0.85f) trenchStage = 3;
+            else if (trenchStage == 0 && entrench01 >= 0.50f) trenchStage = 2;
+            else if (trenchStage == 0 && entrench01 >= 0.20f) trenchStage = 1;
+            string trenchText = StrGeneralSeatModel.TrenchStageLabel(trenchStage, entrench01);
+
+            // Urban siege tier & intact strongpoints.
+            string siegeText = "Open";
+            if (f.HqZoneId > 0 && TheaterState.QueryZoneUrban(f.HqZoneId, out int tier, out int intact, out int initial) && (tier > 0 || initial > 0))
+            {
+                siegeText = "T" + tier.ToString(CultureInfo.InvariantCulture) + " · " +
+                            intact.ToString(CultureInfo.InvariantCulture) + "/" +
+                            initial.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (TryFindReconZone(reconArr, f.HqZoneId, out WarReconZoneView rz) && (rz.UrbanTier > 0 || rz.InitialNests > 0))
+            {
+                siegeText = "T" + rz.UrbanTier.ToString(CultureInfo.InvariantCulture) + " · " +
+                            rz.IntactNests.ToString(CultureInfo.InvariantCulture) + "/" +
+                            rz.InitialNests.ToString(CultureInfo.InvariantCulture);
+            }
+
+            // Supply flow.
+            float supply01 = StrGeneralSeatModel.ComputeFrontSupply01(in snap, in f);
+            string supplyText = AvNum.PercentWhole(supply01);
+            bool lowSupply = supply01 < 0.35f;
+
+            into.Add(new FrontSiegeRowData(name, ratioText, trenchText, siegeText, supplyText, lowSupply, favorable, unfavorable));
+        }
+    }
+
+    private static int EstimateEnemyOnComponent(in WarSnapshotView snap, int componentId, byte enemy, WarReconZoneView[] reconArr)
+    {
+        if (enemy == 0) return 0;
+        int sum = 0;
+        if (snap.FrontLines != null && snap.Links != null && reconArr != null)
+        {
+            for (int fl = 0; fl < snap.FrontLines.Count; fl++)
+            {
+                WarFrontLineView line = snap.FrontLines[fl];
+                if (line.ComponentId != componentId) continue;
+                int[] lids = line.LinkIds;
+                for (int k = 0; k < lids.Length; k++)
+                {
+                    for (int li = 0; li < snap.Links.Count; li++)
+                    {
+                        if (snap.Links[li].Id != lids[k]) continue;
+                        int za = snap.Links[li].ZoneA;
+                        int zb = snap.Links[li].ZoneB;
+                        if (WarState.TryGetZone(za, out WarZoneView zva) && zva.Owner == enemy && TryFindReconZone(reconArr, za, out WarReconZoneView rza))
+                            sum += (rza.EstimatedUnitsMin + rza.EstimatedUnitsMax) / 2;
+                        if (WarState.TryGetZone(zb, out WarZoneView zvb) && zvb.Owner == enemy && TryFindReconZone(reconArr, zb, out WarReconZoneView rzb))
+                            sum += (rzb.EstimatedUnitsMin + rzb.EstimatedUnitsMax) / 2;
+                        break;
+                    }
+                }
+            }
+        }
+        if (sum > 0) return sum;
+        if (snap.Fronts != null)
+        {
+            for (int i = 0; i < snap.Fronts.Count; i++)
+            {
+                WarFrontView ef = snap.Fronts[i];
+                if (ef.Side == enemy && ef.ComponentId == componentId)
+                    return ef.RegimentCount * 4;
+            }
+        }
+        return 0;
+    }
+
+    private static byte FindReconTrenchStage(WarReconZoneView[] reconArr, int zoneId)
+    {
+        return TryFindReconZone(reconArr, zoneId, out WarReconZoneView rz) ? rz.TrenchStage : (byte)0;
+    }
+
+    private static bool TryFindReconZone(WarReconZoneView[] reconArr, int zoneId, out WarReconZoneView found)
+    {
+        if (zoneId > 0 && reconArr != null)
+        {
+            for (int i = 0; i < reconArr.Length; i++)
+            {
+                if (reconArr[i].ZoneId == zoneId)
+                {
+                    found = reconArr[i];
+                    return true;
+                }
+            }
+        }
+        found = default;
+        return false;
+    }
+
+    private static void BuildUrbanSiegeWatchRows(
+        in WarSnapshotView snap,
+        byte side,
+        WarReconZoneView[] reconArr,
+        List<UrbanZoneRowData> into)
+    {
+        into.Clear();
+        if (snap.Zones == null) return;
+        for (int i = 0; i < snap.Zones.Count; i++)
+        {
+            WarZoneView z = snap.Zones[i];
+            int tier = 0, intact = 0, initial = 0;
+            bool hasUrban = TheaterState.QueryZoneUrban(z.Id, out tier, out intact, out initial) && (tier > 0 || initial > 0);
+            if (!hasUrban && TryFindReconZone(reconArr, z.Id, out WarReconZoneView rz) && (rz.UrbanTier > 0 || rz.InitialNests > 0))
+            {
+                hasUrban = true;
+                tier = rz.UrbanTier;
+                intact = rz.IntactNests;
+                initial = rz.InitialNests;
+            }
+            if (!hasUrban) continue;
+            string name = string.IsNullOrEmpty(z.Name) ? "Zone #" + z.Id.ToString(CultureInfo.InvariantCulture) : StrUiKit.MixedTitle(z.Name);
+            into.Add(new UrbanZoneRowData(name, z.Owner == side, tier, intact, initial));
+            if (into.Count >= 10) break;
+        }
+    }
+
+    private static void CollectReadOnlyEventFeed(List<EventFeedLineData> into)
+    {
+        into.Clear();
+        IReadOnlyList<TacticalLogEntry> entries = CommandOverlayState.TacticalLog.Entries;
+        if (entries == null || entries.Count == 0) return;
+        for (int i = entries.Count - 1; i >= 0 && into.Count < 6; i--)
+        {
+            TacticalLogEntry e = entries[i];
+            if (e == null || string.IsNullOrWhiteSpace(e.Text)) continue;
+            if (!string.Equals(e.Category, TacticalLogEntry.News, StringComparison.Ordinal) &&
+                !string.Equals(e.Category, TacticalLogEntry.Ground, StringComparison.Ordinal))
+                continue;
+            into.Add(new EventFeedLineData(e.Stamp, e.Category, StrUiKit.Sentence(e.Text)));
         }
     }
 
     private static string Whole(int v) => v.ToString(CultureInfo.InvariantCulture);
 
-    // Balance of forces header with leading icon and APP-6 Us / Them legend.
+    // Pure read-only Balance of Forces header with APP-6 Us / Them legend.
     private sealed class StrBalanceHeader : AvPart
     {
         private readonly TMP_Text icon, title, usText, themText;
@@ -213,7 +516,10 @@ internal sealed partial class StrMfdPanel
             usText = AvText.Make(Rect, "UsText", AvTextRole.ProseSmall, MfdStrings.Theater.Us);
             themMark = StrApp6Mark.Add(Rect, "ThemMark", StrApp6Shape.Hostile);
             themText = AvText.Make(Rect, "ThemText", AvTextRole.ProseSmall, MfdStrings.Theater.Them);
-            AvText.Fit(title, false); AvText.Fit(usText, false); AvText.Fit(themText, false);
+            icon.raycastTarget = title.raycastTarget = usText.raycastTarget = themText.raycastTarget = false;
+            AvText.Fit(title, false);
+            AvText.Fit(usText, false);
+            AvText.Fit(themText, false);
             Restyle();
         }
 
@@ -243,7 +549,6 @@ internal sealed partial class StrMfdPanel
         }
     }
 
-    // Ten equal divisions make the two proportions easy to estimate in tenths.
     private sealed class StrSplitBarGraphic : MaskableGraphic
     {
         private const int Segments = 10;
@@ -280,22 +585,19 @@ internal sealed partial class StrMfdPanel
     {
         private readonly TMP_Text icon, label, usVal, themVal;
         private readonly StrSplitBarGraphic bar;
-        private readonly AvFrame hitFrame;
         private bool trailing, hasData;
 
         public StrBalanceBarRow(RectTransform parent, string nameText, AvIcon rowIcon)
         {
             Rect = AvLay.Child(parent, "Balance " + nameText);
-            hitFrame = AvFrame.Add(Rect, "Hit", default);
-            hitFrame.Fill = false;
-            hitFrame.Stroke = 0f;
-            AvLay.Fill(hitFrame.rectTransform);
-
             icon = AvIcons.Make(Rect, rowIcon, 13f, Color.white);
-            label = AvText.Make(Rect, "Label", AvTextRole.Prose, nameText);
+            label = AvText.Make(Rect, "Label", AvTextRole.ProseSmall, nameText);
             usVal = AvText.Make(Rect, "Us", AvTextRole.DataStrong, string.Empty, TextAlignmentOptions.MidlineRight);
             themVal = AvText.Make(Rect, "Them", AvTextRole.DataStrong, string.Empty, TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(label, false); AvText.Fit(usVal, false); AvText.Fit(themVal, false);
+            icon.raycastTarget = label.raycastTarget = usVal.raycastTarget = themVal.raycastTarget = false;
+            AvText.Fit(label, false);
+            AvText.Fit(usVal, false);
+            AvText.Fit(themVal, false);
 
             var go = new GameObject("SplitBar", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(Rect, false);
@@ -303,7 +605,6 @@ internal sealed partial class StrMfdPanel
             bar.raycastTarget = false;
             Restyle();
         }
-
 
         public void Bind(string usText, string themText, float share01, bool isTrailing, bool hasComparison)
         {
@@ -322,12 +623,12 @@ internal sealed partial class StrMfdPanel
             }
         }
 
-        public override float Measure(float width) => 28f;
+        public override float Measure(float width) => 26f;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float labelW = 74f, valW = 42f, gap = 8f, iconW = 18f;
+            float labelW = 86f, valW = 44f, gap = 6f, iconW = 18f;
             float barW = Mathf.Max(20f, s.W - iconW - labelW - 2f * valW - 3f * gap);
             float x1 = iconW + labelW + gap;
             float x2 = x1 + valW + gap;
@@ -345,7 +646,6 @@ internal sealed partial class StrMfdPanel
             label.color = AvInk.Ink;
             usVal.color = trailing ? AvInk.State(AvState.Caution) : AvInk.Ink;
             themVal.color = AvInk.Ink;
-            // Unknown counts and 0 vs 0 have no ratio. Leave the scale visible but empty.
             bar.FriendlyColor = hasData ? StrUiKit.FriendlyBlue() : AvInk.Hairline;
             bar.EnemyColor = hasData ? AvInk.Hostile : AvInk.Hairline;
             bar.TickColor = AvInk.Ground;
@@ -353,156 +653,125 @@ internal sealed partial class StrMfdPanel
         }
     }
 
-    private sealed class StrEnemyFrontTableDeck : AvPart
+    // Pure read-only Frontline, Trench & Urban Siege Ledger (ZERO clicks / ZERO AvHit).
+    private sealed class StrFrontSiegeLedgerPart : AvPart
     {
-        private const int MaxRows = 6;
-        private const float HeadH = 20f, RowH = 34f;
+        private const int MaxRows = 12;
+        private const float HeadH = 20f, RowH = 30f;
 
-        private readonly Action<int> onFocus;
         private readonly TMP_Text[] headers = new TMP_Text[5];
         private readonly Image headRule;
-        private readonly RowSlot[] rows = new RowSlot[MaxRows];
+        private readonly LedgerSlot[] rows = new LedgerSlot[MaxRows];
         private readonly AvNote emptyNote;
         private int count;
 
-        private sealed class RowSlot
+        private sealed class LedgerSlot
         {
             public RectTransform Rect;
-            public AvFrame Back;
             public Image Hairline;
-            public TMP_Text Num, Name, Status, Tempo, Force;
-            public AvGaugeGraphic Bar;
-            public AvHit Hit;
-            public int FrontId;
-            public bool Staging, Hover;
+            public TMP_Text Front, Ratio, Trench, Siege, Supply;
+            public bool LowSupply, Favorable, Unfavorable;
         }
 
-        public StrEnemyFrontTableDeck(RectTransform parent, Action<int> focusFront)
+        public StrFrontSiegeLedgerPart(RectTransform parent)
         {
-            onFocus = focusFront;
-            Rect = AvLay.Child(parent, "EnemyFrontTable");
-            string[] cols = { "#", "FRONT", "STATUS", "TEMPO", "FORCE" };
+            Rect = AvLay.Child(parent, "FrontSiegeLedger");
+            string[] cols = { "FRONT", "RATIO", "TRENCH", "SIEGE", "SUP" };
             for (int i = 0; i < 5; i++)
             {
                 headers[i] = AvText.Make(Rect, "H" + i, AvTextRole.Label, cols[i],
                     i == 4 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
                 headers[i].fontStyle = FontStyles.UpperCase;
+                headers[i].raycastTarget = false;
                 AvText.Fit(headers[i], false);
             }
             headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
+            headRule.raycastTarget = false;
 
             for (int i = 0; i < MaxRows; i++)
             {
-                var r = new RowSlot { Rect = AvLay.Child(Rect, "EnemyRow" + i) };
-                r.Back = AvFrame.Add(r.Rect, "Back", default);
-                AvLay.Fill(r.Back.rectTransform);
-                r.Hairline = AvLay.Solid(r.Rect, "Line", Color.clear);
-                r.Num = AvText.Make(r.Rect, "Num", AvTextRole.DataSmall, string.Empty);
-                r.Name = AvText.Make(r.Rect, "Name", AvTextRole.Prose, string.Empty);
-                r.Status = AvText.Make(r.Rect, "Status", AvTextRole.ProseSmall, string.Empty);
-                r.Tempo = AvText.Make(r.Rect, "Tempo", AvTextRole.ProseSmall, string.Empty);
-                r.Force = AvText.Make(r.Rect, "Force", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
-                AvText.Fit(r.Num, false); AvText.Fit(r.Name, false);
-                AvText.Fit(r.Status, false); AvText.Fit(r.Tempo, false); AvText.Fit(r.Force, false);
-
-                var barGo = new GameObject("Bar", typeof(RectTransform), typeof(CanvasRenderer));
-                barGo.transform.SetParent(r.Rect, false);
-                r.Bar = barGo.AddComponent<AvGaugeGraphic>();
-                r.Bar.Shape = AvGaugeShape.Bar;
-                r.Bar.raycastTarget = false;
-                r.Bar.gameObject.SetActive(false);
-
-                r.Hit = AvHit.On(r.Back);
-                r.Hit.Hover = h => { r.Hover = h; PaintRow(r); };
-                r.Hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && r.FrontId != 0) onFocus?.Invoke(r.FrontId); };
-                AvTip.Set(r.Rect, "Locate this front on the map.");
+                var r = new LedgerSlot { Rect = AvLay.Child(Rect, "FrontSiegeRow" + i) };
+                r.Hairline = AvLay.Solid(r.Rect, "Rule", Color.clear);
+                r.Hairline.raycastTarget = false;
+                r.Front = AvText.Make(r.Rect, "Front", AvTextRole.ProseSmall, string.Empty);
+                r.Ratio = AvText.Make(r.Rect, "Ratio", AvTextRole.DataSmall, string.Empty);
+                r.Trench = AvText.Make(r.Rect, "Trench", AvTextRole.DataSmall, string.Empty);
+                r.Siege = AvText.Make(r.Rect, "Siege", AvTextRole.DataSmall, string.Empty);
+                r.Supply = AvText.Make(r.Rect, "Sup", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
+                r.Front.raycastTarget = r.Ratio.raycastTarget = r.Trench.raycastTarget = r.Siege.raycastTarget = r.Supply.raycastTarget = false;
+                AvText.Fit(r.Front, false);
+                AvText.Fit(r.Ratio, false);
+                AvText.Fit(r.Trench, false);
+                AvText.Fit(r.Siege, false);
+                AvText.Fit(r.Supply, false);
+                r.Front.overflowMode = TextOverflowModes.Ellipsis;
+                r.Rect.gameObject.SetActive(false);
                 rows[i] = r;
             }
-            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set(MfdStrings.Theater.NoEnemyFrontInContact);
+
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 22f };
+            emptyNote.Set("No active frontlines to report.");
             Restyle();
         }
 
-        public void Bind(in WarSnapshotView snap, List<WarFrontView> fronts)
+        public void Bind(List<FrontSiegeRowData> items)
         {
-            int next = fronts != null ? Mathf.Min(fronts.Count, MaxRows) : 0;
+            int next = items != null ? Mathf.Min(items.Count, MaxRows) : 0;
             bool changed = next != count;
             count = next;
             emptyNote.SetShown(count == 0);
+
             for (int i = 0; i < MaxRows; i++)
             {
-                RowSlot r = rows[i];
+                LedgerSlot r = rows[i];
                 bool show = i < count;
                 AvBind.Active(r.Rect, show);
-                if (!show) { r.FrontId = 0; continue; }
-
-                WarFrontView f = fronts[i];
-                r.FrontId = f.Id;
-                AvText.Set(r.Num, f.Id.ToString(CultureInfo.InvariantCulture));
-                string zName = StrUiKit.MixedTitle(StrGeneralSeatModel.ZoneName(in snap, f.HqZoneId));
-                AvText.Set(r.Name, string.IsNullOrEmpty(zName) ? MfdStrings.Theater.Front(f.Id.ToString(CultureInfo.InvariantCulture)) : zName);
-                AvText.Set(r.Tempo, StrUiKit.MixedTitle(StrGeneralSeatModel.AggressivenessLabel(f.Aggressiveness)));
-                AvText.Set(r.Force, MfdStrings.Theater.RegFormat(f.RegimentCount.ToString(CultureInfo.InvariantCulture)));
-
-                string stText = StrUiKit.MixedTitle(StrGeneralSeatModel.PostureLabel(f.Posture));
-                bool staging = false;
-                float bar01 = 0f;
-                if (snap.Offensives != null)
-                {
-                    for (int o = 0; o < snap.Offensives.Count; o++)
-                    {
-                        WarOffensiveView off = snap.Offensives[o];
-                        if (off.Side != f.Side || off.FrontId != f.Id || off.Phase == WarOffensivePhase.Cooldown) continue;
-                        staging = true;
-                        bar01 = off.Phase == WarOffensivePhase.BuildUp
-                            ? Mathf.Clamp01(1f - off.BuildUpRemainingS / 45f)
-                            : Mathf.Clamp01(off.Progress);
-                        stText = off.Phase == WarOffensivePhase.BuildUp ? "Staging" : "Attack";
-                        break;
-                    }
-                }
-                r.Staging = staging;
-                AvBind.Active(r.Bar, staging);
-                if (staging) r.Bar.Value = bar01;
-                AvText.Set(r.Status, stText);
+                if (!show) continue;
+                FrontSiegeRowData d = items[i];
+                AvText.Set(r.Front, d.Name);
+                AvText.Set(r.Ratio, d.RatioText);
+                AvText.Set(r.Trench, d.TrenchText);
+                AvText.Set(r.Siege, d.SiegeText);
+                AvText.Set(r.Supply, d.SupplyText);
+                r.LowSupply = d.LowSupply;
+                r.Favorable = d.FavorableRatio;
+                r.Unfavorable = d.UnfavorableRatio;
                 PaintRow(r);
             }
             if (changed) Changed();
         }
 
-        public override float Measure(float width) => HeadH + (count == 0 ? 26f : count * RowH);
+        public override float Measure(float width) => HeadH + (count == 0 ? 24f : count * RowH);
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float wNum = 34f, wSt = 104f, wTempo = 74f, wForce = 56f, pad = 8f, gap = 6f;
-            float wName = Mathf.Max(40f, s.W - wNum - wSt - wTempo - wForce - 2f * pad - 4f * gap);
-            float x0 = pad, x1 = x0 + wNum + gap, x2 = x1 + wName + gap, x3 = x2 + wSt + gap, x4 = x3 + wTempo + gap;
+            const float pad = 6f, gap = 6f, wRatio = 48f, wTrench = 104f, wSiege = 74f, wSup = 42f;
+            float wFront = Mathf.Max(60f, s.W - wRatio - wTrench - wSiege - wSup - 2f * pad - 4f * gap);
+            float x0 = pad, x1 = x0 + wFront + gap, x2 = x1 + wRatio + gap, x3 = x2 + wTrench + gap, x4 = x3 + wSiege + gap;
 
-            AvLay.Place(headers[0].rectTransform, x0, 0f, wNum, HeadH);
-            AvLay.Place(headers[1].rectTransform, x1, 0f, wName, HeadH);
-            AvLay.Place(headers[2].rectTransform, x2, 0f, wSt, HeadH);
-            AvLay.Place(headers[3].rectTransform, x3, 0f, wTempo, HeadH);
-            AvLay.Place(headers[4].rectTransform, x4, 0f, wForce, HeadH);
+            AvLay.Place(headers[0].rectTransform, x0, 0f, wFront, HeadH);
+            AvLay.Place(headers[1].rectTransform, x1, 0f, wRatio, HeadH);
+            AvLay.Place(headers[2].rectTransform, x2, 0f, wTrench, HeadH);
+            AvLay.Place(headers[3].rectTransform, x3, 0f, wSiege, HeadH);
+            AvLay.Place(headers[4].rectTransform, x4, 0f, wSup, HeadH);
             AvLay.Place(headRule.rectTransform, 0f, HeadH - 1f, s.W, 1f);
 
             if (count == 0)
             {
-                emptyNote.Place(new AvSlot(pad, HeadH + 2f, s.W - 2f * pad, 22f));
+                emptyNote.Place(new AvSlot(pad, HeadH + 2f, s.W - 2f * pad, 20f));
                 return;
             }
             for (int i = 0; i < count; i++)
             {
-                RowSlot r = rows[i];
-                float ry = HeadH + i * RowH;
-                AvLay.Place(r.Rect, 0f, ry, s.W, RowH);
+                LedgerSlot r = rows[i];
+                AvLay.Place(r.Rect, 0f, HeadH + i * RowH, s.W, RowH);
                 AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
-                AvLay.Place(r.Num.rectTransform, x0, 0f, wNum, RowH);
-                AvLay.Place(r.Name.rectTransform, x1, 0f, wName, RowH);
-                AvLay.Place(r.Status.rectTransform, x2, 0f, wSt, RowH);
-                AvLay.Place(r.Bar.rectTransform, x2, RowH - 6f, wSt - 8f, 3f);
-                AvLay.Place(r.Tempo.rectTransform, x3, 0f, wTempo, RowH);
-                AvLay.Place(r.Force.rectTransform, x4, 0f, wForce, RowH);
+                AvLay.Place(r.Front.rectTransform, x0, 0f, wFront, RowH);
+                AvLay.Place(r.Ratio.rectTransform, x1, 0f, wRatio, RowH);
+                AvLay.Place(r.Trench.rectTransform, x2, 0f, wTrench, RowH);
+                AvLay.Place(r.Siege.rectTransform, x3, 0f, wSiege, RowH);
+                AvLay.Place(r.Supply.rectTransform, x4, 0f, wSup, RowH);
             }
         }
 
@@ -514,36 +783,364 @@ internal sealed partial class StrMfdPanel
             for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
         }
 
-        private static void PaintRow(RowSlot r)
+        private static void PaintRow(LedgerSlot r)
         {
-            r.Back.Paint(r.Hover ? AvInk.Surface : Color.clear, Color.clear);
-            r.Hairline.color = AvInk.Hairline.WithAlpha(0.5f);
-            r.Num.color = AvInk.Dim;
-            r.Name.color = AvInk.Ink;
-            Color danger = AvInk.State(AvState.Danger);
-            r.Status.color = r.Staging ? danger : AvInk.Dim;
-            r.Tempo.color = AvInk.Dim;
-            r.Force.color = AvInk.Dim;
-            r.Bar.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-            r.Bar.FillColor = r.Bar.FillEnd = danger;
-            r.Bar.SetVerticesDirty();
+            r.Hairline.color = AvInk.Hairline.WithAlpha(0.4f);
+            r.Front.color = AvInk.Ink;
+            r.Ratio.color = r.Unfavorable ? AvInk.State(AvState.Danger) : r.Favorable ? AvInk.State(AvState.Ready) : AvInk.Dim;
+            r.Trench.color = AvInk.Dim;
+            r.Siege.color = AvInk.Ink;
+            r.Supply.color = r.LowSupply ? AvInk.State(AvState.Caution) : AvInk.Ink;
         }
     }
 
-    // Dense 30px hairline table for Active modifiers with ‹ Prev / 1–5 of N / Next › pager.
-    private sealed class StrModifierTableDeck : AvPart
+    // Pure read-only Urban Siege strongpoints summary across fortified cities/zones.
+    private sealed class StrUrbanSiegeWatchPart : AvPart
     {
-        public const int PageSize = 5;
-        private const float HeadH = 20f, RowH = 30f, PagerH = 30f;
+        private const int MaxRows = 10;
+        private const float RowH = 26f;
+
+        private readonly UrbanSlot[] rows = new UrbanSlot[MaxRows];
+        private int count;
+
+        private sealed class UrbanSlot
+        {
+            public RectTransform Rect;
+            public Image Hairline;
+            public TMP_Text ZoneText, DetailText;
+            public bool Friendly;
+        }
+
+        public StrUrbanSiegeWatchPart(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "UrbanSiegeWatch");
+            for (int i = 0; i < MaxRows; i++)
+            {
+                var r = new UrbanSlot { Rect = AvLay.Child(Rect, "UrbanRow" + i) };
+                r.Hairline = AvLay.Solid(r.Rect, "Rule", Color.clear);
+                r.Hairline.raycastTarget = false;
+                r.ZoneText = AvText.Make(r.Rect, "Zone", AvTextRole.ProseSmall, string.Empty);
+                r.DetailText = AvText.Make(r.Rect, "Detail", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
+                r.ZoneText.raycastTarget = r.DetailText.raycastTarget = false;
+                AvText.Fit(r.ZoneText, false);
+                AvText.Fit(r.DetailText, false);
+                r.Rect.gameObject.SetActive(false);
+                rows[i] = r;
+            }
+            Restyle();
+        }
+
+        public void Bind(List<UrbanZoneRowData> items)
+        {
+            int next = items != null ? Mathf.Min(items.Count, MaxRows) : 0;
+            bool changed = next != count;
+            count = next;
+            for (int i = 0; i < MaxRows; i++)
+            {
+                UrbanSlot r = rows[i];
+                bool show = i < count;
+                AvBind.Active(r.Rect, show);
+                if (!show) continue;
+                UrbanZoneRowData d = items[i];
+                r.Friendly = d.Friendly;
+                AvText.Set(r.ZoneText, (d.Friendly ? "[OURS] " : "[HOSTILE] ") + d.ZoneName);
+                AvText.Set(r.DetailText, "Urban Tier " + d.Tier.ToString(CultureInfo.InvariantCulture) + " · " +
+                                         d.IntactNests.ToString(CultureInfo.InvariantCulture) + "/" +
+                                         d.InitialNests.ToString(CultureInfo.InvariantCulture) + " strongpoints");
+                PaintRow(r);
+            }
+            if (changed) Changed();
+        }
+
+        public override float Measure(float width) => count * RowH;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            const float pad = 6f;
+            float rightW = 196f;
+            float leftW = Mathf.Max(60f, s.W - rightW - 2f * pad - 6f);
+            for (int i = 0; i < count; i++)
+            {
+                UrbanSlot r = rows[i];
+                AvLay.Place(r.Rect, 0f, i * RowH, s.W, RowH);
+                AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
+                AvLay.Place(r.ZoneText.rectTransform, pad, 0f, leftW, RowH);
+                AvLay.Place(r.DetailText.rectTransform, s.W - pad - rightW, 0f, rightW, RowH);
+            }
+        }
+
+        public override void Restyle()
+        {
+            for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
+        }
+
+        private static void PaintRow(UrbanSlot r)
+        {
+            r.Hairline.color = AvInk.Hairline.WithAlpha(0.35f);
+            r.ZoneText.color = r.Friendly ? StrUiKit.FriendlyBlue() : AvInk.Hostile;
+            r.DetailText.color = AvInk.Dim;
+        }
+    }
+
+    // Pure read-only Fog of War Enemy Reconnaissance Ledger (estimated force bands, confidence %, last-seen age).
+    private sealed class StrReconZonesPart : AvPart
+    {
+        private const int MaxRows = 24;
+        private const float HeadH = 20f, RowH = 28f;
+
+        private readonly TMP_Text[] headers = new TMP_Text[4];
+        private readonly Image headRule;
+        private readonly ReconSlot[] rows = new ReconSlot[MaxRows];
+        private readonly AvNote emptyNote;
+        private int count;
+
+        private sealed class ReconSlot
+        {
+            public RectTransform Rect;
+            public Image Hairline;
+            public TMP_Text Sector, Estimate, Confidence, Age;
+            public bool Fresh, LowConf;
+        }
+
+        public StrReconZonesPart(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "ReconZonesLedger");
+            string[] cols = { "HOSTILE SECTOR", "EST. FORCE", "CONF.", "AGE" };
+            for (int i = 0; i < 4; i++)
+            {
+                headers[i] = AvText.Make(Rect, "H" + i, AvTextRole.Label, cols[i],
+                    i >= 1 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
+                headers[i].fontStyle = FontStyles.UpperCase;
+                headers[i].raycastTarget = false;
+                AvText.Fit(headers[i], false);
+            }
+            headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
+            headRule.raycastTarget = false;
+
+            for (int i = 0; i < MaxRows; i++)
+            {
+                var r = new ReconSlot { Rect = AvLay.Child(Rect, "ReconRow" + i) };
+                r.Hairline = AvLay.Solid(r.Rect, "Rule", Color.clear);
+                r.Hairline.raycastTarget = false;
+                r.Sector = AvText.Make(r.Rect, "Sec", AvTextRole.ProseSmall, string.Empty);
+                r.Estimate = AvText.Make(r.Rect, "Est", AvTextRole.DataStrong, string.Empty, TextAlignmentOptions.MidlineRight);
+                r.Confidence = AvText.Make(r.Rect, "Conf", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
+                r.Age = AvText.Make(r.Rect, "Age", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
+                r.Sector.raycastTarget = r.Estimate.raycastTarget = r.Confidence.raycastTarget = r.Age.raycastTarget = false;
+                AvText.Fit(r.Sector, false);
+                AvText.Fit(r.Estimate, false);
+                AvText.Fit(r.Confidence, false);
+                AvText.Fit(r.Age, false);
+                r.Sector.overflowMode = TextOverflowModes.Ellipsis;
+                r.Rect.gameObject.SetActive(false);
+                rows[i] = r;
+            }
+
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 22f };
+            emptyNote.Set("No enemy sectors currently reconnoitered.");
+            Restyle();
+        }
+
+        public void Bind(in WarSnapshotView snap, List<WarReconZoneView> items, float gameTime)
+        {
+            int next = items != null ? Mathf.Min(items.Count, MaxRows) : 0;
+            bool changed = next != count;
+            count = next;
+            emptyNote.SetShown(count == 0);
+
+            for (int i = 0; i < MaxRows; i++)
+            {
+                ReconSlot r = rows[i];
+                bool show = i < count;
+                AvBind.Active(r.Rect, show);
+                if (!show) continue;
+
+                WarReconZoneView rz = items[i];
+                string zn = StrGeneralSeatModel.ZoneName(in snap, rz.ZoneId);
+                string sector = string.IsNullOrEmpty(zn) ? "Sector #" + rz.ZoneId.ToString(CultureInfo.InvariantCulture) : StrUiKit.MixedTitle(zn);
+                if (rz.TrenchStage > 0) sector += " · T" + rz.TrenchStage.ToString(CultureInfo.InvariantCulture);
+                if (rz.UrbanTier > 0) sector += " · U" + rz.UrbanTier.ToString(CultureInfo.InvariantCulture);
+
+                AvText.Set(r.Sector, sector);
+                AvText.Set(r.Estimate, StrGeneralSeatModel.FormatReconEstimate(in rz));
+                AvText.Set(r.Confidence, AvNum.PercentWhole(rz.Confidence01));
+                string age = StrGeneralSeatModel.FormatReconAge(gameTime, rz.LastObservedGameTime);
+                AvText.Set(r.Age, age);
+
+                r.Fresh = string.Equals(age, "LIVE", StringComparison.Ordinal);
+                r.LowConf = rz.Confidence01 < 0.45f;
+                PaintRow(r);
+            }
+            if (changed) Changed();
+        }
+
+        public override float Measure(float width) => HeadH + (count == 0 ? 24f : count * RowH);
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            const float pad = 6f, gap = 6f, wEst = 66f, wConf = 46f, wAge = 58f;
+            float wSec = Mathf.Max(60f, s.W - wEst - wConf - wAge - 2f * pad - 3f * gap);
+            float x0 = pad, x1 = x0 + wSec + gap, x2 = x1 + wEst + gap, x3 = x2 + wConf + gap;
+
+            AvLay.Place(headers[0].rectTransform, x0, 0f, wSec, HeadH);
+            AvLay.Place(headers[1].rectTransform, x1, 0f, wEst, HeadH);
+            AvLay.Place(headers[2].rectTransform, x2, 0f, wConf, HeadH);
+            AvLay.Place(headers[3].rectTransform, x3, 0f, wAge, HeadH);
+            AvLay.Place(headRule.rectTransform, 0f, HeadH - 1f, s.W, 1f);
+
+            if (count == 0)
+            {
+                emptyNote.Place(new AvSlot(pad, HeadH + 2f, s.W - 2f * pad, 20f));
+                return;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                ReconSlot r = rows[i];
+                AvLay.Place(r.Rect, 0f, HeadH + i * RowH, s.W, RowH);
+                AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
+                AvLay.Place(r.Sector.rectTransform, x0, 0f, wSec, RowH);
+                AvLay.Place(r.Estimate.rectTransform, x1, 0f, wEst, RowH);
+                AvLay.Place(r.Confidence.rectTransform, x2, 0f, wConf, RowH);
+                AvLay.Place(r.Age.rectTransform, x3, 0f, wAge, RowH);
+            }
+        }
+
+        public override void Restyle()
+        {
+            for (int i = 0; i < 4; i++) headers[i].color = AvInk.Dim;
+            headRule.color = AvInk.Hairline;
+            emptyNote.Restyle();
+            for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
+        }
+
+        private static void PaintRow(ReconSlot r)
+        {
+            r.Hairline.color = AvInk.Hairline.WithAlpha(0.38f);
+            r.Sector.color = AvInk.Ink;
+            r.Estimate.color = r.LowConf ? AvInk.Dim : AvInk.Hostile;
+            r.Confidence.color = r.LowConf ? AvInk.State(AvState.Caution) : AvInk.Dim;
+            r.Age.color = r.Fresh ? AvInk.State(AvState.Ready) : AvInk.Dim;
+        }
+    }
+
+    // Pure read-only Spotted Enemy Commanders / Command Trucks list.
+    private sealed class StrSpottedGeneralsPart : AvPart
+    {
+        private const int MaxRows = 10;
+        private const float RowH = 28f;
+
+        private readonly SpotSlot[] rows = new SpotSlot[MaxRows];
+        private readonly AvNote emptyNote;
+        private int count;
+
+        private sealed class SpotSlot
+        {
+            public RectTransform Rect;
+            public Image Hairline;
+            public TMP_Text NameText, StatusText, AgeText;
+            public bool InTransit;
+        }
+
+        public StrSpottedGeneralsPart(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "SpottedGenerals");
+            for (int i = 0; i < MaxRows; i++)
+            {
+                var r = new SpotSlot { Rect = AvLay.Child(Rect, "SpotRow" + i) };
+                r.Hairline = AvLay.Solid(r.Rect, "Rule", Color.clear);
+                r.Hairline.raycastTarget = false;
+                r.NameText = AvText.Make(r.Rect, "Name", AvTextRole.Prose, string.Empty);
+                r.StatusText = AvText.Make(r.Rect, "Status", AvTextRole.DataStrong, string.Empty, TextAlignmentOptions.MidlineRight);
+                r.AgeText = AvText.Make(r.Rect, "Age", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
+                r.NameText.raycastTarget = r.StatusText.raycastTarget = r.AgeText.raycastTarget = false;
+                AvText.Fit(r.NameText, false);
+                AvText.Fit(r.StatusText, false);
+                AvText.Fit(r.AgeText, false);
+                r.Rect.gameObject.SetActive(false);
+                rows[i] = r;
+            }
+
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 22f };
+            emptyNote.Set("No enemy commanders currently tracked");
+            Restyle();
+        }
+
+        public void Bind(List<WarSpottedGeneralView> spotted, float gameTime)
+        {
+            int next = spotted != null ? Mathf.Min(spotted.Count, MaxRows) : 0;
+            bool changed = next != count;
+            count = next;
+            emptyNote.SetShown(count == 0);
+
+            for (int i = 0; i < MaxRows; i++)
+            {
+                SpotSlot r = rows[i];
+                bool show = i < count;
+                AvBind.Active(r.Rect, show);
+                if (!show) continue;
+                WarSpottedGeneralView sg = spotted[i];
+                r.InTransit = sg.InTransit;
+                AvText.Set(r.NameText, string.IsNullOrEmpty(sg.Name) ? "Enemy Commander #" + sg.GeneralId.ToString(CultureInfo.InvariantCulture) : sg.Name);
+                AvText.Set(r.StatusText, sg.InTransit ? "IN TRANSIT" : "STATIONED");
+                AvText.Set(r.AgeText, StrGeneralSeatModel.FormatReconAge(gameTime, sg.LastSeenGameTime));
+                PaintRow(r);
+            }
+            if (changed) Changed();
+        }
+
+        public override float Measure(float width) => count == 0 ? 24f : count * RowH;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            const float pad = 6f, gap = 6f, wSt = 92f, wAge = 64f;
+            if (count == 0)
+            {
+                emptyNote.Place(new AvSlot(pad, 2f, s.W - 2f * pad, 20f));
+                return;
+            }
+            float wName = Mathf.Max(60f, s.W - wSt - wAge - 2f * pad - 2f * gap);
+            float xSt = pad + wName + gap;
+            float xAge = xSt + wSt + gap;
+            for (int i = 0; i < count; i++)
+            {
+                SpotSlot r = rows[i];
+                AvLay.Place(r.Rect, 0f, i * RowH, s.W, RowH);
+                AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
+                AvLay.Place(r.NameText.rectTransform, pad, 0f, wName, RowH);
+                AvLay.Place(r.StatusText.rectTransform, xSt, 0f, wSt, RowH);
+                AvLay.Place(r.AgeText.rectTransform, xAge, 0f, wAge, RowH);
+            }
+        }
+
+        public override void Restyle()
+        {
+            emptyNote.Restyle();
+            for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
+        }
+
+        private static void PaintRow(SpotSlot r)
+        {
+            r.Hairline.color = AvInk.Hairline.WithAlpha(0.38f);
+            r.NameText.color = AvInk.Ink;
+            r.StatusText.color = r.InTransit ? AvInk.State(AvState.Caution) : AvInk.Hostile;
+            r.AgeText.color = AvInk.Dim;
+        }
+    }
+
+    // Pure read-only stacked Modifier list (NO pagination, NO side switcher, NO buttons).
+    private sealed class StrReadOnlyModifierList : AvPart
+    {
+        private const int MaxRows = 16;
+        private const float HeadH = 20f, RowH = 26f;
 
         private readonly TMP_Text[] headers = new TMP_Text[3];
         private readonly Image headRule;
-        private readonly ModSlot[] rows = new ModSlot[PageSize];
+        private readonly ModSlot[] rows = new ModSlot[MaxRows];
         private readonly AvNote emptyNote;
-        private readonly AvControl prevBtn, nextBtn;
-        private readonly TMP_Text pagerText;
         private int count;
-        private bool showPager;
 
         private sealed class ModSlot
         {
@@ -553,60 +1150,57 @@ internal sealed partial class StrMfdPanel
             public bool Positive, Perm;
         }
 
-        public StrModifierTableDeck(RectTransform parent, Action<int> stepPage)
+        public StrReadOnlyModifierList(RectTransform parent, string emptyText)
         {
-            Rect = AvLay.Child(parent, "ModifierTable");
+            Rect = AvLay.Child(parent, "ReadOnlyModList");
             string[] cols = { "MODIFIER", "EFFECT", "LEFT" };
             for (int i = 0; i < 3; i++)
             {
                 headers[i] = AvText.Make(Rect, "H" + i, AvTextRole.Label, cols[i],
                     i == 2 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
                 headers[i].fontStyle = FontStyles.UpperCase;
+                headers[i].raycastTarget = false;
                 AvText.Fit(headers[i], false);
             }
             headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
+            headRule.raycastTarget = false;
 
-            for (int i = 0; i < PageSize; i++)
+            for (int i = 0; i < MaxRows; i++)
             {
                 var r = new ModSlot { Rect = AvLay.Child(Rect, "ModRow" + i) };
-                r.Hairline = AvLay.Solid(r.Rect, "Line", Color.clear);
-                r.Name = AvText.Make(r.Rect, "Name", AvTextRole.Prose, string.Empty);
-                r.Effect = AvText.Make(r.Rect, "Effect", AvTextRole.ProseSmall, string.Empty);
+                r.Hairline = AvLay.Solid(r.Rect, "Rule", Color.clear);
+                r.Hairline.raycastTarget = false;
+                r.Name = AvText.Make(r.Rect, "Name", AvTextRole.ProseSmall, string.Empty);
+                r.Effect = AvText.Make(r.Rect, "Effect", AvTextRole.DataSmall, string.Empty);
                 r.Left = AvText.Make(r.Rect, "Left", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
-                AvText.Fit(r.Name, false); AvText.Fit(r.Effect, false); AvText.Fit(r.Left, false);
+                r.Name.raycastTarget = r.Effect.raycastTarget = r.Left.raycastTarget = false;
+                AvText.Fit(r.Name, false);
+                AvText.Fit(r.Effect, false);
+                AvText.Fit(r.Left, false);
+                r.Name.overflowMode = TextOverflowModes.Ellipsis;
+                r.Rect.gameObject.SetActive(false);
                 rows[i] = r;
             }
 
-            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set(MfdStrings.Theater.NoActiveModifier);
-
-            prevBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Theater.Prev, () => stepPage?.Invoke(-1), AvButtonStyle.Quiet));
-            prevBtn.SingleLine();
-            pagerText = AvText.Make(Rect, "PagerText", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.Center);
-            AvText.Fit(pagerText, false);
-            nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Theater.Next, () => stepPage?.Invoke(1), AvButtonStyle.Quiet));
-            nextBtn.SingleLine();
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 20f };
+            emptyNote.Set(emptyText);
             Restyle();
         }
 
-        public void Bind(List<WarModifierRow> all, int page, float gameTime)
+        public void Bind(List<WarModifierRow> items, float gameTime)
         {
-            int total = all != null ? all.Count : 0;
-            int start = page * PageSize;
-            int next = total > start ? Mathf.Min(PageSize, total - start) : 0;
-            bool nextPager = total > PageSize;
-            bool layoutChanged = next != count || nextPager != showPager;
+            int next = items != null ? Mathf.Min(items.Count, MaxRows) : 0;
+            bool changed = next != count;
             count = next;
-            showPager = nextPager;
-
             emptyNote.SetShown(count == 0);
-            for (int i = 0; i < PageSize; i++)
+
+            for (int i = 0; i < MaxRows; i++)
             {
                 ModSlot r = rows[i];
                 bool show = i < count;
                 AvBind.Active(r.Rect, show);
                 if (!show) continue;
-                WarModifierRow m = all[start + i];
+                WarModifierRow m = items[i];
                 string label = StrUiKit.MixedTitle(m.Label) + (m.Copies > 1 ? " ×" + m.Copies.ToString(CultureInfo.InvariantCulture) : string.Empty);
                 AvText.Set(r.Name, label);
                 AvText.Set(r.Effect, m.Effect.ToLowerInvariant());
@@ -616,28 +1210,16 @@ internal sealed partial class StrMfdPanel
                 r.Perm = string.Equals(ttl, "perm", StringComparison.Ordinal);
                 PaintRow(r);
             }
-
-            AvBind.Active(prevBtn.Rect, showPager);
-            AvBind.Active(pagerText.rectTransform, showPager);
-            AvBind.Active(nextBtn.Rect, showPager);
-            if (showPager)
-            {
-                int end = start + count;
-                AvText.Set(pagerText, MfdStrings.Theater.Of((start + 1).ToString(CultureInfo.InvariantCulture), end.ToString(CultureInfo.InvariantCulture), total.ToString(CultureInfo.InvariantCulture)));
-                prevBtn.Interactable = page > 0;
-                nextBtn.Interactable = end < total;
-            }
-            if (layoutChanged) Changed();
+            if (changed) Changed();
         }
 
-        public override float Measure(float width) =>
-            HeadH + (count == 0 ? 26f : count * RowH) + (showPager ? PagerH + 6f : 0f);
+        public override float Measure(float width) => HeadH + (count == 0 ? 22f : count * RowH);
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float wEffect = 152f, wLeft = 52f, pad = 8f, gap = 6f;
-            float wName = Mathf.Max(40f, s.W - wEffect - wLeft - 2f * pad - 2f * gap);
+            const float pad = 6f, gap = 6f, wEffect = 148f, wLeft = 52f;
+            float wName = Mathf.Max(50f, s.W - wEffect - wLeft - 2f * pad - 2f * gap);
             float x0 = pad, x1 = x0 + wName + gap, x2 = x1 + wEffect + gap;
 
             AvLay.Place(headers[0].rectTransform, x0, 0f, wName, HeadH);
@@ -647,27 +1229,17 @@ internal sealed partial class StrMfdPanel
 
             if (count == 0)
             {
-                emptyNote.Place(new AvSlot(pad, HeadH + 2f, s.W - 2f * pad, 22f));
+                emptyNote.Place(new AvSlot(pad, HeadH + 2f, s.W - 2f * pad, 18f));
+                return;
             }
-            else
+            for (int i = 0; i < count; i++)
             {
-                for (int i = 0; i < count; i++)
-                {
-                    ModSlot r = rows[i];
-                    float ry = HeadH + i * RowH;
-                    AvLay.Place(r.Rect, 0f, ry, s.W, RowH);
-                    AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
-                    AvLay.Place(r.Name.rectTransform, x0, 0f, wName, RowH);
-                    AvLay.Place(r.Effect.rectTransform, x1, 0f, wEffect, RowH);
-                    AvLay.Place(r.Left.rectTransform, x2, 0f, wLeft, RowH);
-                }
-            }
-            if (showPager)
-            {
-                float py = HeadH + (count == 0 ? 26f : count * RowH) + 6f;
-                AvLay.Place(prevBtn.Rect, 0f, py, 72f, 26f);
-                AvLay.Place(pagerText.rectTransform, 72f, py, Mathf.Max(0f, s.W - 144f), 26f);
-                AvLay.Place(nextBtn.Rect, Mathf.Max(0f, s.W - 72f), py, 72f, 26f);
+                ModSlot r = rows[i];
+                AvLay.Place(r.Rect, 0f, HeadH + i * RowH, s.W, RowH);
+                AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
+                AvLay.Place(r.Name.rectTransform, x0, 0f, wName, RowH);
+                AvLay.Place(r.Effect.rectTransform, x1, 0f, wEffect, RowH);
+                AvLay.Place(r.Left.rectTransform, x2, 0f, wLeft, RowH);
             }
         }
 
@@ -676,109 +1248,184 @@ internal sealed partial class StrMfdPanel
             for (int i = 0; i < 3; i++) headers[i].color = AvInk.Dim;
             headRule.color = AvInk.Hairline;
             emptyNote.Restyle();
-            prevBtn.Restyle();
-            nextBtn.Restyle();
-            pagerText.color = AvInk.Dim;
-            for (int i = 0; i < PageSize; i++) PaintRow(rows[i]);
+            for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
         }
 
         private static void PaintRow(ModSlot r)
         {
-            r.Hairline.color = AvInk.Hairline.WithAlpha(0.5f);
+            r.Hairline.color = AvInk.Hairline.WithAlpha(0.38f);
             r.Name.color = AvInk.Ink;
             r.Effect.color = r.Positive ? AvInk.State(AvState.Ready) : AvInk.State(AvState.Danger);
             r.Left.color = r.Perm ? AvInk.Muted : AvInk.Ink;
         }
     }
 
-    // Compact 3-tile s2 War assets footer inside Intel (Ops sites | Sorties | Doctrine) with AvIcons, 12-seg LED gauges, and corner reticles.
-    private sealed class StrWarAssetsStrip : AvPart
+    // Pure read-only 3-tile Naval / Air / Fortifications posture strip driven by AssetsIntel.
+    private sealed class StrTheaterPosturePart : AvPart
     {
         private readonly AvFrame[] frames = new AvFrame[3];
         private readonly TMP_Text[] keys = new TMP_Text[3];
         private readonly TMP_Text[] icons = new TMP_Text[3];
         private readonly TMP_Text[] vals = new TMP_Text[3];
         private readonly TMP_Text[] subs = new TMP_Text[3];
-        private readonly AvGaugeGraphic[] bars = new AvGaugeGraphic[3];
-        private bool docActive;
 
-        public StrWarAssetsStrip(RectTransform parent)
+        public StrTheaterPosturePart(RectTransform parent)
         {
-            Rect = AvLay.Child(parent, "WarAssets");
-            string[] titles = { MfdStrings.Theater.OpsSites, MfdStrings.Theater.Sorties, MfdStrings.Theater.DoctrineUpper };
-            AvIcon[] glyphs = { AvIcon.RadarDish, AvIcon.Plane, AvIcon.ShieldLock };
+            Rect = AvLay.Child(parent, "TheaterPosture");
+            string[] titles = { "NAVAL", "AIR PICTURE", "FORTIFICATIONS" };
+            AvIcon[] glyphs = { AvIcon.Ship, AvIcon.Plane, AvIcon.ShieldLock };
             for (int i = 0; i < 3; i++)
             {
                 frames[i] = AvFrame.Add(Rect, "Tile" + i, default);
                 frames[i].Radius = 0f;
-                frames[i].Stroke = 0f;
+                frames[i].Stroke = 1f;
+                frames[i].raycastTarget = false;
                 keys[i] = AvText.Make(Rect, "K" + i, AvTextRole.Label, titles[i]);
                 keys[i].fontStyle = FontStyles.UpperCase;
-                icons[i] = AvIcons.Make(Rect, glyphs[i], 16f, Color.white);
+                icons[i] = AvIcons.Make(Rect, glyphs[i], 15f, Color.white);
                 vals[i] = AvText.Make(Rect, "V" + i, AvTextRole.Head, "--");
-                subs[i] = AvText.Make(Rect, "S" + i, AvTextRole.ProseSmall, "");
-                AvText.Fit(keys[i], false); AvText.Fit(vals[i], false); AvText.Fit(subs[i], false);
-
-                var go = new GameObject("Bar" + i, typeof(RectTransform), typeof(CanvasRenderer));
-                go.transform.SetParent(Rect, false);
-                bars[i] = go.AddComponent<AvGaugeGraphic>();
-                bars[i].Shape = AvGaugeShape.Bar;
-                bars[i].raycastTarget = false;
+                subs[i] = AvText.Make(Rect, "S" + i, AvTextRole.ProseSmall, string.Empty);
+                keys[i].raycastTarget = icons[i].raycastTarget = vals[i].raycastTarget = subs[i].raycastTarget = false;
+                AvText.Fit(keys[i], false);
+                AvText.Fit(vals[i], false);
+                AvText.Fit(subs[i], false);
             }
             Restyle();
         }
 
-        public void Bind(int sitesUp, int sitesAll, int activeContracts, int offeredContracts, string docName, string opsCostFactor, bool hasDoc)
+        public void Bind(in WarTheaterAssetsIntelView a, string docLabel, string opsCostFactor)
         {
-            AvText.Set(vals[0], sitesAll == 0 ? MfdStrings.Theater.None : sitesUp.ToString(CultureInfo.InvariantCulture) + " / " + sitesAll.ToString(CultureInfo.InvariantCulture));
-            AvText.Set(subs[0], sitesAll == 0 ? MfdStrings.Theater.NoSites : MfdStrings.Theater.Standing);
-            bars[0].Value = sitesAll > 0 ? Mathf.Clamp01(sitesUp / (float)sitesAll) : 0f;
-            AvText.Set(vals[1], MfdStrings.Theater.Flying(activeContracts.ToString(CultureInfo.InvariantCulture)));
-            AvText.Set(subs[1], MfdStrings.Theater.Open(offeredContracts.ToString(CultureInfo.InvariantCulture)));
-            bars[1].Value = Mathf.Clamp01(activeContracts / 4f);
-            AvText.Set(vals[2], docName);
-            AvText.Set(subs[2], MfdStrings.Theater.Ops(opsCostFactor));
-            bars[2].Value = hasDoc ? 1f : 0f;
-            if (docActive != hasDoc) { docActive = hasDoc; Restyle(); }
+            AvText.Set(vals[0], a.NavalPatrols.ToString(CultureInfo.InvariantCulture) + " patrols");
+            AvText.Set(subs[0], a.NavalScreens.ToString(CultureInfo.InvariantCulture) + " screens");
+
+            AvText.Set(vals[1], a.FriendlyAirSorties.ToString(CultureInfo.InvariantCulture) + " sorties");
+            AvText.Set(subs[1], a.EnemyAirSpotted.ToString(CultureInfo.InvariantCulture) + " hostile air");
+
+            AvText.Set(vals[2], a.ActiveTrenchLines.ToString(CultureInfo.InvariantCulture) + " trenches · " + a.ActiveUrbanSieges.ToString(CultureInfo.InvariantCulture) + " sieges");
+            AvText.Set(subs[2], docLabel + " · OPS " + opsCostFactor);
         }
 
-        public override float Measure(float width) => 70f;
+        public override float Measure(float width) => 62f;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float colW = AvFlowMath.ColumnWidth(s.W, 3, 8f);
+            float colW = AvFlowMath.ColumnWidth(s.W, 3, 6f);
             for (int i = 0; i < 3; i++)
             {
-                float x = i * (colW + 8f);
-                float ix = x + 10f, iw = Mathf.Max(0f, colW - 20f);
+                float x = i * (colW + 6f);
+                float ix = x + 8f, iw = Mathf.Max(20f, colW - 16f);
                 AvLay.Place(frames[i].rectTransform, x, 0f, colW, s.H);
-                AvLay.Place(keys[i].rectTransform, ix, 7f, Mathf.Max(0f, iw - 20f), 14f);
-                AvLay.Place(icons[i].rectTransform, x + colW - 10f - 16f, 6f, 16f, 16f);
-                AvLay.Place(vals[i].rectTransform, ix, 22f, iw, 18f);
-                AvLay.Place(subs[i].rectTransform, ix, 40f, iw, 15f);
-                AvLay.Place((RectTransform)bars[i].transform, ix, s.H - 9f, iw, 4f);
+                AvLay.Place(keys[i].rectTransform, ix, 6f, Mathf.Max(20f, iw - 18f), 14f);
+                AvLay.Place(icons[i].rectTransform, x + colW - 8f - 15f, 5f, 15f, 15f);
+                AvLay.Place(vals[i].rectTransform, ix, 21f, iw, 18f);
+                AvLay.Place(subs[i].rectTransform, ix, 40f, iw, 16f);
             }
         }
 
         public override void Restyle()
         {
-            Color surface = AvInk.Surface;
             Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-            Color track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-            Color fill = AvStyleHost.FuiFill("metric-fill", AvState.Info, AvTheme.Accent);
             for (int i = 0; i < 3; i++)
             {
-
-
-                frames[i].Paint(surface, Color.clear);
+                frames[i].Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.42f));
                 keys[i].color = AvInk.Dim;
-                icons[i].color = i == 2 && !docActive ? AvInk.Dim.WithAlpha(0.35f) : select.WithAlpha(0.45f);
-                vals[i].color = i == 2 && !docActive ? AvInk.Dim : AvInk.Ink;
+                icons[i].color = select.WithAlpha(0.6f);
+                vals[i].color = AvInk.Ink;
                 subs[i].color = AvInk.Dim;
-                bars[i].Track = track;
-                bars[i].FillColor = bars[i].FillEnd = i == 2 && !docActive ? AvInk.Dim : fill;
-                bars[i].SetVerticesDirty();
+            }
+        }
+    }
+
+    // Pure read-only recent world events / ground wire feed.
+    private sealed class StrReadOnlyEventFeedPart : AvPart
+    {
+        private const int MaxLines = 6;
+        private const float LineH = 24f;
+
+        private readonly FeedSlot[] rows = new FeedSlot[MaxLines];
+        private readonly AvNote emptyNote;
+        private int count;
+
+        private sealed class FeedSlot
+        {
+            public RectTransform Rect;
+            public Image Hairline;
+            public TMP_Text StampText, BodyText;
+        }
+
+        public StrReadOnlyEventFeedPart(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "ReadOnlyEventFeed");
+            for (int i = 0; i < MaxLines; i++)
+            {
+                var r = new FeedSlot { Rect = AvLay.Child(Rect, "FeedLine" + i) };
+                r.Hairline = AvLay.Solid(r.Rect, "Rule", Color.clear);
+                r.Hairline.raycastTarget = false;
+                r.StampText = AvText.Make(r.Rect, "Stamp", AvTextRole.DataSmall, string.Empty);
+                r.BodyText = AvText.Make(r.Rect, "Body", AvTextRole.ProseSmall, string.Empty);
+                r.StampText.raycastTarget = r.BodyText.raycastTarget = false;
+                AvText.Fit(r.StampText, false);
+                AvText.Fit(r.BodyText, false);
+                r.BodyText.overflowMode = TextOverflowModes.Ellipsis;
+                r.Rect.gameObject.SetActive(false);
+                rows[i] = r;
+            }
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 20f };
+            emptyNote.Set("No recent theater dispatches.");
+            Restyle();
+        }
+
+        public void Bind(List<EventFeedLineData> items)
+        {
+            int next = items != null ? Mathf.Min(items.Count, MaxLines) : 0;
+            bool changed = next != count;
+            count = next;
+            emptyNote.SetShown(count == 0);
+
+            for (int i = 0; i < MaxLines; i++)
+            {
+                FeedSlot r = rows[i];
+                bool show = i < count;
+                AvBind.Active(r.Rect, show);
+                if (!show) continue;
+                EventFeedLineData d = items[i];
+                AvText.Set(r.StampText, d.Stamp);
+                AvText.Set(r.BodyText, "[" + d.Category + "] " + d.Text);
+            }
+            if (changed) Changed();
+        }
+
+        public override float Measure(float width) => count == 0 ? 22f : count * LineH;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            const float pad = 6f, stampW = 48f, gap = 6f;
+            if (count == 0)
+            {
+                emptyNote.Place(new AvSlot(pad, 2f, s.W - 2f * pad, 18f));
+                return;
+            }
+            float bodyW = Mathf.Max(60f, s.W - stampW - 2f * pad - gap);
+            for (int i = 0; i < count; i++)
+            {
+                FeedSlot r = rows[i];
+                AvLay.Place(r.Rect, 0f, i * LineH, s.W, LineH);
+                AvLay.Place(r.Hairline.rectTransform, 0f, LineH - 1f, s.W, 1f);
+                AvLay.Place(r.StampText.rectTransform, pad, 0f, stampW, LineH);
+                AvLay.Place(r.BodyText.rectTransform, pad + stampW + gap, 0f, bodyW, LineH);
+            }
+        }
+
+        public override void Restyle()
+        {
+            emptyNote.Restyle();
+            for (int i = 0; i < MaxLines; i++)
+            {
+                rows[i].Hairline.color = AvInk.Hairline.WithAlpha(0.32f);
+                rows[i].StampText.color = AvInk.Muted;
+                rows[i].BodyText.color = AvInk.Ink;
             }
         }
     }

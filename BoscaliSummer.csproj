@@ -18,6 +18,11 @@
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(PublicRelease)' == 'true' or $([System.Text.RegularExpressions.Regex]::IsMatch('$(DefineConstants)', '(^|;)PUBLIC_RELEASE($|;)'))">
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+  </PropertyGroup>
+
   <ItemGroup Label="Third-party notices">
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="BoscaliSummer.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>

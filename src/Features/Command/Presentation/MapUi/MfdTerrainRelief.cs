@@ -24,7 +24,7 @@ internal static partial class MfdTerrainRelief
 
     private static bool OwnMap(string name) => name != null && name.StartsWith("bs_", StringComparison.Ordinal) &&
         name.EndsWith("_map", StringComparison.Ordinal) &&
-        AssetStore.Has(OwnPrefix + name + ".bmap");
+        (AssetStore.Has(OwnPrefix + name + ".bmap") || MapBuilds.HasRelief(name));
 
     private const int Samples = 513;
     private const int TileCells = 128;
@@ -415,26 +415,44 @@ internal static partial class MfdTerrainRelief
             if (!on && sceneRoot != null) Release();
             else if (on && ((view != null && view.gameObject.activeSelf) || nativeImage != null)) Restore(park: true);
             else if (!on && (view != null || nativeImage != null)) Restore(park: false);
+            BindFlatHosts();
             return;
         }
 
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (map == null || map.mapImage == null) return;
+        if (map == null || map.mapImage == null)
+        {
+            CommandOverlayState.MapProjection.ClearHosts();
+            return;
+        }
         Image image = MapImageComponent(map.mapImage);
         if (image == null || image.sprite == null)
         {
             Restore();
+            BindFlatHosts();
             return;
         }
         DropIfMapChanged(map, image.sprite);
         owner = map;
         sprite = image.sprite;
-        if (unavailable) return;
+        if (unavailable)
+        {
+            BindFlatHosts();
+            return;
+        }
 
-        if (!ready && !LoadHeightfield()) return;
+        if (!ready && !LoadHeightfield())
+        {
+            BindFlatHosts();
+            return;
+        }
         bool opening = sceneRoot == null || !sceneRoot.activeSelf;
 
-        if ((sceneRoot == null || tilesBuilt < TileCount || pendingBakes.Count > 0) && !BuildScene()) return;
+        if ((sceneRoot == null || tilesBuilt < TileCount || pendingBakes.Count > 0) && !BuildScene())
+        {
+            BindFlatHosts();
+            return;
+        }
         AvBind.Active(sceneRoot, true);
         if (view == null || view.transform.parent != map.mapBackground.transform)
         {
@@ -445,6 +463,9 @@ internal static partial class MfdTerrainRelief
         view.enabled = true;
         if (view.texture != texture) view.texture = texture;
         SatelliteOverlay.Attach(view.rectTransform);
+        CommandOverlayState.MapProjection.BindHosts(
+            SatelliteOverlay.TheaterLayersHost,
+            map.mapBackground != null ? map.mapBackground.rectTransform : null);
 
         nativeImage = image;
         if (image.color.a != 0f)
@@ -548,6 +569,21 @@ internal static partial class MfdTerrainRelief
         ProjectCameraIndicator();
         ProjectWaypoints(map);
         SatelliteOverlay.Refresh(map, viewChanged || lookChanged);
+    }
+
+    private static void BindFlatHosts()
+    {
+        DynamicMap flat = SceneSingleton<DynamicMap>.i;
+        if (DynamicMap.mapMaximized && flat != null && flat.mapImage != null && flat.mapBackground != null)
+        {
+            CommandOverlayState.MapProjection.BindHosts(
+                flat.mapImage.transform as RectTransform,
+                flat.mapBackground.rectTransform);
+        }
+        else
+        {
+            CommandOverlayState.MapProjection.ClearHosts();
+        }
     }
 
     private static RawImage RawLayer(string name, Transform parent, Texture content)
@@ -831,6 +867,7 @@ internal static partial class MfdTerrainRelief
 
         if (sceneRoot != null) sceneRoot.SetActive(false);
         if (texture != null) texture.Release();
+        BindFlatHosts();
     }
 
     internal static void Release()
@@ -887,6 +924,7 @@ internal static partial class MfdTerrainRelief
         rig.Reset();
         SatelliteOverlay.ResetViews();
         ReliefNavigator.Reset();
+        CommandOverlayState.MapProjection.ClearHosts();
         viewRevision = 0;
         poseExact = false;
     }

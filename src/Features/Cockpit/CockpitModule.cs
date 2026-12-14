@@ -135,8 +135,6 @@ internal sealed class CockpitModule : FeatureModule
             EventFeed.Log.Clear();
             ShotFeed.Ledger.Clear();
             MarkerInk.Watch(null);
-            VisorGlitch.Reset();
-            StoreIcons.Clear();
         });
 
         ctx.Logger.LogInfo("Hud: TargetCamera=" + NativeCamera.Available);
@@ -153,18 +151,17 @@ internal sealed class CockpitModule : FeatureModule
 
     private static void InstallQoL(ModuleContext ctx, QoLSettings settings)
     {
-        ObservationManager observations = ctx.AddSceneService<ObservationManager>(54);
-        observations.Configure(settings);
+        ArMarkpointTracker markpoint = ctx.AddSceneService<ArMarkpointTracker>(54);
+        markpoint.Configure(settings);
 
-        ObservationState.Bind(() => observations.CanCapture, observations.Capture, observations.TryGet, observations.Clear);
         GunAimAssistPatch.Setting = settings.GunAimAssist;
         GunAimAssistPatch.QolEnabled = settings.Enabled;
 
         ctx.OnTeardown(() =>
         {
+            CockpitState.Markpoint.Unbind();
             GunAimAssistPatch.Setting = null;
             GunAimAssistPatch.QolEnabled = null;
-            ObservationState.Unbind();
         });
     }
 }

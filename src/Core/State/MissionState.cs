@@ -14,6 +14,8 @@ internal static class MapBuilds
 {
     internal static Func<string> Catalog = () => "";
     internal static Func<string> Hosted = () => "";
+    internal static Func<string, bool> HasRelief = _ => false;
+    internal static Func<string, (int side, float width, float height, float seaLevel, ushort[] encoded)?> ReliefGrid = _ => null;
 
     internal static bool Mismatch(string hosted, string clientCatalog) =>
         !string.IsNullOrEmpty(hosted) && Array.IndexOf((clientCatalog ?? "").Split(','), hosted) < 0;
@@ -50,5 +52,7 @@ internal static class MissionState
         dashboardReader = null;
         MapBuilds.Catalog = () => "";
         MapBuilds.Hosted = () => "";
+        MapBuilds.HasRelief = _ => false;
+        MapBuilds.ReliefGrid = _ => null;
     }
 }

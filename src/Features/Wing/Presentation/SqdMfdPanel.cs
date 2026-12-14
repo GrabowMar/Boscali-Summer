@@ -469,7 +469,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private sealed class PilotIdCard : AvPart
     {
         private static Sprite equipmentArt;
-        private const float CardH = 130f, PortraitW = 104f, EmblemW = 54f, Pad = 10f;
+        private const float CardH = 138f, PortraitW = 132f, EmblemW = 54f, Pad = 10f;
         private readonly AvFrame frame;
         private readonly Image identityRule;
         private readonly AvPortrait portrait, emblem;
@@ -493,7 +493,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
             rankTitle = AvText.Make(Rect, "RankTitle", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft); AvText.Fit(rankTitle, false);
             generationText = AvText.Make(Rect, "Generation", AvTextRole.DataSmall); AvText.Fit(generationText, false);
             statusText = AvText.Make(Rect, "Status", AvTextRole.ProseSmall); AvText.Fit(statusText, false);
-            emblem = new AvPortrait(Rect, "Emblem", MfdStrings.Squadron.NoArt, EmblemW, 0f);
+            emblem = new AvPortrait(Rect, "Emblem", MfdStrings.Squadron.NoArt, EmblemW, 0f) { Cover = false };
             squadronText = AvText.Make(Rect, "Squadron", AvTextRole.ProseSmall, "", TextAlignmentOptions.Top, true); AvText.Fit(squadronText, true);
             Restyle();
         }
@@ -528,15 +528,16 @@ internal sealed partial class SqdMfdPanel : MfdPage
             lastSlot = s;
             placed = true;
             bool narrow = s.W < 356f;
-            float photo = narrow ? Mathf.Clamp(s.W * .23f, 42f, 72f) : PortraitW;
+            float photo = narrow ? Mathf.Clamp(s.W * .25f, 48f, 82f) : PortraitW;
+            float photoX = narrow ? Pad : 3f;
             float crest = narrow ? 30f : EmblemW;
-            float emblemColumn = narrow ? 56f : 88f;
+            float emblemColumn = narrow ? 56f : 84f;
             float emblemX = s.W - emblemColumn - Pad;
-            float x = Pad + photo + 10f;
+            float x = photoX + photo + 10f;
             float w = Mathf.Max(1f, emblemX - x - 8f);
-            portrait.Place(new AvSlot(Pad, narrow ? Pad : (s.H - photo) * .5f, photo, photo));
+            portrait.Place(new AvSlot(photoX, narrow ? Pad : (s.H - photo) * .5f, photo, photo));
             emblem.Place(new AvSlot(emblemX + (emblemColumn - crest) * .5f, Pad, crest, crest));
-            AvLay.Place(squadronText.rectTransform, emblemX, Pad + crest + 4f, emblemColumn, narrow ? 34f : 52f);
+            AvLay.Place(squadronText.rectTransform, emblemX, Pad + crest + 4f, emblemColumn, narrow ? 34f : 58f);
             float chipW = stateChip.Shown ? Mathf.Min(w * .5f, stateChip.PreferredWidth) : 0f;
             if (stateChip.Shown) stateChip.Place(new AvSlot(x + w - chipW, Pad, chipW, 18f));
             AvLay.Place(profileTag.rectTransform, x, Pad, Mathf.Max(1f, w - chipW - 4f), 15f);
@@ -545,13 +546,13 @@ internal sealed partial class SqdMfdPanel : MfdPage
             float lowerX = narrow ? Pad : x;
             // A wrapped squadron name owns the full crest column on the standard panel.
             float lowerW = narrow ? s.W - 2f * Pad : w;
-            AvLay.Place(identityRule.rectTransform, lowerX, 81f, lowerW, 1f);
+            AvLay.Place(identityRule.rectTransform, lowerX, 82f, lowerW, 1f);
             float rankW = Mathf.Min(lowerW * .52f, 140f);
-            AvLay.Place(rankCaption.rectTransform, lowerX, 85f, rankW, 14f);
-            AvLay.Place(rankTitle.rectTransform, lowerX, 101f, rankW, 20f);
+            AvLay.Place(rankCaption.rectTransform, lowerX, 87f, rankW, 14f);
+            AvLay.Place(rankTitle.rectTransform, lowerX, 104f, rankW, 22f);
             float gx = lowerX + rankW + 8f, gw = Mathf.Max(1f, lowerW - rankW - 8f);
-            AvLay.Place(generationText.rectTransform, gx, 84f, gw, 16f);
-            AvLay.Place(statusText.rectTransform, gx, 101f, gw, 20f);
+            AvLay.Place(generationText.rectTransform, gx, 86f, gw, 16f);
+            AvLay.Place(statusText.rectTransform, gx, 104f, gw, 22f);
         }
 
         public override void Restyle()

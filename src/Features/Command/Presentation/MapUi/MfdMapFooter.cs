@@ -272,7 +272,7 @@ internal static class MfdMapFooter
     {
         if (footer == null) return;
         int gen = AvStyleHost.FuiGeneration;
-        int fxGen = AvFxDriver.Revision;
+        int fxGen = AvMotion.Revision;
         bool restyle = gen != lastStyleGen;
         bool fxRestyle = fxGen != lastFxGen;
         if (restyle || fxRestyle)

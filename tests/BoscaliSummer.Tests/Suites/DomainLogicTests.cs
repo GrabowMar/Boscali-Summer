@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Ai.Flight.Control;
 using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Ai.Flight.Limits;
@@ -486,6 +489,114 @@ finish
             TestRunner.Assert(SpawnPriorityPolicy.CanEvict(true, true, false, true), "evicts close non-wing AI for player");
             TestRunner.Assert(!SpawnPriorityPolicy.CanEvict(true, true, true, true), "never evicts wing member");
             TestRunner.Assert(!SpawnPriorityPolicy.CanEvict(false, true, false, true), "never evicts without player request");
+        });
+
+        TestRunner.Run("CompactMeshCodec & EmblemMarks EAR2/EAR3: quantized mesh and delta-SDF decoding", () =>
+        {
+            // Half-float special & normal values
+            TestRunner.AssertNear(0f, CompactMeshCodec.HalfToSingle(0x0000), 1e-7f, "f16 +0");
+            TestRunner.AssertNear(1f, CompactMeshCodec.HalfToSingle(0x3C00), 1e-7f, "f16 1.0");
+            TestRunner.AssertNear(-2f, CompactMeshCodec.HalfToSingle(0xC000), 1e-7f, "f16 -2.0");
+            TestRunner.AssertNear(0.5f, CompactMeshCodec.HalfToSingle(0x3800), 1e-7f, "f16 0.5");
+            TestRunner.AssertNear(6.103515625e-5f, CompactMeshCodec.HalfToSingle(0x0400), 1e-8f, "f16 min normal");
+            TestRunner.AssertNear(5.960464478e-8f, CompactMeshCodec.HalfToSingle(0x0001), 1e-10f, "f16 min subnormal");
+
+            // Positions, octahedral normals (both hemispheres), UVs, and zigzag delta varint indices
+            using (var ms = new MemoryStream())
+            {
+                using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true))
+                {
+                    // 2 positions: min=(-1,-2,-3), span=(2,4,6) -> q=(0,65535) gives (-1,-2,-3) and (1,2,3)
+                    w.Write((ushort)0); w.Write((ushort)65535);
+                    w.Write((ushort)0); w.Write((ushort)65535);
+                    w.Write((ushort)0); w.Write((ushort)65535);
+                    // 2 octahedral normals: (0,0)->(0,0,+1) and (127,0)->(+1,0,0), plus negative z test via (-127,-127)->(0,0,-1)
+                    w.Write((sbyte)0); w.Write((sbyte)127); w.Write((sbyte)-127);
+                    w.Write((sbyte)0); w.Write((sbyte)0); w.Write((sbyte)-127);
+                    // 2 f16 UVs: (0.5, 1.0) and (0.0, -2.0)
+                    w.Write((ushort)0x3800); w.Write((ushort)0x0000);
+                    w.Write((ushort)0x3C00); w.Write((ushort)0xC000);
+                    // Delta indices: [0, 300, 299, 298, 50000, 1]
+                    int[] expectedIdx = { 0, 300, 299, 298, 50000, 1 };
+                    int prev = 0;
+                    foreach (int idx in expectedIdx)
+                    {
+                        int d = idx - prev;
+                        prev = idx;
+                        uint zz = (uint)((d << 1) ^ (d >> 31));
+                        while (zz >= 0x80) { w.Write((byte)((zz & 0x7F) | 0x80)); zz >>= 7; }
+                        w.Write((byte)zz);
+                    }
+                }
+                ms.Position = 0;
+                using var r = new BinaryReader(ms);
+                CompactMeshCodec.ReadQuantizedPositions(r, 2, -1f, -2f, -3f, 2f, 4f, 6f, out float[] px, out float[] py, out float[] pz);
+                TestRunner.AssertNear(-1f, px[0], 1e-4f, "qpos[0].x");
+                TestRunner.AssertNear(1f, px[1], 1e-4f, "qpos[1].x");
+                TestRunner.AssertNear(2f, py[1], 1e-4f, "qpos[1].y");
+                TestRunner.AssertNear(3f, pz[1], 1e-4f, "qpos[1].z");
+
+                CompactMeshCodec.ReadOctNormals(r, 3, out float[] nx, out float[] ny, out float[] nz);
+                TestRunner.AssertNear(1f, nz[0], 1e-3f, "oct +Z");
+                TestRunner.AssertNear(1f, nx[1], 1e-3f, "oct +X");
+                TestRunner.AssertNear(-1f, nz[2], 1e-3f, "oct -Z hemisphere fold");
+
+                CompactMeshCodec.ReadHalfUvs(r, 2, out float[] u, out float[] v);
+                TestRunner.AssertNear(0.5f, u[0], 1e-4f, "uv[0].u");
+                TestRunner.AssertNear(1f, v[0], 1e-4f, "uv[0].v");
+                TestRunner.AssertNear(-2f, v[1], 1e-4f, "uv[1].v");
+
+                int[] gotIdx = CompactMeshCodec.ReadDeltaIndices(r, 6);
+                int[] wantIdx = { 0, 300, 299, 298, 50000, 1 };
+                for (int i = 0; i < wantIdx.Length; i++) TestRunner.AssertEqual(wantIdx[i], gotIdx[i], $"deltaIdx[{i}]");
+            }
+
+            // EmblemMarks EAR3 (128x128 row H-delta raw deflate) vs EAR2 parity
+            const int cells = 64;
+            byte[] rawPlanes = new byte[4 * cells * cells];
+            for (int p = 0; p < 4; p++)
+                for (int y = 0; y < cells; y++)
+                    for (int x = 0; x < cells; x++)
+                        rawPlanes[(p * cells + y) * cells + x] = (byte)(128 + p * 4 + (x % 9) - 4);
+            byte[] deltaPlanes = (byte[])rawPlanes.Clone();
+            for (int row = 0; row < 4 * cells; row++)
+            {
+                int start = row * cells;
+                for (int col = cells - 1; col >= 1; col--)
+                    deltaPlanes[start + col] = unchecked((byte)(rawPlanes[start + col] - rawPlanes[start + col - 1]));
+            }
+            byte[] MakeEar(byte verChar, byte[] payload)
+            {
+                byte[] deflated;
+                using (var comp = new MemoryStream())
+                {
+                    using (var ds = new DeflateStream(comp, CompressionLevel.Optimal, leaveOpen: true))
+                        ds.Write(payload, 0, payload.Length);
+                    deflated = comp.ToArray();
+                }
+                using var outMs = new MemoryStream();
+                using var bw = new BinaryWriter(outMs);
+                bw.Write(new byte[] { (byte)'E', (byte)'A', (byte)'R', verChar, 1, (byte)(cells & 0xFF), (byte)(cells >> 8) });
+                bw.Write(7 + 8);
+                bw.Write(deflated.Length);
+                bw.Write(deflated);
+                return outMs.ToArray();
+            }
+
+            byte[] ear2 = MakeEar((byte)'2', rawPlanes);
+            byte[] ear3 = MakeEar((byte)'3', deltaPlanes);
+            EmblemMarks.Reset();
+            EmblemMarks.Source = () => ear2;
+            EmblemMarks.Sample(0, 0.1f, -0.2f, out float f2, out float g2, out float r2, out float l2);
+            EmblemMarks.Reset();
+            EmblemMarks.Source = () => ear3;
+            EmblemMarks.Sample(0, 0.1f, -0.2f, out float f3, out float g3, out float r3, out float l3);
+            EmblemMarks.Reset();
+            EmblemMarks.Source = null;
+            TestRunner.AssertNear(f2, f3, 1e-6f, "EAR3 figure matches EAR2 exactly");
+            TestRunner.AssertNear(g2, g3, 1e-6f, "EAR3 gold matches EAR2 exactly");
+            TestRunner.AssertNear(r2, r3, 1e-6f, "EAR3 red matches EAR2 exactly");
+            TestRunner.AssertNear(l2, l3, 1e-6f, "EAR3 line matches EAR2 exactly");
         });
 
         TestRunner.EndSuite();

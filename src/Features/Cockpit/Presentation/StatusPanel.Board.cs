@@ -178,7 +178,7 @@ internal sealed partial class StatusPanel
         float rwrH = on ? ScopeLayout.RwrHeight(rwrOpen) : 0f, firesH = fires ? ScopeLayout.FiresHeight(host) : 0f;
         if (fires && pages[(int)host] is ShotPage shots) firesH = shots.Height;
         bool wing = on && pageLive[(int)ScopePage.Wing];
-        SetSlot(ScopeLayout.SlotRwr, on ? pages[(int)ScopePage.Threat] : null, rwrH);
+        SetSlot(ScopeLayout.SlotRwr, rwrOpen ? pages[(int)ScopePage.Threat] : null, rwrH);
         SetSlot(ScopeLayout.SlotFires, fires ? pages[(int)host] : null, firesH);
         SetSlot(ScopeLayout.SlotWing, wing ? pages[(int)ScopePage.Wing] : null, ScopeLayout.WingH);
     }

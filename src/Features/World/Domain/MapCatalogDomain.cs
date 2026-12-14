@@ -215,7 +215,7 @@ internal struct SceneryRecord
 
     public float YawDegrees => yaw * (360f / 65536f);
 
-    public static int Count(byte[] bytes) => bytes == null ? 0 : bytes.Length / Size;
+    public static int Count(byte[] bytes) => MapSceneryCodec.Count(bytes);
 
     public static SceneryRecord Read(byte[] bytes, int index)
     {
@@ -230,5 +230,44 @@ internal struct SceneryRecord
             variant = bytes[at + 17],
             yaw = BitConverter.ToUInt16(bytes, at + 18),
         };
+    }
+
+    public static SceneryRecord[] DecodeAll(byte[] bytes, TerrainField field, out int seated)
+    {
+        seated = 0;
+        int count = Count(bytes);
+        if (count == 0) return Array.Empty<SceneryRecord>();
+        var result = new SceneryRecord[count];
+        if (MapSceneryCodec.IsCompressed(bytes))
+        {
+            MapSceneryCodec.DecodeToArrays(bytes, field, out float[] xs, out float[] ys, out float[] zs,
+                out float[] scales, out byte[] kinds, out byte[] variants, out ushort[] yaws, out seated);
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = new SceneryRecord
+                {
+                    x = xs[i],
+                    y = ys[i],
+                    z = zs[i],
+                    scale = scales[i],
+                    kind = kinds[i],
+                    variant = variants[i],
+                    yaw = yaws[i],
+                };
+            }
+            return result;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            SceneryRecord rec = Read(bytes, i);
+            if (field != null)
+            {
+                float was = rec.y;
+                rec.y = field.Seat(rec.x, rec.y, rec.z);
+                if (rec.y != was) seated++;
+            }
+            result[i] = rec;
+        }
+        return result;
     }
 }

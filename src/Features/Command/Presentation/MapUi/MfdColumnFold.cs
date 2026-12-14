@@ -1,4 +1,8 @@
+using System;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Patches;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
@@ -12,11 +16,19 @@ internal static class MfdColumnFold
     internal static bool CardsHidden { get; private set; }
     internal static MFDScreen Selected { get; private set; }
 
+    internal static bool IsStrScreen(MFDScreen screen)
+    {
+        if (screen == null) return false;
+        MfdPage str = MfdPages.Find(MfdSlots.Str);
+        if (str != null && str.Screen == screen) return true;
+        return string.Equals(screen.shortName, MfdSlots.Str, StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
         if (canvas == null) return;
         Transform stale = canvas.transform.Find(LegacyName);
-        if (stale != null) Object.Destroy(stale.gameObject);
+        if (stale != null) UnityEngine.Object.Destroy(stale.gameObject);
     }
 
     internal static void Toggle()
@@ -27,11 +39,47 @@ internal static class MfdColumnFold
 
     internal static void Fold(MFDScreen screen = null)
     {
-        Selected = screen != null ? screen : MfdSinglePanelPatch.ActiveScreen;
+        MFDScreen target = screen != null ? screen : MfdSinglePanelPatch.ActiveScreen;
+        bool keepCommander = CommandOverlayState.CommanderMode || IsStrScreen(target) || IsStrScreen(Selected);
+        Selected = target;
         Folded = true;
         if (Selected != null && Selected.isActive) Selected.CloseScreen(Screen.width * Vector3.left);
+        VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
+        if (mfd != null) MfdPanelDock.CloseOthers(mfd, null);
+
+        if (keepCommander)
+        {
+            CommandOverlayState.SetCommanderMode(true);
+            CommandOverlayState.StrPlanning = true;
+        }
 
         MfdSinglePanelPatch.Reset();
+        MfdRailPatch.ReLayoutNow();
+        MfdRail.Refresh();
+    }
+
+    internal static void ToggleStrDrawer()
+    {
+        if (MfdPanelDock.IsStrOpen())
+        {
+            MfdPage str = MfdPages.Find(MfdSlots.Str);
+            Fold(str != null ? str.Screen : null);
+            return;
+        }
+        OpenStrTab(-1);
+    }
+
+    internal static void OpenStrTab(int tabIndex)
+    {
+        CommandOverlayState.SetCommanderMode(true);
+        CommandOverlayState.StrPlanning = true;
+        CardsHidden = false;
+        Folded = false;
+        MfdPage str = MfdPages.Find(MfdSlots.Str);
+        if (str != null && str.Screen != null) Selected = str.Screen;
+        if (!MfdRail.Open(MfdSlots.Str) && str != null) str.Open();
+        if (tabIndex >= 0 && str != null && str.Console != null)
+            str.Console.SetPage(tabIndex);
         MfdRailPatch.ReLayoutNow();
         MfdRail.Refresh();
     }
@@ -40,6 +88,20 @@ internal static class MfdColumnFold
     {
         if (Selected == screen) return;
         Selected = screen;
+        MfdRail.Refresh();
+    }
+
+    internal static void Unfold(MFDScreen page)
+    {
+        if (page == null)
+        {
+            Unfold();
+            return;
+        }
+        CardsHidden = false;
+        Folded = false;
+        Selected = page;
+        MfdRailPatch.ReLayoutNow();
         MfdRail.Refresh();
     }
 

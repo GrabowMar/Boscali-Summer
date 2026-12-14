@@ -17,6 +17,7 @@ internal static class VanillaHudStyle
 
     private static CockpitStyle cockpit;
     private static bool cockpitReady;
+    private static bool cockpitSearched;
     private static float nextAttempt;
 
     internal struct CockpitStyle
@@ -46,6 +47,16 @@ internal static class VanillaHudStyle
         font = label != null ? label.font : null;
         material = Glow(label != null ? label.fontSharedMaterial : null);
         return font != null;
+    }
+
+    internal static bool TryNativeAdditiveFont(out TMP_FontAsset font, out Material nativeMaterial)
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        WeaponStatus status = hud != null ? hud.weaponStatus : null;
+        TextMeshProUGUI label = status != null ? status.nameText : null;
+        font = label != null ? label.font : null;
+        nativeMaterial = label != null ? label.fontSharedMaterial : null;
+        return font != null && nativeMaterial != null;
     }
 
     internal const string GlitchTextShader = "NOA/TMP/VisorGlitchSDF";
@@ -96,8 +107,7 @@ internal static class VanillaHudStyle
         if (glows.TryGetValue(native, out Material m) && m != null) return m;
         m = new Material(native) { name = native.name + " (Boscali AR glow)", hideFlags = HideFlags.HideAndDontSave };
 
-        Shader sdf = AvBundle.Shader(GlitchTextShader);
-        if (sdf == null) sdf = Shader.Find("TextMeshPro/Distance Field");
+        Shader sdf = Shader.Find("TextMeshPro/Distance Field");
         if (sdf != null) m.shader = sdf;
         // The native additive font has a 1.5x HDR face. Normal blending needs a neutral
         // face so the same vertex tint matches the vector gauges instead of clipping.
@@ -160,9 +170,9 @@ internal static class VanillaHudStyle
         return new Palette
         {
             NativeInk = ink,
-            AllClear = Washed(ink),
-            Warning = ToColor(HudInk.Caution(ToRgba(caution))),
-            Alert = ToColor(HudInk.Warning(ToRgba(alert)))
+            AllClear = ink,
+            Warning = caution,
+            Alert = alert
         };
     }
 
@@ -172,7 +182,6 @@ internal static class VanillaHudStyle
     internal static Color Caution => Colours.Warning;
     internal static Color WarningRed => Colours.Alert;
 
-    private static Color Washed(Color theme) => ToColor(HudInk.Ink(ToRgba(theme)));
     private static Rgba ToRgba(Color c) => new Rgba(c.r, c.g, c.b, 1f);
     private static Color ToColor(Rgba c) => new Color(c.R, c.G, c.B, c.A);
 
@@ -181,6 +190,7 @@ internal static class VanillaHudStyle
         coloursFrame = -1;
         paletteReady = false;
         cockpitReady = false;
+        cockpitSearched = false;
         cockpit = default;
         nextAttempt = 0f;
     }
@@ -208,7 +218,13 @@ internal static class VanillaHudStyle
         style = default;
         try
         {
-            ObjectiveOverlayManager manager = UnityEngine.Object.FindObjectOfType<ObjectiveOverlayManager>();
+            CombatHUD hud = SceneSingleton<CombatHUD>.i;
+            ObjectiveOverlayManager manager = hud != null ? hud.objectiveOverlay : null;
+            if (manager == null && !cockpitSearched)
+            {
+                cockpitSearched = true;
+                manager = UnityEngine.Object.FindObjectOfType<ObjectiveOverlayManager>();
+            }
             ObjectiveOverlay prefab = manager != null ? manager.overlayPrefab : null;
             if (prefab == null) return false;
 

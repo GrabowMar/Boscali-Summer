@@ -19,7 +19,6 @@ internal sealed partial class StatusPanel
     private readonly CueLog cueLog = CueFeed.Log;
     private readonly NativeCues cueNatives = new NativeCues();
     private readonly Cue[] cueShown = new Cue[CueLog.MaxShown];
-    private readonly char[] cueChars = new char[96];
     private CornerLayer cueLayer;
     private float cueBottom, cueLit;
 
@@ -190,23 +189,10 @@ internal sealed partial class StatusPanel
         if (flash) { words = CueTimeline.Raise(words); line = CueTimeline.Raise(line); }
         float size = cue.Severity == CueSeverity.Alert ? cue.Size : Math.Min(cue.Size, HudType.Body);
         bool bold = cue.Severity != CueSeverity.Normal;
-        int length = CueDecode.Fill(cueChars, cue.Text, age, cue.Seed);
-        if (length == 0) return 0f;
-        float textW = ScopeCanvas.TextW(cue.Text.AsSpan(0, length), size), x = CueLayout.Left, tx = x + CueLayout.TextInset;
-        float row = y + CueLayout.MessageRow, barTop = y + CueLayout.BracketTop, barBottom = y + CueLayout.BracketBottom;
-        float hugL = tx - CueLayout.HugGap, hugR = tx + textW + CueLayout.HugGap, offset = CueTimeline.BracketOffset(age, life), lBar = hugL - offset, rBar = hugR + offset;
-
-        if (age < CueTimeline.ShowSeconds || offset > 0f)
-        {
-            g.Line(lBar, barTop, lBar, barBottom, line, alpha);
-            g.Line(lBar, barTop, lBar + CueLayout.Arm, barTop, line, alpha);
-            g.Line(lBar, barBottom, lBar + CueLayout.Arm, barBottom, line, alpha);
-            g.Line(rBar, barTop, rBar, barBottom, line, alpha);
-            g.Line(rBar, barTop, rBar - CueLayout.Arm, barTop, line, alpha);
-            g.Line(rBar, barBottom, rBar - CueLayout.Arm, barBottom, line, alpha);
-        }
-        else g.ToneTick(x + 3f, row - 6f, line, alpha);
-        g.Text(new ReadOnlySpan<char>(cueChars, 0, length), tx, row, words, size, ScopeAlign.Left, bold, alpha);
+        if (string.IsNullOrEmpty(cue.Text)) return 0f;
+        float x = CueLayout.Left, tx = x + CueLayout.TextInset, row = y + CueLayout.MessageRow;
+        g.ToneTick(x + 3f, row - 6f, line, alpha);
+        g.Text(cue.Text, tx, row, words, size, ScopeAlign.Left, bold, alpha);
         return alpha;
     }
 

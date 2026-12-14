@@ -5,6 +5,7 @@ using System;
 using UnityEngine.Rendering.Universal;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core;
@@ -390,6 +391,39 @@ internal static class VanguardMesh
             uv[i] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
         }
         for (int i = 0; i < indexCount; i++) indices[i] = reader.ReadInt32();
+        var mesh = new Mesh { name = name };
+        if (vertexCount > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.vertices = positions;
+        mesh.normals = normals;
+        mesh.uv = uv;
+        mesh.triangles = indices;
+        if (tangents) mesh.RecalculateTangents();
+        mesh.UploadMeshData(true);
+        return mesh;
+    }
+
+    internal static Mesh ReadQuantized(BinaryReader reader, string name, bool tangents = false)
+    {
+        int vertexCount = reader.ReadInt32();
+        int indexCount = reader.ReadInt32();
+        if (vertexCount < 1 || vertexCount > 1_000_000 || indexCount < 3 || indexCount > 3_000_000 || indexCount % 3 != 0)
+            throw new InvalidDataException("Invalid mesh counts for " + name);
+        float minX = reader.ReadSingle(), minY = reader.ReadSingle(), minZ = reader.ReadSingle();
+        float spanX = reader.ReadSingle(), spanY = reader.ReadSingle(), spanZ = reader.ReadSingle();
+        CompactMeshCodec.ReadQuantizedPositions(reader, vertexCount, minX, minY, minZ, spanX, spanY, spanZ,
+            out float[] px, out float[] py, out float[] pz);
+        CompactMeshCodec.ReadOctNormals(reader, vertexCount, out float[] nx, out float[] ny, out float[] nz);
+        CompactMeshCodec.ReadHalfUvs(reader, vertexCount, out float[] u, out float[] v);
+        int[] indices = CompactMeshCodec.ReadDeltaIndices(reader, indexCount);
+        var positions = new Vector3[vertexCount];
+        var normals = new Vector3[vertexCount];
+        var uv = new Vector2[vertexCount];
+        for (int i = 0; i < vertexCount; i++)
+        {
+            positions[i] = new Vector3(px[i], py[i], pz[i]);
+            normals[i] = new Vector3(nx[i], ny[i], nz[i]);
+            uv[i] = new Vector2(u[i], v[i]);
+        }
         var mesh = new Mesh { name = name };
         if (vertexCount > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
         mesh.vertices = positions;

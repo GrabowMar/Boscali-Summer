@@ -1,0 +1,146 @@
+using BoscaliSummer.Core.Ui;
+using NuclearOption.MissionEditorScripts;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Cockpit.Runtime;
+
+internal sealed class ArMarkpointTracker : MonoBehaviour, ISceneService
+{
+    private const string MarkpointLabel = "MK1";
+    private const float MaxRayDistanceM = 60000f;
+    private const float MinRayDistanceM = 10f;
+
+    private QoLSettings settings;
+    private KeyCode overrideKey = KeyCode.None;
+    private bool hasOverrideKey;
+    private bool active;
+    private GlobalPosition globalPos;
+
+    public bool Active => active;
+    public GlobalPosition GlobalPos => globalPos;
+    public string Label => MarkpointLabel;
+
+    public void Configure(QoLSettings qol)
+    {
+        settings = qol;
+        hasOverrideKey = false;
+        overrideKey = KeyCode.None;
+        BindMarkpoint();
+    }
+
+    public void Configure(KeyCode key)
+    {
+        overrideKey = key;
+        hasOverrideKey = true;
+        BindMarkpoint();
+    }
+
+    private void Awake() => BindMarkpoint();
+
+    private void OnEnable() => BindMarkpoint();
+
+    private void Update()
+    {
+        if (settings != null && settings.Enabled != null && !settings.Enabled.Value) return;
+        KeyCode key = hasOverrideKey
+            ? overrideKey
+            : (settings != null && settings.MarkCameraKey != null ? settings.MarkCameraKey.Value : KeyCode.None);
+        if (key == KeyCode.None || !Input.GetKeyDown(key)) return;
+        if (GameplayUI.GameIsPaused || InputFieldChecker.InsideInputField || MapTool.Typing()) return;
+        DropBoresight();
+    }
+
+    public void DropBoresight()
+    {
+        if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
+        if (!TryGetRay(aircraft, out Vector3 origin, out Vector3 direction)) return;
+        if (!TryIntersectSurface(origin, direction, out Vector3 hitPoint)) return;
+
+        globalPos = hitPoint.ToGlobalPosition();
+        active = true;
+    }
+
+    public void Clear()
+    {
+        active = false;
+        globalPos = default;
+    }
+
+    public void ResetForScene() => Clear();
+
+    private void OnDestroy()
+    {
+        Clear();
+        CockpitState.Markpoint.Unbind();
+        settings = null;
+    }
+
+    private void BindMarkpoint()
+    {
+        CockpitState.Markpoint.Bind(
+            () => active,
+            () => globalPos,
+            () => MarkpointLabel,
+            DropBoresight,
+            Clear);
+    }
+
+    private static bool TryGetRay(Aircraft aircraft, out Vector3 origin, out Vector3 direction)
+    {
+        if (aircraft.targetCam != null && aircraft.targetCam.isActiveAndEnabled &&
+            NativeCamera.ReadMode(aircraft.targetCam) != TargetCam.CamMode.landingMode)
+        {
+            Camera tcam = NativeCamera.ReadCamera(aircraft.targetCam);
+            if (tcam != null && tcam.enabled)
+            {
+                origin = tcam.transform.position;
+                direction = tcam.transform.forward;
+                return direction.sqrMagnitude > 1e-6f;
+            }
+        }
+
+        CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+        if (cams != null && cams.currentState == cams.cockpitState && cams.mainCamera != null)
+        {
+            origin = cams.mainCamera.transform.position;
+            direction = cams.mainCamera.transform.forward;
+            return direction.sqrMagnitude > 1e-6f;
+        }
+
+        Transform boresight = aircraft.cockpit != null && aircraft.cockpit.xform != null
+            ? aircraft.cockpit.xform
+            : aircraft.transform;
+        origin = boresight.position;
+        direction = boresight.forward;
+        return direction.sqrMagnitude > 1e-6f;
+    }
+
+    private static bool TryIntersectSurface(Vector3 origin, Vector3 direction, out Vector3 hitPoint)
+    {
+        direction.Normalize();
+        float seaY = Datum.LocalSeaY;
+        float bestDist = float.PositiveInfinity;
+        hitPoint = default;
+
+        if (Physics.Raycast(origin, direction, out RaycastHit hit, MaxRayDistanceM, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.point.y >= seaY - 0.5f && hit.distance >= MinRayDistanceM)
+            {
+                bestDist = hit.distance;
+                hitPoint = hit.point;
+            }
+        }
+
+        if (direction.y < -0.001f)
+        {
+            float waterDist = (seaY - origin.y) / direction.y;
+            if (waterDist >= MinRayDistanceM && waterDist <= MaxRayDistanceM && waterDist < bestDist)
+            {
+                bestDist = waterDist;
+                hitPoint = origin + direction * waterDist;
+            }
+        }
+
+        return float.IsFinite(bestDist);
+    }
+}

@@ -6,7 +6,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
 internal static class OpsRadialPage
 {
-    public const int MaxChoices = 4;
+    public const int MaxChoices = 13;
 
     public static MenuCategory Build(MenuWorld w, Func<MenuRow, Action> bind, float angle, string key = "5")
     {
@@ -79,7 +79,7 @@ internal static class OpsRadialPage
                 state = "READY";
             }
 
-            string desc = FormatFullPreview(a, dur, cost);
+            string desc = FormatFullPreview(a, dur, cost).Replace(MenuText.Dot, " / ");
             string preview = FormatHubPreview(a, cost);
 
             MenuRow row = MenuRow.Action(
@@ -90,6 +90,7 @@ internal static class OpsRadialPage
                 desc,
                 label,
                 a.Available ? MenuTone.Normal : MenuTone.Dim);
+            row.Group = FamilyTag(a.Family);
             row.Index = (int)a.ActionId;
             row.Pill = !a.Available
                 ? (a.CooldownS > 0f ? ((int)Math.Ceiling(a.CooldownS)).ToString(CultureInfo.InvariantCulture) + "S" : "LOCK")
@@ -110,6 +111,7 @@ internal static class OpsRadialPage
 
     private static string SourceWord(OpsTargetSource src) => src switch
     {
+        OpsTargetSource.Hud => "HUD",
         OpsTargetSource.Mark => "MARK",
         OpsTargetSource.Map => "MAP",
         OpsTargetSource.Look => "LOOK",
@@ -171,6 +173,7 @@ internal static class OpsRadialPage
         WarOpsActionId.Lase => "LASE TARGET",
         WarOpsActionId.Sabotage => "SABOTAGE",
         WarOpsActionId.WatchPost => "WATCH POST",
+        WarOpsActionId.TungstenRod => "TUNGSTEN ROD",
         _ => "OPS CALL",
     };
 
