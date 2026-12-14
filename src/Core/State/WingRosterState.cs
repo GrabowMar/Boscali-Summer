@@ -132,7 +132,7 @@ internal static class WingRosterState
         Sprite PortraitForSelection(int body, int face, int hair, int uniform, int accessory, int backdrop, bool preview = false);
         bool TryGetCustomPilot(string callsign, out WingPilotRecord record);
         string[] SavedPilotCallsigns();
-        void BuildSquadron(int page, AvFlow flow, AvConsole console);
+        void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null);
         string SquadronLine { get; }
     }
 
@@ -301,8 +301,8 @@ internal static class WingRosterState
     public static string[] SavedPilotCallsigns() =>
         squad != null ? squad.SavedPilotCallsigns() ?? Array.Empty<string>() : Array.Empty<string>();
 
-    public static void BuildSquadron(int page, AvFlow flow, AvConsole console) =>
-        squad?.BuildSquadron(page, flow, console);
+    public static void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null) =>
+        squad?.BuildSquadron(page, flow, console, buildInsignia);
 
     public static string SquadronLine => squad != null ? squad.SquadronLine : string.Empty;
 
@@ -383,6 +383,105 @@ internal static class WingRosterState
         public static void SelectShape(int index) => orders?.SelectShape(index);
     }
 
+    internal static class ExtendedOrders
+    {
+        private static Func<bool> canCallWingman;
+        private static Action callWingman;
+        private static Func<string> launchFieldName;
+        private static Action nextLaunchField;
+        private static Func<bool> hasParkedWing;
+        private static Action launchParked;
+        private static Action engageMyTarget;
+        private static Func<bool> hasSecondElement;
+        private static Action buddyAttack;
+        private static Action scoutAhead;
+        private static Action orbitHere;
+        private static Func<string> spacingLabel;
+        private static Action cycleSpacing;
+        private static Action refitWing;
+        private static Func<bool> rescueAvailable;
+        private static Action orderRescue;
+
+        public static bool Available =>
+            canCallWingman != null || callWingman != null || launchFieldName != null || nextLaunchField != null ||
+            hasParkedWing != null || launchParked != null || engageMyTarget != null || hasSecondElement != null ||
+            buddyAttack != null || scoutAhead != null || orbitHere != null || spacingLabel != null ||
+            cycleSpacing != null || refitWing != null || rescueAvailable != null || orderRescue != null;
+
+        public static bool CanCallWingman => canCallWingman != null && canCallWingman();
+        public static void CallWingman() => callWingman?.Invoke();
+        public static string LaunchFieldName => launchFieldName != null ? launchFieldName() : string.Empty;
+        public static void NextLaunchField() => nextLaunchField?.Invoke();
+        public static bool HasParkedWing => hasParkedWing != null && hasParkedWing();
+        public static void LaunchParked() => launchParked?.Invoke();
+        public static void EngageMyTarget() => engageMyTarget?.Invoke();
+        public static bool HasSecondElement => hasSecondElement != null && hasSecondElement();
+        public static void BuddyAttack() => buddyAttack?.Invoke();
+        public static void ScoutAhead() => scoutAhead?.Invoke();
+        public static void OrbitHere() => orbitHere?.Invoke();
+        public static string SpacingLabel => spacingLabel != null ? spacingLabel() : string.Empty;
+        public static void CycleSpacing() => cycleSpacing?.Invoke();
+        public static void RefitWing() => refitWing?.Invoke();
+        public static bool RescueAvailable => rescueAvailable != null && rescueAvailable();
+        public static void OrderRescue() => orderRescue?.Invoke();
+
+        public static void Bind(
+            Func<bool> onCanCallWingman,
+            Action onCallWingman,
+            Func<string> onLaunchFieldName,
+            Action onNextLaunchField,
+            Func<bool> onHasParkedWing,
+            Action onLaunchParked,
+            Action onEngageMyTarget,
+            Func<bool> onHasSecondElement,
+            Action onBuddyAttack,
+            Action onScoutAhead,
+            Action onOrbitHere,
+            Func<string> onSpacingLabel,
+            Action onCycleSpacing,
+            Action onRefitWing,
+            Func<bool> onRescueAvailable,
+            Action onOrderRescue)
+        {
+            canCallWingman = onCanCallWingman;
+            callWingman = onCallWingman;
+            launchFieldName = onLaunchFieldName;
+            nextLaunchField = onNextLaunchField;
+            hasParkedWing = onHasParkedWing;
+            launchParked = onLaunchParked;
+            engageMyTarget = onEngageMyTarget;
+            hasSecondElement = onHasSecondElement;
+            buddyAttack = onBuddyAttack;
+            scoutAhead = onScoutAhead;
+            orbitHere = onOrbitHere;
+            spacingLabel = onSpacingLabel;
+            cycleSpacing = onCycleSpacing;
+            refitWing = onRefitWing;
+            rescueAvailable = onRescueAvailable;
+            orderRescue = onOrderRescue;
+        }
+
+        public static void Unbind()
+        {
+            canCallWingman = null;
+            callWingman = null;
+            launchFieldName = null;
+            nextLaunchField = null;
+            hasParkedWing = null;
+            launchParked = null;
+            engageMyTarget = null;
+            hasSecondElement = null;
+            buddyAttack = null;
+            scoutAhead = null;
+            orbitHere = null;
+            spacingLabel = null;
+            cycleSpacing = null;
+            refitWing = null;
+            rescueAvailable = null;
+            orderRescue = null;
+        }
+    }
+
     internal static class SortieOrders
     {
         public static bool Available => sortieOrders != null;
@@ -439,6 +538,7 @@ internal static class WingRosterState
         squad = null;
         rosterView = null;
         orders = null;
+        ExtendedOrders.Unbind();
         sortieOrders = null;
         mapMenu = null;
         TaskExclusionPredicate = null;

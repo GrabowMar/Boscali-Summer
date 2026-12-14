@@ -5,23 +5,49 @@ using System.Text;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
-// What a tuning part scales on the owner-simulated airframe. Every channel maps to a native field the
-// owning client reads each frame (engines, fly-by-wire, fuel tanks), so no host simulation is involved.
-internal enum TuningChannel : byte { Thrust, Reheat, FuelBurn, GLimit, RollRate, FuelCapacity }
+// What a tuning part scales on the owner-simulated airframe. Every channel maps to a verified native field
+// the owning client simulates (engines, fly-by-wire, fuel tanks, pilot G-LOC, RCS, electrical bus).
+internal enum TuningChannel : byte
+{
+    Thrust = 0,
+    Reheat = 1,
+    FuelBurn = 2,
+    GLimit = 3,
+    RollRate = 4,
+    FuelCapacity = 5,
+    AoaLimiter = 6,
+    SpoolRate = 7,
+    GTolerance = 8,
+    Rcs = 9,
+    PowerCap = 10,
+}
 
 internal enum TuningSlot : byte { Engine, FlightControl, Airframe }
 
 internal sealed class TuningPart
 {
-    public readonly string Id, Name;
+    public readonly string Id, Name, Description;
     public readonly TuningSlot Slot;
     public readonly int Cost;
     public readonly TuningChannel[] Channels;
     public readonly float[] Factors;
 
-    public TuningPart(string id, string name, TuningSlot slot, int cost, TuningChannel[] channels, float[] factors)
+    public TuningPart(string id, string name, TuningSlot slot, int cost, string description,
+        TuningChannel[] channels, float[] factors)
     {
-        Id = id; Name = name; Slot = slot; Cost = cost; Channels = channels; Factors = factors;
+        Id = id;
+        Name = name;
+        Description = description ?? string.Empty;
+        Slot = slot;
+        Cost = cost;
+        Channels = channels;
+        Factors = factors;
+    }
+
+    public TuningPart(string id, string name, TuningSlot slot, int cost,
+        TuningChannel[] channels, float[] factors)
+        : this(id, name, slot, cost, string.Empty, channels, factors)
+    {
     }
 
     public float Factor(TuningChannel channel)
@@ -30,6 +56,12 @@ internal sealed class TuningPart
             if (Channels[i] == channel) return Factors[i];
         return 1f;
     }
+
+    public static bool IsPositive(TuningChannel channel, float factor) =>
+        TuningCatalog.IsPositive(channel, factor);
+
+    public static bool IsTradeoff(TuningChannel channel, float factor) =>
+        TuningCatalog.IsTradeoff(channel, factor);
 
     // "THRUST +8% · FUEL BURN +12%": signed text, never colour alone.
     public string Summary()
@@ -46,23 +78,48 @@ internal sealed class TuningPart
 
 internal static class TuningCatalog
 {
-    // Ace Combat style: every airframe gets the same point budget and parts cost 1-3 points.
-    public const int Budget = 6;
+    // Ace Combat style: every airframe shares an 8-point engineering budget; parts cost 1-3 points.
+    public const int Budget = 8;
+    public const int ChannelCount = 11;
+    public const string AoaPartId = "AOA";
 
+    // First six entries (indices 0..5) preserve exact legacy IDs, order, and multipliers for saved
+    // configs, player presets, and automated hangar probes.
     public static readonly TuningPart[] Parts =
     {
         new TuningPart("HPT", "HIGH-PRESSURE TURBINE", TuningSlot.Engine, 3,
+            "Single-crystal turbine blades raise core pressure ratio for +8% dry thrust at higher fuel burn.",
             new[] { TuningChannel.Thrust, TuningChannel.FuelBurn }, new[] { 1.08f, 1.12f }),
         new TuningPart("RHI", "REHEAT INJECTORS", TuningSlot.Engine, 2,
+            "High-flow spraybars boost afterburner thrust +15% with a modest fuel-flow penalty.",
             new[] { TuningChannel.Reheat, TuningChannel.FuelBurn }, new[] { 1.15f, 1.05f }),
         new TuningPart("LFS", "LEAN FUEL SCHEDULE", TuningSlot.Engine, 1,
+            "FADEC cruise trim cuts fuel consumption 15% for longer endurance at a slight thrust drop.",
             new[] { TuningChannel.FuelBurn, TuningChannel.Thrust }, new[] { 0.85f, 0.97f }),
         new TuningPart("GLM", "RELAXED G-LIMITER", TuningSlot.FlightControl, 2,
+            "Recalibrates FBW load-factor stops +15% for tighter high-speed turns; watch pilot G-LOC.",
             new[] { TuningChannel.GLimit }, new[] { 1.15f }),
         new TuningPart("RRU", "ROLL-RATE UNLOCK", TuningSlot.FlightControl, 2,
+            "Opens aileron and flaperon rate demand +20% for snappier defensive breaks and reversals.",
             new[] { TuningChannel.RollRate }, new[] { 1.2f }),
         new TuningPart("CFC", "CONFORMAL FUEL CELLS", TuningSlot.Airframe, 2,
+            "Low-drag saddle tanks expand internal fuel capacity +20% without using weapon stations.",
             new[] { TuningChannel.FuelCapacity }, new[] { 1.2f }),
+        new TuningPart(AoaPartId, "AOA LIMITER & PADDLE", TuningSlot.FlightControl, 3,
+            "Raises carefree alpha ceiling +24% and unlocks FCS Paddle Override for post-stall maneuvering.",
+            new[] { TuningChannel.AoaLimiter }, new[] { AoaLimiterDomain.CarefreeMultiplier }),
+        new TuningPart("SPG", "QUICK-SPOOL FADEC", TuningSlot.Engine, 2,
+            "Aggressive compressor scheduling speeds throttle spool +35% for go-arounds and dogfights.",
+            new[] { TuningChannel.SpoolRate, TuningChannel.FuelBurn }, new[] { 1.35f, 1.04f }),
+        new TuningPart("CGS", "ANTI-G PRESSURE SUIT", TuningSlot.FlightControl, 1,
+            "Full-coverage pneumatic G-suit raises sustained G-LOC floor +20% and speeds stamina recovery.",
+            new[] { TuningChannel.GTolerance }, new[] { 1.20f }),
+        new TuningPart("RAM", "RAM SURFACE COATING", TuningSlot.Airframe, 3,
+            "Ferrite-composite skin treatment cuts base airframe RCS 30% with added weight and fuel burn.",
+            new[] { TuningChannel.Rcs, TuningChannel.FuelBurn }, new[] { 0.70f, 1.05f }),
+        new TuningPart("CAP", "HIGH-DENSITY CAPACITOR", TuningSlot.Airframe, 2,
+            "Solid-state power bus expands EW/radar capacitance and alternator recharge rate +35%.",
+            new[] { TuningChannel.PowerCap }, new[] { 1.35f }),
     };
 
     public static TuningPart Find(string id)
@@ -72,6 +129,15 @@ internal static class TuningCatalog
         return null;
     }
 
+    public static bool IsLowerBetter(TuningChannel channel) =>
+        channel == TuningChannel.FuelBurn || channel == TuningChannel.Rcs;
+
+    public static bool IsPositive(TuningChannel channel, float factor) =>
+        IsLowerBetter(channel) ? factor < 1f : factor > 1f;
+
+    public static bool IsTradeoff(TuningChannel channel, float factor) =>
+        IsLowerBetter(channel) ? factor > 1f : factor < 1f;
+
     public static string Label(TuningChannel channel) => channel switch
     {
         TuningChannel.Thrust => "THRUST",
@@ -79,6 +145,12 @@ internal static class TuningCatalog
         TuningChannel.FuelBurn => "FUEL BURN",
         TuningChannel.GLimit => "G-LIMIT",
         TuningChannel.RollRate => "ROLL RATE",
+        TuningChannel.FuelCapacity => "FUEL",
+        TuningChannel.AoaLimiter => "AOA LIM",
+        TuningChannel.SpoolRate => "SPOOL",
+        TuningChannel.GTolerance => "G-TOL",
+        TuningChannel.Rcs => "RCS",
+        TuningChannel.PowerCap => "POWER CAP",
         _ => "FUEL",
     };
 
@@ -87,6 +159,13 @@ internal static class TuningCatalog
         TuningSlot.Engine => "ENGINE",
         TuningSlot.FlightControl => "FLIGHT CONTROL",
         _ => "AIRFRAME",
+    };
+
+    public static string SlotShortLabel(TuningSlot slot) => slot switch
+    {
+        TuningSlot.Engine => "ENG",
+        TuningSlot.FlightControl => "FCS",
+        _ => "FRM",
     };
 
     public static string Percent(float factor)
@@ -177,8 +256,12 @@ internal static class TuningRules
 
     public static bool Contains(IReadOnlyList<string> ids, string id)
     {
+        if (ids == null || id == null) return false;
         for (int i = 0; i < ids.Count; i++)
             if (string.Equals(ids[i], id, StringComparison.Ordinal)) return true;
         return false;
     }
+
+    public static bool HasAoaLimiter(IReadOnlyList<string> ids) =>
+        Contains(ids, TuningCatalog.AoaPartId);
 }

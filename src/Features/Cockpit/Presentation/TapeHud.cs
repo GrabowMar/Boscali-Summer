@@ -89,7 +89,7 @@ internal sealed class TapeHud
         on = show && aircraft != null;
         if (!on) { heardPrimed = false; marks.Clear(); return; }
         own = aircraft.transform;
-        float heading = own.eulerAngles.y;
+        float heading = LookHeading();
         marks.Clear();
         if (!tapeOk) { HearNew(); return; }
         if (ScopeBus.TryRead(out ThreatScope threat))
@@ -128,6 +128,14 @@ internal sealed class TapeHud
         HearNew();
     }
 
+    private float LookHeading()
+    {
+        CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+        if (cams != null && cams.currentState == cams.cockpitState && cams.mainCamera != null)
+            return cams.mainCamera.transform.eulerAngles.y;
+        return own != null ? own.eulerAngles.y : 0f;
+    }
+
     private void HearNew()
     {
         bool fresh = false;
@@ -154,7 +162,7 @@ internal sealed class TapeHud
         bool show = tapeOk;
         if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
         if (!show) return;
-        float heading = own != null ? own.eulerAngles.y : 0f;
+        float heading = LookHeading();
         VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
         Color alert = palette.Alert, caution = palette.Warning, hi = VanillaHudStyle.InkHi, ink = palette.AllClear;
         bool booting = Boot < 1f;

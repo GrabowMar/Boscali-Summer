@@ -351,26 +351,13 @@ internal sealed partial class ScopeCanvas
 
     public const float RuleDy = 14f;
 
-    // A flat hairline and two cut marks share the three quads of one glowing line.
-    // Size the cuts in device pixels so they stay separate at small HUD scales.
+    // Clean 1 px horizontal divider hairline without decorative slash cuts.
     public void SectionRule(float x, float y, float w)
     {
         if (!Furniture || w <= 0f) return;
         float left = Edge(X(x)), right = Edge(X(x + w));
         float stroke = Lw(HudStroke.Hairline), bottom = Snap(Y(y), stroke) - stroke * 0.5f;
-        float pitch = Math.Max(4f * pixel, Edge(5f * u));
-        bool cuts = right - left >= 6f * pitch;
-        float end = cuts ? right - 3f * pitch : right;
-        AvStrokes.Fill(q, left, bottom, end - left, stroke, C(Dim, 0.72f));
-        if (!cuts) return;
-        Rgba ink = C(Ink, 0.75f);
-        float rise = pitch * 0.5f;
-        for (int i = 0; i < 2; i++)
-        {
-            float tip = right - i * pitch, foot = tip - rise;
-            q.Add(foot - stroke, bottom - rise, foot, bottom - rise,
-                tip, bottom + rise, tip - stroke, bottom + rise, ink, ink, ink, ink);
-        }
+        AvStrokes.Fill(q, left, bottom, right - left, stroke, C(Dim, 0.28f));
     }
 
     private void Shelf(float x, float y, float w, string caption, string flag, ScopeTone tone, float alpha)

@@ -22,6 +22,8 @@ internal sealed class ChatterVoices
     private const byte Idle = 0, Queued = 1, Loaded = 2, Failed = 3;
 
     private const string BuiltInPrefix = "BoscaliSummer.ChatterVoices.";
+    private const string BuiltInBundle = "BoscaliSummer.ChatterVoices.voices.bundle";
+    private const int MaxBuiltInBundleBytes = 32 * 1024 * 1024;
     private static readonly object BuiltInFoldersGate = new object();
     private static List<string> builtInFolders;
     private const long MaxFileBytes = 16L * 1024 * 1024, MaxDecodedBytes = 128L * 1024 * 1024;
@@ -31,6 +33,7 @@ internal sealed class ChatterVoices
     {
         public string Name, Net = "wing", Character;
         public bool BuiltIn;
+        public bool FromBundle;
         public readonly List<string> Personas = new List<string>();
         public readonly List<string> Files = new List<string>();
         public AudioClip[] Clips;
@@ -55,6 +58,7 @@ internal sealed class ChatterVoices
     private readonly List<Load> loads = new List<Load>();
     private readonly ManualLogSource log;
     private readonly string dataRoot;
+    private AssetBundle voicesBundle;
     private Task<List<Pack>> preparation;
     private CancellationTokenSource preparationCancellation;
     private ChatterLibrary library;
@@ -94,19 +98,45 @@ internal sealed class ChatterVoices
         warmBy = Time.realtimeSinceStartup + WarmSeconds;
         selection = selected;
         library = chatter;
+        // Snapshot Unity AssetBundle names and pack.txt strings on the main thread before indexing off-thread.
+        voicesBundle = AssetStore.Bundle(BuiltInBundle, MaxBuiltInBundleBytes);
+        string[] bundleAssets = voicesBundle != null ? voicesBundle.GetAllAssetNames() : null;
+        Dictionary<string, string> bundleManifests = bundleAssets != null && bundleAssets.Length > 0 ? SnapshotBuiltInManifests() : null;
         preparationCancellation = new CancellationTokenSource();
         CancellationToken cancellation = preparationCancellation.Token;
-        preparation = Task.Run(() => Prepare(selected, chatter, cancellation), cancellation);
+        preparation = Task.Run(() => Prepare(selected, chatter, bundleAssets, bundleManifests, cancellation), cancellation);
     }
 
-    private List<Pack> Prepare(string selected, ChatterLibrary chatter, CancellationToken cancellation)
+    private static Dictionary<string, string> SnapshotBuiltInManifests()
+    {
+        var manifests = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in AssetStore.Names)
+        {
+            if (!name.StartsWith(BuiltInPrefix, StringComparison.Ordinal)) continue;
+            string[] parts = name.Substring(BuiltInPrefix.Length).Split('\\', '/');
+            if (parts.Length != 2 || !string.Equals(parts[1], "pack.txt", StringComparison.OrdinalIgnoreCase)) continue;
+            string text = AssetStore.Text(name, 4096);
+            if (!string.IsNullOrEmpty(text)) manifests[parts[0]] = text;
+        }
+        return manifests;
+    }
+
+    private List<Pack> Prepare(string selected, ChatterLibrary chatter, string[] bundleAssets,
+        Dictionary<string, string> bundleManifests, CancellationToken cancellation)
     {
         var prepared = new List<Pack>();
-        foreach (string folder in BuiltInFolders())
+        if (bundleAssets != null && bundleAssets.Length > 0)
         {
-            if (cancellation.IsCancellationRequested) return prepared;
-            try { Index(prepared, folder, Path.GetFileName(folder), chatter, true); }
-            catch (Exception e) { log?.LogWarning("[Chatter] built-in voices unavailable: " + e.Message); }
+            IndexBundlePacks(prepared, bundleAssets, bundleManifests, chatter, cancellation);
+        }
+        else
+        {
+            foreach (string folder in BuiltInFolders())
+            {
+                if (cancellation.IsCancellationRequested) return prepared;
+                try { Index(prepared, folder, Path.GetFileName(folder), chatter, true); }
+                catch (Exception e) { log?.LogWarning("[Chatter] built-in voices unavailable: " + e.Message); }
+            }
         }
         int builtIn = prepared.Count;
         foreach (string raw in selected.Split(','))
@@ -222,7 +252,7 @@ internal sealed class ChatterVoices
         loads.Clear();
         queue.Clear();
         foreach (Pack pack in packs)
-            if (pack.Clips != null)
+            if (!pack.FromBundle && pack.Clips != null)
                 foreach (AudioClip clip in pack.Clips) if (clip != null) UnityEngine.Object.Destroy(clip);
         packs.Clear();
         assigned.Clear();
@@ -244,21 +274,74 @@ internal sealed class ChatterVoices
         return null;
     }
 
+    private static void ParsePackManifest(Pack pack, string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        foreach (string raw in text.Split('\n'))
+        {
+            string row = raw.TrimEnd('\r');
+            int colon = row.IndexOf(':');
+            if (colon < 1) continue;
+            string key = row.Substring(0, colon).Trim().ToLowerInvariant(), value = row.Substring(colon + 1).Trim().ToLowerInvariant();
+            if (key == "net" && value.Length > 0) pack.Net = value;
+            else if (key == "character" && value.Length > 0) pack.Character = value;
+            else if (key == "persona")
+                foreach (string p in value.Split(',')) if (p.Trim().Length > 0) pack.Personas.Add(p.Trim());
+        }
+    }
+
+    private void IndexBundlePacks(List<Pack> prepared, string[] bundleAssets, Dictionary<string, string> manifests,
+        ChatterLibrary chatter, CancellationToken cancellation)
+    {
+        var byPack = new SortedDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (string assetPath in bundleAssets)
+        {
+            if (string.IsNullOrEmpty(assetPath)) continue;
+            string normalized = assetPath.Replace('\\', '/');
+            int slash = normalized.LastIndexOf('/');
+            if (slash <= 0) continue;
+            int prevSlash = normalized.LastIndexOf('/', slash - 1);
+            if (prevSlash < 0) continue;
+            string packName = normalized.Substring(prevSlash + 1, slash - prevSlash - 1);
+            if (packName.Length == 0) continue;
+            if (!byPack.TryGetValue(packName, out List<string> list)) byPack[packName] = list = new List<string>();
+            list.Add(assetPath);
+        }
+
+        var exact = new List<string>();
+        var fallback = new List<string>();
+        Func<string, bool> known = chatter.Events.ContainsKey;
+        foreach (KeyValuePair<string, List<string>> entry in byPack)
+        {
+            if (cancellation.IsCancellationRequested) return;
+            var pack = new Pack { Name = entry.Key, BuiltIn = true, FromBundle = true };
+            if (manifests != null && manifests.TryGetValue(entry.Key, out string text))
+                ParsePackManifest(pack, text);
+            entry.Value.Sort(StringComparer.OrdinalIgnoreCase);
+            foreach (string assetPath in entry.Value)
+            {
+                if (pack.Files.Count >= MaxClipsPerPack) break;
+                exact.Clear();
+                fallback.Clear();
+                ChatterVoiceKeys.Of(Path.GetFileNameWithoutExtension(assetPath), pack.Net, known, exact, fallback);
+                if (exact.Count == 0 && fallback.Count == 0) continue;
+                int index = pack.Files.Count;
+                pack.Files.Add(assetPath);
+                foreach (string key in exact) Index(pack.Exact, key, index);
+                foreach (string key in fallback) Index(pack.Fallback, key, index);
+            }
+            prepared.Add(pack);
+            log?.LogInfo("[Chatter] bundled voice pack " + pack.Name + ": " + pack.Files.Count + " clips (" + pack.Net +
+                (pack.Character != null ? ", character " + pack.Character : pack.Personas.Count > 0 ? ", " + string.Join("/", pack.Personas) : "") + ")");
+        }
+    }
+
     private void Index(List<Pack> prepared, string folder, string name, ChatterLibrary chatter, bool builtIn)
     {
         var pack = new Pack { Name = name, BuiltIn = builtIn };
         string manifest = Path.Combine(folder, "pack.txt");
         if (File.Exists(manifest) && new FileInfo(manifest).Length < 4096)
-            foreach (string row in File.ReadAllLines(manifest))
-            {
-                int colon = row.IndexOf(':');
-                if (colon < 1) continue;
-                string key = row.Substring(0, colon).Trim().ToLowerInvariant(), value = row.Substring(colon + 1).Trim().ToLowerInvariant();
-                if (key == "net" && value.Length > 0) pack.Net = value;
-                else if (key == "character" && value.Length > 0) pack.Character = value;
-                else if (key == "persona")
-                    foreach (string p in value.Split(',')) if (p.Trim().Length > 0) pack.Personas.Add(p.Trim());
-            }
+            ParsePackManifest(pack, File.ReadAllText(manifest));
         var exact = new List<string>();
         var fallback = new List<string>();
         Func<string, bool> known = chatter.Events.ContainsKey;
@@ -319,7 +402,20 @@ internal sealed class ChatterVoices
         }
         for (int i = loads.Count - 1; i >= 0; i--)
             if (loads[i].Request.isDone) { Finish(loads[i]); loads.RemoveAt(i); }
-        while (loads.Count < MaxInFlight && queue.Count > 0 && decodedBytes < MaxDecodedBytes) Start(queue.Dequeue());
+        int bundleBudget = MaxInFlight;
+        while (loads.Count < MaxInFlight && bundleBudget > 0 && queue.Count > 0 && decodedBytes < MaxDecodedBytes)
+        {
+            (Pack Pack, int File) next = queue.Dequeue();
+            if (next.Pack.FromBundle)
+            {
+                LoadFromBundle(next);
+                bundleBudget--;
+            }
+            else
+            {
+                Start(next);
+            }
+        }
         if (!warmed && active && !Loading) warmed = true;
     }
 
@@ -368,6 +464,27 @@ internal sealed class ChatterVoices
         if (pack.State[file] != Idle) return;
         pack.State[file] = Queued;
         queue.Enqueue((pack, file));
+    }
+
+    private void LoadFromBundle((Pack Pack, int File) next)
+    {
+        next.Pack.State[next.File] = Failed;
+        try
+        {
+            AudioClip clip = voicesBundle != null ? voicesBundle.LoadAsset<AudioClip>(next.Pack.Files[next.File]) : null;
+            long bytes = clip == null ? 0 : Math.Max(1024L, (long)(clip.length * 4096f));
+            if (clip != null && clip.loadState == AudioDataLoadState.Loaded && clip.length > 0f && clip.length <= MaxClipSeconds &&
+                decodedBytes + bytes <= MaxDecodedBytes)
+            {
+                next.Pack.Clips[next.File] = clip;
+                next.Pack.State[next.File] = Loaded;
+                decodedBytes += bytes;
+            }
+        }
+        catch (Exception e)
+        {
+            log?.LogWarning("[Chatter] bundled clip load failed: " + e.Message);
+        }
     }
 
     private void Start((Pack Pack, int File) next)

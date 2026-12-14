@@ -39,15 +39,17 @@ internal static class WmcPilots
 
 internal sealed class WmcWing
 {
-    public const int SubRoster = 0, SubStudio = 1;
+    public const int SubRoster = 0, SubStudio = 1, SubInsignia = 2;
     private static readonly string[] SubLabels = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio };
     private static readonly AvIcon[] SubIcons = { AvIcon.UsersGroup, AvIcon.Pencil };
+    private static readonly string[] SubLabelsWithInsignia = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio, "INSIGNIA" };
+    private static readonly AvIcon[] SubIconsWithInsignia = { AvIcon.UsersGroup, AvIcon.Pencil, AvIcon.Shield };
     private const int PerPage = 6, RowNameChars = 19;
 
     private readonly WmcStudio studioPage = new WmcStudio();
     private AvFlow flow, rosterFlow;
     private AvTicker ticker;
-    private int pageIndex, sub = -1, scanVersion = int.MinValue, flying, sar, mia, kia, captured, listPage, rowsKey = int.MinValue, alertVersion = int.MinValue, fileKey = int.MinValue, perksKey = int.MinValue, barKey = int.MinValue, iconFor = int.MinValue;
+    private int pageIndex, sub = -1, subCount = 2, scanVersion = int.MinValue, flying, sar, mia, kia, captured, listPage, rowsKey = int.MinValue, alertVersion = int.MinValue, fileKey = int.MinValue, perksKey = int.MinValue, barKey = int.MinValue, iconFor = int.MinValue;
     private WmcSubPages subPages;
     private AvControl[] subTabs;
     private bool relayout, client, scanClient;
@@ -76,20 +78,27 @@ internal sealed class WmcWing
     public string Hint => sub == SubStudio ? studioPage.Hint : hint;
     public string Alert => alert;
 
-    public void Build(AvFlow pageFlow, AvTicker pageTicker, int index)
+    public void Build(AvFlow pageFlow, AvTicker pageTicker, int index, Action<AvFlow> buildInsignia = null)
     {
         flow = pageFlow; ticker = pageTicker; pageIndex = index;
-        subTabs = WmcSubPages.Tabs(flow, SubLabels, SubIcons, ShowSub);
+        bool hasInsignia = buildInsignia != null;
+        string[] labels = hasInsignia ? SubLabelsWithInsignia : SubLabels;
+        AvIcon[] icons = hasInsignia ? SubIconsWithInsignia : SubIcons;
+        subCount = labels.Length;
+        subTabs = WmcSubPages.Tabs(flow, labels, icons, ShowSub);
         subTabs[SubStudio].Label = MfdStrings.Wing.PilotUpper + " " + MfdStrings.Wing.Studio;
-        subPages = flow.Add(new WmcSubPages(flow, SubLabels.Length));
-        BuildRoster(subPages.Flow(SubRoster)); BuildStudio(subPages.Flow(SubStudio)); ShowSub(SubRoster);
+        subPages = flow.Add(new WmcSubPages(flow, subCount));
+        BuildRoster(subPages.Flow(SubRoster));
+        BuildStudio(subPages.Flow(SubStudio));
+        if (hasInsignia) buildInsignia(subPages.Flow(SubInsignia));
+        ShowSub(SubRoster);
     }
 
     private void BuildStudio(AvFlow f) { studioPage.Build(f, ticker, pageIndex); studioPage.UsePopup(new AvPopup(flow.Content, flow.Width), flow.Content); }
 
     public void ShowSub(int k)
     {
-        if (subPages == null || k < 0 || k >= SubLabels.Length) return;
+        if (subPages == null || k < 0 || k >= subCount) return;
         if (sub == SubStudio && k != SubStudio) studioPage.Hide();
         sub = k; subPages.Show(k);
         for (int i = 0; i < subTabs.Length; i++) subTabs[i].Latched = i == k;
@@ -135,13 +144,15 @@ internal sealed class WmcWing
 
     public bool ShowSubNamed(string name)
     {
-        for (int i = 0; i < SubLabels.Length; i++) if (string.Equals(SubLabels[i], name, StringComparison.OrdinalIgnoreCase)) { ShowSub(i); return true; }
+        string[] labels = subCount == 3 ? SubLabelsWithInsignia : SubLabels;
+        for (int i = 0; i < labels.Length; i++) if (string.Equals(labels[i], name, StringComparison.OrdinalIgnoreCase)) { ShowSub(i); return true; }
         return false;
     }
 
     public void Refresh(WmcContext c)
     {
         Snapshot(c);
+        if (sub == SubInsignia) { RefreshAlert(); return; }
         if (sub == SubStudio) { RefreshAlert(); studioPage.Refresh(c); return; }
         RefreshRoster();
         bool filed = !client && inspected != null; fileCard.SetShown(filed);
@@ -607,20 +618,22 @@ internal sealed class WmcStudio
         f.Section(AvIcon.User, MfdStrings.Wing.Pilot);
         picker = f.Add(new PickerPart(f.Content, () => Step(-1), OpenPicker, () => Step(1)));
 
-        AvControl[] file = f.Buttons(
+        AvControl[] recordActions = f.Buttons(
             new AvControl.Spec(MfdStrings.Wing.New, NewPilot, AvButtonStyle.Default, AvIcon.Plus),
-            new AvControl.Spec(MfdStrings.Wing.Clone, Clone, AvButtonStyle.Default, AvIcon.Copy),
-            new AvControl.Spec(MfdStrings.Wing.Delete, Delete, AvButtonStyle.Danger, AvIcon.Trash),
-            new AvControl.Spec(MfdStrings.Wing.Import, Import, AvButtonStyle.Default, AvIcon.ArrowDown),
-            new AvControl.Spec(MfdStrings.Wing.Export, Export, AvButtonStyle.Default, AvIcon.ArrowUpRight),
-            new AvControl.Spec(MfdStrings.Wing.Folder, () => WingSavedPilots.OpenFolder(), AvButtonStyle.Default, AvIcon.Folder)).Controls;
-        cloneButton = file[1];
-        deleteButton = file[2];
+            new AvControl.Spec(MfdStrings.Wing.Clone, Clone, AvButtonStyle.Quiet, AvIcon.Copy),
+            new AvControl.Spec(MfdStrings.Wing.Delete, Delete, AvButtonStyle.Danger, AvIcon.Trash)).Controls;
+        cloneButton = recordActions[1];
+        deleteButton = recordActions[2];
+
+        f.Buttons(
+            new AvControl.Spec(MfdStrings.Wing.Import, Import, AvButtonStyle.Quiet, AvIcon.ArrowDown),
+            new AvControl.Spec(MfdStrings.Wing.Export, Export, AvButtonStyle.Quiet, AvIcon.ArrowUpRight),
+            new AvControl.Spec(MfdStrings.Wing.Folder, () => WingSavedPilots.OpenFolder(), AvButtonStyle.Quiet, AvIcon.Folder));
 
 
         idCard = f.Add(new WingIdCard(f.Content)); problemAlert = f.Add(new AvAlert(f.Content)); noteLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
         AvControl[] verbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Save, Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
-            new AvControl.Spec(MfdStrings.Wing.Revert, Revert, AvButtonStyle.Default, AvIcon.ArrowBackUp),
+            new AvControl.Spec(MfdStrings.Wing.Revert, Revert, AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
             new AvControl.Spec(MfdStrings.Wing.Recruit, RecruitOrDischarge, AvButtonStyle.Default, AvIcon.UsersGroup),
             new AvControl.Spec(MfdStrings.Wing.FlyAs, ToggleMe, AvButtonStyle.Default, AvIcon.User)).Controls;
         saveButton = verbs[0]; revertButton = verbs[1]; recruitButton = verbs[2]; meButton = verbs[3];
@@ -629,11 +642,12 @@ internal sealed class WmcStudio
 
         lookSection = f.Section(AvIcon.MoodSmile, MfdStrings.Wing.Look, MfdStrings.Wing.StepsThePortrait);
         look = f.Add(new LookPart(f.Content, layerText, StepLook));
-        for (int i = 0; i < Layers.Length; i++) { AvStepper s = look.Steppers[i]; Track(s.Minus); Track(s.Plus); }
-        AvControl[] lookVerbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Random, RandomLook, AvButtonStyle.Default, AvIcon.Refresh),
-            new AvControl.Spec(MfdStrings.Wing.LoadPng, LoadPng, AvButtonStyle.Default, AvIcon.Camera),
-            new AvControl.Spec(MfdStrings.Wing.SavePng, SavePng, AvButtonStyle.Default, AvIcon.DeviceFloppy),
+        for (int i = 0; i < Layers.Length; i++) { Track(look.Rows[i].Minus); Track(look.Rows[i].Plus); }
+        AvControl[] lookVerbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Random, RandomLook, AvButtonStyle.Quiet, AvIcon.Refresh),
+            new AvControl.Spec(MfdStrings.Wing.LoadPng, LoadPng, AvButtonStyle.Quiet, AvIcon.Camera),
+            new AvControl.Spec(MfdStrings.Wing.SavePng, SavePng, AvButtonStyle.Quiet, AvIcon.DeviceFloppy),
             new AvControl.Spec(MfdStrings.Wing.ClearPng, ClearPng, AvButtonStyle.Danger, AvIcon.X)).Controls;
+        for (int i = 0; i < lookVerbs.Length; i++) lookVerbs[i].SingleLine();
         clearPngButton = lookVerbs[3];
         Track(lookVerbs[0]); Track(lookVerbs[1]); Track(lookVerbs[2]);
 
@@ -762,33 +776,107 @@ internal sealed class WmcStudio
 
     private sealed class PickerPart : AvPart
     {
-        private const float StepW = 34f, ChipW = 104f, Gap = AvGridTokens.Gap / 2f;
+        private const float StepW = 34f, ChipW = 92f, Gap = AvGridTokens.Gap / 2f;
         public readonly AvControl Prev, Pick, Next; public readonly AvChip Chip;
         public PickerPart(RectTransform parent, Action prev, Action pick, Action next)
         {
             Rect = AvLay.Child(parent, "Picker"); Prev = AvControl.Make(Rect, new AvControl.Spec("", prev, AvButtonStyle.Quiet, AvIcon.ChevronLeft));
             Pick = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.PilotUpper, pick, AvButtonStyle.Default, AvIcon.User)); Next = AvControl.Make(Rect, new AvControl.Spec("", next, AvButtonStyle.Quiet, AvIcon.ChevronRight));
+            Pick.SingleLine();
             Chip = new AvChip(Rect); Chip.Set(WmcText.Unknown, AvState.Inert);
         }
         public override float Measure(float width) => AvGridTokens.Row;
-        public override void Place(AvSlot s) { base.Place(s); float pickW = s.W - 2f * StepW - ChipW - 3f * Gap; AvLay.Place(Prev.Rect, 0f, 0f, StepW, s.H); AvLay.Place(Pick.Rect, StepW + Gap, 0f, pickW, s.H); AvLay.Place(Next.Rect, StepW + Gap + pickW + Gap, 0f, StepW, s.H); AvLay.Place(Chip.Rect, s.W - ChipW, (s.H - AvGridTokens.ChipStrip) * 0.5f, ChipW, AvGridTokens.ChipStrip); }
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            float pickW = Mathf.Max(40f, s.W - 2f * StepW - ChipW - 3f * Gap);
+            AvLay.Place(Prev.Rect, 0f, 0f, StepW, s.H);
+            AvLay.Place(Pick.Rect, StepW + Gap, 0f, pickW, s.H);
+            AvLay.Place(Next.Rect, StepW + Gap + pickW + Gap, 0f, StepW, s.H);
+            Chip.Place(new AvSlot(s.W - ChipW, (s.H - AvGridTokens.ChipStrip) * 0.5f, ChipW, AvGridTokens.ChipStrip));
+        }
         public override void Restyle() { Prev.Restyle(); Pick.Restyle(); Next.Restyle(); Chip.Restyle(); }
+    }
+
+    private sealed class LookRow
+    {
+        public const float H = 28f;
+        private const float LabelW = 58f, BtnW = 28f, Gap = 6f;
+        public readonly RectTransform Rect;
+        public readonly AvControl Minus, Plus;
+        private readonly AvFrame back;
+        private readonly TMP_Text label, value;
+        private readonly Func<string> read;
+
+        public LookRow(RectTransform parent, string key, Func<string> readValue, Action onMinus, Action onPlus)
+        {
+            read = readValue;
+            Rect = AvLay.Child(parent, "Look " + key);
+            back = AvFrame.Add(Rect, "Back", default(AvChamfer));
+            back.Radius = 0f; back.Stroke = 0f; back.Bracket = 0f;
+            AvLay.Fill(back.rectTransform);
+
+            label = AvText.Make(Rect, "Key", AvTextRole.Label, key, TextAlignmentOptions.MidlineLeft);
+            AvText.Fit(label, false); label.overflowMode = TextOverflowModes.Ellipsis;
+            value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
+            AvText.Fit(value, false); value.overflowMode = TextOverflowModes.Ellipsis;
+
+            Minus = AvControl.Make(Rect, new AvControl.Spec("", () => { onMinus?.Invoke(); Refresh(); }, AvButtonStyle.Quiet, AvIcon.Minus));
+            Minus.Bracket = 0f;
+            Plus = AvControl.Make(Rect, new AvControl.Spec("", () => { onPlus?.Invoke(); Refresh(); }, AvButtonStyle.Quiet, AvIcon.Plus));
+            Plus.Bracket = 0f;
+            Refresh();
+            Restyle();
+        }
+
+        public void Refresh() => AvText.Set(value, read?.Invoke());
+
+        public void Place(float x, float y, float w)
+        {
+            AvLay.Place(Rect, x, y, w, H);
+            AvLay.Place(label.rectTransform, 8f, 0f, LabelW, H);
+            float rightX = LabelW + 10f;
+            float minusX = rightX;
+            float plusX = w - BtnW - 2f;
+            float valW = Mathf.Max(24f, plusX - (minusX + BtnW) - Gap * 2f);
+            AvLay.Place(Minus.Rect, minusX, 2f, BtnW, H - 4f);
+            AvLay.Place(value.rectTransform, minusX + BtnW + Gap, 0f, valW, H);
+            AvLay.Place(Plus.Rect, plusX, 2f, BtnW, H - 4f);
+        }
+
+        public void Restyle()
+        {
+            back.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+            label.color = AvInk.Dim;
+            value.color = AvInk.Ink;
+            Minus.Restyle();
+            Plus.Restyle();
+        }
     }
 
     private sealed class LookPart : AvPart
     {
-        public readonly AvStepper[] Steppers = new AvStepper[6];
+        private const float RowGap = 2f;
+        public readonly LookRow[] Rows = new LookRow[6];
         public LookPart(RectTransform parent, string[] values, Action<LookLayer, int> step)
         {
             Rect = AvLay.Child(parent, "Look");
-            for (int i = 0; i < Steppers.Length; i++) { int k = i; LookLayer layer = Layers[i]; Steppers[i] = new AvStepper(Rect, LayerKeys[i], () => values[k], () => step(layer, -1), () => step(layer, 1)) { Parent = this }; }
+            for (int i = 0; i < Rows.Length; i++)
+            {
+                int k = i; LookLayer layer = Layers[i];
+                Rows[i] = new LookRow(Rect, LayerKeys[i], () => values[k], () => step(layer, -1), () => step(layer, 1));
+            }
             Restyle();
         }
-        public void RefreshValues() { foreach (AvStepper s in Steppers) s.Refresh(); }
-        public override float Measure(float width) { float cw = AvFlowMath.ColumnWidth(width, 2, AvGridTokens.Gap), height = 0f; for (int i = 0; i < Steppers.Length; i += 2) height += RowHeight(i, cw) + (i == 0 ? 0f : 2f); return height; }
-        private float RowHeight(int index, float width) => Mathf.Max(Steppers[index].Measure(width), Steppers[index + 1].Measure(width));
-        public override void Place(AvSlot s) { base.Place(s); float cw = AvFlowMath.ColumnWidth(s.W, 2, AvGridTokens.Gap), y = 0f; for (int i = 0; i < Steppers.Length; i += 2) { float height = RowHeight(i, cw); Steppers[i].Place(new AvSlot(0f, y, cw, height)); Steppers[i + 1].Place(new AvSlot(cw + AvGridTokens.Gap, y, cw, height)); y += height + 2f; } }
-        public override void Restyle() { foreach (AvStepper s in Steppers) s.Restyle(); }
+        public void RefreshValues() { foreach (LookRow r in Rows) r.Refresh(); }
+        public override float Measure(float width) => Rows.Length * LookRow.H + (Rows.Length - 1) * RowGap;
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            for (int i = 0; i < Rows.Length; i++)
+                Rows[i].Place(0f, i * (LookRow.H + RowGap), s.W);
+        }
+        public override void Restyle() { foreach (LookRow r in Rows) r.Restyle(); }
     }
 }
 
@@ -888,17 +976,17 @@ internal sealed class FileFace
 internal sealed class WingFileTop : AvPart
 {
     public const float H = 164f;
-    private const float PortraitW = 72f, PortraitH = 96f, TextX = 84f, StampW = 104f, StampH = 24f, TabH = 16f;
+    private const float PortraitSize = 86f, TextX = 96f, StampW = 104f, StampH = 24f, TabH = 16f;
     private static readonly string[] LadderLetters = { "R", "W", "V", "A", "L" };
-    private readonly Image portrait; private readonly AvGaugeGraphic xpBar; private readonly AvFrame portraitBox; private readonly Image[] ticks = new Image[4];
+    private readonly AvPortrait portrait; private readonly AvGaugeGraphic xpBar; private readonly Image[] ticks = new Image[4];
     private readonly AvVector art; private readonly TMP_Text tab, callsign, name, rankLine, stats, radio, ribbonCaption; private readonly TMP_Text[] letters = new TMP_Text[5];
     private readonly WingBadge stamp; private readonly FileFace face = new FileFace();
-    private WingPilot shown; private int look = int.MinValue, faction = int.MinValue; private bool portraitSet; private float width = 300f;
+    private float width = 300f;
 
     public WingFileTop(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "FileTop"); tab = WingInk.Label(Rect, "Tab", AvTextRole.Micro);
-        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portraitBox.Radius = 0f; portraitBox.Stroke = 0f; portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
+        portrait = new AvPortrait(Rect, "Pilot", MfdStrings.Squadron.NoVisual, PortraitSize, 0f) { Cover = true };
         art = AvVector.Create(Rect, "Art", 160); callsign = WingInk.Label(Rect, "Callsign", AvTextRole.Title); name = WingInk.Label(Rect, "Name", AvTextRole.ProseSmall);
         rankLine = WingInk.Label(Rect, "RankLine", AvTextRole.ProseSmall); xpBar = SqdTone.MakeSegments(Rect, "XpBar", 10, 1.5f);
         for (int i = 0; i < ticks.Length; i++) ticks[i] = AvLay.Solid(Rect, "Tick" + i, Color.clear);
@@ -908,13 +996,7 @@ internal sealed class WingFileTop : AvPart
         stamp = new WingBadge(Rect, 6f, true); Restyle();
     }
 
-    public void SetPilot(WingPilot pilot)
-    {
-        int currentFaction = pilot != null && pilot.PortraitFaction >= 0 ? pilot.PortraitFaction : PortraitFactions.Local;
-        if (portraitSet && ReferenceEquals(pilot, shown) && look == WingPilotRoster.LookVersion && faction == currentFaction) return;
-        portraitSet = true; shown = pilot; look = WingPilotRoster.LookVersion; faction = currentFaction;
-        portrait.sprite = PilotPortrait.For(pilot); portrait.enabled = portrait.sprite != null; AvBind.Color(portrait, pilot != null ? Color.white : Color.white.WithAlpha(0.3f));
-    }
+    public void SetPilot(WingPilot pilot) => portrait.SetPilot(pilot);
 
     public void Show(FileFace f)
     {
@@ -932,21 +1014,22 @@ internal sealed class WingFileTop : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; float rightW = s.W - TextX;
-        AvBind.Place(tab.rectTransform, 0f, 0f, s.W, TabH); AvBind.Place(portraitBox.rectTransform, 0f, 22f, PortraitW, PortraitH); AvBind.Place(portrait.rectTransform, 1f, 23f, PortraitW - 2f, PortraitH - 2f);
+        AvBind.Place(tab.rectTransform, 0f, 0f, s.W, TabH);
+        portrait.Place(new AvSlot(0f, 22f, PortraitSize, PortraitSize));
         AvBind.Place(callsign.rectTransform, TextX, 20f, rightW - StampW - 8f, 20f); AvBind.Place(name.rectTransform, TextX, 40f, rightW - StampW - 8f, 16f);
         stamp.Place(s.W - StampW, 24f, StampW, StampH); AvBind.Place(rankLine.rectTransform, TextX + 22f, 58f, rightW - 22f, 16f); AvBind.Place(xpBar.rectTransform, TextX, 80f, rightW, 6f);
         for (int i = 0; i < ticks.Length; i++) AvBind.Place(ticks[i].rectTransform, TextX + rightW * PilotXp.Tick(i + 1), 78f, 1f, 10f);
         float cell = rightW / letters.Length;
         for (int i = 0; i < letters.Length; i++) AvBind.Place(letters[i].rectTransform, TextX + i * cell + 18f, 90f, cell - 18f, 16f);
         AvBind.Place(stats.rectTransform, TextX, 108f, rightW, 16f); AvBind.Place(radio.rectTransform, TextX, 124f, rightW, 16f);
-        AvBind.Place(ribbonCaption.rectTransform, 0f, 124f, TextX - 6f, 16f);
+        AvBind.Place(ribbonCaption.rectTransform, 0f, 114f, TextX - 6f, 16f);
         Draw();
     }
 
     private void Draw()
     {
         AvQuadBuffer b = art.Buffer; b.Clear(); var ink = new WingInk(b, H);
-        ink.Clip(PortraitW - 22f, 14f, AvStyleHost.FuiColor("ink-dim", AvTheme.Disabled)); float rightW = width - TextX;
+        ink.Clip(PortraitSize - 22f, 14f, AvStyleHost.FuiColor("ink-dim", AvTheme.Disabled)); float rightW = width - TextX;
         ink.Rank(TextX + 9f, 66f, 14f, face.Rank, WingRankColor.Of(face.Rank)); float cell = rightW / letters.Length;
         for (int i = 0; i < letters.Length; i++) ink.Rank(TextX + i * cell + 8f, 97f, 12f, (WingRank)i, i == (int)face.Rank ? WingRankColor.Of((WingRank)i) : AvInk.Dim);
         float x = TextX;
@@ -975,7 +1058,7 @@ internal sealed class WingFileTop : AvPart
     {
         AvBind.Color(tab, WmcState.Color("info"));
 
-        portraitBox.Paint(AvStyleHost.FuiColor("inert", AvTheme.SurfaceInert), Color.clear);
+        portrait.Restyle();
         AvBind.Color(callsign, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)); AvBind.Color(name, AvInk.Dim); AvBind.Color(rankLine, AvInk.Dim); AvBind.Color(stats, AvInk.Ink); AvBind.Color(radio, AvInk.Dim); AvBind.Color(ribbonCaption, AvInk.Dim);
         SqdTone.SetBar(xpBar, float.IsNaN(face.Xp) ? 0f : face.Xp, face.Dim ? AvInk.Dim : AvStyleHost.FuiColor("friendly", AvTheme.Friendly), AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert));
         Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline); foreach (Image t in ticks) AvBind.Color(t, hairline);
@@ -988,9 +1071,9 @@ internal sealed class IdCardFace { public string Callsign = "", Name = "", RankW
 
 internal sealed class WingIdCard : AvPart
 {
-    private const float PadX = 10f, PortraitW = 72f, PortraitH = 96f, HeadH = 40f, FieldsX = 96f, KeyW = 62f, RowH = 16f, Pitch = 20f, InsigniaW = 28f, InsigniaH = 32f;
+    private const float PadX = 10f, PortraitSize = 90f, HeadH = 40f, FieldsX = 112f, KeyW = 62f, RowH = 16f, Pitch = 20f, InsigniaW = 28f, InsigniaH = 32f;
     private static readonly string[] Keys = { "CALLSIGN", "NAME", "RANK", "RADIO" };
-    private readonly AvFrame frame, portraitBox; private readonly Image portrait; private readonly AvVector art; private readonly WingInsigniaImage mark;
+    private readonly AvFrame frame; private readonly AvPortrait portrait; private readonly AvVector art; private readonly WingInsigniaImage mark;
     private readonly TMP_Text title, subtitle, number, bio; private readonly TMP_Text[] key = new TMP_Text[4], value = new TMP_Text[4];
     private readonly IdCardFace face = new IdCardFace(); private readonly int[] bars = new int[PersonnelFile.Bars]; private float width = 300f;
 
@@ -1001,7 +1084,7 @@ internal sealed class WingIdCard : AvPart
         title = WingInk.Label(Rect, "Title", AvTextRole.Head, text: SquadronWords.SquadronTitle);
         subtitle = WingInk.Label(Rect, "Subtitle", AvTextRole.Micro, text: MfdStrings.Wing.AircrewIdentificationNotTransferable);
         number = WingInk.Label(Rect, "Number", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
-        portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portraitBox.Radius = 0f; portraitBox.Stroke = 0f; portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
+        portrait = new AvPortrait(Rect, "Portrait", MfdStrings.Squadron.NoVisual, PortraitSize, 0f) { Cover = true };
         for (int i = 0; i < 4; i++) { key[i] = WingInk.Label(Rect, "Key" + Keys[i], AvTextRole.Micro, text: Keys[i]); value[i] = WingInk.Label(Rect, "Value" + Keys[i], AvTextRole.Label); }
         bio = AvText.Make(Rect, "Bio", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true); Restyle();
     }
@@ -1013,23 +1096,23 @@ internal sealed class WingIdCard : AvPart
         AvBind.Text(number, f.Number); AvBind.Text(value[0], f.Callsign.Length > 0 ? "\"" + f.Callsign + "\"" : WmcText.Unknown);
         AvBind.Text(value[1], f.Name.Length > 0 ? f.Name.ToUpperInvariant() : WmcText.Unknown);
         AvBind.Text(value[2], f.RankWord); AvBind.Text(value[3], f.Radio); AvBind.Text(bio, f.Bio);
-        portrait.sprite = f.Portrait; portrait.enabled = f.Portrait != null;
+        portrait.Set(f.Portrait);
         PersonnelFile.Pattern(f.Callsign, f.Name, bars); Draw(); if (bioMoved) Changed();
     }
 
     private float BioW(float w) => w - 2f * PadX;
     private float BioHeight(float w) => bio.text.Length == 0 ? 0f : AvText.Height(bio, BioW(w)) + 4f;
-    public override float Measure(float w) => HeadH + PortraitH + 16f + BioHeight(w) + 6f;
+    public override float Measure(float w) => HeadH + PortraitSize + 18f + BioHeight(w) + 6f;
 
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W;
-        AvBind.Place(title.rectTransform, PadX + 40f, 6f, s.W - PadX - 40f - 96f, 16f); AvBind.Place(subtitle.rectTransform, PadX + 40f, 22f, s.W - PadX - 40f - 10f, 16f);
+        AvBind.Place(title.rectTransform, PadX + 36f, 6f, s.W - PadX - 36f - 96f, 16f); AvBind.Place(subtitle.rectTransform, PadX + 36f, 22f, s.W - PadX - 36f - 10f, 16f);
         AvBind.Place(number.rectTransform, s.W - PadX - 90f, 6f, 90f, 16f); mark.Place(PadX, 4f, InsigniaW, InsigniaH);
-        float py = HeadH + 4f; AvBind.Place(portraitBox.rectTransform, PadX, py, PortraitW, PortraitH); AvBind.Place(portrait.rectTransform, PadX + 1f, py + 1f, PortraitW - 2f, PortraitH - 2f);
-        float vw = s.W - FieldsX - PadX - KeyW;
-        for (int i = 0; i < 4; i++) { float y = py + i * Pitch; AvBind.Place(key[i].rectTransform, FieldsX, y, KeyW, RowH); float dx = i == 2 ? 22f : 0f; AvBind.Place(value[i].rectTransform, FieldsX + KeyW + dx, y, vw - dx, RowH); }
-        float by = py + PortraitH + 6f; AvBind.Place(bio.rectTransform, PadX, by, BioW(s.W), BioHeight(s.W) > 0f ? BioHeight(s.W) - 4f : 0f); Draw();
+        float py = HeadH + 4f; portrait.Place(new AvSlot(PadX, py, PortraitSize, PortraitSize));
+        float vw = Mathf.Max(20f, s.W - FieldsX - PadX - KeyW);
+        for (int i = 0; i < 4; i++) { float y = py + i * Pitch; AvBind.Place(key[i].rectTransform, FieldsX, y, KeyW, RowH); float dx = i == 2 ? 22f : 0f; AvBind.Place(value[i].rectTransform, FieldsX + KeyW + dx, y, Mathf.Max(16f, vw - dx), RowH); }
+        float by = py + PortraitSize + 8f; AvBind.Place(bio.rectTransform, PadX, by, BioW(s.W), BioHeight(s.W) > 0f ? BioHeight(s.W) - 4f : 0f); Draw();
     }
 
     private void Draw()
@@ -1038,7 +1121,7 @@ internal sealed class WingIdCard : AvPart
         if (!mark.Show()) ink.Insignia(PadX, 4f, InsigniaW, InsigniaH, AvStyleHost.FuiColor("frame", AvTheme.Frame), WmcState.Color("warn"));
         ink.Rect(PadX, HeadH - 2f, width - 2f * PadX, 1f, AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
         float py = HeadH + 4f; ink.Rank(FieldsX + KeyW + 8f, py + 2 * Pitch + RowH * 0.5f, 14f, face.Rank, WingRankColor.Of(face.Rank));
-        ink.Barcode(FieldsX, py + 4 * Pitch + 2f, 12f, bars, bars.Length, 1.6f, AvInk.Dim); art.Commit();
+        ink.Barcode(FieldsX, py + 4 * Pitch + 2f, 10f, bars, bars.Length, 1.5f, AvInk.Dim); art.Commit();
     }
 
     public override void Restyle()
@@ -1048,8 +1131,7 @@ internal sealed class WingIdCard : AvPart
         frame.SetLeftBar(2.5f, picked);
         frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
 
-
-        portraitBox.Paint(AvStyleHost.FuiColor("inert", AvTheme.SurfaceInert), Color.clear);
+        portrait.Restyle();
         AvBind.Color(title, AvInk.Ink);
         Color dim = AvInk.Dim; AvBind.Color(subtitle, dim); AvBind.Color(number, dim); AvBind.Color(bio, dim);
         for (int i = 0; i < 4; i++) { AvBind.Color(key[i], dim); AvBind.Color(value[i], AvInk.Ink); }

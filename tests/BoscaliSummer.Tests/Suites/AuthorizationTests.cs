@@ -261,7 +261,7 @@ internal static class AuthorizationTests
             TestRunner.AssertNear(1f, OpsDoctrine.CooldownFactor(new OpsDoctrineState(3, 0, 0, 0, 0, 3, 3)), 1e-5f, "and earns no combined-arms bonus");
         });
 
-        TestRunner.Run("Base paths partition the 18 modules: COMMAND 9, OPS 6, SKILL 3, each on one subpath", () =>
+        TestRunner.Run("Base paths partition the 24 modules: COMMAND 15, OPS 6, SKILL 3, each on one subpath", () =>
         {
             var count = new int[OpsPaths.Count];
             for (int m = 0; m < OpsDoctrine.ModuleCount; m++)
@@ -277,6 +277,8 @@ internal static class AuthorizationTests
                 TestRunner.Assert(listed, $"{module}: {d.Subpath} is a line of {path}");
 
                 OpsSubpath want = d.IsCore ? OpsSubpath.Strategic
+                    : d.IsFortify ? OpsSubpath.Fortification
+                    : d.IsSecurity ? OpsSubpath.Security
                     : d.IsSkill ? (d.Subpath == OpsSubpath.Wing ? OpsSubpath.Wing : OpsSubpath.Pilot)
                     : d.Family switch
                     {
@@ -287,16 +289,16 @@ internal static class AuthorizationTests
                     };
                 TestRunner.AssertEqual(want, d.Subpath, $"{module} subpath");
             }
-            TestRunner.AssertEqual(9, count[(int)OpsPath.Command], "COMMAND: core track, Fires, SOF");
+            TestRunner.AssertEqual(15, count[(int)OpsPath.Command], "COMMAND: core track, Fires, SOF, Fortification, Security");
             TestRunner.AssertEqual(6, count[(int)OpsPath.Ops], "OPS: Space, Cyber");
             TestRunner.AssertEqual(3, count[(int)OpsPath.Skill], "SKILL: the skill line");
             for (int p = 0; p < OpsPaths.Count; p++) TestRunner.AssertEqual(count[p], OpsPaths.Capacity((OpsPath)p), $"{(OpsPath)p} capacity is its module count");
 
-            var s = new OpsDoctrineState(2, 1, 3, 1, 2, 7, 1);
-            TestRunner.AssertEqual(5, OpsPaths.Standing(OpsPath.Command, s), "core 2 + fires 1 + sof 2");
+            var s = new OpsDoctrineState(2, 1, 3, 1, 2, 7, 1, 2, 1);
+            TestRunner.AssertEqual(8, OpsPaths.Standing(OpsPath.Command, s), "core 2 + fires 1 + sof 2 + fortify 2 + security 1");
             TestRunner.AssertEqual(4, OpsPaths.Standing(OpsPath.Ops, s), "space 3 + cyber 1");
             TestRunner.AssertEqual(1, OpsPaths.Standing(OpsPath.Skill, s), "skill 1");
-            TestRunner.AssertEqual("STRATEGIC 2 · ARTILLERY 1 · SPEC OPS 2", OpsPaths.Lines(OpsPath.Command, in s), "command lines");
+            TestRunner.AssertEqual("STRATEGIC 2 · FORTIFICATION 2 · SECURITY 1 · ARTILLERY 1 · SPEC OPS 2", OpsPaths.Lines(OpsPath.Command, in s), "command lines");
             TestRunner.AssertEqual("SPACE 3 · EW / CYBER 1", OpsPaths.Lines(OpsPath.Ops, in s), "ops lines");
             TestRunner.AssertEqual("1 of 3 buildings standing", OpsPaths.Lines(OpsPath.Skill, in s), "skill lines");
             TestRunner.AssertEqual("COMMAND", OpsPaths.Name(OpsPath.Command), "command name");
@@ -419,7 +421,7 @@ internal static class AuthorizationTests
             TestRunner.Assert(choices.Count > 0, "but inside a DIRECT ACTION team's reach");
         });
 
-        TestRunner.Run("OpsBaseLayout plots the skill line on the side with room, behind the core track", () =>
+        TestRunner.Run("OpsBaseLayout plots the skill line evenly across the radial ring around the central hub", () =>
         {
             var ground = new Flat();
             var plots = new List<OpsPlot>();
@@ -436,13 +438,18 @@ internal static class AuthorizationTests
             int left = 0, right = 0;
             for (int i = 0; i < plots.Count; i++)
             {
-                if (plots[i].Side < 0) left++;
-                else right++;
+                if (plots[i].Ring > 0)
+                {
+                    if (plots[i].Side < 0) left++;
+                    else right++;
+                }
                 for (int j = i + 1; j < plots.Count; j++)
-                    if (plots[i].Side == plots[j].Side)
-                        TestRunner.Assert(MathF.Abs(plots[i].Z - plots[j].Z) >= 20.9f, $"{plots[i].Module} and {plots[j].Module} keep a row apart");
+                {
+                    float dx = plots[i].X - plots[j].X, dz = plots[i].Z - plots[j].Z;
+                    TestRunner.Assert(MathF.Sqrt(dx * dx + dz * dz) >= 18f, $"{plots[i].Module} and {plots[j].Module} keep clear radial separation");
+                }
             }
-            TestRunner.Assert(Math.Abs(left - right) <= 1, $"the lane stays even ({left} left, {right} right)");
+            TestRunner.Assert(Math.Abs(left - right) <= 1, $"radial semicircles stay balanced ({left} west, {right} east)");
 
             var pieces = new List<OpsPiece>();
             for (int i = 0; i < plots.Count; i++) OpsBaseLayout.Expand(plots[i], 77, ground, pieces);

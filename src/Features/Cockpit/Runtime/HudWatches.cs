@@ -109,7 +109,6 @@ internal sealed class CountermeasureWatch
                 names[s] = part.displayName;
                 stations[s] = default;
             }
-            if (stations[s].Icon == 0) stations[s].Icon = StoreIcons.Id(part.displayImage);
             stations[s].Max += MaxOf(part);
             stations[s].Chargeable |= part.chargeable;
             stations[s].Mask |= MaskOf(part.GetThreatTypes());

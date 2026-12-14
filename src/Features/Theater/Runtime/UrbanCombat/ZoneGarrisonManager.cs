@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
+using BoscaliSummer.Features.Theater.Runtime.War;
 using BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
@@ -15,6 +18,20 @@ namespace BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 {
     internal const string NamePrefix = "BoscaliSummer:Garrison:";
+    private const int ZoneKeyBase = -1_000_000_000;
+
+    internal static int ZoneKey(int zoneId) => ZoneKeyBase - Mathf.Abs(zoneId);
+
+    private sealed class TownZoneInfo
+    {
+        public int ZoneId;
+        public int Key;
+        public string Name;
+        public GlobalPosition GlobalCenter;
+        public float Radius;
+        public FactionHQ Owner;
+        public bool Seeded;
+    }
 
     private sealed class PendingCapture
     {
@@ -113,6 +130,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private readonly Dictionary<int, Bounds> shellBounds = new Dictionary<int, Bounds>(512);
     private readonly Dictionary<int, int> urbanTiers = new Dictionary<int, int>();
     private readonly List<UrbanZone> urbanIndex = new List<UrbanZone>(32);
+    private readonly Dictionary<int, TownZoneInfo> townZones = new Dictionary<int, TownZoneInfo>(32);
+    private readonly Dictionary<int, TownZoneInfo> townZonesByKey = new Dictionary<int, TownZoneInfo>(32);
+    private readonly WarSideMap sideMap = new WarSideMap();
     private readonly List<Unit> scratchUnits = new List<Unit>(64);
     private readonly List<Building> clientNestScratch = new List<Building>(RooftopPlacement.MaxBuildings);
     private readonly Dictionary<GameObject, ShellState> shellStates = new Dictionary<GameObject, ShellState>();
@@ -164,6 +184,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     internal void TeardownReset()
     {
         ResetForScene();
+        TheaterState.UnbindZoneUrban();
         boundsRenderers.Clear();
         SiegeEvent = null;
         urban = null;
@@ -211,6 +232,286 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         }
         if (!Instance.records.TryGetValue(airbase.GetInstanceID(), out GarrisonRecord record)) return 0;
         return Mathf.Max(record.InitialNests, record.Defenses.Count);
+    }
+
+    internal static int TierForZone(int zoneId)
+    {
+        if (zoneId <= 0 || Instance == null || !SiegeActive) return 0;
+        int key = ZoneKey(zoneId);
+        if (GameAccess.IsServer())
+        {
+            if (Instance.urbanTiers.TryGetValue(key, out int townTier)) return townTier;
+            return Instance.TryFindAirbaseForZone(zoneId, out Airbase ab) ? TierFor(ab) : 0;
+        }
+        if (WarState.TryGetZone(zoneId, out WarZoneView zv))
+            return NestRegistry.TierForZone(GarrisonMarkerInfo.SanitizeZone(zv.Name));
+        return 0;
+    }
+
+    internal static int IntactNestsForZone(int zoneId)
+    {
+        if (zoneId <= 0 || Instance == null || !SiegeActive) return 0;
+        int key = ZoneKey(zoneId);
+        if (GameAccess.IsServer())
+        {
+            if (Instance.records.TryGetValue(key, out GarrisonRecord record))
+            {
+                if (Instance.townZones.TryGetValue(zoneId, out TownZoneInfo info) &&
+                    info.Owner != null && record.Owner != info.Owner)
+                    return 0;
+                int intact = 0;
+                for (int i = 0; i < record.Defenses.Count; i++)
+                {
+                    Building defense = record.Defenses[i];
+                    if (defense != null && !defense.disabled && defense.NetworkHQ == record.Owner) intact++;
+                }
+                return intact;
+            }
+            return Instance.TryFindAirbaseForZone(zoneId, out Airbase ab) ? IntactNestsFor(ab) : 0;
+        }
+        if (WarState.TryGetZone(zoneId, out WarZoneView zv))
+        {
+            FactionHQ owner = Instance.ResolveHqForSide(zv.Owner);
+            if (owner != null)
+                return NestRegistry.IntactCount(GarrisonMarkerInfo.SanitizeZone(zv.Name), owner);
+        }
+        return 0;
+    }
+
+    internal static int InitialNestsForZone(int zoneId)
+    {
+        if (zoneId <= 0 || Instance == null || !SiegeActive) return 0;
+        int key = ZoneKey(zoneId);
+        if (GameAccess.IsServer())
+        {
+            if (Instance.records.TryGetValue(key, out GarrisonRecord record))
+                return Mathf.Max(record.InitialNests, record.Defenses.Count);
+            return Instance.TryFindAirbaseForZone(zoneId, out Airbase ab) ? InitialNestsFor(ab) : 0;
+        }
+        if (WarState.TryGetZone(zoneId, out WarZoneView zv))
+        {
+            FactionHQ owner = Instance.ResolveHqForSide(zv.Owner);
+            if (owner != null)
+            {
+                string zone = GarrisonMarkerInfo.SanitizeZone(zv.Name);
+                return Mathf.Max(NestRegistry.IntactCount(zone, owner), NestRegistry.KnownCount(zone, owner));
+            }
+        }
+        return 0;
+    }
+
+    internal bool QueryZoneUrban(int zoneId, out int tier, out int intactNests, out int initialNests)
+    {
+        tier = TierForZone(zoneId);
+        intactNests = IntactNestsForZone(zoneId);
+        initialNests = InitialNestsForZone(zoneId);
+        if (zoneId <= 0) return false;
+        return tier > 0 || intactNests > 0 || initialNests > 0 ||
+            townZones.ContainsKey(zoneId) || TryFindAirbaseForZone(zoneId, out _);
+    }
+
+    internal bool TryFortifyZone(int zoneId, byte side)
+    {
+        if (!GameAccess.IsServer() || zoneId <= 0 || side == 0) return false;
+        FactionHQ owner = ResolveHqForSide(side);
+        if (owner == null) return false;
+        int defaultShells = Urban != null ? Mathf.Clamp(Urban.GarrisonsPerZone.Value, 1, RooftopPlacement.MaxPerZone) : 3;
+        return FortifyZone(zoneId, owner, defaultShells, 1f);
+    }
+
+    internal void EnsureTownZone(int zoneId, string name, Vector3 center, float radius, FactionHQ owner)
+    {
+        if (zoneId <= 0 || !GameAccess.IsServer() || !BoscaliMission.FortificationsAllowed ||
+            !MissionProfile.AllowsModule("urban-combat"))
+            return;
+
+        int key = ZoneKey(zoneId);
+        string safeName = string.IsNullOrWhiteSpace(name) ? "Zone_" + zoneId : name.Trim();
+        float effectiveRadius = Mathf.Max(radius, GarrisonMath.MinZoneSearchRadius);
+
+        bool ownerChanged = false;
+        if (!townZones.TryGetValue(zoneId, out TownZoneInfo info))
+        {
+            info = new TownZoneInfo
+            {
+                ZoneId = zoneId,
+                Key = key,
+                Name = safeName,
+                GlobalCenter = center.ToGlobalPosition(),
+                Radius = effectiveRadius,
+                Owner = owner,
+                Seeded = false,
+            };
+            townZones[zoneId] = info;
+            townZonesByKey[key] = info;
+        }
+        else
+        {
+            info.Name = safeName;
+            info.GlobalCenter = center.ToGlobalPosition();
+            info.Radius = effectiveRadius;
+            if (info.Owner != owner)
+            {
+                ownerChanged = true;
+                info.Owner = owner;
+                info.Seeded = false;
+                if (records.TryGetValue(key, out GarrisonRecord oldRecord) && oldRecord.Owner != owner)
+                    ClearRecord(key);
+            }
+        }
+
+        if (info.Seeded && !ownerChanged && urbanTiers.ContainsKey(key)) return;
+
+        if (shellCatalogue.Count == 0) RefreshCatalogue();
+        Scene scene = SceneManager.GetActiveScene();
+        List<GameObject> candidates = FindCandidatesAt(center, effectiveRadius, scene);
+        int tier = SiegeActive ? SiegeMath.ComputeTier(candidates.Count) : 0;
+        urbanTiers[key] = tier;
+        urbanIndexAt = 0f;
+
+        if (owner == null || Urban == null || !Urban.GarrisonsEnabled.Value || candidates.Count == 0)
+        {
+            info.Seeded = true;
+            return;
+        }
+
+        BuildingDefinition defense = RooftopPlacement.ResolveDefinition(0, 0, 0);
+        if (defense == null || defense.unitPrefab == null || NetworkSceneSingleton<Spawner>.i == null)
+            return;
+
+        info.Seeded = true;
+        if (tier < 1 || records.ContainsKey(key) || HasCaptureJob(key)) return;
+
+        int generation = generations.TryGetValue(key, out int oldGen) ? oldGen + 1 : 1;
+        generations[key] = generation;
+        GarrisonMath.Shuffle(candidates, GarrisonMath.ComputeCaptureSeed(info.Name, owner.GetInstanceID(), generation));
+        int effective = SiegeMath.EffectiveGarrisons(Urban.GarrisonsPerZone.Value, tier, RooftopPlacement.MaxPerZone);
+        int count = GarrisonMath.ComputeCaptureAllocation(
+            Mathf.Min(effective, 4), RooftopPlacement.MaxPerZone, CountDefenses(), RooftopPlacement.MaxBuildings);
+        if (count <= 0) return;
+
+        var record = new GarrisonRecord { Owner = owner };
+        records[key] = record;
+        EnqueueCaptureJob(null, owner, key, tier, count, generation, candidates, 0, record, info.Name);
+    }
+
+    internal bool FortifyZone(int zoneId, FactionHQ owner, int shells, float cityGeneralBonus = 1f)
+    {
+        if (!BoscaliMission.FortificationsAllowed || !MissionProfile.AllowsModule("urban-combat") ||
+            !GameAccess.IsServer() || zoneId <= 0 || owner == null ||
+            Urban == null || !Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null)
+            return false;
+
+        float bonusMult = cityGeneralBonus > 1f
+            ? Mathf.Clamp(cityGeneralBonus, 1f, 3f)
+            : cityGeneralBonus > 0f && cityGeneralBonus < 1f ? 1f + cityGeneralBonus : 1f;
+        int scaledShells = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(1, shells) * bonusMult), 1, RooftopPlacement.MaxPerZone);
+
+        // If this WarZone maps to an airbase, delegate to the airbase fortify pipeline.
+        if (!townZones.ContainsKey(zoneId) && TryFindAirbaseForZone(zoneId, out Airbase airbase) &&
+            airbase != null && !airbase.AttachedAirbase && airbase.CurrentHQ == owner)
+        {
+            return Fortify(airbase, owner, scaledShells);
+        }
+
+        if (!townZones.TryGetValue(zoneId, out TownZoneInfo info))
+        {
+            if (!WarState.TryGetZone(zoneId, out WarZoneView zv)) return false;
+            Vector3 localCenter = new GlobalPosition(zv.X, 0f, zv.Z).ToLocalPosition();
+            EnsureTownZone(zoneId, zv.Name, localCenter, zv.RadiusM, owner);
+            if (!townZones.TryGetValue(zoneId, out info)) return false;
+        }
+        else if (info.Owner != owner)
+        {
+            info.Owner = owner;
+            if (records.TryGetValue(info.Key, out GarrisonRecord prevRec) && prevRec.Owner != owner)
+                ClearRecord(info.Key);
+        }
+
+        BuildingDefinition defense = RooftopPlacement.ResolveDefinition(0, 0, 0);
+        if (defense == null || defense.unitPrefab == null) return false;
+
+        Vector3 center = info.GlobalCenter.ToLocalPosition();
+        Scene scene = SceneManager.GetActiveScene();
+        List<GameObject> candidates = FindCandidatesAt(center, info.Radius, scene);
+        if (candidates.Count == 0 && RefreshCatalogue())
+            candidates = FindCandidatesAt(center, info.Radius, scene);
+        if (candidates.Count == 0) return false;
+
+        int key = info.Key;
+        if (!urbanTiers.ContainsKey(key))
+        {
+            urbanTiers[key] = SiegeActive ? SiegeMath.ComputeTier(candidates.Count) : 0;
+            urbanIndexAt = 0f;
+        }
+
+        int currentCount = records.TryGetValue(key, out GarrisonRecord existing) ? existing.Defenses.Count : 0;
+        int wanted = GarrisonMath.ComputeFortifyAllocation(scaledShells, currentCount, RooftopPlacement.MaxPerZone, out int syncMax, out _);
+        int placed = 0;
+        int nextIdx = 0;
+        int scanCap = Mathf.Min(candidates.Count, GarrisonMath.MaxFortifyScan);
+        for (int tries = 0; nextIdx < scanCap && placed < syncMax && tries < GarrisonMath.MaxFortifyTries; nextIdx++)
+        {
+            if (!FitsNest(candidates[nextIdx])) continue;
+            tries++;
+            if (Occupy(candidates[nextIdx], owner, null, key, "Fortify:", isAssault: false)) placed++;
+        }
+
+        if (placed < wanted && nextIdx < candidates.Count && captureJobs.Count < GarrisonMath.MaxCaptureJobs)
+        {
+            if (!records.TryGetValue(key, out GarrisonRecord record))
+            {
+                record = new GarrisonRecord { Owner = owner };
+                records[key] = record;
+            }
+            urbanTiers.TryGetValue(key, out int tier);
+            int targetCount = GarrisonMath.ComputeFortifyTargetCount(record.Defenses.Count, wanted, placed, RooftopPlacement.MaxPerZone);
+            int generation = generations.TryGetValue(key, out int g) ? g : 1;
+            EnqueueCaptureJob(null, owner, key, tier, targetCount, generation, candidates, nextIdx, record, info.Name);
+            return true;
+        }
+        return placed > 0;
+    }
+
+    private bool TryFindAirbaseForZone(int zoneId, out Airbase airbase)
+    {
+        airbase = null;
+        if (!WarState.TryGetZone(zoneId, out WarZoneView zv) || zv.Kind != WarZoneKind.Airbase) return false;
+        Vector3 localCenter = new GlobalPosition(zv.X, 0f, zv.Z).ToLocalPosition();
+        float maxRadius = Mathf.Max(zv.RadiusM, 1200f);
+        float bestSq = maxRadius * maxRadius;
+        List<Airbase> list = GetAirbases();
+        for (int i = 0; i < list.Count; i++)
+        {
+            Airbase ab = list[i];
+            if (ab == null || ab.AttachedAirbase) continue;
+            Vector3 d = AirbaseCenter(ab) - localCenter;
+            float dSq = GarrisonMath.FlatDistanceSq(d.x, d.z);
+            if (dSq <= bestSq)
+            {
+                bestSq = dSq;
+                airbase = ab;
+            }
+        }
+        return airbase != null;
+    }
+
+    private FactionHQ ResolveHqForSide(byte side)
+    {
+        if (side == 0) return null;
+        var hqs = FactionRegistry.GetAllHQs();
+        if (hqs == null) return null;
+        foreach (FactionHQ hq in hqs)
+            if (hq != null && sideMap.SideOf(hq) == side)
+                return hq;
+        return null;
+    }
+
+    private bool IsZoneOwnerStillMatching(int key, Airbase airbase, FactionHQ owner)
+    {
+        if (airbase != null) return airbase.CurrentHQ == owner;
+        if (townZonesByKey.TryGetValue(key, out TownZoneInfo info)) return info.Owner == owner;
+        return true;
     }
 
     internal static int ActiveBreachesFor(Airbase airbase)
@@ -334,9 +635,28 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             return;
         }
         Instance.DetachShellAt(record, index, go, state, restoreHp: false);
-        string zoneName = state.Airbase != null ? GetAirbaseName(state.Airbase) : go.name;
-        int remaining = state.Airbase != null ? IntactNestsFor(state.Airbase) : 0;
-        SiegeEvent?.Invoke(remaining == 0 && state.Airbase != null ? UrbanSiegeEventKind.CityCleared : UrbanSiegeEventKind.StrongpointCollapsed,
+        string zoneName;
+        int remaining;
+        bool hasTrackedZone;
+        if (state.Airbase != null)
+        {
+            zoneName = GetAirbaseName(state.Airbase);
+            remaining = IntactNestsFor(state.Airbase);
+            hasTrackedZone = true;
+        }
+        else if (Instance.townZonesByKey.TryGetValue(state.Key, out TownZoneInfo town))
+        {
+            zoneName = town.Name;
+            remaining = IntactNestsForZone(town.ZoneId);
+            hasTrackedZone = true;
+        }
+        else
+        {
+            zoneName = go.name;
+            remaining = 0;
+            hasTrackedZone = false;
+        }
+        SiegeEvent?.Invoke(remaining == 0 && hasTrackedZone ? UrbanSiegeEventKind.CityCleared : UrbanSiegeEventKind.StrongpointCollapsed,
             zoneName, remaining);
         if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo("[GARRISON] Nest lost with destroyed shell " + go.name + ".");
@@ -390,7 +710,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             Urban != null && Urban.GarrisonsEnabled.Value,
             state.Definition != null,
             state.Spawns,
-            state.Airbase == null || state.Airbase.CurrentHQ == record.Owner,
+            IsZoneOwnerStillMatching(state.Key, state.Airbase, record.Owner),
             IsBreaching(shell),
             HasEnemyGroundNear(shell.transform.position, GarrisonMath.NearbyEnemyRadius, record.Owner),
             IsZonePinnedAtFloor(state.Airbase, record.Owner));
@@ -487,6 +807,13 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             float range = ((ICapturable)airbase).CaptureRange;
             if (range < GarrisonMath.MinCaptureRange || urbanIndex.Count >= GarrisonMath.MaxUrbanIndex) continue;
             urbanIndex.Add(new UrbanZone { Center = AirbaseCenter(airbase), RadiusSq = range * range, Tier = tier });
+        }
+        foreach (TownZoneInfo tz in townZones.Values)
+        {
+            if (urbanIndex.Count >= GarrisonMath.MaxUrbanIndex) break;
+            if (!urbanTiers.TryGetValue(tz.Key, out int tier) || tier < 1) continue;
+            float range = Mathf.Max(tz.Radius, GarrisonMath.MinCaptureRange);
+            urbanIndex.Add(new UrbanZone { Center = tz.GlobalCenter.ToLocalPosition(), RadiusSq = range * range, Tier = tier });
         }
     }
 
@@ -781,18 +1108,27 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         Bounds bounds = GetShellBounds(shell);
         int seed = shell.GetInstanceID() % 3;
         int tier = 0;
+        string zoneLabel = null;
         if (airbase != null)
         {
-            seed = GarrisonComposition.ZoneSeed(GetAirbaseName(airbase));
+            zoneLabel = GetAirbaseName(airbase);
+            seed = GarrisonComposition.ZoneSeed(zoneLabel);
             urbanTiers.TryGetValue(airbase.GetInstanceID(), out tier);
+        }
+        else if (townZonesByKey.TryGetValue(key, out TownZoneInfo tz))
+        {
+            zoneLabel = tz.Name;
+            seed = GarrisonComposition.ZoneSeed(zoneLabel);
+            urbanTiers.TryGetValue(key, out tier);
         }
         BuildingDefinition defense = RooftopPlacement.ResolveDefinition(slot, seed, tier);
         if (defense == null || !RooftopPlacement.TryPlace(shell, bounds, defense,
             out Vector3 position, out Quaternion rotation, out Vector4 roofExtents)) return false;
         int generation = generations.TryGetValue(key, out int current) ? current + 1 : 1;
         generations[key] = generation;
-        string sanitized = airbase != null ? GarrisonMarkerInfo.SanitizeZone(GetAirbaseName(airbase)) : string.Empty;
-        GarrisonMath.BuildDefenseNameParts(RooftopPlacement.NamePrefix, sanitized, airbase != null,
+        bool hasZone = !string.IsNullOrEmpty(zoneLabel);
+        string sanitized = hasZone ? GarrisonMarkerInfo.SanitizeZone(zoneLabel) : string.Empty;
+        GarrisonMath.BuildDefenseNameParts(RooftopPlacement.NamePrefix, sanitized, hasZone,
             shell.GetInstanceID(), generation, slot, tier, tag, out string nameHead, out string nameTail);
         Building core = NetworkSceneSingleton<Spawner>.i.SpawnBuilding(
             defense.unitPrefab, position.ToGlobalPosition(), rotation, owner, airbase,
@@ -878,6 +1214,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             seenShells.Clear();
             urbanTiers.Clear();
             urbanIndex.Clear();
+            townZones.Clear();
+            townZonesByKey.Clear();
+            sideMap.Clear();
             urbanIndexAt = 0f;
             nextLifecycleCheck = 0f;
             missingDefinitionReported = false;
@@ -1035,10 +1374,12 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
     private void EnqueueCaptureJob(
         Airbase airbase, FactionHQ owner, int key, int tier, int count, int generation,
-        List<GameObject> candidates, int nextIdx, GarrisonRecord record)
+        List<GameObject> candidates, int nextIdx, GarrisonRecord record, string zoneNameOverride = null)
     {
         if (captureJobs.Count >= GarrisonMath.MaxCaptureJobs) return;
-        string zoneName = GetAirbaseName(airbase);
+        string zoneName = !string.IsNullOrEmpty(zoneNameOverride)
+            ? zoneNameOverride
+            : (airbase != null ? GetAirbaseName(airbase) : "Zone");
         captureJobs.Enqueue(new CaptureJob
         {
             Airbase = airbase,
@@ -1078,6 +1419,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             roofDefense.unitPrefab, position.ToGlobalPosition(), rotation, job.Owner, job.Airbase,
             RooftopPlacement.BuildMarkerName(nameHead + nameTail, roofExtents), false, null);
         if (spawned == null) { job.SpawnSkips++; return true; }
+        if (job.Airbase == null)
+            spawned.ModifyCaptureStrength(TroopDeploymentMath.DefaultSquadSize);
         NestRegistry.Add(spawned);
         GarrisonOccupancy.Set(shell, job.Owner);
         GarrisonVisual.Apply(spawned);
@@ -1249,19 +1592,30 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(building.Identity, true);
     }
 
+    internal List<GameObject> FindCandidatesAt(Vector3 center, float radius, Scene scene)
+    {
+        var result = new List<GameObject>();
+        seenShells.Clear();
+        float effectiveRadius = Mathf.Max(radius, GarrisonMath.MinZoneSearchRadius);
+        GatherCandidates(scene, center, effectiveRadius, seenShells, result);
+        seenShells.Clear();
+        return result;
+    }
+
     private List<GameObject> FindCandidates(Airbase airbase, out bool fallback)
     {
         var result = new List<GameObject>();
         seenShells.Clear();
         float radius = GarrisonMath.ZoneSearchRadius(airbase.GetRadius());
         Vector3 center = AirbaseCenter(airbase);
-        GatherCandidates(airbase, center, radius, seenShells, result);
+        Scene scene = airbase.gameObject.scene;
+        GatherCandidates(scene, center, radius, seenShells, result);
 
         float usedRadius = radius;
         if (result.Count == 0 && radius < GarrisonMath.FallbackZoneSearchRadius)
         {
             usedRadius = GarrisonMath.FallbackZoneSearchRadius;
-            GatherCandidates(airbase, center, usedRadius, seenShells, result);
+            GatherCandidates(scene, center, usedRadius, seenShells, result);
         }
         seenShells.Clear();
         fallback = usedRadius > radius;
@@ -1272,7 +1626,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     }
 
     private void GatherCandidates(
-        Airbase airbase, Vector3 center, float radius, HashSet<int> seen, List<GameObject> result)
+        Scene targetScene, Vector3 center, float radius, HashSet<int> seen, List<GameObject> result)
     {
         float reach = radius + GarrisonMath.ZoneSearchPadding;
         GarrisonMath.ShellGridBounds(center.x, center.z, reach, GarrisonMath.ShellGridCellSize,
@@ -1282,7 +1636,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         {
             if (!shellGrid.TryGetValue(GarrisonMath.ShellCellKey(cx, cz), out List<GameObject> cell)) continue;
             for (int i = 0; i < cell.Count; i++)
-                TryAddCandidate(cell[i], airbase, center, radius, seen, result);
+                TryAddCandidate(cell[i], targetScene, center, radius, seen, result);
         }
     }
 
@@ -1337,11 +1691,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     }
 
     private void TryAddCandidate(
-        GameObject shell, Airbase airbase, Vector3 center, float radius,
+        GameObject shell, Scene targetScene, Vector3 center, float radius,
         HashSet<int> seen, List<GameObject> result)
     {
         if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
-            !shell.scene.IsValid() || shell.scene != airbase.gameObject.scene) return;
+            !shell.scene.IsValid() || (targetScene.IsValid() && shell.scene != targetScene)) return;
         Building networkBuilding = shell.GetComponentInParent<Building>();
         if (networkBuilding != null && (networkBuilding.disabled || networkBuilding.NetworkHQ != null)) return;
         int id = shell.GetInstanceID();
@@ -1432,7 +1786,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         airbase.center != null ? airbase.center.position : airbase.transform.position;
 
     private static string GetAirbaseName(Airbase airbase) =>
-        !string.IsNullOrEmpty(airbase.NetworknetworkUniqueName)
+        airbase == null ? "Zone"
+        : !string.IsNullOrEmpty(airbase.NetworknetworkUniqueName)
             ? airbase.NetworknetworkUniqueName
             : airbase.name;
 }

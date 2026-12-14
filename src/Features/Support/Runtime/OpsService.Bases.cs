@@ -18,11 +18,13 @@ namespace BoscaliSummer.Features.Support.Runtime;
 internal sealed partial class OpsService
 {
     internal const string TruckUniquePrefix = "BS_OPS_TRK_";
-    internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4;
+    internal const string DefenderUniquePrefix = "BS_OPS_DEF_";
+    internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4, OrderReinforce = 5;
     internal const byte ModuleEnRoute = 0, ModuleStanding = 1, ModuleLost = 2, ModuleOut = 3;
     private const int MaxBasesPerSide = 16;
     private const float BaseSpacingM = 1500f, AirbaseClearM = 2500f, AiGrowEveryS = 20f, AiReserve = 25f;
     private const float SortieOutM = 260f, SortieLingerS = 25f, LeaveDespawnM = 500f;
+    private const float BastionRepairIntervalS = 15f, BastionRepairHp = 6f;
     // Off-road pace assumed for ETAs, and how long past one a truck may take before it is placed at its spot.
     private const float WaypointM = 12f, ParkM = 16f, TruckPaceMps = 6f, StuckSlackS = 60f;
     // A base's trucks set off one at a time, this far apart; new ones wait their turn in a column at the rear staging spot.
@@ -65,6 +67,16 @@ internal sealed partial class OpsService
         public float ReturnAt;
     }
 
+    private sealed class BaseDefender
+    {
+        public int SlotId;
+        public OpsDefenseKind Kind;
+        public OpsModule SourceModule;
+        public Unit Unit;
+        public bool WasAlive;
+        public bool Skipped;
+    }
+
     // shortcut: a base outlives its owner leaving (it keeps its slot, trucks and sites until destroyed); hand it to the AI or pack it up if abandoned FOBs pile up in long sessions.
     private sealed class ServerBase
     {
@@ -77,7 +89,10 @@ internal sealed partial class OpsService
         public bool Moving;
         /// <summary>Game time the base's next truck may set off.</summary>
         public float NextDepartAt;
-        public readonly List<BaseModule> Modules = new List<BaseModule>(10);
+        /// <summary>Game time of the next Hardened Bastion automatic field-repair pulse.</summary>
+        public float NextRepairAt;
+        public readonly List<BaseModule> Modules = new List<BaseModule>(16);
+        public readonly List<BaseDefender> Defenders = new List<BaseDefender>(16);
         /// <summary>The base's OPS sites by <see cref="WarOpsSiteKind"/> (none for the satellite).</summary>
         public readonly ServerSite[] Sites = new ServerSite[6];
         /// <summary>What the owner's authorizations let this base do (see <see cref="OpsService.ResolveAuthority"/>); refreshed every tick.</summary>
@@ -86,13 +101,15 @@ internal sealed partial class OpsService
 
     private readonly List<ServerBase> serverBases = new List<ServerBase>(8);
     private readonly List<OpsBaseWire> baseCache = new List<OpsBaseWire>(8);
-    private readonly List<OpsPlot> plotScratch = new List<OpsPlot>(10);
-    private readonly List<BaseModule> moduleScratch = new List<BaseModule>(10);
+    private readonly List<OpsPlot> plotScratch = new List<OpsPlot>(20);
+    private readonly List<BaseModule> moduleScratch = new List<BaseModule>(20);
+    private readonly List<OpsDefenseSlot> defenseSlotScratch = new List<OpsDefenseSlot>(16);
+    private readonly List<(float X, float Z)> waypointScratch = new List<(float X, float Z)>(16);
     private readonly List<OpsSiteRecord> ownerSites = new List<OpsSiteRecord>(8);
     private readonly byte[] levelScratch = new byte[OpsDoctrine.BranchCount];
     // Perks each owner's standing SKILL buildings grant, published to Wing through BaseBenefitState; rebuilt each tick.
     private readonly Dictionary<ulong, uint> perkMasks = new Dictionary<ulong, uint>(8), perkScratch = new Dictionary<ulong, uint>(8);
-    private int nextBaseId = 1, truckSerial;
+    private int nextBaseId = 1, truckSerial, defenderSerial;
     private float nextAiGrowAt;
 
     /// <summary>Every base the local machine knows (own side's, and the enemy's for the world art; see Tracked).</summary>
@@ -198,6 +215,10 @@ internal sealed partial class OpsService
                     : !OpsDoctrine.IsValid(module) ? Fail("Unknown module", out sentence)
                     : TryDismantleModule(b, (OpsModule)module, out sentence);
                 break;
+            case OrderReinforce:
+                ok = b == null ? Fail("Found a FOB first", out sentence)
+                    : TryReinforceDefenses(b, out sentence);
+                break;
             default:
                 ok = Fail("Unknown order", out sentence);
                 break;
@@ -266,7 +287,8 @@ internal sealed partial class OpsService
         if (!rebuild)
         {
             byte core = BuiltLevels(b, levelScratch);
-            if (!OpsDoctrine.CanBuild(core, levelScratch, module, b.Authority, out string why)) return Fail(why, out sentence);
+            OpsAuthority auth = SupportFrontState.OpsWithoutFob ? OpsAuthority.Maximum : b.Authority;
+            if (!OpsDoctrine.CanBuild(core, levelScratch, module, auth, out string why)) return Fail(why, out sentence);
         }
         float cost = def.Cost * (rebuild ? OpsDoctrine.RebuildFactor : 1f);
         float eff = OpsDefinitions.EffectiveCost(cost, WarState.GetOpsCostFactor(b.Side));
@@ -294,6 +316,7 @@ internal sealed partial class OpsService
             else m.State = ModuleLost;
             return Fail("Not enough Pool", out sentence);
         }
+        if (rebuild && def.IsDefense) ClearDeadDefendersForModule(b, module);
         EnsureSites(b);
         sentence = $"{def.Name} {(rebuild ? "replacement" : "truck")} on its way ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
         return true;
@@ -315,6 +338,7 @@ internal sealed partial class OpsService
             return Fail("No open ground for the whole FOB there", out sentence);
         if (!WarState.TrySpendPool(b.Side, OpsDoctrine.RelocateCost)) return Fail("Not enough Pool", out sentence);
 
+        DespawnAllDefenders(b);
         b.X = bx;
         b.Z = bz;
         b.Heading = heading;
@@ -331,9 +355,13 @@ internal sealed partial class OpsService
             m.State = ModuleEnRoute;
             if (m.Truck != null && m.Truck.Unit != null) moduleScratch.Add(m);
         }
-        // Routes read every plot (and refill plotScratch), so they come after the whole plan is in. The front plots'
-        // trucks set off first: each later one turns off the lane before reaching a truck already parking.
-        moduleScratch.Sort((p, q) => q.Plot.Z.CompareTo(p.Plot.Z));
+        // Routes read every plot (and refill plotScratch), so they come after the whole plan is in. Outer-ring and
+        // front-sector trucks set off first so later ones turn off without meeting a truck already parking.
+        moduleScratch.Sort((p, q) =>
+        {
+            int rc = q.Plot.Ring.CompareTo(p.Plot.Ring);
+            return rc != 0 ? rc : q.Plot.Z.CompareTo(p.Plot.Z);
+        });
         for (int i = 0; i < moduleScratch.Count; i++)
         {
             BaseTruck t = moduleScratch[i].Truck;
@@ -354,13 +382,66 @@ internal sealed partial class OpsService
             return Fail($"Dismantle the {OpsDoctrine.Def(OpsDoctrine.BranchModule(def.Branch, def.Level + 1)).Name} first", out sentence);
         if (m.Sortie != null || m.State == ModuleOut) return Fail(def.Name + " is out on a mission", out sentence);
         b.Modules.Remove(m);
+        RemoveDefendersForModule(b, module);
         if (m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
         {
             m.Truck.Leaving = true;
             Route(m.Truck, LeaveRoute(b, m));
             leavingTrucks.Add(m.Truck);
         }
-        sentence = def.Name + " packing up: its slot is free";
+        sentence = def.UsesBranchSlot ? def.Name + " packing up: its slot is free" : def.Name + " packing up";
+        return true;
+    }
+
+    private bool TryReinforceDefenses(ServerBase b, out string sentence)
+    {
+        if (b.Moving) return Fail("The FOB is on the move", out sentence);
+        OpsDoctrineState state = DoctrineState(b);
+        if (state.Fortify == 0 && state.Security == 0)
+            return Fail("Build Fortification or Security upgrades first", out sentence);
+
+        int dead = 0, damaged = 0;
+        for (int i = 0; i < b.Defenders.Count; i++)
+        {
+            BaseDefender d = b.Defenders[i];
+            if (d.Skipped) continue;
+            if (d.Unit == null || d.Unit.disabled) dead++;
+            else if (ComputeHealth01(d.Unit) < 0.99f) damaged++;
+        }
+        for (int i = 0; i < b.Modules.Count; i++)
+        {
+            BaseModule m = b.Modules[i];
+            if (m.State == ModuleStanding && m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled &&
+                ComputeHealth01(m.Truck.Unit) < 0.99f)
+                damaged++;
+        }
+        if (dead == 0 && damaged == 0) return Fail("All FOB defenses and standing trucks are intact", out sentence);
+
+        float eff = OpsDefinitions.EffectiveCost(OpsDoctrine.ReinforceCost, WarState.GetOpsCostFactor(b.Side));
+        if (!WarState.TryGetPool(b.Side, out WarPoolView pool) || pool.Balance < eff)
+            return Fail($"Need {(int)MathF.Ceiling(eff)} Pool to reinforce defenses", out sentence);
+        if (!WarState.TrySpendPool(b.Side, OpsDoctrine.ReinforceCost))
+            return Fail("Not enough Pool", out sentence);
+
+        for (int i = b.Defenders.Count - 1; i >= 0; i--)
+        {
+            BaseDefender d = b.Defenders[i];
+            if (!d.Skipped && (d.Unit == null || d.Unit.disabled))
+                b.Defenders.RemoveAt(i);
+            else if (d.Unit != null && !d.Unit.disabled)
+                RepairUnit(d.Unit, 100f);
+        }
+        for (int i = 0; i < b.Modules.Count; i++)
+        {
+            BaseModule m = b.Modules[i];
+            if (m.State == ModuleStanding && m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
+                RepairUnit(m.Truck.Unit, 100f);
+        }
+        SyncBaseDefenders(b);
+        sentence = dead > 0
+            ? $"FOB perimeter reinforced: {dead} defense position{(dead == 1 ? "" : "s")} restored"
+            : "FOB garrison and trucks repaired to full strength";
+        logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} reinforced ({dead} restored, {damaged} repaired)");
         return true;
     }
 
@@ -523,20 +604,20 @@ internal sealed partial class OpsService
         truck.onInitialize += () => truck.StowTurrets(true);
     }
 
-    /// <summary>From the rear, through the rear gate, up the lane, off at the plot and forward onto the truck's spot.</summary>
+    /// <summary>From the rear, through the rear gate, round the one-way ring road and onto the module's radial pad.</summary>
     private GlobalPosition[] InboundRoute(ServerBase b, BaseModule m)
     {
         Plots(b, plotScratch);
-        OpsBaseLayout.LaneEntry(plotScratch, out float ex, out float ez);
-        OpsBaseLayout.TurnOff(m.Plot, out float tx, out float tz);
-        OpsBaseLayout.Approach(m.Plot, out float ax, out float az);
-        OpsBaseLayout.ParkAim(m.Plot, out float px, out float pz);
-        return new[] { World(b, ex, ez), World(b, tx, tz), World(b, ax, az), World(b, px, pz) };
+        OpsBaseLayout.InboundWaypoints(plotScratch, m.Plot, waypointScratch);
+        var route = new GlobalPosition[waypointScratch.Count];
+        for (int i = 0; i < waypointScratch.Count; i++)
+            route[i] = World(b, waypointScratch[i].X, waypointScratch[i].Z);
+        return route;
     }
 
     /// <summary>
     /// In through the rear gate from where the truck stands (back from a mission, or the base moved): one not already
-    /// behind the base first drives round the outside of the plots on its own side, never through the base's lane.
+    /// behind the base first drives round the outside of the compound on its own side, never against ring-road traffic.
     /// </summary>
     private GlobalPosition[] InboundFrom(ServerBase b, BaseModule m, GlobalPosition from)
     {
@@ -544,27 +625,32 @@ internal sealed partial class OpsService
         // InboundRoute left the base's plots in plotScratch.
         OpsBaseLayout.Bounds(plotScratch, out float xl, out float xr, out float zr, out float zf);
         ToBase(b, from.x, from.z, out float fx, out float fz);
-        if (fz < zr - 12f) return inbound;
-        float ox = fx < 0f ? xl - 18f : xr + 18f;
+        if (fz < zr - 14f) return inbound;
+        float ox = fx < 0f ? xl - 20f : xr + 20f;
         int extra = fz > zf ? 2 : 1;
         var route = new GlobalPosition[inbound.Length + extra];
-        if (extra == 2) route[0] = World(b, ox, zf + 12f);
-        route[extra - 1] = World(b, ox, zr - 12f);
+        if (extra == 2) route[0] = World(b, ox, zf + 16f);
+        route[extra - 1] = World(b, ox, zr - 16f);
         Array.Copy(inbound, 0, route, extra, inbound.Length);
         return route;
     }
 
-    /// <summary>Out of the plot onto the lane, out through the front gate, on to <paramref name="end"/>.</summary>
+    /// <summary>Off the pad onto the one-way ring road, out through the front gate, on to <paramref name="end"/>.</summary>
     private GlobalPosition[] OutRoute(ServerBase b, BaseModule m, GlobalPosition end)
     {
-        OpsBaseLayout.Merge(m.Plot, out float mx, out float mz);
-        OpsBaseLayout.Exit(out float xx, out float xz);
-        return new[] { World(b, mx, mz), World(b, xx, xz), end };
+        Plots(b, plotScratch);
+        OpsBaseLayout.OutboundWaypoints(plotScratch, m.Plot, waypointScratch);
+        var route = new GlobalPosition[waypointScratch.Count + 1];
+        for (int i = 0; i < waypointScratch.Count; i++)
+            route[i] = World(b, waypointScratch[i].X, waypointScratch[i].Z);
+        route[waypointScratch.Count] = end;
+        return route;
     }
 
     private GlobalPosition[] LeaveRoute(ServerBase b, BaseModule m)
     {
-        OpsBaseLayout.Exit(out float xx, out float xz);
+        Plots(b, plotScratch);
+        OpsBaseLayout.Exit(plotScratch, out float xx, out float xz);
         return OutRoute(b, m, World(b, xx, xz + LeaveDespawnM));
     }
 
@@ -615,7 +701,11 @@ internal sealed partial class OpsService
         ToBase(b, at.x, at.z, out float x, out float z);
         OpsBaseLayout.TruckSpot(m.Plot, out float sx, out float sz, out float syaw);
         float yaw = Mathf.DeltaAngle(t.Unit.transform.eulerAngles.y - b.Heading, syaw);
-        if (MathF.Abs(x - sx) <= 2.4f && MathF.Abs(z - sz) <= 6.5f && MathF.Abs(yaw) <= 35f) return true;
+        float dx = x - sx, dz = z - sz;
+        float rad = syaw * Mathf.Deg2Rad, c = MathF.Cos(rad), s = MathF.Sin(rad);
+        float lat = dx * c - dz * s;
+        float lon = dx * s + dz * c;
+        if (MathF.Abs(lat) <= 2.6f && MathF.Abs(lon) <= 6.5f && MathF.Abs(yaw) <= 35f) return true;
         if (!t.Corrected)
         {
             t.Corrected = true;
@@ -719,6 +809,8 @@ internal sealed partial class OpsService
                 NotifyOwner(b, HudTone.Ready, "FOB set up at " + ResolveZoneName(b.ZoneId));
             }
             if (SyncBaseSites(b, now, gameTime)) dirty = true;
+            if (SyncBaseDefenders(b)) dirty = true;
+            StepBastionRepair(b, gameTime);
         }
         for (int i = leavingTrucks.Count - 1; i >= 0; i--)
         {
@@ -867,6 +959,15 @@ internal sealed partial class OpsService
     /// Sends the site's truck out of the base to fire on the target; the mission runs, and is paid for, when it gets
     /// there. A truck already out and idle fires from where it stands; one heading home turns straight round.
     /// </summary>
+    private static bool CanStartSortie(ServerSite ss, in OpsActionDef def)
+    {
+        if (ss == null || ss.Base == null) return false;
+        BaseModule m = FindModule(ss.Base, AnchorOf(def.RequiredSite));
+        if (m == null || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) return false;
+        if (m.State == ModuleEnRoute && !m.Truck.Parked && m.ReturnAt <= 0f) return false;
+        return true;
+    }
+
     private WarOpsResult StartSortie(ServerSite ss, in OpsActionDef def, float cost, int zoneId, int linkId, int unitId,
         float tx, float tz, float radiusM, string targetName, bool isAi)
     {
@@ -911,7 +1012,8 @@ internal sealed partial class OpsService
     /// <summary>Open ground a short drive past the front gate, towards the target.</summary>
     private GlobalPosition FirePoint(ServerBase b, float tx, float tz)
     {
-        OpsBaseLayout.Exit(out float ex, out float ez);
+        Plots(b, plotScratch);
+        OpsBaseLayout.Exit(plotScratch, out float ex, out float ez);
         GlobalPosition exit = World(b, ex, ez);
         float dx = tx - exit.x, dz = tz - exit.z, n = MathF.Sqrt(dx * dx + dz * dz);
         if (n < 1f) { dx = 0f; dz = 1f; n = 1f; }
@@ -1001,6 +1103,13 @@ internal sealed partial class OpsService
                 if (b.Modules[k].State == ModuleLost && lost == null) lost = b.Modules[k];
             }
             if (busy) continue;
+            int deadDefs = 0;
+            for (int k = 0; k < b.Defenders.Count; k++)
+                if (!b.Defenders[k].Skipped && (b.Defenders[k].Unit == null || b.Defenders[k].Unit.disabled)) deadDefs++;
+            if (deadDefs > 0 && pool.Balance >= OpsDefinitions.EffectiveCost(OpsDoctrine.ReinforceCost, WarState.GetOpsCostFactor(side)) + AiReserve)
+            {
+                if (TryReinforceDefenses(b, out _)) { changed = true; continue; }
+            }
             OpsModule next;
             if (lost != null) next = lost.Module;
             else
@@ -1122,9 +1231,201 @@ internal sealed partial class OpsService
             core = (byte)l;
         }
         int built = 0;
-        for (int i = 0; i < b.Modules.Count; i++) if (!OpsDoctrine.Def(b.Modules[i].Module).IsCore) built++;
+        for (int i = 0; i < b.Modules.Count; i++)
+            if (OpsDoctrine.Def(b.Modules[i].Module).UsesBranchSlot) built++;
         return new OpsDoctrineState(core, StandingLevel(b, WarOpsFamily.Fires), StandingLevel(b, WarOpsFamily.Space),
-            StandingLevel(b, WarOpsFamily.Cyber), StandingLevel(b, WarOpsFamily.Sof), (byte)built, StandingLine(b, OpsDoctrine.SkillBranch));
+            StandingLevel(b, WarOpsFamily.Cyber), StandingLevel(b, WarOpsFamily.Sof), (byte)built,
+            StandingLine(b, OpsDoctrine.SkillBranch), StandingLine(b, OpsDoctrine.FortifyBranch), StandingLine(b, OpsDoctrine.SecurityBranch));
+    }
+
+    // ---------------------------------------------------------------- perimeter defenders & bastion repair
+
+    /// <summary>
+    /// Spawns live defensive emplacements (MG / 23mm AAA / ATGM / MANPADS) and security escort vehicles (AA picket /
+    /// early-warning radar / SPAAG2) around the compound perimeter as Fortification and Security upgrades stand up.
+    /// Destroyed defenders stay destroyed until reinforced via <see cref="OrderReinforce"/> or module rebuild.
+    /// </summary>
+    private bool SyncBaseDefenders(ServerBase b)
+    {
+        if (b.Moving || Spawner.i == null) return false;
+        OpsDoctrineState state = DoctrineState(b);
+        bool changed = false;
+
+        // Track casualties among already-deployed defenders so clients see DefendersAlive drop promptly.
+        for (int i = 0; i < b.Defenders.Count; i++)
+        {
+            BaseDefender d = b.Defenders[i];
+            if (d.Skipped) continue;
+            bool alive = d.Unit != null && !d.Unit.disabled;
+            if (d.WasAlive != alive)
+            {
+                d.WasAlive = alive;
+                changed = true;
+            }
+        }
+
+        if (state.Fortify == 0 && state.Security == 0) return changed;
+        FactionHQ hq = FindHqForSide(b.Side);
+        if (hq == null) return changed;
+
+        Plots(b, plotScratch);
+        OpsBaseLayout.DefenseSlots(plotScratch, state.Fortify, state.Security, defenseSlotScratch);
+        for (int i = 0; i < defenseSlotScratch.Count; i++)
+        {
+            OpsDefenseSlot slot = defenseSlotScratch[i];
+            if (FindDefenderSlot(b, slot.SlotId) != null) continue;
+            Unit spawned = SpawnDefenseUnit(b, slot, hq);
+            if (spawned != null)
+            {
+                b.Defenders.Add(new BaseDefender
+                {
+                    SlotId = slot.SlotId, Kind = slot.Kind, SourceModule = slot.SourceModule,
+                    Unit = spawned, WasAlive = true,
+                });
+                changed = true;
+            }
+            else
+            {
+                b.Defenders.Add(new BaseDefender
+                {
+                    SlotId = slot.SlotId, Kind = slot.Kind, SourceModule = slot.SourceModule, Skipped = true,
+                });
+            }
+        }
+        return changed;
+    }
+
+    private Unit SpawnDefenseUnit(ServerBase b, in OpsDefenseSlot slot, FactionHQ hq)
+    {
+        if (Spawner.i == null || hq == null) return null;
+        Quaternion rot = Quaternion.Euler(0f, b.Heading + slot.Yaw, 0f);
+        string unique = DefenderUniquePrefix + b.Side + "_" + b.Id + "_" + slot.SlotId + "_" + (++defenderSerial);
+
+        if (slot.IsBuilding)
+        {
+            BuildingDefinition bdef = FindDefenseBuildingDef(slot.Kind);
+            if (bdef == null || bdef.unitPrefab == null) return null;
+            if (!TryFindDefenseGround(b, slot.X, slot.Z, out GlobalPosition ground)) return null;
+            Vector3 offset = rot * bdef.spawnOffset;
+            Building bldg = Spawner.i.SpawnBuilding(bdef.unitPrefab, ground + Vector3.up * offset.y, rot,
+                hq, null, unique, false, null);
+            return bldg;
+        }
+
+        VehicleDefinition vdef = FindDefenseVehicleDef(slot.Kind);
+        if (vdef == null || vdef.unitPrefab == null) return null;
+        if (!TryFindDefenseGround(b, slot.X, slot.Z, out GlobalPosition vGround)) return null;
+        GroundVehicle veh = Spawner.i.SpawnVehicle(vdef.unitPrefab, OnWheels(vGround, vdef), rot, Vector3.zero, hq,
+            unique, 1f, true, null);
+        if (veh != null) veh.SetHoldPosition(true);
+        return veh;
+    }
+
+    private static BuildingDefinition FindDefenseBuildingDef(OpsDefenseKind kind) => kind switch
+    {
+        OpsDefenseKind.MgEmplacement => FindBuildingDef("Emplacement1_MG"),
+        OpsDefenseKind.Aaa23mmEmplacement => FindBuildingDef("Emplacement1_23mm", "Emplacement1_MG"),
+        OpsDefenseKind.AtgmEmplacement => FindBuildingDef("Emplacement1_ATGM", "Emplacement1_MG"),
+        OpsDefenseKind.ManpadsEmplacement => FindBuildingDef("Emplacement1_MANPADS", "Emplacement1_23mm"),
+        _ => null,
+    };
+
+    private static VehicleDefinition FindDefenseVehicleDef(OpsDefenseKind kind) => kind switch
+    {
+        OpsDefenseKind.AaTruckEscort => FindVehicleDef(new[] { "LightTruck1_AA", "SPAAG1", "Truck2-MRAP" }, VehicleType.AAA, VehicleType.LCV),
+        OpsDefenseKind.RadarTruckEscort => FindVehicleDef(new[] { "HLT-R", "Truck2-R" }, VehicleType.RDR),
+        OpsDefenseKind.SpaagEscort => FindVehicleDef(new[] { "SPAAG2", "SPAAG1", "LightTruck1_AA" }, VehicleType.AAA, VehicleType.IR_SAM),
+        _ => null,
+    };
+
+    private static bool TryFindDefenseGround(ServerBase b, float bx, float bz, out GlobalPosition spot)
+    {
+        // Try exact perimeter slot first, then small local nudges so steep banks or water don't lose the emplacement.
+        float[] dx = { 0f, 3.5f, -3.5f, 0f, 0f };
+        float[] dz = { 0f, 0f, 0f, 3.5f, -3.5f };
+        for (int i = 0; i < dx.Length; i++)
+        {
+            float r = b.Heading * Mathf.Deg2Rad, c = MathF.Cos(r), s = MathF.Sin(r);
+            float lx = bx + dx[i], lz = bz + dz[i];
+            var probe = new GlobalPosition(b.X + lx * c + lz * s, 0f, b.Z - lx * s + lz * c);
+            if (!PathfindingAgent.RaycastTerrain(probe, out RaycastHit hit)) continue;
+            if (hit.point.y < Datum.LocalSeaY + 0.5f || hit.normal.y < 0.72f) continue;
+            spot = hit.point.ToGlobalPosition();
+            return true;
+        }
+        spot = default;
+        return false;
+    }
+
+    private static BaseDefender FindDefenderSlot(ServerBase b, int slotId)
+    {
+        for (int i = 0; i < b.Defenders.Count; i++)
+            if (b.Defenders[i].SlotId == slotId) return b.Defenders[i];
+        return null;
+    }
+
+    private static void ClearDeadDefendersForModule(ServerBase b, OpsModule module)
+    {
+        for (int i = b.Defenders.Count - 1; i >= 0; i--)
+        {
+            BaseDefender d = b.Defenders[i];
+            if (d.SourceModule == module && (d.Skipped || d.Unit == null || d.Unit.disabled))
+                b.Defenders.RemoveAt(i);
+        }
+    }
+
+    private static void RemoveDefendersForModule(ServerBase b, OpsModule module)
+    {
+        for (int i = b.Defenders.Count - 1; i >= 0; i--)
+        {
+            BaseDefender d = b.Defenders[i];
+            if (d.SourceModule != module) continue;
+            if (d.Unit != null && !d.Unit.disabled) DespawnServerUnit(d.Unit);
+            b.Defenders.RemoveAt(i);
+        }
+    }
+
+    private static void DespawnAllDefenders(ServerBase b)
+    {
+        for (int i = 0; i < b.Defenders.Count; i++)
+            if (b.Defenders[i].Unit != null && !b.Defenders[i].Unit.disabled)
+                DespawnServerUnit(b.Defenders[i].Unit);
+        b.Defenders.Clear();
+    }
+
+    /// <summary>Fortification L3 (Hardened Bastion) slowly field-repairs surviving FOB trucks and perimeter defenders.</summary>
+    private static void StepBastionRepair(ServerBase b, float gameTime)
+    {
+        if (b.Moving || gameTime < b.NextRepairAt) return;
+        if (StandingLine(b, OpsDoctrine.FortifyBranch) < OpsDoctrine.MaxLevel) return;
+        b.NextRepairAt = gameTime + BastionRepairIntervalS;
+        for (int i = 0; i < b.Modules.Count; i++)
+        {
+            BaseModule m = b.Modules[i];
+            if (m.State == ModuleStanding && m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
+                RepairUnit(m.Truck.Unit, BastionRepairHp);
+        }
+        for (int i = 0; i < b.Defenders.Count; i++)
+        {
+            Unit u = b.Defenders[i].Unit;
+            if (u != null && !u.disabled) RepairUnit(u, BastionRepairHp);
+        }
+    }
+
+    private static void RepairUnit(Unit unit, float amount)
+    {
+        if (unit == null || unit.disabled || unit.damageables == null) return;
+        var parts = unit.damageables;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (parts[i].Removed) continue;
+            if (parts[i].Damageable is UnitPart part && part != null && part.hitPoints > 0f && part.hitPoints < 100f)
+            {
+                float next = part.hitPoints + amount;
+                if (next >= 100f) part.Repair();
+                else part.hitPoints = next;
+            }
+        }
     }
 
     /// <summary>A family's mission cost factor at the owner's base: a level-3 branch is a specialist's.</summary>
@@ -1244,7 +1545,7 @@ internal sealed partial class OpsService
 
     // ---------------------------------------------------------------- views
 
-    /// <summary>A base is on a faction's map once it tracks any of the base's trucks.</summary>
+    /// <summary>A base is on a faction's map once it tracks any of the base's trucks or perimeter defenders.</summary>
     private static bool IsTrackedBy(FactionHQ hq, ServerBase b)
     {
         if (hq == null) return false;
@@ -1252,6 +1553,11 @@ internal sealed partial class OpsService
         {
             BaseTruck t = b.Modules[i].Truck;
             if (t != null && t.Unit != null && !t.Unit.disabled && hq.trackingDatabase.ContainsKey(t.Unit.persistentID)) return true;
+        }
+        for (int i = 0; i < b.Defenders.Count; i++)
+        {
+            Unit u = b.Defenders[i].Unit;
+            if (u != null && !u.disabled && hq.trackingDatabase.ContainsKey(u.persistentID)) return true;
         }
         return false;
     }
@@ -1285,9 +1591,18 @@ internal sealed partial class OpsService
             modules[i] = new OpsModuleWire
             {
                 // A truck heading home from a mission still counts as standing, as it does on the host.
-                Module = (byte)m.Module, State = homeward ? ModuleOut : m.State, PlotSide = m.Plot.Side, PlotZ = m.Plot.Z, PlotShift = m.Plot.Shift, PlotYaw = m.Plot.Yaw,
+                Module = (byte)m.Module, State = homeward ? ModuleOut : m.State,
+                PlotRing = m.Plot.Ring, PlotSide = m.Plot.Side, PlotX = m.Plot.X, PlotZ = m.Plot.Z, PlotYaw = m.Plot.Yaw,
                 TruckId = t != null && t.Unit != null ? t.Unit.persistentID.Id : 0u, Eta = eta,
             };
+        }
+        int defAlive = 0, defTotal = 0;
+        for (int i = 0; i < b.Defenders.Count; i++)
+        {
+            BaseDefender d = b.Defenders[i];
+            if (d.Skipped) continue;
+            defTotal++;
+            if (d.Unit != null && !d.Unit.disabled) defAlive++;
         }
         var sites = new int[b.Sites.Length];
         for (int k = 0; k < sites.Length; k++) sites[k] = b.Sites[k] != null ? b.Sites[k].Record.Id : 0;
@@ -1295,6 +1610,7 @@ internal sealed partial class OpsService
         {
             Id = b.Id, Owner = b.Owner, OwnerName = b.OwnerName, Side = b.Side, X = b.X, Z = b.Z, Heading = b.Heading,
             Seed = b.Seed, ZoneId = b.ZoneId, Moving = b.Moving, Tracked = tracked, Until = until, Doctrine = DoctrineState(b),
+            DefendersAlive = (byte)Math.Min(defAlive, 255), DefendersTotal = (byte)Math.Min(defTotal, 255),
             Modules = modules, SiteIds = sites, Authority = b.Authority,
         };
     }

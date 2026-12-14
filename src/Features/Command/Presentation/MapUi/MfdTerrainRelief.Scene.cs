@@ -35,50 +35,54 @@ internal static partial class MfdTerrainRelief
             return Unavailable(MfdStrings.Map.NoMatchingBakedTerrainUsingTheNative);
         try
         {
-            string resource = OwnMap(mapAssetName) ? OwnPrefix + mapAssetName + ".bmap" :
-                mapAssetName == NavalMap ? NavalHeightResource : HeightResource;
-            using (Stream stream = custom ? File.OpenRead(external) :
-                AssetStore.Open(resource))
+            ushort[] encoded = null;
+            float width = 0f, height = 0f;
+            bool own = OwnMap(mapAssetName);
+            string ownResource = OwnPrefix + mapAssetName + ".bmap";
+            if (!custom && own && !AssetStore.Has(ownResource))
             {
-                if (stream == null || stream.Length < 16 + Samples * Samples * 2)
+                var derived = MapBuilds.ReliefGrid(mapAssetName);
+                if (!derived.HasValue || derived.Value.side != Samples || derived.Value.encoded == null ||
+                    derived.Value.encoded.Length != Samples * Samples)
                     return Unavailable(MfdStrings.Map.TerrainAssetMissingOrInvalidUsingThe);
-                using (var input = new BinaryReader(stream))
-                {
-                    uint magic = input.ReadUInt32();
-                    ushort version = input.ReadUInt16(), side = input.ReadUInt16();
-                    float width = input.ReadSingle(), height = input.ReadSingle();
-                    if (magic != 0x50414D42 || (version != 1 && version != 2) || side != Samples ||
-                        !float.IsFinite(width) ||
-                        !float.IsFinite(height) ||
-                        Mathf.Abs(width - source.MapSize.x) > 1f ||
-                        Mathf.Abs(height - source.MapSize.y) > 1f)
-                        return Unavailable(MfdStrings.Map.TerrainAssetMapSizeDiffersUsingThe);
-                    seaLevel = version == 2 ? input.ReadSingle() : SeaLevel;
-                    if (!float.IsFinite(seaLevel) ||
-                        stream.Length != (version == 2 ? 20 : 16) + Samples * Samples * 2)
-                        return Unavailable(MfdStrings.Map.TerrainAssetHeaderInvalidUsingTheNative);
-                    heights = new float[Samples * Samples];
-                    land = new bool[heights.Length];
-                    int landCount = 0;
-                    for (int i = 0; i < heights.Length; i++)
-                    {
-                        ushort encoded = input.ReadUInt16();
-                        land[i] = encoded != 0;
-                        heights[i] = encoded == 0 ? seaLevel : seaLevel + (encoded - 1) * 0.25f;
-                        highestModelPoint = Mathf.Max(highestModelPoint,
-                            (heights[i] - seaLevel) * VerticalScale * ModelWidth / 81920f);
-                        if (land[i]) landCount++;
-                    }
-
-                    bool own = OwnMap(mapAssetName);
-                    if (landCount < (own || mapAssetName == NavalMap ? 256 : 1024)) return Unavailable(MfdStrings.Map.TerrainAssetHasTooLittleLand);
-                    ReliefHoles.FillRaised(heights, land, Samples, seaLevel, CutOutRimRise);
-                    dryLand = new bool[land.Length];
-                    for (int i = 0; i < dryLand.Length; i++)
-                        dryLand[i] = land[i] && heights[i] > 0f;
-                    ShelveFlatSea();
-                }
+                width = derived.Value.width;
+                height = derived.Value.height;
+                seaLevel = derived.Value.seaLevel;
+                encoded = derived.Value.encoded;
             }
+            else
+            {
+                string resource = own ? ownResource :
+                    mapAssetName == NavalMap ? NavalHeightResource : HeightResource;
+                using Stream stream = custom ? File.OpenRead(external) : AssetStore.Open(resource);
+                if (stream == null)
+                    return Unavailable(MfdStrings.Map.TerrainAssetMissingOrInvalidUsingThe);
+                if (!ReliefCodec.DecodeBmap(stream, Samples, SeaLevel, out width, out height, out seaLevel, out encoded))
+                    return Unavailable(MfdStrings.Map.TerrainAssetHeaderInvalidUsingTheNative);
+            }
+            if (!float.IsFinite(width) || !float.IsFinite(height) || !float.IsFinite(seaLevel) ||
+                Mathf.Abs(width - source.MapSize.x) > 1f || Mathf.Abs(height - source.MapSize.y) > 1f)
+                return Unavailable(MfdStrings.Map.TerrainAssetMapSizeDiffersUsingThe);
+
+            heights = new float[Samples * Samples];
+            land = new bool[heights.Length];
+            int landCount = 0;
+            for (int i = 0; i < heights.Length; i++)
+            {
+                ushort sample = encoded[i];
+                land[i] = sample != 0;
+                heights[i] = sample == 0 ? seaLevel : seaLevel + (sample - 1) * 0.25f;
+                highestModelPoint = Mathf.Max(highestModelPoint,
+                    (heights[i] - seaLevel) * VerticalScale * ModelWidth / 81920f);
+                if (land[i]) landCount++;
+            }
+
+            if (landCount < (own || mapAssetName == NavalMap ? 256 : 1024)) return Unavailable(MfdStrings.Map.TerrainAssetHasTooLittleLand);
+            ReliefHoles.FillRaised(heights, land, Samples, seaLevel, CutOutRimRise);
+            dryLand = new bool[land.Length];
+            for (int i = 0; i < dryLand.Length; i++)
+                dryLand[i] = land[i] && heights[i] > 0f;
+            ShelveFlatSea();
         }
         catch (IOException error) { return Unavailable(MfdStrings.Map.TerrainAssetCouldNotBeRead(error.Message)); }
         catch (UnauthorizedAccessException) { return Unavailable(MfdStrings.Map.TerrainAssetAccessDenied); }
@@ -379,32 +383,28 @@ internal static partial class MfdTerrainRelief
         catch (UnauthorizedAccessException) { Plugin.Logger.LogWarning("[MAP] Style asset access denied."); }
     }
 
-    // A .bdxt (kit tools/Build-ReliefStyles.py) is the chart already DXT1-compressed with mips, so it only uploads:
-    // decoding and compressing the 4096 px PNG here held the main thread for ~640 ms.
+    // A .bdxt (kit tools/Build-ReliefStyles.py) is the chart already DXT1-compressed with mips (raw BDXT or split-gzip
+    // BDX2), so it only decompresses and uploads: decoding and compressing the 4096 px PNG held the main thread ~640 ms.
     private static bool LoadBakedStyle(string resource)
     {
         if (!AssetStore.Has(resource)) return false;
         using Stream stream = AssetStore.Open(resource);
         if (stream == null) return false;
-        using var input = new BinaryReader(stream);
-        if (stream.Length < 20 || input.ReadUInt32() != 0x54584442) return Rejected(resource);
-        int version = input.ReadUInt16();
-        if (version != 1 && version != 2) return Rejected(resource);
+        if (!ReliefCodec.DecodeBdxt(stream, (int)TextureFormat.DXT1, out int version, out int mips,
+            out int width, out int height, out byte[] rangeBytes, out byte[] rawDxt1))
+            return Rejected(resource);
         bool ranged = version == 2;
-        int header = ranged ? 26 : 20;
-        int mips = input.ReadUInt16(), width = input.ReadInt32(), height = input.ReadInt32();
-        if (input.ReadInt32() != (int)TextureFormat.DXT1 || width < 4 || height < 4 || width > 4096 || height > 4096 ||
-            mips < 1 || mips > 13 || stream.Length - header != Dxt1Bytes(width, height, mips)) return Rejected(resource);
         Vector4 bias = Vector4.zero, scale = OriginalPhotoScale;
         if (ranged)
         {
             // A plain fallback material needs the original satellite colors.
             Shader ground = GroundShader();
             if (ground == null || ground.FindPropertyIndex("_PhotoScale") < 0) return false;
-            for (int c = 0; c < 3; c++) bias[c] = input.ReadByte() / 255f;
+            if (rangeBytes == null || rangeBytes.Length != 6) return Rejected(resource);
+            for (int c = 0; c < 3; c++) bias[c] = rangeBytes[c] / 255f;
             for (int c = 0; c < 3; c++)
             {
-                scale[c] = input.ReadByte() / 255f - bias[c];
+                scale[c] = rangeBytes[3 + c] / 255f - bias[c];
                 if (scale[c] < 0f) return Rejected(resource);
             }
             scale.w = 1f;
@@ -416,20 +416,12 @@ internal static partial class MfdTerrainRelief
             anisoLevel = 4,
             wrapMode = TextureWrapMode.Clamp
         };
-        loaded.LoadRawTextureData(input.ReadBytes((int)(stream.Length - header)));
+        loaded.LoadRawTextureData(rawDxt1);
         loaded.Apply(false, true);
         styleTexture = loaded;
         photoBias = bias;
         photoScale = scale;
         return true;
-    }
-
-    private static long Dxt1Bytes(int width, int height, int mips)
-    {
-        long total = 0;
-        for (int level = 0; level < mips; level++)
-            total += (long)((Mathf.Max(1, width >> level) + 3) / 4) * ((Mathf.Max(1, height >> level) + 3) / 4) * 8;
-        return total;
     }
 
     private static bool Rejected(string resource)

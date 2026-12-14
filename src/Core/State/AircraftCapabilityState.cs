@@ -546,6 +546,62 @@ internal static class AircraftCapabilityState
         }
     }
 
+    internal static class Aoa
+    {
+        public delegate bool TelemetryReader(out AoaTelemetry telemetry);
+
+        private static TelemetryReader reader;
+        private static Func<bool> fitted;
+        private static Func<bool> overrideEngaged;
+        private static Func<bool> overrideLatched;
+        private static Func<string> keyLabel;
+        private static Action toggleOverride;
+        private static Action<bool> setOverride;
+
+        public static bool Available => reader != null;
+        public static bool Fitted => fitted != null && fitted();
+        public static bool OverrideEngaged => overrideEngaged != null && overrideEngaged();
+        public static bool OverrideLatched => overrideLatched != null && overrideLatched();
+        public static string KeyLabel => keyLabel != null ? keyLabel() : string.Empty;
+
+        public static bool TryRead(out AoaTelemetry telemetry)
+        {
+            if (reader != null) return reader(out telemetry);
+            telemetry = default;
+            return false;
+        }
+
+        public static void ToggleOverride() => toggleOverride?.Invoke();
+        public static void SetOverride(bool engaged) => setOverride?.Invoke(engaged);
+
+        public static void Bind(
+            TelemetryReader onRead,
+            Func<bool> onFitted,
+            Func<bool> onOverrideEngaged,
+            Func<bool> onOverrideLatched,
+            Func<string> onKeyLabel,
+            Action onToggleOverride,
+            Action<bool> onSetOverride)
+        {
+            reader = onRead;
+            fitted = onFitted;
+            overrideEngaged = onOverrideEngaged;
+            overrideLatched = onOverrideLatched;
+            keyLabel = onKeyLabel;
+            toggleOverride = onToggleOverride;
+            setOverride = onSetOverride;
+        }
+
+        public static void Unbind()
+        {
+            reader = null;
+            fitted = overrideEngaged = overrideLatched = null;
+            keyLabel = null;
+            toggleOverride = null;
+            setOverride = null;
+        }
+    }
+
     public static void ResetForScene()
     {
     }
@@ -562,6 +618,7 @@ internal static class AircraftCapabilityState
         Groza.Unbind();
         TargetCycle.Unbind();
         Kr37.Unbind();
+        Aoa.Unbind();
         Drones.Unbind();
     }
 }

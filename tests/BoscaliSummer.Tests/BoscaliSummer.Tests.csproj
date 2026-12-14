@@ -40,6 +40,7 @@
     <Compile Include="$(RepoSrc)/Core/Util/JsonHelp.cs" Link="Core/Util/JsonHelp.cs" />
     <Compile Include="$(RepoSrc)/Core/Game/ContentManifest.cs" Link="Core/Game/ContentManifest.cs" />
     <Compile Include="$(RepoSrc)/Core/Assets/BsaIndex.cs" Link="Core/Assets/BsaIndex.cs" />
+    <Compile Include="$(RepoSrc)/Core/Assets/CompactMeshCodec.cs" Link="Core/Assets/CompactMeshCodec.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Settings/SettingsRegistry.cs" Link="Core/Settings/SettingsRegistry.cs" />
     <Compile Include="$(RepoSrc)/Core/Settings/SettingsSection.cs" Link="Core/Settings/SettingsSection.cs" />
@@ -73,6 +74,7 @@
     <Compile Include="$(RepoSrc)/Core/Math/Pidf.cs" Link="Core/Math/Pidf.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/Deterministic.cs" Link="Core/Math/Deterministic.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/CloudClearance.cs" Link="Core/Math/CloudClearance.cs" />
+    <Compile Include="$(RepoSrc)/Core/Effects/Buildings/BuildingDamagePolicies.cs" Link="Core/Effects/Buildings/BuildingDamagePolicies.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Chatter/ChatterTypes.cs" Link="Core/Ai/Chatter/ChatterTypes.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/FlightTypes.cs" Link="Core/Ai/Flight/Control/FlightTypes.cs" />
@@ -113,15 +115,24 @@
     <Compile Include="$(RepoSrc)/Core/State/TheaterState.cs" Link="Core/State/TheaterState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/SecondaryObjectivesState.cs" Link="Core/State/SecondaryObjectivesState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WarState.cs" Link="Core/State/WarState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WarResources.cs" Link="Core/State/WarResources.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Authorizations.cs" Link="Core/State/Authorizations.cs" />
     <Compile Include="$(RepoSrc)/Core/State/BaseBenefitState.cs" Link="Core/State/BaseBenefitState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WeatherState.cs" Link="Core/State/WeatherState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlState.cs" Link="Core/State/Sa74ControlState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/AoaTelemetry.cs" Link="Core/State/AoaTelemetry.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Real Feature Domain Sources">
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" Link="Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTypes.cs" Link="Features/Theater/Domain/War/WarTypes.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarEventCatalog.cs" Link="Features/Theater/Domain/War/WarEventCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarBrigadeCatalog.cs" Link="Features/Theater/Domain/War/WarBrigadeCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarGeneralCatalog.cs" Link="Features/Theater/Domain/War/WarGeneralCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarReconIntel.cs" Link="Features/Theater/Domain/War/WarReconIntel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarCategoryProduction.cs" Link="Features/Theater/Domain/War/WarCategoryProduction.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarEconomyModel.cs" Link="Features/Theater/Domain/War/WarEconomyModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarFocusTree.cs" Link="Features/Theater/Domain/War/WarFocusTree.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/FrontLineGeometry.cs" Link="Features/Theater/Domain/War/FrontLineGeometry.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/ZoneCaptureRules.cs" Link="Features/Theater/Domain/War/ZoneCaptureRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSnapshotData.cs" Link="Features/Theater/Domain/War/WarSnapshotData.cs" />
@@ -169,9 +180,13 @@
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsSkillPerks.cs" Link="Features/Support/Domain/OpsSkillPerks.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsFobStatus.cs" Link="Features/Support/Domain/OpsFobStatus.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/TuningDomain.cs" Link="Features/Aircraft/Domain/TuningDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AoaLimiterDomain.cs" Link="Features/Aircraft/Domain/AoaLimiterDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Domain.cs" Link="Features/Aircraft/Domain/Kr37Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/MapTerrainField.cs" Link="Features/World/Domain/MapTerrainField.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/TerrainModels.cs" Link="Features/Command/Domain/TerrainModels.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Test Project Sources">

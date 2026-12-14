@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
+using BoscaliSummer.Core.Assets;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.World.Domain;
@@ -157,52 +159,72 @@ internal sealed class SeaLayout
 
     public static SeaLayout Read(byte[] bytes)
     {
-        using (var r = new BinaryReader(new MemoryStream(bytes)))
+        if (bytes == null || bytes.Length < 5 || bytes[0] != 'B' || bytes[1] != 'S' || bytes[2] != 'S' || bytes[3] != 'M')
+            throw new InvalidDataException("not a .seamodel");
+        byte version = bytes[4];
+        if (version != 2 && version != 3) throw new InvalidDataException("unsupported .seamodel version " + version);
+        using Stream body = version == 3
+            ? (Stream)new GZipStream(new MemoryStream(bytes, 5, bytes.Length - 5, false), CompressionMode.Decompress)
+            : new MemoryStream(bytes, 5, bytes.Length - 5, false);
+        using var r = new BinaryReader(body);
+        var layout = new SeaLayout { Kind = (SeaKind)r.ReadByte(), Key = Text(r), UnitName = Text(r) };
+        layout.Palette = r.ReadBytes(r.ReadByte() * 3);
+        layout.Sections = new SeaSection[r.ReadByte()];
+        for (int s = 0; s < layout.Sections.Length; s++)
         {
-            if (r.ReadByte() != 'B' || r.ReadByte() != 'S' || r.ReadByte() != 'S' || r.ReadByte() != 'M')
-                throw new InvalidDataException("not a .seamodel");
-            byte version = r.ReadByte();
-            if (version != 2) throw new InvalidDataException("unsupported .seamodel version " + version);
-            var layout = new SeaLayout { Kind = (SeaKind)r.ReadByte(), Key = Text(r), UnitName = Text(r) };
-            layout.Palette = r.ReadBytes(r.ReadByte() * 3);
-            float paints = layout.Paints;
-            layout.Sections = new SeaSection[r.ReadByte()];
-            for (int s = 0; s < layout.Sections.Length; s++)
+            var section = new SeaSection { Name = Text(r), Parent = r.ReadSByte(), At = Vec(r) };
+            byte flags = r.ReadByte();
+            section.Critical = (flags & 1) != 0;
+            section.Sensor = (flags & 2) != 0;
+            section.Pad = (flags & 4) != 0;
+            section.Boxes = new SeaBox[r.ReadByte()];
+            for (int b = 0; b < section.Boxes.Length; b++) section.Boxes[b] = new SeaBox(Vec(r), Vec(r));
+            section.Pieces = new SeaPiece[r.ReadUInt16()];
+            for (int p = 0; p < section.Pieces.Length; p++)
             {
-                var section = new SeaSection { Name = Text(r), Parent = r.ReadSByte(), At = Vec(r) };
-                byte flags = r.ReadByte();
-                section.Critical = (flags & 1) != 0;
-                section.Sensor = (flags & 2) != 0;
-                section.Pad = (flags & 4) != 0;
-                section.Boxes = new SeaBox[r.ReadByte()];
-                for (int b = 0; b < section.Boxes.Length; b++) section.Boxes[b] = new SeaBox(Vec(r), Vec(r));
-                section.Pieces = new SeaPiece[r.ReadUInt16()];
-                for (int p = 0; p < section.Pieces.Length; p++)
+                var piece = new SeaPiece { Core = r.ReadByte() != 0, Centre = Vec(r), Size = Vec(r) };
+                int count = (int)r.ReadUInt32();
+                piece.Vertices = new Vector3[count];
+                piece.Normals = new Vector3[count];
+                piece.Uv = new Vector2[count];
+                if (version == 3)
                 {
-                    var piece = new SeaPiece { Core = r.ReadByte() != 0, Centre = Vec(r), Size = Vec(r) };
-                    int count = (int)r.ReadUInt32();
-                    piece.Vertices = new Vector3[count];
-                    piece.Normals = new Vector3[count];
-                    piece.Uv = new Vector2[count];
+                    float minX = piece.Centre.x - 0.5f * piece.Size.x;
+                    float minY = piece.Centre.y - 0.5f * piece.Size.y;
+                    float minZ = piece.Centre.z - 0.5f * piece.Size.z;
+                    CompactMeshCodec.ReadQuantizedPositions(r, count, minX, minY, minZ, piece.Size.x, piece.Size.y, piece.Size.z,
+                        out float[] px, out float[] py, out float[] pz);
+                    CompactMeshCodec.ReadOctNormals(r, count, out float[] nx, out float[] ny, out float[] nz);
+                    CompactMeshCodec.ReadHalfUvs(r, count, out float[] u, out float[] v);
+                    for (int i = 0; i < count; i++)
+                    {
+                        piece.Vertices[i] = new Vector3(px[i], py[i], pz[i]);
+                        piece.Normals[i] = new Vector3(nx[i], ny[i], nz[i]);
+                        piece.Uv[i] = new Vector2(u[i], v[i]);
+                    }
+                    int icount = (int)r.ReadUInt32();
+                    piece.Triangles = CompactMeshCodec.ReadDeltaIndices(r, icount);
+                }
+                else
+                {
                     for (int v = 0; v < count; v++)
                     {
                         piece.Vertices[v] = Vec(r);
                         piece.Normals[v] = new Vector3(r.ReadSByte() / 127f, r.ReadSByte() / 127f, r.ReadSByte() / 127f);
-                        byte paint = r.ReadByte(), shade = r.ReadByte();
-                        piece.Uv[v] = version == 2 ? new Vector2(r.ReadSingle(), r.ReadSingle()) :
-                            new Vector2((paint + 0.5f) / paints, shade / 255f);
+                        r.ReadByte(); r.ReadByte(); // legacy paint, shade (unused in v2)
+                        piece.Uv[v] = new Vector2(r.ReadSingle(), r.ReadSingle());
                     }
                     piece.Triangles = new int[r.ReadUInt32()];
                     for (int t = 0; t < piece.Triangles.Length; t++) piece.Triangles[t] = count < 65536 ? r.ReadUInt16() : (int)r.ReadUInt32();
-                    section.Pieces[p] = piece;
                 }
-                layout.Sections[s] = section;
+                section.Pieces[p] = piece;
             }
-            layout.Mounts = new SeaMount[r.ReadByte()];
-            for (int m = 0; m < layout.Mounts.Length; m++)
-                layout.Mounts[m] = new SeaMount(r.ReadByte(), Vec(r), r.ReadSingle(), (MountKind)r.ReadByte());
-            return layout;
+            layout.Sections[s] = section;
         }
+        layout.Mounts = new SeaMount[r.ReadByte()];
+        for (int m = 0; m < layout.Mounts.Length; m++)
+            layout.Mounts[m] = new SeaMount(r.ReadByte(), Vec(r), r.ReadSingle(), (MountKind)r.ReadByte());
+        return layout;
     }
 
     private static string Text(BinaryReader r) => Encoding.ASCII.GetString(r.ReadBytes(r.ReadByte()));

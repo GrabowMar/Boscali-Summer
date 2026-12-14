@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Game;
+using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
@@ -321,6 +322,66 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
     public void SelectShape(int index)
     {
         if (index >= 0 && index < Shapes().Count) WingOrders.Run(new WingOrder { Kind = OrderKind.SetShape, Text = shapes[index].Id });
+    }
+
+    public void BindExtended()
+    {
+        WingRosterState.ExtendedOrders.Bind(
+            CanCallWingman,
+            () => WingCommands.Call(1),
+            LaunchFieldName,
+            WingCommands.NextField,
+            HasParkedWing,
+            () => WingCommands.TakeOff(WingScope.Wing),
+            () => WingCommands.AttackTarget(WingScope.Wing),
+            HasSecondElement,
+            WingCommands.BuddyAttack,
+            () => WingCommands.ScoutAhead(WingScope.Wing),
+            () => WingCommands.OrbitHere(WingScope.Wing),
+            SpacingLabel,
+            WingCommands.CycleSpacing,
+            () => WingCommands.Refit(WingScope.Wing),
+            () => Wing != null && Wing.CanRescue(null, out _),
+            () => WingCommands.Rescue(WingScope.Wing));
+    }
+
+    private bool CanCallWingman()
+    {
+        WingService w = Wing;
+        return !WingNet.ClientOnly && w != null && w.Selection != null && w.Player != null && !w.Player.disabled &&
+            OrderExecutor.CallBlocker(w, out _) == null;
+    }
+
+    private string LaunchFieldName()
+    {
+        WingService w = Wing;
+        if (w == null) return string.Empty;
+        Airbase field = w.LaunchField != null ? w.LaunchField : (w.Player != null ? w.FieldFor(w.Player) : null);
+        return field != null ? field.name : string.Empty;
+    }
+
+    private bool HasParkedWing()
+    {
+        WingService w = Wing;
+        if (w == null) return false;
+        foreach (WingMember m in w.Members)
+            if (!m.Released && m.Alive && m.Settle != null && m.Settle.Phase != SettlePhase.Done) return true;
+        return false;
+    }
+
+    private bool HasSecondElement()
+    {
+        WingService w = Wing;
+        if (w == null) return false;
+        foreach (WingMember m in w.Members)
+            if (m.Sendable && w.PairOf(m) == 1 && m.Aircraft != null) return true;
+        return false;
+    }
+
+    private string SpacingLabel()
+    {
+        FormationSelection selection = Wing?.Selection;
+        return selection != null ? selection.Spacing.ToString().ToUpperInvariant() : string.Empty;
     }
 }
 

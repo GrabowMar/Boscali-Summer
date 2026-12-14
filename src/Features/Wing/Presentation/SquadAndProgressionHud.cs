@@ -300,7 +300,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     private Material fontMaterial;
     private TMP_Text header, callsign, skillText, lineText, markerLabel, introBanner, introTitle, introLead, introTier, stampHead, stampWing, stampFate;
     private Image portrait;
-    private AvVector cardLines, markerLines, introLines, stampLines;
+    private AvVector markerLines, introLines, stampLines;
     private AudioSource sfx;
     private float headerW, callsignW, skillW, lineW, introBannerHalf, stampHeadHalf, stampWingHalf, stickyContent, lastK, aceMetres, screenWidth, introducedAt, nextRefresh, introAt = -99f, stampAt = -99f;
     private bool aceHave, shown, inLayer, huntUp, stampCued;
@@ -315,12 +315,24 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     private void OnEnable() => HudLayer.Paint += OnPaint;
     private void OnDisable() => HudLayer.Paint -= OnPaint;
 
+    private static bool InCockpitView()
+    {
+        CameraStateManager camState = SceneSingleton<CameraStateManager>.i;
+        return camState != null && camState.currentState == camState.cockpitState;
+    }
+
     private void Update()
     {
         if (Application.isBatchMode) return;
         float now = Time.unscaledTime;
         if (now >= nextRefresh) { nextRefresh = now + 0.25f; Refresh(now); }
         if (root == null || !root.gameObject.activeSelf) return;
+        if (!InCockpitView())
+        {
+            AvBind.Active(root, false);
+            TopCentre.CardUp = false;
+            return;
+        }
         float k = canvasRoot.rect.height / 1080f;
         if (!(k > 0.01f)) return;
         if (k != lastK) { root.localScale = new Vector3(k, k, 1f); lastK = k; }
@@ -335,7 +347,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         DynamicMap dynamicMap = SceneSingleton<DynamicMap>.i;
         Canvas map = dynamicMap != null ? dynamicMap.maximizedMapCanvas : null;
         bool blocked = !MissionProfile.AllowsModule("squad") || ForeignMods.HudOverlaysYielded || squad == null ||
-            (map != null && map.isActiveAndEnabled) ||
+            (map != null && map.isActiveAndEnabled) || !InCockpitView() ||
             !GameManager.GetLocalPlayer<Player>(out Player player) || player == null ||
             player.Aircraft == null || player.Aircraft.disabled || player.Aircraft.HasEjected() || !Ensure();
         huntUp = !blocked && squad.HuntActive && squad.ActiveEnemyWingIndex >= 0;
@@ -402,7 +414,6 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
 
         card = Holder(root, "Ace Card", 0f, 0f, TopCentre.Width, TopCentre.CardHeight);
         cardGroup = card.gameObject.AddComponent<CanvasGroup>(); cardGroup.blocksRaycasts = false;
-        cardLines = AvVector.Create(Holder(card, "Lines", 0f, 0f, 0f, 0f), "Lines", 16, HudGlow.Stroke, HudGlow.Alpha);
         portrait = ImageBox(card, 0f, 0f, PortraitSize);
         header = Label(card, "ENEMY ACE", TopCentre.LabelPt, HudStep.Label, Tone.Caution, false, true);
         headerW = header.GetPreferredValues(header.text).x;
@@ -459,7 +470,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         bool up = t >= 0f && t < IntroS && huntUp;
         AvBind.Active(intro, up);
         if (!up) return;
-        bool calm = AvFxDriver.ReducedMotion;
+        bool calm = AvMotion.ReducedMotion;
         if (introCues == 0) { introCues = 1; Cue("master-caution", 0.9f); }
         if (introCues == 1 && t >= 0.9f) { introCues = 2; Cue("emp-cockpit-static", 0.55f); }
         float inK = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.35f));
@@ -529,7 +540,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         bool up = t >= 0f && t < StampS && !huntUp;
         AvBind.Active(stamp, up);
         if (!up) return;
-        bool calm = AvFxDriver.ReducedMotion;
+        bool calm = AvMotion.ReducedMotion;
         if (!stampCued) { stampCued = true; Cue("hull-thud", 1f); }
         float slam = Mathf.Clamp01(t / 0.16f);
         float scale = calm ? 1f : Mathf.Lerp(2.4f, 1f, slam * slam);
@@ -599,7 +610,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         TopCentre.CardUp = cardUp;
         if (!cardUp) return;
         cardGroup.alpha = enter * (1f - exit);
-        bool calm = AvFxDriver.ReducedMotion;
+        bool calm = AvMotion.ReducedMotion;
         header.alpha = calm || TopCentre.Lit(t, TopCentre.UrgentHz) || t >= TopCentre.OnsetS ? 1f : 0.15f;
         callsign.maxVisibleCharacters = calm ? 999 : Mathf.Clamp((int)(t / TopCentre.TypeS), 0, 999);
         float portraitW = portrait.enabled ? PortraitSize + PortraitGap : 0f;
@@ -618,15 +629,6 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         Place(callsign.rectTransform, textLeft + headerW + TopCentre.WordGap, row1Y, callsignW + 8f, TopCentre.NamePt * 1.5f);
         Place(skillText.rectTransform, right, row1Y, skillW + 8f, TopCentre.LabelPt * 1.5f);
         Place(lineText.rectTransform, textLeft, row2Y, right - textLeft, TopCentre.DetailPt * 1.5f);
-
-        AvQuadBuffer lines = cardLines.Buffer;
-        lines.Clear();
-        Rgba ink = VanillaHudStyle.Colours.Warning.ToRgba();
-        const float flank = 40f, gap = 6f;
-        float ruleY = row1Y, leftEdge = -w * 0.5f, rightEdge = w * 0.5f;
-        AvStrokes.Fill(lines, leftEdge - flank, ruleY - 0.5f, flank + TopCentre.Pad - gap, 1f, ink.WithAlpha(HudInk.LineMid));
-        AvStrokes.Fill(lines, rightEdge - TopCentre.Pad + gap, ruleY - 0.5f, flank + TopCentre.Pad - gap, 1f, ink.WithAlpha(HudInk.LineMid));
-        cardLines.Commit();
     }
 
     private static void Place(RectTransform rect, float x, float y, float w, float h)
@@ -658,7 +660,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
 
     private void OnPaint(HudView view)
     {
-        if (!inLayer || !HudLayer.Enabled || !aceHave || !view.Valid || aceUnit == null || root == null || !root.gameObject.activeSelf || !(lastK > 0.01f)) return;
+        if (!inLayer || !HudLayer.Enabled || !aceHave || !view.Valid || aceUnit == null || root == null || !root.gameObject.activeSelf || !(lastK > 0.01f) || !InCockpitView()) return;
         Paint(view.Cam, view, true);
     }
 
@@ -698,7 +700,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         AvBind.Color(markerLabel, ink);
         AvQuadBuffer b = markerLines.Buffer;
         b.Clear();
-        float r = AvFxDriver.ReducedMotion ? 16f : 16f * (1f + 0.1f * Mathf.Sin(Time.unscaledTime * 2f * Mathf.PI));
+        float r = AvMotion.ReducedMotion ? 16f : 16f * (1f + 0.1f * Mathf.Sin(Time.unscaledTime * 2f * Mathf.PI));
         AvStrokes.Diamond(b, x, y, r, TopCentre.Stroke, white);
         AvStrokes.Diamond(b, x, y, r + 6f, TopCentre.Stroke, white.WithAlpha(close ? HudInk.LineMid : HudInk.LineLow));
         RectTransform label = markerLabel.rectTransform;

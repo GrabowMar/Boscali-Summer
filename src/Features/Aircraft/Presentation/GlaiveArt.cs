@@ -27,7 +27,10 @@ internal static class GlaiveArt
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (data == null || texture == null || shader == null) throw new InvalidDataException("Missing GLV-2D art or shader");
             using var reader = new BinaryReader(new GZipStream(new MemoryStream(data, false), CompressionMode.Decompress));
-            if (reader.ReadUInt32() != 0x44324756 || reader.ReadInt32() != 1 || reader.ReadInt32() != Levels)
+            uint magic = reader.ReadUInt32();
+            int version = reader.ReadInt32();
+            int levelCount = reader.ReadInt32();
+            if (magic != 0x44324756 || (version != 1 && version != 2) || levelCount != Levels)
                 throw new InvalidDataException("Unknown GLV-2D mesh format");
 
             var material = new Material(shader) { name = "GLV-2D", enableInstancing = true };
@@ -72,7 +75,9 @@ internal static class GlaiveArt
                     if (joint == null || joint.localPosition != pivot) throw new InvalidDataException("Inconsistent pivot " + name);
                     GameObject part = new GameObject(name + "_LOD" + level);
                     part.transform.SetParent(joint, false);
-                    part.AddComponent<MeshFilter>().sharedMesh = VanguardMesh.Read(reader, part.name, tangents: normal != null);
+                    part.AddComponent<MeshFilter>().sharedMesh = version == 2
+                        ? VanguardMesh.ReadQuantized(reader, part.name, tangents: normal != null)
+                        : VanguardMesh.Read(reader, part.name, tangents: normal != null);
                     MeshRenderer renderer = part.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial = material;
                     if (level > 0) renderer.shadowCastingMode = ShadowCastingMode.Off;

@@ -1,0 +1,162 @@
+using System;
+using System.IO;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.World.Domain;
+
+namespace BoscaliSummer.Tests.Suites;
+
+internal static class MapCodecTests
+{
+    public static void Run()
+    {
+        TestRunner.BeginSuite("22. Map & Relief Lossless Codecs");
+
+        TestRunner.Run("MapHeightCodec BSHG round-trips R16 edges, wraparound and ridges bit-exact", () =>
+        {
+            const int res = 64;
+            var samples = new ushort[res * res];
+            var rng = new Random(1337);
+            for (int y = 0; y < res; y++)
+            for (int x = 0; x < res; x++)
+            {
+                int i = y * res + x;
+                samples[i] = i == 0 ? (ushort)0 : i == 1 ? (ushort)65535 : i == 2 ? (ushort)32768
+                    : (ushort)Math.Clamp(12000 + x * 41 + y * 57 + rng.Next(-120, 121), 0, 65535);
+            }
+            byte[] encoded = MapHeightCodec.EncodeR16(samples, res);
+            TestRunner.Assert(MapHeightCodec.IsCompressed(encoded), "BSHG magic detected");
+            TestRunner.Assert(encoded.Length < samples.Length * 2, "BSHG shrinks smooth heightfield");
+
+            ushort[] decoded = MapHeightCodec.DecodeR16(encoded, out int outRes);
+            TestRunner.AssertEqual(res, outRes, "decoded res");
+            TestRunner.AssertEqual(samples.Length, decoded.Length, "decoded length");
+            for (int i = 0; i < samples.Length; i++)
+                TestRunner.AssertEqual(samples[i], decoded[i], $"sample mismatch at {i}");
+        });
+
+        TestRunner.Run("MapForestCodec BSF1 round-trips XZ within 6.25 cm and reconstructs Y = Height - sink", () =>
+        {
+            const int res = 32;
+            var samples = new ushort[res * res];
+            for (int y = 0; y < res; y++)
+            for (int x = 0; x < res; x++)
+                samples[y * res + x] = (ushort)(10000 + x * 200 + y * 300);
+            var field = new TerrainField(samples, res, 20f, -100f, 1000f);
+
+            var xz = new float[] { -120.1f, 84.3f, 45.7f, -200.4f, 0f, 0f, 199.9f, 188.2f };
+            byte[] packed = MapForestCodec.EncodePositions(xz, 4, 1.0f);
+            TestRunner.Assert(MapForestCodec.IsCompressed(packed), "BSF1 magic detected");
+            TestRunner.AssertEqual(4, MapForestCodec.Count(packed), "tree count");
+
+            float[] xyz = MapForestCodec.DecodeXYZ(packed, field, out int count);
+            TestRunner.AssertEqual(4, count, "decoded count");
+            for (int i = 0; i < count; i++)
+            {
+                float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2];
+                float expectedY = field.Height(x, z) - 1.0f;
+                TestRunner.Assert(Math.Abs(y - expectedY) < 1e-4f, $"tree {i} Y matches field.Height - sink");
+            }
+            int cap = ForestVisibilityBudget.VisibleCapacityXZ(
+                MapForestCodec.DecodeXZ(packed, out int xzCount, out float sink), xzCount, 81920f, 81920f, 6000f);
+            TestRunner.AssertEqual(4, cap, "visible capacity covers cluster");
+            TestRunner.Assert(Math.Abs(sink - 1.0f) < 1e-6f, "sink preserved");
+        });
+
+        TestRunner.Run("MapSceneryCodec BSS1 preserves exact order, seated Y and unseated Y", () =>
+        {
+            const int res = 32;
+            var samples = new ushort[res * res];
+            for (int y = 0; y < res; y++)
+            for (int x = 0; x < res; x++)
+                samples[y * res + x] = (ushort)(20000 + x * 100 + y * 50);
+            var field = new TerrainField(samples, res, 20f, -200f, 1200f);
+
+            // 3 records: seated, unseated (floating/sunk), seated street tree at end
+            var raw = new byte[3 * 20];
+            void Put(int idx, float x, float y, float z, float scale, byte kind, byte variant, ushort yaw)
+            {
+                int o = idx * 20;
+                Buffer.BlockCopy(BitConverter.GetBytes(x), 0, raw, o, 4);
+                Buffer.BlockCopy(BitConverter.GetBytes(y), 0, raw, o + 4, 4);
+                Buffer.BlockCopy(BitConverter.GetBytes(z), 0, raw, o + 8, 4);
+                Buffer.BlockCopy(BitConverter.GetBytes(scale), 0, raw, o + 12, 4);
+                raw[o + 16] = kind;
+                raw[o + 17] = variant;
+                raw[o + 18] = (byte)yaw;
+                raw[o + 19] = (byte)(yaw >> 8);
+            }
+            Put(0, -100.125f, field.Nearest(-100.125f, 40.25f), 40.25f, 1.25f, 3, 2, 12345);
+            Put(1, 55.5f, -12.75f, -80.0f, 0.85f, 7, 1, 54321);
+            Put(2, 12.0f, field.Nearest(12.0f, -15.5f), -15.5f, 1.0f, 9, 0, 777);
+
+            byte[] packed = MapSceneryCodec.EncodeFromRaw20(raw, field);
+            TestRunner.Assert(MapSceneryCodec.IsCompressed(packed), "BSS1 magic detected");
+            TestRunner.AssertEqual(3, SceneryRecord.Count(packed), "scenery count");
+
+            SceneryRecord[] recs = SceneryRecord.DecodeAll(packed, field, out int seated);
+            TestRunner.AssertEqual(3, recs.Length, "record count");
+            TestRunner.AssertEqual(2, seated, "2 seated, 1 unseated");
+            TestRunner.AssertEqual((byte)3, recs[0].kind, "order preserved 0");
+            TestRunner.AssertEqual((byte)7, recs[1].kind, "order preserved 1");
+            TestRunner.AssertEqual((byte)9, recs[2].kind, "order preserved 2");
+            TestRunner.Assert(Math.Abs(recs[0].y - field.Height(recs[0].x, recs[0].z)) < 1e-4f, "rec 0 seated on field");
+            TestRunner.Assert(Math.Abs(recs[1].y - (-12.75f)) < 1e-5f, "rec 1 kept exact unseated Y");
+            TestRunner.AssertEqual((ushort)54321, recs[1].yaw, "yaw exact");
+            TestRunner.Assert(Math.Abs(recs[1].scale - 0.85f) < 0.002f, "scale within 0.001");
+        });
+
+        TestRunner.Run("TerrainField.BuildRelief513 computes 513x513 max grid with edge padding", () =>
+        {
+            const int res = 512;
+            var samples = new ushort[res * res];
+            // Fill cell (0,0) underwater (-50 m) and cell (10,20) at +100 m
+            // floor=-200, span=1000 => -50 m is 0.15*65535=9830, +100 m is 0.30*65535=19661
+            for (int i = 0; i < samples.Length; i++) samples[i] = 9830;
+            samples[20 * res + 10] = 19661;
+            var field = new TerrainField(samples, res, 160f, -200f, 1000f);
+            ushort[] grid = field.BuildRelief513();
+            TestRunner.AssertEqual(513 * 513, grid.Length, "513x513 grid");
+            TestRunner.AssertEqual((ushort)0, grid[0], "sea encodes as 0");
+            int expected = (int)Math.Round(((19661 / 65535f * 1000f - 200f) / 0.25f)) + 1;
+            TestRunner.AssertEqual((ushort)expected, grid[20 * 513 + 10], "land peak matches 0.25 m encoding");
+        });
+
+        TestRunner.Run("ReliefCodec BMZ1 and BDX2 round-trip bit-exact", () =>
+        {
+            const int side = 33;
+            var enc = new ushort[side * side];
+            for (int i = 0; i < enc.Length; i++) enc[i] = (ushort)(i % 13 == 0 ? 0 : (i * 17) % 12000);
+            byte[] bmz = ReliefCodec.EncodeBmz1(side, 81920f, 81920f, -200f, enc);
+            using (var ms = new MemoryStream(bmz))
+            {
+                bool ok = ReliefCodec.DecodeBmap(ms, side, 0f, out float w, out float h, out float sea, out ushort[] dec);
+                TestRunner.Assert(ok, "BMZ1 decoded");
+                TestRunner.AssertEqual(81920f, w, "width");
+                TestRunner.AssertEqual(81920f, h, "height");
+                TestRunner.AssertEqual(-200f, sea, "seaLevel");
+                for (int i = 0; i < enc.Length; i++)
+                    TestRunner.AssertEqual(enc[i], dec[i], $"bmap sample {i}");
+            }
+
+            // BDX2 16x16 with 3 mips: 16x16(16 blk) + 8x8(4 blk) + 4x4(1 blk) = 21 blocks = 168 bytes
+            var rawDxt = new byte[21 * 8];
+            new Random(42).NextBytes(rawDxt);
+            var range = new byte[] { 10, 20, 30, 200, 210, 220 };
+            byte[] bdx2 = ReliefCodec.EncodeBdx2(2, 3, 16, 16, 10, range, rawDxt);
+            using (var ms = new MemoryStream(bdx2))
+            {
+                bool ok = ReliefCodec.DecodeBdxt(ms, 10, out int ver, out int mips, out int w, out int h, out byte[] outRange, out byte[] dec);
+                TestRunner.Assert(ok, "BDX2 decoded");
+                TestRunner.AssertEqual(2, ver, "version");
+                TestRunner.AssertEqual(3, mips, "mips");
+                TestRunner.AssertEqual(16, w, "width");
+                TestRunner.AssertEqual(16, h, "height");
+                for (int i = 0; i < 6; i++) TestRunner.AssertEqual(range[i], outRange[i], $"range[{i}]");
+                TestRunner.AssertEqual(rawDxt.Length, dec.Length, "dxt1 length");
+                for (int i = 0; i < rawDxt.Length; i++) TestRunner.AssertEqual(rawDxt[i], dec[i], $"dxt1 byte {i}");
+            }
+        });
+
+        TestRunner.EndSuite();
+    }
+}

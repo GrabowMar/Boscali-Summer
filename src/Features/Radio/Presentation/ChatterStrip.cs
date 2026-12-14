@@ -39,11 +39,10 @@ internal sealed class ChatterStrip
     private float paintedHeight = -1f;
     private float ownScale = 1f;
     private readonly Row[] rows = new Row[Rows];
-    private TextMeshProUGUI shelf, channel, prompt;
-    private Image shelfLine, promptTrack, promptBar;
+    private TextMeshProUGUI shelf, prompt;
+    private Image promptTrack, promptBar;
     private readonly Image[] ticks = new Image[Rows];
 
-    private int paintedChannel = -1;
     private const float PromptHeight = 34f;
     private bool promptOn;
     private float promptFill;
@@ -69,15 +68,12 @@ internal sealed class ChatterStrip
 
     private void Build()
     {
-        used = 0; paintedChannel = -1; face = null; faceMaterial = null; dirty = true; promptKeyValid = false;
+        used = 0; face = null; faceMaterial = null; dirty = true; promptKeyValid = false;
         shelf = Label("Shelf", LeftHudStack.HeaderSize);
         shelf.fontStyle = FontStyles.Bold;
+        shelf.overflowMode = TextOverflowModes.Overflow;
         shelf.text = "COMMS";
         shelf.color = VanillaHudStyle.InkDim;
-        channel = Label("Channel", LeftHudStack.HeaderSize);
-        channel.alignment = TextAlignmentOptions.TopRight;
-        channel.color = VanillaHudStyle.InkDim;
-        shelfLine = AvLay.Solid(StaticRoot, "ShelfLine", Color.clear);
         for (int i = 0; i < Rows; i++) ticks[i] = AvLay.Solid(StaticRoot, "Tick" + i, Color.clear);
         prompt = Label("Prompt", LeftHudStack.BodySize);
         promptTrack = AvLay.Solid(StaticRoot, "PromptTrack", Color.clear);
@@ -86,7 +82,7 @@ internal sealed class ChatterStrip
         {
             TextMeshProUGUI text = Label("Row" + i, LeftHudStack.BodySize);
             text.enableWordWrapping = true;
-            text.overflowMode = TextOverflowModes.Truncate;
+            text.overflowMode = TextOverflowModes.Overflow;
             rows[i].Text = text;
         }
     }
@@ -112,7 +108,7 @@ internal sealed class ChatterStrip
 
     private bool HasWidgets()
     {
-        if (shelf == null || channel == null || prompt == null || shelfLine == null || promptTrack == null || promptBar == null) return false;
+        if (shelf == null || prompt == null || promptTrack == null || promptBar == null) return false;
         for (int i = 0; i < Rows; i++)
             if (rows[i].Text == null || ticks[i] == null) return false;
         return true;
@@ -121,9 +117,7 @@ internal sealed class ChatterStrip
     private void DestroyLooseWidgets()
     {
         DestroyWidget(shelf); shelf = null;
-        DestroyWidget(channel); channel = null;
         DestroyWidget(prompt); prompt = null;
-        DestroyWidget(shelfLine); shelfLine = null;
         DestroyWidget(promptTrack); promptTrack = null;
         DestroyWidget(promptBar); promptBar = null;
         for (int i = 0; i < Rows; i++)
@@ -170,9 +164,9 @@ internal sealed class ChatterStrip
 
         if (HasWidgets())
         {
-            Move(shelf); Move(channel); Move(prompt);
+            Move(shelf); Move(prompt);
             for (int i = 0; i < Rows; i++) Move(rows[i].Text);
-            Move(shelfLine); Move(promptTrack); Move(promptBar);
+            Move(promptTrack); Move(promptBar);
             for (int i = 0; i < Rows; i++) Move(ticks[i]);
         }
         else
@@ -239,11 +233,14 @@ internal sealed class ChatterStrip
 
         ref Row row = ref rows[used++];
         string text = sb.ToString();
+        row.Text.overflowMode = TextOverflowModes.Overflow;
         row.Text.text = text;
         row.Head = heading.Length + 1;
         row.Length = text.Length;
+        row.Text.maxVisibleCharacters = int.MaxValue;
+        Vector2 preferred = row.Text.GetPreferredValues(text, Width - Indent - 8f, 0f);
+        row.Height = Mathf.Max(36f, preferred.y + 6f);
         row.Text.maxVisibleCharacters = row.Head;
-        row.Height = Mathf.Max(36f, row.Text.GetPreferredValues(text, Width - Indent - 8f, 0f).y + 2f);
         row.Scripted = line.Scripted;
         row.Priority = line.Priority;
         row.Shown = Clock(row);
@@ -383,18 +380,10 @@ internal sealed class ChatterStrip
         Color frame = VanillaHudStyle.Ink;
         frame.a = HudInk.LineMid;
 
-        ChatterChannel live = rows[used - 1].Channel;
-        if ((int)live != paintedChannel)
-        {
-            paintedChannel = (int)live;
-            AvBind.Text(channel, Tag(live) + " " + Frequency(live));
-        }
-
         if (geometryDirty)
         {
-            PlaceHud(shelf.rectTransform, left, y - 16f, 60f, 20f);
-            PlaceHud(channel.rectTransform, left + Width - 148f, y - 16f, 148f, 20f);
-            SetBar(shelfLine, left, y - 15f, Width, 1f, frame);
+            float shelfWidth = Mathf.Max(60f, shelf.GetPreferredValues(shelf.text).x + 8f);
+            PlaceHud(shelf.rectTransform, left, y - 16f, shelfWidth, 20f);
         }
 
         float cursor = y - ShelfHeight - 4f;
@@ -454,7 +443,14 @@ internal sealed class ChatterStrip
     private void Rewrap()
     {
         dirty = true;
-        for (int i = 0; i < used; i++) rows[i].Height = Mathf.Max(36f, rows[i].Text.GetPreferredValues(rows[i].Text.text, Width - Indent - 8f, 0f).y + 2f);
+        for (int i = 0; i < used; i++)
+        {
+            TextMeshProUGUI text = rows[i].Text;
+            int vis = text.maxVisibleCharacters;
+            text.maxVisibleCharacters = int.MaxValue;
+            rows[i].Height = Mathf.Max(36f, text.GetPreferredValues(text.text, Width - Indent - 8f, 0f).y + 6f);
+            text.maxVisibleCharacters = vis;
+        }
     }
 
     private static float Clock(in Row row) => row.Scripted ? Time.time : Time.unscaledTime;
@@ -494,11 +490,11 @@ internal sealed class ChatterStrip
         if (face == next && faceMaterial == material) return;
         face = next; faceMaterial = material;
         dirty = true;
-        shelf.font = channel.font = prompt.font = face;
-        shelf.fontSharedMaterial = channel.fontSharedMaterial = prompt.fontSharedMaterial = material != null ? material : face.material;
+        shelf.font = prompt.font = face;
+        shelf.fontSharedMaterial = prompt.fontSharedMaterial = material != null ? material : face.material;
         float advance = AvLabelPool.MeasureFont(face).Advance;
         float scale = 0.65f / Mathf.Clamp(advance, 0.25f, 1.5f);
-        shelf.fontSize = channel.fontSize = LeftHudStack.HeaderSize * scale;
+        shelf.fontSize = LeftHudStack.HeaderSize * scale;
         prompt.fontSize = LeftHudStack.BodySize * scale;
         for (int i = 0; i < Rows; i++)
         {
@@ -506,7 +502,13 @@ internal sealed class ChatterStrip
             text.font = face;
             text.fontSharedMaterial = material != null ? material : face.material;
             text.fontSize = LeftHudStack.BodySize * scale;
-            if (i < used) rows[i].Height = Mathf.Max(36f, text.GetPreferredValues(text.text, Width - Indent - 8f, 0f).y + 2f);
+            if (i < used)
+            {
+                int vis = text.maxVisibleCharacters;
+                text.maxVisibleCharacters = int.MaxValue;
+                rows[i].Height = Mathf.Max(36f, text.GetPreferredValues(text.text, Width - Indent - 8f, 0f).y + 6f);
+                text.maxVisibleCharacters = vis;
+            }
         }
     }
 
@@ -553,21 +555,6 @@ internal sealed class ChatterStrip
             case ChatterChannel.Enemy: return "SIGINT";
             case ChatterChannel.Allied: return "ALLY";
             default: return "FLT";
-        }
-    }
-
-    private static string Frequency(ChatterChannel channel)
-    {
-        switch (channel)
-        {
-            case ChatterChannel.Awacs: return "364.200";
-            case ChatterChannel.Tower: return "118.700";
-            case ChatterChannel.Command: return "SATCOM 1";
-            case ChatterChannel.Ground: return "30.550 FM";
-            case ChatterChannel.Naval: return "8.992 HF";
-            case ChatterChannel.Enemy: return "9.4 GHZ";
-            case ChatterChannel.Allied: return "255.400";
-            default: return "251.000";
         }
     }
 

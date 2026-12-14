@@ -43,6 +43,7 @@ internal sealed class MapEntry
     public TerrainField Field;
     public Texture2D HeightTexture;
     public float[] Nodes;
+    public Material GroundMaterial;
     public double ColliderMs;
     public long ColliderWorkingSetMiB;
 }
@@ -189,6 +190,8 @@ internal static class MapCatalog
         entry.Field = null;
         entry.HeightTexture = null;
         entry.Nodes = null;
+        entry.GroundMaterial = null;
+        MapForestCache.Remove(entry.Bundle);
         if (entry.Bundle != null) entry.Bundle.Unload(true);
         entry.Bundle = null;
         Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " closed.");

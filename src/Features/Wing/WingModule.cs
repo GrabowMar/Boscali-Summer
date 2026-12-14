@@ -77,6 +77,7 @@ internal sealed class WingModule : FeatureModule
         ctx.OnTeardown(() =>
         {
             EmblemMarks.Source = null;
+            EmblemMarks.Reset();
             WingSavedPilots.Reset();
             WingPilotRoster.Reset();
             PilotPortrait.Reset();
@@ -147,6 +148,7 @@ internal sealed class WingModule : FeatureModule
 
         runtime.Mission.Register(new WingHotkeys(), WingUpdates.Frame);
         runtime.Mission.Register(new WingHudPanel(), WingUpdates.Frame);
+        if (!Application.isBatchMode) runtime.Mission.Register(new WingHmdMarkers(), WingUpdates.Frame);
         runtime.Mission.Register(new WingScopeFeed(), WingUpdates.None);
 
         var squadService = new WingSquadService();
@@ -180,6 +182,8 @@ internal sealed class WingModule : FeatureModule
             WingRosterState.ClearDebugWings = squadOn ? squad.DebugClearWings : null;
 
             WingRosterState.BindOrders(wingOn ? radialOrders : null);
+            if (wingOn) radialOrders.BindExtended();
+            else WingRosterState.ExtendedOrders.Unbind();
             WingRosterState.BindSortieOrders(wingOn ? sorties : null);
             WingRosterState.BindMapMenu(wingOn ? mapMenu : null);
             if (!wingOn) WingRosterState.ResetForScene();
@@ -212,6 +216,7 @@ internal sealed class WingModule : FeatureModule
             wing.RosterChanged -= PublishRoster;
             WingTargetPatch.Reset();
             ProgressionState.ClearBindings();
+            WingRosterState.ExtendedOrders.Unbind();
             WingRosterState.ClearBindings();
         });
 

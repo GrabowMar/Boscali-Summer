@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
@@ -14,9 +15,10 @@ internal sealed class CombatAlerts
 
     internal const float CalloutDown = 120f;
 
-    private const float Flank = 40f, BaselineDrop = 0.25f;
-
-    private const float IconGap = 8f, EdgeDepth = 90f, WordSpacing = 10f, LineSpacing = 2f;
+    private const float BaselineDrop = 0.25f;
+    private const float IconGap = 8f, WordSpacing = 10f, LineSpacing = 2f;
+    private const float BreakXHalfSpan = 96f, BreakXCenterGap = 20f;
+    private const float JhmcsInnerRadius = 42f, JhmcsTargetGap = 16f;
 
     private RectTransform canvasRoot, root, ring, line, callout;
     private TMP_FontAsset font;
@@ -34,7 +36,7 @@ internal sealed class CombatAlerts
     private string middleShown = "";
     private AvPool<RingSlot> ringPool;
     private CanvasGroup calloutGroup, nativeList;
-    private AvVector edgeLines, lineLines, ringLines, calloutLines;
+    private AvVector lineLines, ringLines, calloutLines;
     private float lastK;
 
     private readonly AlertBoard board = new AlertBoard();
@@ -49,11 +51,22 @@ internal sealed class CombatAlerts
 
     private readonly Missile[] missiles = new Missile[RingMax];
     private readonly int[] numbers = new int[RingMax];
+    private readonly int[] missileSides = new int[RingMax];
+    private int lockSide, jhmcsSide;
 
     internal bool Shown => root != null && root.gameObject.activeSelf;
     internal bool WarningUp => on && (board.IsUp(AlertKind.PullUp) || board.IsUp(AlertKind.Missile) || board.IsUp(AlertKind.Fire) || board.IsUp(AlertKind.EngineOut) || board.IsUp(AlertKind.Locked));
 
     public void SetJam(bool up) => jam = up;
+
+    private static bool IsCockpitFirstPerson()
+    {
+        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+        if (cam == null || cam.currentState != cam.cockpitState) return false;
+        if (ExternalHudEnabler.IsOwnAircraftExternalView(out _)) return false;
+        if (MissileCam.IsOwnMissileView(out _, out _)) return false;
+        return true;
+    }
 
     public bool Ensure()
     {
@@ -68,8 +81,7 @@ internal sealed class CombatAlerts
         root = HudUi.CenterHolder(HudLayer.Alerts, "BoscaliCombatAlerts");
 
         ring = HudUi.CenterHolder(HudLayer.Motion, "BoscaliThreatRing");
-        edgeLines = AvVector.Create(ring, "EdgeGlow", 32);
-        ringLines = AvVector.Create(ring, "Ring", 160, HudGlow.Stroke, HudGlow.Alpha);
+        ringLines = AvVector.Create(ring, "Ring", 256, HudGlow.Stroke, HudGlow.Alpha);
         ringPool = new AvPool<RingSlot>(() =>
         {
             TextMeshProUGUI label = Text(ring, "RingLabel", TopCentre.ValuePt, LineSpacing, bold: true);
@@ -104,9 +116,6 @@ internal sealed class CombatAlerts
         callout.gameObject.SetActive(false);
         root.gameObject.SetActive(false);
         ring.gameObject.SetActive(false);
-        VisorGlitch.Attach(root);
-        VisorGlitch.Attach(ring);
-        VisorGlitch.Rescan();
         lastK = 0f;
         kindKey = calloutVersion = -1;
         detailKey = 0;
@@ -154,8 +163,9 @@ internal sealed class CombatAlerts
     {
         if (root == null) return;
         bool show = on && aircraft != null;
+        bool hmdCockpit = show && IsCockpitFirstPerson();
         if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
-        if (ring.gameObject.activeSelf != show) ring.gameObject.SetActive(show);
+        if (ring != null && ring.gameObject.activeSelf != hmdCockpit) ring.gameObject.SetActive(hmdCockpit);
         if (!show)
         {
             TopCentre.LineUp = false;
@@ -167,7 +177,8 @@ internal sealed class CombatAlerts
         if (!(k > 0.01f)) return;
         if (k != lastK)
         {
-            root.localScale = ring.localScale = new Vector3(k, k, 1f);
+            root.localScale = new Vector3(k, k, 1f);
+            if (ring != null) ring.localScale = new Vector3(k, k, 1f);
             lastK = k;
         }
         VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
@@ -223,7 +234,7 @@ internal sealed class CombatAlerts
 
         Place(middle.rectTransform, left + TopCentre.Pad + kindW + TopCentre.WordGap, rowY - (TopCentre.ValuePt - TopCentre.DetailPt) * BaselineDrop, Mathf.Min(middleW + 8f, room), TopCentre.DetailPt * 1.5f);
         Place(call.rectTransform, right - TopCentre.Pad, rowY, callW + 8f, TopCentre.ValuePt * 1.5f);
-        bool calm = AvFxDriver.ReducedMotion;
+        bool calm = AvMotion.ReducedMotion;
         InkRgb(kindWord, tone);
         AvBind.Alpha(kindWord, calm || AlertText.Lit(kind, now - board.Since(kind), inputs.MissileTtiS) ? 1f : 0.15f);
         Ink(middle, VanillaHudStyle.Ink);
@@ -232,10 +243,6 @@ internal sealed class CombatAlerts
         AvQuadBuffer b = lineLines.Buffer;
         b.Clear();
         Rgba ink = tone.ToRgba();
-
-        float wing = Flank, gap = 6f;
-        AvStrokes.Fill(b, left - wing, rowY - 0.5f, wing + TopCentre.Pad - gap, 1f, ink.WithAlpha(HudInk.LineMid));
-        AvStrokes.Fill(b, right - TopCentre.Pad + gap, rowY - 0.5f, wing + TopCentre.Pad - gap, 1f, ink.WithAlpha(HudInk.LineMid));
 
         float share = AlertText.Countdown(kind, inputs);
         if (!float.IsNaN(share))
@@ -283,17 +290,16 @@ internal sealed class CombatAlerts
 
     public void PaintRing(Aircraft aircraft, ThreatWatch threats, float now, in HudView view)
     {
-        if (ring == null || !ring.gameObject.activeSelf || aircraft == null) return;
+        if (ring == null || !ring.gameObject.activeSelf || aircraft == null || !IsCockpitFirstPerson()) return;
         float k = view.CanvasSize.y / 1080f;
         if (!view.Valid || !(k > 0.01f)) return;
         float w = view.CanvasSize.x / k, h = 1080f;
         VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
-        AvQuadBuffer b = ringLines.Buffer, e = edgeLines.Buffer;
+        AvQuadBuffer b = ringLines.Buffer;
         b.Clear();
-        e.Clear();
         int used = 0;
         ringPool.BeginFrame();
-        bool calm = AvFxDriver.ReducedMotion;
+        bool calm = AvMotion.ReducedMotion;
         float rx = ThreatRing.WidthShare * w, ry = ThreatRing.HeightShare * h;
         Vector3 ownPos = aircraft.transform.position, ownVelocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
         int n = threats.LiveMissiles(missiles, numbers);
@@ -303,15 +309,13 @@ internal sealed class CombatAlerts
             Vector3 velocity = missiles[i].rb != null ? missiles[i].rb.velocity : Vector3.zero;
             float range = rel.magnitude, closure = range > 1f ? -Vector3.Dot(velocity - ownVelocity, rel / range) : float.NaN;
             float tti = ThreatWatch.Tti(range, closure, velocity.magnitude);
-            if (!Mark(view, k, pos, w, h, rx, ry, out float angle)) continue;
+            if (!Mark(view, k, pos, w, h, rx, ry, ref missileSides[i], out float angle)) continue;
             float size = ThreatRing.Size(tti);
             Rgba c = palette.Alert.ToRgba().WithAlpha(calm || ThreatRing.Lit(tti, now) ? 1f : 0.25f);
             float rad = angle * Mathf.Deg2Rad, cos = Mathf.Cos(rad), sin = Mathf.Sin(rad), r = ThreatRing.Reach(angle, rx, ry) + size * 0.5f;
 
             AvStrokes.Chevron(b, cos * r, sin * r, size, angle, HudStroke.Standard, c);
             AvStrokes.Chevron(b, cos * (r - size * 0.6f), sin * (r - size * 0.6f), size * 0.75f, angle, HudStroke.Hairline, c.WithAlpha(c.A * 0.55f));
-            float glow = ThreatRing.EdgeAlpha(tti);
-            if (glow > 0f) EdgeGlow(e, angle, w * 0.5f, h * 0.5f, palette.Alert.ToRgba().WithAlpha(glow));
             int seconds = float.IsFinite(tti) ? Mathf.Clamp(Mathf.CeilToInt(tti), 0, 999) : 0;
 
             bool inward = sin > 0.6f || sin < -0.6f;
@@ -319,37 +323,76 @@ internal sealed class CombatAlerts
             RingLabel(cos, sin, inward ? r - size * 1.1f - 4f : r + size * 0.5f + 6f, numbers[i] * 1000 + seconds, numbers[i], seconds, c, inward);
         }
         System.Array.Clear(missiles, 0, missiles.Length);
-        if (used < RingMax && threats.TryLock(now, out Unit emitter, out _) && Mark(view, k, emitter.transform.position, w, h, rx, ry, out float lockAngle))
+        if (used < RingMax && threats.TryLock(now, out Unit emitter, out _) && Mark(view, k, emitter.transform.position, w, h, rx, ry, ref lockSide, out float lockAngle))
         {
             Rgba c = palette.Warning.ToRgba();
             float rad = lockAngle * Mathf.Deg2Rad, cos = Mathf.Cos(rad), sin = Mathf.Sin(rad), r = ThreatRing.Reach(lockAngle, rx, ry) + 8f;
             AvStrokes.Diamond(b, cos * r, sin * r, 7f, HudStroke.Standard, c);
         }
-        edgeLines.Commit();
+
+        PaintPullUpBreakX(b, aircraft, view, k, w, h, now, calm, palette);
+        PaintJhmcsTargetLocator(b, aircraft, view, k, w, h, palette);
+
         ringPool.EndFrame();
         ringLines.Commit();
     }
 
-    private static void EdgeGlow(AvQuadBuffer e, float angleDeg, float hw, float hh, Rgba c)
+    private void PaintPullUpBreakX(AvQuadBuffer b, Aircraft aircraft, in HudView view, float k, float w, float h, float now, bool calm, in VanillaHudStyle.Palette palette)
     {
-        Rgba clear = c.WithAlpha(0f);
-        if (ThreatRing.ExitsSide(angleDeg, hw, hh, out float ex, out float ey))
+        if (!on || !board.IsUp(AlertKind.PullUp)) return;
+        float age = now - board.Since(AlertKind.PullUp);
+        float alpha = calm || AlertText.Lit(AlertKind.PullUp, age, inputs.GroundS) ? 0.95f : 0.25f;
+        Rgba alertInk = palette.Alert.ToRgba().WithAlpha(alpha);
+
+        float cx = 0f, cy = 0f;
+        Vector3 boresightWorld = aircraft.transform.position + aircraft.transform.forward * 4000f;
+        if (view.Project(boresightWorld, out Vector2 proj))
+            HudCues.ClampBreakXCenter(proj.x / k, proj.y / k, w * 0.28f, h * 0.25f, out cx, out cy);
+
+        BreakXGeometry bx = ArHmdDomain.ComputeBreakX(cx, cy, BreakXHalfSpan, BreakXCenterGap);
+        for (int i = 0; i < 4; i++)
         {
-            float sx = ex > 0f ? hw : -hw, ix = ex > 0f ? hw - EdgeDepth : -hw + EdgeDepth, reach = hh * 0.45f;
-            float y0 = Mathf.Max(-hh, ey - reach), y1 = Mathf.Min(hh, ey + reach);
-            e.Add(sx, ey, sx, y1, ix, y1, ix, ey, c, clear, clear, clear);
-            e.Add(sx, y0, sx, ey, ix, ey, ix, y0, clear, c, clear, clear);
-        }
-        else
-        {
-            float sy = ey > 0f ? hh : -hh, iy = ey > 0f ? hh - EdgeDepth : -hh + EdgeDepth, reach = hw * 0.3f;
-            float x0 = Mathf.Max(-hw, ex - reach), x1 = Mathf.Min(hw, ex + reach);
-            e.Add(ex, sy, x1, sy, x1, iy, ex, iy, c, clear, clear, clear);
-            e.Add(x0, sy, ex, sy, ex, iy, x0, iy, clear, c, clear, clear);
+            bx.GetArm(i, out float x0, out float y0, out float x1, out float y1);
+            AvStrokes.Line(b, x0, y0, x1, y1, HudStroke.Heavy, alertInk);
         }
     }
 
-    private static bool Mark(in HudView view, float k, Vector3 world, float w, float h, float rx, float ry, out float angle)
+    private void PaintJhmcsTargetLocator(AvQuadBuffer b, Aircraft aircraft, in HudView view, float k, float w, float h, in VanillaHudStyle.Palette palette)
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        List<Unit> targets = hud != null ? hud.GetTargetList() : null;
+        if (targets == null || targets.Count == 0) return;
+        Unit primary = targets[0];
+        if (primary == null || primary.disabled) return;
+
+        Vector3 targetWorld = primary.transform.position;
+        if (hud.TryGetMarker(primary, out HUDUnitMarker marker) && marker != null && marker.outdated &&
+            aircraft.NetworkHQ != null && aircraft.NetworkHQ.TryGetKnownPosition(primary, out GlobalPosition known))
+        {
+            targetWorld = known.ToLocalPosition();
+        }
+
+        Vector3 local = view.Cam.transform.InverseTransformPoint(targetWorld);
+        float offBoresight = ArHmdDomain.OffBoresightDeg(local.x, local.y, local.z);
+        if (offBoresight <= ArHmdDomain.JhmcsLocatorMinDeg) return;
+
+        Vector2 proj = default;
+        bool hasProj = local.z > 0f && view.Project(targetWorld, out proj);
+        EllipseClampResult clamp = ArHmdDomain.ClampToEllipse(
+            local.x, local.y, local.z,
+            hasProj, hasProj ? proj.x / k : 0f, hasProj ? proj.y / k : 0f,
+            w, h, jhmcsSide);
+        jhmcsSide = clamp.Side;
+
+        Rgba jhmcsInk = palette.AllClear.ToRgba().WithAlpha(0.85f);
+        if (ArHmdDomain.TryTargetLocatorLine(offBoresight, clamp.X, clamp.Y, JhmcsInnerRadius, JhmcsTargetGap, out float x0, out float y0, out float x1, out float y1))
+            AvStrokes.DashedLine(b, x0, y0, x1, y1, 10f, 6f, HudStroke.Standard, jhmcsInk);
+
+        if (!clamp.OnScreen)
+            AvStrokes.Chevron(b, clamp.X, clamp.Y, 9f, clamp.AngleDeg, HudStroke.Standard, jhmcsInk);
+    }
+
+    private static bool Mark(in HudView view, float k, Vector3 world, float w, float h, float rx, float ry, ref int prevSide, out float angle)
     {
         Vector3 local = view.Cam.transform.InverseTransformPoint(world);
         float sx = 0f, sy = 0f;
@@ -357,8 +400,24 @@ internal sealed class CombatAlerts
         {
             sx = c.x / k;
             sy = c.y / k;
+            prevSide = local.x >= 0f ? 1 : -1;
+            return ThreatRing.Place(local.x, local.y, local.z, sx, sy, rx, ry, w * 0.5f, h * 0.5f, out angle);
         }
-        return ThreatRing.Place(local.x, local.y, local.z, sx, sy, rx, ry, w * 0.5f, h * 0.5f, out angle);
+
+        if (local.z <= 0f)
+        {
+            int side = ArHmdDomain.RearHysteresisSide(local.x, local.z, prevSide);
+            prevSide = side;
+            float horiz = Mathf.Sqrt(local.x * local.x + local.z * local.z);
+            float dx = side * horiz;
+            angle = Mathf.Abs(dx) < 1e-6f && Mathf.Abs(local.y) < 1e-6f
+                ? (side > 0 ? 0f : 180f)
+                : Mathf.Atan2(local.y, dx) * Mathf.Rad2Deg;
+            return true;
+        }
+
+        prevSide = local.x >= 0f ? 1 : -1;
+        return ThreatRing.Place(local.x, local.y, local.z, local.x, local.y, rx, ry, w * 0.5f, h * 0.5f, out angle);
     }
 
     private void RingLabel(float cos, float sin, float r, int key, int number, int seconds, Rgba c, bool inward = false)
@@ -424,7 +483,7 @@ internal sealed class CombatAlerts
             }
             calloutLines.Commit();
         }
-        float age = now - c.At, s = AvFxDriver.ReducedMotion ? 1f : ShotCallouts.Scale(age);
+        float age = now - c.At, s = AvMotion.ReducedMotion ? 1f : ShotCallouts.Scale(age);
         callout.anchoredPosition = new Vector2(0f, -CalloutDown);
         callout.localScale = new Vector3(s, s, 1f);
         calloutGroup.alpha = ShotCallouts.Alpha(age);

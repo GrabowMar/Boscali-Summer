@@ -43,7 +43,7 @@ internal static class MapBuilder
             var settings = root.AddComponent<MapSettings>();
             Fill(settings, entry, donor);
             if (entry.Manifest.terrain != null) GpuTerrain(root.transform, entry);
-            int chunks = MarkTerrain(root.transform.Find("Terrain"));
+            int chunks = MarkTerrain(root.transform.Find("Terrain"), entry.Manifest.terrain != null);
             MapGround.Dress(root.transform.Find("Terrain"), entry, manager);
             List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, manager);
             NetworkIdentity towns = MapTowns.Begin(root.transform, manager);
@@ -58,6 +58,7 @@ internal static class MapBuilder
             MapVault.Attach(root.transform);
             MapTowns.DressRoads(root.transform.Find("Roads"), manager);
             MapTowns.DressPlots(root.transform.Find("Plots"), manager);
+            MapSharedTextures.BindPlotMaterials(root.transform, entry);
             int scenery = MapScenery.Place(root.transform, entry);
             int buildings = MapTowns.End();
             Plugin.Logger?.LogInfo("[Maps] Built " + manifest.displayName + ": " + chunks + " terrain tiles, " + strips +
@@ -156,18 +157,50 @@ internal static class MapBuilder
     private static void GpuTerrain(Transform root, MapEntry entry)
     {
         MapManifest.TerrainInfo info = entry.Manifest.terrain;
-        var height = entry.Bundle.LoadAsset<Texture2D>("height");
-        var nodes = entry.Bundle.LoadAsset<TextAsset>("nodes");
-        if (height == null || nodes == null || height.width != info.res || height.height != info.res || height.format != TextureFormat.R16 || !height.isReadable)
-            throw new InvalidOperationException("the bundle's GPU terrain lacks a readable " + info.res + "² R16 height or its nodes");
-        ushort[] samples = height.GetPixelData<ushort>(0).ToArray();
+        var decodeClock = System.Diagnostics.Stopwatch.StartNew();
+        ushort[] samples;
+        var heightBin = entry.Bundle.LoadAsset<TextAsset>("height_r16");
+        if (heightBin != null)
+        {
+            samples = MapHeightCodec.DecodeR16(heightBin.bytes, out int decodedRes);
+            Resources.UnloadAsset(heightBin);
+            if (decodedRes != info.res || samples.Length != info.res * info.res)
+                throw new InvalidOperationException("the bundle's compressed height_r16 does not match " + info.res + "²");
+        }
+        else
+        {
+            var height = entry.Bundle.LoadAsset<Texture2D>("height");
+            if (height == null || height.width != info.res || height.height != info.res || height.format != TextureFormat.R16 || !height.isReadable)
+                throw new InvalidOperationException("the bundle's GPU terrain lacks height_r16 or a readable " + info.res + "² R16 height");
+            samples = height.GetPixelData<ushort>(0).ToArray();
+            Resources.UnloadAsset(height);
+        }
+        double heightMs = decodeClock.Elapsed.TotalMilliseconds;
+
         var texture = new Texture2D(info.res, info.res, TextureFormat.R16, false, true) { name = "TerrainHeight", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         texture.SetPixelData(samples, 0);
         texture.Apply(false, true);
-        Resources.UnloadAsset(height);
-        byte[] raw = nodes.bytes;
-        var floats = new float[raw.Length / 4];
-        Buffer.BlockCopy(raw, 0, floats, 0, floats.Length * 4);
+
+        float[] floats;
+        var nodesClock = System.Diagnostics.Stopwatch.StartNew();
+        var nodes = entry.Bundle.LoadAsset<TextAsset>("nodes");
+        if (nodes != null)
+        {
+            byte[] raw = nodes.bytes;
+            floats = new float[raw.Length / 4];
+            Buffer.BlockCopy(raw, 0, floats, 0, floats.Length * 4);
+            Resources.UnloadAsset(nodes);
+        }
+        else
+        {
+            int maxDepth = info.depth > 0 ? info.depth : TerrainQuadtree.MaxDepth(info.res * info.cell);
+            var heights = new float[samples.Length];
+            float invScale = info.span / 65535f;
+            for (int i = 0; i < heights.Length; i++) heights[i] = samples[i] * invScale + info.floor;
+            floats = TerrainQuadtree.BuildNodes(heights, info.res, maxDepth);
+        }
+        double nodesMs = nodesClock.Elapsed.TotalMilliseconds;
+
         entry.Field = new TerrainField(samples, info.res, info.cell, info.floor, info.span);
         entry.HeightTexture = texture;
         entry.Owned.Add(texture);
@@ -178,12 +211,14 @@ internal static class MapBuilder
         entry.Owned.Add(MapTerrainCollider.Build(root, entry.Field, info.holes, ground, out entry.ColliderMs));
         entry.ColliderWorkingSetMiB = MapCatalog.WorkingSetMiB() - before;
         Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " collides on one TerrainCollider of " + entry.Field.ColliderSide + "² vertices, built in " +
-            entry.ColliderMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms (working set +" + entry.ColliderWorkingSetMiB + " MiB).");
+            entry.ColliderMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms (height " +
+            heightMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms, nodes " +
+            nodesMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms, working set +" + entry.ColliderWorkingSetMiB + " MiB).");
     }
 
-    private static int MarkTerrain(Transform terrain)
+    private static int MarkTerrain(Transform terrain, bool allowEmpty)
     {
-        if (terrain == null || terrain.childCount == 0) throw new InvalidOperationException("the bundle has no Terrain chunks");
+        if (terrain == null || (!allowEmpty && terrain.childCount == 0)) throw new InvalidOperationException("the bundle has no Terrain chunks");
         PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
         if (ground == null) throw new InvalidOperationException("the game's terrain physics material was not found");
         foreach (Transform chunk in terrain)

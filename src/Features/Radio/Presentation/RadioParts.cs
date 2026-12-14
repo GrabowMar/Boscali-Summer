@@ -341,7 +341,7 @@ internal sealed class RadioOnAirPart : AvPart
     public override void Restyle()
     {
         int gen = AvStyleHost.FuiGeneration;
-        int fxRev = AvFxDriver.Revision;
+        int fxRev = AvMotion.Revision;
         if (gen == styledGen && fxRev == styledFxRev) return;
         styledGen = gen;
         styledFxRev = fxRev;

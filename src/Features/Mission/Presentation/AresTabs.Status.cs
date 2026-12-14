@@ -20,6 +20,7 @@ internal sealed partial class AresTabs
         (MfdStrings.Extras.RevealAll, _ => AresCheats.Reveal),
         (MfdStrings.Extras.TimeStop, _ => AresCheats.TimeStop),
         (MfdStrings.Extras.BulletTime, _ => AresCheats.BulletTime),
+        ("OPS without FOB", _ => AresCheats.OpsWithoutFob),
         (MfdStrings.Extras.BypassReqs, tabs => tabs.settings.Diagnostics.BypassRequirements.Value),
         (MfdStrings.Extras.NoOpsCooldown, tabs => tabs.settings.Diagnostics.DisableOpsCooldowns.Value)
     };

@@ -51,6 +51,7 @@ internal static class MapGround
         }
         var material = new Material(donor) { name = "BoscaliMapTerrain", hideFlags = HideFlags.DontUnloadUnusedAsset };
         entry.Owned.Add(material);
+        entry.GroundMaterial = material;
         if (!listed)
         {
             listed = true;
@@ -96,12 +97,13 @@ internal static class MapGround
                 if (Has(material, property) && material.GetTexture(property) is Texture dressed)
                     Plugin.Logger?.LogInfo("[Maps] The sand ground detail is " + dressed.name + " (" + dressed.width + "x" + dressed.height + ").");
             }
-        foreach (MeshRenderer renderer in terrain.GetComponentsInChildren<MeshRenderer>(true))
-        {
-            if (renderer.name == "ice" || renderer.name == "ice_lod") continue;
-            renderer.sharedMaterial = material;
-            renderer.renderingLayerMask |= 3;
-        }
+        if (terrain != null)
+            foreach (MeshRenderer renderer in terrain.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (renderer.name == "ice" || renderer.name == "ice_lod") continue;
+                renderer.sharedMaterial = material;
+                renderer.renderingLayerMask |= 3;
+            }
         return true;
     }
 
@@ -115,6 +117,11 @@ internal static class MapGround
         }
         var albedo = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_b");
         var normal = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_n");
+        if (albedo == null && MapSharedTextures.LoadSkin(entry.Manifest.biome, name, out Texture2D sharedAlbedo, out Texture2D sharedNormal))
+        {
+            albedo = sharedAlbedo;
+            if (normal == null) normal = sharedNormal;
+        }
         if (albedo == null)
         {
             Plugin.Logger?.LogWarning("[Maps] " + entry.Manifest.displayName + " has no skin_" + name + "_b for the " + slot + " ground slot.");
@@ -283,15 +290,26 @@ internal static class MapGround
         {
             if (positions == null) return;
             byte[] data = positions.bytes;
-            int count = data.Length / ForestVisibilityBudget.PositionBytes;
-            if (count == 0 || data.Length % ForestVisibilityBudget.PositionBytes != 0) return;
+            bool compressed = MapForestCodec.IsCompressed(data);
+            int count = compressed ? MapForestCodec.Count(data) : data.Length / ForestVisibilityBudget.PositionBytes;
+            if (count == 0 || (!compressed && data.Length % ForestVisibilityBudget.PositionBytes != 0)) return;
             TreeRenderer tree = kept.Count == 0 ? first : Copy(first);
             tree.PositionData = positions;
             tree.AltitudeRange = altitude;
             if (lush != null) tree.LushMap = lush;
 
             float reach = tree.viewRadius > 0f ? tree.viewRadius * DetailSettings.TreeRangeMultiplierMax + tree.meshRadius + 1f : 0f;
-            int capacity = ForestVisibilityBudget.VisibleCapacity(data, entry.Manifest.sizeX, entry.Manifest.sizeY, reach);
+            int capacity;
+            if (compressed)
+            {
+                MapForestCache.Bind(positions, entry.Bundle, entry.Field);
+                float[] xz = MapForestCodec.DecodeXZ(data, out int decodedCount, out _);
+                capacity = ForestVisibilityBudget.VisibleCapacityXZ(xz, decodedCount, entry.Manifest.sizeX, entry.Manifest.sizeY, reach);
+            }
+            else
+            {
+                capacity = ForestVisibilityBudget.VisibleCapacity(data, entry.Manifest.sizeX, entry.Manifest.sizeY, reach);
+            }
             int sourceSlots = Mathf.Max(1024, count);
             tree.VisibleBufferSizePercent = Mathf.Min(1f, (capacity + 1f) / sourceSlots);
             visible += Mathf.Max(1024, Mathf.CeilToInt(sourceSlots * tree.VisibleBufferSizePercent));

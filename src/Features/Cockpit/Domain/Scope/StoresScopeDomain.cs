@@ -192,8 +192,8 @@ internal static partial class StoresLayout
 
     public static float NumeralSize(int digits, int maxDigits)
     {
-        float slash = maxDigits > 0 ? MaxGap + (1 + maxDigits) * Advance * HudType.Label * HudType.BoardBoost : 0f, room = ArmWordX - NumeralX - NumeralGap - slash;
-        return Math.Max(1, digits) * Advance * HudType.Emphasis * HudType.BoardBoost <= room ? HudType.Emphasis : HudType.Value;
+        float slash = maxDigits > 0 ? MaxGap + (1 + maxDigits) * Advance * HudType.Label : 0f, room = ArmWordX - NumeralX - NumeralGap - slash;
+        return Math.Max(1, digits) * Advance * HudType.Emphasis <= room ? HudType.Emphasis : HudType.Value;
     }
 
     public const float RailX = 1f, RailGlyphHalf = 3.2f, RailGlyphLen = 14f, RailGunExtra = 1f;
@@ -213,7 +213,7 @@ internal static partial class StoresLayout
     public const float SelRuleW = 2f;
 
     public const int PipMax = 8;
-    public const float PipPitch = 11f, PipSize = 6f, SpentPip = 4f, TgtW = 56f, PipGap = 8f, ArtGap = 10f;
+    public const float PipPitch = 11f, PipSize = 6f, SpentPip = 4f, TgtW = 74f, PipGap = 8f, ArtGap = 10f;
 }
 
 internal static partial class StoresLayout

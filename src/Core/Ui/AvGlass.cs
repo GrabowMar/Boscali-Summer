@@ -9,11 +9,12 @@ public static class AvGlass
     public static AvFrame Glaze(AvFrame frame, float radius)
     {
         _ = radius;
+        if (frame == null) return null;
         frame.Radius = 0f;
         frame.Stroke = 1f;
         frame.Bracket = 0f;
-        frame.Shadow = 14f;
-        frame.ShadowColor = new Color(0f, 0f, 0f, .42f);
+        frame.Shadow = 0f;
+        frame.Shade = 0f;
         frame.raycastTarget = false;
         Paint(frame);
         return frame;
@@ -24,6 +25,7 @@ public static class AvGlass
     {
         if (frame == null) return;
         Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
-        frame.Paint(ground.WithAlpha(solid ? .96f : .92f), AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(.07f));
+        Color border = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        frame.Paint(ground.WithAlpha(solid ? .98f : .94f), border);
     }
 }

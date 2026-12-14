@@ -1,4 +1,3 @@
-using BoscaliSummer.Core.Ui;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
@@ -8,8 +7,6 @@ namespace BoscaliSummer.Features.Radio.Domain;
 
 internal sealed class RadioSettings : IChatterSettings
 {
-    private const string CommsSection = "RADIO COMMS";
-
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<float> CrossfadeSeconds { get; }
     public ConfigEntry<bool> Shuffle { get; }
@@ -61,11 +58,8 @@ internal sealed class RadioSettings : IChatterSettings
         Volume = radio.Entry("Volume", 0.8f,
             "Station and local music volume; military speech plays on top of it.",
             new AcceptableValueRange<float>(0f, 1f));
-        BroadcastTalk = radio.ClientToggle("BroadcastTalk", true,
-            "Play station adverts and news between music. Base Broadcast is the same mercenary station for every faction.",
-            MfdStrings.Settings.CivilianRadio,
-            "Play civilian station adverts and news bulletins between radio music tracks.",
-            SettingsTab.Visuals, CommsSection);
+        BroadcastTalk = radio.Toggle("BroadcastTalk", true,
+            "Play station adverts and news between music. Base Broadcast is the same mercenary station for every faction.");
         ReceiveMilitary = radio.Toggle("ReceiveMilitary", true,
             "Receive military communications: command, AWACS, tower and battlefield traffic. Works while station music is stopped.");
         MilitaryVolume = radio.Entry("MilitaryVolume", 0.9f,
@@ -91,61 +85,34 @@ internal sealed class RadioSettings : IChatterSettings
             "Answer NO to a radio question. No answer within the window also counts as NO.");
 
         SettingsSection chatter = ctx.Settings("Chatter");
-        AwacsEnabled = chatter.ClientToggle("AwacsEnabled", true,
-            "Play AWACS (SKYWATCH) traffic: radar contact, bandits, missiles, SAM launches, kills and fuel/gear reminders.",
-            MfdStrings.Settings.AwacsComms,
-            "Play AWACS (SKYWATCH) traffic: picture, bandits, missile warnings, kills and fuel reminders.",
-            out ClientSettingToggle awacsToggle, SettingsTab.Visuals, CommsSection);
-        GroundForcesEnabled = chatter.ClientToggle("GroundForcesEnabled", true,
-            "Play ground forces and paratrooper traffic: base captures, withdrawals and air assault insertions.",
-            MfdStrings.Settings.GroundForces,
-            "Play ground forces and paratrooper traffic: base captures, withdrawals and air assault insertions.",
-            out ClientSettingToggle groundToggle, SettingsTab.Visuals, CommsSection);
-        NavalEnabled = chatter.ClientToggle("NavalEnabled", true,
-            "Play naval traffic: carrier evacuation orders and friendly ship loss reports.",
-            MfdStrings.Settings.NavalComms,
-            "Play naval traffic: carrier evacuation orders and ship loss reports.",
-            out ClientSettingToggle navalToggle, SettingsTab.Visuals, CommsSection);
-        CommandEnabled = chatter.ClientToggle("CommandEnabled", true,
-            "Play theater command traffic: world events, operations, OPS perks, contracts, drones and support control.",
-            MfdStrings.Settings.CommandHq,
-            "Play theater command traffic: world events, operations, OPS perks, contracts, drones and support.",
-            out ClientSettingToggle commandToggle, SettingsTab.Visuals, CommsSection);
-        TowerEnabled = chatter.ClientToggle("TowerEnabled", true,
-            "Play airfield tower traffic: startup, taxi, landing clearances, takeoff calls and airfield attack alarms.",
-            MfdStrings.Settings.AirfieldTower,
-            "Play airfield tower traffic: startup, taxi, takeoff and landing clearances and airfield alarms.",
-            out ClientSettingToggle towerToggle, SettingsTab.Visuals, CommsSection);
-        WingmenEnabled = chatter.ClientToggle("WingmenEnabled", true,
-            "Play wingman traffic: order acknowledgements, weapon calls, kills, damage and fuel calls.",
-            MfdStrings.Settings.WingmenComms,
-            "Play wingman traffic: acknowledgements, weapon calls, kills, damage and fuel calls.",
-            out ClientSettingToggle wingmenToggle, SettingsTab.Visuals, CommsSection);
-        AlliedFlightsEnabled = chatter.ClientToggle("AlliedFlightsEnabled", true,
-            "Play allied AI flight traffic: nearby friendly kills, ejections and thanks.",
-            MfdStrings.Settings.AlliedFlights,
-            "Play other friendly flights nearby: kills, ejections and thanks.",
-            out ClientSettingToggle alliedToggle, SettingsTab.Visuals, CommsSection);
-        EnemySigintEnabled = chatter.ClientToggle("EnemySigintEnabled", false,
-            "Play rare intercepted enemy pilot transmissions (SIGINT) from aircraft you are fighting.",
-            MfdStrings.Settings.EnemySigint,
-            "Play rare intercepted transmissions from enemy pilots you are fighting.",
-            out ClientSettingToggle sigintToggle, SettingsTab.Visuals, CommsSection);
-        RadioEffects = chatter.ClientToggle("RadioEffects", true,
+        AwacsEnabled = chatter.Toggle("AwacsEnabled", true,
+            "Play AWACS (SKYWATCH) traffic: radar contact, bandits, missiles, SAM launches, kills and fuel/gear reminders.");
+        GroundForcesEnabled = chatter.Toggle("GroundForcesEnabled", true,
+            "Play ground forces and paratrooper traffic: base captures, withdrawals and air assault insertions.");
+        NavalEnabled = chatter.Toggle("NavalEnabled", true,
+            "Play naval traffic: carrier evacuation orders and friendly ship loss reports.");
+        CommandEnabled = chatter.Toggle("CommandEnabled", true,
+            "Play theater command traffic: world events, operations, OPS perks, contracts, drones and support control.");
+        TowerEnabled = chatter.Toggle("TowerEnabled", true,
+            "Play airfield tower traffic: startup, taxi, landing clearances, takeoff calls and airfield attack alarms.");
+        WingmenEnabled = chatter.Toggle("WingmenEnabled", true,
+            "Play wingman traffic: order acknowledgements, weapon calls, kills, damage and fuel calls.");
+        AlliedFlightsEnabled = chatter.Toggle("AlliedFlightsEnabled", true,
+            "Play allied AI flight traffic: nearby friendly kills, ejections and thanks.");
+        EnemySigintEnabled = chatter.Toggle("EnemySigintEnabled", false,
+            "Play rare intercepted enemy pilot transmissions (SIGINT) from aircraft you are fighting.");
+        RadioEffects = chatter.Toggle("RadioEffects", true,
             "Process voices like real radios (band-pass, distortion, static and battlefield beds per channel). " +
-            "Off plays clean, dry voices; key-up clicks and squelch tails stay.",
-            MfdStrings.Settings.RadioEffects,
-            "Band-pass, distortion, static and battlefield beds per channel. Off plays clean voices; key-up clicks stay.",
-            SettingsTab.Visuals, CommsSection);
+            "Off plays clean, dry voices; key-up clicks and squelch tails stay.");
 
-        AwacsVolume = BindVolume(chatter, "AwacsVolume", 1f, "AWACS", "AWACS VOLUME", awacsToggle);
-        GroundForcesVolume = BindVolume(chatter, "GroundForcesVolume", 1f, "ground forces", "GROUND VOLUME", groundToggle);
-        NavalVolume = BindVolume(chatter, "NavalVolume", 1f, "naval", "NAVAL VOLUME", navalToggle);
-        CommandVolume = BindVolume(chatter, "CommandVolume", 1f, "theater command", "COMMAND VOLUME", commandToggle);
-        TowerVolume = BindVolume(chatter, "TowerVolume", 1f, "airfield tower", "TOWER VOLUME", towerToggle);
-        WingmenVolume = BindVolume(chatter, "WingmenVolume", 1f, "wingman", "WINGMEN VOLUME", wingmenToggle);
-        AlliedFlightsVolume = BindVolume(chatter, "AlliedFlightsVolume", 1f, "allied flight", "ALLIED VOLUME", alliedToggle);
-        EnemySigintVolume = BindVolume(chatter, "EnemySigintVolume", 0.8f, "enemy SIGINT", "SIGINT VOLUME", sigintToggle);
+        AwacsVolume = BindVolume(chatter, "AwacsVolume", 1f, "AWACS");
+        GroundForcesVolume = BindVolume(chatter, "GroundForcesVolume", 1f, "ground forces");
+        NavalVolume = BindVolume(chatter, "NavalVolume", 1f, "naval");
+        CommandVolume = BindVolume(chatter, "CommandVolume", 1f, "theater command");
+        TowerVolume = BindVolume(chatter, "TowerVolume", 1f, "airfield tower");
+        WingmenVolume = BindVolume(chatter, "WingmenVolume", 1f, "wingman");
+        AlliedFlightsVolume = BindVolume(chatter, "AlliedFlightsVolume", 1f, "allied flight");
+        EnemySigintVolume = BindVolume(chatter, "EnemySigintVolume", 0.8f, "enemy SIGINT");
 
         TrafficDensity = chatter.Entry("TrafficDensity", ChatterDensity.Standard,
             "How much routine radio traffic airs. Minimal: no ambient chatter, long gaps between status calls. " +
@@ -168,16 +135,11 @@ internal sealed class RadioSettings : IChatterSettings
         SettingsSection chatter,
         string key,
         float value,
-        string what,
-        string uiLabel,
-        ClientSettingToggle requires) =>
-        chatter.ClientLevel(
+        string what) =>
+        chatter.Entry(
             key, value,
             "Volume of " + what + " traffic, on top of the military receiver volume.",
-            0f, 1f, .1f,
-            uiLabel,
-            "Loudness of this channel, on top of the military receiver volume.",
-            SettingsTab.Visuals, CommsSection, requires: requires);
+            new AcceptableValueRange<float>(0f, 1f));
 
     public ChatterDensity Density { get => TrafficDensity.Value; set => TrafficDensity.Value = value; }
     public bool Effects => RadioEffects.Value;

@@ -21,6 +21,8 @@ internal sealed class TacBoardProfile
     public Action<HudSpan> SetSpan;
     public Func<float> GetScale;
     public Action<float> SetScale;
+    public Func<BoardDeclutter> GetDeclutter;
+    public Action<BoardDeclutter> SetDeclutter;
     public Func<float> GetShade;
     public Action<float> SetShade;
     public Func<BoardScopeMode> GetScopeMode;
@@ -77,6 +79,7 @@ internal static class TacBoardState
     public static BoardLayout Layout { get => bound?.GetLayout != null ? bound.GetLayout() : BoardLayout.Wide; set => bound?.SetLayout?.Invoke(value); }
     public static HudSpan Span { get => bound?.GetSpan != null ? bound.GetSpan() : HudSpan.Full; set => bound?.SetSpan?.Invoke(value); }
     public static float Scale { get => bound?.GetScale != null ? bound.GetScale() : 1f; set => bound?.SetScale?.Invoke(value); }
+    public static BoardDeclutter Declutter { get => bound?.GetDeclutter != null ? bound.GetDeclutter() : BoardDeclutter.Full; set => bound?.SetDeclutter?.Invoke(value); }
     public static float Shade { get => bound?.GetShade != null ? bound.GetShade() : 0f; set => bound?.SetShade?.Invoke(value); }
     public static BoardScopeMode ScopeMode { get => bound?.GetScopeMode != null ? bound.GetScopeMode() : BoardScopeMode.Auto; set => bound?.SetScopeMode?.Invoke(value); }
     public static bool ShowStores { get => bound?.GetShowStores != null && bound.GetShowStores(); set => bound?.SetShowStores?.Invoke(value); }

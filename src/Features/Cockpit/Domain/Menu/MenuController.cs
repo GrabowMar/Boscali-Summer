@@ -57,7 +57,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         private string refusal;
 
         private string spent;
-        private float refusalUntil, armedDangerUntil;
+        private float refusalUntil, armedDangerUntil, holdLostAt;
 
         private readonly Stack<MenuRow> subStack = new Stack<MenuRow>(4);
         private readonly List<string> subPathScratch = new List<string>(4);
@@ -280,6 +280,13 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                     return;
                 }
 
+                MenuRow armedRow = DockFocus ? FocusedRow : null;
+                if (!inp.FromPad && armedRow != null && IsDangerArmed(armedRow) && !armedRow.IsBlocked)
+                {
+                    ArmedDangerId = null; armedDangerUntil = 0f;
+                    Exec(armedRow, ExecSource.Key);
+                    return;
+                }
                 if (!(inp.FromPad && Cat >= 0 && DockFocus)) CloseMenu();
                 return;
             }
@@ -299,7 +306,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             MenuRow row = DockFocus ? FocusedRow : null;
             if (padRan && (row == null || row.Id == spent)) { padRan = false; LatchInPlace(); return; }
             if (row == null || row == MenuRow.BackRow || row.IsBlocked) { CloseMenu(); return; }
-            if (row.NeedsHold || row.Kind == MenuKind.Danger) { LatchInPlace(); return; }
+            if (row.NeedsHold || row.Kind == MenuKind.Danger)
+            {
+                ArmedDangerId = row.Id; armedDangerUntil = Now + ArmDangerSec;
+                LatchInPlace();
+                return;
+            }
             Exec(row, ExecSource.Release);
         }
 
@@ -450,6 +462,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (w == SlotBack) { Back(false); AimSlot(-1); }
             else if (w == SlotMore) { wheelPage = (wheelPage + 1) % ((Items.Count + WheelPageRows - 1) / WheelPageRows); AimSlot(-1); }
             else if (w >= 0 && Items[w].Kind == MenuKind.Submenu && !Items[w].IsBlocked) Drill(Items[w]);
+            else if (w >= 0 && (Items[w].NeedsHold || Items[w].Kind == MenuKind.Danger) && !Items[w].IsBlocked)
+            {
+                MenuRow dangerRow = Items[w];
+                if (IsDangerArmed(dangerRow)) { ArmedDangerId = null; armedDangerUntil = 0f; Exec(dangerRow, ExecSource.Hold); padRan = true; }
+                else { ArmedDangerId = dangerRow.Id; armedDangerUntil = Now + ArmDangerSec; Commands.Add(new MenuCommand(MenuCommandKind.Pulse)); }
+            }
             else if (w >= 0 && DwellRuns(Items[w])) { Exec(Items[w], ExecSource.Hold); padRan = true; }
             else return false;
             stickQuietUntil = Now + StickQuietSec;
@@ -704,6 +722,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         private bool AimedAtDock(float fromX, float fromY)
         {
+            if (Cat >= 0 && Dock != null && dock.Rect.W > 0f)
+            {
+                float corridorEdge = dock.Side > 0 ? dock.Rect.L : dock.Rect.R;
+                if (MenuLayout.InTriangle(PtrX, PtrY, layout.DiscX[Cat], layout.DiscY[Cat], corridorEdge, dock.Rect.T - 28f * layout.Lg, corridorEdge, dock.Rect.B + 28f * layout.Lg))
+                    return true;
+            }
             float dx = PtrX - fromX, dy = PtrY - fromY;
             float edge = dock.Side > 0 ? dock.Rect.L : dock.Rect.R;
             if (dx * dock.Side <= 0f || (edge - PtrX) * dock.Side <= 0f) return false;
@@ -735,6 +759,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         {
             stickWait = false; dwellKey = -1;
             if (Device != MenuDevice.Pad || PadSteps || !Wheel || WheelAim < 0) return;
+            if (Hold != null || ArmedDangerId != null) return;
             MenuRow row = FocusedRow;
             bool holdRow = row != null && (row.NeedsHold || row.Kind == MenuKind.Danger);
             if (Mode == MenuMode.Hold || !holdRow) AimSlot(-1);
@@ -905,7 +930,13 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (Open)
             {
                 if (ArmedDangerId != null && t >= armedDangerUntil) ArmedDangerId = null;
-                if (Hold != null && FocusedRow != Hold.Row) Hold = null;
+                if (Hold != null)
+                {
+                    if (FocusedRow == Hold.Row) holdLostAt = 0f;
+                    else if (holdLostAt <= 0f) holdLostAt = t;
+                    else if (t - holdLostAt >= 0.12f) { Hold = null; holdLostAt = 0f; }
+                }
+                else holdLostAt = 0f;
                 if (Pending && cDown && t - cTime >= HoldSec) Pending = false;
                 if (dwellKey >= 0 && Dwell >= 1f) DwellEnter();
                 if (Hold != null)

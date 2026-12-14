@@ -4,6 +4,7 @@ using System.IO;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
@@ -1402,8 +1403,10 @@ internal static class SkylarkInternals
 internal static class SkylarkAirframeMeshes
 {
     private const string ResourceName = "BoscaliSummer.Skylark.Airframe";
-    private const uint Magic = 0x31414B53; // "SKA1"
-    private const int FormatVersion = 1;
+    private const uint MagicV1 = 0x31414B53; // "SKA1"
+    private const uint MagicV2 = 0x32414B53; // "SKA2"
+    private const int FormatVersionV1 = 1;
+    private const int FormatVersionV2 = 2;
 
     internal static readonly Dictionary<Transform, Mesh> OriginalMeshes = new Dictionary<Transform, Mesh>();
     private static bool loggedMissing;
@@ -1457,9 +1460,10 @@ internal static class SkylarkAirframeMeshes
 
             using var reader = new BinaryReader(new GZipStream(stream, CompressionMode.Decompress));
             uint magic = reader.ReadUInt32();
-            if (magic != Magic) throw new InvalidDataException("Invalid Skylark airframe mesh magic: 0x" + magic.ToString("X8"));
             int version = reader.ReadInt32();
-            if (version != FormatVersion) throw new InvalidDataException("Unsupported Skylark airframe mesh version: " + version);
+            bool quantized = magic == MagicV2 && version == FormatVersionV2;
+            if (!quantized && !(magic == MagicV1 && version == FormatVersionV1))
+                throw new InvalidDataException("Invalid Skylark airframe mesh header: 0x" + magic.ToString("X8") + " v" + version);
             int count = reader.ReadInt32();
 
             int applied = 0;
@@ -1467,16 +1471,52 @@ internal static class SkylarkAirframeMeshes
             {
                 string meshName = reader.ReadString();
                 byte tier = reader.ReadByte();
-                int vertexCount = reader.ReadInt32();
-                Vector3[] positions = ReadVector3Array(reader, vertexCount);
-                Vector3[] normals = ReadVector3Array(reader, vertexCount);
-                int uvChannels = reader.ReadInt32();
-                var uvs = new Vector2[uvChannels][];
-                for (int ch = 0; ch < uvChannels; ch++) uvs[ch] = ReadVector2Array(reader, vertexCount);
-                int indexCount = reader.ReadInt32();
-                var indices = new int[indexCount];
-                for (int k = 0; k < indexCount; k++)
-                    indices[k] = reader.ReadInt32();
+                int vertexCount;
+                Vector3[] positions;
+                Vector3[] normals;
+                int uvChannels;
+                Vector2[][] uvs;
+                int[] indices;
+                if (quantized)
+                {
+                    vertexCount = reader.ReadInt32();
+                    uvChannels = reader.ReadByte();
+                    int indexCount = reader.ReadInt32();
+                    float minX = reader.ReadSingle(), minY = reader.ReadSingle(), minZ = reader.ReadSingle();
+                    float spanX = reader.ReadSingle(), spanY = reader.ReadSingle(), spanZ = reader.ReadSingle();
+                    CompactMeshCodec.ReadQuantizedPositions(reader, vertexCount, minX, minY, minZ, spanX, spanY, spanZ,
+                        out float[] px, out float[] py, out float[] pz);
+                    CompactMeshCodec.ReadOctNormals(reader, vertexCount, out float[] nx, out float[] ny, out float[] nz);
+                    positions = new Vector3[vertexCount];
+                    normals = new Vector3[vertexCount];
+                    for (int v = 0; v < vertexCount; v++)
+                    {
+                        positions[v] = new Vector3(px[v], py[v], pz[v]);
+                        normals[v] = new Vector3(nx[v], ny[v], nz[v]);
+                    }
+                    uvs = new Vector2[uvChannels][];
+                    for (int ch = 0; ch < uvChannels; ch++)
+                    {
+                        CompactMeshCodec.ReadHalfUvs(reader, vertexCount, out float[] u, out float[] v);
+                        var chan = new Vector2[vertexCount];
+                        for (int k = 0; k < vertexCount; k++) chan[k] = new Vector2(u[k], v[k]);
+                        uvs[ch] = chan;
+                    }
+                    indices = CompactMeshCodec.ReadDeltaIndices(reader, indexCount);
+                }
+                else
+                {
+                    vertexCount = reader.ReadInt32();
+                    positions = ReadVector3Array(reader, vertexCount);
+                    normals = ReadVector3Array(reader, vertexCount);
+                    uvChannels = reader.ReadInt32();
+                    uvs = new Vector2[uvChannels][];
+                    for (int ch = 0; ch < uvChannels; ch++) uvs[ch] = ReadVector2Array(reader, vertexCount);
+                    int indexCount = reader.ReadInt32();
+                    indices = new int[indexCount];
+                    for (int k = 0; k < indexCount; k++)
+                        indices[k] = reader.ReadInt32();
+                }
 
                 if (!byMeshName.TryGetValue(meshName, out List<MeshFilter> targets)) continue;
                 // The native camera switches the canopy and frame as a pair. Extra LOD children have no

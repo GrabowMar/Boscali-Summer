@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Ui;
@@ -78,7 +77,6 @@ internal static class HudLayer
         if (hooked)
         {
             Canvas.preWillRenderCanvases -= OnLate;
-            RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
             hooked = false;
         }
         ResetScene();
@@ -101,7 +99,6 @@ internal static class HudLayer
         if (hooked) return;
         hooked = true;
         Canvas.preWillRenderCanvases += OnLate;
-        RenderPipelineManager.beginCameraRendering += OnBeginCamera;
     }
 
     public static bool Ensure()
@@ -146,29 +143,9 @@ internal static class HudLayer
 
     private static void OnLate()
     {
-        if (running || !Enabled) return;
+        if (running || !Enabled || lastPassFrame == Time.frameCount) return;
         if (!Ensure() || !HudCanvas.isActiveAndEnabled) return;
         Pass();
-    }
-
-    private static void OnBeginCamera(ScriptableRenderContext context, Camera camera)
-    {
-        if (running || !Enabled || lastPassFrame != Time.frameCount) return;
-        HudView v = View;
-
-        if (!v.Valid || camera != v.Cam) return;
-        if (camera.projectionMatrix * camera.worldToCameraMatrix == v.Vp && camera.pixelRect == v.PixelRect) return;
-        if (CanvasUpdateRegistry.IsRebuildingGraphics() || CanvasUpdateRegistry.IsRebuildingLayout()) return;
-        dirtyVectors.Clear();
-        bool ok;
-        recordDirtyVectors = true;
-        try { ok = Pass(); }
-        finally { recordDirtyVectors = false; }
-        if (!ok) { dirtyVectors.Clear(); return; }
-        ForcedRebuilds++;
-        running = true;
-        try { FlushDirtyVectors(); }
-        finally { running = false; }
     }
 
     private static bool Pass()
@@ -247,7 +224,7 @@ public readonly struct HudView
     public Vector2 FromScreen(Vector2 px) => new Vector2(px.x / Scale - CanvasSize.x * 0.5f, px.y / Scale - CanvasSize.y * 0.5f);
 
     private Vector2 FromClip(float nx, float ny) =>
-        FromScreen(new Vector2(PixelRect.x + (nx * 0.5f + 0.5f) * PixelRect.width, PixelRect.y + (ny * 0.5f + 0.5f) * PixelRect.height));
+        new Vector2((nx * 0.5f + 0.5f) * CanvasSize.x - CanvasSize.x * 0.5f, (ny * 0.5f + 0.5f) * CanvasSize.y - CanvasSize.y * 0.5f);
 
     public bool Clip(Vector3 a, Vector3 b, out Vector2 ca, out Vector2 cb)
     {

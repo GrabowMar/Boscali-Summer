@@ -16,6 +16,8 @@ internal static class WarRules
     public const float MaxLinkWingHalfSpanM = 3600f;
     public const float LinkWingLengthFraction = 0.18f;
     public const float StrengthChangeEpsilon = 0.002f;
+    public const int MaxFrontControlPoints = 20;
+    public const int MaxBrigadesPerSide = 32;
 }
 
 internal sealed class Zone
@@ -105,12 +107,20 @@ internal sealed class Front
     public WarCommanderTrait CommanderTrait { get; set; }
     public bool HqAlive { get; set; }
     public float FrozenUntilGameTime { get; set; }
+    public bool IsPlayerDrawn { get; set; }
+    public bool IsFallbackLine { get; set; }
+    public WarPoint[] ControlPoints { get; set; }
+    public int AssignedGeneralId { get; set; }
+    public float EntrenchAvg01 { get; set; }
+    public bool ExecutePlan { get; set; }
 
     public Front(int id, byte side, int componentId, int[] linkIds = null, int[] regimentIds = null,
         WarPosture posture = WarPosture.Hold, int commanderId = 0, int hqZoneId = 0,
         WarAggressiveness aggressiveness = WarAggressiveness.Balanced, string planSentence = "",
         string commanderName = "", WarCommanderTrait commanderTrait = WarCommanderTrait.None,
-        bool hqAlive = true, float frozenUntilGameTime = 0f)
+        bool hqAlive = true, float frozenUntilGameTime = 0f,
+        bool isPlayerDrawn = false, bool isFallbackLine = false, WarPoint[] controlPoints = null,
+        int assignedGeneralId = 0, float entrenchAvg01 = 0f, bool executePlan = true)
     {
         Id = id; Side = side; ComponentId = componentId;
         LinkIds = linkIds ?? Array.Empty<int>(); RegimentIds = regimentIds ?? Array.Empty<int>();
@@ -118,6 +128,21 @@ internal sealed class Front
         PlanSentence = planSentence ?? string.Empty; CommanderName = commanderName ?? string.Empty;
         CommanderTrait = commanderTrait; HqAlive = hqAlive;
         FrozenUntilGameTime = frozenUntilGameTime >= 0f ? frozenUntilGameTime : 0f;
+        IsPlayerDrawn = isPlayerDrawn;
+        IsFallbackLine = isFallbackLine;
+        ControlPoints = ClampControlPoints(controlPoints);
+        AssignedGeneralId = assignedGeneralId;
+        EntrenchAvg01 = Zone.Clamp01(entrenchAvg01);
+        ExecutePlan = executePlan;
+    }
+
+    internal static WarPoint[] ClampControlPoints(WarPoint[] pts)
+    {
+        if (pts == null || pts.Length == 0) return Array.Empty<WarPoint>();
+        int len = Math.Min(pts.Length, WarRules.MaxFrontControlPoints);
+        var copy = new WarPoint[len];
+        Array.Copy(pts, copy, len);
+        return copy;
     }
 }
 
@@ -281,7 +306,15 @@ internal sealed class WarSideState
     public WarDoctrine Doctrine { get; set; }
     public WarCabinetCard ActiveCard { get; set; }
     public float LastCardAt { get; set; } = -999f;
-    public WarSideState(byte side) => Side = side;
+    public WarSideCategoryState Production { get; } = new WarSideCategoryState();
+    public WarSideEconomyState Economy { get; } = new WarSideEconomyState();
+    public WarSideFocusState Focus { get; } = new WarSideFocusState();
+
+    public WarSideState(byte side)
+    {
+        Side = side;
+        Economy.InitializeDefaults(side);
+    }
 }
 
 internal sealed class WarContract
@@ -340,4 +373,244 @@ internal struct WarBattleFlare
     public float X, Z, UntilGameTime;
     public int ZoneId;
     public byte Side;
+}
+
+internal sealed class Brigade
+{
+    public int Id { get; }
+    public byte Side { get; set; }
+    public string Name { get; set; }
+    public WarBrigadeTemplate Template { get; set; }
+    public int FrontId { get; set; }
+    public int TargetZoneId { get; set; }
+    public int TargetLinkId { get; set; }
+    public WarBrigadeMission Mission { get; set; }
+    public WarBrigadeStance Stance { get; set; }
+    public float Readiness { get; set; }
+    public int AliveCount { get; set; }
+    public int MaxCount { get; set; }
+    public float X { get; set; }
+    public float Z { get; set; }
+    public float MicroTargetX { get; set; }
+    public float MicroTargetZ { get; set; }
+    public bool HasMicroOrder { get; set; }
+    public int FocusUnitId { get; set; }
+    public float EtaSeconds { get; set; }
+    public bool IsAutoAdopted { get; set; }
+    public int[] UnitIds { get; set; }
+    public string[] NeededVehicleKeys { get; set; }
+
+    public Brigade(
+        int id,
+        byte side,
+        string name,
+        WarBrigadeTemplate template,
+        int frontId = 0,
+        int targetZoneId = 0,
+        int targetLinkId = 0,
+        WarBrigadeMission mission = WarBrigadeMission.Frontline,
+        WarBrigadeStance stance = WarBrigadeStance.Balanced,
+        float readiness = 1f,
+        int aliveCount = 0,
+        int maxCount = 0,
+        float x = 0f,
+        float z = 0f,
+        float microTargetX = 0f,
+        float microTargetZ = 0f,
+        bool hasMicroOrder = false,
+        int focusUnitId = 0,
+        float etaSeconds = 0f,
+        bool isAutoAdopted = false,
+        int[] unitIds = null,
+        string[] neededVehicleKeys = null)
+    {
+        Id = id;
+        Side = side;
+        Name = string.IsNullOrWhiteSpace(name) ? WarBrigadeCatalog.BuildDefaultBrigadeName(template, id) : name.Trim();
+        Template = template;
+        FrontId = frontId;
+        TargetZoneId = targetZoneId;
+        TargetLinkId = targetLinkId;
+        Mission = mission;
+        Stance = stance;
+        Readiness = Zone.Clamp01(readiness);
+        UnitIds = unitIds ?? Array.Empty<int>();
+        AliveCount = aliveCount > 0 ? aliveCount : UnitIds.Length;
+        MaxCount = maxCount > 0 ? maxCount : Math.Max(AliveCount, WarBrigadeCatalog.GetTotalUnitCount(template, side));
+        X = float.IsFinite(x) ? x : 0f;
+        Z = float.IsFinite(z) ? z : 0f;
+        MicroTargetX = float.IsFinite(microTargetX) ? microTargetX : 0f;
+        MicroTargetZ = float.IsFinite(microTargetZ) ? microTargetZ : 0f;
+        HasMicroOrder = hasMicroOrder;
+        FocusUnitId = focusUnitId;
+        EtaSeconds = etaSeconds >= 0f && float.IsFinite(etaSeconds) ? etaSeconds : 0f;
+        IsAutoAdopted = isAutoAdopted;
+        NeededVehicleKeys = neededVehicleKeys ?? Array.Empty<string>();
+    }
+
+    public WarBrigadeView ToView()
+    {
+        int[] ids = UnitIds != null && UnitIds.Length > 0 ? (int[])UnitIds.Clone() : Array.Empty<int>();
+        return new WarBrigadeView(
+            Id, Side, Name, Template, FrontId, TargetZoneId, TargetLinkId,
+            Mission, Stance, Readiness, AliveCount, MaxCount, X, Z,
+            MicroTargetX, MicroTargetZ, HasMicroOrder, FocusUnitId, EtaSeconds, IsAutoAdopted, ids);
+    }
+}
+
+internal sealed class WarGeneral
+{
+    public int Id { get; }
+    public byte Side { get; set; }
+    public string Name { get; set; }
+    public string RankTitle { get; set; }
+    public WarCommanderTrait Trait { get; set; }
+    public string BonusSummary { get; set; }
+    public WarGeneralAttachmentKind PreferredRole { get; set; }
+    public WarGeneralAttachmentKind AttachmentKind { get; set; }
+    public int AttachmentTargetId { get; set; }
+    public WarGeneralStatus Status { get; set; }
+    public float X { get; set; }
+    public float Z { get; set; }
+    public float DestX { get; set; }
+    public float DestZ { get; set; }
+    public float TransitEtaS { get; set; }
+    public int PhysicalUnitId { get; set; }
+    public byte SpottedByMask { get; set; }
+    public float LastSpottedGameTime { get; set; }
+
+    public bool IsAlive => Status != WarGeneralStatus.Kia;
+    public bool IsInTransit => Status == WarGeneralStatus.InTransitRoad || Status == WarGeneralStatus.InTransitAir;
+
+    public WarGeneral(
+        int id,
+        byte side,
+        string name,
+        string rankTitle,
+        WarCommanderTrait trait,
+        string bonusSummary,
+        WarGeneralAttachmentKind preferredRole = WarGeneralAttachmentKind.Front,
+        WarGeneralAttachmentKind attachmentKind = WarGeneralAttachmentKind.Unassigned,
+        int attachmentTargetId = 0,
+        WarGeneralStatus status = WarGeneralStatus.Ready,
+        float x = 0f,
+        float z = 0f,
+        float destX = 0f,
+        float destZ = 0f,
+        float transitEtaS = 0f,
+        int physicalUnitId = 0,
+        byte spottedByMask = 0,
+        float lastSpottedGameTime = 0f)
+    {
+        Id = id;
+        Side = side;
+        Name = name ?? string.Empty;
+        RankTitle = rankTitle ?? string.Empty;
+        Trait = trait;
+        BonusSummary = bonusSummary ?? string.Empty;
+        PreferredRole = preferredRole;
+        AttachmentKind = attachmentKind;
+        AttachmentTargetId = attachmentTargetId;
+        Status = status;
+        X = float.IsFinite(x) ? x : 0f;
+        Z = float.IsFinite(z) ? z : 0f;
+        DestX = float.IsFinite(destX) ? destX : X;
+        DestZ = float.IsFinite(destZ) ? destZ : Z;
+        TransitEtaS = transitEtaS >= 0f && float.IsFinite(transitEtaS) ? transitEtaS : 0f;
+        PhysicalUnitId = physicalUnitId;
+        SpottedByMask = spottedByMask;
+        LastSpottedGameTime = float.IsFinite(lastSpottedGameTime) ? lastSpottedGameTime : 0f;
+    }
+
+    public bool IsSpottedBy(byte viewerSide)
+    {
+        if (viewerSide < 1 || viewerSide > 8) return false;
+        return (SpottedByMask & (1 << (viewerSide - 1))) != 0;
+    }
+
+    public void SetSpottedBy(byte viewerSide, bool spotted)
+    {
+        if (viewerSide < 1 || viewerSide > 8) return;
+        byte bit = (byte)(1 << (viewerSide - 1));
+        if (spotted) SpottedByMask |= bit;
+        else SpottedByMask &= (byte)~bit;
+    }
+
+    public bool IsSpottedByAnyEnemy
+    {
+        get
+        {
+            byte ownBit = Side >= 1 && Side <= 8 ? (byte)(1 << (Side - 1)) : (byte)0;
+            return (SpottedByMask & ~ownBit) != 0;
+        }
+    }
+
+    public WarGeneralView ToView(byte viewerSide = 0)
+    {
+        bool redactEnemy = viewerSide != 0 && Side != viewerSide && !IsSpottedBy(viewerSide);
+        return new WarGeneralView(
+            Id,
+            Side,
+            Name,
+            RankTitle,
+            Trait,
+            BonusSummary,
+            redactEnemy ? WarGeneralAttachmentKind.Unassigned : AttachmentKind,
+            redactEnemy ? 0 : AttachmentTargetId,
+            Status,
+            redactEnemy ? 0f : X,
+            redactEnemy ? 0f : Z,
+            redactEnemy ? 0f : TransitEtaS,
+            redactEnemy ? 0 : PhysicalUnitId,
+            IsSpottedByAnyEnemy);
+    }
+}
+
+internal sealed class WarReconZone
+{
+    public byte ViewerSide { get; set; }
+    public int ZoneId { get; }
+    public int EstimatedUnitsMin { get; set; }
+    public int EstimatedUnitsMax { get; set; }
+    public float LastObservedGameTime { get; set; }
+    public float Confidence01 { get; set; }
+    public byte TrenchStage { get; set; }
+    public byte UrbanTier { get; set; }
+    public int IntactNests { get; set; }
+    public int InitialNests { get; set; }
+
+    public WarReconZone(
+        byte viewerSide,
+        int zoneId,
+        int estimatedUnitsMin,
+        int estimatedUnitsMax,
+        float lastObservedGameTime,
+        float confidence01,
+        byte trenchStage = 0,
+        byte urbanTier = 0,
+        int intactNests = 0,
+        int initialNests = 0)
+    {
+        ViewerSide = viewerSide;
+        ZoneId = zoneId;
+        EstimatedUnitsMin = Math.Max(0, estimatedUnitsMin);
+        EstimatedUnitsMax = Math.Max(EstimatedUnitsMin, estimatedUnitsMax);
+        LastObservedGameTime = float.IsFinite(lastObservedGameTime) ? lastObservedGameTime : 0f;
+        Confidence01 = Zone.Clamp01(confidence01);
+        TrenchStage = trenchStage;
+        UrbanTier = urbanTier;
+        IntactNests = Math.Max(0, intactNests);
+        InitialNests = Math.Max(0, initialNests);
+    }
+
+    public WarReconZoneView ToView() => new WarReconZoneView(
+        ZoneId,
+        EstimatedUnitsMin,
+        EstimatedUnitsMax,
+        LastObservedGameTime,
+        Confidence01,
+        TrenchStage,
+        UrbanTier,
+        IntactNests,
+        InitialNests);
 }

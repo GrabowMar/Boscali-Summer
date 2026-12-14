@@ -19,11 +19,28 @@ internal sealed class WarStateAdapters :
     private readonly List<CommanderView> commanders = new List<CommanderView>(16);
     private readonly List<CommanderLogLine> commandLog = new List<CommanderLogLine>(8);
     private readonly List<SecondaryObjectiveView> objectives = new List<SecondaryObjectiveView>(16);
-    private int cachedCmdRevision = -1, cachedObjRevision = -1, selectedForHud;
+    private readonly List<WarEventHistoryEntry> eventHistory = new List<WarEventHistoryEntry>(16);
+    private readonly HashSet<string> seenEventIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private int cachedCmdRevision = -1, cachedObjRevision = -1, selectedForHud, historyRevision;
     private string lastEventKey = string.Empty, lastActionResult = string.Empty;
     private ActiveEventView cachedEvent;
+    private WarEventHistoryEntry? activeHistoryCandidate;
+
+    internal IReadOnlyList<WarEventHistoryEntry> EventHistory => eventHistory;
+    internal int HistoryRevision => historyRevision;
+    internal bool HasEventOccurred(string id) => !string.IsNullOrEmpty(id) && seenEventIds.Contains(id);
 
     public WarStateAdapters(WarSpineService owner) => spine = owner;
+
+    internal void BindCategoryAndFocus()
+    {
+        WarState.BindCategoryAndFocus(
+            spine.ReadCategoryProductionView,
+            spine.AdjustCategoryAllocationLocal,
+            spine.ReadEconomyTelemetryView,
+            spine.ReadFocusTreeView,
+            spine.StartFocusLocal);
+    }
 
     bool TheaterState.IHighCommandHandler.Available => WarState.Available;
     string TheaterState.IHighCommandHandler.Status => WarState.Available ? "Live via War Spine" : "Theater inactive";
@@ -38,20 +55,37 @@ internal sealed class WarStateAdapters :
         if (!WarState.Available || attacker == null) return false;
         byte mySide = spine.SideOf(attacker);
         float maxSq = maxMetres > 0f ? maxMetres * maxMetres : float.MaxValue, bestD2 = float.MaxValue;
-        IReadOnlyList<Front> fronts = spine.Model.Fronts;
-        for (int i = 0; i < fronts.Count; i++)
+
+        // Strictly Fog-of-War gated: only spotted enemy generals can be tasked as strike posts.
+        IReadOnlyList<WarGeneral> generals = spine.Model.Generals;
+        if (generals.Count > 0)
         {
-            Front f = fronts[i];
-            if (f.Side == 0 || f.Side == mySide || !f.HqAlive || f.HqZoneId == 0) continue;
-            if (skip != null && skip(f.CommanderId)) continue;
-            if (!spine.Model.TryGetZone(f.HqZoneId, out Zone z)) continue;
-            float dx = z.X - nearX, dz = z.Z - nearZ, d2 = dx * dx + dz * dz;
-            if (d2 > maxSq || d2 >= bestD2) continue;
-            bestD2 = d2;
-            target = new CommandPostTarget(f.CommanderId, spine.TryGetFrontHqUnit(f.Id), z.X, 0f, z.Z, "Gen.",
-                f.CommanderName, f.CommanderTrait.ToString(), z.Name, 1500);
+            for (int i = 0; i < generals.Count; i++)
+            {
+                WarGeneral g = generals[i];
+                if (g.Side == 0 || g.Side == mySide || !g.IsAlive || !g.IsSpottedBy(mySide)) continue;
+                if (skip != null && skip(g.Id)) continue;
+                float dx = g.X - nearX, dz = g.Z - nearZ, d2 = dx * dx + dz * dz;
+                if (d2 > maxSq || d2 >= bestD2) continue;
+                bestD2 = d2;
+                int frontId = g.AttachmentKind == WarGeneralAttachmentKind.Front ? g.AttachmentTargetId : 0;
+                string zoneName = spine.Model.TryGetZone(g.AttachmentTargetId, out Zone gz) && !string.IsNullOrEmpty(gz.Name)
+                    ? gz.Name
+                    : (g.IsInTransit ? "In Transit" : "Command Post");
+                target = new CommandPostTarget(
+                    g.Id,
+                    frontId != 0 ? spine.TryGetFrontHqUnit(frontId) : null,
+                    g.X, 0f, g.Z,
+                    g.RankTitle,
+                    g.Name,
+                    g.Trait.ToString(),
+                    zoneName,
+                    1800);
+            }
+            return target.Id != 0;
         }
-        return target.Id != 0;
+
+        return false;
     }
 
     private IReadOnlyList<CommanderView> GetCommanders()
@@ -62,10 +96,44 @@ internal sealed class WarStateAdapters :
         cachedCmdRevision = rev;
         commanders.Clear();
         byte localSide = WarState.LocalSide;
+
+        IReadOnlyList<WarGeneral> generals = spine.Model.Generals;
+        if (generals.Count > 0)
+        {
+            for (int i = 0; i < generals.Count; i++)
+            {
+                WarGeneral g = generals[i];
+                bool friendly = localSide != 0 && g.Side == localSide;
+                if (!friendly && localSide != 0 && !g.IsSpottedBy(localSide))
+                    continue;
+                string post = g.AttachmentKind switch
+                {
+                    WarGeneralAttachmentKind.TheaterHq => "THEATER HQ",
+                    WarGeneralAttachmentKind.Front => $"FRONT #{g.AttachmentTargetId}",
+                    WarGeneralAttachmentKind.Factory => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone fz) ? $"FACTORY {fz.Name}" : "FACTORY",
+                    WarGeneralAttachmentKind.City => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone cz) ? $"CITY {cz.Name}" : "CITY",
+                    _ => "RESERVE",
+                };
+                string statusLine = g.Status switch
+                {
+                    WarGeneralStatus.Kia => "KIA — PERMANENTLY LOST",
+                    WarGeneralStatus.InTransitRoad => $"IN TRANSIT (ROAD · {WarGeneralAi.FormatEta(g.TransitEtaS)})",
+                    WarGeneralStatus.InTransitAir => $"IN TRANSIT (AIR · {WarGeneralAi.FormatEta(g.TransitEtaS)})",
+                    _ => g.AttachmentKind == WarGeneralAttachmentKind.Unassigned ? "READY IN RESERVE" : $"COMMANDING {post}",
+                };
+                commanders.Add(new CommanderView(
+                    g.Id, 1, friendly, !g.IsAlive,
+                    g.Name, g.RankTitle, post, post,
+                    g.BonusSummary, statusLine, g.Id, null, 0f, g.X, g.Z, 1800, !g.IsAlive));
+            }
+            return commanders;
+        }
+
         IReadOnlyList<Front> fronts = spine.Model.Fronts;
         for (int i = 0; i < fronts.Count; i++)
         {
             Front f = fronts[i];
+            if (localSide != 0 && f.Side != localSide) continue;
             spine.Model.TryGetZone(f.HqZoneId, out Zone hq);
             string trait = f.CommanderTrait switch
             {
@@ -92,9 +160,40 @@ internal sealed class WarStateAdapters :
         string key = view != null ? $"{view.Id}:{view.StartedAtMissionTime:0.0}" : string.Empty;
         if (!string.Equals(key, lastEventKey, StringComparison.Ordinal))
         {
+            if (activeHistoryCandidate.HasValue)
+            {
+                RecordHistory(activeHistoryCandidate.Value);
+                activeHistoryCandidate = null;
+            }
             lastEventKey = key;
-            if (view != null) EventStarted?.Invoke(view);
+            if (view != null)
+            {
+                WarWorldEvent raw = spine.Model.ActiveWorldEvent;
+                WarEventDef def = WarEventCatalog.Find(raw.Id);
+                activeHistoryCandidate = new WarEventHistoryEntry(
+                    raw.Id,
+                    raw.Title,
+                    raw.Summary,
+                    raw.PosterId,
+                    raw.TargetSide,
+                    raw.StartedAt,
+                    raw.EndsAt,
+                    def != null ? def.Tier : WarEventTier.Medium,
+                    def != null ? def.Category : WarEventCategory.Economic);
+                seenEventIds.Add(raw.Id);
+                historyRevision++;
+                EventStarted?.Invoke(view);
+            }
         }
+    }
+
+    private void RecordHistory(WarEventHistoryEntry entry)
+    {
+        int cap = spine.EventSettings != null ? Math.Clamp(spine.EventSettings.HistoryLength.Value, 0, 16) : 16;
+        if (cap <= 0) return;
+        eventHistory.Insert(0, entry);
+        while (eventHistory.Count > cap) eventHistory.RemoveAt(eventHistory.Count - 1);
+        historyRevision++;
     }
 
     private ActiveEventView GetCurrentEventView()
@@ -103,8 +202,13 @@ internal sealed class WarStateAdapters :
         if (ev == null || string.IsNullOrEmpty(ev.Id)) { cachedEvent = null; return null; }
         if (cachedEvent != null && string.Equals(cachedEvent.Id, ev.Id, StringComparison.Ordinal) &&
             MathF.Abs(cachedEvent.StartedAtMissionTime - ev.StartedAt) < 0.1f) return cachedEvent;
-        string target = ev.TargetSide == 0 ? "ALL THEATER" : $"SIDE {ev.TargetSide}";
-        cachedEvent = new ActiveEventView(ev.Id, ev.Title, ev.Summary, "STRATEGIC", "WORLD", target, false,
+        WarEventDef def = WarEventCatalog.Find(ev.Id);
+        string category = def != null ? WarEventCatalog.CategoryLabel(def.Category) : "STRATEGIC";
+        string tier = def != null ? WarEventCatalog.TierLabel(def.Tier) : "WORLD";
+        bool isSuper = def != null && def.Tier == WarEventTier.Super;
+        string flavor = def != null && !string.IsNullOrEmpty(def.Briefing) ? def.Briefing : ev.Summary;
+        string target = spine.SideDisplayName(ev.TargetSide);
+        cachedEvent = new ActiveEventView(ev.Id, ev.Title, flavor, category, tier, target, isSuper,
             ev.PosterId, ev.Summary, Array.Empty<ActiveEventStep>(), ev.StartedAt, ev.EndsAt);
         return cachedEvent;
     }
@@ -176,7 +280,7 @@ internal sealed class WarStateAdapters :
             {
                 WarContractKind.Sead => ObjectiveFamily.Electronic,
                 WarContractKind.ConvoyEscort or WarContractKind.ConvoyInterdict => ObjectiveFamily.Logistics,
-                WarContractKind.StrikeHq or WarContractKind.HuntOps => ObjectiveFamily.Strike,
+                WarContractKind.StrikeHq or WarContractKind.HuntOps or WarContractKind.Cas or WarContractKind.SiegeSupport or WarContractKind.VipStrike => ObjectiveFamily.Strike,
                 _ => ObjectiveFamily.AirCover,
             };
             var tasking = new ObjectiveTasking(fam, ObjectiveAsset.Site, ObjectiveContact.Known, 0f,
@@ -299,6 +403,7 @@ internal sealed class WarStateAdapters :
     public void Reset()
     {
         EventStarted = null; commanders.Clear(); commandLog.Clear(); objectives.Clear();
+        eventHistory.Clear(); seenEventIds.Clear(); activeHistoryCandidate = null; historyRevision = 0;
         cachedCmdRevision = cachedObjRevision = -1; lastEventKey = lastActionResult = string.Empty;
         cachedEvent = null; selectedForHud = 0;
     }

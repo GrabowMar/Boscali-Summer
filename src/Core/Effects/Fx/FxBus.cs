@@ -237,7 +237,6 @@ internal static class FxBus
         FxVoiceBus.Clear();
         VisorSound.Shutdown();
         AvUiSound.Reset();
-        AvFxDriver.Teardown();
         SfxClips.Clear();
         GlowFx.Release();
         SmokeFx.Release();

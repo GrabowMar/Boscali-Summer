@@ -9,7 +9,9 @@ internal static class MfdLayout
     public const float Edge = 8f;
     public const float Gap = 8f;
     public const float RailWidth = 188f;
-    public const float RailFoldedWidth = 78f;
+    public const float RailFoldedWidth = 56f;
+    public const float NewsTickerHeight = 30f;
+    private const float NewsTickerGap = 6f;
     public const float FooterHeight = 64f;
     public const float CardRadius = 3f;
 
@@ -92,12 +94,17 @@ internal static class MfdLayout
         float mapWidth = Mathf.Max(0f, right - Edge - mapLeft);
         // The same screen can gain a full row of readouts when the pilot folds the console.
         float footerHeight = Mathf.Min(mapWidth, mapWidth * pixelsPerUnit) < 850f ? 96f : FooterHeight;
-        float mapHeight = Mathf.Max(0f, innerHeight - footerHeight - Gap);
+        bool showTicker = MfdNewsTicker.IsEnabled;
+        float tickerHeight = showTicker ? NewsTickerHeight : 0f;
+        float tickerGap = tickerHeight > 0f ? NewsTickerGap : 0f;
+        var status = tickerHeight > 0f ? new Rect(mapLeft, top - Edge, mapWidth, tickerHeight) : default;
+        float mapTop = top - Edge - tickerHeight - tickerGap;
+        float mapHeight = Mathf.Max(0f, innerHeight - tickerHeight - tickerGap - footerHeight - Gap);
 
         bool satellite = MfdTerrainRelief.IsDrawing;
         float bandHeight = satellite ? Mathf.Min(mapHeight * .24f, SatelliteConsole.Height(mapWidth, pixelsPerUnit)) : 0f;
         float bandGap = bandHeight > 0f ? 5f : 0f;
-        var map = new Rect(mapLeft, top - Edge, mapWidth, mapHeight - bandHeight - bandGap);
+        var map = new Rect(mapLeft, mapTop, mapWidth, mapHeight - bandHeight - bandGap);
         var controls = new Rect(mapLeft, map.y - map.height - bandGap, mapWidth, bandHeight);
         var footer = new Rect(mapLeft, bottom + Edge + footerHeight, mapWidth, footerHeight);
 
@@ -113,7 +120,7 @@ internal static class MfdLayout
             RailScale = railScale,
             RailCodesOnly = codesOnly,
             RailNamesOnly = namesOnly,
-            Status = default,
+            Status = status,
             Corner = default,
             Layers = default,
             Canvas = canvasSize,

@@ -261,7 +261,7 @@ internal sealed class RadioStationTrack
     }
 
     public static RadioStationTrack Broadcast(string title, string file) =>
-        new RadioStationTrack(title, null, ".mp3", null, file);
+        new RadioStationTrack(title, null, string.IsNullOrEmpty(file) ? ".mp3" : System.IO.Path.GetExtension(file), null, file);
 
     public static RadioStationTrack Local(RadioTrack track) =>
         new RadioStationTrack(track.Title, track.Path, track.Extension, null);

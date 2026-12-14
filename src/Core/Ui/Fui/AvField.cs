@@ -13,7 +13,7 @@ public sealed class AvField : AvPart
     private bool focused, guarded;
     private AvMenuSkin menuSkin;
 
-    public AvField(RectTransform parent, string placeholder, int maxChars, Action<string> submit)
+    public AvField(RectTransform parent, string placeholder, int maxChars, Action<string> submit, Action<string> onChange = null)
     {
         Rect = AvLay.Child(parent, "Field");
         frame = AvFrame.Add(Rect, "Frame", default);
@@ -32,6 +32,7 @@ public sealed class AvField : AvPart
         AvInput.StripNavigation(input);
         input.onSelect.AddListener(_ => { focused = true; if (!guarded) { guarded = true; AvInput.KeyboardGuard.Acquire(); } Restyle(); });
         input.onDeselect.AddListener(_ => { focused = false; Release(); Restyle(); });
+        if (onChange != null) input.onValueChanged.AddListener(v => onChange(v ?? ""));
         input.onSubmit.AddListener(v => { submit?.Invoke(v); Release(); AvInput.Deselect(input.gameObject); });
         Rect.gameObject.AddComponent<ReleaseOnDisable>().Owner = this;
         Restyle();

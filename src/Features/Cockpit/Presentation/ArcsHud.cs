@@ -12,7 +12,6 @@ internal sealed class ArcsHud
     // Two feathered arc passes, a moving pointer and the scale ticks.
     private const int Quads = 256;
     private const float CaptionPt = HudType.Body, TickHalf = 5f, EndGap = 6f;
-    private static readonly Rgba RailEdge = HudInk.TextEdge.WithAlpha(0.58f);
 
     private sealed class Side
     {
@@ -23,7 +22,7 @@ internal sealed class ArcsHud
         public float X = float.NaN, Y, Axis = float.NaN;
     }
 
-    private RectTransform canvasRoot, root;
+    private RectTransform canvasRoot, measureRoot, root;
 
     internal Transform Root => root;
     private readonly Side left = new Side(), right = new Side();
@@ -48,12 +47,18 @@ internal sealed class ArcsHud
 
     private bool Ensure()
     {
-        if (!NativeRefs.HudCanvas(out _, out Canvas canvas)) return false;
-        if (root != null && canvasRoot == canvas.transform) return true;
+        FlightHud flightHud = SceneSingleton<FlightHud>.i;
+        Canvas canvas = flightHud != null ? flightHud.canvas : null;
+        Transform hudCenter = flightHud != null ? flightHud.GetHUDCenter() : null;
+        if (canvas == null || hudCenter == null) return false;
+        if (root != null && canvasRoot == canvas.transform && measureRoot == hudCenter) return true;
         if (root != null) Destroy();
         canvasRoot = (RectTransform)canvas.transform;
-        VanillaHudStyle.TryHudFont(out TMPro.TMP_FontAsset font, out Material fontMaterial);
-        root = HudUi.CenterHolder(HudLayer.Ensure() ? HudLayer.Alerts : canvasRoot, "BoscaliArcs");
+        measureRoot = hudCenter as RectTransform;
+        if (measureRoot == null) return false;
+        if (!VanillaHudStyle.TryNativeAdditiveFont(out TMPro.TMP_FontAsset font, out Material fontMaterial))
+            VanillaHudStyle.TryHudFont(out font, out fontMaterial);
+        root = HudUi.CenterHolder(measureRoot, "BoscaliArcs");
         group = HudUi.QuietGroup(root.gameObject);
         Build(left, "Fuel", font, fontMaterial);
         Build(right, "Throttle", font, fontMaterial);
@@ -77,11 +82,18 @@ internal sealed class ArcsHud
     public void Frame(bool want, Aircraft aircraft)
     {
         if (!want || aircraft == null || !Ensure()) { Down(); return; }
+        CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+        Camera cam = cams != null ? cams.mainCamera : null;
+        Vector3 bore = aircraft.cockpit != null ? aircraft.cockpit.transform.forward : aircraft.transform.forward;
+        if (cam != null && Vector3.Dot(cam.transform.forward, bore) <= 0.15f) { Down(); return; }
+        HeadMountedDisplay hmd = SceneSingleton<HeadMountedDisplay>.i;
+        if (hmd != null && hmd.horizon != null && hmd.horizon.gameObject.activeInHierarchy) { Down(); return; }
+
         float k = canvasRoot.rect.height / 1080f;
         if (!(k > 0.01f)) { Down(); return; }
         ControlInputs inputs = aircraft.GetInputs();
-        bool fuelReady = natives.MeasureFuel(canvasRoot, out NativeFlightArcs.Arc fuelArc) && float.IsFinite(level);
-        bool throttleReady = natives.MeasureThrottle(canvasRoot, out NativeFlightArcs.Arc throttleArc, out float detent, out string word)
+        bool fuelReady = natives.MeasureFuel(measureRoot, out NativeFlightArcs.Arc fuelArc) && float.IsFinite(level);
+        bool throttleReady = natives.MeasureThrottle(measureRoot, out NativeFlightArcs.Arc throttleArc, out float detent, out string word)
             && inputs != null && float.IsFinite(inputs.throttle);
         if (!fuelReady && !throttleReady) { Down(); return; }
         if (k != lastK) { root.localScale = new Vector3(k, k, 1f); lastK = k; }
@@ -126,8 +138,7 @@ internal sealed class ArcsHud
         AvLay.Show(left.Centre, fuelReady);
         AvLay.Show(right.Centre, throttleReady);
         AvLay.Show(root, fuelReady || throttleReady);
-        bool visible = root.gameObject.activeInHierarchy &&
-            (HudLayer.Over == null || HudLayer.Over.Group == null || HudLayer.Over.Group.alpha > 0.01f);
+        bool visible = root.gameObject.activeInHierarchy;
         natives.TakeOver(visible && fuelReady, visible && throttleReady);
     }
 
@@ -193,7 +204,6 @@ internal sealed class ArcsHud
     private static void Stroke(AvQuadBuffer b, float radius, bool reversed, float fill, Rgba on, float detent, Rgba hot, Rgba track)
     {
         float split = float.IsNaN(detent) ? fill : Mathf.Min(fill, detent);
-        Band(b, radius, -FlightArcs.HalfSpanDeg, FlightArcs.HalfSpanDeg, FlightArcs.LitWidth + 1.5f, RailEdge);
         Band(b, radius, FlightArcs.At(0f, reversed), FlightArcs.At(split, reversed), FlightArcs.LitWidth, on);
         if (fill > split) Band(b, radius, FlightArcs.At(split, reversed), FlightArcs.At(fill, reversed), FlightArcs.LitWidth, hot);
         Band(b, radius, FlightArcs.At(fill, reversed), FlightArcs.At(1f, reversed), FlightArcs.UnlitWidth, track);
@@ -209,7 +219,6 @@ internal sealed class ArcsHud
         {
             float angle = FlightArcs.At(fill, reversed) * Mathf.Deg2Rad;
             float x = Mathf.Cos(angle), y = Mathf.Sin(angle);
-            AvStrokes.Line(b, (radius + 1f) * x, (radius + 1f) * y, (radius + 9f) * x, (radius + 9f) * y, 3f, RailEdge);
             AvStrokes.Line(b, radius * x, radius * y, (radius + 8f) * x, (radius + 8f) * y, HudStroke.Standard, fill > split ? hot : on, FlightArcs.Feather);
         }
     }
@@ -225,8 +234,6 @@ internal sealed class ArcsHud
     private static void Tick(AvQuadBuffer b, float radius, float a, Rgba c)
     {
         float cos = Mathf.Cos(a * Mathf.Deg2Rad), sin = Mathf.Sin(a * Mathf.Deg2Rad);
-        const float edge = TickHalf + 1f;
-        AvStrokes.Line(b, (radius - edge) * cos, (radius - edge) * sin, (radius + edge) * cos, (radius + edge) * sin, HudStroke.Standard + 1f, RailEdge);
         AvStrokes.Line(b, (radius - TickHalf) * cos, (radius - TickHalf) * sin, (radius + TickHalf) * cos, (radius + TickHalf) * sin, HudStroke.Standard, c, FlightArcs.Feather);
     }
 
@@ -279,6 +286,7 @@ internal sealed class ArcsHud
         if (root != null) UnityEngine.Object.Destroy(root.gameObject);
         root = null;
         canvasRoot = null;
+        measureRoot = null;
         group = null;
     }
 }

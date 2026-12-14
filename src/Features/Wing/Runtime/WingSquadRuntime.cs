@@ -433,10 +433,10 @@ internal sealed class WingSquadService : WingRosterState.ISquadHandler
         return names;
     }
 
-    public void BuildSquadron(int page, AvFlow flow, AvConsole console)
+    public void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null)
     {
         var s = squadron = new WmcWing();
-        s.Build(flow, flow.Ticker, page);
+        s.Build(flow, flow.Ticker, page, buildInsignia);
         flow.Ticker.Add(page, AvTickRate.Fast, () =>
         {
             WmcPanel panel = WmcPanel.Instance;

@@ -49,7 +49,28 @@ internal static class TuningSpawnPatch
             if (aircraft == null || !aircraft.LocalSim || !AircraftTuning.Allowed) return;
             IReadOnlyList<string> parts = AircraftTuning.Equipped(aircraft.definition);
             if (parts.Count > 0) AircraftTuning.Apply(aircraft, parts);
+            if (AoaLimiterController.Live != null) AoaLimiterController.Live.OnAircraftSpawned(aircraft);
         }
         catch (Exception e) { PatchGuard.Report("Tuning.Spawn", e); }
+    }
+}
+
+// PilotPlayerState.EnterState creates the GLOC component after CombatHUD.SetAircraft has already run,
+// so anti-G pressure suit tuning (CGS) is applied here as soon as the local player enters the cockpit.
+[HarmonyPatch]
+internal static class TuningGlocPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.PilotPlayerStateEnterState;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(PilotPlayerState __instance, Pilot pilot)
+    {
+        try
+        {
+            if (__instance == null || pilot == null || pilot.aircraft == null) return;
+            GLOC gloc = __instance.gloc != null ? __instance.gloc : pilot.GetComponent<GLOC>();
+            if (gloc != null) AircraftTuning.ApplyGlocForAircraft(pilot.aircraft, gloc);
+        }
+        catch (Exception e) { PatchGuard.Report("Tuning.Gloc", e); }
     }
 }

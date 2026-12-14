@@ -18,10 +18,6 @@ internal sealed partial class StoresHeader
 
     private float capLast, capLastAt, shotAt = float.NegativeInfinity, shotFrom;
 
-    public readonly ArtSlot[] Art = new ArtSlot[ArtSlots];
-    public const int ArtSlots = CmArtStart + HudCm.MaxStations;
-    private const int HeroLit = 0, HeroSpent = 1, CmArtStart = 2;
-
     public bool WeaponDrawn, CmDrawn, CapDrawn;
 
     public bool Beat { get; private set; }
@@ -58,13 +54,11 @@ internal sealed partial class StoresHeader
         live = primed = capPrimed = false;
         WeaponDrawn = CmDrawn = CapDrawn = Beat = false;
         shotAt = float.NegativeInfinity;
-        for (int i = 0; i < Art.Length; i++) Art[i] = default;
     }
 
     public void Paint(ScopeCanvas g, in BoardGeometry geo, float clock, bool flashOn, bool storesShown)
     {
         WeaponDrawn = CmDrawn = CapDrawn = false;
-        for (int i = 0; i < Art.Length; i++) Art[i] = default;
         bool beat = false;
         if (!live) { Beat = false; return; }
         now = clock;
@@ -169,30 +163,13 @@ internal sealed partial class StoresHeader
         else { tn = cls == StoreClass.Gun ? 0 : Put(tail, Put(tail, 0, ScopeStr.Cat(MfdStrings.Scope.StationPrefix, s.Slot, " ")), StoresMath.ClassWord(cls)); tailTone = Dim; }
         bool call = tailTone != Dim;
         float tw = tn > 0 ? ScopeCanvas.TextW(tail.Slice(0, tn), StoresLayout.WordSize) : 0f;
-        g.FitText(s.Name, x, ny, r.W - (tn > 0 ? StoresLayout.WordGap + tw + (inRange ? 8f : 0f) : 0f), safe ? Dim : Ink, StoresLayout.NameSize, StoresLayout.WordSize, ScopeAlign.Left);
+        g.FitText(s.Name, x, ny, r.W - (tn > 0 ? StoresLayout.WordGap + tw + (inRange ? 8f : 0f) : 0f), safe ? Dim : Ink, StoresLayout.NameSize, AvTypeScale.Floor, ScopeAlign.Left);
         if (tn > 0) g.Text(tail.Slice(0, tn), right - (inRange ? 4f : 0f), ny, tailTone, StoresLayout.WordSize, ScopeAlign.Right, call);
         if (inRange) g.Box(right - tw - 8f, ny - 9f, tw + 8f, 18f, Hi, flashOn ? 1f : 0.4f);
     }
 
     private void PaintArt(ScopeCanvas g, in StoreStation s, ScopeTone tone, float frac, bool magazine, float x, float by, float w)
     {
-        ArtKind kind = StoreIcons.Pick(s.Icon, out ArtBounds ink, out float width, out float height);
-        if (kind != ArtKind.None)
-        {
-            ArtPlace place = StoreArt.Fit(ink, width, height, x, by, w, StoresLayout.ArtH);
-            if (place.W > 0f && place.W < w - 0.5f) place = StoreArt.Fit(ink, width, height, x, by, place.W, StoresLayout.ArtH);
-            if (place.W > 0f)
-            {
-                bool mask = kind == ArtKind.Mask;
-                if (magazine && frac < 0.999f)
-                {
-                    Art[HeroLit] = new ArtSlot(s.Icon, place.Slice(0f, frac), tone, 1f, mask);
-                    Art[HeroSpent] = new ArtSlot(s.Icon, place.Slice(frac, 1f), Ink, StoresMath.SpentArtAlpha, mask);
-                }
-                else Art[HeroLit] = new ArtSlot(s.Icon, place, tone, 1f, mask);
-                return;
-            }
-        }
         StoreShapes.Draw(g, s.Class, x + w / 2f, by + StoresLayout.ArtH / 2f, Math.Min(StoresLayout.GlyphMaxW, w), StoresLayout.GlyphHalf, tone);
     }
 
@@ -250,7 +227,7 @@ internal sealed partial class StoresHeader
             breathing = c.Active;
             bool full = c.Charge >= 0.98f;
             ScopeTone tone = breathing ? Hi : full ? Ink : Dim;
-            g.FitText(ScopeStr.Cat("", (int)Math.Round(Math.Max(0f, Math.Min(1f, c.Charge)) * 100f), "%"), mid, ny, nw, tone, HudType.Emphasis, HudType.Label, ScopeAlign.Center, true, breathing ? 0.85f + 0.15f * ScopeCanvas.Pulse(now, 1.2f) : 1f);
+            g.FitText(ScopeStr.Cat("", (int)Math.Round(Math.Max(0f, Math.Min(1f, c.Charge)) * 100f), "%"), mid, ny, nw, tone, HudType.Emphasis, AvTypeScale.Floor, ScopeAlign.Center, true, breathing ? 0.85f + 0.15f * ScopeCanvas.Pulse(now, 1.2f) : 1f);
         }
         else
         {
@@ -259,7 +236,7 @@ internal sealed partial class StoresHeader
             else if (c.Tag == "AEG") DartPodGlyph(g, gx, cy, glyph, gs);
             else DrawCountermeasureIcon(g, i, c.Icon, gx, cy, gs, glyph);
             ScopeTone tone = firing ? Hi : StoresMath.CountTone(HudCm.Level(c), selected);
-            g.FitText(ScopeStr.Int(c.Ammo), mid, ny, nw, tone, HudType.Emphasis, HudType.Label, ScopeAlign.Center, true);
+            g.FitText(ScopeStr.Int(c.Ammo), mid, ny, nw, tone, HudType.Emphasis, AvTypeScale.Floor, ScopeAlign.Center, true);
         }
 
         string name = powered ? (c.Active ? "ON" : c.Tag) : c.Tag == "AEG" ? "AEGIS" : HudCm.Word(c);
@@ -268,16 +245,9 @@ internal sealed partial class StoresHeader
         return call || firing || breathing;
     }
 
-    private void DrawCountermeasureIcon(ScopeCanvas g, int index, int icon, float x, float y, float scale, ScopeTone tone)
+    private static void DrawCountermeasureIcon(ScopeCanvas g, int index, int icon, float x, float y, float scale, ScopeTone tone)
     {
-        ArtKind kind = StoreIcons.Pick(icon, out ArtBounds ink, out float width, out float height);
-        float size = 12f * scale;
-        if (kind != ArtKind.None)
-        {
-            ArtPlace art = StoreArt.Fit(ink, width, height, x - size / 2f, y - size / 2f, size, size);
-            Art[CmArtStart + index] = new ArtSlot(icon, art, tone, 1f, kind == ArtKind.Mask);
-        }
-        else g.Ring(x, y, 3f * scale, tone);
+        g.Ring(x, y, 3.2f * scale, tone);
     }
 
     private static void DartPodGlyph(ScopeCanvas g, float x, float y, ScopeTone tone, float scale)

@@ -15,14 +15,16 @@ internal sealed partial class SatelliteInk : MaskableGraphic
     internal static readonly Color32 HostileBankInk = new Color32(229, 162, 148, 255);
     internal static readonly Color32 LandingZoneInk = new Color32(150, 232, 168, 255);
     private const float LandingZoneRadius = 12f;
-    internal const int MaximumOwnershipMarks = 40;
-    private const float BankSpacing = 53f, BankOffset = 4.2f, ToothHeight = 3.4f;
+    internal const int MaximumOwnershipMarks = 512;
+    private const float BankBaseMeters = 250f, BankDesiredScreenPx = 50f, BankOffset = 4.2f, ToothHeight = 3.4f;
     private static readonly Color32 FrontCasing = new Color32(18, 27, 33, 161);
     private const float HighTracePressure = .35f;
     private const int MaximumFrontSegments = 640;
 
     private struct Stroke { internal Vector2 A, B; internal Color32 Ink; internal float Width; }
+    private struct FillQuad { internal Vector2 A, B, C, D; internal Color32 CA, CB, CC, CD; }
     private readonly List<Stroke> strokes = new List<Stroke>(256);
+    private readonly List<FillQuad> fills = new List<FillQuad>(256);
     private readonly WarMapPins planPins = new WarMapPins();
     private DynamicMap map;
     private Matrix4x4 toSurface;
@@ -35,21 +37,18 @@ internal sealed partial class SatelliteInk : MaskableGraphic
     internal bool MeasuredFront { get; private set; }
     internal int Segments => strokes.Count;
     internal float Pixel => pixel;
-    internal int OwnershipMarkCount { get; private set; }
+    internal int OwnershipMarkCount => bankMarks.Count;
     private struct BankMark
     {
         internal Vector2 Center, Along, ToFriendly, FriendlyWorld, HostileWorld;
+        internal byte Alpha;
     }
-    private readonly BankMark[] bankMarks = new BankMark[MaximumOwnershipMarks];
-    private int bankDataRevision = -1, bankViewRevision = -1, cachedBankCount;
-    private Matrix4x4 bankSurface;
-    private Rect bankBounds;
-    private float bankPixel;
+    private readonly List<BankMark> bankMarks = new List<BankMark>(128);
     internal bool GetOwnershipMark(int i, out Vector2 friendlyWorld, out Vector2 hostileWorld,
         out Vector2 friendlyPoint, out Vector2 hostilePoint)
     {
         friendlyWorld = hostileWorld = friendlyPoint = hostilePoint = default;
-        if ((uint)i >= (uint)OwnershipMarkCount) return false;
+        if ((uint)i >= (uint)bankMarks.Count) return false;
         BankMark mark = bankMarks[i];
         friendlyWorld = mark.FriendlyWorld;
         hostileWorld = mark.HostileWorld;
@@ -135,8 +134,18 @@ internal sealed partial class SatelliteInk : MaskableGraphic
 
     internal void Refresh(DynamicMap owner, bool moved)
     {
-        planPins.Refresh(owner, rectTransform.parent as RectTransform, true, MapUiAccess.StrategicSide(owner),
-            SatelliteOverlay.Mode == SatelliteMode.Logistics);
+        bool unifiedWarActive = WarState.Available && CommandOverlayState.WarLayerEnabled &&
+            CommandOverlayState.MapProjection.TheaterVectorHost != null;
+        if (unifiedWarActive)
+        {
+            // WarFrontMapLayer now renders fronts, plans, brigades, and pins inside NOAvionics.TheaterLayers.
+            planPins.Hide();
+        }
+        else
+        {
+            planPins.Refresh(owner, rectTransform.parent as RectTransform, true, MapUiAccess.StrategicSide(owner),
+                SatelliteOverlay.Mode == SatelliteMode.Logistics);
+        }
         if (!moved && Time.unscaledTime < nextRead) { UpdateCone(); return; }
         nextRead = Time.unscaledTime + (SatelliteOverlay.Mode == SatelliteMode.Ops ? .1f : .32f);
         map = owner;
@@ -144,14 +153,20 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         bounds = rectTransform.rect;
         pixel = 1f / Mathf.Max(.25f, canvas.rootCanvas.scaleFactor);
         strokes.Clear();
-        FrontSegments = HotFrontSegments = OwnershipMarkCount = 0;
+        fills.Clear();
+        bankMarks.Clear();
+        FrontSegments = HotFrontSegments = 0;
         OpsSiteCount = OpsBaseCount = OpsEffectCount = OpsMissionCount = DrawnOpsMask = OpsLinkCount = OpsLaunchSeconds = 0;
         AwaitingPass = false;
         MeasuredFront = false;
         signature = 2166136261;
         SatelliteOverlay.Hash(ref signature, (int)SatelliteOverlay.Mode);
-        Front();
-        StrategicPlans();
+        SatelliteOverlay.Hash(ref signature, unifiedWarActive ? 1 : 0);
+        if (!unifiedWarActive)
+        {
+            Front();
+            StrategicPlans();
+        }
         switch (SatelliteOverlay.Mode)
         {
             case SatelliteMode.Tactical:
@@ -234,15 +249,9 @@ internal sealed partial class SatelliteInk : MaskableGraphic
                 bool hot = MeasuredFront && measured.Pressures[i] >= HighTracePressure;
                 if (MeasuredFront)
                 {
-                    FrontlineTracePoint first = measured.Points[offset];
-                    Vector2 a = new Vector2(first.X, first.Z);
-                    for (int s = 1; s <= steps; s++)
-                    {
-                        FrontlineTracePoint next = measured.Points[offset + (int)((long)s * (length - 1) / steps)];
-                        Vector2 b = new Vector2(next.X, next.Z);
-                        measured.ClipToShore(a, b, hot);
-                        a = b;
-                    }
+                    int smoothed = measured.SmoothTrace(offset, length);
+                    for (int s = 0; s + 1 < smoothed; s++)
+                        measured.ClipToShore(measured.SmoothPoints[s], measured.SmoothPoints[s + 1], hot);
                 }
                 else DrawFrontPath(chord, length, steps);
             }
@@ -250,6 +259,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         }
         if (MeasuredFront)
         {
+            measured.BuildDryPolylines();
             measured.Dirty = false;
             DrawDrySpans();
         }
@@ -258,116 +268,134 @@ internal sealed partial class SatelliteInk : MaskableGraphic
 
     private void DrawDrySpans()
     {
-        Vector2 lastWorld = default, lastProjected = default;
-        bool haveLast = false;
-        int view = MfdTerrainRelief.ViewRevision;
-        bool placeMarks = bankDataRevision != measured.BankRevision || bankViewRevision != view ||
-            bankSurface != toSurface || bankBounds != bounds || bankPixel != pixel;
-        float spacing = BankSpacing * pixel, nextStation = spacing * .5f;
-        int sampled = 0;
-        for (int i = 0; i < measured.DrySpans.Count; i++)
+        bankMarks.Clear();
+        for (int p = 0; p < measured.DryPolys.Count; p++)
         {
-            var span = measured.DrySpans[i];
-            bool continuous = haveLast && lastWorld.Equals(span.A);
-            Vector2 a = lastProjected;
-            bool haveA = continuous || Project(span.A.x, span.A.y, out a);
-            if (!continuous) nextStation = spacing * .5f;
-            haveLast = Project(span.B.x, span.B.y, out lastProjected);
-            lastWorld = span.B;
-            if (!haveA || !haveLast) continue;
-            // Each span ends on its own piece of dry ground. Screen-space LOD must never join two shores.
-            int before = strokes.Count;
-            AddFrontStroke(a, lastProjected, span.Hot);
-            if (span.Hot) HotFrontSegments += strokes.Count - before;
-            if (placeMarks && OwnershipMarkCount < MaximumOwnershipMarks && sampled < MaximumOwnershipMarks * 3)
-                PlaceBankStations(i, a, lastProjected, spacing, ref nextStation, ref sampled);
+            var poly = measured.DryPolys[p];
+            if (poly.Count < 2) continue;
+            Vector2 prevProj = default;
+            bool havePrev = false;
+            for (int i = 0; i < poly.Count; i++)
+            {
+                Vector2 wp = measured.DryPolyPoints[poly.Start + i];
+                if (!Project(wp.x, wp.y, out Vector2 curProj)) { havePrev = false; continue; }
+                if (havePrev)
+                {
+                    int before = strokes.Count;
+                    AddFrontStroke(prevProj, curProj, poly.Hot);
+                    if (poly.Hot) HotFrontSegments += strokes.Count - before;
+                }
+                prevProj = curProj;
+                havePrev = true;
+            }
         }
-        if (placeMarks)
+
+        float mpp = MfdTerrainRelief.MetresPerViewportPixel() * pixel;
+        if (mpp <= 0f || !float.IsFinite(mpp)) mpp = 120f;
+        float targetMeters = BankDesiredScreenPx * mpp;
+        float logVal = Mathf.Log(Mathf.Max(1f, targetMeters / BankBaseMeters), 2f);
+        int octave = Mathf.FloorToInt(logVal);
+        float frac = logVal - octave;
+        float stepMeters = BankBaseMeters * Mathf.Pow(2f, octave);
+        float oddAlpha = 1f - Mathf.SmoothStep(0.35f, 0.95f, frac);
+        float margin = 14f * pixel;
+        Rect padded = Rect.MinMaxRect(bounds.xMin - margin, bounds.yMin - margin, bounds.xMax + margin, bounds.yMax + margin);
+
+        for (int p = 0; p < measured.DryPolys.Count && bankMarks.Count < MaximumOwnershipMarks; p++)
         {
-            cachedBankCount = OwnershipMarkCount;
-            bankDataRevision = measured.BankRevision;
-            bankViewRevision = view;
-            bankSurface = toSurface;
-            bankBounds = bounds;
-            bankPixel = pixel;
+            var poly = measured.DryPolys[p];
+            if (poly.Count < 2) continue;
+            float totalMeters = measured.DryPolyArc[poly.Start + poly.Count - 1];
+            if (totalMeters < stepMeters * 0.5f) continue;
+
+            int seg = 0;
+            for (int n = 1; bankMarks.Count < MaximumOwnershipMarks; n++)
+            {
+                float s = n * stepMeters;
+                if (s >= totalMeters - stepMeters * 0.25f) break;
+
+                float alphaF = (n & 1) != 0 ? oddAlpha : 1f;
+                if (alphaF < 0.02f) continue;
+
+                while (seg + 1 < poly.Count - 1 && measured.DryPolyArc[poly.Start + seg + 1] < s) seg++;
+                float s0 = measured.DryPolyArc[poly.Start + seg];
+                float s1 = measured.DryPolyArc[poly.Start + seg + 1];
+                float segLen = Mathf.Max(0.01f, s1 - s0);
+                float t = Mathf.Clamp01((s - s0) / segLen);
+
+                Vector2 wa = measured.DryPolyPoints[poly.Start + seg];
+                Vector2 wb = measured.DryPolyPoints[poly.Start + seg + 1];
+                Vector2 worldCenter = Vector2.Lerp(wa, wb, t);
+                Vector2 worldTang = (wb - wa) / segLen;
+
+                Vector2 na = measured.DryPolyNormal[poly.Start + seg];
+                Vector2 nb = measured.DryPolyNormal[poly.Start + seg + 1];
+                Vector2 worldOut = na + nb;
+                if (worldOut.sqrMagnitude < 0.01f) worldOut = na.sqrMagnitude > 0.01f ? na : nb;
+                if (worldOut.sqrMagnitude < 0.01f) continue;
+                worldOut.Normalize();
+
+                if (!Project(worldCenter.x, worldCenter.y, out Vector2 center) || !padded.Contains(center)) continue;
+                if (!MfdTerrainRelief.IsDryOnChart(worldCenter)) continue;
+
+                if (!Project(worldCenter.x + worldTang.x * 100f, worldCenter.y + worldTang.y * 100f, out Vector2 tangProj)) continue;
+                Vector2 along = tangProj - center;
+                if (along.sqrMagnitude < 1e-4f) continue;
+                along.Normalize();
+
+                if (!Project(worldCenter.x + worldOut.x * 100f, worldCenter.y + worldOut.y * 100f, out Vector2 outProj)) continue;
+                Vector2 normal = new Vector2(-along.y, along.x);
+                if (Vector2.Dot(outProj - center, normal) < 0f) normal = -normal;
+
+                bankMarks.Add(new BankMark
+                {
+                    Center = center,
+                    Along = along,
+                    ToFriendly = normal,
+                    FriendlyWorld = worldCenter + worldOut * 200f,
+                    HostileWorld = worldCenter - worldOut * 200f,
+                    Alpha = (byte)Mathf.RoundToInt(alphaF * 255f),
+                });
+            }
         }
-        else OwnershipMarkCount = cachedBankCount;
-        SatelliteOverlay.Hash(ref signature, OwnershipMarkCount);
-        for (int i = 0; i < OwnershipMarkCount; i++)
+
+        SatelliteOverlay.Hash(ref signature, bankMarks.Count);
+        for (int i = 0; i < bankMarks.Count; i++)
         {
             BankMark mark = bankMarks[i];
             SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(mark.Center.x * 2f));
             SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(mark.Center.y * 2f));
             SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(mark.ToFriendly.x * 32f));
             SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(mark.ToFriendly.y * 32f));
+            SatelliteOverlay.Hash(ref signature, mark.Alpha);
         }
         FinishFront();
     }
 
-    private void PlaceBankStations(int index, Vector2 a, Vector2 b, float spacing, ref float next, ref int sampled)
-    {
-        Vector2 delta = b - a;
-        float length = delta.magnitude;
-        if (length <= .01f) return;
-        float station = next;
-        next = Mathf.Repeat(station - length, spacing);
-        float start = 0f, end = 1f, margin = 10f * pixel;
-        if (!Clip(-delta.x, a.x - bounds.xMin - margin, ref start, ref end) ||
-            !Clip(delta.x, bounds.xMax - margin - a.x, ref start, ref end) ||
-            !Clip(-delta.y, a.y - bounds.yMin - margin, ref start, ref end) ||
-            !Clip(delta.y, bounds.yMax - margin - a.y, ref start, ref end)) return;
-        station += Mathf.Max(0, Mathf.CeilToInt((start * length - station) / spacing)) * spacing;
-        for (; station < length && station <= end * length && OwnershipMarkCount < MaximumOwnershipMarks &&
-            sampled < MaximumOwnershipMarks * 3; station += spacing)
-        {
-            sampled++;
-            float t = station / length;
-            int bin = Mathf.Clamp(Mathf.RoundToInt(t * MeasuredLines.BankSteps), 0, MeasuredLines.BankSteps);
-            var pair = measured.SampleBank(index, bin);
-            if (pair.State != 2 || !Project(pair.Friendly.x, pair.Friendly.y, out Vector2 friendly) ||
-                !Project(pair.Hostile.x, pair.Hostile.y, out Vector2 hostile)) continue;
-
-            Vector2 along = delta / length;
-            Vector2 normal = new Vector2(-along.y, along.x);
-            float across = Vector2.Dot(friendly - hostile, normal);
-            if (across < 0f) { across = -across; normal = -normal; }
-            Vector2 sampleCenter = a + delta * (bin / (float)MeasuredLines.BankSteps);
-            if (across < pixel || Vector2.Dot(friendly - sampleCenter, normal) < .15f * pixel ||
-                Vector2.Dot(hostile - sampleCenter, normal) > -.15f * pixel) continue;
-
-            var span = measured.DrySpans[index];
-            Vector2 worldAlong = (span.B - span.A) * (pixel / length);
-            // Undo tangent shear from an oblique projection before checking where the ink will land.
-            Vector2 worldOut = ((pair.Friendly - pair.Hostile) * pixel -
-                worldAlong * Vector2.Dot(friendly - hostile, along)) / across;
-            Vector2 worldCenter = Vector2.Lerp(span.A, span.B, t);
-            Vector2 f = worldCenter + worldOut * BankOffset, h = worldCenter - worldOut * BankOffset;
-            Vector2 halfWidth = worldAlong * 4.5f;
-            if (!MfdTerrainRelief.IsDryOnChart(worldCenter) || !MfdTerrainRelief.IsDryOnChart(f) ||
-                !MfdTerrainRelief.IsDryOnChart(f - halfWidth) || !MfdTerrainRelief.IsDryOnChart(f + halfWidth) ||
-                !MfdTerrainRelief.IsDryOnChart(h - halfWidth) || !MfdTerrainRelief.IsDryOnChart(h + halfWidth) ||
-                !MfdTerrainRelief.IsDryOnChart(h - worldOut * (ToothHeight + 1f))) continue;
-            bankMarks[OwnershipMarkCount++] = new BankMark { Center = a + delta * t, Along = along, ToFriendly = normal,
-                FriendlyWorld = pair.Friendly, HostileWorld = pair.Hostile };
-        }
-    }
-
     // Center is the midpoint of the dash or the baseline of the outward-pointing tooth.
-    internal static void DrawBankMark(VertexHelper vh, Vector2 center, Vector2 along, Vector2 outward, float pixel, bool friendly)
+    internal static void DrawBankMark(VertexHelper vh, Vector2 center, Vector2 along, Vector2 outward, float pixel, bool friendly, byte alpha = 255)
     {
         Vector2 halfWidth = along * (3.8f * pixel);
         Vector2 a = center - halfWidth, b = center + halfWidth;
+        Color32 casing = ScaleAlpha(FrontCasing, alpha);
         if (friendly)
         {
-            SatelliteOverlay.Line(vh, a - along * (.45f * pixel), b + along * (.45f * pixel), 3.3f * pixel, FrontCasing);
-            SatelliteOverlay.Line(vh, a, b, 2f * pixel, FriendlyBankInk);
+            SatelliteOverlay.Line(vh, a - along * (.45f * pixel), b + along * (.45f * pixel), 3.3f * pixel, casing);
+            SatelliteOverlay.Line(vh, a, b, 2f * pixel, ScaleAlpha(FriendlyBankInk, alpha));
             return;
         }
+        Color32 hostile = ScaleAlpha(HostileBankInk, alpha);
         Vector2 tip = center + outward * (ToothHeight * pixel);
-        SatelliteOverlay.Line(vh, a, tip, 3.35f * pixel, FrontCasing);
-        SatelliteOverlay.Line(vh, tip, b, 3.35f * pixel, FrontCasing);
-        SatelliteOverlay.Line(vh, a, tip, 1.95f * pixel, HostileBankInk);
-        SatelliteOverlay.Line(vh, tip, b, 1.95f * pixel, HostileBankInk);
+        SatelliteOverlay.Line(vh, a, tip, 3.35f * pixel, casing);
+        SatelliteOverlay.Line(vh, tip, b, 3.35f * pixel, casing);
+        SatelliteOverlay.Line(vh, a, tip, 1.95f * pixel, hostile);
+        SatelliteOverlay.Line(vh, tip, b, 1.95f * pixel, hostile);
+    }
+
+    private static Color32 ScaleAlpha(Color32 c, byte alpha)
+    {
+        if (alpha < 255) c.a = (byte)(c.a * alpha / 255);
+        return c;
     }
 
     private void FinishFront()
@@ -410,16 +438,18 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         internal readonly int[] Lengths = new int[FrontlineTraceLimits.MaximumTraces];
         internal readonly float[] Pressures = new float[FrontlineTraceLimits.MaximumTraces];
         internal int Count;
-        internal readonly List<(Vector2 A, Vector2 B, bool Hot)> DrySpans = new List<(Vector2, Vector2, bool)>(128);
+        internal readonly Vector2[] SmoothPoints = new Vector2[FrontlineTraceLimits.MaximumPoints * 4];
+        private readonly Vector2[] smoothWork = new Vector2[FrontlineTraceLimits.MaximumPoints * 2];
+        internal readonly List<(Vector2 A, Vector2 B, bool Hot)> DrySpans = new List<(Vector2, Vector2, bool)>(256);
+        internal readonly List<(int Start, int Count, bool Hot)> DryPolys = new List<(int, int, bool)>(64);
+        internal readonly List<Vector2> DryPolyPoints = new List<Vector2>(1024);
+        internal readonly List<float> DryPolyArc = new List<float>(1024);
+        internal readonly List<Vector2> DryPolyNormal = new List<Vector2>(1024);
         internal bool Dirty;
-        internal int BankRevision;
-        internal const int BankSteps = 8;
-        internal struct BankSample { internal byte State; internal Vector2 Friendly, Hostile; }
-        private readonly BankSample[] banks = new BankSample[MaximumFrontSegments * (BankSteps + 1)];
-        private uint bankGridVersion;
         private FactionHQ lastHq;
         private TacticalSectorGrid lastGrid;
         private ulong lastHash;
+        private uint lastGridVersion;
         private float nextGridRead;
 
         internal int Read(FactionHQ hq)
@@ -428,39 +458,115 @@ internal sealed partial class SatelliteInk : MaskableGraphic
             nextGridRead = Time.unscaledTime + 1f;
             TacticalSectorGrid grid = TheaterState.TerritoryRead(hq);
             ulong hash = grid?.FrontlineHash ?? 0UL;
-            bool changed = hq != lastHq || grid != lastGrid || hash != lastHash;
             uint version = grid?.GridVersion ?? 0U;
-            if (changed || bankGridVersion != version)
-            {
-                System.Array.Clear(banks, 0, DrySpans.Count * (BankSteps + 1));
-                bankGridVersion = version;
-                BankRevision++;
-            }
+            bool changed = hq != lastHq || grid != lastGrid || hash != lastHash || version != lastGridVersion;
             lastHq = hq;
             if (changed)
             {
                 lastGrid = grid;
                 lastHash = hash;
+                lastGridVersion = version;
                 Count = grid != null && grid.FrontlineSegmentCount > 0 ? grid.CopyFrontlineTraces(Points, Lengths, Pressures) : 0;
                 DrySpans.Clear();
+                DryPolys.Clear();
+                DryPolyPoints.Clear();
+                DryPolyArc.Clear();
+                DryPolyNormal.Clear();
                 Dirty = true;
             }
             return Count;
         }
 
-        internal BankSample SampleBank(int spanIndex, int station)
+        internal int SmoothTrace(int offset, int length)
         {
-            ref BankSample result = ref banks[spanIndex * (BankSteps + 1) + station];
-            if (result.State != 0) return result;
-            result.State = 1;
-            var span = DrySpans[spanIndex];
-            Vector2 tangent = (span.B - span.A).normalized;
-            Vector2 normal = new Vector2(-tangent.y, tangent.x);
-            Vector2 at = Vector2.Lerp(span.A, span.B, station / (float)BankSteps);
-            if (!MfdTerrainRelief.IsDryOnChart(at)) return result;
+            int n = Mathf.Min(length, smoothWork.Length);
+            if (n < 2) return 0;
+            float dx = Points[offset].X - Points[offset + n - 1].X;
+            float dz = Points[offset].Z - Points[offset + n - 1].Z;
+            bool loop = n > 3 && dx * dx + dz * dz < 1f;
+            for (int i = 0; i < n; i++) SmoothPoints[i] = new Vector2(Points[offset + i].X, Points[offset + i].Z);
+            int pass1 = CornerCut(SmoothPoints, n, smoothWork, loop, smoothWork.Length);
+            return CornerCut(smoothWork, pass1, SmoothPoints, loop, SmoothPoints.Length);
+        }
 
-            // Sample close first. A wider pair can resolve a strip of genuinely contested cells.
-            // If two observed pairs disagree, there is no trustworthy outward direction here.
+        private static int CornerCut(Vector2[] src, int n, Vector2[] dst, bool loop, int maxDst)
+        {
+            if (n < 3) { int c = Mathf.Min(n, maxDst); System.Array.Copy(src, 0, dst, 0, c); return c; }
+            int w = 0;
+            if (!loop && w < maxDst) dst[w++] = src[0];
+            for (int p = 0; p + 1 < n && w + 2 <= maxDst; p++)
+            {
+                Vector2 a = src[p], b = src[p + 1];
+                dst[w++] = a * .75f + b * .25f;
+                dst[w++] = a * .25f + b * .75f;
+            }
+            if (w < maxDst) dst[w++] = loop ? dst[0] : src[n - 1];
+            return w;
+        }
+
+        internal void BuildDryPolylines()
+        {
+            DryPolys.Clear();
+            DryPolyPoints.Clear();
+            DryPolyArc.Clear();
+            DryPolyNormal.Clear();
+            if (DrySpans.Count == 0) return;
+
+            int polyStart = -1;
+            float accumArc = 0f;
+            bool polyHot = false;
+            Vector2 prevEnd = default;
+
+            for (int i = 0; i < DrySpans.Count; i++)
+            {
+                var span = DrySpans[i];
+                float segLen = (span.B - span.A).magnitude;
+                if (segLen < 0.1f) continue;
+
+                bool continuous = polyStart >= 0 && span.Hot == polyHot && (span.A - prevEnd).sqrMagnitude < 1f;
+                if (!continuous)
+                {
+                    if (polyStart >= 0) FinalizePoly(polyStart, DryPolyPoints.Count - polyStart, polyHot);
+                    polyStart = DryPolyPoints.Count;
+                    polyHot = span.Hot;
+                    accumArc = 0f;
+                    DryPolyPoints.Add(span.A);
+                    DryPolyArc.Add(0f);
+                    DryPolyNormal.Add(Vector2.zero);
+                }
+
+                accumArc += segLen;
+                DryPolyPoints.Add(span.B);
+                DryPolyArc.Add(accumArc);
+                DryPolyNormal.Add(Vector2.zero);
+                prevEnd = span.B;
+            }
+
+            if (polyStart >= 0) FinalizePoly(polyStart, DryPolyPoints.Count - polyStart, polyHot);
+        }
+
+        private void FinalizePoly(int start, int count, bool hot)
+        {
+            if (count < 2) return;
+            DryPolys.Add((start, count, hot));
+            if (lastGrid == null) return;
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 p = DryPolyPoints[start + i];
+                Vector2 prev = DryPolyPoints[start + Mathf.Max(0, i - 1)];
+                Vector2 next = DryPolyPoints[start + Mathf.Min(count - 1, i + 1)];
+                Vector2 tang = next - prev;
+                if (tang.sqrMagnitude < 1e-4f) continue;
+                tang.Normalize();
+                Vector2 normal = new Vector2(-tang.y, tang.x);
+                DryPolyNormal[start + i] = SampleFriendlyNormal(p, normal);
+            }
+        }
+
+        private Vector2 SampleFriendlyNormal(Vector2 at, Vector2 normal)
+        {
+            if (!MfdTerrainRelief.IsDryOnChart(at)) return Vector2.zero;
+            Vector2 voted = Vector2.zero;
             for (int i = 0; i < 2; i++)
             {
                 Vector2 reach = normal * (lastGrid.CellSize * (i == 0 ? .8f : 1.65f));
@@ -469,17 +575,11 @@ internal sealed partial class SatelliteInk : MaskableGraphic
                 SectorControl a = ControlAt(left), b = ControlAt(right);
                 bool positive = a == SectorControl.Friendly && b == SectorControl.Hostile;
                 if (!positive && !(a == SectorControl.Hostile && b == SectorControl.Friendly)) continue;
-                if (result.State == 2)
-                {
-                    if (Vector2.Dot(result.Friendly - result.Hostile, positive ? reach : -reach) < 0f)
-                        result.State = 1;
-                    break;
-                }
-                result.State = 2;
-                result.Friendly = positive ? left : right;
-                result.Hostile = positive ? right : left;
+                Vector2 dir = positive ? normal : -normal;
+                if (voted != Vector2.zero && Vector2.Dot(voted, dir) < 0f) return Vector2.zero;
+                voted = dir;
             }
-            return result;
+            return voted;
         }
 
         private SectorControl ControlAt(Vector2 p) =>
@@ -488,7 +588,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
 
         internal void ClipToShore(Vector2 a, Vector2 b, bool hot)
         {
-            if (DrySpans.Count >= MaximumFrontSegments) return;
+            if (DrySpans.Count >= MaximumFrontSegments * 2) return;
             Vector2 delta = b - a, previous = a, start = a;
             int probes = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y)) / MfdTerrainRelief.ShoreProbeSpacing), 1, 64);
             bool dry = MfdTerrainRelief.IsDryOnChart(a);
@@ -507,7 +607,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
                     if (dry)
                     {
                         DrySpans.Add((start, land, hot));
-                        if (DrySpans.Count == MaximumFrontSegments) return;
+                        if (DrySpans.Count >= MaximumFrontSegments * 2) return;
                     }
                     else start = land;
                 }
@@ -823,6 +923,94 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         SatelliteOverlay.Hash(ref signature, color.GetHashCode()); SatelliteOverlay.Hash(ref signature, weight.GetHashCode());
     }
 
+    private struct ClipVert { internal Vector2 P; internal Color32 C; }
+    private static readonly ClipVert[] clipBufA = new ClipVert[8];
+    private static readonly ClipVert[] clipBufB = new ClipVert[8];
+
+    internal void AddQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 ca, Color32 cb, Color32 cc, Color32 cd)
+    {
+        if (fills.Count >= 1024) return;
+        float minX = Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x));
+        float maxX = Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x));
+        float minY = Mathf.Min(Mathf.Min(a.y, b.y), Mathf.Min(c.y, d.y));
+        float maxY = Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y));
+        if (maxX < bounds.xMin || minX > bounds.xMax || maxY < bounds.yMin || minY > bounds.yMax) return;
+
+        // Fast path: fully inside map bounds
+        if (minX >= bounds.xMin && maxX <= bounds.xMax && minY >= bounds.yMin && maxY <= bounds.yMax)
+        {
+            PushFillQuad(a, b, c, d, ca, cb, cc, cd);
+            return;
+        }
+
+        // Sutherland-Hodgman clip against bounds so zoomed swaths/discs never spill past the map edge.
+        int n = 4;
+        clipBufA[0] = new ClipVert { P = a, C = ca };
+        clipBufA[1] = new ClipVert { P = b, C = cb };
+        clipBufA[2] = new ClipVert { P = c, C = cc };
+        clipBufA[3] = new ClipVert { P = d, C = cd };
+        n = ClipPolyEdge(clipBufA, n, clipBufB, 0, bounds.xMin); if (n < 3) return;
+        n = ClipPolyEdge(clipBufB, n, clipBufA, 1, bounds.xMax); if (n < 3) return;
+        n = ClipPolyEdge(clipBufA, n, clipBufB, 2, bounds.yMin); if (n < 3) return;
+        n = ClipPolyEdge(clipBufB, n, clipBufA, 3, bounds.yMax); if (n < 3) return;
+
+        ClipVert root = clipBufA[0];
+        for (int i = 1; i + 1 < n && fills.Count < 1024; i += 2)
+        {
+            ClipVert v1 = clipBufA[i];
+            ClipVert v2 = clipBufA[i + 1];
+            ClipVert v3 = i + 2 < n ? clipBufA[i + 2] : v2;
+            PushFillQuad(root.P, v1.P, v2.P, v3.P, root.C, v1.C, v2.C, v3.C);
+        }
+    }
+
+    private void PushFillQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 ca, Color32 cb, Color32 cc, Color32 cd)
+    {
+        fills.Add(new FillQuad { A = a, B = b, C = c, D = d, CA = ca, CB = cb, CC = cc, CD = cd });
+        SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(a.x * 2f)); SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(a.y * 2f));
+        SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(c.x * 2f)); SatelliteOverlay.Hash(ref signature, Mathf.RoundToInt(c.y * 2f));
+        SatelliteOverlay.Hash(ref signature, ca.GetHashCode()); SatelliteOverlay.Hash(ref signature, cc.GetHashCode());
+    }
+
+    private static int ClipPolyEdge(ClipVert[] src, int count, ClipVert[] dst, int edge, float limit)
+    {
+        int outCount = 0;
+        ClipVert prev = src[count - 1];
+        float prevD = EdgeDist(prev.P, edge, limit);
+        for (int i = 0; i < count; i++)
+        {
+            ClipVert cur = src[i];
+            float curD = EdgeDist(cur.P, edge, limit);
+            bool prevIn = prevD >= 0f, curIn = curD >= 0f;
+            if (curIn != prevIn && outCount < dst.Length)
+            {
+                float denom = prevD - curD;
+                float t = Mathf.Abs(denom) > 0.00001f ? Mathf.Clamp01(prevD / denom) : 0f;
+                dst[outCount++] = new ClipVert
+                {
+                    P = Vector2.Lerp(prev.P, cur.P, t),
+                    C = Color32.Lerp(prev.C, cur.C, t),
+                };
+            }
+            if (curIn && outCount < dst.Length)
+                dst[outCount++] = cur;
+            prev = cur;
+            prevD = curD;
+        }
+        return outCount;
+    }
+
+    private static float EdgeDist(Vector2 p, int edge, float limit) => edge switch
+    {
+        0 => p.x - limit,
+        1 => limit - p.x,
+        2 => p.y - limit,
+        _ => limit - p.y,
+    };
+
+    internal void AddTri(Vector2 a, Vector2 b, Vector2 c, Color32 ca, Color32 cb, Color32 cc) =>
+        AddQuad(a, b, c, c, ca, cb, cc, cc);
+
     internal static bool ClipSegment(Rect bounds, ref Vector2 a, ref Vector2 b)
     {
         Vector2 delta = b - a;
@@ -845,6 +1033,18 @@ internal sealed partial class SatelliteInk : MaskableGraphic
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
+        // Translucent un-cased fills render beneath fronts and crisp strokes (never darkened by stroke casings).
+        for (int i = 0; i < fills.Count; i++)
+        {
+            FillQuad q = fills[i];
+            int v = vh.currentVertCount;
+            vh.AddVert(q.A, q.CA, Vector2.zero);
+            vh.AddVert(q.B, q.CB, Vector2.zero);
+            vh.AddVert(q.C, q.CC, Vector2.zero);
+            vh.AddVert(q.D, q.CD, Vector2.zero);
+            vh.AddTriangle(v, v + 1, v + 2);
+            vh.AddTriangle(v, v + 2, v + 3);
+        }
         // Secondary views keep the tactical front as faint context.
         bool dim = SatelliteOverlay.Mode != SatelliteMode.Tactical;
         // Case the whole contour first so individual casings never interrupt the light line at joints.
@@ -862,12 +1062,12 @@ internal sealed partial class SatelliteInk : MaskableGraphic
             if (dim) line.a = (byte)(line.a * .4f);
             SatelliteOverlay.Line(vh, s.A, s.B, s.Width, line);
         }
-        for (int i = 0; i < OwnershipMarkCount && !dim; i++)
+        for (int i = 0; i < bankMarks.Count && !dim; i++)
         {
             BankMark mark = bankMarks[i];
             Vector2 offset = mark.ToFriendly * (BankOffset * pixel);
-            DrawBankMark(vh, mark.Center + offset, mark.Along, mark.ToFriendly, pixel, true);
-            DrawBankMark(vh, mark.Center - offset, mark.Along, -mark.ToFriendly, pixel, false);
+            DrawBankMark(vh, mark.Center + offset, mark.Along, mark.ToFriendly, pixel, true, mark.Alpha);
+            DrawBankMark(vh, mark.Center - offset, mark.Along, -mark.ToFriendly, pixel, false, mark.Alpha);
         }
         for (int i = FrontSegments; i < strokes.Count; i++)
         {

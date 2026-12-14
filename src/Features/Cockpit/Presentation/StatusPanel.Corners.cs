@@ -98,7 +98,6 @@ internal sealed partial class StatusPanel
         if (canvasRect == null) return false;
         if (cornerShade != null) UnityEngine.Object.Destroy(cornerShade.gameObject);
         cornerShade = CornerRoot("BoscaliCornerShade", HudLayer.Ensure() ? HudLayer.Under : canvasRect);
-        cornerShade.gameObject.AddComponent<VisorGlitchExempt>();
         cornerShade.SetAsFirstSibling();
         leftShadow = ShadeChild<Image>(cornerShade, "LeftStackShadow");
         HudSprites.Slice(leftShadow, HudSprites.Feather);
@@ -319,7 +318,7 @@ internal sealed partial class StatusPanel
         float clock = Time.timeSinceLevelLoad;
         BoardDeclutter level = Options.Declutter;
         float columnWidth = HudZones.ColumnWidth(canvasRect.rect.width / baseUnit);
-        int lineChars = EventLogLayout.LineChars(columnWidth);
+        int lineChars = EventLogLayout.LineChars(columnWidth, level == BoardDeclutter.Full);
         if (lineChars != EventFeed.LineChars) { EventFeed.LineChars = lineChars; eventLog.Refit(lineChars, EventFeed.OwnPlayer(), EventFeed.OwnAircraft()); }
         logCount = eventLog.Select(clock, level, logRows);
         int widest = 0;

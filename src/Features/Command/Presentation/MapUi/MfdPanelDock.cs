@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Patches;
@@ -354,6 +355,15 @@ internal static class MfdPanelDock
 
     public static bool ContainsScreenPoint(Vector2 screenPoint) =>
         PageOpen() && MapUiPointer.Contains(dock, screenPoint);
+
+    public static bool IsStrOpen()
+    {
+        if (MfdColumnFold.Folded) return false;
+        MfdPage str = MfdPages.Find(MfdSlots.Str);
+        if (str != null && str.Visible) return true;
+        MFDScreen active = MfdSinglePanelPatch.ActiveScreen;
+        return active != null && active.isActive && MfdColumnFold.IsStrScreen(active);
+    }
 
     // The dock is rectangular, so clipping can use the canvas scissor without a stencil draw.
     private static void ClipPage(RectTransform target)

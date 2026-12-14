@@ -164,15 +164,20 @@ internal static class ThreatRing
 
     public static bool Place(float x, float y, float z, float sx, float sy, float rx, float ry, float halfW, float halfH, out float angleDeg)
     {
-        angleDeg = -90f;
         if (z > 0f)
         {
             float ey = sy < 0f ? ry * BelowRatio : ry;
-            if (Math.Abs(sx) <= halfW && Math.Abs(sy) <= halfH && (sx / rx) * (sx / rx) + (sy / ey) * (sy / ey) <= 1f) return false;
+            if (Math.Abs(sx) <= halfW && Math.Abs(sy) <= halfH && (sx / rx) * (sx / rx) + (sy / ey) * (sy / ey) <= 1f)
+            {
+                angleDeg = 0f;
+                return false;
+            }
             angleDeg = (float)(Math.Atan2(sy, sx) * 180.0 / Math.PI);
             return true;
         }
-        if (x * x + y * y > 1e-6f) angleDeg = (float)(Math.Atan2(y, x) * 180.0 / Math.PI);
+        angleDeg = x * x + y * y > 1e-6f
+            ? (float)(Math.Atan2(y, x) * 180.0 / Math.PI)
+            : -90f;
         return true;
     }
 
@@ -257,9 +262,6 @@ internal static class ArRules
 
     public const float SpinS = 0.35f, SpinFadeS = 0.12f, SpinStartPx = 64f, SpinGapPx = 6f;
 
-    public const float GlitchS = 0.28f, GlitchGapS = 0.6f, GlitchJitterPx = 5f;
-    public const int GlitchBars = 4;
-
     public static bool HomeWanted(bool joker, bool bingo, DamageFlags damage, int enginesOut, float detached) =>
         joker || bingo || damage != DamageFlags.None || enginesOut > 0 || detached > 0.02f;
 
@@ -284,28 +286,6 @@ internal static class ArRules
         const float c1 = 1f, c3 = c1 + 1f;
         float u = t - 1f;
         return 1f + c3 * u * u * u + c1 * u * u;
-    }
-
-    public static float Jitter(float age, int seed)
-    {
-        if (age < 0f || age >= GlitchS) return 0f;
-        return Noise(seed, (int)(age * 30f)) * GlitchJitterPx * (1f - age / GlitchS);
-    }
-
-    public static void Bar(int seed, int index, out float share, out float thickness)
-    {
-        share = 0.5f + 0.45f * Noise(seed, 101 + index);
-        thickness = 2f + 2f * (1f + Noise(seed, 211 + index));
-    }
-
-    public static float Noise(int seed, int n)
-    {
-        unchecked
-        {
-            uint h = (uint)seed * 0x9E3779B1u ^ (uint)n * 0x85EBCA77u;
-            h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
-            return (h & 0xFFFFFF) / (float)0x7FFFFF - 1f;
-        }
     }
 }
 

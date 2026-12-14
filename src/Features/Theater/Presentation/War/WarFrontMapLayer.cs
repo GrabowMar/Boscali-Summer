@@ -31,8 +31,20 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private const float CalloutHeightSecondary = 19f;
     private const float CausalDisplaySeconds = 8f;
     private const float AnimIntervalSeconds = 0.15f;
+    private const float PingAnimIntervalSeconds = 0.016f;
+    private const float PingDurationSeconds = 0.85f;
     private const float FeedbackIntervalSeconds = 0.50f;
     private const float FrontMergeDistSqM = 26000f * 26000f;
+
+    private struct OrderPing
+    {
+        public float X;
+        public float Z;
+        public float StartedAt;
+        public byte Kind;
+    }
+
+    private readonly List<OrderPing> activePings = new List<OrderPing>(16);
 
     private static readonly Rgba NeutralColor = new Rgba(0.64f, 0.70f, 0.76f, 0.90f);
     private static readonly Rgba FriendlyColor = new Rgba(0.20f, 0.62f, 0.98f, 0.96f);
@@ -86,6 +98,19 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private readonly Vector2[] traceWorkB = new Vector2[FrontlineTraceLimits.MaximumPoints * 4];
     private readonly float[] traceSampleX = new float[12];
     private readonly float[] traceSampleZ = new float[12];
+    private readonly float[] cachedWorldX = new float[FrontlineTraceLimits.MaximumPoints * 4];
+    private readonly float[] cachedWorldZ = new float[FrontlineTraceLimits.MaximumPoints * 4];
+    private readonly float[] cachedWorldArc = new float[FrontlineTraceLimits.MaximumPoints * 4];
+    private readonly int[] cachedSmoothStart = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly int[] cachedSmoothLen = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly int[] cachedRawStart = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly int[] cachedRawLen = new int[FrontlineTraceLimits.MaximumTraces];
+    private readonly float[] legacyWorldX = new float[MaxPolylinePoints];
+    private readonly float[] legacyWorldZ = new float[MaxPolylinePoints];
+    private readonly float[] legacyWorldArc = new float[MaxPolylinePoints];
+    private int cachedTraceCount;
+    private ulong cachedWorldTraceHash;
+    private int cachedWorldTraceHqId;
 
     private readonly Dictionary<int, byte> seenZoneOwners = new Dictionary<int, byte>(64);
     private readonly Dictionary<int, bool> seenFrontHqAlive = new Dictionary<int, bool>(16);
@@ -104,18 +129,45 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private RectTransform calloutRoot;
     private AvVector vector;
     private AvVector animVector;
-    private bool wasVisible, lastProjected, pendingZoomSettle, animWasNonEmpty;
+    private bool wasVisible, lastProjected, animWasNonEmpty;
     private bool lastLayerEnabled = true, lastShowFronts = true, lastShowOperation = true, lastShowSorties = true;
     private bool lastPickerBusy, lastHideCallouts;
-    private static bool HideStaffLabels => CommandOverlayState.StrPlanning || CommandOverlayState.ProductionVisible;
-    private int lastWarRevision = -1, lastPreviewRevision = -1, lastProjectionRevision = -1, lastSelectedFrontId;
+    private static bool HideStaffLabels => CommandOverlayState.IsCommanderActive || CommandOverlayState.ProductionVisible;
+    private int lastWarRevision = -1, lastPreviewRevision = -1, lastProjectionRevision = -1, lastHostsRevision = -1, lastSelectedFrontId;
+    private int selectionDirtyCount, lastSelectionDirtyCount;
+    private bool useSurface;
+    private Matrix4x4 imageToSurface = Matrix4x4.identity;
     private int activeCalloutCount;
     private ulong lastFrontTraceHash;
-    private float lastScreenScale = -1f, lastFactor = -1f, nextZoomRebuildAt, nextAnimRebuildAt;
+    private float lastScreenScale = -1f, lastFactor = -1f, nextAnimRebuildAt;
     private FactionHQ lastHq;
     private string lastCausalShown = string.Empty;
     private int lastPoolBalance = int.MinValue, lastPoolIncome = int.MinValue;
     private WarDoctrine lastDoctrine;
+
+    private void OnEnable()
+    {
+        CommandOverlayState.StrSelectionChanged += HandleSelectionChanged;
+        CommandOverlayState.CommanderModeChanged += HandleSelectionChanged;
+        CommandOverlayState.OrderPingRequested += HandleOrderPing;
+    }
+
+    private void OnDisable()
+    {
+        CommandOverlayState.StrSelectionChanged -= HandleSelectionChanged;
+        CommandOverlayState.CommanderModeChanged -= HandleSelectionChanged;
+        CommandOverlayState.OrderPingRequested -= HandleOrderPing;
+    }
+
+    private void HandleSelectionChanged() => selectionDirtyCount++;
+
+    private void HandleOrderPing(float worldX, float worldZ, byte kind)
+    {
+        if (!float.IsFinite(worldX) || !float.IsFinite(worldZ)) return;
+        if (activePings.Count >= 16) activePings.RemoveAt(0);
+        activePings.Add(new OrderPing { X = worldX, Z = worldZ, StartedAt = Time.unscaledTime, Kind = kind });
+        nextAnimRebuildAt = 0f;
+    }
 
     public void ResetForScene()
     {
@@ -124,12 +176,16 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         DisposeCallouts();
         if (mapRoot != null) Destroy(mapRoot.gameObject);
         mapRoot = null; vector = null; animVector = null;
-        wasVisible = lastProjected = pendingZoomSettle = animWasNonEmpty = false;
+        wasVisible = lastProjected = animWasNonEmpty = useSurface = false;
+        imageToSurface = Matrix4x4.identity;
         lastLayerEnabled = lastShowFronts = lastShowOperation = lastShowSorties = true;
-        lastWarRevision = lastPreviewRevision = lastProjectionRevision = -1;
+        lastWarRevision = lastPreviewRevision = lastProjectionRevision = lastHostsRevision = -1;
         lastSelectedFrontId = 0;
+        selectionDirtyCount = lastSelectionDirtyCount = 0;
+        activePings.Clear();
         lastFrontTraceHash = 0UL;
-        lastScreenScale = lastFactor = -1f; nextZoomRebuildAt = nextAnimRebuildAt = 0f;
+        cachedTraceCount = 0; cachedWorldTraceHash = 0UL; cachedWorldTraceHqId = 0;
+        lastScreenScale = lastFactor = -1f; nextAnimRebuildAt = 0f;
         lastHq = null; lastCausalShown = string.Empty;
         lastPoolBalance = lastPoolIncome = int.MinValue; lastDoctrine = WarDoctrine.None;
         zoneIndexById.Clear(); linkIndexById.Clear(); regCountByZone.Clear(); regCursorByZone.Clear();
@@ -151,13 +207,27 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         if (now >= nextFeedbackAt) { nextFeedbackAt = now + FeedbackIntervalSeconds; TickWarFeedbackAndChip(now); }
 
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (map == null || map.mapImage == null || !DynamicMap.mapMaximized || CommandOverlayState.MapProjection.IsActive) { HideLayer(); return; }
+        if (map == null || map.mapImage == null || !DynamicMap.mapMaximized) { HideLayer(); return; }
         if (mapRoot == null && !EnsureLayer(map)) return;
         AvBind.Active(mapRoot, true);
-        if (mapRoot.parent != map.mapImage.transform) AttachToMapImage(map.mapImage.transform);
-        AvBind.SiblingFirst(mapRoot);
 
         bool projected = CommandOverlayState.MapProjection.IsActive;
+        RectTransform targetHost = CommandOverlayState.MapProjection.TheaterVectorHost;
+        if (targetHost == null) targetHost = map.mapImage.transform as RectTransform;
+        bool onMapImage = targetHost == (map.mapImage.transform as RectTransform);
+        int hostsRev = CommandOverlayState.MapProjection.HostsRevision;
+        bool hostChanged = mapRoot.parent != targetHost || hostsRev != lastHostsRevision;
+        if (hostChanged && targetHost != null)
+        {
+            AttachToHost(targetHost, onMapImage);
+            lastHostsRevision = hostsRev;
+        }
+        AvBind.SiblingFirst(mapRoot);
+        useSurface = !onMapImage;
+        imageToSurface = useSurface
+            ? mapRoot.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix
+            : Matrix4x4.identity;
+
         int projRev = projected ? CommandOverlayState.MapProjection.Revision : 0;
         float factor = map.mapDisplayFactor, screenScale = Mathf.Abs(mapRoot.lossyScale.x);
         if (!float.IsFinite(screenScale) || screenScale < 0.001f || (!projected && (!float.IsFinite(factor) || factor <= 1e-6f))) { HideLayer(); return; }
@@ -181,15 +251,14 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         int poolInc = hasPool ? Mathf.RoundToInt(pool.IncomePerMin) : int.MinValue;
         WarDoctrine doctrine = WarState.GetDoctrine(poolSide);
 
-        bool scaleChanged = lastScreenScale < 0f || Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.002f, lastScreenScale * 0.04f);
-        bool factorChanged = lastFactor < 0f || Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.04f);
-        bool zoomDrifted = !scaleChanged && !factorChanged &&
-            (Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.0005f, lastScreenScale * 0.008f) ||
-             Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.008f));
+        bool zoomDirty = lastScreenScale < 0f || lastFactor < 0f ||
+                         Mathf.Abs(screenScale - lastScreenScale) > 1e-4f ||
+                         Mathf.Abs(factor - lastFactor) > 1e-6f;
 
         bool meshDirty = !wasVisible || warGeoRev != lastWarRevision || previewRev != lastPreviewRevision ||
-                         projected != lastProjected || projRev != lastProjectionRevision || hq != lastHq ||
+                         hostChanged || projected != lastProjected || projRev != lastProjectionRevision || hq != lastHq ||
                          frontTraceHash != lastFrontTraceHash || selectedFrontId != lastSelectedFrontId ||
+                         selectionDirtyCount != lastSelectionDirtyCount ||
                          HideStaffLabels != lastHideCallouts ||
                          layerEnabled != lastLayerEnabled || showFronts != lastShowFronts ||
                          showOperation != lastShowOperation || showSorties != lastShowSorties;
@@ -197,23 +266,19 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                           poolBal != lastPoolBalance || poolInc != lastPoolIncome || doctrine != lastDoctrine ||
                           !string.Equals(causal, lastCausalShown, StringComparison.Ordinal);
 
-        bool zoomDirty = false;
-        if (scaleChanged || factorChanged) { if (!wasVisible || now >= nextZoomRebuildAt) { zoomDirty = true; nextZoomRebuildAt = now + 0.12f; pendingZoomSettle = true; } }
-        else if (pendingZoomSettle && now >= nextZoomRebuildAt) { pendingZoomSettle = false; if (zoomDrifted) zoomDirty = true; }
-
         bool staticMeshDirty = meshDirty || zoomDirty;
         bool animDirty = !staticMeshDirty && now >= nextAnimRebuildAt;
         RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
         WarSnapshotView snapshot = staticMeshDirty || stripDirty || animDirty ? WarState.Snapshot : default;
         if (staticMeshDirty || stripDirty)
         {
-            if (meshDirty) pendingZoomSettle = false;
             wasVisible = true;
             lastWarRevision = warGeoRev; lastPreviewRevision = previewRev;
             lastProjected = projected; lastProjectionRevision = projRev;
             lastHq = hq;
             lastFrontTraceHash = frontTraceHash;
             lastSelectedFrontId = selectedFrontId;
+            lastSelectionDirtyCount = selectionDirtyCount;
             lastLayerEnabled = layerEnabled; lastShowFronts = showFronts;
             lastPickerBusy = MapPicker.IsBusy;
             lastHideCallouts = HideStaffLabels;
@@ -228,10 +293,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         }
 
         if (staticMeshDirty) planPins.SetCallouts(placedCalloutRects, activeCalloutCount);
-        planPins.Refresh(map, viewport, false, localSide);
-        if (staticMeshDirty || animDirty)
+        planPins.Refresh(map, viewport, projected, localSide, CommandOverlayState.IndustryVisible);
+        if (staticMeshDirty || animDirty || activePings.Count > 0 && now >= nextAnimRebuildAt)
         {
-            nextAnimRebuildAt = now + AnimIntervalSeconds;
+            nextAnimRebuildAt = now + (activePings.Count > 0 ? PingAnimIntervalSeconds : AnimIntervalSeconds);
             RebuildAnim(snapshot, hq, layerEnabled, showOperation, showSorties, projected, lastFactor, 1f / lastScreenScale, now);
         }
     }
@@ -250,7 +315,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         if (map == null || map.mapImage == null) return false;
         var rootGo = new GameObject("Boscali War Front Map Layer", typeof(RectTransform));
         mapRoot = (RectTransform)rootGo.transform;
-        AttachToMapImage(map.mapImage.transform);
+        RectTransform host = CommandOverlayState.MapProjection.TheaterVectorHost;
+        if (host == null) host = map.mapImage.transform as RectTransform;
+        AttachToHost(host, host == (map.mapImage.transform as RectTransform));
+        lastHostsRevision = CommandOverlayState.MapProjection.HostsRevision;
         CanvasGroup group = rootGo.AddComponent<CanvasGroup>();
         group.blocksRaycasts = false; group.interactable = false;
         RectTransform staticLayer = CreateCanvasSubLayer(mapRoot, "WarFrontStaticCanvas");
@@ -279,12 +347,21 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return rt;
     }
 
-    private void AttachToMapImage(Transform mapImageTransform)
+    private void AttachToHost(Transform hostTransform, bool onMapImage)
     {
-        mapRoot.SetParent(mapImageTransform, false);
-        mapRoot.anchorMin = mapRoot.anchorMax = mapRoot.pivot = new Vector2(0.5f, 0.5f);
-        mapRoot.sizeDelta = mapRoot.anchoredPosition = Vector2.zero;
-        mapRoot.localScale = Vector3.one; mapRoot.localPosition = Vector3.zero;
+        mapRoot.SetParent(hostTransform, false);
+        if (onMapImage)
+        {
+            mapRoot.anchorMin = mapRoot.anchorMax = mapRoot.pivot = new Vector2(0.5f, 0.5f);
+            mapRoot.sizeDelta = mapRoot.anchoredPosition = Vector2.zero;
+        }
+        else
+        {
+            AvLay.Fill(mapRoot);
+            mapRoot.pivot = new Vector2(0.5f, 0.5f);
+        }
+        mapRoot.localScale = Vector3.one;
+        mapRoot.localPosition = Vector3.zero;
     }
 
     private void RebuildStatic(
@@ -311,6 +388,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             if (showFronts)
             {
                 DrawFrontLines(buf, snapshot.Fronts, zones, links, snapshot.FrontLines, preview, traceHq, traceGrid, projected, factor, px, localSide);
+                DrawPlayerDrawnFronts(buf, snapshot.Fronts, projected, factor, px, localSide);
                 DrawTrenches(buf, zones, links, projected, factor, px);
             }
             if (showOperation)
@@ -323,7 +401,14 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 DrawZones(buf, zones, projected, factor, px, localSide);
                 DrawFrontHqStars(buf, snapshot.Fronts, zones, snapshot.GameTime, projected, factor, px, localSide);
             }
-            if (showOperation) DrawRegiments(buf, snapshot.Regiments, zones, projected, factor, px, localSide);
+            if (showOperation)
+            {
+                if (snapshot.Brigades != null && snapshot.Brigades.Length > 0)
+                    DrawBrigades(buf, snapshot.Brigades, zones, projected, factor, px, localSide);
+                else
+                    DrawRegiments(buf, snapshot.Regiments, zones, projected, factor, px, localSide);
+                DrawGenerals(buf, snapshot.Generals, snapshot.SpottedGenerals, zones, projected, factor, px, localSide);
+            }
             if (projected || HideStaffLabels) HideCallouts();
             else UpdateCallouts(buf, snapshot, viewport, true, showFronts, showOperation, false, factor, px, localSide, lastSelectedFrontId);
         }
@@ -340,17 +425,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         bool hasPool, int poolBalance, int poolIncomePerMin, WarDoctrine doctrine,
         RectTransform viewport, byte localSide)
     {
-        if (viewport == null || !CommandOverlayState.WarLayerEnabled || localSide == 0 || MapPicker.IsBusy) { planStrip.Hide(); return; }
-
-        string poolText = hasPool ? "POOL " + poolBalance.ToString(CultureInfo.InvariantCulture) + " (" + (poolIncomePerMin >= 0 ? "+" : "") + poolIncomePerMin.ToString(CultureInfo.InvariantCulture) + "/m)" : string.Empty;
-        float blueShare = ComputeMomentumShare(snapshot.Zones, localSide != 0 ? localSide : (byte)1);
-        string docText = doctrine switch { WarDoctrine.TotalWar => "TOTAL WAR", WarDoctrine.Fortress => "FORTRESS", WarDoctrine.ShadowWar => "SHADOW WAR", _ => "NO DOC" };
-        bool docActive = doctrine != WarDoctrine.None;
-
-        if (!string.IsNullOrEmpty(causalSentence))
-            planStrip.Show(viewport, causalSentence, AvTheme.Accent, poolText, blueShare, docText, docActive);
-        else
-            planStrip.Show(viewport, PickPlanSentence(snapshot, localSide, out byte planSide), AvTheme.Unity(SideColor(planSide, localSide)), poolText, blueShare, docText, docActive);
+        // StrMapToolbar supersedes the read-only top WarPlanStrip across both 2D and 3D charts.
+        planStrip.Hide();
     }
 
     private void RebuildAnim(
@@ -372,6 +448,11 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 DrawActiveEffects(buf, snapshot.Effects, zones, snapshot.GameTime, projected, factor, px, now);
                 DrawBattleFlares(buf, snapshot.BattleFlares, snapshot.GameTime, projected, factor, px, localSide, now);
             }
+            DrawOrderPings(buf, projected, factor, px, now);
+        }
+        else if (activePings.Count > 0)
+        {
+            DrawOrderPings(buf, projected, factor, px, now);
         }
 
         bool hasQuads = buf.Count > 0;
@@ -467,30 +548,34 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         bool projected, float factor, float px, byte localSide)
     {
         int localHqId = traceHq != null ? traceHq.GetInstanceID() : 0;
-        int traceCount = localHqId != 0 ? TheaterState.CopyFrontlineTraces(localHqId, traceRaw, traceLengths, tracePressures) : 0;
-        if (traceCount > 0)
+        ulong traceHash = traceGrid != null ? traceGrid.FrontlineHash : 0UL;
+        if (localHqId != 0 && (localHqId != cachedWorldTraceHqId || traceHash != cachedWorldTraceHash || cachedTraceCount == 0))
         {
-            DrawUnifiedFrontTraces(buf, traceCount, sideFronts, zones, links, fronts, preview, traceGrid, projected, factor, px, localSide);
+            cachedWorldTraceHqId = localHqId;
+            cachedWorldTraceHash = traceHash;
+            cachedTraceCount = TheaterState.CopyFrontlineTraces(localHqId, traceRaw, traceLengths, tracePressures);
+            BuildCachedWorldTraces();
+        }
+        if (localHqId != 0 && cachedTraceCount > 0)
+        {
+            DrawUnifiedFrontTraces(buf, cachedTraceCount, sideFronts, zones, links, fronts, preview, traceGrid, projected, factor, px, localSide);
             return;
         }
 
         DrawLegacyFrontChords(buf, sideFronts, zones, links, fronts, preview, projected, factor, px, localSide);
     }
 
-    private void DrawUnifiedFrontTraces(
-        AvQuadBuffer buf, int traceCount, IReadOnlyList<WarFrontView> sideFronts, IReadOnlyList<WarZoneView> zones,
-        IReadOnlyList<WarLinkView> links, IReadOnlyList<WarFrontLineView> fronts,
-        in WarOrderPreview preview, TacticalSectorGrid traceGrid,
-        bool projected, float factor, float px, byte localSide)
+    private void BuildCachedWorldTraces()
     {
-        float minStepSq = (3.0f * px) * (3.0f * px);
-        float flankOffset = 2.6f * px, flankHalfW = 1.15f * px;
-        byte viewerSide = localSide != 0 ? localSide : (byte)1;
-
         int rawAt = 0;
-        for (int t = 0; t < traceCount && !buf.Overflowed; t++)
+        int worldAt = 0;
+        for (int t = 0; t < cachedTraceCount; t++)
         {
             int rawLen = traceLengths[t];
+            cachedRawStart[t] = rawAt;
+            cachedRawLen[t] = rawLen;
+            cachedSmoothStart[t] = worldAt;
+            cachedSmoothLen[t] = 0;
             if (rawAt + rawLen > traceRaw.Length) break;
             if (rawLen >= 2)
             {
@@ -504,67 +589,121 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
                 int pass1 = CornerCut(traceWorkB, 0, copyLen, traceWorkA, 0, closed, traceWorkA.Length);
                 int pass2 = CornerCut(traceWorkA, 0, pass1, traceWorkB, 0, closed, traceWorkB.Length);
-                int count = ProjectTracePoints(traceWorkB, pass2, projected, factor, minStepSq);
-                if (count >= 2)
+                int maxWrite = Math.Min(pass2, cachedWorldX.Length - worldAt);
+                float arc = 0f;
+                for (int i = 0; i < maxWrite; i++)
                 {
-                    ResolveTraceStyle(rawAt, rawLen, sideFronts, fronts, zones, links, viewerSide, preview,
-                        out int matchedFrontId, out WarPosture posture, out float entrench, out bool previewPosture, out bool previewAggr);
-                    ComputeJointNormals(count, 0);
-                    float enemySign = ResolveTraceEnemySign(rawAt, rawLen, traceGrid, count, zones, links, viewerSide, projected, factor);
-
-                    if (lastSelectedFrontId != 0 && matchedFrontId == lastSelectedFrontId)
-                        EmitRibbon(buf, count, 0f, 4.6f * px, AvTheme.Picked.ToRgba().WithAlpha(0.30f));
-
-                    if (previewPosture || previewAggr)
-                        EmitRibbon(buf, count, 0f, 4.4f * px, (previewAggr && preview.Aggressiveness == WarAggressiveness.Rush ? PreviewWarnColor : PreviewColor).WithAlpha(0.38f));
-
-                    Rgba friendlyCol = FriendlyColor.WithAlpha(posture == WarPosture.FallBack ? 0.52f : 0.88f);
-                    Rgba hostileCol = HostileColor.WithAlpha(0.88f);
-                    float casingHalfW = entrench >= 0.35f ? 1.65f * px : 1.45f * px;
-                    Rgba casingCol = entrench >= 0.35f ? MixRgb(CasingColor, TrenchColor, 0.25f * Mathf.Clamp01(entrench)) : CasingColor;
-
-                    if (projected)
-                        DrawReliefBoundary(buf, count, -enemySign, friendlyCol, hostileCol, posture, enemySign, px);
-                    else
+                    cachedWorldX[worldAt + i] = traceWorkB[i].x;
+                    cachedWorldZ[worldAt + i] = traceWorkB[i].y;
+                    if (i > 0)
                     {
-                        EmitRibbon(buf, count, -enemySign * flankOffset, flankHalfW, friendlyCol);
-                        EmitRibbon(buf, count, enemySign * flankOffset, flankHalfW, hostileCol);
-                        EmitRibbon(buf, count, 0f, casingHalfW, casingCol);
-
-                        if (posture == WarPosture.FallBack)
-                        {
-                            Rgba dashCol = NeutralFrontCoreColor;
-                            for (int i = 0; i + 1 < count; i++)
-                                DrawCappedDash(buf, polyX[i], polyY[i], polyX[i + 1], polyY[i + 1], 6f * px, 5f * px, 1.3f * px, dashCol);
-                            DrawPostureMarks(buf, count, WarPosture.FallBack, -enemySign, px, dashCol);
-                        }
-                        else if (posture == WarPosture.Attack)
-                        {
-                            EmitRibbon(buf, count, 0f, 0.90f * px, AttackCoreColor);
-                            DrawPostureMarks(buf, count, WarPosture.Attack, enemySign, px, AttackCoreColor);
-                        }
-                        else
-                        {
-                            Rgba coreCol = entrench >= 0.35f ? MixRgb(FrontCoreColor, TrenchColor, 0.45f * Mathf.Clamp01(entrench)) : FrontCoreColor;
-                            EmitRibbon(buf, count, 0f, (entrench >= 0.35f ? 0.80f : 0.65f) * px, coreCol);
-                            DrawPostureMarks(buf, count, WarPosture.Hold, enemySign, px, coreCol.WithAlpha(0.90f));
-                        }
+                        float dx = cachedWorldX[worldAt + i] - cachedWorldX[worldAt + i - 1];
+                        float dz = cachedWorldZ[worldAt + i] - cachedWorldZ[worldAt + i - 1];
+                        arc += Mathf.Sqrt(dx * dx + dz * dz);
                     }
+                    cachedWorldArc[worldAt + i] = arc;
                 }
+                cachedSmoothLen[t] = maxWrite;
+                worldAt += maxWrite;
             }
             rawAt += rawLen;
         }
     }
 
-    private void DrawReliefBoundary(AvQuadBuffer buf, int count, float firstSide, Rgba first, Rgba second,
-        WarPosture posture, float enemySign, float px)
+    private void DrawUnifiedFrontTraces(
+        AvQuadBuffer buf, int traceCount, IReadOnlyList<WarFrontView> sideFronts, IReadOnlyList<WarZoneView> zones,
+        IReadOnlyList<WarLinkView> links, IReadOnlyList<WarFrontLineView> fronts,
+        in WarOrderPreview preview, TacticalSectorGrid traceGrid,
+        bool projected, float factor, float px, byte localSide)
+    {
+        float minStepSq = (0.35f * px) * (0.35f * px);
+        float flankOffset = 2.6f * px, flankHalfW = 1.15f * px;
+        byte viewerSide = localSide != 0 ? localSide : (byte)1;
+
+        for (int t = 0; t < traceCount && !buf.Overflowed; t++)
+        {
+            int rawAt = cachedRawStart[t], rawLen = cachedRawLen[t];
+            int wStart = cachedSmoothStart[t], wLen = cachedSmoothLen[t];
+            if (wLen < 2) continue;
+
+            int count = ProjectWorldArrays(cachedWorldX, cachedWorldZ, wStart, wLen, projected, factor, minStepSq);
+            if (count >= 2)
+            {
+                ResolveTraceStyle(rawAt, rawLen, sideFronts, fronts, zones, links, viewerSide, preview,
+                    out int matchedFrontId, out WarPosture posture, out float entrench, out bool previewPosture, out bool previewAggr);
+                ComputeJointNormals(count, 0);
+                float enemySign = ResolveTraceEnemySign(rawAt, rawLen, traceGrid, count, zones, links, viewerSide, projected, factor);
+
+                if (lastSelectedFrontId != 0 && matchedFrontId == lastSelectedFrontId)
+                    EmitRibbon(buf, count, 0f, 4.6f * px, AvTheme.Picked.ToRgba().WithAlpha(0.30f));
+
+                if (previewPosture || previewAggr)
+                    EmitRibbon(buf, count, 0f, 4.4f * px, (previewAggr && preview.Aggressiveness == WarAggressiveness.Rush ? PreviewWarnColor : PreviewColor).WithAlpha(0.38f));
+
+                Rgba friendlyCol = FriendlyColor.WithAlpha(posture == WarPosture.FallBack ? 0.52f : 0.88f);
+                Rgba hostileCol = HostileColor.WithAlpha(0.88f);
+                float casingHalfW = entrench >= 0.35f ? 1.65f * px : 1.45f * px;
+                Rgba casingCol = entrench >= 0.35f ? MixRgb(CasingColor, TrenchColor, 0.25f * Mathf.Clamp01(entrench)) : CasingColor;
+
+                if (projected)
+                {
+                    DrawReliefBoundary(buf, count, cachedWorldX, cachedWorldZ, cachedWorldArc, wStart, wLen, -enemySign, friendlyCol, hostileCol, posture, enemySign, projected, factor, px);
+                }
+                else
+                {
+                    EmitRibbon(buf, count, -enemySign * flankOffset, flankHalfW, friendlyCol);
+                    EmitRibbon(buf, count, enemySign * flankOffset, flankHalfW, hostileCol);
+                    EmitRibbon(buf, count, 0f, casingHalfW, casingCol);
+
+                    if (posture == WarPosture.FallBack)
+                    {
+                        Rgba dashCol = NeutralFrontCoreColor;
+                        for (int i = 0; i + 1 < count; i++)
+                            DrawCappedDash(buf, polyX[i], polyY[i], polyX[i + 1], polyY[i + 1], 6f * px, 5f * px, 1.3f * px, dashCol);
+                        DrawPostureMarks(buf, cachedWorldX, cachedWorldZ, cachedWorldArc, wStart, wLen, WarPosture.FallBack, -enemySign, projected, factor, px, dashCol);
+                    }
+                    else if (posture == WarPosture.Attack)
+                    {
+                        EmitRibbon(buf, count, 0f, 0.90f * px, AttackCoreColor);
+                        DrawPostureMarks(buf, cachedWorldX, cachedWorldZ, cachedWorldArc, wStart, wLen, WarPosture.Attack, enemySign, projected, factor, px, AttackCoreColor);
+                    }
+                    else
+                    {
+                        Rgba coreCol = entrench >= 0.35f ? MixRgb(FrontCoreColor, TrenchColor, 0.45f * Mathf.Clamp01(entrench)) : FrontCoreColor;
+                        EmitRibbon(buf, count, 0f, (entrench >= 0.35f ? 0.80f : 0.65f) * px, coreCol);
+                        DrawPostureMarks(buf, cachedWorldX, cachedWorldZ, cachedWorldArc, wStart, wLen, WarPosture.Hold, enemySign, projected, factor, px, coreCol.WithAlpha(0.90f));
+                    }
+                }
+            }
+        }
+    }
+
+    private int ProjectWorldArrays(float[] wx, float[] wz, int start, int len, bool projected, float factor, float minStepSq)
+    {
+        int count = 0;
+        for (int i = 0; i < len && count < MaxPolylinePoints; i++)
+        {
+            if (!TryProject(projected, factor, wx[start + i], wz[start + i], out float x, out float y)) continue;
+            if (count > 0 && i < len - 1)
+            {
+                float dx = x - polyX[count - 1], dy = y - polyY[count - 1];
+                if (dx * dx + dy * dy < minStepSq) continue;
+            }
+            polyX[count] = x; polyY[count++] = y;
+        }
+        return count;
+    }
+
+    private void DrawReliefBoundary(
+        AvQuadBuffer buf, int count, float[] wx, float[] wz, float[] wArc, int wStart, int wLen,
+        float firstSide, Rgba first, Rgba second, WarPosture posture, float enemySign, bool projected, float factor, float px)
     {
         // A two-sided boundary leaves the terrain readable. Spaced marks carry the posture.
         EmitRibbon(buf, count, firstSide * .95f * px, .95f * px, first);
         EmitRibbon(buf, count, -firstSide * .95f * px, .95f * px, second);
         float direction = posture == WarPosture.FallBack ? -enemySign : enemySign;
         Rgba marks = posture == WarPosture.Attack ? AttackCoreColor : NeutralFrontCoreColor;
-        DrawPostureMarks(buf, count, posture, direction, px, marks);
+        DrawPostureMarks(buf, wx, wz, wArc, wStart, wLen, posture, direction, projected, factor, px, marks);
     }
 
     private static int CornerCut(Vector2[] src, int from, int n, Vector2[] dst, int to, bool loop, int maxDst)
@@ -829,7 +968,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         in WarOrderPreview preview, bool projected, float factor, float px, byte localSide)
     {
         if (fronts.Count == 0) return;
-        float minStepSq = (2.5f * px) * (2.5f * px), flankOffset = 2.6f * px, flankHalfW = 1.15f * px, casingHalfW = 1.45f * px;
+        float minStepSq = (0.35f * px) * (0.35f * px), flankOffset = 2.6f * px, flankHalfW = 1.15f * px, casingHalfW = 1.45f * px;
         byte viewerSide = localSide != 0 ? localSide : (byte)1;
 
         int frontCount = Math.Min(fronts.Count, MaxFrontLinks);
@@ -850,7 +989,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 }
             }
 
-            int count = clusterIndices.Count == 1 ? ProjectPolyline(baseFl.Points, projected, factor, minStepSq) : BuildMergedFrontPolyline(fronts, projected, factor, minStepSq);
+            int legacyCount;
+            int count = clusterIndices.Count == 1
+                ? ProjectSingleLegacyWorld(baseFl.Points, projected, factor, minStepSq, out legacyCount)
+                : BuildMergedFrontPolyline(fronts, projected, factor, minStepSq, out legacyCount);
             if (count < 2) continue;
 
             clusterLinkIds.Clear();
@@ -879,7 +1021,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             float enemySign = baseFl.SideB == viewerSide ? -1f : 1f;
             if (projected)
             {
-                DrawReliefBoundary(buf, count, -1f, sideAColor, sideBColor, posture, enemySign, px);
+                DrawReliefBoundary(buf, count, legacyWorldX, legacyWorldZ, legacyWorldArc, 0, legacyCount, -1f, sideAColor, sideBColor, posture, enemySign, projected, factor, px);
                 continue;
             }
 
@@ -891,11 +1033,32 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             {
                 Rgba dashCol = posture == WarPosture.FallBack ? NeutralFrontCoreColor : FrontCoreColor.WithAlpha(0.82f);
                 for (int i = 0; i + 1 < count; i++) DrawCappedDash(buf, polyX[i], polyY[i], polyX[i + 1], polyY[i + 1], 6f * px, 5f * px, 1.3f * px, dashCol);
-                if (posture == WarPosture.FallBack) DrawPostureMarks(buf, count, WarPosture.FallBack, -enemySign, px, dashCol);
+                if (posture == WarPosture.FallBack) DrawPostureMarks(buf, legacyWorldX, legacyWorldZ, legacyWorldArc, 0, legacyCount, WarPosture.FallBack, -enemySign, projected, factor, px, dashCol);
             }
-            else if (posture == WarPosture.Attack) { EmitRibbon(buf, count, 0f, 0.90f * px, AttackCoreColor); DrawPostureMarks(buf, count, WarPosture.Attack, enemySign, px, AttackCoreColor); }
-            else { EmitRibbon(buf, count, 0f, 0.65f * px, FrontCoreColor); DrawPostureMarks(buf, count, WarPosture.Hold, enemySign, px, FrontCoreColor.WithAlpha(0.88f)); }
+            else if (posture == WarPosture.Attack) { EmitRibbon(buf, count, 0f, 0.90f * px, AttackCoreColor); DrawPostureMarks(buf, legacyWorldX, legacyWorldZ, legacyWorldArc, 0, legacyCount, WarPosture.Attack, enemySign, projected, factor, px, AttackCoreColor); }
+            else { EmitRibbon(buf, count, 0f, 0.65f * px, FrontCoreColor); DrawPostureMarks(buf, legacyWorldX, legacyWorldZ, legacyWorldArc, 0, legacyCount, WarPosture.Hold, enemySign, projected, factor, px, FrontCoreColor.WithAlpha(0.88f)); }
         }
+    }
+
+    private int ProjectSingleLegacyWorld(WarPoint[] points, bool projected, float factor, float minStepSq, out int legacyCount)
+    {
+        legacyCount = 0;
+        if (points == null || points.Length == 0) return 0;
+        int n = Math.Min(points.Length, MaxPolylinePoints);
+        float arc = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            legacyWorldX[i] = points[i].X;
+            legacyWorldZ[i] = points[i].Z;
+            if (i > 0)
+            {
+                float dx = legacyWorldX[i] - legacyWorldX[i - 1], dz = legacyWorldZ[i] - legacyWorldZ[i - 1];
+                arc += Mathf.Sqrt(dx * dx + dz * dz);
+            }
+            legacyWorldArc[i] = arc;
+        }
+        legacyCount = n;
+        return ProjectWorldArrays(legacyWorldX, legacyWorldZ, 0, n, projected, factor, minStepSq);
     }
 
     private static bool SameSidePair(in WarFrontLineView a, in WarFrontLineView b) =>
@@ -927,8 +1090,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             if (linkIndexById.TryGetValue(fl.LinkIds[i], out int li)) { into.Add(links[li].ZoneA); into.Add(links[li].ZoneB); }
     }
 
-    private int BuildMergedFrontPolyline(IReadOnlyList<WarFrontLineView> fronts, bool projected, float factor, float minStepSq)
+    private int BuildMergedFrontPolyline(IReadOnlyList<WarFrontLineView> fronts, bool projected, float factor, float minStepSq, out int legacyCount)
     {
+        legacyCount = 0;
         int n = 0;
         for (int c = 0; c < clusterIndices.Count && n < MaxClusterAnchors; c++)
         {
@@ -991,6 +1155,19 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         }
 
         int outCount = 0;
+        float arc = 0f;
+        legacyCount = Math.Min(sCount, MaxPolylinePoints);
+        for (int i = 0; i < legacyCount; i++)
+        {
+            legacyWorldX[i] = smoothX[i];
+            legacyWorldZ[i] = smoothZ[i];
+            if (i > 0)
+            {
+                float dx = legacyWorldX[i] - legacyWorldX[i - 1], dz = legacyWorldZ[i] - legacyWorldZ[i - 1];
+                arc += Mathf.Sqrt(dx * dx + dz * dz);
+            }
+            legacyWorldArc[i] = arc;
+        }
         for (int i = 0; i < sCount && outCount < MaxPolylinePoints; i++)
         {
             if (!TryProject(projected, factor, smoothX[i], smoothZ[i], out float x, out float y)) continue;
@@ -1065,32 +1242,71 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         }
     }
 
-    private void DrawPostureMarks(AvQuadBuffer buf, int count, WarPosture posture, float dirSign, float px, Rgba color)
+    private void DrawPostureMarks(
+        AvQuadBuffer buf, float[] wx, float[] wz, float[] wArc, int wStart, int wLen,
+        WarPosture posture, float dirSign, bool projected, float factor, float px, Rgba color)
     {
-        float spacing = (posture == WarPosture.Attack ? 26f : posture == WarPosture.FallBack ? 28f : 22f) * px, accum = spacing * 0.5f;
-        for (int i = 0; i + 1 < count && !buf.Overflowed; i++)
+        if (wLen < 2) return;
+        float totalMeters = wArc[wStart + wLen - 1];
+        if (totalMeters < 50f) return;
+
+        float metersPerPx = projected
+            ? EstimateProjectedMetersPerPx(wx, wz, wStart, wLen, factor, px)
+            : px / Mathf.Max(1e-6f, factor);
+        if (metersPerPx <= 0f || !float.IsFinite(metersPerPx)) return;
+
+        const float baseMeters = 250f;
+        float desiredScreenPx = posture == WarPosture.Attack ? 28f : posture == WarPosture.FallBack ? 30f : 24f;
+        float targetMeters = desiredScreenPx * metersPerPx;
+        float logVal = Mathf.Log(Mathf.Max(1f, targetMeters / baseMeters), 2f);
+        int octave = Mathf.FloorToInt(logVal);
+        float frac = logVal - octave;
+        float stepMeters = baseMeters * Mathf.Pow(2f, octave);
+        float oddAlpha = 1f - Mathf.SmoothStep(0.35f, 0.95f, frac);
+
+        int seg = 0;
+        for (int n = 1; !buf.Overflowed; n++)
         {
-            float dx = polyX[i + 1] - polyX[i], dy = polyY[i + 1] - polyY[i], segLen = Mathf.Sqrt(dx * dx + dy * dy);
-            if (segLen < 1e-4f || (accum += segLen) < spacing) continue;
-            accum = 0f;
-            float mx = (polyX[i] + polyX[i + 1]) * 0.5f, my = (polyY[i] + polyY[i + 1]) * 0.5f;
-            float nx = (normX[i] + normX[i + 1]) * 0.5f, ny = (normY[i] + normY[i + 1]) * 0.5f, nLen = Mathf.Sqrt(nx * nx + ny * ny);
-            if (nLen < 1e-4f) continue;
-            nx = nx / nLen * dirSign; ny = ny / nLen * dirSign;
+            float s = n * stepMeters;
+            if (s >= totalMeters - stepMeters * 0.2f) break;
+
+            float alpha = (n & 1) != 0 ? oddAlpha : 1f;
+            if (alpha < 0.02f) continue;
+
+            while (seg + 1 < wLen - 1 && wArc[wStart + seg + 1] < s) seg++;
+            float s0 = wArc[wStart + seg], s1 = wArc[wStart + seg + 1];
+            float segLen = Mathf.Max(0.01f, s1 - s0);
+            float t = Mathf.Clamp01((s - s0) / segLen);
+
+            float mxW = Mathf.Lerp(wx[wStart + seg], wx[wStart + seg + 1], t);
+            float mzW = Mathf.Lerp(wz[wStart + seg], wz[wStart + seg + 1], t);
+            float txW = (wx[wStart + seg + 1] - wx[wStart + seg]) / segLen;
+            float tzW = (wz[wStart + seg + 1] - wz[wStart + seg]) / segLen;
+
+            if (!TryProject(projected, factor, mxW, mzW, out float mx, out float my) ||
+                !TryProject(projected, factor, mxW + txW * 100f, mzW + tzW * 100f, out float ax, out float ay))
+                continue;
+
+            float dx = ax - mx, dy = ay - my, len = Mathf.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-4f) continue;
+            float nx = (-dy / len) * dirSign, ny = (dx / len) * dirSign;
+
+            Rgba casing = CasingColor.WithAlpha(CasingColor.A * alpha);
+            Rgba ink = color.WithAlpha(color.A * alpha);
             if (posture == WarPosture.Attack)
             {
                 float cx = mx + nx * (2.6f * px), cy = my + ny * (2.6f * px);
                 float deg = Mathf.Atan2(ny, nx) * Mathf.Rad2Deg;
-                AvStrokes.Chevron(buf, cx, cy, 5.6f * px, deg, 2.35f * px, CasingColor);
-                AvStrokes.Chevron(buf, cx, cy, 5.2f * px, deg, 1.35f * px, color);
+                AvStrokes.Chevron(buf, cx, cy, 5.6f * px, deg, 2.35f * px, casing);
+                AvStrokes.Chevron(buf, cx, cy, 5.2f * px, deg, 1.35f * px, ink);
             }
             else
             {
-                float len = posture == WarPosture.FallBack ? 2.6f * px : 3.2f * px;
+                float barbLen = posture == WarPosture.FallBack ? 2.6f * px : 3.2f * px;
                 float x0 = mx + nx * (1.1f * px), y0 = my + ny * (1.1f * px);
-                float x1 = mx + nx * (1.1f * px + len), y1 = my + ny * (1.1f * px + len);
-                AvStrokes.Line(buf, x0, y0, x1, y1, 2.25f * px, CasingColor);
-                AvStrokes.Line(buf, x0, y0, x1, y1, 1.25f * px, color);
+                float x1 = mx + nx * (1.1f * px + barbLen), y1 = my + ny * (1.1f * px + barbLen);
+                AvStrokes.Line(buf, x0, y0, x1, y1, 2.25f * px, casing);
+                AvStrokes.Line(buf, x0, y0, x1, y1, 1.25f * px, ink);
             }
         }
     }
@@ -1165,7 +1381,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 return;
     }
 
-    private static void DrawZones(AvQuadBuffer buf, IReadOnlyList<WarZoneView> zones, bool projected, float factor, float px, byte localSide)
+    private void DrawZones(AvQuadBuffer buf, IReadOnlyList<WarZoneView> zones, bool projected, float factor, float px, byte localSide)
     {
         Rgba halo = CasingColor.WithAlpha(0.82f);
         for (int i = 0; i < zones.Count && !buf.Overflowed; i++)
@@ -1233,7 +1449,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         }
     }
 
-    private static void DrawBattleFlares(AvQuadBuffer buf, IReadOnlyList<WarBattleFlareView> flares, float gameTime, bool projected, float factor, float px, byte localSide, float now)
+    private void DrawBattleFlares(AvQuadBuffer buf, IReadOnlyList<WarBattleFlareView> flares, float gameTime, bool projected, float factor, float px, byte localSide, float now)
     {
         if (flares == null) return;
         for (int i = 0; i < flares.Count && !buf.Overflowed; i++)
@@ -1616,10 +1832,269 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         AvStrokes.DashedLine(buf, ax, ay, bx, by, dash, gap, width, color);
     }
 
-    private static bool TryProject(bool projected, float factor, float wx, float wz, out float lx, out float ly)
+    private void DrawPlayerDrawnFronts(AvQuadBuffer buf, IReadOnlyList<WarFrontView> fronts, bool projected, float factor, float px, byte localSide)
     {
-        if (projected) return CommandOverlayState.MapProjection.TryProject(wx, wz, out lx, out ly);
-        lx = wx * factor; ly = wz * factor; return true;
+        if (fronts == null || fronts.Count == 0) return;
+        float minStepSq = (1.5f * px) * (1.5f * px);
+        for (int i = 0; i < fronts.Count && !buf.Overflowed; i++)
+        {
+            WarFrontView f = fronts[i];
+            if (!f.IsPlayerDrawn || f.ControlPoints == null || f.ControlPoints.Length < 2) continue;
+            int count = ProjectPolyline(f.ControlPoints, projected, factor, minStepSq);
+            if (count < 2) continue;
+
+            bool selected = lastSelectedFrontId != 0 && f.Id == lastSelectedFrontId;
+            Rgba sideCol = SideColor(f.Side, localSide);
+            Rgba lineCol = f.IsFallbackLine ? MixRgb(sideCol, BuildUpBarColor, 0.45f).WithAlpha(0.92f) : sideCol.WithAlpha(0.95f);
+
+            ComputeJointNormals(count, 0);
+            if (selected) EmitRibbon(buf, count, 0f, 5.0f * px, AvTheme.Picked.ToRgba().WithAlpha(0.32f));
+            EmitRibbon(buf, count, 0f, (f.IsFallbackLine ? 2.2f : 2.8f) * px, CasingColor.WithAlpha(0.86f));
+
+            if (f.IsFallbackLine)
+            {
+                for (int k = 0; k + 1 < count; k++)
+                    DrawCappedDash(buf, polyX[k], polyY[k], polyX[k + 1], polyY[k + 1], 7f * px, 4.5f * px, 2.0f * px, lineCol);
+            }
+            else
+            {
+                EmitRibbon(buf, count, 0f, 1.55f * px, lineCol);
+                if (f.ExecutePlan)
+                {
+                    int step = Math.Max(1, count / 5);
+                    for (int k = step; k + 1 < count; k += step)
+                        DrawShaftChevron(buf, k, 4.5f * px, 1.15f * px, AttackCoreColor.WithAlpha(0.92f));
+                }
+            }
+
+            if (f.EntrenchAvg01 >= 0.25f)
+            {
+                Rgba trenchInk = MixRgb(lineCol, TrenchColor, 0.65f);
+                for (int k = 1; k < count - 1; k += Math.Max(1, count / 6))
+                {
+                    float tx = polyX[k], ty = polyY[k];
+                    AvStrokes.Line(buf, tx - normX[k] * (3.2f * px), ty - normY[k] * (3.2f * px),
+                        tx + normX[k] * (3.2f * px), ty + normY[k] * (3.2f * px), 1.3f * px, trenchInk);
+                }
+            }
+
+            float nodeR = (selected ? 3.4f : 2.4f) * px;
+            Rgba nodeCol = selected ? AvTheme.Picked.ToRgba() : FrontCoreColor;
+            AvStrokes.Diamond(buf, polyX[0], polyY[0], nodeR, 1.2f * px, nodeCol);
+            AvStrokes.Diamond(buf, polyX[count - 1], polyY[count - 1], nodeR, 1.2f * px, nodeCol);
+        }
+    }
+
+    private void DrawBrigades(
+        AvQuadBuffer buf, IReadOnlyList<WarBrigadeView> brigades, IReadOnlyList<WarZoneView> zones,
+        bool projected, float factor, float px, byte localSide)
+    {
+        if (brigades == null || brigades.Count == 0) return;
+        float halfW = 7.0f * px, halfH = 4.6f * px, barH = 2.0f * px;
+        for (int i = 0; i < brigades.Count && !buf.Overflowed; i++)
+        {
+            WarBrigadeView b = brigades[i];
+            float wx = b.X, wz = b.Z;
+            if (Mathf.Abs(wx) < 0.01f && Mathf.Abs(wz) < 0.01f)
+            {
+                if (!zoneIndexById.TryGetValue(b.TargetZoneId, out int zi)) continue;
+                wx = zones[zi].X;
+                wz = zones[zi].Z;
+            }
+            if (!TryProject(projected, factor, wx, wz, out float cx, out float cy)) continue;
+
+            bool selected = CommandOverlayState.IsBrigadeSelected(b.Id);
+            Rgba sideColor = SideColor(b.Side, localSide);
+            Rgba borderColor = selected ? AvTheme.Picked.ToRgba() : sideColor;
+
+            // Micro-override order vector line from brigade to its direct target.
+            if (b.HasMicroOrder && TryProject(projected, factor, b.MicroTargetX, b.MicroTargetZ, out float tx, out float ty))
+            {
+                Rgba orderCol = b.FocusUnitId != 0 ? HostileColor : BuildUpBarColor;
+                DrawCappedDash(buf, cx, cy, tx, ty, 6f * px, 4f * px, 1.5f * px, orderCol.WithAlpha(selected ? 0.96f : 0.72f));
+                AvStrokes.Ring(buf, tx, ty, 4.2f * px, 10, 1.25f * px, orderCol);
+            }
+
+            if (selected)
+                DrawRectOutline(buf, cx, cy, halfW + 2.6f * px, halfH + 2.6f * px, 1.4f * px, AvTheme.Picked.ToRgba());
+
+            AvStrokes.Fill(buf, cx - halfW - px, cy - halfH - px, (halfW + px) * 2f, (halfH + px) * 2f, CasingColor);
+            AvStrokes.Fill(buf, cx - halfW, cy - halfH, halfW * 2f, halfH * 2f, sideColor.WithAlpha(selected ? 0.46f : 0.30f));
+            DrawRectOutline(buf, cx, cy, halfW, halfH, (selected ? 1.5f : 1.15f) * px, borderColor);
+
+            DrawBrigadeTemplateGlyph(buf, b.Template, cx, cy, halfW, halfH, px, FrontCoreColor);
+
+            // Mission corner pip (top-right)
+            if (b.Mission == WarBrigadeMission.MicroOverride || b.Mission == WarBrigadeMission.Garrison ||
+                b.Mission == WarBrigadeMission.Patrol || b.Mission == WarBrigadeMission.FireSupport)
+            {
+                Rgba pipCol = b.Mission == WarBrigadeMission.MicroOverride ? BuildUpBarColor
+                    : b.Mission == WarBrigadeMission.Garrison ? ReadyGoodColor
+                    : b.Mission == WarBrigadeMission.Patrol ? CyberCyanColor : AttackCoreColor;
+                AvStrokes.Fill(buf, cx + halfW - 2.6f * px, cy + halfH - 2.6f * px, 2.6f * px, 2.6f * px, pipCol);
+            }
+
+            float ratio = b.MaxCount > 0 ? Mathf.Clamp01((float)b.AliveCount / b.MaxCount) : Mathf.Clamp01(b.Readiness);
+            Rgba barCol = ratio >= 0.55f ? ReadyGoodColor : ratio >= 0.25f ? BuildUpBarColor : ReadyLowColor;
+            DrawProgressBar(buf, cx, cy - halfH - 2.8f * px, halfW * 2f, barH, ratio, barCol, px);
+        }
+    }
+
+    private static void DrawBrigadeTemplateGlyph(AvQuadBuffer buf, WarBrigadeTemplate template, float cx, float cy, float halfW, float halfH, float px, Rgba ink)
+    {
+        float gx = halfW * 0.62f, gy = halfH * 0.56f, w = 1.05f * px;
+        switch (template)
+        {
+            case WarBrigadeTemplate.Armored:
+                AvStrokes.Ring(buf, cx, cy, gy * 0.85f, 10, w, ink);
+                break;
+            case WarBrigadeTemplate.Mech:
+                AvStrokes.Line(buf, cx - gx, cy - gy, cx + gx, cy + gy, w, ink);
+                AvStrokes.Line(buf, cx - gx, cy + gy, cx + gx, cy - gy, w, ink);
+                AvStrokes.Ring(buf, cx, cy, gy * 0.65f, 8, w * 0.9f, ink);
+                break;
+            case WarBrigadeTemplate.Recon:
+                AvStrokes.Line(buf, cx - gx, cy - gy, cx + gx, cy + gy, w * 1.1f, ink);
+                break;
+            case WarBrigadeTemplate.ShoradSam:
+                AvStrokes.Chevron(buf, cx, cy - gy * 0.1f, 4.6f * px, 90f, w, ink);
+                AvStrokes.Line(buf, cx, cy - gy, cx, cy + gy * 0.5f, w, ink);
+                break;
+            case WarBrigadeTemplate.Artillery:
+                AvStrokes.Fill(buf, cx - 1.7f * px, cy - 1.7f * px, 3.4f * px, 3.4f * px, ink);
+                break;
+            case WarBrigadeTemplate.Engineer:
+                AvStrokes.Line(buf, cx - gx * 0.7f, cy - gy * 0.7f, cx - gx * 0.7f, cy + gy * 0.7f, w, ink);
+                AvStrokes.Line(buf, cx - gx * 0.7f, cy + gy * 0.7f, cx + gx * 0.7f, cy + gy * 0.7f, w, ink);
+                AvStrokes.Line(buf, cx, cy - gy * 0.7f, cx, cy + gy * 0.7f, w, ink);
+                AvStrokes.Line(buf, cx + gx * 0.7f, cy - gy * 0.7f, cx + gx * 0.7f, cy + gy * 0.7f, w, ink);
+                break;
+            case WarBrigadeTemplate.UrbanAssault:
+                AvStrokes.Chevron(buf, cx - 1.8f * px, cy, 3.8f * px, 90f, w, ink);
+                AvStrokes.Chevron(buf, cx + 1.8f * px, cy, 3.8f * px, 90f, w, ink);
+                break;
+            case WarBrigadeTemplate.ConvoyEscort:
+                AvStrokes.Line(buf, cx - gx, cy + gy * 0.45f, cx + gx, cy + gy * 0.45f, w, ink);
+                AvStrokes.Line(buf, cx - gx, cy - gy * 0.45f, cx + gx, cy - gy * 0.45f, w, ink);
+                break;
+            default:
+                AvStrokes.Line(buf, cx - gx, cy - gy * 0.5f, cx + gx, cy - gy * 0.5f, w * 1.1f, ink);
+                break;
+        }
+    }
+
+    private void DrawGenerals(
+        AvQuadBuffer buf,
+        IReadOnlyList<WarGeneralView> generals,
+        IReadOnlyList<WarSpottedGeneralView> spottedEnemy,
+        IReadOnlyList<WarZoneView> zones,
+        bool projected, float factor, float px, byte localSide)
+    {
+        if (generals != null)
+        {
+            for (int i = 0; i < generals.Count && !buf.Overflowed; i++)
+            {
+                WarGeneralView g = generals[i];
+                if (!g.IsAlive || (localSide != 0 && g.Side != localSide)) continue;
+                float gx = g.X, gz = g.Z;
+                if (Mathf.Abs(gx) < 0.01f && Mathf.Abs(gz) < 0.01f &&
+                    g.AttachmentKind is WarGeneralAttachmentKind.Factory or WarGeneralAttachmentKind.City &&
+                    zoneIndexById.TryGetValue(g.AttachmentTargetId, out int zi))
+                {
+                    gx = zones[zi].X;
+                    gz = zones[zi].Z;
+                }
+                if (Mathf.Abs(gx) < 0.01f && Mathf.Abs(gz) < 0.01f) continue;
+                if (!TryProject(projected, factor, gx, gz, out float cx, out float cy)) continue;
+
+                Rgba accent = g.IsInTransit ? BuildUpBarColor : AvTheme.Picked.ToRgba();
+                if (g.IsInTransit)
+                {
+                    AvStrokes.DashedRing(buf, cx, cy, 8.2f * px, 12, 1.3f * px, 0.55f, accent);
+                    AvStrokes.Chevron(buf, cx, cy, 5.2f * px, g.Status == WarGeneralStatus.InTransitAir ? 90f : 0f, 1.4f * px, FrontCoreColor);
+                }
+                else
+                {
+                    AvStrokes.Diamond(buf, cx, cy, 7.6f * px, 2.2f * px, CasingColor);
+                    AvStrokes.Diamond(buf, cx, cy, 7.2f * px, 1.35f * px, accent);
+                    DrawStar(buf, cx, cy, 4.2f * px, 1.2f * px, accent);
+                }
+            }
+        }
+
+        if (spottedEnemy != null)
+        {
+            for (int i = 0; i < spottedEnemy.Count && !buf.Overflowed; i++)
+            {
+                WarSpottedGeneralView sg = spottedEnemy[i];
+                if (!TryProject(projected, factor, sg.X, sg.Z, out float cx, out float cy)) continue;
+                AvStrokes.Diamond(buf, cx, cy, 8.8f * px, 2.4f * px, CasingColor);
+                AvStrokes.Diamond(buf, cx, cy, 8.2f * px, 1.5f * px, HostileColor);
+                DrawStar(buf, cx, cy, 4.5f * px, 1.3f * px, AttackCoreColor);
+            }
+        }
+    }
+
+    private void DrawOrderPings(AvQuadBuffer buf, bool projected, float factor, float px, float now)
+    {
+        for (int i = activePings.Count - 1; i >= 0; i--)
+        {
+            OrderPing p = activePings[i];
+            float age = now - p.StartedAt;
+            if (age < 0f || age > PingDurationSeconds)
+            {
+                activePings.RemoveAt(i);
+                continue;
+            }
+            if (!TryProject(projected, factor, p.X, p.Z, out float cx, out float cy)) continue;
+            float t = age / PingDurationSeconds;
+            float ease = 1f - (1f - t) * (1f - t);
+            float radius = Mathf.Lerp(26f, 4.5f, ease) * px;
+            float alpha = (1f - t) * 0.95f;
+            Rgba ringCol = p.Kind == 2 ? HostileColor : p.Kind == 1 ? AvTheme.Picked.ToRgba() : PreviewColor;
+            AvStrokes.Ring(buf, cx, cy, radius, 20, 2.0f * px, CasingColor.WithAlpha(alpha * 0.65f));
+            AvStrokes.Ring(buf, cx, cy, radius, 20, 1.35f * px, ringCol.WithAlpha(alpha));
+            if (t < 0.55f)
+                AvStrokes.Cross(buf, cx, cy, 4.2f * px, 1.25f * px, FrontCoreColor.WithAlpha(alpha));
+        }
+    }
+
+    private bool TryProject(bool projected, float factor, float wx, float wz, out float lx, out float ly)
+    {
+        if (projected)
+        {
+            if (!CommandOverlayState.MapProjection.TryProject(wx, wz, out lx, out ly)) return false;
+        }
+        else
+        {
+            lx = wx * factor;
+            ly = wz * factor;
+        }
+        if (useSurface)
+        {
+            Vector3 mapped = imageToSurface.MultiplyPoint3x4(new Vector3(lx, ly, 0f));
+            lx = mapped.x;
+            ly = mapped.y;
+        }
+        return float.IsFinite(lx) && float.IsFinite(ly);
+    }
+
+    private float EstimateProjectedMetersPerPx(float[] wx, float[] wz, int start, int len, float factor, float px)
+    {
+        int mid = start + (len >> 1);
+        int end = start + len - 1;
+        int[] probes = { mid, start, end };
+        for (int i = 0; i < probes.Length; i++)
+        {
+            int idx = probes[i];
+            if (TryProject(true, factor, wx[idx], wz[idx], out float x0, out float y0) &&
+                TryProject(true, factor, wx[idx] + 500f, wz[idx], out float x1, out float y1))
+            {
+                float d = Mathf.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+                if (d > 1e-4f) return (500f / d) * px;
+            }
+        }
+        return px / Mathf.Max(1e-6f, factor);
     }
 
     private static byte ResolveLocalSide(FactionHQ hq) =>

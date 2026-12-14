@@ -76,69 +76,21 @@ internal sealed partial class SettingsMfdPanel
     {
         BuildSchemeSection(flow, page);
 
-        flow.Section(AvIcon.Typography, MfdStrings.Settings.ScreenFinish, null);
-        var finishGrid = flow.Add(new SetToggleGrid(flow.Content));
-        ToggleCell(flow, page, MfdStrings.Settings.Glass,
-            "Sky light, canopy reflection and the glass rim across the maximized MFD.",
-            () => ui.DisplayEffects.Value && ui.DisplayGlass.Value > 0.05f,
-            v => { ui.DisplayEffects.Value = true; ui.DisplayGlass.Value = v ? 0.5f : 0f; },
-            grid: finishGrid);
-        ToggleCell(flow, page, MfdStrings.Settings.Scanlines,
-            "Phosphor scanlines and the slow refresh band across the display.",
-            () => ui.DisplayEffects.Value && ui.DisplayScanlines.Value > 0.05f,
-            v => { ui.DisplayEffects.Value = true; ui.DisplayScanlines.Value = v ? 0.55f : 0f; },
-            grid: finishGrid);
-        ToggleCell(flow, page, MfdStrings.Settings.Vignette,
-            "Narrow square bezel shadow around the display.",
-            () => ui.DisplayEffects.Value && ui.DisplayVignette.Value > 0.05f,
-            v => { ui.DisplayEffects.Value = true; ui.DisplayVignette.Value = v ? 0.35f : 0f; },
-            grid: finishGrid);
-        ToggleCell(flow, page, MfdStrings.Settings.ScreenLife,
-            "Brief edge sweep on opening and subtle signal motion.",
-            () => ui.DisplayEffects.Value && ui.DisplayLife.Value > 0.05f,
-            v => { ui.DisplayEffects.Value = true; ui.DisplayLife.Value = v ? 0.5f : 0f; },
-            grid: finishGrid);
-        ToggleCell(flow, page, MfdStrings.Settings.AutoLight,
-            "Let ambient light vary the glass reflection. OFF keeps it steady.",
-            () => ui.DisplayAutoLight.Value,
-            v => { ui.DisplayEffects.Value = true; ui.DisplayAutoLight.Value = v; },
-            grid: finishGrid, divider: false);
-        ToggleCell(flow, page, MfdStrings.Settings.Effects,
-            "Enable client-local MFD glass and display overlays. OFF gives a clean display.",
-            () => ui.DisplayEffects.Value,
-            v => ui.DisplayEffects.Value = v,
-            grid: finishGrid, divider: false);
-
         var opacityRow = flow.Add(new SetRingRow(flow.Content));
         PercentRing(flow, opacityRow, page, MfdStrings.Settings.PanelOpacity, ui.DeckOpacity, .1f, 1f, .05f,
             "Opacity of MFD panels and their backdrop. Lower values make panels more transparent.");
 
         flow.Section(AvIcon.Bolt, MfdStrings.Settings.MotionAndSound, null);
         var motionGrid = flow.Add(new SetToggleGrid(flow.Content));
-        ToggleCell(flow, page, MfdStrings.Settings.PageMotion,
-            "Smooth panel animations and tab glides. OFF snaps animations immediately.",
-            () => !ui.AvionicsReducedMotion.Value,
-            v => ui.AvionicsReducedMotion.Value = !v,
-            grid: motionGrid);
-        ToggleCell(flow, page, MfdStrings.Settings.FrostedGlass,
-            "Blurred world shows faintly through the MFD deck. OFF keeps plain tinted glass.",
-            () => ui.AvionicsBlurBehind.Value,
-            v => ui.AvionicsBlurBehind.Value = v,
+        ToggleCell(flow, page, "Reduced motion",
+            "Snap panel animations and tab glides immediately. OFF enables smooth transitions.",
+            () => ui.AvionicsReducedMotion.Value,
+            v => ui.AvionicsReducedMotion.Value = v,
             grid: motionGrid);
         ToggleCell(flow, page, "Hover help",
             "Show a description when you pause over a panel control.",
             () => ui.PanelHoverHelp.Value, v => ui.PanelHoverHelp.Value = v,
             grid: motionGrid, divider: false);
-
-        var fx = flow.Add(new AvSegmented(flow.Content, MfdStrings.Settings.PanelFx, new[] { MfdStrings.Settings.Off, MfdStrings.Settings.Lite, MfdStrings.Settings.Full },
-            () => (int)ui.AvionicsFxTier.Value, i =>
-            {
-                ui.AvionicsFxTier.Value = (AvFxTier)i;
-                Echo("Panel FX — " + ui.AvionicsFxTier.Value.ToString().ToUpperInvariant());
-                Changed();
-            }));
-        AvTip.Set(fx.Rect, "Set the level of visual effects on MFD panels.");
-        flow.Ticker.Add(page, AvTickRate.Slow, fx.Refresh);
 
         var tone = flow.Add(new SetRingRow(flow.Content));
         PercentRing(flow, tone, page, MfdStrings.Settings.UiVolume, ui.UiSoundVolume, 0f, 1f, .05f,
@@ -310,6 +262,111 @@ internal sealed partial class SettingsMfdPanel
         public override void Restyle() => Row.Restyle();
     }
 
+    private sealed class SaveScrollList : AvPart
+    {
+        private const float RowGap = 3f, MaxViewHeight = 320f, ScrollBarReserve = 14f;
+        private readonly AvScrollView scroll;
+        private readonly AvTicker ticker;
+        private readonly Action<string> onLoad, onDelete;
+        private readonly List<SaveRow> rows = new List<SaveRow>();
+        private int activeCount;
+        private float placedWidth = -1f, contentHeight;
+
+        public SaveScrollList(RectTransform parent, AvTicker ticker, Action<string> onLoad, Action<string> onDelete)
+        {
+            Rect = AvLay.Child(parent, "Saves");
+            this.ticker = ticker;
+            this.onLoad = onLoad;
+            this.onDelete = onDelete;
+            scroll = new AvScrollView(Rect, true);
+            scroll.Restyle();
+        }
+
+        public void SetItems(string[] keys, string armedKey, string blocked)
+        {
+            int count = keys != null ? keys.Length : 0;
+            activeCount = count;
+            while (rows.Count < count)
+            {
+                var row = new SaveRow(scroll.Content, onLoad, onDelete) { Parent = this };
+                rows.Add(row);
+                if (ticker != null) ticker.Register(row);
+            }
+            for (int i = 0; i < rows.Count; i++)
+            {
+                bool shown = i < count;
+                AvBind.Active(rows[i].Rect, shown);
+                if (!shown) continue;
+                string key = keys[i];
+                SaveRow r = rows[i];
+                r.BoundKey = key;
+                bool canLoad = blocked == null;
+                bool confirm = canLoad && armedKey == key;
+                r.LoadBtn.Interactable = canLoad;
+                AvTip.Set(r.LoadBtn.Rect, blocked ?? "Restore this battle. Confirm to replace the current session.");
+                AvTip.Set(r.DeleteBtn.Rect, "Permanently delete this save.");
+                r.LoadBtn.Armed = r.Row.Armed = confirm;
+                r.LoadBtn.Label = confirm ? MfdStrings.Settings.ConfirmLabel : MfdStrings.Settings.Load;
+                r.Row.Set(BattleSaves.Title(key), BattleSaves.When(key), confirm ? MfdStrings.Settings.Load : "",
+                    confirm ? AvState.Caution : AvState.Info);
+            }
+            if (placedWidth > 0f) Arrange(placedWidth, Measure(placedWidth));
+            Changed();
+        }
+
+        private float MeasureContent(float rowWidth)
+        {
+            if (activeCount <= 0) return 0f;
+            float h = 0f;
+            for (int i = 0; i < activeCount; i++)
+                h += rows[i].Measure(rowWidth) + (i > 0 ? RowGap : 0f);
+            return h;
+        }
+
+        public override float Measure(float width)
+        {
+            if (activeCount <= 0) { contentHeight = 0f; return 0f; }
+            float full = MeasureContent(width);
+            if (full <= MaxViewHeight + 0.5f) { contentHeight = full; return full; }
+            contentHeight = MeasureContent(Mathf.Max(1f, width - ScrollBarReserve));
+            return MaxViewHeight;
+        }
+
+        public override void Place(AvSlot slot)
+        {
+            base.Place(slot);
+            placedWidth = slot.W;
+            Arrange(slot.W, slot.H);
+        }
+
+        private void Arrange(float width, float height)
+        {
+            scroll.Place(width, height);
+            float full = MeasureContent(width);
+            bool needBar = full > height + 0.5f;
+            float rowW = Mathf.Max(1f, width - (needBar ? ScrollBarReserve : 0f));
+            float y = 0f;
+            for (int i = 0; i < activeCount; i++)
+            {
+                float h = rows[i].Measure(rowW);
+                rows[i].Place(new AvSlot(0f, y, rowW, h));
+                y += h + RowGap;
+            }
+            contentHeight = activeCount > 0 ? y - RowGap : 0f;
+            scroll.Content.sizeDelta = new Vector2(rowW, contentHeight);
+            Vector2 pos = scroll.Content.anchoredPosition;
+            pos.x = 0f;
+            pos.y = Mathf.Clamp(pos.y, 0f, Mathf.Max(0f, contentHeight - height));
+            scroll.Content.anchoredPosition = pos;
+        }
+
+        public override void Restyle()
+        {
+            scroll.Restyle();
+            for (int i = 0; i < activeCount; i++) rows[i].Restyle();
+        }
+    }
+
     private void BuildSavesPage(AvFlow flow, int page)
     {
         flow.Section(AvIcon.DeviceFloppy, MfdStrings.Settings.BattleSaves, MfdStrings.Settings.SinglePlayer);
@@ -317,7 +374,7 @@ internal sealed partial class SettingsMfdPanel
         AvControl saveButton = null;
         AvNote feedback = null;
         string[] keys = Array.Empty<string>();
-        AvPagedStack<SaveRow> list = null;
+        SaveScrollList list = null;
         string lastBlocked = null;
         DateTime lastDirWriteUtc = DateTime.MinValue;
         float nextFolderCheck = 0f;
@@ -346,7 +403,7 @@ internal sealed partial class SettingsMfdPanel
                 blocked != null ? AvState.Caution : AvState.Inert);
             status.SetShown(status.Text.Length != 0);
             if (feedback != null) feedback.SetShown(feedback.Text.Length != 0);
-            list?.SetCount(keys.Length);
+            list?.SetItems(keys, savesArmed, blocked);
         }
 
         void PollSaves()
@@ -399,22 +456,7 @@ internal sealed partial class SettingsMfdPanel
         AvTip.Set(actions.Controls[1].Rect, "Check the saves folder for changes.");
         feedback = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 
-        list = flow.Add(new AvPagedStack<SaveRow>(flow.Content, flow.Ticker, 5, 3f,
-            (p, _) => new SaveRow(p, LoadKey, DeleteKey),
-            (i, r) =>
-            {
-                string key = keys[i];
-                r.BoundKey = key;
-                bool canLoad = BattleSaves.Blocked == null;
-                bool confirm = canLoad && savesArmed == key;
-                r.LoadBtn.Interactable = canLoad;
-                AvTip.Set(r.LoadBtn.Rect, BattleSaves.Blocked ?? "Restore this battle. Confirm to replace the current session.");
-                AvTip.Set(r.DeleteBtn.Rect, "Permanently delete this save.");
-                r.LoadBtn.Armed = r.Row.Armed = confirm;
-                r.LoadBtn.Label = confirm ? MfdStrings.Settings.ConfirmLabel : MfdStrings.Settings.Load;
-                r.Row.Set(BattleSaves.Title(key), BattleSaves.When(key), confirm ? MfdStrings.Settings.Load : "",
-                    confirm ? AvState.Caution : AvState.Info);
-            }, "Saves", 12, pagerLead: 2f));
+        list = flow.Add(new SaveScrollList(flow.Content, flow.Ticker, LoadKey, DeleteKey));
 
         RefreshSaves();
         flow.Ticker.Add(page, AvTickRate.Slow, PollSaves);

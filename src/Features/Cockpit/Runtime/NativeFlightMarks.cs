@@ -84,32 +84,15 @@ internal sealed class FlightMarkInk : Shadow, IMaterialModifier
     internal bool Ladder, TintOnly;
     private bool drawEdge;
     private UIVertex[] compassFace;
-    private Shader lastShader;
-    private bool additive;
 
     internal void Refresh(float edge)
     {
-        drawEdge = !TintOnly && edge > 0.001f;
-        float strength = Mathf.Min(1f, edge / VanillaHudStyle.EdgeDefault);
-        effectColor = new Color(HudInk.TextEdge.R, HudInk.TextEdge.G, HudInk.TextEdge.B, 0.60f * strength);
+        drawEdge = false;
         graphic.SetVerticesDirty();
         graphic.SetMaterialDirty();
     }
 
-    public Material GetModifiedMaterial(Material source)
-    {
-        // The nozzle icons encode their background in RGB black instead of transparent alpha.
-        if (TintOnly || !IsActive() || source == null || source.shader == null) return source;
-        if (lastShader != source.shader)
-        {
-            lastShader = source.shader;
-            // These native textures already carry alpha coverage. Additive blending makes
-            // the dark side of a line invisible over cloud and clips the tint to white.
-            string shaderName = lastShader.name;
-            additive = shaderName == "UI/AdditiveMasked" || shaderName == "Unlit/AdditiveTextShader";
-        }
-        return additive ? Graphic.defaultGraphicMaterial : source;
-    }
+    public Material GetModifiedMaterial(Material source) => source;
 
     protected override void OnDisable()
     {

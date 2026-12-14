@@ -28,6 +28,11 @@ public sealed class AvControl : MonoBehaviour
     private Color? accent;
     private AvUiCue cue = AvUiCue.Press;
 
+    private Color curBack, curEdge, curInk, curRail;
+    private Color targetBack, targetEdge, targetInk, targetRail;
+    private float animDuration = AvMotion.HoverSeconds;
+    private bool hasPainted;
+
     private string cachedWText;
     private TMP_FontAsset cachedWFont;
     private float cachedWSize, cachedWSpacing, cachedWInset, cachedWValue;
@@ -159,6 +164,36 @@ public sealed class AvControl : MonoBehaviour
 
     private void OnEnable() => SeatGlyph();
 
+    private void OnDisable()
+    {
+        if (hasPainted && menuSkin == null && frame != null)
+        {
+            curBack = targetBack; curEdge = targetEdge; curInk = targetInk; curRail = targetRail;
+            ApplyPaint(curBack, curEdge, curInk, curRail);
+        }
+        enabled = false;
+    }
+
+    private void Update()
+    {
+        if (menuSkin != null || frame == null) { enabled = false; return; }
+        float dt = Time.unscaledDeltaTime;
+        curBack = AvMotion.StepColor(curBack, targetBack, dt, animDuration);
+        curEdge = AvMotion.StepColor(curEdge, targetEdge, dt, animDuration);
+        curInk = AvMotion.StepColor(curInk, targetInk, dt, animDuration);
+        curRail = AvMotion.StepColor(curRail, targetRail, dt, animDuration);
+        ApplyPaint(curBack, curEdge, curInk, curRail);
+        if (AvMotion.ColorEqual(curBack, targetBack) &&
+            AvMotion.ColorEqual(curEdge, targetEdge) &&
+            AvMotion.ColorEqual(curInk, targetInk) &&
+            AvMotion.ColorEqual(curRail, targetRail))
+        {
+            curBack = targetBack; curEdge = targetEdge; curInk = targetInk; curRail = targetRail;
+            ApplyPaint(curBack, curEdge, curInk, curRail);
+            enabled = false;
+        }
+    }
+
     private void OnRectTransformDimensionsChange() => SeatGlyph();
 
     private static void PlacePendingGlyphs()
@@ -286,6 +321,7 @@ public sealed class AvControl : MonoBehaviour
             menuSkin.Paint(menuFace, text, interactable, hover, pressed, latched, armed,
                 classes.Contains("primary"), classes.Contains("danger"));
             if (glyph != null) glyph.color = text.color;
+            enabled = false;
             return;
         }
         string state = !interactable ? "disabled" : pressed ? "pressed" : armed ? "armed" : latched ? "latched" : hover ? "hover" : null;
@@ -347,15 +383,35 @@ public sealed class AvControl : MonoBehaviour
         frame.SetTopSpecular(!flat && !tabOrSegment && interactable && !pressed && back.a > .75f
             ? AvInk.Ink.WithAlpha(primary ? .20f : .045f) : Color.clear);
         frame.Stroke = edge.a > 0f ? 1f : 0f;
-        frame.Paint(back, edge);
-        text.color = ink;
         // Dark ink on the bright primary fill renders hair-thin in SDF at 12px; bold dilation keeps it legible.
         FontStyles weight = !isTab && primary ? text.fontStyle | FontStyles.Bold : text.fontStyle & ~FontStyles.Bold;
         if (text.fontStyle != weight) { text.fontStyle = weight; hasCachedW = false; }
-        if (glyph != null) glyph.color = ink;
-        rail.color = primary && !latched && !armed ? Color.clear
+        Color railColor = primary && !latched && !armed ? Color.clear
             : railInk ?? (s.Rail.HasValue ? AvStyleHost.Resolve(s.Rail, Color.clear) : Color.clear);
-        if (!interactable) rail.color = rail.color.WithAlpha(rail.color.a * .55f);
+        if (!interactable) railColor = railColor.WithAlpha(railColor.a * .55f);
+
+        targetBack = back; targetEdge = edge; targetInk = ink; targetRail = railColor;
+        if (!hasPainted || !Application.isPlaying || AvMotion.ReducedMotion || !isActiveAndEnabled)
+        {
+            curBack = back; curEdge = edge; curInk = ink; curRail = railColor;
+            hasPainted = true;
+            enabled = false;
+            ApplyPaint(curBack, curEdge, curInk, curRail);
+            return;
+        }
+        animDuration = pressed ? AvMotion.PressSeconds : AvMotion.HoverSeconds;
+        enabled = !AvMotion.ColorEqual(curBack, targetBack) ||
+                  !AvMotion.ColorEqual(curEdge, targetEdge) ||
+                  !AvMotion.ColorEqual(curInk, targetInk) ||
+                  !AvMotion.ColorEqual(curRail, targetRail);
+    }
+
+    private void ApplyPaint(Color back, Color edge, Color ink, Color railColor)
+    {
+        frame.Paint(back, edge);
+        text.color = ink;
+        if (glyph != null) glyph.color = ink;
+        rail.color = railColor;
     }
 }
 

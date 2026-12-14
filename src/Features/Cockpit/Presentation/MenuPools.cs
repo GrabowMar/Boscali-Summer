@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain.Menu;
@@ -12,49 +13,52 @@ internal sealed class MenuPalette
 {
     private static MenuPalette cached, cachedDim;
     private static Color cachedInk, cachedWarn, cachedAlert, cachedReady;
-    private static int frame = -1, generation = -1;
+    private static int frame = -1;
 
     public readonly Rgba Ink, InkHi, Ink2, InkDim, Hair, Txt, OnInk, OnInk2, Line, Plate, PlateHi, Panel, Scrim,
         Amber, Red, Ready, Casing, Hub, Glow, Flash, FocusFill, DangerFill, DangerArmedFill, PillBg;
 
     private MenuPalette(Color ink, Color warn, Color alert, Color ready, float dim)
     {
+        var glass = new Color(0.012f, 0.020f, 0.012f, 1f);
         Color inkHi = Scale(ink, 0.99f / Mathf.Max(0.001f, Mathf.Max(ink.r, Mathf.Max(ink.g, ink.b))));
-        Ink = Rgb(ink, dim); InkHi = Rgb(inkHi, 1f); Ink2 = Rgb(AvInk.Dim, dim);
-        InkDim = Rgb(AvInk.Muted, 1f);
-        Hair = Rgb(AvInk.Hairline, 1f).WithAlpha(0.45f);
-        Txt = Rgb(AvInk.Ink, dim);
+        Ink = Rgb(ink, dim); InkHi = Rgb(inkHi, 1f);
+        Ink2 = Rgb(ink, 0.62f * dim);
+        InkDim = Rgb(ink, 0.38f);
+        Hair = Rgb(ink, 1f).WithAlpha(0.24f);
+        Txt = Rgb(inkHi, dim).WithAlpha(0.96f);
 
-        OnInk = Rgb(AvInk.Ground, 1f);
-        OnInk2 = new Rgba(OnInk.R + (inkHi.r - OnInk.R) * 0.15f, OnInk.G + (inkHi.g - OnInk.G) * 0.15f, OnInk.B + (inkHi.b - OnInk.B) * 0.15f);
-        Line = Rgb(AvInk.Frame, dim).WithAlpha(0.75f);
-        Plate = Rgb(AvInk.Surface, 1f); PlateHi = Rgb(AvInk.Raised, 1f);
+        OnInk = Rgb(glass, 1f);
+        OnInk2 = Rgb(inkHi, 0.85f);
+        Line = Rgb(ink, dim).WithAlpha(0.58f);
+        Plate = Rgb(glass, 1f).WithAlpha(0.84f);
+        PlateHi = Rgb(Color.Lerp(glass, ink, 0.14f), 1f).WithAlpha(0.90f);
 
-        Panel = Plate.WithAlpha(0.93f);
-        Scrim = Rgb(AvInk.Ground, 1f).WithAlpha(0.38f);
+        Panel = Rgb(glass, 1f).WithAlpha(0.86f);
+        Scrim = new Rgba(0f, 0f, 0f, 0f);
         Amber = Rgb(warn, 1f); Red = Rgb(alert, 1f); Ready = Rgb(ready, 1f);
-        Casing = Rgb(AvInk.Ground, 1f).WithAlpha(0.92f);
-        Hub = Rgb(AvInk.Ground, 1f).WithAlpha(0.96f);
-        Glow = Rgb(inkHi, 1f).WithAlpha(0.35f);
-        Flash = Rgb(AvInk.Ink, 1f);
-        FocusFill = InkHi.WithAlpha(0.16f);
+        Casing = Rgb(glass, 1f).WithAlpha(0.90f);
+        Hub = Rgb(glass, 1f).WithAlpha(0.92f);
+        Glow = Rgb(inkHi, 1f).WithAlpha(0.28f);
+        Flash = Rgb(inkHi, 1f);
+        FocusFill = InkHi.WithAlpha(0.14f);
         DangerFill = Red.WithAlpha(0.14f);
         DangerArmedFill = Red.WithAlpha(0.30f);
-        PillBg = Rgb(AvInk.Inert, 1f).WithAlpha(0.90f);
+        PillBg = Rgb(Color.Lerp(glass, ink, 0.08f), 1f).WithAlpha(0.82f);
     }
 
     public static MenuPalette Get(bool dimmed = false)
     {
-        if (frame != Time.frameCount || cached == null || generation != AvStyleHost.FuiGeneration)
+        if (frame != Time.frameCount || cached == null)
         {
             frame = Time.frameCount;
-            Color ink = AvInk.Select, warn = AvInk.State(AvState.Caution), alert = AvInk.State(AvState.Danger), ready = AvInk.State(AvState.Ready);
-            if (cached == null || generation != AvStyleHost.FuiGeneration || ink != cachedInk || warn != cachedWarn || alert != cachedAlert || ready != cachedReady)
+            VanillaHudStyle.Palette pal = VanillaHudStyle.Colours;
+            Color ink = pal.AllClear, warn = pal.Warning, alert = pal.Alert, ready = pal.AllClear;
+            if (cached == null || ink != cachedInk || warn != cachedWarn || alert != cachedAlert || ready != cachedReady)
             {
-                generation = AvStyleHost.FuiGeneration;
                 cachedInk = ink; cachedWarn = warn; cachedAlert = alert; cachedReady = ready;
                 cached = new MenuPalette(ink, warn, alert, ready, 1f);
-                cachedDim = new MenuPalette(ink, warn, alert, ready, 0.78f);
+                cachedDim = new MenuPalette(ink, warn, alert, ready, 0.72f);
             }
         }
         return dimmed ? cachedDim : cached;

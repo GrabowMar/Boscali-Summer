@@ -128,7 +128,7 @@ internal sealed partial class StatusPanel
         ScopeCanvas g = shellCanvas;
         shellBeat = false;
         g.Furniture = allow.Furniture;
-        g.Begin(pal, unit, Whole(geo.Height * unit), pixel, HudType.BoardBoost);
+        g.Begin(pal, unit, Whole(geo.Height * unit), pixel, 1f);
         if (g.Furniture)
         {
             PaintFrame(g, geo, geo.Bar0);

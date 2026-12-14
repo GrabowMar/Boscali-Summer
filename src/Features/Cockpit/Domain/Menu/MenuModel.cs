@@ -74,6 +74,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public string HintNoun;
         public bool Iconless;
         public bool CloseOnRun;
+        public bool Pinned;
         public string Pill;
         public string PreviewNote;
         public bool PreviewWarn;
@@ -194,7 +195,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             Values = fresh.Values; ValueIndex = fresh.ValueIndex; Lead = fresh.Lead; StatePrefix = fresh.StatePrefix; ToastPrefix = fresh.ToastPrefix;
             Selected = fresh.Selected; StateSelected = fresh.StateSelected; Hatched = fresh.Hatched;
             Context = fresh.Context; HintNoun = fresh.HintNoun; Iconless = fresh.Iconless;
-            CloseOnRun = fresh.CloseOnRun; Pill = fresh.Pill; PreviewNote = fresh.PreviewNote; PreviewWarn = fresh.PreviewWarn; NativeIcon = fresh.NativeIcon;
+            CloseOnRun = fresh.CloseOnRun; Pinned = fresh.Pinned; Pill = fresh.Pill; PreviewNote = fresh.PreviewNote; PreviewWarn = fresh.PreviewWarn; NativeIcon = fresh.NativeIcon;
             Run = fresh.Run; Index = fresh.Index;
             if (Children != null && fresh.Children != null) ReconcileList(Children, fresh.Children);
         }

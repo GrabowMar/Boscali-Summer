@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -32,6 +33,7 @@ internal static class MapContextCard
     private static TMP_Text title, kind;
     private static readonly List<TMP_Text> keys = new List<TMP_Text>(12), values = new List<TMP_Text>(12), groups = new List<TMP_Text>(4);
     private static readonly List<Row> rows = new List<Row>(16);
+    private static readonly List<MapContextActionSpec> specScratch = new List<MapContextActionSpec>(12);
 
     internal static bool Visible => root != null && root.gameObject.activeSelf;
 
@@ -39,6 +41,49 @@ internal static class MapContextCard
     internal static int ShownFacts { get; private set; }
 
     internal static bool Contains(Vector2 screen) => Visible && MapUiPointer.Contains(root, screen);
+
+    internal static void CollectCommandActions(
+        float worldX,
+        float worldZ,
+        int frontId,
+        int brigadeId,
+        List<MapMenuAction> dest,
+        Func<Action, Action> wrap)
+    {
+        if (dest == null) return;
+        specScratch.Clear();
+        CommandOverlayState.CollectContextActions(worldX, worldZ, frontId, brigadeId, specScratch);
+        for (int i = 0; i < specScratch.Count; i++)
+        {
+            MapContextActionSpec spec = specScratch[i];
+            if (!spec.Enabled || string.IsNullOrEmpty(spec.Label) || spec.OnClick == null) continue;
+            dest.Add(new MapMenuAction
+            {
+                Label = spec.Label,
+                Group = "COMMAND",
+                Icon = ResolveSpecIcon(spec.Label, spec.Accent),
+                Invoke = wrap != null ? wrap(spec.OnClick) : spec.OnClick,
+                Half = false,
+            });
+        }
+        specScratch.Clear();
+    }
+
+    private static AvIcon ResolveSpecIcon(string label, bool accent)
+    {
+        if (label.StartsWith("Set Objective", StringComparison.OrdinalIgnoreCase)) return AvIcon.Target;
+        if (label.StartsWith("Execute", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPlay;
+        if (label.StartsWith("Halt", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPause;
+        if (label.StartsWith("Fortify", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
+        if (label.StartsWith("Garrison", StringComparison.OrdinalIgnoreCase)) return AvIcon.Building;
+        if (label.StartsWith("Assign General", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
+        if (label.StartsWith("Deploy", StringComparison.OrdinalIgnoreCase)) return AvIcon.BuildingFactory;
+        if (label.StartsWith("Rejoin", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
+        if (label.StartsWith("Delete", StringComparison.OrdinalIgnoreCase)) return AvIcon.Trash;
+        if (label.StartsWith("Take Command", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crown;
+        if (label.StartsWith("Hold Fire", StringComparison.OrdinalIgnoreCase)) return AvIcon.ShieldLock;
+        return accent ? AvIcon.Flag : AvIcon.Swords;
+    }
 
     internal static void Show(RectTransform parent, Vector2 screen, string head, string kindText, Color tone,
         List<MapMenuRow> facts, List<MapMenuAction> actions)

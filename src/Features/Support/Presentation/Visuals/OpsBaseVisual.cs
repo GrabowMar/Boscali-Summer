@@ -40,8 +40,8 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     private readonly Dictionary<int, Dressed> bases = new Dictionary<int, Dressed>(8);
     private readonly List<Placed> animating = new List<Placed>(96);
-    private readonly List<OpsPiece> pieces = new List<OpsPiece>(128);
-    private readonly List<OpsPlot> plots = new List<OpsPlot>(10);
+    private readonly List<OpsPiece> pieces = new List<OpsPiece>(256);
+    private readonly List<OpsPlot> plots = new List<OpsPlot>(20);
     private readonly HashSet<long> wanted = new HashSet<long>();
     private readonly List<long> dropKeys = new List<long>(32);
     private readonly HashSet<int> seen = new HashSet<int>();
@@ -152,17 +152,21 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             else if (!w.Moving && (w.Doctrine.Core > 0 || m.State == OpsService.ModuleLost))
                 OpsBaseLayout.Stores(m.Plot, m.State == OpsService.ModuleLost, ground, pieces);
         }
-        OpsBaseLayout.Perimeter(plots, w.Doctrine.Core, ground, pieces);
+        OpsBaseLayout.Perimeter(plots, w.Doctrine.Core, w.Doctrine.Fortify, w.Doctrine.Security, ground, pieces);
     }
 
-    // Unload supplies, assemble shelters, then raise tall structures.
+    // Ground pads appear first, then supplies, shelters/walls/bunkers, then tall masts and towers.
     private static float UnpackDelay(OpsProp prop) => prop switch
     {
+        OpsProp.HubPad or OpsProp.PadGravel or OpsProp.HelipadMat or OpsProp.LzPanels => 0f,
         OpsProp.TentS or OpsProp.TentM or OpsProp.TentMNet or OpsProp.TentL or OpsProp.TentLNet or
-            OpsProp.ShelterIso or OpsProp.TarpShade or OpsProp.NetSmall => 0.4f,
+            OpsProp.ShelterIso or OpsProp.TarpShade or OpsProp.NetSmall or
+            OpsProp.BunkerCmd or OpsProp.BunkerGuard or OpsProp.Twall4 or OpsProp.TwallCorner or
+            OpsProp.BarrierHesco6 or OpsProp.CheckpointHeavy or OpsProp.RevetmentHeavy => 0.4f,
         OpsProp.Watchtower or OpsProp.LightTower or OpsProp.MastLpda or OpsProp.MastWhips or
-            OpsProp.MastLattice or OpsProp.DishTripod or OpsProp.LightPole or OpsProp.Windsock => 0.9f,
-        _ => 0f,
+            OpsProp.MastLattice or OpsProp.DishTripod or OpsProp.LightPole or OpsProp.Windsock or
+            OpsProp.Flagpole or OpsProp.RadarMastAd => 0.9f,
+        _ => 0.15f,
     };
 
     private Placed Spawn(OpsBaseWire w, Transform root, in OpsPiece p, float start)
@@ -214,7 +218,8 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             float sz = (corner[2] + corner[3] - corner[0] - corner[1]) * 0.5f / MathF.Max(0.8f * dd, 0.5f);
             float roll = Mathf.Clamp(MathF.Atan(sx) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
             float pitch = Mathf.Clamp(-MathF.Atan(sz) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
-            centre.y = sum * 0.25f - SinkM;
+            float sink = OpsBaseLayout.IsGroundPad(p.Prop) ? 0.01f : SinkM;
+            centre.y = sum * 0.25f - sink;
             rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, roll);
         }
         pos = centre.ToLocalPosition();
@@ -223,7 +228,9 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     private static bool Upright(OpsProp prop) => prop switch
     {
         OpsProp.Watchtower or OpsProp.LightTower or OpsProp.MastLpda or OpsProp.MastWhips or OpsProp.MastLattice or
-            OpsProp.DishTripod or OpsProp.AsatErector or OpsProp.Windsock or OpsProp.LightPole or OpsProp.Genset => true,
+            OpsProp.DishTripod or OpsProp.AsatErector or OpsProp.Windsock or OpsProp.LightPole or OpsProp.Genset or
+            OpsProp.Flagpole or OpsProp.RadarMastAd or OpsProp.Twall4 or OpsProp.TwallCorner or
+            OpsProp.BunkerCmd or OpsProp.BunkerGuard or OpsProp.CheckpointHeavy or OpsProp.BarrierHesco6 => true,
         _ => false,
     };
 
@@ -262,12 +269,13 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     private static long Signature(OpsBaseWire w)
     {
-        long h = Mix(Mix(Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed), w.Doctrine.Core), w.Moving ? 1 : 0);
+        long h = Mix(Mix(Mix(Mix(Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed),
+            w.Doctrine.Core), w.Doctrine.Fortify), w.Doctrine.Security), w.Moving ? 1 : 0);
         for (int i = 0; i < w.Modules.Length; i++)
         {
             OpsModuleWire m = w.Modules[i];
             byte state = m.State == OpsService.ModuleOut ? OpsService.ModuleStanding : m.State;
-            h = Mix(Mix(Mix(Mix(Mix(Mix(h, m.Module), state), m.PlotSide), m.PlotZ), m.PlotShift), m.PlotYaw);
+            h = Mix(Mix(Mix(Mix(Mix(Mix(Mix(h, m.Module), state), m.PlotRing), m.PlotSide), m.PlotX), m.PlotZ), m.PlotYaw);
         }
         return h;
     }

@@ -77,7 +77,7 @@ public sealed class AvScrollView
 public sealed class AvSmoothScroll : ScrollRect
 {
     public const float Step = 56f;
-    private const float Sharpness = 22f * AvFxPacking.AnimationSpeed;
+    private const float Sharpness = AvMotion.ScrollSharpness;
 
     private Vector2 target, written;
     private RectTransform glideContent;
@@ -87,12 +87,12 @@ public sealed class AvSmoothScroll : ScrollRect
     {
         if (!IsActive() || content == null) return;
         Vector2 from = content.anchoredPosition;
-        if (gliding && content == glideContent && from == written && !AvFxDriver.ReducedMotion)
+        if (gliding && content == glideContent && from == written && !AvMotion.ReducedMotion)
         { content.anchoredPosition = target; UpdateBounds(); }
         base.OnScroll(data);
         target = content.anchoredPosition;
         StopMovement();
-        if (AvFxDriver.ReducedMotion) return;
+        if (AvMotion.ReducedMotion) return;
         content.anchoredPosition = from; UpdateBounds();
         written = from;
         glideContent = content;
@@ -119,7 +119,7 @@ public sealed class AvSmoothScroll : ScrollRect
             if (content == null || content != glideContent || content.anchoredPosition != written) StopMovement();
             else
             {
-                Vector2 p = AvFxDriver.ReducedMotion ? target :
+                Vector2 p = AvMotion.ReducedMotion ? target :
                     Vector2.Lerp(written, target, 1f - Mathf.Exp(-Sharpness * Time.unscaledDeltaTime));
                 if ((p - target).sqrMagnitude < 0.25f) { p = target; gliding = false; }
                 SetContentAnchoredPosition(p);
