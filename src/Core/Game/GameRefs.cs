@@ -656,6 +656,7 @@ internal static class GameRefs
         public static readonly FieldInfo LauncherFireInterval = Reflect.Field(typeof(MissileLauncher), "fireInterval");
         public static readonly FieldInfo LauncherReloadTime = Reflect.Field(typeof(MissileLauncher), "reloadTime");
         public static readonly FieldInfo LauncherLaunchTransforms = Reflect.Field(typeof(MissileLauncher), "launchTransforms");
+        public static readonly FieldInfo LauncherEjectionVelocity = Reflect.Field(typeof(MissileLauncher), "ejectionVelocity");
 
         private const BindingFlags DeclaredFields =
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -1326,6 +1327,7 @@ internal static class GameRefs
         CheckFieldType(GroundRefs.LauncherFireInterval, typeof(float), "MissileLauncher.fireInterval", missing);
         CheckFieldType(GroundRefs.LauncherReloadTime, typeof(float), "MissileLauncher.reloadTime", missing);
         CheckFieldType(GroundRefs.LauncherLaunchTransforms, typeof(Transform[]), "MissileLauncher.launchTransforms", missing);
+        CheckFieldType(GroundRefs.LauncherEjectionVelocity, typeof(Vector3), "MissileLauncher.ejectionVelocity", missing);
 
         Check(TheaterAndAiRefs.HangarGetAvailableAircraft, "Hangar.GetAvailableAircraft", missing);
         Check(TheaterAndAiRefs.HangarCanSpawnAircraft, "Hangar.CanSpawnAircraft", missing);

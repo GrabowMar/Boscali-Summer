@@ -70,6 +70,15 @@ internal static class GroundSpecs
         ArtPrefix = "BoscaliSummer.Ground.Tw7", Model = "BoscaliSummer.Ground.Tw7.model", PrefabHash = 0x42534734, // 'BSG4'
     };
 
+    // The TW-7 rig (nomodkit vehicles/tw7/art/SPEC.md): hip centre 3.40 m up (= the ride height), legs in the planes
+    // x = +-1.05, hip (0, 3.40) -> knee (0.83, 2.33) -> rear ankle (0, 1.81) in (forward, up) metres, a rigid lower leg
+    // and toe plate under the ankle. The knee points forward (the bird look is the rear ankle), so no reverse knee.
+    // Stride, stance centre and step keep the knee and the planted ankle within the art's +-30 deg and the hip within
+    // -40..+25 deg (GroundDomainTests); it walks at 0.94 Hz up to 2.5 m/s and runs at its 12.5 m/s off-road top speed.
+    public static readonly WalkerLegs Tw7Legs = new WalkerLegs(hipHeight: 3.40f, halfSpan: 1.05f, footOutset: 0f,
+        thigh: 1.354f, shin: 0.979f, ankleHeight: 1.81f, stride: 1.6f, stepHeight: 0.30f, duty: 0.6f, bobHeight: 0.06f,
+        reverseKnee: false, stanceCentre: -0.17f, walkSpeed: 2.5f, runSpeed: 12.5f, runDuty: 0.3f);
+
     public static readonly GroundSpec Ldc8 = new GroundSpec
     {
         Id = "ldc8", JsonKey = "BS_LDC8Roj", DonorKey = "Truck2-MLRS", UnitName = "LDC-8 Roj", Code = "LDC-8",
@@ -146,14 +155,23 @@ internal readonly struct WalkerLegs
     public readonly float AnkleHeight; // ankle above the sole
     public readonly float Stride;      // stance stroke of one foot, front to back
     public readonly float StepHeight;  // swing apex lift
-    public readonly float Duty;        // stance share of a gait cycle, 0.5..0.9
+    public readonly float Duty;        // stance share of a gait cycle walking, 0.5..0.9
     public readonly float BobHeight;   // body rise at mid-stance at walking pace
     public readonly bool ReverseKnee;  // knee behind the hip-to-ankle line (digitigrade); read it off the rest pose
+    public readonly float StanceCentre; // middle of the stance stroke, ahead of the hip (negative: behind it)
+    public readonly float WalkSpeed;   // foot speed of a full stride (Pace); 0 = always a full stride
+    public readonly float RunSpeed;    // foot speed where the stance share has fallen to RunDuty (Pace); 0 = never runs
+    public readonly float RunDuty;     // stance share at RunSpeed and above, below 0.5: both feet off the ground between steps
 
     public WalkerLegs(float hipHeight, float halfSpan, float footOutset, float thigh, float shin, float ankleHeight,
-        float stride, float stepHeight, float duty, float bobHeight, bool reverseKnee = true)
+        float stride, float stepHeight, float duty, float bobHeight, bool reverseKnee = true, float stanceCentre = 0f,
+        float walkSpeed = 0f, float runSpeed = 0f, float runDuty = 0f)
     {
         ReverseKnee = reverseKnee;
+        StanceCentre = stanceCentre;
+        WalkSpeed = walkSpeed;
+        RunSpeed = runSpeed;
+        RunDuty = runDuty;
         HipHeight = hipHeight;
         HalfSpan = halfSpan;
         FootOutset = footOutset;
@@ -196,12 +214,14 @@ internal readonly struct WalkerPose
     public readonly LegPose Left;
     public readonly LegPose Right;
     public readonly float Bob;     // body rise, m
+    public readonly float Sway;    // body shift toward the nose, m
 
-    public WalkerPose(LegPose left, LegPose right, float bob)
+    public WalkerPose(LegPose left, LegPose right, float bob, float sway = 0f)
     {
         Left = left;
         Right = right;
         Bob = bob;
+        Sway = sway;
     }
 }
 
@@ -214,6 +234,7 @@ internal static class GroundGait
     // Duty / Stride cycles per metre of foot travel; turning moves each foot HalfSpan metres per radian.
     public static float Advance(float phase, float distanceM, float yawRad, in WalkerLegs legs)
     {
+        if (!(legs.Stride > 0f)) return phase; // standing (Pace at rest): no stroke to time
         float travel = Math.Abs(distanceM) + Math.Abs(yawRad) * legs.HalfSpan;
         double next = phase + travel * legs.Duty / legs.Stride;
         return (float)(next - Math.Floor(next));
@@ -234,20 +255,45 @@ internal static class GroundGait
         right = (speed - arc) / total;
     }
 
-    // Left foot leads the cycle, the right one is half a cycle behind. The body is highest at each mid-stance.
-    public static WalkerPose Solve(in WalkerLegs legs, float phase, float shareLeft, float shareRight)
+    // The legs for a foot speed (|speed| + |yaw rate| * HalfSpan, m/s). Below WalkSpeed the stride, step, bob and stance
+    // centre shrink at the walking cadence, so a walker that slows down brings its feet in under the hips instead of
+    // sliding them; above it the stance share falls toward RunDuty at RunSpeed, so a fast walker runs (a longer cycle,
+    // the body lowest at mid-stance) instead of stepping ever faster. Feed the result to Advance and Solve alike: the
+    // stance foot then stays planted at any pace. A WalkSpeed of 0 returns the legs unchanged.
+    public static WalkerLegs Pace(in WalkerLegs legs, float footSpeed)
     {
-        float moving = Math.Max(Math.Abs(shareLeft), Math.Abs(shareRight));
-        float bob = legs.BobHeight * moving * (float)Math.Cos(4.0 * Math.PI * (phase - legs.Duty * 0.5f));
-        return new WalkerPose(Foot(legs, phase, shareLeft, bob), Foot(legs, phase + 0.5f, shareRight, bob), bob);
+        if (!(legs.WalkSpeed > 0f)) return legs;
+        float pace = Math.Abs(footSpeed);
+        float stroke = Math.Min(pace / legs.WalkSpeed, 1f);
+        float duty = legs.Duty, bob = legs.BobHeight;
+        if (legs.RunSpeed > legs.WalkSpeed && legs.RunDuty > 0f && legs.RunDuty < legs.Duty)
+        {
+            float run = Math.Min(Math.Max((pace - legs.WalkSpeed) / (legs.RunSpeed - legs.WalkSpeed), 0f), 1f);
+            duty += (legs.RunDuty - legs.Duty) * run;
+            bob *= 1f - 2f * run; // vaults over the stance leg walking, sinks onto it running
+        }
+        return new WalkerLegs(legs.HipHeight, legs.HalfSpan, legs.FootOutset, legs.Thigh, legs.Shin, legs.AnkleHeight,
+            legs.Stride * stroke, legs.StepHeight * stroke, duty, bob * stroke, legs.ReverseKnee, legs.StanceCentre * stroke,
+            legs.WalkSpeed, legs.RunSpeed, legs.RunDuty);
     }
 
-    private static LegPose Foot(in WalkerLegs legs, float legPhase, float share, float bob)
+    // Left foot leads the cycle, the right one is half a cycle behind. The body is highest at each mid-stance (lowest when
+    // Pace made BobHeight negative). sway and rise move the body (idle sway) while the feet stay where they stand.
+    public static WalkerPose Solve(in WalkerLegs legs, float phase, float shareLeft, float shareRight, float sway = 0f,
+        float rise = 0f)
+    {
+        float moving = Math.Max(Math.Abs(shareLeft), Math.Abs(shareRight));
+        float bob = legs.BobHeight * moving * (float)Math.Cos(4.0 * Math.PI * (phase - legs.Duty * 0.5f)) + rise;
+        return new WalkerPose(Foot(legs, phase, shareLeft, bob, sway), Foot(legs, phase + 0.5f, shareRight, bob, sway), bob, sway);
+    }
+
+    private static LegPose Foot(in WalkerLegs legs, float legPhase, float share, float bob, float sway)
     {
         float p = legPhase - (float)Math.Floor(legPhase);
-        if (p < legs.Duty) return Leg(legs, share * legs.Stride * (0.5f - p / legs.Duty), 0f, bob);
+        float centre = legs.StanceCentre - sway;
+        if (p < legs.Duty) return Leg(legs, centre + share * legs.Stride * (0.5f - p / legs.Duty), 0f, bob);
         double u = (p - legs.Duty) / (1f - legs.Duty);
-        float reach = share * legs.Stride * 0.5f * -(float)Math.Cos(Math.PI * u);
+        float reach = centre + share * legs.Stride * 0.5f * -(float)Math.Cos(Math.PI * u);
         float lift = Math.Abs(share) * legs.StepHeight * (float)Math.Sin(Math.PI * u);
         return Leg(legs, reach, lift, bob);
     }

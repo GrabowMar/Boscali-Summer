@@ -216,6 +216,32 @@ internal static class GroundBinding
         effectField.SetValue(gun, effects.ToArray());
     }
 
+    // Barrels that fire in turn instead of together (call after TakeGun/SetMuzzles): the Gun keeps one muzzle and its
+    // effects, and GroundGunAlternator swaps in the next barrel after every round and turns it onto the aim line at the
+    // turret's target range, so barrels far off the elevation axis (the TW-7's arms) still hit what the turret aims at.
+    internal static void AlternateMuzzles(Gun gun, Turret turret)
+    {
+        FieldInfo muzzleField = GameRefs.GroundRefs.GunMuzzles;
+        FieldInfo effectField = GameRefs.GroundRefs.GunMuzzleParticles;
+        if (gun == null || muzzleField == null || effectField == null) return;
+        if (!(muzzleField.GetValue(gun) is Transform[] muzzles) || muzzles.Length < 2) return;
+        ParticleSystem[] effects = effectField.GetValue(gun) as ParticleSystem[] ?? Array.Empty<ParticleSystem>();
+        int perMuzzle = effects.Length / muzzles.Length;
+        var grouped = new ParticleSystem[perMuzzle * muzzles.Length];
+        for (int i = 0; i < muzzles.Length; i++)
+        {
+            int k = 0;
+            foreach (ParticleSystem effect in effects)
+                if (effect != null && effect.transform.parent == muzzles[i] && k < perMuzzle) grouped[i * perMuzzle + k++] = effect;
+            if (k < perMuzzle) return; // SetMuzzles did not put the effects on the muzzles: leave the Gun as it is
+        }
+        var first = new ParticleSystem[perMuzzle];
+        Array.Copy(grouped, first, perMuzzle);
+        muzzleField.SetValue(gun, new[] { muzzles[0] });
+        effectField.SetValue(gun, first);
+        gun.gameObject.AddComponent<GroundGunAlternator>().Configure(gun, turret, muzzles, grouped, perMuzzle);
+    }
+
     // The launcher fires from our cell nodes in turn (+Z = launch direction). It deactivates its cells on enable, so
     // cells must be empty leaf nodes; rotate them here when the model cannot (vertical cells).
     internal static void SetCells(MissileLauncher launcher, IList<Transform> cells)
@@ -438,5 +464,64 @@ internal sealed class GroundTrackSync : MonoBehaviour
         Material scrolling = lead.sharedMaterial;
         for (int i = 0; i < followers.Length; i++)
             if (followers[i] != null && followers[i].sharedMaterial != scrolling) followers[i].sharedMaterial = scrolling;
+    }
+}
+
+// A Gun fires all its muzzles on every round (Gun.SpawnBullet); GroundBinding.AlternateMuzzles leaves it one, and this
+// refills the Gun's own one-muzzle and effect arrays with the next barrel's after each round (Gun.FixedUpdate spends one
+// ammo per round), on the host and on every client. Each physics step it also turns the barrel due next onto the aim
+// line at the turret target's range: the Turret aims the gun pivot, and a barrel 2 m off it would otherwise miss by 2 m.
+internal sealed class GroundGunAlternator : MonoBehaviour
+{
+    private const float DefaultRange = 500f; // m, no target (or a client that does not know it)
+
+    [SerializeField] private Gun gun;
+    [SerializeField] private Turret turret;
+    [SerializeField] private Transform[] muzzles;
+    [SerializeField] private ParticleSystem[] effects; // perMuzzle effects for each muzzle, in muzzle order
+    [SerializeField] private int perMuzzle;
+
+    private Transform[] muzzleSlot;
+    private ParticleSystem[] effectSlot;
+    private int next, lastAmmo;
+    private float range = DefaultRange;
+
+    internal void Configure(Gun owner, Turret aimer, Transform[] barrels, ParticleSystem[] barrelEffects, int effectsPerBarrel)
+    {
+        gun = owner;
+        turret = aimer;
+        muzzles = barrels;
+        effects = barrelEffects;
+        perMuzzle = effectsPerBarrel;
+    }
+
+    private void Awake()
+    {
+        if (gun == null) return;
+        muzzleSlot = GameRefs.GroundRefs.GunMuzzles?.GetValue(gun) as Transform[];
+        effectSlot = GameRefs.GroundRefs.GunMuzzleParticles?.GetValue(gun) as ParticleSystem[];
+        if (muzzleSlot == null || muzzleSlot.Length != 1 || effectSlot == null || effectSlot.Length != perMuzzle ||
+            muzzles == null || muzzles.Length < 2 || effects == null || effects.Length != perMuzzle * muzzles.Length)
+            muzzleSlot = null; // not the arrays AlternateMuzzles set up: leave the Gun alone
+        lastAmmo = gun.ammo;
+    }
+
+    private void FixedUpdate()
+    {
+        if (muzzleSlot == null) return;
+        int ammo = gun.ammo;
+        if (ammo < lastAmmo)
+        {
+            next = (next + 1) % muzzles.Length;
+            muzzleSlot[0] = muzzles[next];
+            for (int k = 0; k < perMuzzle; k++) effectSlot[k] = effects[next * perMuzzle + k];
+        }
+        lastAmmo = ammo;
+
+        Unit target = turret != null ? turret.GetTarget() : null;
+        Transform pivot = gun.transform;
+        if (target != null) range = Mathf.Clamp(Vector3.Distance(target.transform.position, pivot.position), 50f, 5000f);
+        Transform barrel = muzzles[next];
+        barrel.rotation = Quaternion.LookRotation(pivot.position + pivot.forward * range - barrel.position, pivot.up);
     }
 }
