@@ -61,7 +61,7 @@ internal static class AirframesEncyclopediaPatch
             Kr37Template.Register(__instance);
             Vanguard2GroundWiring.Register(__instance);
             GroundTemplates.Register(__instance);
-            ContentPack.ApplyHardpoints();
+            ContentPack.ApplyHardpoints(StationFitGate.Admits);
         }
         catch (Exception e)
         {

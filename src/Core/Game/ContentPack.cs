@@ -82,7 +82,7 @@ internal static class ContentPack
     }
 
     // Offers the pack's weapons on aircraft prefabs. Runs after the airframe templates have cloned their donors.
-    internal static void ApplyHardpoints()
+    internal static void ApplyHardpoints(Func<AircraftDefinition, HardpointSet, WeaponMount, bool> admits = null)
     {
         if (manifest == null || Encyclopedia.Lookup == null || Encyclopedia.WeaponLookup == null) return;
         foreach (ContentManifest.Hardpoint op in manifest.Hardpoints)
@@ -116,6 +116,7 @@ internal static class ContentPack
                         continue;
                     }
                     if (set.weaponOptions == null) set.weaponOptions = new List<WeaponMount>();
+                    if (admits != null && !admits((AircraftDefinition)unit, set, mount)) continue;
                     if (!set.weaponOptions.Contains(mount)) set.weaponOptions.Add(mount);
                 }
             }

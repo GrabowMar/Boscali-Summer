@@ -106,6 +106,8 @@ internal static class HailstormStore
             : gun.transform;
 
         GameObject art = StoreArt.Replace(root.transform, StoreArt.Hailstorm, f => f.GetComponent<ParticleSystemRenderer>() != null);
+        if (art != null && StoreArt.Bounds(root.transform, art.transform, out Bounds hung))
+            art.transform.localPosition -= Vector3.up * hung.max.y;
         if (art != null)
         {
             Transform artMuzzle = StoreArt.Joint(art.transform, "Muzzle");

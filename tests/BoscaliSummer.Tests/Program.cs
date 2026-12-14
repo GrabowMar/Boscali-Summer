@@ -28,6 +28,7 @@ internal static class Program
         CloudReducedTests.Run();
         BuildingDamageTests.Run();
         MapCodecTests.Run();
+        StationFitTests.Run();
         return TestRunner.Summary();
     }
 }

@@ -242,9 +242,11 @@ internal static class BlackoutStore
             Transform old = station.transform.Find("VanguardVisual");
             GameObject visual = StoreArt.Spawn(StoreArt.Blackout, station.transform);
             visual.name = "VanguardVisual";
+            // Pop-out wings ride folded, the pose the flight art starts from (BlackoutWingVisuals); spread they clip the next pylon.
+            RigJoint.Of(StoreArt.Joint(visual.transform, "WingL"), station.transform.up).Turn(-BlackoutWingVisuals.SwingDeg);
+            RigJoint.Of(StoreArt.Joint(visual.transform, "WingR"), station.transform.up).Turn(BlackoutWingVisuals.SwingDeg);
             if (old == null) continue;
             visual.transform.localPosition = old.localPosition;
-            visual.transform.localScale = old.localScale;
             Object.DestroyImmediate(old.gameObject);
         }
         return mount;
