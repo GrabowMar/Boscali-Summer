@@ -17,6 +17,9 @@ internal sealed class GroundCommandPost : GroundTemplate
 
     internal GroundCommandPost(GroundSpec spec) : base(spec) { }
 
+    // The stock wreck of every HLT / MSV variant is the burnt bare chassis: it stays, with our shelter charred on it.
+    protected override bool KeepsDonorBody => true;
+
     protected override void BindArt(GroundBuild build)
     {
         Transform upfit = build.Prefab.transform.Find(UpfitPath);

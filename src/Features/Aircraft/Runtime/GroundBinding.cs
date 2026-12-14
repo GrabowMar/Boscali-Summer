@@ -119,11 +119,18 @@ internal static class GroundBinding
             MeshFilter filter = node.GetComponent<MeshFilter>();
             UnitPart part = node.GetComponentInParent<UnitPart>(true);
             if (filter == null || filter.sharedMesh == null || part == null) continue;
-            Bounds box = InSpace(part.transform, node, filter.sharedMesh.bounds);
-            BoxCollider collider = part.gameObject.AddComponent<BoxCollider>();
-            collider.center = box.center;
-            collider.size = box.size;
+            FitCollider(part.gameObject.AddComponent<BoxCollider>(), node);
         }
+    }
+
+    // Boxes a collider around our node's mesh, in the collider's own space (a donor part that moved onto our art).
+    internal static void FitCollider(BoxCollider collider, Transform node)
+    {
+        MeshFilter filter = node != null ? node.GetComponent<MeshFilter>() : null;
+        if (collider == null || filter == null || filter.sharedMesh == null) return;
+        Bounds box = InSpace(collider.transform, node, filter.sharedMesh.bounds);
+        collider.center = box.center;
+        collider.size = box.size;
     }
 
     // ---- pivots ----
@@ -341,7 +348,9 @@ internal static class GroundBinding
     // 5 s after it dies a GroundVehicle hides its renderers and leaves a copy of its `wreckage` prefab, the donor's burnt
     // hull. The template gets its own wreck instead: the donor's (Wreckage, scorch decal, collider) with its meshes hidden
     // and our model on it, charred, in the bound pose, the collider fitted to it. GroundTemplate calls this after BindArt.
-    internal static void SetWreck(GroundBuild build)
+    // keepDonorBody (the command posts, whose stock chassis stays): the donor's burnt chassis and its colliders stay, and
+    // our charred parts get boxes from their col_* proxies.
+    internal static void SetWreck(GroundBuild build, bool keepDonorBody = false)
     {
         FieldInfo field = GameRefs.GroundRefs.VehicleWreckage;
         if (field == null || !(field.GetValue(build.Vehicle) is GameObject donor) || donor == null) return;
@@ -350,7 +359,7 @@ internal static class GroundBinding
         wreck.name = build.Spec.JsonKey + "_destroyed";
         wreck.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         wreck.transform.localScale = Vector3.one; // the game sets position and rotation, never scale
-        foreach (Renderer r in wreck.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+        if (!keepDonorBody) foreach (Renderer r in wreck.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
 
         var extent = new Bounds();
         bool any = false;
@@ -371,8 +380,9 @@ internal static class GroundBinding
             else extent = box;
             any = true;
         }
-        BoxCollider collider = wreck.GetComponent<BoxCollider>();
-        if (collider != null && any)
+        if (keepDonorBody)
+            foreach (Transform node in build.Prefixed("col_")) FitCollider(wreck.AddComponent<BoxCollider>(), node); // wreck = prefab frame
+        else if (any && wreck.TryGetComponent(out BoxCollider collider))
         {
             collider.center = extent.center;
             collider.size = extent.size;

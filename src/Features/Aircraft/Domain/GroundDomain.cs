@@ -31,14 +31,14 @@ internal static class GroundSpecs
     public const string Subsystem = "ground";
 
     // Command posts keep the donor truck's size, armour, speeds and ride height; both donors weigh 20 t (+1 t shelter).
-    // Both share one atlas; the art may ship one BSMP with two roots or two BSMPs, so Model is per variant.
+    // One shelter per truck: its own BSMP (the HLT one has a sub-frame) and its truck's paint on the shared UVs.
     public static readonly GroundSpec HltCommandPost = new GroundSpec
     {
         Id = "cp", JsonKey = "BS_HLTCommandPost", DonorKey = "HLT-R", UnitName = "HLT Command Post", Code = "HLT-CP",
         Description = "Stock HLT 8x8 carrying a command shelter. When it stops it raises a mast radar and two satcom " +
             "dishes and shares its radar picture over the datalink.",
         MassKg = 21000f, Value = 14f, RideHeightM = 0.9f,
-        ArtPrefix = "BoscaliSummer.Ground.Cp", Model = "BoscaliSummer.Ground.Cp.model", PrefabHash = 0x42534731, // 'BSG1'
+        ArtPrefix = "BoscaliSummer.Ground.CpHlt", Model = "BoscaliSummer.Ground.CpHlt.model", PrefabHash = 0x42534731, // 'BSG1'
     };
 
     public static readonly GroundSpec MsvCommandPost = new GroundSpec
@@ -47,7 +47,7 @@ internal static class GroundSpecs
         Description = "Stock MSV 8x8 carrying a command shelter. When it stops it raises a mast radar and two satcom " +
             "dishes and shares its radar picture over the datalink.",
         MassKg = 21000f, Value = 14f, RideHeightM = 1.26f,
-        ArtPrefix = "BoscaliSummer.Ground.Cp", Model = "BoscaliSummer.Ground.Cp.model", PrefabHash = 0x42534732, // 'BSG2'
+        ArtPrefix = "BoscaliSummer.Ground.CpMsv", Model = "BoscaliSummer.Ground.CpMsv.model", PrefabHash = 0x42534732, // 'BSG2'
     };
 
     public static readonly GroundSpec Rk6 = new GroundSpec
