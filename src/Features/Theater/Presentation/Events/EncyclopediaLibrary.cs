@@ -154,7 +154,7 @@ internal sealed class EncyclopediaLibrary
                 {
                     if (!EncyclopediaShelf.Held(def) || into.Count >= ShelfLimit) continue;
                     try { into.Add(BuildCard(def, shelf)); }
-                    catch (Exception) { }
+                    catch (Exception e) { ModLog.WarnOnce("EncyclopediaLibrary.BuildCard", e); }
                 }
             }
 
@@ -357,18 +357,18 @@ internal sealed class EncyclopediaLibrary
             {
                 Missile round = null;
                 try { round = d.unitPrefab.GetComponentInChildren<Missile>(); }
-                catch (Exception) { }
+                catch (Exception e) { ModLog.WarnOnce("EncyclopediaLibrary.Round", e); }
                 WeaponInfo weapon = null;
                 if (round != null)
                 {
                     try { weapon = round.GetWeaponInfo(); }
-                    catch (Exception) { }
+                    catch (Exception e) { ModLog.WarnOnce("EncyclopediaLibrary.WeaponInfo", e); }
                     try
                     {
                         if (round.TryGetComponent<MissileSeeker>(out var seeker))
                             card.Detail = (seeker.GetSeekerType() ?? string.Empty).Trim().ToUpperInvariant();
                     }
-                    catch (Exception) { }
+                    catch (Exception e) { ModLog.WarnOnce("EncyclopediaLibrary.Seeker", e); }
                 }
                 bool powered = round != null && SafeRead(() => round.CalcDeltaV()) > 0f;
                 card.Figures = new[]
