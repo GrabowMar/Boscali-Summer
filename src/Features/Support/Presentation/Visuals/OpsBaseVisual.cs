@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
@@ -11,31 +13,74 @@ using BoscaliSummer.Features.Support.Runtime;
 namespace BoscaliSummer.Features.Support.Visuals;
 
 /// <summary>
-/// Dresses every FOB this machine knows in its field kit. The props come from the shared procedural plan
-/// (<see cref="OpsBaseLayout"/>) run on the replicated plots and seed over this machine's own terrain, so every peer
-/// grows the same base without a single prop crossing the wire. Stores mark a delivery bay while the truck is
-/// inbound. The module unpacks when it parks, stays through sorties, and leaves scattered stores when lost.
-/// The perimeter grows with the core track. On a move, each plot reappears as its own truck arrives.
+/// Dresses every FOB this machine knows in its field kit and continuous FOB-wide terrain-draped compound surface.
+/// Newly built props play a smooth unpack animation individually, then collapse automatically via
+/// <see cref="OpsBaseBatcher"/> into two static multi-submesh objects per FOB (hero shadow casters + detail clutter)
+/// so a full 320-prop fortified fortress renders in ~3 MeshRenderers instead of 320 GameObjects. Destroyed module
+/// plots display charred rubble craters, scorched ground, initial fireballs, and rising black smoke plumes.
 /// </summary>
 internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 {
+    internal static OpsBaseVisual Active { get; private set; }
     internal static readonly string[] Prefabs = PrefabNames();
-    private const float PollS = 0.5f, UnpackS = 1.4f, FoldS = 0.7f, StaggerS = 0.06f, MaxStaggerS = 1.5f;
-    private const float CullHeight = 0.012f, MaxTiltDeg = 8f, SinkM = 0.04f, ForestWaitS = 30f;
+
+    private const float PollS = 0.5f, UnpackS = 1.4f, FoldS = 0.7f, StaggerS = 0.045f, MaxStaggerS = 1.2f;
+    private const float CullHeight = 0.012f, MaxTiltDeg = 8f, MaxPadTiltDeg = 12f, MaxPadLiftM = 0.24f, SinkM = 0.04f, ForestWaitS = 30f;
+    private const int MaxRuinPlumesPerBase = 4;
+    private const float RuinPlumeCullDistSq = 4500f * 4500f;
 
     private sealed class Placed
     {
+        public int BaseId;
+        public long Key;
+        public OpsProp Prop;
         public Transform T;
         public Vector3 Scale;
+        public GlobalPosition GlobalPos;
+        public Quaternion WorldRot;
         public float Start;
         public bool Folding, Animating;
     }
 
+    private sealed class RuinPlume
+    {
+        public byte Module;
+        public GameObject Go;
+        public GlobalPosition GlobalPos;
+        public bool Sleeping;
+    }
+
     private sealed class Dressed
     {
+        public int BaseId;
         public long Signature;
+        public long GroundSignature;
         public Transform Root;
-        public readonly Dictionary<long, Placed> Props = new Dictionary<long, Placed>(96);
+        public GlobalPosition OriginGlobal;
+        public OpsBaseGround.Surface Ground;
+        public OpsBaseBatcher.Baked StaticBatch;
+        public bool NeedsBake;
+        public int KnownLostMask;
+        public readonly Dictionary<long, OpsBaseBatcher.SettledSpec> Settled = new Dictionary<long, OpsBaseBatcher.SettledSpec>(256);
+        public readonly Dictionary<long, Placed> Props = new Dictionary<long, Placed>(64);
+        public readonly List<RuinPlume> Plumes = new List<RuinPlume>(MaxRuinPlumesPerBase);
+
+        public void DisposeAll()
+        {
+            if (Ground != null) { Ground.Dispose(); Ground = null; }
+            if (StaticBatch != null) { StaticBatch.Dispose(); StaticBatch = null; }
+            ClearPlumes();
+            Settled.Clear();
+            Props.Clear();
+            if (Root != null) { Destroy(Root.gameObject); Root = null; }
+        }
+
+        public void ClearPlumes()
+        {
+            for (int i = 0; i < Plumes.Count; i++)
+                if (Plumes[i].Go != null) Destroy(Plumes[i].Go);
+            Plumes.Clear();
+        }
     }
 
     private readonly Dictionary<int, Dressed> bases = new Dictionary<int, Dressed>(8);
@@ -46,18 +91,38 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     private readonly List<long> dropKeys = new List<long>(32);
     private readonly HashSet<int> seen = new HashSet<int>();
     private readonly List<int> goneIds = new List<int>(4);
+    private readonly List<OpsBaseBatcher.SettledSpec> bakeScratch = new List<OpsBaseBatcher.SettledSpec>(256);
+    private readonly List<OpsBaseBatcher.SettledSpec> unbatchedScratch = new List<OpsBaseBatcher.SettledSpec>(16);
     private readonly float[] corner = new float[4];
     private float nextPollAt, failedUntil;
 
+    private void Awake() => Active = this;
+
+    internal int ActivePropCount(int baseId) =>
+        bases.TryGetValue(baseId, out Dressed d) ? d.Settled.Count + d.Props.Count : 0;
+
+    internal int ActiveRendererCount(int baseId)
+    {
+        if (!bases.TryGetValue(baseId, out Dressed d) || d.Root == null) return 0;
+        int n = 0;
+        foreach (MeshRenderer r in d.Root.GetComponentsInChildren<MeshRenderer>(false))
+            if (r != null && r.enabled) n++;
+        return n;
+    }
+
     public void ResetForScene()
     {
-        foreach (Dressed d in bases.Values) if (d.Root != null) Destroy(d.Root.gameObject);
+        foreach (Dressed d in bases.Values) d.DisposeAll();
         bases.Clear();
         animating.Clear();
         nextPollAt = failedUntil = 0f;
     }
 
-    private void OnDestroy() => ResetForScene();
+    private void OnDestroy()
+    {
+        ResetForScene();
+        if (ReferenceEquals(Active, this)) Active = null;
+    }
 
     private void Update()
     {
@@ -66,7 +131,12 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         if (animating.Count > 0) Animate(now);
         if (now < nextPollAt || now < failedUntil) return;
         nextPollAt = now + PollS;
-        try { Poll(now); }
+        try
+        {
+            Poll(now);
+            FlushPendingBakes();
+            CullRuinPlumes();
+        }
         catch (Exception ex) { failedUntil = now + 5f; ModLog.WarnOnce("OpsBaseVisual.Poll", ex); }
     }
 
@@ -82,7 +152,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         {
             OpsBaseWire w = wires[i];
             seen.Add(w.Id);
-            if (!bases.TryGetValue(w.Id, out Dressed d)) bases.Add(w.Id, d = new Dressed());
+            if (!bases.TryGetValue(w.Id, out Dressed d)) bases.Add(w.Id, d = new Dressed { BaseId = w.Id });
             long sig = Signature(w);
             if (d.Signature == sig && d.Root != null) continue;
             d.Signature = sig;
@@ -93,12 +163,13 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         for (int i = 0; i < goneIds.Count; i++)
         {
             Dressed d = bases[goneIds[i]];
-            if (d.Root != null) Destroy(d.Root.gameObject);
+            RemoveAnimatingForBase(goneIds[i]);
+            d.DisposeAll();
             bases.Remove(goneIds[i]);
         }
     }
 
-    /// <summary>Plans the base's kit and brings the scene to it: new props unpack, props no longer planned fold away.</summary>
+    /// <summary>Plans the base's kit, updates the FOB-wide terrain ground, animates new/removed kit, and schedules static batching.</summary>
     private void Dress(OpsBaseWire w, Dressed d, float now)
     {
         if (d.Root == null)
@@ -106,25 +177,59 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             d.Root = new GameObject("BoscaliSummer FOB #" + w.Id).transform;
             d.Root.SetParent(Datum.origin, false);
         }
+        d.OriginGlobal = OpsService.World(w.X, w.Z, w.Heading, 0f, 0f);
+
         Plan(w, plots, pieces);
+
+        long gSig = GroundSignature(w);
+        if (d.Ground == null || d.GroundSignature != gSig)
+        {
+            d.GroundSignature = gSig;
+            OpsBaseGround.Rebuild(w, plots, d.Root, ref d.Ground);
+        }
 
         long pose = Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed);
         wanted.Clear();
         int fresh = 0;
-        // Clear out staged stores before the structures occupying their footprint rise.
-        float start = d.Props.Count == 0 ? now : now + FoldS;
+        bool hadAny = d.Settled.Count > 0 || d.Props.Count > 0;
+        float start = !hadAny ? now : now + FoldS * 0.5f;
+
         for (int i = 0; i < pieces.Count; i++)
         {
             OpsPiece p = pieces[i];
             long key = Key(pose, in p);
-            if (!wanted.Add(key) || d.Props.ContainsKey(key)) continue;
-            Placed placed = Spawn(w, d.Root, in p, start + UnpackDelay(p.Prop) + MathF.Min(fresh++ * StaggerS, MaxStaggerS));
+            if (!wanted.Add(key) || d.Settled.ContainsKey(key) || d.Props.ContainsKey(key)) continue;
+
+            // Fast-path: bulk compound init (> 45 props) and instant battle-damage ruins/rubble bake directly
+            // into the static batch without a slow construction unpack animation.
+            if ((!hadAny && pieces.Count > 45) || p.Prop is OpsProp.RubbleCrater or OpsProp.WreckedWall)
+            {
+                Pose(w, in p, out GlobalPosition gPos, out Quaternion rot);
+                d.Settled[key] = new OpsBaseBatcher.SettledSpec(key, p.Prop, gPos, rot);
+                d.NeedsBake = true;
+                continue;
+            }
+
+            Placed placed = Spawn(w, d.BaseId, key, d.Root, in p, start + UnpackDelay(p.Prop) + MathF.Min(fresh++ * StaggerS, MaxStaggerS));
             if (placed == null) continue;
             d.Props.Add(key, placed);
             Track(placed);
         }
+
+        // Remove dropped props from the static batch (e.g. breached walls or destroyed module structures).
         dropKeys.Clear();
-        foreach (KeyValuePair<long, Placed> kv in d.Props) if (!wanted.Contains(kv.Key)) dropKeys.Add(kv.Key);
+        foreach (KeyValuePair<long, OpsBaseBatcher.SettledSpec> kv in d.Settled)
+            if (!wanted.Contains(kv.Key)) dropKeys.Add(kv.Key);
+        if (dropKeys.Count > 0)
+        {
+            for (int i = 0; i < dropKeys.Count; i++) d.Settled.Remove(dropKeys[i]);
+            d.NeedsBake = true;
+        }
+
+        // Fold any still-individual props no longer planned.
+        dropKeys.Clear();
+        foreach (KeyValuePair<long, Placed> kv in d.Props)
+            if (!wanted.Contains(kv.Key)) dropKeys.Add(kv.Key);
         for (int i = 0; i < dropKeys.Count; i++)
         {
             Placed p = d.Props[dropKeys[i]];
@@ -135,6 +240,195 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             p.Start = now;
             Track(p);
         }
+
+        // Immediate rebake when walls/modules were removed or bulk-initialized so gaps/ruins appear cleanly right away.
+        if (d.NeedsBake && !HasAnimatingUnpack(d.BaseId))
+            BakeBase(d);
+
+        SyncRuinFx(w, d);
+    }
+
+    private void FlushPendingBakes()
+    {
+        foreach (Dressed d in bases.Values)
+        {
+            if (d.Root == null) continue;
+            if (!d.NeedsBake && d.Props.Count == 0) continue;
+            if (HasAnimatingForBase(d.BaseId)) continue;
+            BakeBase(d);
+        }
+    }
+
+    private void BakeBase(Dressed d)
+    {
+        d.NeedsBake = false;
+        if (d.Root == null) return;
+
+        // Promote every settled individual prop into d.Settled and destroy its temporary GameObject.
+        if (d.Props.Count > 0)
+        {
+            dropKeys.Clear();
+            foreach (KeyValuePair<long, Placed> kv in d.Props)
+            {
+                Placed p = kv.Value;
+                if (p.Animating || p.Folding) continue;
+                d.Settled[p.Key] = new OpsBaseBatcher.SettledSpec(p.Key, p.Prop, p.GlobalPos, p.WorldRot);
+                if (p.T != null) Destroy(p.T.gameObject);
+                dropKeys.Add(kv.Key);
+            }
+            for (int i = 0; i < dropKeys.Count; i++) d.Props.Remove(dropKeys[i]);
+        }
+
+        if (d.StaticBatch != null)
+        {
+            d.StaticBatch.Dispose();
+            d.StaticBatch = null;
+        }
+        if (d.Settled.Count == 0) return;
+
+        bakeScratch.Clear();
+        foreach (OpsBaseBatcher.SettledSpec spec in d.Settled.Values) bakeScratch.Add(spec);
+        d.StaticBatch = OpsBaseBatcher.Bake(d.BaseId, d.Root, d.OriginGlobal, bakeScratch, unbatchedScratch);
+
+        // Fallback: if any prop mesh wasn't readable, keep it rendered as a standalone GameObject so nothing disappears.
+        for (int i = 0; i < unbatchedScratch.Count; i++)
+        {
+            OpsBaseBatcher.SettledSpec u = unbatchedScratch[i];
+            d.Settled.Remove(u.Key);
+            GameObject go = SpaceBundleCache.Spawn(OpsBaseLayout.PrefabName(u.Prop), d.Root, null);
+            if (go == null) continue;
+            go.transform.SetPositionAndRotation(u.GlobalPos.ToLocalPosition(), u.WorldRot);
+            d.Props[u.Key] = new Placed
+            {
+                BaseId = d.BaseId, Key = u.Key, Prop = u.Prop, T = go.transform,
+                Scale = go.transform.localScale, GlobalPos = u.GlobalPos, WorldRot = u.WorldRot,
+            };
+        }
+    }
+
+    private void SyncRuinFx(OpsBaseWire w, Dressed d)
+    {
+        if (d.Root == null || w.Modules == null) return;
+        int lostMask = 0;
+        for (int i = 0; i < w.Modules.Length; i++)
+            if (w.Modules[i].State == OpsService.ModuleLost) lostMask |= 1 << (w.Modules[i].Module & 31);
+
+        int newlyLost = lostMask & ~d.KnownLostMask;
+        d.KnownLostMask = lostMask;
+
+        // Fire dramatic client explosion fireball on freshly destroyed module plots.
+        if (newlyLost != 0)
+        {
+            for (int i = 0; i < w.Modules.Length; i++)
+            {
+                OpsModuleWire m = w.Modules[i];
+                if (((newlyLost >> (m.Module & 31)) & 1) == 0) continue;
+                OpsPlot plot = m.Plot;
+                OpsBaseLayout.ToBase(in plot, plot.Ring > 0 ? 10.6f : 4.5f, 0f, 0f, out float rx, out float rz, out _);
+                Vector3 at = OpsService.World(w.X, w.Z, w.Heading, rx, rz).ToLocalPosition() + Vector3.up * 0.5f;
+                ParticleFx.Spawn("fx-fuel-fireball", at, Quaternion.identity, 1.3f, Datum.origin);
+            }
+        }
+
+        // Remove plumes whose modules were rebuilt.
+        for (int i = d.Plumes.Count - 1; i >= 0; i--)
+        {
+            if (((lostMask >> (d.Plumes[i].Module & 31)) & 1) != 0) continue;
+            if (d.Plumes[i].Go != null) Destroy(d.Plumes[i].Go);
+            d.Plumes.RemoveAt(i);
+        }
+
+        // Spawn smoldering black-smoke plumes on up to MaxRuinPlumesPerBase destroyed module plots.
+        for (int i = 0; i < w.Modules.Length && d.Plumes.Count < MaxRuinPlumesPerBase; i++)
+        {
+            OpsModuleWire m = w.Modules[i];
+            if (m.State != OpsService.ModuleLost) continue;
+            bool exists = false;
+            for (int p = 0; p < d.Plumes.Count; p++) if (d.Plumes[p].Module == m.Module) { exists = true; break; }
+            if (exists) continue;
+
+            OpsPlot plot = m.Plot;
+            OpsBaseLayout.ToBase(in plot, plot.Ring > 0 ? 10.6f : 4.5f, 0f, 0f, out float rx, out float rz, out _);
+            GlobalPosition gAt = OpsService.World(w.X, w.Z, w.Heading, rx, rz);
+            gAt.y += 0.35f;
+            GameObject plumeGo = CreateRuinSmokePlume(d.Root, gAt.ToLocalPosition(), "FOB_RuinSmoke_" + m.Module);
+            if (plumeGo != null) d.Plumes.Add(new RuinPlume { Module = m.Module, Go = plumeGo, GlobalPos = gAt });
+        }
+    }
+
+    private void CullRuinPlumes()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        Vector3 eye = cam.transform.position;
+        foreach (Dressed d in bases.Values)
+        {
+            for (int i = 0; i < d.Plumes.Count; i++)
+            {
+                RuinPlume p = d.Plumes[i];
+                if (p.Go == null) continue;
+                bool sleep = (p.GlobalPos.ToLocalPosition() - eye).sqrMagnitude > RuinPlumeCullDistSq;
+                if (p.Sleeping == sleep) continue;
+                p.Sleeping = sleep;
+                p.Go.SetActive(!sleep);
+            }
+        }
+    }
+
+    private static GameObject CreateRuinSmokePlume(Transform parent, Vector3 worldPos, string name)
+    {
+        Material mat = SmokeFx.Puff;
+        if (mat == null) return null;
+
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.SetPositionAndRotation(worldPos, Quaternion.Euler(-90f, 0f, 0f));
+
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ParticleSystem.MainModule main = ps.main;
+        main.playOnAwake = true;
+        main.loop = true;
+        main.duration = 6f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(5.5f, 8.5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 3.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(3.0f, 5.2f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.14f, 0.13f, 0.12f, 0.72f),
+            new Color(0.24f, 0.21f, 0.18f, 0.62f));
+        main.gravityModifier = -0.06f;
+        main.maxParticles = 28;
+        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
+        main.customSimulationSpace = Datum.origin;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 4.2f;
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 12f;
+        shape.radius = 2.0f;
+
+        ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.55f), new Keyframe(0.35f, 1.35f), new Keyframe(1f, 2.4f)));
+
+        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+        col.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(new Color(0.28f, 0.18f, 0.10f), 0f), new GradientColorKey(new Color(0.12f, 0.12f, 0.12f), 0.18f), new GradientColorKey(new Color(0.22f, 0.22f, 0.22f), 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.75f, 0.12f), new GradientAlphaKey(0.45f, 0.65f), new GradientAlphaKey(0f, 1f) });
+        col.color = grad;
+
+        ParticleSystemRenderer pr = go.GetComponent<ParticleSystemRenderer>();
+        pr.renderMode = ParticleSystemRenderMode.Billboard;
+        pr.sharedMaterial = mat;
+        pr.shadowCastingMode = ShadowCastingMode.Off;
+        pr.receiveShadows = false;
+        ps.Play(true);
+        return go;
     }
 
     internal static void Plan(OpsBaseWire w, List<OpsPlot> plots, List<OpsPiece> pieces)
@@ -152,30 +446,33 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             else if (!w.Moving && (w.Doctrine.Core > 0 || m.State == OpsService.ModuleLost))
                 OpsBaseLayout.Stores(m.Plot, m.State == OpsService.ModuleLost, ground, pieces);
         }
-        OpsBaseLayout.Perimeter(plots, w.Doctrine.Core, w.Doctrine.Fortify, w.Doctrine.Security, ground, pieces);
+        OpsBaseLayout.Perimeter(plots, w.Doctrine.Core, w.Doctrine.Fortify, w.Doctrine.Security, ground, pieces, w.BreachedMask, w.Seed);
     }
 
-    // Ground pads appear first, then supplies, shelters/walls/bunkers, then tall masts and towers.
+    // Ground frames & craters appear first, then supplies, shelters/walls/bunkers, then tall masts and towers.
     private static float UnpackDelay(OpsProp prop) => prop switch
     {
-        OpsProp.HubPad or OpsProp.PadGravel or OpsProp.HelipadMat or OpsProp.LzPanels => 0f,
+        OpsProp.HubPad or OpsProp.PadGravel or OpsProp.HelipadMat or OpsProp.LzPanels or OpsProp.RoadPlate or
+            OpsProp.PlotApron or OpsProp.RubbleCrater or OpsProp.WreckedWall => 0f,
         OpsProp.TentS or OpsProp.TentM or OpsProp.TentMNet or OpsProp.TentL or OpsProp.TentLNet or
             OpsProp.ShelterIso or OpsProp.TarpShade or OpsProp.NetSmall or
             OpsProp.BunkerCmd or OpsProp.BunkerGuard or OpsProp.Twall4 or OpsProp.TwallCorner or
-            OpsProp.BarrierHesco6 or OpsProp.CheckpointHeavy or OpsProp.RevetmentHeavy => 0.4f,
+            OpsProp.BarrierHesco6 or OpsProp.CheckpointHeavy or OpsProp.RevetmentHeavy or
+            OpsProp.HescoDivider or OpsProp.ConexStack or OpsProp.JerseyBarrier6 or
+            OpsProp.FuelFarm or OpsProp.MotorPool or OpsProp.CommsShelter or OpsProp.HeliPadFuel => 0.35f,
         OpsProp.Watchtower or OpsProp.LightTower or OpsProp.MastLpda or OpsProp.MastWhips or
             OpsProp.MastLattice or OpsProp.DishTripod or OpsProp.LightPole or OpsProp.Windsock or
-            OpsProp.Flagpole or OpsProp.RadarMastAd => 0.9f,
+            OpsProp.Flagpole or OpsProp.RadarMastAd => 0.75f,
         _ => 0.15f,
     };
 
-    private Placed Spawn(OpsBaseWire w, Transform root, in OpsPiece p, float start)
+    private Placed Spawn(OpsBaseWire w, int baseId, long key, Transform root, in OpsPiece p, float start)
     {
         GameObject go = SpaceBundleCache.Spawn(OpsBaseLayout.PrefabName(p.Prop), root, null);
         if (go == null) return null;
         Transform t = go.transform;
-        Pose(w, in p, out Vector3 pos, out Quaternion rot);
-        t.SetPositionAndRotation(pos, rot);
+        Pose(w, in p, out GlobalPosition gPos, out Quaternion rot);
+        t.SetPositionAndRotation(gPos.ToLocalPosition(), rot);
         Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length > 0)
         {
@@ -183,17 +480,21 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             lod.SetLODs(new[] { new LOD(CullHeight, renderers) });
             lod.RecalculateBounds();
         }
-        var placed = new Placed { T = t, Scale = t.localScale, Start = start };
+        var placed = new Placed
+        {
+            BaseId = baseId, Key = key, Prop = p.Prop, T = t,
+            Scale = t.localScale, GlobalPos = gPos, WorldRot = rot, Start = start,
+        };
         t.localScale = Unpacked(placed.Scale, 0f);
         go.SetActive(false);
         return placed;
     }
 
     /// <summary>
-    /// Ground-hugging kit (tents, sandbags, wire, nets) lies on the slope under it; masts, towers and poles stand
-    /// plumb on their lowest corner so nothing floats.
+    /// Ground-hugging kit (tents, sandbags, wire, nets, craters) lies on the slope under it; masts, towers, walls
+    /// and rigid shelters stand plumb on their lowest corner so nothing floats.
     /// </summary>
-    private void Pose(OpsBaseWire w, in OpsPiece p, out Vector3 pos, out Quaternion rot)
+    private void Pose(OpsBaseWire w, in OpsPiece p, out GlobalPosition pos, out Quaternion rot)
     {
         (float wd, float dd) = OpsBaseLayout.Foot(p.Prop);
         float r = p.Yaw * Mathf.Deg2Rad, c = MathF.Cos(r), s = MathF.Sin(r);
@@ -212,17 +513,54 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             centre.y = lo;
             rot = Quaternion.Euler(0f, yaw, 0f);
         }
+        else if (OpsBaseLayout.IsGroundPad(p.Prop))
+        {
+            float sx = (corner[1] + corner[3] - corner[0] - corner[2]) * 0.5f / MathF.Max(0.8f * wd, 0.5f);
+            float sz = (corner[2] + corner[3] - corner[0] - corner[1]) * 0.5f / MathF.Max(0.8f * dd, 0.5f);
+            float roll = Mathf.Clamp(MathF.Atan(sx) * Mathf.Rad2Deg, -MaxPadTiltDeg, MaxPadTiltDeg);
+            float pitch = Mathf.Clamp(-MathF.Atan(sz) * Mathf.Rad2Deg, -MaxPadTiltDeg, MaxPadTiltDeg);
+            Quaternion tilt = Quaternion.Euler(pitch, 0f, roll);
+            float avgY = sum * 0.25f;
+
+            float maxDev = MathF.Max(0f, centre.y - avgY);
+            for (int i = 0; i < 4; i++)
+            {
+                float px = ((i & 1) == 0 ? -0.4f : 0.4f) * wd, pz = ((i & 2) == 0 ? -0.4f : 0.4f) * dd;
+                float dy = (tilt * new Vector3(px, 0f, pz)).y;
+                float dev = corner[i] - (avgY + dy);
+                if (dev > maxDev) maxDev = dev;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float px = i == 0 ? -0.4f * wd : i == 1 ? 0.4f * wd : 0f;
+                float pz = i == 2 ? -0.4f * dd : i == 3 ? 0.4f * dd : 0f;
+                float my = OpsService.World(w.X, w.Z, w.Heading, p.X + px * c + pz * s, p.Z - px * s + pz * c).y;
+                float dy = (tilt * new Vector3(px, 0f, pz)).y;
+                float dev = my - (avgY + dy);
+                if (dev > maxDev) maxDev = dev;
+            }
+            float liftOverHump = MathF.Min(maxDev, MaxPadLiftM);
+            float layerLift = p.Prop switch
+            {
+                OpsProp.PlotApron => 0.16f,
+                OpsProp.HubPad => 0.16f,
+                OpsProp.HelipadMat or OpsProp.LzPanels => 0.205f,
+                _ => 0.17f,
+            };
+            centre.y = avgY + liftOverHump * 0.45f + layerLift;
+            rot = Quaternion.Euler(0f, yaw, 0f) * tilt;
+        }
         else
         {
             float sx = (corner[1] + corner[3] - corner[0] - corner[2]) * 0.5f / MathF.Max(0.8f * wd, 0.5f);
             float sz = (corner[2] + corner[3] - corner[0] - corner[1]) * 0.5f / MathF.Max(0.8f * dd, 0.5f);
             float roll = Mathf.Clamp(MathF.Atan(sx) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
             float pitch = Mathf.Clamp(-MathF.Atan(sz) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
-            float sink = OpsBaseLayout.IsGroundPad(p.Prop) ? 0.01f : SinkM;
-            centre.y = sum * 0.25f - sink;
+            float yOff = p.Prop is OpsProp.Wire6 or OpsProp.Berm6 ? -SinkM : 0.11f;
+            centre.y = sum * 0.25f + yOff;
             rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, roll);
         }
-        pos = centre.ToLocalPosition();
+        pos = centre;
     }
 
     private static bool Upright(OpsProp prop) => prop switch
@@ -230,9 +568,31 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         OpsProp.Watchtower or OpsProp.LightTower or OpsProp.MastLpda or OpsProp.MastWhips or OpsProp.MastLattice or
             OpsProp.DishTripod or OpsProp.AsatErector or OpsProp.Windsock or OpsProp.LightPole or OpsProp.Genset or
             OpsProp.Flagpole or OpsProp.RadarMastAd or OpsProp.Twall4 or OpsProp.TwallCorner or
-            OpsProp.BunkerCmd or OpsProp.BunkerGuard or OpsProp.CheckpointHeavy or OpsProp.BarrierHesco6 => true,
+            OpsProp.BunkerCmd or OpsProp.BunkerGuard or OpsProp.CheckpointHeavy or OpsProp.BarrierHesco6 or
+            OpsProp.HescoDivider or OpsProp.ConexStack or OpsProp.JerseyBarrier6 or
+            OpsProp.FuelFarm or OpsProp.MotorPool or OpsProp.CommsShelter or OpsProp.HeliPadFuel or OpsProp.WreckedWall => true,
         _ => false,
     };
+
+    private bool HasAnimatingForBase(int baseId)
+    {
+        for (int i = 0; i < animating.Count; i++)
+            if (animating[i].BaseId == baseId) return true;
+        return false;
+    }
+
+    private bool HasAnimatingUnpack(int baseId)
+    {
+        for (int i = 0; i < animating.Count; i++)
+            if (animating[i].BaseId == baseId && !animating[i].Folding) return true;
+        return false;
+    }
+
+    private void RemoveAnimatingForBase(int baseId)
+    {
+        for (int i = animating.Count - 1; i >= 0; i--)
+            if (animating[i].BaseId == baseId) animating.RemoveAt(i);
+    }
 
     private void Track(Placed p)
     {
@@ -259,7 +619,11 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             animating.RemoveAt(i);
             p.Animating = false;
             if (p.Folding) Destroy(p.T.gameObject);
-            else p.T.localScale = p.Scale;
+            else
+            {
+                p.T.localScale = p.Scale;
+                if (bases.TryGetValue(p.BaseId, out Dressed d)) d.NeedsBake = true;
+            }
         }
     }
 
@@ -269,13 +633,26 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     private static long Signature(OpsBaseWire w)
     {
-        long h = Mix(Mix(Mix(Mix(Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed),
-            w.Doctrine.Core), w.Doctrine.Fortify), w.Doctrine.Security), w.Moving ? 1 : 0);
+        long h = Mix(Mix(Mix(Mix(Mix(Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed),
+            w.Doctrine.Core), w.Doctrine.Fortify), w.Doctrine.Security), w.Moving ? 1 : 0), w.BreachedMask);
         for (int i = 0; i < w.Modules.Length; i++)
         {
             OpsModuleWire m = w.Modules[i];
             byte state = m.State == OpsService.ModuleOut ? OpsService.ModuleStanding : m.State;
             h = Mix(Mix(Mix(Mix(Mix(Mix(Mix(h, m.Module), state), m.PlotRing), m.PlotSide), m.PlotX), m.PlotZ), m.PlotYaw);
+        }
+        return h;
+    }
+
+    private static long GroundSignature(OpsBaseWire w)
+    {
+        long h = Mix(Mix(Mix(Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed),
+            w.Doctrine.Core), Math.Max(w.Doctrine.Fortify, w.Doctrine.Core >= 3 ? (byte)1 : (byte)0)), w.BreachedMask);
+        for (int i = 0; i < w.Modules.Length; i++)
+        {
+            OpsModuleWire m = w.Modules[i];
+            int lostFlag = m.State == OpsService.ModuleLost ? 1 : 0;
+            h = Mix(Mix(Mix(Mix(Mix(Mix(h, m.PlotRing), m.PlotSide), m.PlotX), m.PlotZ), m.PlotYaw), lostFlag);
         }
         return h;
     }

@@ -133,20 +133,18 @@ internal static class OpsBaseTests
             });
         });
 
-        TestRunner.Run("OpsBaseLayout recipes stay in their plot, clear of the truck, and 0.8 m apart", () =>
+        TestRunner.Run("OpsBaseLayout recipes (primary & alt variants) stay in their plot, clear of the truck, and 0.8 m apart", () =>
         {
             var items = new List<(OpsProp Prop, float U, float V, float Yaw, bool Nested)>();
             var bad = new List<string>();
-            for (int m = 0; m < OpsDoctrine.ModuleCount; m++)
+            void CheckSet(OpsModule mod, string tag)
             {
-                items.Clear();
-                OpsBaseLayout.RecipeItems((OpsModule)m, items);
-                if (items.Count < 4) bad.Add($"{(OpsModule)m} has no recipe");
+                if (items.Count < 4) bad.Add($"{mod}{tag} has no recipe");
                 for (int i = 0; i < items.Count; i++)
                 {
                     var it = items[i];
                     OpsBaseLayout.HalfExtents(it.Prop, it.Yaw, out float hu, out float hv);
-                    string at = $"{(OpsModule)m} {it.Prop} at ({it.U}, {it.V})";
+                    string at = $"{mod}{tag} {it.Prop} at ({it.U}, {it.V})";
                     if (it.U - hu < OpsBaseLayout.PlotU0 - 0.05f) bad.Add($"{at} crowds the truck (inner edge {it.U - hu:0.00})");
                     if (it.U + hu > OpsBaseLayout.PlotU1 + 0.05f) bad.Add($"{at} leaves the plot (outer edge {it.U + hu:0.00})");
                     if (MathF.Abs(it.V) + hv > OpsBaseLayout.PlotHalfV + 0.05f) bad.Add($"{at} leaves the plot (v edge {MathF.Abs(it.V) + hv:0.00})");
@@ -154,11 +152,19 @@ internal static class OpsBaseTests
                     for (int j = i + 1; j < items.Count; j++)
                     {
                         var other = items[j];
-                        // 0.8 m apart, so one prop's jitter (0.3 m, 4 degrees) never closes the gap.
                         if (!other.Nested && OpsBaseLayout.Overlap(it.Prop, it.U, it.V, it.Yaw, other.Prop, other.U, other.V, other.Yaw, -0.8f))
                             bad.Add($"{at} and {other.Prop} at ({other.U}, {other.V}) are closer than 0.8 m");
                     }
                 }
+            }
+            for (int m = 0; m < OpsDoctrine.ModuleCount; m++)
+            {
+                items.Clear();
+                OpsBaseLayout.RecipeItems((OpsModule)m, items);
+                CheckSet((OpsModule)m, "");
+                items.Clear();
+                if (OpsBaseLayout.AltRecipeItems((OpsModule)m, items))
+                    CheckSet((OpsModule)m, " [alt]");
             }
             TestRunner.Assert(bad.Count == 0, string.Join("; ", bad));
         });
@@ -208,9 +214,9 @@ internal static class OpsBaseTests
                     int before = laid.Count;
                     OpsBaseLayout.Expand(grown[i], seed, ground, laid);
                     var recipe = new List<(OpsProp, float, float, float, bool)>();
-                    OpsBaseLayout.RecipeItems(grown[i].Module, recipe);
-                    int pads = grown[i].Ring == 0 && grown[i].Module == OpsModule.CommandPost ? 2 : 1; // HubPad + PadGravel vs PadGravel
-                    TestRunner.AssertEqual(recipe.Count + pads, laid.Count - before, $"seed {seed}: {grown[i].Module} lays out its whole recipe and pads");
+                    OpsBaseLayout.RecipeItemsForSeed(grown[i].Module, seed, recipe);
+                    // Every plot (Ring 0 HubPad kerbs or Ring 1/2 PlotApron curb frame) emits 1 floor-less boundary frame.
+                    TestRunner.AssertEqual(recipe.Count + 1, laid.Count - before, $"seed {seed}: {grown[i].Module} lays out its whole recipe and 3D plot curb frame");
                 }
             }
 
@@ -246,13 +252,14 @@ internal static class OpsBaseTests
             plots.Add(cp);
             TestRunner.Assert(OpsBaseLayout.TryPlan(wood, plots, OpsModule.EwDetachment, 7, out OpsPlot ew), "the EW detachment steers to an open sector");
             plots.Add(ew);
+
             var pieces = new List<OpsPiece>();
             for (int i = 0; i < plots.Count; i++) OpsBaseLayout.Expand(plots[i], 7, wood, pieces);
             for (int i = 0; i < pieces.Count; i++)
                 TestRunner.Assert(!wood.Blocked(pieces[i].X, pieces[i].Z), $"{pieces[i].Prop} stands clear of the wood");
 
             // Blocking the central south gate spine stops founding.
-            var ditch = new Ground { Blocked = (x, z) => MathF.Abs(x) < 4f && z > -32f && z < -24f };
+            var ditch = new Ground { Blocked = (x, z) => MathF.Abs(x) < 4f && z > -26f && z < -20f };
             TestRunner.Assert(!OpsBaseLayout.FoundingFits(ditch, 7, out _), "no base where the south spine is cut");
 
             TestRunner.Assert(!OpsBaseLayout.FoundingFits(new Ground { Height = (_, z) => 0.2f * z }, 7, out _), "no base on a 1-in-5 slope");
@@ -273,8 +280,8 @@ internal static class OpsBaseTests
             for (int i = 0; i < plots.Count; i++)
                 TestRunner.AssertEqual(bigBase[i], plots[i].Module, $"plot {i} is the {bigBase[i]}'s");
 
-            // Blocking Ring 2 (r > 52 m) still lets a CommandPost found, but rejects a full 10-module base.
-            var cramped = new Ground { Blocked = (x, z) => x * x + z * z > 52f * 52f };
+            // Blocking Ring 2 (r > 42 m) still lets a CommandPost found, but rejects a full 10-module base.
+            var cramped = new Ground { Blocked = (x, z) => x * x + z * z > 42f * 42f };
             TestRunner.Assert(!OpsBaseLayout.PlanAll(cramped, OpsBaseLayout.FullBase, 9, plots), "no full base when Ring 2 is blocked");
             TestRunner.Assert(OpsBaseLayout.PlanAll(cramped, new[] { OpsModule.CommandPost }, 9, plots) && plots.Count == 1, "a command post still founds on cramped ground");
         });
@@ -297,30 +304,47 @@ internal static class OpsBaseTests
 
             var fence = new List<OpsPiece>();
             OpsBaseLayout.Perimeter(fullPlots, 1, 0, 0, ground, fence);
-            TestRunner.AssertEqual(0, fence.Count, "unfortified Core L1 has no perimeter walls");
+            TestRunner.AssertEqual(0, fence.Count, "unfortified Core L1 uses FOB-wide terrain ground with zero individual floor tiles or walls");
+            TestRunner.AssertEqual(0, Count(fence, OpsProp.RoadPlate), "zero square RoadPlate tiles");
+            TestRunner.AssertEqual(0, Count(fence, OpsProp.PadGravel), "zero square PadGravel tiles");
+            fence.Clear();
             OpsBaseLayout.Perimeter(fullPlots, 2, 0, 0, ground, fence);
             TestRunner.AssertEqual(2, Count(fence, OpsProp.MgNest), "Core L2 adds two MG nests");
+            TestRunner.Assert(Count(fence, OpsProp.ConexStack) >= 1, "Core L2 adds internal conex logistics stacks");
 
-            // Fortify L1: wire, field gates, 4 watchtowers.
+            // Fortify L1: wire, field gates, 4 watchtowers, internal Jersey plot dividers between built plots.
             fence.Clear();
             OpsBaseLayout.Perimeter(fullPlots, 1, 1, 0, ground, fence);
             TestRunner.AssertEqual(2, Count(fence, OpsProp.Gate), "L1 has front and rear gates");
             TestRunner.AssertEqual(4, Count(fence, OpsProp.Watchtower), "L1 has 4 corner watchtowers");
-            TestRunner.Assert(Count(fence, OpsProp.Wire6) > 20, "L1 has perimeter wire");
+            TestRunner.Assert(Count(fence, OpsProp.Wire6) > 20, "L1 has continuous perimeter wire");
+            TestRunner.Assert(Count(fence, OpsProp.JerseyBarrier6) >= 2, "L1 adds internal Jersey plot dividers");
 
-            // Fortify L2: HESCO barrier walls + 4 guard pillboxes.
+            // Fortify L2: flush HESCO barrier walls + corner caps + outer wire apron + 4 guard pillboxes + internal HESCO dividers.
             fence.Clear();
             OpsBaseLayout.Perimeter(fullPlots, 2, 2, 0, ground, fence);
             TestRunner.AssertEqual(2, Count(fence, OpsProp.Gate), "L2 has gates");
             TestRunner.AssertEqual(4, Count(fence, OpsProp.BunkerGuard), "L2 has 4 corner guard pillboxes");
-            TestRunner.Assert(Count(fence, OpsProp.BarrierHesco6) > 15, "L2 has continuous HESCO walls");
+            TestRunner.Assert(Count(fence, OpsProp.BarrierHesco6) > 30, "L2 has flush continuous HESCO walls");
+            TestRunner.Assert(Count(fence, OpsProp.HescoDivider) >= 2, "L2 upgrades plot dividers to HESCO blast walls");
+            TestRunner.Assert(Count(fence, OpsProp.Wire6) > 20, "L2 adds layered outer wire apron");
 
-            // Fortify L3: Concrete T-walls, T-wall corners, heavy checkpoint gantries, guard bunkers.
+            // Fortify L3: flush concrete T-walls, T-wall corners, heavy checkpoint gantries, guard bunkers, AD radar mast.
             fence.Clear();
             OpsBaseLayout.Perimeter(fullPlots, 3, 3, 2, ground, fence);
             TestRunner.AssertEqual(2, Count(fence, OpsProp.CheckpointHeavy), "L3 upgrades gates to heavy checkpoint gantries");
-            TestRunner.Assert(Count(fence, OpsProp.Twall4) > 15, "L3 deploys concrete T-walls");
+            TestRunner.Assert(Count(fence, OpsProp.Twall4) > 40, "L3 deploys flush continuous concrete T-walls");
             TestRunner.Assert(Count(fence, OpsProp.RadarMastAd) >= 1, "Security L2+ adds perimeter AD radar mast");
+
+            // Destroyed plots emit charred RubbleCrater ruins; breached perimeter facets spawn WreckedWall rubble gaps.
+            var ruinPieces = new List<OpsPiece>();
+            OpsBaseLayout.Stores(fullPlots[1], lost: true, ground, ruinPieces);
+            TestRunner.AssertEqual(1, Count(ruinPieces, OpsProp.RubbleCrater), "destroyed module plot spawns a RubbleCrater ruin");
+
+            var breached = new List<OpsPiece>();
+            OpsBaseLayout.Perimeter(fullPlots, 3, 3, 2, ground, breached, breachedMask: 0b0000_0000_0101, seed: 55);
+            TestRunner.Assert(Count(breached, OpsProp.WreckedWall) >= 2, "breached perimeter edges spawn WreckedWall rubble");
+            TestRunner.Assert(Count(breached, OpsProp.Twall4) < Count(fence, OpsProp.Twall4), "breached facets remove intact T-wall segments");
 
             var pieces = new List<OpsPiece>();
             for (int i = 0; i < fullPlots.Count; i++) OpsBaseLayout.Expand(fullPlots[i], 55, ground, pieces);

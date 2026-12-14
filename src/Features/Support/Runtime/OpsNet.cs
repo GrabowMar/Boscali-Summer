@@ -63,6 +63,8 @@ internal sealed class OpsBaseWire
     public OpsDoctrineState Doctrine;
     /// <summary>Live perimeter defenders (emplacements + security escorts) currently alive vs deployed.</summary>
     public byte DefendersAlive, DefendersTotal;
+    /// <summary>12-bit mask of perimeter wall facets breached by enemy blasts (bit e = edge e of PerimeterPolygon).</summary>
+    public ushort BreachedMask;
     /// <summary>What the owner's authorizations let this base do, as the host resolved it (grades; every tier cleared for AI).</summary>
     public OpsAuthority Authority = OpsAuthority.Cleared;
     public OpsModuleWire[] Modules = Array.Empty<OpsModuleWire>();
@@ -166,7 +168,7 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 8;
+    internal const byte ProtocolVersion = 9;
     private const int MaxLaunches = 16;
 
     private const float CallIntervalSeconds = 0.35f;
@@ -480,6 +482,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteByte(d.Security);
         w.WriteByte(b.DefendersAlive);
         w.WriteByte(b.DefendersTotal);
+        w.WriteUInt16(b.BreachedMask);
         OpsAuthority auth = b.Authority ?? OpsAuthority.Cleared;
         w.WriteByte(auth.Space);
         w.WriteByte(auth.Cyber);
@@ -529,6 +532,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         b.Doctrine = new OpsDoctrineState(core, fires, space, cyber, sof, built, skill, fortify, security);
         b.DefendersAlive = r.ReadByte();
         b.DefendersTotal = r.ReadByte();
+        b.BreachedMask = r.ReadUInt16();
         b.Authority = OpsAuthority.Of(r.ReadByte(), r.ReadByte(), r.ReadByte());
         int mc = Math.Min((int)r.ReadByte(), OpsDoctrine.ModuleCount);
         var modules = mc > 0 ? new OpsModuleWire[mc] : Array.Empty<OpsModuleWire>();

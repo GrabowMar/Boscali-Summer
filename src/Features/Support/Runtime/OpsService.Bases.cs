@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Support.Domain;
@@ -65,6 +67,8 @@ internal sealed partial class OpsService
         public Sortie Sortie;
         /// <summary>Game time a truck out on a mission heads home, if no new one comes in.</summary>
         public float ReturnAt;
+        /// <summary>Unscaled time this module was destroyed, used to filter Nuclear Option's own vehicle-death blast from cascading.</summary>
+        public float LostAt;
     }
 
     private sealed class BaseDefender
@@ -72,6 +76,7 @@ internal sealed partial class OpsService
         public int SlotId;
         public OpsDefenseKind Kind;
         public OpsModule SourceModule;
+        public float PlacedX, PlacedZ;
         public Unit Unit;
         public bool WasAlive;
         public bool Skipped;
@@ -91,6 +96,10 @@ internal sealed partial class OpsService
         public float NextDepartAt;
         /// <summary>Game time of the next Hardened Bastion automatic field-repair pulse.</summary>
         public float NextRepairAt;
+        /// <summary>12-bit mask of perimeter wall facets breached by enemy explosive impacts.</summary>
+        public ushort BreachedMask;
+        public float LastRaidWarnAt;
+        public byte BastionRepairTicks;
         public readonly List<BaseModule> Modules = new List<BaseModule>(16);
         public readonly List<BaseDefender> Defenders = new List<BaseDefender>(16);
         /// <summary>The base's OPS sites by <see cref="WarOpsSiteKind"/> (none for the satellite).</summary>
@@ -110,7 +119,16 @@ internal sealed partial class OpsService
     // Perks each owner's standing SKILL buildings grant, published to Wing through BaseBenefitState; rebuilt each tick.
     private readonly Dictionary<ulong, uint> perkMasks = new Dictionary<ulong, uint>(8), perkScratch = new Dictionary<ulong, uint>(8);
     private int nextBaseId = 1, truckSerial, defenderSerial;
-    private float nextAiGrowAt;
+    private struct PendingCookoff
+    {
+        public int BaseId;
+        public GlobalPosition Pos;
+        public float DueAt;
+        public float Yield;
+    }
+
+    private readonly List<PendingCookoff> pendingCookoffs = new List<PendingCookoff>(8);
+    private float nextAiGrowAt, nextAiCounterAt;
 
     /// <summary>Every base the local machine knows (own side's, and the enemy's for the world art; see Tracked).</summary>
     internal IReadOnlyList<OpsBaseWire> Bases => baseCache;
@@ -345,6 +363,7 @@ internal sealed partial class OpsService
         b.Seed = seed;
         b.ZoneId = zoneId;
         b.Moving = true;
+        b.BreachedMask = 0;
         moduleScratch.Clear();
         for (int i = 0; i < b.Modules.Count; i++)
         {
@@ -400,7 +419,7 @@ internal sealed partial class OpsService
         if (state.Fortify == 0 && state.Security == 0)
             return Fail("Build Fortification or Security upgrades first", out sentence);
 
-        int dead = 0, damaged = 0;
+        int dead = 0, damaged = 0, breached = PopCount(b.BreachedMask);
         for (int i = 0; i < b.Defenders.Count; i++)
         {
             BaseDefender d = b.Defenders[i];
@@ -415,7 +434,7 @@ internal sealed partial class OpsService
                 ComputeHealth01(m.Truck.Unit) < 0.99f)
                 damaged++;
         }
-        if (dead == 0 && damaged == 0) return Fail("All FOB defenses and standing trucks are intact", out sentence);
+        if (dead == 0 && damaged == 0 && breached == 0) return Fail("All FOB defenses, walls, and standing trucks are intact", out sentence);
 
         float eff = OpsDefinitions.EffectiveCost(OpsDoctrine.ReinforceCost, WarState.GetOpsCostFactor(b.Side));
         if (!WarState.TryGetPool(b.Side, out WarPoolView pool) || pool.Balance < eff)
@@ -423,6 +442,7 @@ internal sealed partial class OpsService
         if (!WarState.TrySpendPool(b.Side, OpsDoctrine.ReinforceCost))
             return Fail("Not enough Pool", out sentence);
 
+        b.BreachedMask = 0;
         for (int i = b.Defenders.Count - 1; i >= 0; i--)
         {
             BaseDefender d = b.Defenders[i];
@@ -438,10 +458,14 @@ internal sealed partial class OpsService
                 RepairUnit(m.Truck.Unit, 100f);
         }
         SyncBaseDefenders(b);
-        sentence = dead > 0
-            ? $"FOB perimeter reinforced: {dead} defense position{(dead == 1 ? "" : "s")} restored"
-            : "FOB garrison and trucks repaired to full strength";
-        logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} reinforced ({dead} restored, {damaged} repaired)");
+        sentence = dead > 0 && breached > 0
+            ? $"FOB reinforced: {dead} defense position{(dead == 1 ? "" : "s")} & {breached} wall breach{(breached == 1 ? "" : "es")} restored"
+            : dead > 0
+                ? $"FOB perimeter reinforced: {dead} defense position{(dead == 1 ? "" : "s")} restored"
+                : breached > 0
+                    ? $"FOB perimeter rebuilt: {breached} wall breach{(breached == 1 ? "" : "es")} sealed"
+                    : "FOB garrison and trucks repaired to full strength";
+        logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} reinforced ({dead} restored, {damaged} repaired, {breached} breaches sealed)");
         return true;
     }
 
@@ -810,8 +834,9 @@ internal sealed partial class OpsService
             }
             if (SyncBaseSites(b, now, gameTime)) dirty = true;
             if (SyncBaseDefenders(b)) dirty = true;
-            StepBastionRepair(b, gameTime);
+            if (StepBastionRepair(b, gameTime)) dirty = true;
         }
+        if (StepCookoffs(now)) dirty = true;
         for (int i = leavingTrucks.Count - 1; i >= 0; i--)
         {
             BaseTruck t = leavingTrucks[i];
@@ -835,10 +860,232 @@ internal sealed partial class OpsService
             m.Sortie = null;
         }
         m.State = ModuleLost;
+        m.LostAt = Time.unscaledTime;
         m.Truck = null;
         string name = OpsDoctrine.Def(m.Module).Name;
-        NotifyOwner(b, HudTone.Warning, wasUp ? $"{name} destroyed at the FOB: rebuild it from OPS" : $"{name} truck lost on the road");
+        if (wasUp)
+        {
+            OpsBaseLayout.ToBase(in m.Plot, m.Plot.Ring > 0 ? 10.6f : 4.5f, 0f, 0f, out float rx, out float rz, out _);
+            GlobalPosition ruinSpot = World(b, rx, rz);
+            WorldFireService.TryIgnite(ruinSpot);
+            if (IsVolatileModule(m.Module) && pendingCookoffs.Count < 8)
+            {
+                pendingCookoffs.Add(new PendingCookoff
+                {
+                    BaseId = b.Id,
+                    Pos = ruinSpot,
+                    DueAt = Time.unscaledTime + 1.55f,
+                    Yield = m.Module == OpsModule.LaunchComplex || m.Module == OpsModule.LogisticsHub ? 95f : 55f,
+                });
+            }
+        }
+        bool anyStanding = false;
+        for (int i = 0; i < b.Modules.Count; i++)
+            if (b.Modules[i].State != ModuleLost) { anyStanding = true; break; }
+        if (!anyStanding)
+        {
+            string zoneName = ResolveZoneName(b.ZoneId);
+            NotifyOwner(b, HudTone.Warning, $"FOB at {zoneName} neutralized — all modules destroyed!");
+            byte otherSide = b.Side == 1 ? (byte)2 : (byte)1;
+            Notify(otherSide, HudTone.Ready, $"Enemy FOB near {zoneName} neutralized!");
+        }
+        else if (m.Module == OpsModule.CommandPost && wasUp)
+        {
+            NotifyOwner(b, HudTone.Warning, "COMMAND POST destroyed at the FOB — core command & defenses degraded!");
+        }
+        else
+        {
+            NotifyOwner(b, HudTone.Warning, wasUp ? $"{name} destroyed at the FOB: rebuild it from OPS" : $"{name} truck lost on the road");
+        }
         logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} lost its {name}");
+    }
+
+    private static bool IsVolatileModule(OpsModule module) => module is
+        OpsModule.LogisticsHub or OpsModule.Battery or OpsModule.FireDirection or OpsModule.PrecisionCell or
+        OpsModule.LaunchComplex or OpsModule.HardenedBastion or OpsModule.AirCell;
+
+    /// <summary>
+    /// Server-authoritative explosive blast handler for all FOBs: applies Fortification-mitigated collateral splash
+    /// damage to module structures/trucks and breaches concrete/HESCO perimeter wall facets on heavy hits.
+    /// </summary>
+    internal void OnExplosiveImpact(GlobalPosition at, float yield)
+    {
+        if (!GameAccess.IsServer() || yield < 10f || serverBases.Count == 0) return;
+        float now = Time.unscaledTime;
+        bool anyChange = false;
+        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[OpsBaseLayout.PerimeterSides];
+
+        for (int i = 0; i < serverBases.Count; i++)
+        {
+            ServerBase b = serverBases[i];
+            if (b.Moving || b.Modules.Count == 0) continue;
+            float ddx = at.x - b.X, ddz = at.z - b.Z;
+            if (ddx * ddx + ddz * ddz > 145f * 145f) continue;
+
+            ToBase(b, at.x, at.z, out float bx, out float bz);
+            bool nuclear = yield >= 10000f;
+
+            // Ignore Nuclear Option's own secondary vehicle-death detonation right on a module that just died:
+            // StepCookoffs already models controlled localized fuel/ammo cook-offs without wiping the entire fortified base.
+            if (!nuclear)
+            {
+                bool selfDeathBlast = false;
+                for (int k = 0; k < b.Modules.Count; k++)
+                {
+                    BaseModule lm = b.Modules[k];
+                    if (lm.State != ModuleLost || now - lm.LostAt > 3.0f) continue;
+                    float dxm = bx - lm.Plot.X, dzm = bz - lm.Plot.Z;
+                    if (dxm * dxm + dzm * dzm <= 7.5f * 7.5f) { selfDeathBlast = true; break; }
+                }
+                if (selfDeathBlast) continue;
+            }
+
+            OpsDoctrineState state = DoctrineState(b);
+            byte fort = Math.Max(state.Fortify, state.Core >= 3 ? (byte)1 : (byte)0);
+            float mit = nuclear ? 1.00f : fort switch { 0 => 1.00f, 1 => 0.85f, 2 => 0.65f, _ => 0.45f };
+            float blastR = nuclear ? 140f : fort switch
+            {
+                0 => Mathf.Clamp(8f + MathF.Cbrt(yield) * 2.8f, 10f, 34f),
+                1 => Mathf.Clamp(8f + MathF.Cbrt(yield) * 2.3f, 10f, 26f),
+                2 => Mathf.Clamp(7f + MathF.Cbrt(yield) * 1.9f, 9f, 20f),
+                _ => Mathf.Clamp(7f + MathF.Cbrt(yield) * 1.6f, 9f, 17f),
+            };
+
+            // 1. Perimeter wall breaching on heavy hits near any of the 12 polygon facets.
+            if (fort >= 1 && yield >= 35f)
+            {
+                Plots(b, plotScratch);
+                OpsBaseLayout.PerimeterPolygon(plotScratch, poly);
+                float breachReach = nuclear ? 140f : Mathf.Clamp(8f + MathF.Cbrt(yield) * 2.4f, 10f, 22f);
+                bool breachedNow = false;
+                for (int e = 0; e < OpsBaseLayout.PerimeterSides; e++)
+                {
+                    if (((b.BreachedMask >> e) & 1) != 0) continue;
+                    (float ax, float az) = poly[e];
+                    (float ex, float ez) = poly[(e + 1) % OpsBaseLayout.PerimeterSides];
+                    float segDist = PointToSegmentDist(bx, bz, ax, az, ex, ez);
+                    if (segDist <= breachReach && yield * mit >= 30f)
+                    {
+                        b.BreachedMask |= (ushort)(1 << e);
+                        breachedNow = true;
+                        anyChange = true;
+                    }
+                }
+                if (breachedNow && now - b.LastRaidWarnAt >= 12f)
+                {
+                    b.LastRaidWarnAt = now;
+                    NotifyOwner(b, HudTone.Warning, "Perimeter wall breached at the FOB — reinforce from OPS to seal!");
+                }
+            }
+
+            // 2. Collateral blast damage to standing plot structures (transfers Fortification-mitigated damage onto the module's truck).
+            for (int k = 0; k < b.Modules.Count; k++)
+            {
+                BaseModule m = b.Modules[k];
+                if (m.State != ModuleStanding || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) continue;
+                OpsBaseLayout.ToBase(in m.Plot, m.Plot.Ring > 0 ? 10.0f : 4.5f, 0f, 0f, out float px, out float pz, out _);
+                float pd = MathF.Sqrt((bx - px) * (bx - px) + (bz - pz) * (bz - pz));
+                float td = MathF.Sqrt((bx - m.Plot.X) * (bx - m.Plot.X) + (bz - m.Plot.Z) * (bz - m.Plot.Z));
+                float d = MathF.Min(pd, td);
+                if (d > blastR * 0.9f) continue;
+
+                float falloff = 1f - d / (blastR * 0.95f);
+                float dmg = nuclear ? 200f : MathF.Min(180f, MathF.Sqrt(yield) * 7.8f * falloff * mit);
+                if (dmg < 6f) continue;
+                ApplyBlastDamageToUnit(m.Truck.Unit, dmg);
+                if (now - b.LastRaidWarnAt >= 12f)
+                {
+                    b.LastRaidWarnAt = now;
+                    NotifyOwner(b, HudTone.Warning, $"FOB under enemy bombardment near {ResolveZoneName(b.ZoneId)}!");
+                }
+                if (m.Truck.Unit.disabled)
+                {
+                    LoseModule(b, m);
+                    anyChange = true;
+                }
+            }
+        }
+
+        if (anyChange) dirtyFlag = true;
+    }
+
+    private bool StepCookoffs(float now)
+    {
+        if (pendingCookoffs.Count == 0) return false;
+        bool changed = false;
+        for (int i = pendingCookoffs.Count - 1; i >= 0; i--)
+        {
+            PendingCookoff c = pendingCookoffs[i];
+            if (now < c.DueAt) continue;
+            pendingCookoffs.RemoveAt(i);
+            if (!GameManager.IsHeadless && Datum.origin != null)
+                ParticleFx.Spawn("fx-fuel-fireball", c.Pos.ToLocalPosition() + Vector3.up * 0.6f, Quaternion.identity, 1.55f, Datum.origin);
+            WorldFireService.TryIgnite(c.Pos);
+
+            // Localized collateral splash to adjacent parked units/defenders from secondary ammo/fuel cook-off;
+            // Fortify L2+ HESCO blast walls between plots tighten the splash radius and halve spillover damage.
+            for (int bIdx = 0; bIdx < serverBases.Count; bIdx++)
+            {
+                ServerBase b = serverBases[bIdx];
+                if (b.Id != c.BaseId) continue;
+                byte fort = DoctrineState(b).Fortify;
+                float cookR = fort >= 2 ? 12f : 18f;
+                float cookScale = fort >= 2 ? 0.5f : 1f;
+                for (int k = 0; k < b.Modules.Count; k++)
+                {
+                    BaseModule m = b.Modules[k];
+                    if (m.State != ModuleStanding || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) continue;
+                    float dist = Dist(m.Truck.Unit.GlobalPosition(), c.Pos);
+                    if (dist < cookR)
+                    {
+                        ApplyBlastDamageToUnit(m.Truck.Unit, (1f - dist / cookR) * 32f * cookScale);
+                        if (m.Truck.Unit.disabled) { LoseModule(b, m); changed = true; }
+                    }
+                }
+                for (int k = 0; k < b.Defenders.Count; k++)
+                {
+                    Unit u = b.Defenders[k].Unit;
+                    if (u == null || u.disabled) continue;
+                    float dist = Dist(u.GlobalPosition(), c.Pos);
+                    if (dist < cookR) ApplyBlastDamageToUnit(u, (1f - dist / cookR) * 28f * cookScale);
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static void ApplyBlastDamageToUnit(Unit unit, float damage)
+    {
+        if (unit == null || unit.disabled) return;
+        if (damage >= 135f)
+        {
+            unit.DisableUnit();
+            return;
+        }
+        if (unit.damageables == null) return;
+        for (int i = 0; i < unit.damageables.Count; i++)
+        {
+            if (unit.damageables[i].Removed) continue;
+            if (unit.damageables[i].Damageable is UnitPart part && part != null && part.hitPoints > 0f)
+                part.TakeDamage(damage * 0.5f, damage * 2.5f, 1f, damage * 0.6f, damage * 0.45f, PersistentID.None);
+        }
+    }
+
+    private static float PointToSegmentDist(float px, float pz, float ax, float az, float bx, float bz)
+    {
+        float dx = bx - ax, dz = bz - az;
+        float lenSq = dx * dx + dz * dz;
+        if (lenSq < 1e-4f) return MathF.Sqrt((px - ax) * (px - ax) + (pz - az) * (pz - az));
+        float t = Math.Clamp(((px - ax) * dx + (pz - az) * dz) / lenSq, 0f, 1f);
+        float cx = ax + t * dx, cz = az + t * dz;
+        return MathF.Sqrt((px - cx) * (px - cx) + (pz - cz) * (pz - cz));
+    }
+
+    private static int PopCount(ushort mask)
+    {
+        int n = 0;
+        while (mask != 0) { n += mask & 1; mask >>= 1; }
+        return n;
     }
 
     /// <summary>
@@ -1106,7 +1353,7 @@ internal sealed partial class OpsService
             int deadDefs = 0;
             for (int k = 0; k < b.Defenders.Count; k++)
                 if (!b.Defenders[k].Skipped && (b.Defenders[k].Unit == null || b.Defenders[k].Unit.disabled)) deadDefs++;
-            if (deadDefs > 0 && pool.Balance >= OpsDefinitions.EffectiveCost(OpsDoctrine.ReinforceCost, WarState.GetOpsCostFactor(side)) + AiReserve)
+            if ((deadDefs > 0 || b.BreachedMask != 0) && pool.Balance >= OpsDefinitions.EffectiveCost(OpsDoctrine.ReinforceCost, WarState.GetOpsCostFactor(side)) + AiReserve)
             {
                 if (TryReinforceDefenses(b, out _)) { changed = true; continue; }
             }
@@ -1120,6 +1367,60 @@ internal sealed partial class OpsService
             float cost = OpsDoctrine.Def(next).Cost * (lost != null ? OpsDoctrine.RebuildFactor : 1f);
             if (pool.Balance < OpsDefinitions.EffectiveCost(cost, WarState.GetOpsCostFactor(side)) + AiReserve) continue;
             if (TryBuildModule(b, next, out _)) changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// AI commanders actively hunt and counter-strike discovered enemy FOBs using their standing Fires, SOF, or Cyber
+    /// OPS capabilities, forcing players to defend their FOBs with Security/Fortification or relocate under fire.
+    /// </summary>
+    private bool StepAiCounterFob(float now, float gameTime)
+    {
+        if (now < nextAiCounterAt || serverBases.Count == 0) return false;
+        nextAiCounterAt = now + 45f;
+        bool changed = false;
+
+        for (int i = 0; i < serverBases.Count; i++)
+        {
+            ServerBase aiBase = serverBases[i];
+            if (aiBase.Owner != PlayerIdentity.None || aiBase.Moving) continue;
+            byte aiSide = aiBase.Side;
+            if (!WarState.TryGetPool(aiSide, out WarPoolView pool) || pool.Balance < AiReserve + 20f) continue;
+            FactionHQ aiHq = FindHqForSide(aiSide);
+            if (aiHq == null) continue;
+
+            // Find a tracked hostile FOB with at least one standing module.
+            ServerBase target = null;
+            for (int t = 0; t < serverBases.Count; t++)
+            {
+                ServerBase cand = serverBases[t];
+                if (cand.Side == aiSide || cand.Moving) continue;
+                bool hasUp = false;
+                for (int m = 0; m < cand.Modules.Count; m++)
+                    if (cand.Modules[m].State == ModuleStanding) { hasUp = true; break; }
+                if (!hasUp || !IsTrackedBy(aiHq, cand)) continue;
+                target = cand;
+                break;
+            }
+            if (target == null) continue;
+
+            OpsDoctrineState doc = DoctrineState(aiBase);
+            WarOpsActionId? pick = doc.Fires >= 3 ? WarOpsActionId.PrecisionStrike
+                : doc.Fires >= 1 ? WarOpsActionId.Barrage
+                : doc.Sof >= 3 ? WarOpsActionId.Sabotage
+                : doc.Cyber >= 1 ? WarOpsActionId.JamRadar
+                : (WarOpsActionId?)null;
+            if (!pick.HasValue) continue;
+
+            WarOpsResult res = ExecuteActionServer(aiSide, PlayerIdentity.None, pick.Value, target.ZoneId, 0, 0, target.X, target.Z, isAi: true);
+            if (res.Accepted)
+            {
+                changed = true;
+                string label = OpsDefinitions.TryGetAction(pick.Value, out OpsActionDef ad) ? ad.Label : "OPS";
+                NotifyOwner(target, HudTone.Warning, $"Enemy counter-FOB strike ({label}) targeting your FOB!");
+                logger?.LogInfo($"[Support.Ops] AI Side-{aiSide} counter-FOB {pick.Value} -> Side-{target.Side} FOB #{target.Id} ({target.X:0}, {target.Z:0})");
+            }
         }
         return changed;
     }
@@ -1273,14 +1574,26 @@ internal sealed partial class OpsService
         for (int i = 0; i < defenseSlotScratch.Count; i++)
         {
             OpsDefenseSlot slot = defenseSlotScratch[i];
-            if (FindDefenderSlot(b, slot.SlotId) != null) continue;
+            BaseDefender existing = FindDefenderSlot(b, slot.SlotId);
+            if (existing != null)
+            {
+                // When the FOB expands outward (e.g. Ring 1 -> Ring 2), redeploy undamaged perimeter defenders
+                // whose old slot now sits > 6 m inside the expanded wall; destroyed defenders still require reinforce.
+                float dx = slot.X - existing.PlacedX, dz = slot.Z - existing.PlacedZ;
+                if (!existing.Skipped && existing.Unit != null && !existing.Unit.disabled && dx * dx + dz * dz > 36f)
+                {
+                    DespawnServerUnit(existing.Unit);
+                    b.Defenders.Remove(existing);
+                }
+                else continue;
+            }
             Unit spawned = SpawnDefenseUnit(b, slot, hq);
             if (spawned != null)
             {
                 b.Defenders.Add(new BaseDefender
                 {
                     SlotId = slot.SlotId, Kind = slot.Kind, SourceModule = slot.SourceModule,
-                    Unit = spawned, WasAlive = true,
+                    PlacedX = slot.X, PlacedZ = slot.Z, Unit = spawned, WasAlive = true,
                 });
                 changed = true;
             }
@@ -1288,7 +1601,8 @@ internal sealed partial class OpsService
             {
                 b.Defenders.Add(new BaseDefender
                 {
-                    SlotId = slot.SlotId, Kind = slot.Kind, SourceModule = slot.SourceModule, Skipped = true,
+                    SlotId = slot.SlotId, Kind = slot.Kind, SourceModule = slot.SourceModule,
+                    PlacedX = slot.X, PlacedZ = slot.Z, Skipped = true,
                 });
             }
         }
@@ -1393,11 +1707,11 @@ internal sealed partial class OpsService
         b.Defenders.Clear();
     }
 
-    /// <summary>Fortification L3 (Hardened Bastion) slowly field-repairs surviving FOB trucks and perimeter defenders.</summary>
-    private static void StepBastionRepair(ServerBase b, float gameTime)
+    /// <summary>Fortification L3 (Hardened Bastion) slowly field-repairs surviving FOB trucks, defenders, and breached walls.</summary>
+    private static bool StepBastionRepair(ServerBase b, float gameTime)
     {
-        if (b.Moving || gameTime < b.NextRepairAt) return;
-        if (StandingLine(b, OpsDoctrine.FortifyBranch) < OpsDoctrine.MaxLevel) return;
+        if (b.Moving || gameTime < b.NextRepairAt) return false;
+        if (StandingLine(b, OpsDoctrine.FortifyBranch) < OpsDoctrine.MaxLevel) return false;
         b.NextRepairAt = gameTime + BastionRepairIntervalS;
         for (int i = 0; i < b.Modules.Count; i++)
         {
@@ -1410,6 +1724,17 @@ internal sealed partial class OpsService
             Unit u = b.Defenders[i].Unit;
             if (u != null && !u.disabled) RepairUnit(u, BastionRepairHp);
         }
+        if (b.BreachedMask != 0 && (++b.BastionRepairTicks & 1) == 0)
+        {
+            // Slowly patch 1 breached perimeter wall facet every ~30 s while Hardened Bastion stands.
+            for (int e = 0; e < OpsBaseLayout.PerimeterSides; e++)
+            {
+                if (((b.BreachedMask >> e) & 1) == 0) continue;
+                b.BreachedMask &= (ushort)~(1 << e);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void RepairUnit(Unit unit, float amount)
@@ -1611,6 +1936,7 @@ internal sealed partial class OpsService
             Id = b.Id, Owner = b.Owner, OwnerName = b.OwnerName, Side = b.Side, X = b.X, Z = b.Z, Heading = b.Heading,
             Seed = b.Seed, ZoneId = b.ZoneId, Moving = b.Moving, Tracked = tracked, Until = until, Doctrine = DoctrineState(b),
             DefendersAlive = (byte)Math.Min(defAlive, 255), DefendersTotal = (byte)Math.Min(defTotal, 255),
+            BreachedMask = b.BreachedMask,
             Modules = modules, SiteIds = sites, Authority = b.Authority,
         };
     }

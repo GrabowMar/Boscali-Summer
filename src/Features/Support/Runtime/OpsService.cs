@@ -4,6 +4,9 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Buildings;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
@@ -86,6 +89,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private void Awake()
     {
         Active = this;
+        BuildingDamageService.ExplosiveImpact += OnExplosiveImpact;
         BindState();
     }
 
@@ -144,12 +148,14 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseViews.Clear();
         baseViewsRevision = -1;
         leavingTrucks.Clear();
+        pendingCookoffs.Clear();
         perkMasks.Clear();
         BaseBenefitState.Changed(false);
         nextBaseId = 1;
         truckSerial = 0;
         defenderSerial = 0;
         nextAiGrowAt = 0f;
+        nextAiCounterAt = 0f;
         detectNextAllowed.Clear();
         detectPruneList.Clear();
         sideByName.Clear();
@@ -173,6 +179,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
     internal void TeardownReset()
     {
+        BuildingDamageService.ExplosiveImpact -= OnExplosiveImpact;
         ResetForScene();
         WarState.UnbindOps();
         SupportFrontState.BindOpsWithoutFob(null);
@@ -335,6 +342,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             handlers[i]?.Tick(dt, now);
 
         if (GrowAiBases(now)) dirty = true;
+        if (StepAiCounterFob(now, gameTime)) dirty = true;
         if (RebuildActiveJams(gameTime)) dirty = true;
 
         if (dirty || dirtyFlag)

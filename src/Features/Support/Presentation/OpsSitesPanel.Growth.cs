@@ -181,9 +181,12 @@ internal sealed partial class OpsSitesPanel
                 int next = (i + 1) % OpsBaseLayout.PerimeterSides;
                 float x0 = cx + poly[i].X * scale, y0 = cy + poly[i].Z * scale;
                 float x1 = cx + poly[next].X * scale, y1 = cy + poly[next].Z * scale;
-                // Keep gate openings legible at edges 11->0 (North) and 5->6 (South).
+                // Keep gate openings legible at edges 11->0 (North) and 5->6 (South); highlight enemy wall breaches in danger red.
                 bool gateEdge = i == 11 || i == 5;
-                if (fort == 0 || currentBase == null)
+                bool breached = currentBase != null && ((currentBase.BreachedMask >> i) & 1) != 0;
+                if (breached)
+                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 2.5f, 3.0f, perimW + 0.4f, dangerCol);
+                else if (fort == 0 || currentBase == null)
                     AvStrokes.DashedLine(buf, x0, y0, x1, y1, 3.5f, 2.5f, 1.0f, perimCol);
                 else if (gateEdge)
                     AvStrokes.DashedLine(buf, x0, y0, x1, y1, 4.5f, 2.5f, perimW, selCol.WithAlpha(0.85f));
@@ -382,10 +385,12 @@ internal sealed partial class OpsSitesPanel
                 ? SetButton(siteBtn, MfdStrings.Operations.Cancel, AvButtonStyle.Default, true, AvIcon.X)
                 : SetButton(siteBtn, MfdStrings.Operations.Move(Cost(move)), AvButtonStyle.Default, canMove, AvIcon.MapPin);
 
-            // Reinforce button appears whenever Fortification or Security is built.
+            // Reinforce button appears whenever Fortification or Security is built (restores dead defenders & seals breached walls).
             OpsDoctrineState d = b.Doctrine;
+            int breachCount = 0;
+            for (int e = 0; e < OpsBaseLayout.PerimeterSides; e++) if (((b.BreachedMask >> e) & 1) != 0) breachCount++;
             bool hasDefenses = d.Fortify > 0 || d.Security > 0;
-            bool needReinforce = b.DefendersTotal > 0 && b.DefendersAlive < b.DefendersTotal;
+            bool needReinforce = (b.DefendersTotal > 0 && b.DefendersAlive < b.DefendersTotal) || breachCount > 0;
             bool canReinforce = hasDefenses && !b.Moving && c.HasPool && c.Balance >= reinforceCost;
             if (showReinforce != hasDefenses)
             {
@@ -398,21 +403,31 @@ internal sealed partial class OpsSitesPanel
                 string rLabel = "REINF " + Cost(reinforceCost);
                 AvButtonStyle rStyle = needReinforce && canReinforce ? AvButtonStyle.Primary : AvButtonStyle.Quiet;
                 btnChanged |= SetButton(reinforceBtn, rLabel, rStyle, canReinforce, AvIcon.Refresh);
-                AvTip.Set(reinforceBtn.Rect, needReinforce
-                    ? $"Restore {b.DefendersTotal - b.DefendersAlive} destroyed perimeter defense(s) and field-repair surviving trucks ({Cost(reinforceCost)})."
-                    : $"Repair damaged FOB trucks & perimeter defenders to full strength ({Cost(reinforceCost)}).");
+                AvTip.Set(reinforceBtn.Rect, breachCount > 0
+                    ? $"Seal {breachCount} perimeter wall breach(es), restore destroyed defenses, and repair surviving trucks ({Cost(reinforceCost)})."
+                    : needReinforce
+                        ? $"Restore {b.DefendersTotal - b.DefendersAlive} destroyed perimeter defense(s) and field-repair surviving trucks ({Cost(reinforceCost)})."
+                        : $"Repair damaged FOB trucks & perimeter defenders to full strength ({Cost(reinforceCost)}).");
             }
 
-            // 3 defense telemetry pills: Fortify, Security, Live Garrison.
-            SetStat(0, "FORT L" + d.Fortify.ToString(CultureInfo.InvariantCulture),
-                d.Fortify >= 3 ? AvState.Ready : d.Fortify > 0 ? AvState.Info : AvState.Inert,
-                d.Fortify switch
-                {
-                    0 => "Fortification L0: Unfortified camp. Build Perimeter Wire for walls, gates, and 2× MG nests.",
-                    1 => "Fortification L1 (Perimeter Wire): Wire/berms, 4 watchtowers, 2× live MG nests.",
-                    2 => "Fortification L2 (HESCO Bastions): HESCO wall perimeter, pillboxes, 2× 23mm AAA + ATGM.",
-                    _ => "Fortification L3 (Hardened Bastion): T-walls, heavy gates, 2× MANPADS + ATGM + auto field repair.",
-                });
+            // 3 defense telemetry pills: Fortify (+ wall breach alert), Security, Live Garrison.
+            string fortVal = breachCount > 0
+                ? $"F{d.Fortify} · {breachCount} BR"
+                : "FORT L" + d.Fortify.ToString(CultureInfo.InvariantCulture);
+            AvState fortSt = breachCount > 0 ? AvState.Danger
+                : d.Fortify >= 3 ? AvState.Ready
+                : d.Fortify > 0 ? AvState.Info
+                : AvState.Inert;
+            SetStat(0, fortVal, fortSt,
+                breachCount > 0
+                    ? $"Fortification L{d.Fortify}: {breachCount} perimeter wall facet(s) breached by enemy fire! Press REINF to seal."
+                    : d.Fortify switch
+                    {
+                        0 => "Fortification L0: Unfortified camp. Build Perimeter Wire for walls, gates, and 2× MG nests.",
+                        1 => "Fortification L1 (Perimeter Wire): Wire/berms, 4 watchtowers, 2× live MG nests (15% blast mitigation).",
+                        2 => "Fortification L2 (HESCO Bastions): HESCO walls, pillboxes, 2× 23mm AAA + ATGM (35% blast mitigation).",
+                        _ => "Fortification L3 (Hardened Bastion): T-walls, heavy gates, 2× MANPADS + ATGM (55% blast mitigation + auto repair).",
+                    });
             SetStat(1, "SEC L" + d.Security.ToString(CultureInfo.InvariantCulture),
                 d.Security >= 3 ? AvState.Ready : d.Security > 0 ? AvState.Info : AvState.Inert,
                 d.Security switch

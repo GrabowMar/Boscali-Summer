@@ -165,9 +165,7 @@ internal static class MissileScorchPatch
 
     private static void Prefix(Missile __instance, Unit relativeUnit, Vector3 pos, bool armed, float ___blastYield)
     {
-        if (!armed || ___blastYield <= 200f || BuildingDamageService.Active == null) return;
-        if (__instance != null && __instance.UniqueName != null &&
-            __instance.UniqueName.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal)) return;
+        if (!armed || ___blastYield < 10f) return;
 
         try
         {
@@ -175,7 +173,19 @@ internal static class MissileScorchPatch
             if (relativeUnit != null) world = relativeUnit.transform.TransformPoint(pos);
             else if (Datum.origin != null) world = pos + Datum.origin.position;
             else return;
-            BuildingDamageService.Active.Blast(world.ToGlobalPosition(), ___blastYield);
+            GlobalPosition global = world.ToGlobalPosition();
+            if (___blastYield <= 200f || BuildingDamageService.Active == null)
+            {
+                BuildingDamageService.NotifyExplosiveImpact(global, ___blastYield);
+                return;
+            }
+            if (__instance != null && __instance.UniqueName != null &&
+                __instance.UniqueName.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal))
+            {
+                BuildingDamageService.NotifyExplosiveImpact(global, ___blastYield);
+                return;
+            }
+            BuildingDamageService.Active.Blast(global, ___blastYield);
         }
         catch (Exception e)
         {
