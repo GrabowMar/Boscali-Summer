@@ -672,6 +672,8 @@ internal static class GameRefs
 
         public static readonly FieldInfo GroundVehicleDampingRate = Reflect.Field(typeof(GroundVehicle), "dampingRate");
 
+        public static readonly FieldInfo GroundVehicleSuspensionTravel = Reflect.Field(typeof(GroundVehicle), "suspensionTravel");
+
         public static readonly FieldInfo GroundVehicleTopSpeedOnroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOnroad");
 
         public static readonly FieldInfo GroundVehicleTopSpeedOffroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOffroad");
@@ -1071,6 +1073,7 @@ internal static class GameRefs
             CheckFieldType(GroundPathingRefs.GroundVehicleTracks, typeof(Renderer), "GroundVehicle.tracks", missing);
             CheckFieldType(GroundPathingRefs.GroundVehicleSpringRate, typeof(float), "GroundVehicle.springRate", missing);
             CheckFieldType(GroundPathingRefs.GroundVehicleDampingRate, typeof(float), "GroundVehicle.dampingRate", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleSuspensionTravel, typeof(float), "GroundVehicle.suspensionTravel", missing);
             CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);
             CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOffroad, typeof(float), "GroundVehicle.topSpeedOffroad", missing);
         }

@@ -297,7 +297,7 @@ internal static class HadrianStore
         mount.Cargo = false;
 
         foreach (MountedMissile station in mount.prefab.GetComponentsInChildren<MountedMissile>(true))
-            ConfigureStation(station, dropDown: true, backwardRail: false, localOffset: null);
+            ConfigureStation(station, dropDown: true, backwardRail: false, localOffset: null, hang: true);
     }
 
     private static void BuildTwinMount(WeaponMount mount)
@@ -332,8 +332,8 @@ internal static class HadrianStore
         // Spreader cross-beam between the two +/-0.68 m wing stations (1.36 m spacing clears 0.96 m stowed width).
         AddRackBar(mount.prefab.transform, basePos + new Vector3(0f, 0.22f, 0f), new Vector3(TwinSpacingHalfM * 2f + 0.14f, 0.09f, 0.42f));
 
-        ConfigureStation(leftStation, dropDown: true, backwardRail: false, localOffset: basePos + new Vector3(-TwinSpacingHalfM, -0.06f, 0f));
-        ConfigureStation(rightStation, dropDown: true, backwardRail: false, localOffset: basePos + new Vector3(TwinSpacingHalfM, -0.06f, 0f));
+        ConfigureStation(leftStation, dropDown: true, backwardRail: false, localOffset: basePos + new Vector3(-TwinSpacingHalfM, -0.06f, 0f), hang: true);
+        ConfigureStation(rightStation, dropDown: true, backwardRail: false, localOffset: basePos + new Vector3(TwinSpacingHalfM, -0.06f, 0f), hang: true);
     }
 
     private static void BuildBayMount(WeaponMount mount)
@@ -394,7 +394,7 @@ internal static class HadrianStore
         ConfigureStation(aftGo.GetComponent<MountedMissile>(), dropDown: false, backwardRail: true, localOffset: new Vector3(0f, 0.35f, -2.2f));
     }
 
-    private static void ConfigureStation(MountedMissile station, bool dropDown, bool backwardRail, Vector3? localOffset)
+    private static void ConfigureStation(MountedMissile station, bool dropDown, bool backwardRail, Vector3? localOffset, bool hang = false)
     {
         if (station == null) return;
         station.info = info;
@@ -420,10 +420,26 @@ internal static class HadrianStore
         if (oldVisual != null) Object.DestroyImmediate(oldVisual.gameObject);
         Transform oldPayload = station.transform.Find("Payload");
         if (oldPayload != null) Object.DestroyImmediate(oldPayload.gameObject);
+        bool hasDonor = StoreArt.Bounds(station.transform, station.transform, out Bounds donor);
         foreach (Renderer r in station.GetComponentsInChildren<Renderer>(true))
             if (r != null) r.enabled = false;
 
         BuildDropVisual(station.transform, stowed: true);
+
+        // External racks: hang the store (its origin is at the crouched dog's feet, 1.1 m under the lugs) with its top
+        // where the donor missile's was, and no higher than the rack's own rail. Bays and the cargo pallet keep their station.
+        Transform kit = station.transform.Find("VanguardVisual"), dog = station.transform.Find("Payload");
+        Transform canopy = kit != null ? StoreArt.Joint(kit, "Parachute") : null;
+        if (hang && hasDonor && kit != null &&
+            StoreArt.Bounds(station.transform, station.transform, out Bounds store, f =>
+                !(f.transform.IsChildOf(kit) || (dog != null && f.transform.IsChildOf(dog))) || (canopy != null && f.transform.IsChildOf(canopy))))
+        {
+            float top = donor.max.y;
+            Transform rack = station.transform.parent;
+            if (rack != null && StoreArt.Bounds(station.transform, rack, out Bounds rail, f => f.GetComponentInParent<MountedMissile>(true) != null))
+                top = Mathf.Min(top, rail.min.y);
+            station.transform.position -= station.transform.up * (store.max.y - top);
+        }
     }
 
     /// <summary>
@@ -437,6 +453,8 @@ internal static class HadrianStore
         {
             visual = StoreArt.Spawn(StoreArt.Hadrian, parent);
             visual.name = "VanguardVisual";
+            Transform canopy = StoreArt.Joint(visual.transform, "Parachute");
+            if (canopy != null) canopy.gameObject.SetActive(false); // the art rests open; HadrianVisuals opens it in flight
             if (stowed) FoldWingJoints(visual.transform);
         }
         else
@@ -456,8 +474,8 @@ internal static class HadrianStore
                     : new Vector3(0f, -0.32f, 0f);
                 payload.transform.localRotation = Quaternion.identity;
 
-                // Pose payload into stowed aerodynamic crouch immediately on mounts and at spawn.
-                RobodogGaitRig.ApplyStaticPose(payload.transform, RobodogGaitDomain.StowedCrouchPose());
+                // Crouch the mounted payload now; the flying one stays at rest so HadrianVisuals binds the true rest pose.
+                if (stowed) RobodogGaitRig.ApplyStaticPose(payload.transform, RobodogGaitDomain.StowedCrouchPose());
             }
         }
     }
@@ -526,10 +544,11 @@ internal static class HadrianStore
         Transform wingR = StoreArt.Joint(visual, "WingR");
         Transform tailL = StoreArt.Joint(visual, "TailL");
         Transform tailR = StoreArt.Joint(visual, "TailR");
-        if (wingL != null) wingL.localRotation = Quaternion.AngleAxis(-WingStowYawDeg, Vector3.up) * wingL.localRotation;
-        if (wingR != null) wingR.localRotation = Quaternion.AngleAxis(WingStowYawDeg, Vector3.up) * wingR.localRotation;
-        if (tailL != null) tailL.localRotation = Quaternion.AngleAxis(-65f, Vector3.up) * tailL.localRotation;
-        if (tailR != null) tailR.localRotation = Quaternion.AngleAxis(65f, Vector3.up) * tailR.localRotation;
+        // RigJoint takes store axes: the bundle joints keep Blender's frame under the FBX root.
+        RigJoint.Of(wingL, visual.up).Turn(-WingStowYawDeg);
+        RigJoint.Of(wingR, visual.up).Turn(WingStowYawDeg);
+        RigJoint.Of(tailL, visual.forward).Turn(-HadrianVisuals.TailStowRollLDeg);
+        RigJoint.Of(tailR, visual.forward).Turn(HadrianVisuals.TailStowRollRDeg);
     }
 
     private static void AddRackBar(Transform parent, Vector3 localPos, Vector3 scale)

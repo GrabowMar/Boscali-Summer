@@ -43,7 +43,9 @@ internal sealed class HadrianVisuals : MonoBehaviour
 {
     private const float ProbeSeconds = 0.2f;
     private const float WingStowYawDeg = 82f;
-    private const float TailStowYawDeg = 65f;
+    // Carriage: the fins fold flat inboard about the boom axis; the right one stops 10 deg higher and stacks over the left.
+    internal const float TailStowRollLDeg = 115f;
+    internal const float TailStowRollRDeg = 105f;
     private const float WingKitDebrisLife = 10f;
     private const float ChuteDebrisLife = 8f;
 
@@ -54,6 +56,8 @@ internal sealed class HadrianVisuals : MonoBehaviour
     private Transform body;
     private Transform wingKit;
     private Transform parachute;
+    private Vector3 chuteUp, chuteRestScale, chuteSwayAxis;
+    private Quaternion chuteRestRot;
     private RobodogGaitRig payloadRig;
     private RigJoint wingL, wingR, tailL, tailR;
     private AudioSource sfx;
@@ -111,26 +115,45 @@ internal sealed class HadrianVisuals : MonoBehaviour
         missile = drop;
         body = drop.transform;
         Transform visual = body.Find("VanguardVisual");
+        Transform chutePack = null;
         if (visual != null)
         {
             Transform[] parts = visual.GetComponentsInChildren<Transform>(true);
             wingKit = FindNamed(parts, "WingKit");
-            Transform chutePack = FindNamed(parts, "ChutePack");
+            chutePack = FindNamed(parts, "ChutePack");
             parachute = FindNamed(parts, "Parachute");
 
             wingL = RigJoint.Of(FindNamed(parts, "WingL"), body.up);
             wingR = RigJoint.Of(FindNamed(parts, "WingR"), body.up);
-            tailL = RigJoint.Of(FindNamed(parts, "TailL"), body.up);
-            tailR = RigJoint.Of(FindNamed(parts, "TailR"), body.up);
+            tailL = RigJoint.Of(FindNamed(parts, "TailL"), body.forward);
+            tailR = RigJoint.Of(FindNamed(parts, "TailR"), body.forward);
 
             if (parachute == null && !Application.isBatchMode)
                 parachute = BuildProceduralParachute(chutePack != null ? chutePack : visual);
-            if (parachute != null) parachute.gameObject.SetActive(false);
+            if (parachute != null)
+            {
+                parachute.gameObject.SetActive(false);
+                // Bundle joints keep Blender's axes: grow along the store's up, sway about its forward.
+                Vector3 up = parachute.InverseTransformDirection(body.up);
+                chuteUp = new Vector3(Mathf.Abs(up.x), Mathf.Abs(up.y), Mathf.Abs(up.z));
+                chuteRestScale = parachute.localScale;
+                chuteRestRot = parachute.localRotation;
+                chuteSwayAxis = parachute.parent.InverseTransformDirection(body.forward);
+            }
         }
 
         Transform payload = body.Find("Payload");
         if (payload != null)
+        {
             payloadRig = RobodogGaitRig.AttachExternal(payload);
+            // The pack stays on the dog when the kit goes: ride the chassis from the stowed crouch the art is built around.
+            Transform chassis = chutePack != null ? FindNamed(payload.GetComponentsInChildren<Transform>(true), "ChassisBody") : null;
+            if (chassis != null)
+            {
+                payloadRig.ApplyExternalPose(RobodogGaitDomain.StowedCrouchPose());
+                chutePack.SetParent(chassis, true);
+            }
+        }
 
         if (!Application.isBatchMode)
         {
@@ -214,8 +237,8 @@ internal sealed class HadrianVisuals : MonoBehaviour
         {
             wingL.Turn(-WingStowYawDeg * pose.Fold);
             wingR.Turn(WingStowYawDeg * pose.Fold);
-            tailL.Turn(-TailStowYawDeg * pose.Fold);
-            tailR.Turn(TailStowYawDeg * pose.Fold);
+            tailL.Turn(-TailStowRollLDeg * pose.Fold);
+            tailR.Turn(TailStowRollRDeg * pose.Fold);
         }
 
         if (pose.WingKitDetached && !wingKitDetached)
@@ -229,9 +252,9 @@ internal sealed class HadrianVisuals : MonoBehaviour
             {
                 float s = Mathf.Lerp(0.08f, 1f, pose.ParachuteDeploy);
                 float width = Mathf.Lerp(0.25f, 1f, pose.ParachuteDeploy);
-                parachute.localScale = new Vector3(width, s, width);
+                parachute.localScale = Vector3.Scale(chuteRestScale, Vector3.one * width + chuteUp * (s - width));
                 float sway = Mathf.Sin(Time.time * 2.4f) * 3.5f * (1f - pose.Squat);
-                parachute.localRotation = Quaternion.Euler(0f, 0f, sway);
+                parachute.localRotation = Quaternion.AngleAxis(sway, chuteSwayAxis) * chuteRestRot;
             }
         }
 

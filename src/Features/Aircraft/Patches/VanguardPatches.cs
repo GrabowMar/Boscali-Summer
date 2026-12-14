@@ -15,6 +15,7 @@ internal static class VanguardArticulationPatch
         try
         {
             if (!MissionProfile.AllowsModule("vanguard") || __instance == null || __instance.definition == null) return;
+            Vanguard2EwWiring.SwapStoreArt(__instance);
             WeaponArticulation.Attach(__instance);
             MaldxChaff.Attach(__instance);
             OrcaVisuals.Attach(__instance);

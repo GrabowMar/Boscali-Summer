@@ -70,10 +70,13 @@ internal static class RobodogGaitDomain
     public const float TopSpeedMps = TopSpeedOnroadKmh / 3.6f; // 10.0 m/s
     public const float SpringRate = 18000f;
     public const float DampingRate = 3200f;
+    // GroundVehicle's single spring settles SpecMassKg * g / SpringRate under its travel (the job takes definition.mass),
+    // so this travel rides the root, the art's hip plane, at StandingHipHeight with the paws on the ground.
+    public const float SuspensionTravel = StandingHipHeight + SpecMassKg * 9.81f / SpringRate;
     public const float ChassisLength = 1.90f;
     public const float ChassisWidth = 0.88f;
-    public const float BackHeight = 1.18f;
-    public const float RwsCrownHeight = 1.52f;
+    public const float BackHeight = 1.28f;
+    public const float RwsCrownHeight = 1.66f;
     public const float RadarSize = 0.25f;
     public const float VisibleRange = 800f;
     public const float ArmorTier = 0.5f;
@@ -94,6 +97,9 @@ internal static class RobodogGaitDomain
     public const float ShinLength = 0.54f;
     public const float StandingHipHeight = 0.88f;
     public const float CrouchHipHeight = 0.42f;
+    // Stowed crouch: knees fold OUT to the hull ends and the paws tuck this far in from the hips (concept art), which
+    // keeps the knee motors within the 1.90 m hull length.
+    public const float StowPawTuck = 0.18f;
     public const float SquatHipHeight = 0.56f;
     public const float BraceHipHeight = 0.94f;
     public const float MinReachMargin = 0.04f;
@@ -199,9 +205,10 @@ internal static class RobodogGaitDomain
     /// Guaranteed finite (zero NaN) across all inputs via reach clamping.
     /// Convention: positive pitch swings segment forward (+Z); front thighs angle aft with forward-closing shins
     /// (positive KneePitchDeg) and hind thighs angle forward with aft-closing shins (negative KneePitchDeg) so
-    /// all four knees point inward toward mid-body in the signature inward-V X silhouette.
+    /// all four knees point inward toward mid-body in the signature inward-V X silhouette. kneesOut flips that, so the
+    /// knees point at the hull ends (the stowed crouch).
     /// </summary>
-    public static LegJointAngles SolveLegIk(RobodogLeg leg, Vector3 hipToFootLocal, float groundSlopePitchDeg = 0f)
+    public static LegJointAngles SolveLegIk(RobodogLeg leg, Vector3 hipToFootLocal, float groundSlopePitchDeg = 0f, bool kneesOut = false)
     {
         float x = float.IsFinite(hipToFootLocal.x) ? hipToFootLocal.x : 0f;
         float y = float.IsFinite(hipToFootLocal.y) ? hipToFootLocal.y : -StandingHipHeight;
@@ -237,7 +244,7 @@ internal static class RobodogGaitDomain
         //   thigh swings AFT (-hipOffset from down) and shin bends FORWARD (+kneeBend) back to the paw!
         //   Hind leg (RL/RR): hip is near rear of chassis. To make knee point FORWARD (inward toward chassis center),
         //   thigh swings FORWARD (+hipOffset from down) and shin bends AFT (-kneeBend) back to the paw!
-        float kneeSign = IsFront(leg) ? 1f : -1f;
+        float kneeSign = (IsFront(leg) ? 1f : -1f) * (kneesOut ? -1f : 1f);
         float hipPitchRad = targetAngleRad - kneeSign * hipOffsetRad;
         float kneePitchRad = kneeSign * kneeBendRad;
 
@@ -285,30 +292,36 @@ internal static class RobodogGaitDomain
         return new RobodogPose(fl, fr, rl, rr, bob, pitch, roll, antennaDeploy: 1f);
     }
 
-    /// <summary>Aerodynamic tucked crouch while carried under Hadrian clip-on wing kit (antennas folded flat).</summary>
+    /// <summary>Aerodynamic tucked crouch while carried under Hadrian clip-on wing kit: knees folded out to the hull ends,
+    /// paws tucked in under the belly, antennas folded flat.</summary>
     public static RobodogPose StowedCrouchPose()
     {
-        var fl = SolveLegIk(RobodogLeg.FL, new Vector3(-0.04f, -CrouchHipHeight, -0.06f));
-        var fr = SolveLegIk(RobodogLeg.FR, new Vector3(0.04f, -CrouchHipHeight, -0.06f));
-        var rl = SolveLegIk(RobodogLeg.RL, new Vector3(-0.04f, -CrouchHipHeight, 0.06f));
-        var rr = SolveLegIk(RobodogLeg.RR, new Vector3(0.04f, -CrouchHipHeight, 0.06f));
+        var fl = SolveLegIk(RobodogLeg.FL, new Vector3(-0.04f, -CrouchHipHeight, -StowPawTuck), kneesOut: true);
+        var fr = SolveLegIk(RobodogLeg.FR, new Vector3(0.04f, -CrouchHipHeight, -StowPawTuck), kneesOut: true);
+        var rl = SolveLegIk(RobodogLeg.RL, new Vector3(-0.04f, -CrouchHipHeight, StowPawTuck), kneesOut: true);
+        var rr = SolveLegIk(RobodogLeg.RR, new Vector3(0.04f, -CrouchHipHeight, StowPawTuck), kneesOut: true);
         return new RobodogPose(fl, fr, rl, rr, bodyBobY: -(StandingHipHeight - CrouchHipHeight), bodyPitchDeg: 0f, bodyRollDeg: 0f, antennaDeploy: 0f);
     }
 
-    /// <summary>Transitions from stowed aerodynamic crouch to wide braced 4-leg landing stance under parachute.</summary>
+    /// <summary>Transitions from stowed aerodynamic crouch to wide braced 4-leg landing stance under parachute.
+    /// Blended in joint space: the stowed knees point out and the brace's point in, so the legs swing down through
+    /// straight instead of snapping over.</summary>
     public static RobodogPose ChuteBracePose(float extend01)
     {
         float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(extend01));
-        float hip = Mathf.Lerp(CrouchHipHeight, BraceHipHeight, u);
-        float splayX = Mathf.Lerp(0.04f, 0.14f, u);
-        float splayZ = Mathf.Lerp(-0.06f, 0.16f, u);
-        var fl = SolveLegIk(RobodogLeg.FL, new Vector3(-splayX, -hip, splayZ));
-        var fr = SolveLegIk(RobodogLeg.FR, new Vector3(splayX, -hip, splayZ));
-        var rl = SolveLegIk(RobodogLeg.RL, new Vector3(-splayX, -hip, -splayZ));
-        var rr = SolveLegIk(RobodogLeg.RR, new Vector3(splayX, -hip, -splayZ));
-        float bob = Mathf.Lerp(-(StandingHipHeight - CrouchHipHeight), 0.05f, u);
+        RobodogPose stowed = StowedCrouchPose();
+        const float splayX = 0.14f, splayZ = 0.16f;
+        var fl = Blend(stowed.FL, SolveLegIk(RobodogLeg.FL, new Vector3(-splayX, -BraceHipHeight, splayZ)), u);
+        var fr = Blend(stowed.FR, SolveLegIk(RobodogLeg.FR, new Vector3(splayX, -BraceHipHeight, splayZ)), u);
+        var rl = Blend(stowed.RL, SolveLegIk(RobodogLeg.RL, new Vector3(-splayX, -BraceHipHeight, -splayZ)), u);
+        var rr = Blend(stowed.RR, SolveLegIk(RobodogLeg.RR, new Vector3(splayX, -BraceHipHeight, -splayZ)), u);
+        float bob = Mathf.Lerp(stowed.BodyBobY, 0.05f, u);
         return new RobodogPose(fl, fr, rl, rr, bodyBobY: bob, bodyPitchDeg: Mathf.Lerp(0f, -4f, u), bodyRollDeg: 0f, antennaDeploy: u);
     }
+
+    private static LegJointAngles Blend(in LegJointAngles a, in LegJointAngles b, float t) => new(
+        Mathf.Lerp(a.AbductDeg, b.AbductDeg, t), Mathf.Lerp(a.HipPitchDeg, b.HipPitchDeg, t),
+        Mathf.Lerp(a.KneePitchDeg, b.KneePitchDeg, t), Mathf.Lerp(a.PawPitchDeg, b.PawPitchDeg, t));
 
     /// <summary>Shock-absorbing 4-leg compression at parachute touchdown: peaks around t = 0.28 then recovers to standing by t = 1.0.</summary>
     public static RobodogPose LandingSquatPose(float touchdown01)

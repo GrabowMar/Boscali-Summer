@@ -53,15 +53,17 @@ internal static class Vanguard2EwWiring
         BlackoutStore.EnsureRegistered(byGame);
     }
 
+    // Runs before the visuals attach (WeaponArticulation, RemoraVisuals): they bind joints of whatever art is in place.
+    internal static void SwapStoreArt(Missile missile)
+    {
+        string key = missile.definition.jsonKey;
+        if (key == VanguardKeys.Kestrel) TrySwapStoreArt(missile.transform, StoreArt.Saker);
+        else if (key == VanguardKeys.Remora) TrySwapStoreArt(missile.transform, StoreArt.Remora);
+    }
+
     internal static void AttachMissile(Missile missile)
     {
         if (missile == null || missile.definition == null) return;
-        string key = missile.definition.jsonKey;
-
-        // Swap to Sprint 3 vanguard-stores.bundle art cleanly when available; keep donor meshes until Sprint 3 builds the bundle.
-        if (key == VanguardKeys.Kestrel) TrySwapStoreArt(missile.transform, StoreArt.Saker);
-        else if (key == VanguardKeys.Remora) TrySwapStoreArt(missile.transform, StoreArt.Remora);
-
         BaitVisuals.Attach(missile);
         BlackoutWingVisuals.Attach(missile);
         MantaBayVisuals.Attach(missile);

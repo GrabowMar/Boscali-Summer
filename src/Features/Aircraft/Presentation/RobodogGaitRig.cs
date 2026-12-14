@@ -39,6 +39,8 @@ internal sealed class RobodogGaitRig : MonoBehaviour
     private Transform bodyRoot;
     private Vector3 bodyRestPos;
     private Quaternion bodyRestRot;
+    private Vector3 bodyUpPerMetre;
+    private Quaternion bodyFrame;
     private RigJoint antennaL, antennaR;
     private readonly LegRig[] legs = new LegRig[4];
     private bool bound;
@@ -106,8 +108,8 @@ internal sealed class RobodogGaitRig : MonoBehaviour
         Transform body = FindNamed(parts, "ChassisBody");
         if (body != null)
         {
-            body.localPosition += new Vector3(0f, pose.BodyBobY * 0.5f, 0f);
-            body.localRotation = Quaternion.Euler(pose.BodyPitchDeg, 0f, pose.BodyRollDeg) * body.localRotation;
+            BodyFrame(body, visualRoot, out Vector3 upPerMetre, out Quaternion frame);
+            PoseBody(body, body.localPosition, body.localRotation, upPerMetre, frame, pose);
         }
         Vector3 forward = visualRoot.forward;
         Vector3 pitchAxis = -visualRoot.right;
@@ -147,6 +149,7 @@ internal sealed class RobodogGaitRig : MonoBehaviour
         {
             bodyRestPos = bodyRoot.localPosition;
             bodyRestRot = bodyRoot.localRotation;
+            BodyFrame(bodyRoot, transform, out bodyUpPerMetre, out bodyFrame);
         }
 
         // Exact Unity left-handed axes verified against cross-product Rodrigues formula:
@@ -342,10 +345,7 @@ internal sealed class RobodogGaitRig : MonoBehaviour
     private void ApplyPose(in RobodogPose pose)
     {
         if (bodyRoot != null)
-        {
-            bodyRoot.localPosition = bodyRestPos + new Vector3(0f, pose.BodyBobY, 0f);
-            bodyRoot.localRotation = Quaternion.Euler(pose.BodyPitchDeg, 0f, pose.BodyRollDeg) * bodyRestRot;
-        }
+            PoseBody(bodyRoot, bodyRestPos, bodyRestRot, bodyUpPerMetre, bodyFrame, pose);
 
         float antDeg = AntennaStowDeg * (1f - Mathf.Clamp01(pose.AntennaDeploy));
         antennaL.Turn(antDeg);
@@ -353,6 +353,21 @@ internal sealed class RobodogGaitRig : MonoBehaviour
 
         for (int i = 0; i < 4; i++)
             ApplyLeg(ref legs[i], pose.Leg((RobodogLeg)i));
+    }
+
+    // The bundle art sits under an FBX root turned 90 deg and scaled 100x: express the rig root's up (per metre) and
+    // its frame in the body's parent, so the bob stays in metres and pitch/roll stay about the dog's own axes.
+    private static void BodyFrame(Transform body, Transform root, out Vector3 upPerMetre, out Quaternion frame)
+    {
+        Transform parent = body.parent != null ? body.parent : root;
+        upPerMetre = parent.InverseTransformVector(root.up);
+        frame = Quaternion.Inverse(parent.rotation) * root.rotation;
+    }
+
+    private static void PoseBody(Transform body, Vector3 restPos, Quaternion restRot, Vector3 upPerMetre, Quaternion frame, in RobodogPose pose)
+    {
+        body.localPosition = restPos + upPerMetre * pose.BodyBobY;
+        body.localRotation = frame * Quaternion.Euler(pose.BodyPitchDeg, 0f, pose.BodyRollDeg) * Quaternion.Inverse(frame) * restRot;
     }
 
     private static void ApplyLeg(ref LegRig leg, LegJointAngles angles)

@@ -63,6 +63,17 @@ internal static class RuntimeStores
 
     public static WeaponMount Mount(string key) => key != null && Built.TryGetValue(key, out WeaponMount mount) ? mount : null;
 
+    // Every recipe has cloned its donor: a donor mount edited after this does not leak into a runtime store.
+    public static bool Settled => next >= Recipes.Count;
+
+    // Settled for one donor: no unbuilt recipe will clone it, whatever later, unrelated recipes still wait on.
+    public static bool DonorSettled(string donorKey)
+    {
+        for (int i = next; i < Recipes.Count; i++)
+            if (Recipes[i].Donor == donorKey) return false;
+        return true;
+    }
+
     public static bool AiSkips(WeaponMount mount) => mount != null && AiSkipped.Contains(mount);
 
     public static Transform Holder
@@ -274,12 +285,14 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
     }
 
     private int labelledMounts;
+    private bool labelledSettled;
 
     private bool Drifted()
     {
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
         if (encyclopedia == null) return false;
-        if (encyclopedia.weaponMounts.Count != labelledMounts) return true;
+        // Settling re-labels once: the Remora rack art waits for the stores that clone its mount.
+        if (encyclopedia.weaponMounts.Count != labelledMounts || RuntimeStores.Settled != labelledSettled) return true;
         foreach (MissileDefinition def in encyclopedia.missiles)
             if (def != null && def.jsonKey == VanguardKeys.MaldX)
                 return def.value != VanguardPrices.Munition(VanguardKeys.MaldX) || def.unitName != VanguardLabels.MaldXName;
@@ -291,6 +304,7 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
         if (encyclopedia == null) return;
         WeaponInfo[] allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
+        labelledSettled = RuntimeStores.Settled;
         VanguardLabels.Apply(encyclopedia, allWeaponInfos);
         labelledMounts = encyclopedia.weaponMounts.Count;
         foreach (MissileDefinition def in encyclopedia.missiles)
@@ -340,7 +354,7 @@ internal static class VanguardLabels
         ["WI_VG_Orca"] = new Label("AGT-80 Orca", "AGT-80", "Orca"),
         ["WI_VG_AleX"] = new Label("ALE-X Flare and ECM Pod", "ALE-X", "AleXPod",
             "Select ALE-X in the countermeasure menu. Each cartridge hangs behind the aircraft for ten seconds, drawing heat seekers and disrupting radar-guided missiles."),
-        ["WI_VG_Kestrel"] = new Label("KS-01 Kestrel", "KS-01", "Kestrel"),
+        ["WI_VG_Kestrel"] = new Label("KS-01 Kestrel", "KS-01", "Saker"),
         ["WI_VG_Hamilcar"] = new Label("CG-9 Hamilcar", "CG-9", "Hamilcar"),
         ["WI_VG_Skywell"] = new Label("Skywell Service Kit", "SERVICE KIT", "SkywellKit"),
         ["WI_VG_Torch"] = new Label("SRB-2 Torch", "SRB-2", "Torch"),
@@ -366,6 +380,7 @@ internal static class VanguardLabels
         foreach (WeaponMount mount in e.weaponMounts)
         {
             KestrelVisuals.FitMountedModel(mount);
+            RemoraVisuals.FitMountedModel(mount);
             HawcxVisuals.FitMountedPair(mount);
             if (mount == null || mount.info == null || !Write(mount.info)) continue;
             if (mount.jsonKey == AlexScreenProfile.MountKey) mount.countermeasure = true;

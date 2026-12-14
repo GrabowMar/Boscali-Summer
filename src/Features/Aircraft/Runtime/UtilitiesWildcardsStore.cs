@@ -259,7 +259,7 @@ internal static class UtilitiesWildcardsStore
     {
         if (dropTankDef != null) return true;
         if (dropTankFailed || Encyclopedia.Lookup == null) return false;
-        if (!WaspHornetStore.TryFindMissileDonor("Bomb_250_1", "Bomb_125_1", out MissileDefinition donor)) return false;
+        if (!WaspHornetStore.TryFindMissileDonor("bomb_250_1", "bomb_125_1", out MissileDefinition donor)) return false;
 
         try
         {
@@ -373,7 +373,7 @@ internal static class UtilitiesWildcardsStore
     {
         if (veilDef != null) return true;
         if (veilFailed || Encyclopedia.Lookup == null) return false;
-        if (!WaspHornetStore.TryFindMissileDonor("Bomb_125_1", "Rocket1", out MissileDefinition donor)) return false;
+        if (!WaspHornetStore.TryFindMissileDonor("bomb_125_1", "Rocket1", out MissileDefinition donor)) return false;
 
         try
         {
@@ -459,7 +459,7 @@ internal static class UtilitiesWildcardsStore
     {
         if (tempestDef != null) return true;
         if (tempestFailed || Encyclopedia.Lookup == null) return false;
-        if (!WaspHornetStore.TryFindMissileDonor("Bomb_500_glide", "Bomb_250_glide", out MissileDefinition donor)) return false;
+        if (!WaspHornetStore.TryFindMissileDonor("bomb_500_glide", "bomb_250_glide", out MissileDefinition donor)) return false;
 
         try
         {
@@ -609,7 +609,7 @@ internal static class UtilitiesWildcardsStore
     {
         if (skywebDef != null) return true;
         if (skywebFailed || Encyclopedia.Lookup == null) return false;
-        if (!WaspHornetStore.TryFindMissileDonor("Bomb_125_1", "Rocket1", out MissileDefinition donor)) return false;
+        if (!WaspHornetStore.TryFindMissileDonor("bomb_125_1", "Rocket1", out MissileDefinition donor)) return false;
 
         try
         {

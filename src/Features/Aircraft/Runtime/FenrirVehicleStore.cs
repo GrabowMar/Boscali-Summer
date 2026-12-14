@@ -305,6 +305,7 @@ internal static class FenrirVehicleStore
         GameRefs.GroundPathingRefs.GroundVehicleTopSpeedOffroad?.SetValue(gv, RobodogGaitDomain.TopSpeedOffroadKmh);
         GameRefs.GroundPathingRefs.GroundVehicleSpringRate?.SetValue(gv, RobodogGaitDomain.SpringRate);
         GameRefs.GroundPathingRefs.GroundVehicleDampingRate?.SetValue(gv, RobodogGaitDomain.DampingRate);
+        GameRefs.GroundPathingRefs.GroundVehicleSuspensionTravel?.SetValue(gv, RobodogGaitDomain.SuspensionTravel);
 
         Rigidbody rb = prefab.GetComponent<Rigidbody>();
         if (rb != null) rb.mass = RobodogGaitDomain.PhysicsMassKg;
@@ -403,11 +404,21 @@ internal static class FenrirVehicleStore
             GameObject art = StoreArt.Spawn(StoreArt.Fenrir, root);
             art.name = "FenrirVisual";
 
+            // The donor turret drives the art: put its traverse and elevation pivots on the art's ring and trunnion first.
+            // Look every joint up before the yaw joint (and its children) leaves the art.
             Transform yawJoint = StoreArt.Joint(art.transform, "TurretYaw");
-            if (yawJoint != null && traverse != null) yawJoint.SetParent(traverse, true);
             Transform pitchJoint = StoreArt.Joint(art.transform, "TurretPitch");
-            if (pitchJoint != null && barrel != null) pitchJoint.SetParent(barrel, true);
             Transform barrelJoint = StoreArt.Joint(art.transform, "Barrel");
+            if (yawJoint != null && traverse != null)
+            {
+                traverse.position = yawJoint.position;
+                yawJoint.SetParent(traverse, true);
+            }
+            if (pitchJoint != null && barrel != null)
+            {
+                barrel.position = pitchJoint.position;
+                pitchJoint.SetParent(barrel, true);
+            }
             if (barrelJoint != null && barrel != null && (pitchJoint == null || !barrelJoint.IsChildOf(pitchJoint)))
                 barrelJoint.SetParent(barrel, true);
 
