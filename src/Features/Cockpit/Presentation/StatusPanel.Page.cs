@@ -169,30 +169,31 @@ internal sealed partial class StatusPanel
         airframe.Vector.Commit();
     }
 
-    private void PaintMissionStatus(ScopeCanvas g, in BoardRect r)
+    private const float CaptionGap = 22f, CaptionW = 230f;
+
+    // The mission is the minimap's caption: its name, then only what moves (score, clock, haul). Level with the map's top, clear of
+    // the wing panel that grows up from the bottom, and narrow enough to stay off the cockpit's left screen.
+    private void PaintMissionStatus(ScopeCanvas g, in BoardRect map)
     {
         MissionDashboardStatus m = missionStatus;
-        float x = r.X, w = r.W, right = x + w, cy = r.Y + 6f, ya = r.Y + 23f, yb = r.Y + 41f;
-        g.CaptionShelf(x, r.Y, w, MfdStrings.Scope.Msn);
+        float x = map.Right + CaptionGap, y0 = map.Y + 10f, y1 = y0 + 21f, y2 = y1 + 18f;
+        ScopeTone state = m.Ready ? Ink : Amber;
+        g.ToneTick(x - 10f, y0 - 5f, state, 1f, 2f, 10f);
+        float px = x + g.FitText(m.Name, x, y0, CaptionW, Hi, HudType.Value, HudType.Body, ScopeAlign.Left, true) + 10f;
+        if (m.Phase != "IN PROGRESS" && !string.IsNullOrEmpty(m.Phase)) g.FitText(m.Phase, px, y0, x + CaptionW - px, state, HudType.Label, HudType.Label, ScopeAlign.Left, true);
+        // Warbox's detail never changes, so it gets no line; the competitive modes show score and clock, then their rule or haul.
+        if (!m.HasScores) return;
+        float bx = x + g.Text(MfdStrings.Scope.Bdf, x, y1, Dim, HudType.Label) + 5f;
+        bx += g.Text(ScopeStr.Int(m.Score0), bx, y1, Hi, HudType.Body, ScopeAlign.Left, true) + 5f;
+        bx += g.Text(":", bx, y1, Dim, HudType.Label) + 5f;
+        bx += g.Text(ScopeStr.Int(m.Score1), bx, y1, Hi, HudType.Body, ScopeAlign.Left, true) + 5f;
+        bx += g.Text(MfdStrings.Scope.Pala, bx, y1, Dim, HudType.Label) + 14f;
         if (m.HasTimer)
         {
             int seconds = Mathf.Max(0, Mathf.CeilToInt(m.RemainingSeconds));
-            float tw = g.Text(ScopeStr.Cat(seconds < 600 ? "0" : "", seconds / 60, seconds % 60 < 10 ? ":0" : ":", seconds % 60, null), right, cy, m.Ready ? Hi : Amber, HudType.Label, ScopeAlign.Right, true);
-            g.Text(MfdStrings.Scope.Left, right - tw - 4f, cy, Dim, HudType.Label, ScopeAlign.Right);
+            bx += g.Text(ScopeStr.Cat(seconds < 600 ? "0" : "", seconds / 60, seconds % 60 < 10 ? ":0" : ":", seconds % 60, null), bx, y1, Ink, HudType.Body) + 5f;
+            g.Text(MfdStrings.Scope.Left, bx, y1, Dim, HudType.Label);
         }
-
-        float pw = 0f;
-        if (m.Phase != "IN PROGRESS" && !string.IsNullOrEmpty(m.Phase)) pw = g.FitText(m.Phase, right, ya, w * 0.5f, m.Ready ? Ink : Amber, HudType.Label, HudType.Label, ScopeAlign.Right, true);
-        g.FitText(m.Name, x, ya, w - pw - (pw > 0f ? 12f : 0f), Ink, HudType.Body, HudType.Label);
-
-        if (m.HasScores)
-        {
-            float bx = x + g.Text(MfdStrings.Scope.Bdf, x, yb, Dim, HudType.Label) + 4f;
-            bx += g.Text(ScopeStr.Int(m.Score0), bx, yb, Ink, HudType.Label, ScopeAlign.Left, true) + 4f;
-            bx += g.Text(":", bx, yb, Dim, HudType.Label) + 4f;
-            bx += g.Text(ScopeStr.Int(m.Score1), bx, yb, Ink, HudType.Label, ScopeAlign.Left, true) + 4f;
-            g.Text(MfdStrings.Scope.Pala, bx, yb, Dim, HudType.Label);
-        }
-        else g.FitText(m.Detail, x, yb, w, Ink, HudType.Label, HudType.Label);
+        g.FitText(m.Detail, x, y2, CaptionW, Dim, HudType.Label, HudType.Label);
     }
 }

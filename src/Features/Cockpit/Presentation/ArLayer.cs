@@ -245,7 +245,7 @@ internal sealed class ArLayer
                     {
                         candX = z.X;
                         candZ = z.Z;
-                        tag = "FRT";
+                        tag = "FRONT";
                         hasCand = true;
                         break;
                     }
@@ -263,7 +263,7 @@ internal sealed class ArLayer
                     {
                         candX = z.X;
                         candZ = z.Z;
-                        tag = "FRT";
+                        tag = "FRONT";
                         hasCand = true;
                         break;
                     }

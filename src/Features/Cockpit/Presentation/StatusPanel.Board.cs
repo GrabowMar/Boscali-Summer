@@ -385,19 +385,19 @@ internal sealed partial class StatusPanel
         BoardBlocks blocks;
         if (HudLooks.Default)
         {
-            // Default keeps its full bar: hero, countermeasure tiles, lamp shelf, INFO, mission rows and gauges, honouring the board options.
+            // Default keeps its full bar: hero, countermeasure tiles, lamp shelf, INFO and gauges, honouring the board options. The mission is the minimap's caption.
             ScopePageBase systems = pages[(int)ScopePage.Systems];
             bool anyLamp = false;
             for (int i = 0; i < lamps.Length; i++) anyLamp |= lamps[i].Present;
             float gaugesH = gaugeLines > 1 ? ScopeLayout.GaugeLine2 : gaugeLines > 0 ? ScopeLayout.GaugeLine1 : 0f;
             // Keep the wing on the same side as the list grows and shrinks.
             float firesBudget = slotOpen[ScopeLayout.SlotFires] && slotPages[ScopeLayout.SlotFires] is ShotPage ? ScopeLayout.ShotH : slotHeight[ScopeLayout.SlotFires];
-            bool wingSide = ScopeLayout.UseSideWing(boardStack, !allow.ShowStores, slotHeight[0], firesBudget, slotHeight[2], hasMission ? ScopeLayout.MissionRowsH : 0f, gaugesH);
+            bool wingSide = ScopeLayout.UseSideWing(boardStack, !allow.ShowStores, slotHeight[0], firesBudget, slotHeight[2], gaugesH: gaugesH);
             blocks = new BoardBlocks
             {
                 Layout = boardStack ? BoardLayout.Stack : BoardLayout.Wide, Hero = header.HasWeapon, Exp = header.HasCm, StoresHidden = !allow.ShowStores,
                 Sys = (allow.ShowLamps && anyLamp) || (header.HasCap && allow.ShowStores), Info = allow.ShowSystems && systems.Ready && !allow.ThreatLampsOnly,
-                MissionH = hasMission ? ScopeLayout.MissionRowsH : 0f, RwrH = transitions[0].Height, FiresH = transitions[1].Height, WingH = transitions[2].Height, GaugeLines = gaugeLines,
+                RwrH = transitions[0].Height, FiresH = transitions[1].Height, WingH = transitions[2].Height, GaugeLines = gaugeLines,
                 WingSide = wingSide,
             };
         }
@@ -440,7 +440,7 @@ internal sealed partial class StatusPanel
         if (root.sizeDelta != rootSize) root.sizeDelta = rootSize;
         BoardBox = ScopeLayout.Box(screenW, screenH, boxFromRight, fromTop, rootSize.x, rootSize.y);
         laneCut = Math.Max(geo.Bar0.Present ? geo.Bar0.Bottom : 0f, geo.Bar1.Present ? geo.Bar1.Bottom : 0f) * unit;
-        laneLeft = Math.Min(Math.Min(ColumnX(geo.Page), ColumnX(geo.Mission)), Math.Min(Math.Min(ColumnX(geo.Slot0), ColumnX(geo.Slot1)), Math.Min(ColumnX(geo.Slot2), ColumnX(geo.Gauges)))) * unit;
+        laneLeft = Math.Min(ColumnX(geo.Page), Math.Min(Math.Min(ColumnX(geo.Slot0), ColumnX(geo.Slot1)), Math.Min(ColumnX(geo.Slot2), ColumnX(geo.Gauges)))) * unit;
         PaintShade(end, fromTop);
 
         ScopePalette pal = Palette();

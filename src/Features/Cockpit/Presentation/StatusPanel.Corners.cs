@@ -210,6 +210,7 @@ internal sealed partial class StatusPanel
         if (!map) { AvLay.Show(cornerLayer.Root, false); return; }
         ScopeCanvas g = BeginCornerLayer(cornerLayer, allow.Furniture, out _, out _);
         if (allow.Furniture) DrawMapNorth(g, mapNorth);
+        if (hasMission && Options.Declutter == BoardDeclutter.Full) PaintMissionStatus(g, mapBox);
         g.End();
         cornerLayer.Surface.Vector.Commit();
     }
@@ -320,8 +321,10 @@ internal sealed partial class StatusPanel
         if (!EnsureCornerLayer(ref logLayer, "BoscaliEventLog", "Log", LogQuads, "scope.eventlog")) return false;
         float clock = Time.timeSinceLevelLoad;
         BoardDeclutter level = Options.Declutter;
+        // Default drops the time stamps: rows fade with age, so the stamp column was noise.
+        bool stamps = level == BoardDeclutter.Full && !HudLooks.Default;
         float columnWidth = HudZones.ColumnWidth(canvasRect.rect.width / baseUnit);
-        int lineChars = EventLogLayout.LineChars(columnWidth, level == BoardDeclutter.Full);
+        int lineChars = EventLogLayout.LineChars(columnWidth, stamps);
         if (lineChars != EventFeed.LineChars) { EventFeed.LineChars = lineChars; eventLog.Refit(lineChars, EventFeed.OwnPlayer(), EventFeed.OwnAircraft()); }
         logCount = eventLog.Select(clock, level, logRows);
         int widest = 0;
@@ -331,7 +334,7 @@ internal sealed partial class StatusPanel
             widest = Math.Max(widest, logRows[i].Line.Chars + (logRows[i].Line.Truncated ? 2 : 0) + (logRows[i].Repeat > 1 ? 4 : 0));
             logLit = Math.Max(logLit, logRows[i].Alpha(clock));
         }
-        logPlan = EventLogLayout.Plan(boxLeft, boxTop, logCount, widest, level, columnWidth);
+        logPlan = EventLogLayout.Plan(boxLeft, boxTop, logCount, widest, stamps ? BoardDeclutter.Full : BoardDeclutter.Lean, columnWidth);
         LeftHudStack.LogBottom = logPlan.Present ? logPlan.Top + logPlan.Height : 0f;
         ScopeCanvas g = BeginCornerLayer(logLayer, logPlan.Furniture, out _, out _);
         if (logPlan.Present)

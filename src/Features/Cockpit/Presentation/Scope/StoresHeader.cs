@@ -311,7 +311,8 @@ internal sealed partial class StoresHeader
     {
         CmStation c = d.Cm[i];
         bool selected = c.Selected, powered = c.Chargeable;
-        bool call = StoresMath.Called(c, d.Call), firing = !powered && i < cmUntil.Length && now < cmUntil[i];
+        // Default leaves the countermeasure call to the banner; the tile only counts.
+        bool call = !HudLooks.Default && StoresMath.Called(c, d.Call), firing = !powered && i < cmUntil.Length && now < cmUntil[i];
         bool empty = !powered && c.Ammo <= 0;
         float mid = tx + (tw - StoresLayout.TileSelInset) / 2f, cy = y + StoresLayout.TileIconY, ny = y + StoresLayout.TileNumY, gx = mid;
         float since = i < callAt.Length ? Since(ref callAt[i], call) : float.PositiveInfinity;

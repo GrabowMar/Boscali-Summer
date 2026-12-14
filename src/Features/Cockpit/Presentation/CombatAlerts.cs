@@ -379,7 +379,6 @@ internal sealed class CombatAlerts
         AvQuadBuffer b = ringLines.Buffer;
         b.Clear();
         ringPool.BeginFrame();
-        bool labelled = HudLooks.Default;
         float rx = ThreatRing.WidthShare * w, ry = ThreatRing.HeightShare * h;
         Vector3 ownPos = aircraft.transform.position, ownVelocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
         int n = threats.LiveMissiles(missiles, numbers), used = 0, taken = 0, placed = 0;
@@ -401,7 +400,8 @@ internal sealed class CombatAlerts
             HudKey.Chevron(b, cos * r, sin * r, size, angle, HudStroke.Heavy, t.WarningRgba);
             // Default keeps the inner echo chevron.
             if (HudLooks.Default) AvStrokes.Chevron(b, cos * (r - size * 0.6f), sin * (r - size * 0.6f), size * 0.75f, angle, HudStroke.Hairline, t.WarningRgba.WithAlpha(0.55f));
-            if (labelled) RingLabel(i, cos * r, sin * r, size, cos >= 0f, ref placed, t.Warning);
+            // Default names chevrons only when there are several to tell apart: one missile's countdown is the banner's.
+            if (HudLooks.Default && n > 1) RingLabel(i, cos * r, sin * r, size, cos >= 0f, ref placed, t.Warning);
             used++;
         }
         ringPool.EndFrame();
