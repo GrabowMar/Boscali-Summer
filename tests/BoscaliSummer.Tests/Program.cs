@@ -26,6 +26,7 @@ internal static class Program
         Sa74DomainTests.Run();
         Kr37DomainTests.Run();
         CloudReducedTests.Run();
+        StationFitTests.Run();
         return TestRunner.Summary();
     }
 }

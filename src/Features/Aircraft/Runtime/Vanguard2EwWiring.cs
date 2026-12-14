@@ -268,7 +268,7 @@ internal static class Vanguard2EwWiring
             }
             else if (ad.jsonKey == "FastBomber1" || ad.jsonKey == "Darkreach")
             {
-                EnsureDarkreachManta(wm, mantaMount);
+                EnsureDarkreachManta(ad, wm, mantaMount);
             }
         }
     }
@@ -286,7 +286,7 @@ internal static class Vanguard2EwWiring
         }
     }
 
-    private static void EnsureDarkreachManta(WeaponManager wm, WeaponMount mantaMount)
+    private static void EnsureDarkreachManta(AircraftDefinition aircraft, WeaponManager wm, WeaponMount mantaMount)
     {
         for (int s = 0; s < wm.hardpointSets.Length; s++)
         {
@@ -302,7 +302,7 @@ internal static class Vanguard2EwWiring
                     break;
                 }
             }
-            if (heavyStation) options.Add(mantaMount);
+            if (heavyStation && StationFitGate.Admits(aircraft, wm.hardpointSets[s], mantaMount)) options.Add(mantaMount);
         }
     }
 

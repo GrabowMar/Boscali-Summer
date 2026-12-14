@@ -74,7 +74,6 @@ internal static class GlaiveDispenserStore
             visual.name = "VanguardVisual";
             if (old == null) continue;
             visual.localPosition = old.localPosition;
-            visual.localScale = old.localScale;
             Object.DestroyImmediate(old.gameObject);
         }
         return mount;

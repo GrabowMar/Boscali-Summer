@@ -127,7 +127,7 @@ internal sealed class BlackoutWingVisuals : MonoBehaviour
 {
     private const float DeployStart = 0.25f;
     private const float DeployEnd = 0.85f;
-    private const float SwingDeg = 75f;
+    internal const float SwingDeg = 75f;
 
     private Missile missile;
     private RigJoint wingL, wingR;

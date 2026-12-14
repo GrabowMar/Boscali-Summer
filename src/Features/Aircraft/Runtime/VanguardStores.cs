@@ -236,6 +236,7 @@ internal static class RuntimeStores
             {
                 List<WeaponMount> options = manager.hardpointSets[i].weaponOptions;
                 if (options.Contains(mount) || !options.Exists(w => w != null && (carriers.Contains(w.jsonKey) || carriers.Contains(w.name)))) continue;
+                if (!StationFitGate.Admits(aircraft, manager.hardpointSets[i], mount)) continue;
                 options.Add(mount);
                 PlacedList.Add(new Placement { Store = recipe.Key, Aircraft = aircraft.jsonKey, Set = i });
                 count++;

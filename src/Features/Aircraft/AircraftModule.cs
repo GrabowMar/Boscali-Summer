@@ -176,6 +176,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(AlexRegisterPatch),
                 typeof(HiddenPodRegisterPatch),
                 typeof(AiLoadoutFilterPatch),
+                typeof(AiLoadoutBlockPatch),
                 typeof(StorePrefabsPatch),
                 typeof(StoreBlockedPatch),
 

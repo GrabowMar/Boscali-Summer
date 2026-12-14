@@ -606,7 +606,7 @@ internal static class HadrianStore
         return cachedIcon;
     }
 
-    private static bool TryResolveOwner(HardpointSet set, out AircraftDefinition aircraft, out int index)
+    internal static bool TryResolveOwner(HardpointSet set, out AircraftDefinition aircraft, out int index)
     {
         if (SetOwners.TryGetValue(set, out var cached))
         {
@@ -651,7 +651,7 @@ internal static class HadrianStore
         return false;
     }
 
-    private static bool SetsCloserThan(HardpointSet a, HardpointSet b, float minDistSq)
+    internal static bool SetsCloserThan(HardpointSet a, HardpointSet b, float minDistSq)
     {
         if (a == null || b == null || a.hardpoints == null || b.hardpoints == null) return false;
         for (int i = 0; i < a.hardpoints.Count; i++)

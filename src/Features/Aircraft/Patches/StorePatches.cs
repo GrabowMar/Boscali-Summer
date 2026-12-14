@@ -312,5 +312,19 @@ internal static class StoreBlockedPatch
         if (__result) return;
         try { __result = Vanguard2GroundWiring.Blocks(__instance, loadout); }
         catch (Exception error) { PatchGuard.Report("Vanguard.V2GroundBlocked", error); }
+        if (__result) return;
+        try { __result = StationFitGate.Blocks(__instance, loadout); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.RackSpacing", error); }
+    }
+}
+
+[HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.SelectAIAircraftWeapons))]
+internal static class AiLoadoutBlockPatch
+{
+    private static void Postfix(WeaponManager __instance, Loadout __result)
+    {
+        if (!MissionProfile.AllowsModule("vanguard")) return;
+        try { StationFitGate.DropBlocked(__instance.hardpointSets, __result); }
+        catch (Exception error) { PatchGuard.Report("Vanguard.AiLoadoutBlock", error); }
     }
 }

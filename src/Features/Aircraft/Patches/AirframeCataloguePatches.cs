@@ -59,7 +59,7 @@ internal static class AirframesEncyclopediaPatch
             Sv78Template.Register(__instance);
             Kr37Template.Register(__instance);
             Vanguard2GroundWiring.Register(__instance);
-            ContentPack.ApplyHardpoints();
+            ContentPack.ApplyHardpoints(StationFitGate.Admits);
         }
         catch (Exception e)
         {
