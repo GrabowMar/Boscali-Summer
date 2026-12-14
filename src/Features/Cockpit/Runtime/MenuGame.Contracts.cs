@@ -83,6 +83,7 @@ internal static partial class MenuGame
         w.BoardOn = TacBoardState.Enabled;
         w.BoardScope = MenuCatalog.ScopeIndex(TacBoardState.ScopeMode);
         w.BoardDeclutter = (int)TacBoardState.Declutter;
+        w.BoardStyle = (int)TacBoardState.Style;
         w.MissileCamOn = TacBoardState.PageMissileCam;
     }
 
@@ -264,6 +265,7 @@ internal static partial class MenuGame
             case "view/drone-command/radar-decoy": return DroneOrder(DroneTacticalOrder.RadarDecoy);
             case "hud/board": return OnBoard(() => TacBoardState.Enabled = !TacBoardState.Enabled);
             case "hud/declutter": return OnBoard(() => TacBoardState.Declutter = (BoardDeclutter)(((int)TacBoardState.Declutter + 1) % 3));
+            case "hud/style": return OnBoard(() => TacBoardState.Style = (HudLook)(((int)TacBoardState.Style + 1) % 2));
             case "hud/mslcam": return OnBoard(() => TacBoardState.PageMissileCam = !TacBoardState.PageMissileCam);
             case "hud/scope": return OnBoard(CycleScope);
             case "hud/sway": return OnBoard(() => TacBoardState.Sway = !TacBoardState.Sway);

@@ -16,6 +16,16 @@ public sealed class AvVector : MaskableGraphic
         return v;
     }
 
+    /// <summary>A HUD vector whose halo follows the HUD style (HudGlow) at every Clear; room for the halo quads is always reserved.</summary>
+    public static AvVector CreateHud(RectTransform parent, string name, int capacity)
+    {
+        AvVector v = Create(parent, name, capacity * 3);
+        v.Buffer.FollowStyle = true;
+        v.Buffer.Glow = HudGlow.Stroke;
+        v.Buffer.GlowAlpha = HudGlow.Alpha;
+        return v;
+    }
+
     public static AvVector Create(RectTransform parent, string name, int capacity)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(AvVector));

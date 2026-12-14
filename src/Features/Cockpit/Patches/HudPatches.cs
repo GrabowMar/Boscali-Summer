@@ -19,8 +19,9 @@ internal static class CueFeed
     public static int Charge;
     public const float TaskSeconds = 12f;
 
+    // Vanilla+ shows only Action cues (the others would push live Action cues out of the small log); Default keeps the full feed.
     public static Cue Capture(CueSource source, string rich, CueSeverity severity, float seconds) =>
-        Log.Add(source, rich, severity, Time.timeSinceLevelLoad, seconds);
+        !HudLooks.Default && source != CueSource.Action && (Charge >> (int)source & 1) == 0 ? null : Log.Add(source, rich, severity, Time.timeSinceLevelLoad, seconds);
 
     public static bool TakeTask(string text)
     {
@@ -124,9 +125,6 @@ internal static class CueScorePatch
         try
         {
             Keep(__instance);
-
-            if (actionType == FactionHQ.RewardType.Kill && killedUnit != null)
-                CueFeed.Callouts.Push(CalloutKind.Destroyed, string.IsNullOrEmpty(killedUnit.unitName) ? null : killedUnit.unitName.ToUpperInvariant(), Time.unscaledTime);
         }
         catch (Exception e) { PatchGuard.Report("Hud.CueFeed.Score", e); }
     }

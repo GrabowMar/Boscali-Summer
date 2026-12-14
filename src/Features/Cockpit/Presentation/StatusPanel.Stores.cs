@@ -35,7 +35,7 @@ internal sealed partial class StatusPanel
 
     private void PaintStores(in ScopePalette pal, in BoardGeometry geo, bool flashOn)
     {
-        float bottom = Math.Max(geo.Wpn.Present ? geo.Wpn.Bottom : 0f, geo.Cm.Present ? geo.Cm.Bottom : 0f);
+        float bottom = Math.Max(geo.Strip.Present ? geo.Strip.Bottom : 0f, Math.Max(geo.Wpn.Present ? geo.Wpn.Bottom : 0f, geo.Cm.Present ? geo.Cm.Bottom : 0f));
         if (header.HasCap && geo.Sys.Present) bottom = Math.Max(bottom, geo.Sys.Bottom);
         if (bottom <= 0f) { AvLay.Show(stores.Rect, false); ClearHeader(); return; }
         AvLay.Show(stores.Rect, true);
@@ -68,7 +68,8 @@ internal sealed partial class StatusPanel
         bool hudUp = hud != null && hud.iconLayer != null && hud.iconLayer.gameObject.activeInHierarchy, batch = Application.isBatchMode;
         cornersSuppressed = !hudUp || !CockpitOverlayGate.NotSuppressed();
         CornersFrame(root != null && hasBoard && !stale, false);
-        bool boardLive = Options.Enabled && !cornersSuppressed && root != null && hasBoard && !stale && root.gameObject.activeInHierarchy;
+        // Only the Default bar takes over the game's schematic and weapon block; the other styles hang the board under them.
+        bool boardLive = HudLooks.Default && Options.Enabled && !cornersSuppressed && root != null && hasBoard && !stale && root.gameObject.activeInHierarchy;
         bool airframeWant = boardLive && allow.ShowSystems && !underNative && hudUp && !batch;
         if (airframeWant && airframeArtRect != null && nativeStatus != null && nativeStatus.Sync(airframeArtRect, Palette(), airframeDamaged))
         {

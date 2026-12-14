@@ -851,7 +851,8 @@ internal sealed class StoresFeed
         {
             namedFor[index] = info;
             namedCargo[index] = s.Cargo;
-            names[index] = (s.Cargo ? "Cargo (" + info.weaponName + ")" : info.weaponName ?? "").ToUpperInvariant();
+            icons[index] = StoreIcons.Id(info.weaponIcon);
+            names[index] =(s.Cargo ? "Cargo (" + info.weaponName + ")" : info.weaponName ?? "").ToUpperInvariant();
         }
         return names[index];
     }

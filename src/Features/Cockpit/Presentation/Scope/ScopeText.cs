@@ -20,7 +20,7 @@ internal sealed class ScopeText
     {
         public TextMeshProUGUI Text;
         public char[] Chars = new char[32];
-        public int Length, Decimals;
+        public int Length, Decimals, Look;
         public float Size = -1f, Spacing = float.NaN;
         public Color Color;
         public TextAlignmentOptions Alignment = (TextAlignmentOptions)(-1);
@@ -33,6 +33,7 @@ internal sealed class ScopeText
     private readonly Material material;
     private readonly AvPool<Slot> pool;
     private float advance = -1f, boldSpacing;
+    private int measuredLook = -1;
 
     private char[] dotLead, dotTrail;
     private char[] marked = new char[64];
@@ -82,8 +83,10 @@ internal sealed class ScopeText
         }
 
         // Compare the unformatted value. A steady reading needs no decimal markup or TMP update.
-        if (s.Length != text.Length || !text.SequenceEqual(new ReadOnlySpan<char>(s.Chars, 0, s.Length)))
+        // A style switch re-measures the font, so decimal markup built for the old advance is rebuilt too.
+        if (s.Look != measuredLook || s.Length != text.Length || !text.SequenceEqual(new ReadOnlySpan<char>(s.Chars, 0, s.Length)))
         {
+            s.Look = measuredLook;
             if (s.Chars.Length < text.Length) s.Chars = new char[Math.Max(text.Length, s.Chars.Length * 2)];
             text.CopyTo(s.Chars);
             s.Length = text.Length;
@@ -128,10 +131,13 @@ internal sealed class ScopeText
 
     private void Measure()
     {
-        if (advance > 0f) return;
+        if (advance > 0f && measuredLook == HudLooks.Version) return;
+        measuredLook = HudLooks.Version;
         TMP_FontAsset face = font != null ? font : AvType.Face(AvFace.Mono);
         FontMetrics m = AvLabelPool.MeasureFont(face);
-        advance = m.Advance + Tracking * 0.01f;
+        // Default sizes glyphs from the font's own advance, like the original visor HUD, so words keep the design pitch.
+        // Vanilla+ was tuned on a 0.65 em floor: the narrow game mono (0.47 em) draws ~30% smaller than its layout there.
+        advance = (HudLooks.Default ? m.Advance : Math.Max(0.65f, m.Advance)) + Tracking * 0.01f;
         boldSpacing = m.BoldSpacing;
 
         float lead = (DesignAdvance - PageInk.DotAdvance) * 0.5f - PageInk.DotShift, trail = DesignAdvance - PageInk.DotAdvance - lead;

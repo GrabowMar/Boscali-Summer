@@ -9,9 +9,10 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal sealed class ArcsHud
 {
-    // Two feathered arc passes, a moving pointer and the scale ticks.
+    // Vanilla+: the joker and bingo ticks on the vanilla fuel arc. Default: its own fuel and throttle arcs
+    // (two feathered passes, a pointer, the scale ticks and end captions) over the hidden vanilla gauges.
     private const int Quads = 256;
-    private const float CaptionPt = HudType.Body, TickHalf = 5f, EndGap = 6f;
+    private const float TickHalf = 5f, CaptionPt = NativeType.Label, EndGap = 6f;
 
     private sealed class Side
     {
@@ -56,10 +57,9 @@ internal sealed class ArcsHud
         canvasRoot = (RectTransform)canvas.transform;
         measureRoot = hudCenter as RectTransform;
         if (measureRoot == null) return false;
-        if (!VanillaHudStyle.TryNativeAdditiveFont(out TMPro.TMP_FontAsset font, out Material fontMaterial))
-            VanillaHudStyle.TryHudFont(out font, out fontMaterial);
         root = HudUi.CenterHolder(measureRoot, "BoscaliArcs");
         group = HudUi.QuietGroup(root.gameObject);
+        VanillaHudStyle.TryHudFont(out TMPro.TMP_FontAsset font, out Material fontMaterial);
         Build(left, "Fuel", font, fontMaterial);
         Build(right, "Throttle", font, fontMaterial);
         root.gameObject.SetActive(false);
@@ -71,7 +71,7 @@ internal sealed class ArcsHud
     {
         s.Centre = HudUi.CenterHolder(root, name);
         s.Rot = HudUi.CenterHolder(s.Centre, "Rot");
-        // Use a fixed antialias fringe. A width-based glow also blooms the dark rail.
+        // No glow: a width-based glow would also bloom the dark keyline.
         s.Mesh = AvVector.Create(s.Rot, "Segments", Quads);
         s.Text = new ScopeText(HudUi.CenterHolder(s.Centre, "Words"), font, fontMaterial);
         s.Signature = int.MinValue;
@@ -91,46 +91,51 @@ internal sealed class ArcsHud
 
         float k = canvasRoot.rect.height / 1080f;
         if (!(k > 0.01f)) { Down(); return; }
-        ControlInputs inputs = aircraft.GetInputs();
+        bool visor = HudLooks.Default;
+        ControlInputs inputs = visor ? aircraft.GetInputs() : null;
+        NativeFlightArcs.Arc throttleArc = default;
+        float detent = float.NaN;
+        string word = null;
         bool fuelReady = natives.MeasureFuel(measureRoot, out NativeFlightArcs.Arc fuelArc) && float.IsFinite(level);
-        bool throttleReady = natives.MeasureThrottle(measureRoot, out NativeFlightArcs.Arc throttleArc, out float detent, out string word)
-            && inputs != null && float.IsFinite(inputs.throttle);
+        bool throttleReady = visor && natives.MeasureThrottle(measureRoot, out throttleArc, out detent, out word) &&
+            inputs is not null && float.IsFinite(inputs.throttle);
         if (!fuelReady && !throttleReady) { Down(); return; }
         if (k != lastK) { root.localScale = new Vector3(k, k, 1f); lastK = k; }
         float canvasPerPixel = Screen.height > 0 ? canvasRoot.rect.height / Screen.height : 1f;
         float scale = canvasPerPixel > 0.01f ? k / canvasPerPixel : 1f;
         if (scale != devPerRef) { devPerRef = scale; left.Signature = right.Signature = int.MinValue; left.X = right.X = float.NaN; }
 
-        float throttle = throttleReady ? Mathf.Clamp01(inputs.throttle) : 0f;
-        VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
-
-        Color ink = palette.AllClear, amber = palette.Warning;
+        HudTokens tokens = VanillaHudStyle.Tokens;
         float bingoAt = hasNeed ? need : float.NaN, jokerAt = hasNeed ? Mathf.Min(need + FuelEndurance.JokerMargin, 1f) : float.NaN;
         bingoReached = bingo || (hasNeed && level <= bingoAt);
         jokerReached = hasNeed && level <= jokerAt;
         bool low = bingoReached || jokerReached || level <= FuelEndurance.CautionLevel;
+        int fuelPct = FlightArcs.Percent(level);
 
         if (fuelReady) Place(left, fuelArc, k);
         if (throttleReady) Place(right, throttleArc, k);
-        // The boot fade must never make either gauge indicate a false level.
-        int throttleFill = FlightArcs.Percent(throttle);
-        int fuelPct = FlightArcs.Percent(level);
-        Color32 inkKey = ink, amberKey = amber;
+        Color32 inkKey = tokens.Ink, amberKey = tokens.Caution;
         int colours = (inkKey.r << 16 | inkKey.g << 8 | inkKey.b) ^ (amberKey.r << 12 | amberKey.g << 4 | amberKey.b) * 31;
-        float radius = fuelArc.Radius / k, thrRadius = throttleArc.Radius / k;
+        float radius = fuelArc.Radius / k;
 
-        int sigL = Mix(fuelPct, FlightArcs.Quant(bingoAt), FlightArcs.Quant(jokerAt), low ? 1 : 0, (bingoReached ? 2 : 0) | (jokerReached ? 4 : 0), (int)(radius * 2f), (int)(fuelArc.AxisDeg * 2f), colours);
+        int sigL = Mix(Key(bingoAt), Key(jokerAt), (bingoReached ? 2 : 0) | (jokerReached ? 4 : 0) | (low ? 8 : 0), (int)(radius * 2f), (int)(fuelArc.AxisDeg * 2f), colours,
+            visor ? fuelPct : -1, HudLooks.Version);
         if (fuelReady && sigL != left.Signature)
         {
-            PaintFuel(left, radius, fuelArc.AxisDeg, fuelPct * 0.01f, bingoAt, jokerAt, low, fuelPct, ink, amber);
+            PaintFuel(left, visor, radius, fuelArc.AxisDeg, fuelPct, bingoAt, jokerAt, low, tokens.InkRgba.WithAlpha(HudInk.LineMid), tokens.CautionRgba);
             left.Signature = sigL;
         }
-        int wordKey = word != null ? word.GetHashCode() : 0;
-        int sigR = Mix(throttleFill, FlightArcs.Quant(detent), !float.IsNaN(detent) && throttleFill * 0.01f > detent ? 1 : 0, 0, wordKey, (int)(thrRadius * 2f), (int)(throttleArc.AxisDeg * 2f), colours);
-        if (throttleReady && sigR != right.Signature)
+        if (throttleReady)
         {
-            PaintThrottle(right, thrRadius, throttleArc.AxisDeg, throttleFill, detent, word, ink);
-            right.Signature = sigR;
+            int throttleFill = FlightArcs.Percent(Mathf.Clamp01(inputs.throttle));
+            float thrRadius = throttleArc.Radius / k;
+            int sigR = Mix(throttleFill, FlightArcs.Quant(detent), !float.IsNaN(detent) && throttleFill * 0.01f > detent ? 1 : 0, (int)(thrRadius * 2f), (int)(throttleArc.AxisDeg * 2f), colours,
+                word?.GetHashCode() ?? 0, HudLooks.Version);
+            if (sigR != right.Signature)
+            {
+                PaintThrottle(right, thrRadius, throttleArc.AxisDeg, throttleFill, detent, word);
+                right.Signature = sigR;
+            }
         }
 
         fuelReady &= !left.Mesh.Buffer.Overflowed;
@@ -138,7 +143,8 @@ internal sealed class ArcsHud
         AvLay.Show(left.Centre, fuelReady);
         AvLay.Show(right.Centre, throttleReady);
         AvLay.Show(root, fuelReady || throttleReady);
-        bool visible = root.gameObject.activeInHierarchy;
+        bool visible = visor && root.gameObject.activeInHierarchy &&
+            (HudLayer.Over == null || HudLayer.Over.Group == null || HudLayer.Over.Group.alpha > 0.01f);
         natives.TakeOver(visible && fuelReady, visible && throttleReady);
     }
 
@@ -151,6 +157,9 @@ internal sealed class ArcsHud
             return x;
         }
     }
+
+    // Nothing else repaints the ticks, so key them finer than FlightArcs.Quant's 1/44 steps (about 4 px on the arc).
+    private static int Key(float fraction) => float.IsNaN(fraction) ? -1 : Mathf.RoundToInt(Mathf.Clamp01(fraction) * 1000f);
 
     private static void Place(Side s, NativeFlightArcs.Arc arc, float k)
     {
@@ -168,30 +177,37 @@ internal sealed class ArcsHud
         }
     }
 
-    private void PaintFuel(Side s, float radius, float axis, float fill, float bingoAt, float jokerAt, bool low, int percent, Color ink, Color amber)
+    private void PaintFuel(Side s, bool own, float radius, float axis, int percent, float bingoAt, float jokerAt, bool low, Rgba dim, Rgba hot)
     {
-        Rgba on = (low ? amber : ink).ToRgba(), hot = amber.ToRgba(), dim = ink.ToRgba().WithAlpha(HudInk.LineMid);
         AvQuadBuffer b = s.Mesh.Buffer;
         b.Clear();
-        Stroke(b, radius, true, fill, on, float.NaN, on, ink.ToRgba().WithAlpha(FlightArcs.UnlitAlpha));
-        if (!float.IsNaN(bingoAt)) Tick(b, radius, FlightArcs.At(bingoAt, true), bingoReached ? hot : dim);
-        if (!float.IsNaN(jokerAt)) Tick(b, radius, FlightArcs.At(jokerAt, true), jokerReached ? hot : dim);
-        s.Mesh.Commit();
-
         ScopeText t = s.Text;
         t.Begin();
-        int n = FlightArcs.PercentText(scratch, 0, percent);
-        Ends(t, new System.ReadOnlySpan<char>(scratch, 0, n), low ? "LOW FUEL" : "FUEL", axis, radius, true, low ? amber : ink);
+        if (own)
+        {
+            Color ink = VanillaHudStyle.Ink, tone = low ? VanillaHudStyle.Caution : ink;
+            Stroke(b, radius, true, percent * 0.01f, tone.ToRgba(), float.NaN, tone.ToRgba(), ink.ToRgba().WithAlpha(FlightArcs.UnlitAlpha));
+            int n = FlightArcs.PercentText(scratch, 0, percent);
+            Ends(t, new System.ReadOnlySpan<char>(scratch, 0, n), low ? "LOW FUEL" : "FUEL", axis, radius, true, tone);
+        }
+        if (!float.IsNaN(bingoAt)) Tick(b, radius, FuelAngle(bingoAt, own), bingoReached ? hot : dim);
+        if (!float.IsNaN(jokerAt)) Tick(b, radius, FuelAngle(jokerAt, own), jokerReached ? hot : dim);
+        s.Mesh.Commit();
         t.End();
     }
 
-    private void PaintThrottle(Side s, float radius, float axis, int percent, float detent, string word, Color ink)
+    // Default's own arc spans FlightArcs.At; the vanilla FuelGauge needle sweeps 14 - 28 * fuel degrees.
+    private static float FuelAngle(float fraction, bool own) =>
+        own ? FlightArcs.At(fraction, true) : Mathf.Lerp(FlightArcs.FuelNativeHalfDeg, -FlightArcs.FuelNativeHalfDeg, fraction);
+
+    private void PaintThrottle(Side s, float radius, float axis, int percent, float detent, string word)
     {
         float fill = percent * 0.01f;
-        Rgba hi = VanillaHudStyle.InkHi.ToRgba(), dim = ink.ToRgba().WithAlpha(HudInk.LineMid);
+        Color ink = VanillaHudStyle.Ink;
+        Rgba on = ink.ToRgba(), hi = VanillaHudStyle.InkHi.ToRgba(), dim = on.WithAlpha(HudInk.LineMid);
         AvQuadBuffer b = s.Mesh.Buffer;
         b.Clear();
-        Stroke(b, radius, false, fill, ink.ToRgba(), detent, hi, ink.ToRgba().WithAlpha(FlightArcs.UnlitAlpha));
+        Stroke(b, radius, false, fill, on, detent, hi, on.WithAlpha(FlightArcs.UnlitAlpha));
         if (!float.IsNaN(detent)) Tick(b, radius, FlightArcs.At(detent, false), fill > detent ? hi : dim);
         s.Mesh.Commit();
 
@@ -203,7 +219,9 @@ internal sealed class ArcsHud
 
     private static void Stroke(AvQuadBuffer b, float radius, bool reversed, float fill, Rgba on, float detent, Rgba hot, Rgba track)
     {
+        Rgba edge = HudInk.TextEdge.WithAlpha(0.58f);
         float split = float.IsNaN(detent) ? fill : Mathf.Min(fill, detent);
+        Band(b, radius, -FlightArcs.HalfSpanDeg, FlightArcs.HalfSpanDeg, FlightArcs.LitWidth + 1.5f, edge);
         Band(b, radius, FlightArcs.At(0f, reversed), FlightArcs.At(split, reversed), FlightArcs.LitWidth, on);
         if (fill > split) Band(b, radius, FlightArcs.At(split, reversed), FlightArcs.At(fill, reversed), FlightArcs.LitWidth, hot);
         Band(b, radius, FlightArcs.At(fill, reversed), FlightArcs.At(1f, reversed), FlightArcs.UnlitWidth, track);
@@ -219,6 +237,7 @@ internal sealed class ArcsHud
         {
             float angle = FlightArcs.At(fill, reversed) * Mathf.Deg2Rad;
             float x = Mathf.Cos(angle), y = Mathf.Sin(angle);
+            AvStrokes.Line(b, (radius + 1f) * x, (radius + 1f) * y, (radius + 9f) * x, (radius + 9f) * y, 3f, edge);
             AvStrokes.Line(b, radius * x, radius * y, (radius + 8f) * x, (radius + 8f) * y, HudStroke.Standard, fill > split ? hot : on, FlightArcs.Feather);
         }
     }
@@ -231,10 +250,10 @@ internal sealed class ArcsHud
         AvStrokes.Arc(b, 0f, 0f, radius, from, to, steps, width, c, FlightArcs.Feather);
     }
 
-    private static void Tick(AvQuadBuffer b, float radius, float a, Rgba c)
+    private static void Tick(AvQuadBuffer b, float radius, float angleDeg, Rgba c)
     {
-        float cos = Mathf.Cos(a * Mathf.Deg2Rad), sin = Mathf.Sin(a * Mathf.Deg2Rad);
-        AvStrokes.Line(b, (radius - TickHalf) * cos, (radius - TickHalf) * sin, (radius + TickHalf) * cos, (radius + TickHalf) * sin, HudStroke.Standard, c, FlightArcs.Feather);
+        float a = angleDeg * Mathf.Deg2Rad, cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+        HudKey.Line(b, (radius - TickHalf) * cos, (radius - TickHalf) * sin, (radius + TickHalf) * cos, (radius + TickHalf) * sin, HudStroke.Heavy, c);
     }
 
     private static void Anchor(float axis, float r, float a, out float x, out float y)
@@ -248,6 +267,7 @@ internal sealed class ArcsHud
 
     private static float Snap(float refPx) => Mathf.Round(refPx * devPerRef) / devPerRef;
 
+    // ScopeText is y-down: the value sits past the arc's full end, the caption past its empty end.
     private static void Ends(ScopeText t, System.ReadOnlySpan<char> value, string caption, float axis, float radius, bool reversed, Color colour)
     {
         float offset = Snap(EndGap + CaptionPt * 0.5f);

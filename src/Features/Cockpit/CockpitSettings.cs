@@ -111,6 +111,7 @@ internal sealed class HudSettings
     public ConfigEntry<HudSpan> Span { get; }
     public ConfigEntry<float> Scale { get; }
     public ConfigEntry<BoardDeclutter> Declutter { get; }
+    public ConfigEntry<HudLook> Style { get; }
     public ConfigEntry<float> Shade { get; }
     public ConfigEntry<BoardScopeMode> ScopeMode { get; }
     public ConfigEntry<bool> ShowStores { get; }
@@ -141,23 +142,24 @@ internal sealed class HudSettings
         BoardOptions d = BoardOptions.Default;
 
         Enabled = tac.Toggle("Enabled", d.Enabled,
-            "The Tac Board, our replacement for the cockpit HUD's top-right panel and left-side log and alerts. " +
-            "Toggle the board in SET > THIS PILOT > HUD > BOARD or C > VIEW. The left log and gauges have separate switches.");
-        Layout = tac.Entry("Layout", d.Layout, "Panel layout: Wide (bar across the top) or Stack (column down the right).");
+            "Tac Board: a stores strip and a threat card under the game's weapon panel, plus the left-side comms plate and advisory line.");
+        Layout = tac.Entry("Layout", d.Layout, "Default style: Wide (bar across the top) or Stack (column down the right). The other styles keep one column under the game's weapon panel.");
         Scale = tac.Entry("Scale", d.Scale,
             "Panel scale relative to the 1080p baseline (0.60 to 1.40; default 0.85). " +
             "Changeable in flight from SET > THIS PILOT > HUD > BOARD.",
             new AcceptableValueRange<float>(BoardOptions.ScaleMin, BoardOptions.ScaleMax));
         Declutter = tac.Entry("Declutter", BoardDeclutter.Full,
             "HUD and HMD declutter level: Full, Lean (Combat), or Minimal (Clean).");
+        Style = tac.Entry("Style", HudLook.Default,
+            "HUD style: Default (the cyan visor HUD with the full Tac Board bar) or VanillaPlus (the game's own HUD with plated additions). " +
+            "Changeable in flight from VIEW > HUD STYLE.");
         Shade = tac.Entry("Shade", d.Shade,
-            "Opacity of the soft dark backing behind the Tac Board and left-side cards (0 off to 1; default 0). " +
-            "Turn it up if text gets lost over bright clouds. Changeable in flight from SET > THIS PILOT > HUD > BOARD.",
+            "Soft extra shade behind the left column (0 off to 1; default 0). Vanilla+ text plates are always on; the Default style has none.",
             new AcceptableValueRange<float>(0f, 1f));
         ScopeMode = tac.Entry("ScopeMode", d.ScopeMode,
-            "Contextual scope panel on the Tac Board: Auto (default) brings up threats, shots, approach, wing and strike pages; Off hides it.");
+            "Auto (default): the threat card opens on a radar lock or an inbound missile (6 s hold), otherwise the strike card; Off hides it.");
         if (ScopeMode.Value != BoardScopeMode.Off) ScopeMode.Value = BoardScopeMode.Auto;
-        ShowStores = tac.Toggle("ShowStores", d.ShowStores, "Show the active weapon, expendables and capacitor bar across the top of the panel.");
+        ShowStores = tac.Toggle("ShowStores", d.ShowStores, "Show the stores strip (every station and countermeasure) under the game's weapon panel.");
         PageMissileCam = tac.ClientToggle("PageMissileCam", d.PageMissileCam,
             "Show the seeker view card of your last missile in flight in the bottom-right corner.",
             MfdStrings.Settings.MissileCam,
@@ -168,21 +170,23 @@ internal sealed class HudSettings
             MfdStrings.Settings.TargetCam,
             "Target camera feed in a bottom-right visor card when locked on (or in third-person).",
             SettingsTab.Hud, "FLIGHT AIDS");
-        ShowLamps = tac.Toggle("ShowLamps", d.ShowLamps, "Show the status lamps (RWR, fuel, gear, radar, NVG, hover, FA) on the Tac Board.");
-        ShowGauges = tac.Toggle("ShowGauges", d.ShowGauges, "Show the flight gauges (G-load, autopilot mode, radio) on the Tac Board.");
+        ShowLamps = tac.Toggle("ShowLamps", d.ShowLamps, "Show the status lamps (RWR, fuel, gear, radar, NVG, hover, FA) on the Default Tac Board.");
+        ShowGauges = tac.Toggle("ShowGauges", d.ShowGauges, "Show the flight gauges (G-load, autopilot mode, radio) on the Default Tac Board.");
         ShowTicker = tac.Toggle("ShowTicker", d.ShowTicker, "Show the single-line notice ticker for incoming warnings and mod status.");
-        ShowSystems = tac.Toggle("ShowSystems", d.ShowSystems, "Show the airframe schematic and fuel / wind / weather block.");
-        Sway = tac.Toggle("Sway", d.Sway, "Gentle G- and turn-lag sway on the board so it feels mounted on your helmet.");
-        Corners = tac.Toggle("Corners", d.Corners, "Draw the styled event log, action cues and corner map border.");
+        ShowSystems = tac.Toggle("ShowSystems", d.ShowSystems, "Default style: show the airframe schematic and fuel / wind / weather block on the Tac Board.");
+        Sway = tac.Toggle("Sway", d.Sway,
+            "Gentle G- and turn-lag sway so the HUD feels mounted on your helmet. Default style sways the board and left column; the other styles only the AoA readout.");
+        Corners = tac.Toggle("Corners", d.Corners, "Draw the advisory line, the route card plate and the map north tick.");
         CentreAlerts = tac.Toggle("CentreAlerts", d.CentreAlerts,
-            "Draw the visor warning strip above the pitch ladder (PULL UP, MISSILE, FIRE, ENG OUT, LOCKED, BINGO) and hit / splash callouts below it.");
+            "Draw the warning banner at the top centre (PULL UP, MISSILE, FIRE, ENGINE OUT; LOCKED and BINGO FUEL shrink to a chip after 4 s), " +
+            "the threat ring and hit / miss callouts.");
         ArMissiles = tac.Toggle("ArMissiles", d.ArMissiles,
             "In cockpit view, project bearing and time-to-impact markers onto inbound missiles and radar locks.");
         ArBeacons = tac.Toggle("ArBeacons", d.ArBeacons,
             "Show the active NAV waypoint with range and time, the active objective and a home marker when damaged or low on fuel.");
         HudFx = tac.Toggle("HudFx", d.HudFx, "World-space hit and lock-break brackets around cues in cockpit view.");
         Brow = tac.Toggle("Brow", d.Brow, "Extended compass-tape bearing ticks and visor callsign / airframe rim line.");
-        Arcs = tac.Toggle("Arcs", d.Arcs, "Show custom cockpit fuel and throttle gauges with live readings. Follows the game's Gauges setting.");
+        Arcs = tac.Toggle("Arcs", d.Arcs, "Add joker and bingo ticks to the game's fuel gauge.");
         Boot = tac.Toggle("Boot", d.Boot, "Short helmet-visor power-up sweep when entering a fresh aircraft or recovering from an EMP.");
         Reactive = tac.Toggle("Reactive", d.Reactive, "Visor G-breath dimming, hit flashes, damage flicker and EMP glitch shaders.");
         VisorSound = tac.Entry("VisorSound", d.VisorSound,
@@ -199,7 +203,7 @@ internal sealed class HudSettings
 
         allEntries = new ConfigEntryBase[]
         {
-            Enabled, Layout, Scale, Declutter, Shade, ScopeMode, ShowStores,
+            Enabled, Layout, Scale, Declutter, Style, Shade, ScopeMode, ShowStores,
             PageMissileCam, TargetCam,
             ShowLamps, ShowGauges, ShowTicker, ShowSystems, Sway, Corners, CentreAlerts,
             ArMissiles, ArBeacons, HudFx,
@@ -213,6 +217,7 @@ internal sealed class HudSettings
         into.Layout = Layout.Value;
         into.Scale = Scale.Value;
         into.Declutter = Declutter.Value;
+        into.Style = Style.Value;
         into.Shade = Shade.Value;
         into.ScopeMode = ScopeMode.Value;
         into.ShowStores = ShowStores.Value;
@@ -248,6 +253,8 @@ internal sealed class HudSettings
         SetScale = v => Scale.Value = v,
         GetDeclutter = () => Declutter.Value,
         SetDeclutter = v => Declutter.Value = v,
+        GetStyle = () => Style.Value,
+        SetStyle = v => Style.Value = v,
         GetShade = () => Shade.Value,
         SetShade = v => Shade.Value = v,
         GetScopeMode = () => ScopeMode.Value,

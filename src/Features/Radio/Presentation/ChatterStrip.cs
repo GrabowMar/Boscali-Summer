@@ -12,19 +12,18 @@ namespace BoscaliSummer.Features.Radio.Presentation;
 
 internal sealed class ChatterStrip
 {
-    private const int Rows = 5;
+    private const int Rows = 3, Parked = 3;
 
     private float width = HudZones.WideLog;
     private float Width => width;
     private float left = LeftHudStack.Left;
-    private const float Indent = LeftHudStack.Inset, ShelfHeight = 24f, RowGap = 8f, MaxHeight = HudZones.CommsHeight;
-    private const float LingerSeconds = 4f, FadeSeconds = 0.7f, CharsPerSecond = 55f;
+    private const float Indent = LeftHudStack.Inset, ShelfHeight = 0f, RowGap = 8f, MaxHeight = HudZones.CommsHeight;
+    private const float FadeSeconds = 0.7f;
 
     private struct Row
     {
         public TextMeshProUGUI Text;
         public float Shown, Until, Height;
-        public int Head, Length;
         public ChatterChannel Channel;
         public ChatterPriority Priority;
         public bool Scripted;
@@ -40,8 +39,10 @@ internal sealed class ChatterStrip
     private float ownScale = 1f;
     private readonly Row[] rows = new Row[Rows];
     private TextMeshProUGUI shelf, prompt;
-    private Image promptTrack, promptBar;
+    private Image plate, promptTrack, promptBar;
     private readonly Image[] ticks = new Image[Rows];
+    private readonly ChatterAired[] parked = new ChatterAired[Parked];
+    private int parkedCount, look = -1;
 
     private const float PromptHeight = 34f;
     private bool promptOn;
@@ -53,7 +54,7 @@ internal sealed class ChatterStrip
     private TMP_FontAsset face;
     private Material faceMaterial;
     private readonly Transform parent;
-    private float paintedTop = LeftHudStack.CommsTop;
+    private float paintedTop = HudZones.Margin;
     private static readonly Dictionary<int, string> hexCache = new Dictionary<int, string>(16);
 
     public ChatterStrip(Transform parent)
@@ -74,6 +75,8 @@ internal sealed class ChatterStrip
         shelf.overflowMode = TextOverflowModes.Overflow;
         shelf.text = "COMMS";
         shelf.color = VanillaHudStyle.InkDim;
+        shelf.gameObject.SetActive(false);
+        plate = AvLay.Solid(StaticRoot, "Plate", HudPlate.NavyColor);
         for (int i = 0; i < Rows; i++) ticks[i] = AvLay.Solid(StaticRoot, "Tick" + i, Color.clear);
         prompt = Label("Prompt", LeftHudStack.BodySize);
         promptTrack = AvLay.Solid(StaticRoot, "PromptTrack", Color.clear);
@@ -108,7 +111,7 @@ internal sealed class ChatterStrip
 
     private bool HasWidgets()
     {
-        if (shelf == null || prompt == null || promptTrack == null || promptBar == null) return false;
+        if (shelf == null || prompt == null || plate == null || promptTrack == null || promptBar == null) return false;
         for (int i = 0; i < Rows; i++)
             if (rows[i].Text == null || ticks[i] == null) return false;
         return true;
@@ -118,6 +121,7 @@ internal sealed class ChatterStrip
     {
         DestroyWidget(shelf); shelf = null;
         DestroyWidget(prompt); prompt = null;
+        DestroyWidget(plate); plate = null;
         DestroyWidget(promptTrack); promptTrack = null;
         DestroyWidget(promptBar); promptBar = null;
         for (int i = 0; i < Rows; i++)
@@ -166,7 +170,7 @@ internal sealed class ChatterStrip
         {
             Move(shelf); Move(prompt);
             for (int i = 0; i < Rows; i++) Move(rows[i].Text);
-            Move(promptTrack); Move(promptBar);
+            Move(plate); Move(promptTrack); Move(promptBar);
             for (int i = 0; i < Rows; i++) Move(ticks[i]);
         }
         else
@@ -207,12 +211,22 @@ internal sealed class ChatterStrip
         return text;
     }
 
+    // A warning banner holds the comms: lines wait (newest three) and air in order once it clears.
     public void Show(in ChatterAired line)
+    {
+        if (!TopCentre.WarningUp && parkedCount == 0) { Air(line); return; }
+        if (parkedCount == Parked) { System.Array.Copy(parked, 1, parked, 0, Parked - 1); parkedCount--; }
+        parked[parkedCount++] = line;
+    }
+
+    private static int Cap => TacBoardState.Declutter == BoardDeclutter.Lean ? 2 : Rows;
+
+    private void Air(in ChatterAired line)
     {
         Mount();
         if (!HasWidgets()) return;
         RefreshFace();
-        if (used == Rows)
+        if (used >= Cap)
         {
             int victim = Victim(used);
             if (ChatterShed.Rank(line.Scripted, line.Priority) < Rank(rows[victim])) return;
@@ -220,14 +234,20 @@ internal sealed class ChatterStrip
         }
         ChatterChannel lineChannel = ChatterChannels.Of(line.Net, line.Character, line.Event);
         bool enemy = lineChannel == ChatterChannel.Enemy, emergency = line.Priority == ChatterPriority.Emergency;
-        string tag = Tag(lineChannel), who = Plain(line.Speaker).ToUpperInvariant();
-        string heading = tag + "  " + who + (string.IsNullOrEmpty(line.Role) ? "" : " / " + Plain(line.Role).ToUpperInvariant());
+        string tag = Tag(lineChannel), who = Plain(line.Speaker), body = Plain(line.Text), role = Plain(line.Role);
+        // The header adds only what the words do not say: an AWACS call opens with its callsign and carries its BRA.
+        if (who.Length > 0 && body.IndexOf(who, System.StringComparison.OrdinalIgnoreCase) >= 0) who = "";
+        if (role.Length > 0 && body.IndexOf(role, System.StringComparison.OrdinalIgnoreCase) >= 0) role = "";
+        string detail = role.Length == 0 ? who : who.Length == 0 ? role : who + " / " + role;
+        // Default keeps the old visor's capitals (and its mono face, RefreshFace).
+        if (HudLooks.Default) { detail = detail.ToUpperInvariant(); body = body.ToUpperInvariant(); }
+        HudTokens ink = VanillaHudStyle.Tokens;
 
         sb.Clear();
-        sb.Append("<size=86%><b><color=#").Append(enemy ? Hex(VanillaHudStyle.Caution) : Hex(VanillaHudStyle.InkDim)).Append('>').Append(tag).Append("</color></b>  <color=#").Append(Hex(VanillaHudStyle.InkDim)).Append('>').Append(heading, tag.Length + 2, heading.Length - tag.Length - 2).Append("</color></size>\n");
-        sb.Append("<color=#").Append(emergency || enemy ? Hex(VanillaHudStyle.Caution) : Hex(VanillaHudStyle.Ink)).Append('>');
+        sb.Append("<size=86%><b><color=#").Append(Hex(enemy ? ink.Caution : ink.Dim)).Append('>').Append(tag).Append("</color></b>  <color=#").Append(Hex(ink.Dim)).Append('>').Append(detail).Append("</color></size>\n");
+        sb.Append("<color=#").Append(Hex(emergency || enemy ? ink.Caution : ink.Ink)).Append('>');
         if (enemy) sb.Append("« ");
-        sb.Append(Plain(line.Text).ToUpperInvariant());
+        sb.Append(body);
         if (enemy) sb.Append(" »");
         sb.Append("</color>");
 
@@ -235,16 +255,14 @@ internal sealed class ChatterStrip
         string text = sb.ToString();
         row.Text.overflowMode = TextOverflowModes.Overflow;
         row.Text.text = text;
-        row.Head = heading.Length + 1;
-        row.Length = text.Length;
         row.Text.maxVisibleCharacters = int.MaxValue;
         Vector2 preferred = row.Text.GetPreferredValues(text, Width - Indent - 8f, 0f);
         row.Height = Mathf.Max(36f, preferred.y + 6f);
-        row.Text.maxVisibleCharacters = row.Head;
         row.Scripted = line.Scripted;
         row.Priority = line.Priority;
         row.Shown = Clock(row);
-        row.Until = row.Shown + line.Seconds + (line.Scripted ? 0f : LingerSeconds);
+        // line.Seconds covers the speech and, for a question, its answer window: the words stay up while the prompt asks.
+        row.Until = row.Shown + Mathf.Max(line.Seconds, Mathf.Clamp(body.Length / 15f, 5f, 14f));
         row.Channel = lineChannel;
         dirty = true;
 
@@ -268,7 +286,7 @@ internal sealed class ChatterStrip
         while (used > 1 && Height() > MaxHeight) DropOldest();
 
         string inkHi = Hex(VanillaHudStyle.InkHi);
-        string inkDim = Hex(VanillaHudStyle.InkDim);
+        string inkDim = Hex(VanillaHudStyle.Tokens.Dim);
         string ink = Hex(VanillaHudStyle.Ink);
         if (!promptKeyValid || lastPromptOpen != open || lastYesKey != yesKey || lastNoKey != noKey || lastEcho != echo ||
             lastInkHi != inkHi || lastInkDim != inkDim || lastInk != ink)
@@ -314,10 +332,17 @@ internal sealed class ChatterStrip
 
     public void Tick(bool flying)
     {
+        if (parkedCount > 0 && !TopCentre.WarningUp)
+        {
+            int n = parkedCount;
+            parkedCount = 0;
+            for (int i = 0; i < n; i++) Air(parked[i]);
+        }
         for (int i = used - 1; i >= 0; i--)
             if (Clock(rows[i]) > rows[i].Until + FadeSeconds) Drop(i);
+        while (used > Cap) DropOldest();
 
-        bool visible = !ForeignMods.HudOverlaysYielded && used > 0 && !DynamicMap.mapMaximized && (flying || HasScripted());
+        bool visible = !ForeignMods.HudOverlaysYielded && used > 0 && !DynamicMap.mapMaximized && (flying || HasScripted()) && TacBoardState.Declutter != BoardDeclutter.Minimal;
         Mount();
         shown = visible;
         if (!visible) { SetVisible(false); LeftHudStack.CommsBottom = 0f; dirty = true; return; }
@@ -334,7 +359,8 @@ internal sealed class ChatterStrip
     private void Layout(HudView view)
     {
         SetVisible(true);
-        Alpha = LeftHudStack.BootAlpha;
+        if (look != HudLooks.Version && plate != null) { look = HudLooks.Version; plate.color = HudPlate.NavyColor; dirty = true; }
+        Alpha = LeftHudStack.BootAlpha * (TopCentre.WarningUp ? 0.6f : 1f);
         RefreshFace();
         float fit = Mathf.Max(0.1f, Mathf.Min(Screen.width / 1920f, Screen.height / 1080f));
         float step = Mathf.Max(0.85f, Screen.height / 1080f) / fit;
@@ -352,25 +378,25 @@ internal sealed class ChatterStrip
 
         float nextLeft = LeftHudStack.Left + HudFraming.Inset(Screen.width, Screen.height, TacBoardState.Span) / ownScale;
         if (left != nextLeft) { left = nextLeft; dirty = true; }
-        float column = HudZones.ColumnWidth(Screen.width / (float)Mathf.Max(1, Screen.height) * 1080f);
+        // The plate, inset included, stays within 480 px.
+        float column = Mathf.Min(HudZones.ColumnWidth(Screen.width / (float)Mathf.Max(1, Screen.height) * 1080f), 480f - LeftHudStack.Left);
         if (column != width) { width = column; Rewrap(); }
         float canvasHeight = Screen.height / Mathf.Max(0.1f, ScaleFactor);
-        // Nothing moved: no re-placing. Rows animate only while revealing or fading, the prompt while it is up.
+        // Nothing moved: no re-placing. Rows animate only while fading, the prompt while it is up.
         if (dirty || promptOn || canvasHeight != paintedHeight || Top() != paintedTop || Animating()) Paint(canvasHeight);
     }
 
     private bool Animating()
     {
         for (int i = 0; i < used; i++)
-        {
-            float now = Clock(rows[i]);
-            if (now > rows[i].Until || rows[i].Head + (now - rows[i].Shown) * CharsPerSecond < rows[i].Length) return true;
-        }
+            if (Clock(rows[i]) > rows[i].Until) return true;
         return false;
     }
 
-    private float Top() =>
-        Mathf.Max(LeftHudStack.CommsTop, LeftHudStack.NativeFeedBottomPx > 0f ? LeftHudStack.NativeFeedBottomPx / Mathf.Max(0.1f, ScaleFactor) + 16f : 0f);
+    // Default: the mod's event log replaces the game's message bar, so comms start under the log.
+    private float Top() => HudLooks.Default
+        ? Mathf.Max(LeftHudStack.CommsTop, LeftHudStack.NativeFeedBottomPx > 0f ? LeftHudStack.NativeFeedBottomPx / Mathf.Max(0.1f, ScaleFactor) + 16f : 0f)
+        : LeftHudStack.NativeFeedBottomPx > 0f ? LeftHudStack.NativeFeedBottomPx / Mathf.Max(0.1f, ScaleFactor) + 6f : HudZones.Margin;
 
     private void Paint(float canvasHeight)
     {
@@ -380,11 +406,8 @@ internal sealed class ChatterStrip
         Color frame = VanillaHudStyle.Ink;
         frame.a = HudInk.LineMid;
 
-        if (geometryDirty)
-        {
-            float shelfWidth = Mathf.Max(60f, shelf.GetPreferredValues(shelf.text).x + 8f);
-            PlaceHud(shelf.rectTransform, left, y - 16f, shelfWidth, 20f);
-        }
+        // Height() is the rows plus RowGap each, so the plate keeps 4 px above the first row and below the last.
+        if (geometryDirty) PlaceHud(plate.rectTransform, left - LeftHudStack.Left, y - Height(), LeftHudStack.Left + Width, Height());
 
         float cursor = y - ShelfHeight - 4f;
         for (int i = 0; i < used; i++)
@@ -395,12 +418,9 @@ internal sealed class ChatterStrip
             cursor -= RowGap;
 
             float now = Clock(row);
-            bool revealing = row.Text.maxVisibleCharacters < row.Length;
             bool fading = now > row.Until;
-            if (!geometryDirty && !revealing && !fading) continue;
+            if (!geometryDirty && !fading) continue;
 
-            int vis = Mathf.Min(row.Length, row.Head + (int)((now - row.Shown) * CharsPerSecond));
-            if (row.Text.maxVisibleCharacters != vis) row.Text.maxVisibleCharacters = vis;
             float alpha = fading ? Mathf.Clamp01(1f - (now - row.Until) / FadeSeconds) : 1f;
             if (!Mathf.Approximately(row.Text.alpha, alpha)) row.Text.alpha = alpha;
 
@@ -446,10 +466,7 @@ internal sealed class ChatterStrip
         for (int i = 0; i < used; i++)
         {
             TextMeshProUGUI text = rows[i].Text;
-            int vis = text.maxVisibleCharacters;
-            text.maxVisibleCharacters = int.MaxValue;
             rows[i].Height = Mathf.Max(36f, text.GetPreferredValues(text.text, Width - Indent - 8f, 0f).y + 6f);
-            text.maxVisibleCharacters = vis;
         }
     }
 
@@ -485,37 +502,39 @@ internal sealed class ChatterStrip
     private void RefreshFace()
     {
         if (!HasWidgets()) return;
-        TMP_FontAsset next = LeftHudStack.Font != null ? LeftHudStack.Font : AvType.Face(AvFace.Mono);
-        Material material = LeftHudStack.FontMaterial;
+        // The game's message-bar face (LiberationSans) once its MessageUI is up, so the comms read as its twin.
+        TMP_FontAsset next = null;
+        Material material = null;
+        bool vanilla = !HudLooks.Default && VanillaHudStyle.TryMessageFont(out next, out material);
+        if (!vanilla)
+        {
+            next = LeftHudStack.Font != null ? LeftHudStack.Font : AvType.Face(AvFace.Mono);
+            material = LeftHudStack.FontMaterial;
+        }
         if (face == next && faceMaterial == material) return;
         face = next; faceMaterial = material;
         dirty = true;
+        if (material == null) material = face.material;
+        float spacing = vanilla ? 0f : HudType.Tracking(HudType.StepOf(LeftHudStack.BodySize));
         shelf.font = prompt.font = face;
-        shelf.fontSharedMaterial = prompt.fontSharedMaterial = material != null ? material : face.material;
-        float advance = AvLabelPool.MeasureFont(face).Advance;
-        float scale = 0.65f / Mathf.Clamp(advance, 0.25f, 1.5f);
-        shelf.fontSize = LeftHudStack.HeaderSize * scale;
-        prompt.fontSize = LeftHudStack.BodySize * scale;
+        shelf.fontSharedMaterial = prompt.fontSharedMaterial = material;
+        prompt.characterSpacing = spacing;
+        prompt.fontSize = LeftHudStack.BodySize;
         for (int i = 0; i < Rows; i++)
         {
             TextMeshProUGUI text = rows[i].Text;
             text.font = face;
-            text.fontSharedMaterial = material != null ? material : face.material;
-            text.fontSize = LeftHudStack.BodySize * scale;
-            if (i < used)
-            {
-                int vis = text.maxVisibleCharacters;
-                text.maxVisibleCharacters = int.MaxValue;
-                rows[i].Height = Mathf.Max(36f, text.GetPreferredValues(text.text, Width - Indent - 8f, 0f).y + 6f);
-                text.maxVisibleCharacters = vis;
-            }
+            text.fontSharedMaterial = material;
+            text.characterSpacing = spacing;
+            text.fontSize = LeftHudStack.BodySize;
+            if (i < used) rows[i].Height = Mathf.Max(36f, text.GetPreferredValues(text.text, Width - Indent - 8f, 0f).y + 6f);
         }
     }
 
     public void Clear()
     {
         for (int i = 0; i < Rows; i++) if (rows[i].Text != null) AvBind.Text(rows[i].Text, "");
-        used = 0;
+        used = parkedCount = 0;
         promptOn = false;
         promptKeyValid = false;
         AvBind.Text(prompt, "");
@@ -527,6 +546,9 @@ internal sealed class ChatterStrip
 
     public void ClearScripted()
     {
+        int kept = 0;
+        for (int i = 0; i < parkedCount; i++) if (!parked[i].Scripted) parked[kept++] = parked[i];
+        parkedCount = kept;
         for (int i = used - 1; i >= 0; i--) if (rows[i].Scripted) Drop(i);
         if (used == 0) Clear();
         else LeftHudStack.CommsBottom = paintedTop + Height();
@@ -560,11 +582,12 @@ internal sealed class ChatterStrip
 
     private static string Hex(Color c)
     {
+        // RGBA: the dim token carries its tier in alpha, which a six-digit tag would drop.
         Color32 c32 = c;
-        int key = (c32.r << 16) | (c32.g << 8) | c32.b;
+        int key = (c32.r << 24) | (c32.g << 16) | (c32.b << 8) | c32.a;
         if (hexCache.TryGetValue(key, out string hex)) return hex;
         if (hexCache.Count >= 64) hexCache.Clear();
-        hex = ColorUtility.ToHtmlStringRGB(c);
+        hex = ColorUtility.ToHtmlStringRGBA(c);
         hexCache[key] = hex;
         return hex;
     }

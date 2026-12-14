@@ -304,7 +304,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     private AudioSource sfx;
     private float headerW, callsignW, skillW, lineW, introBannerHalf, stampHeadHalf, stampWingHalf, stickyContent, lastK, aceMetres, screenWidth, introducedAt, nextRefresh, introAt = -99f, stampAt = -99f;
     private bool aceHave, shown, inLayer, huntUp, stampCued;
-    private int lineKey = int.MinValue, shownHuntId = -1, distanceKey = int.MinValue, markerKey = int.MinValue, introHunt = -1, introCues;
+    private int lineKey = int.MinValue, shownHuntId = -1, distanceKey = int.MinValue, markerKey = int.MinValue, introHunt = -1, introCues, look = -1;
     private string portraitKey, flight = "", aceHandle, distance = "", huntWing, stampWingName, lastStampStatus;
     private Aircraft aceUnit;
     private Color markerBase = Color.white;
@@ -327,6 +327,8 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         float now = Time.unscaledTime;
         if (now >= nextRefresh) { nextRefresh = now + 0.25f; Refresh(now); }
         if (root == null || !root.gameObject.activeSelf) return;
+        // A style switch retints the card, intro and stamp now, not at the next 0.25 s refresh.
+        if (look != HudLooks.Version) { look = HudLooks.Version; Recolor(); }
         if (!InCockpitView())
         {
             AvBind.Active(root, false);
@@ -423,14 +425,14 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         lineText.overflowMode = TextOverflowModes.Ellipsis;
 
         marker = Holder(root, "Ace Marker", 0f, 0f, 0f, 0f);
-        markerLines = AvVector.Create(marker, "Lines", 24, HudGlow.Stroke, HudGlow.Alpha);
+        markerLines = AvVector.CreateHud(marker, "Lines", 24);
         markerLabel = MarkerLabel(marker);
         marker.gameObject.SetActive(false);
 
         intro = Holder(root, "Ace Intro", 0f, 0f, 0f, 0f);
         introGroup = intro.gameObject.AddComponent<CanvasGroup>(); introGroup.blocksRaycasts = false;
         barTop = Bar(intro); barBottom = Bar(intro);
-        introLines = AvVector.Create(Holder(intro, "Lines", 0f, 0f, 0f, 0f), "Lines", 64, HudGlow.Stroke, HudGlow.Alpha);
+        introLines = AvVector.CreateHud(Holder(intro, "Lines", 0f, 0f, 0f, 0f), "Lines", 64);
         introBanner = Centred(intro, HudType.Emphasis, HudStep.Emphasis, Tone.Warning, BannerY);
         introTitle = Centred(intro, HudType.Hero, HudStep.Hero, Tone.Bright, TitleY);
         introLead = Centred(intro, HudType.Value, HudStep.Value, Tone.Bright, 106f);
@@ -439,7 +441,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
 
         stamp = Holder(root, "Ace Down", 0f, StampY, 0f, 0f);
         stampGroup = stamp.gameObject.AddComponent<CanvasGroup>(); stampGroup.blocksRaycasts = false;
-        stampLines = AvVector.Create(Holder(stamp, "Lines", 0f, 0f, 0f, 0f), "Lines", 16, HudGlow.Stroke, HudGlow.Alpha);
+        stampLines = AvVector.CreateHud(Holder(stamp, "Lines", 0f, 0f, 0f, 0f), "Lines", 16);
         stampHead = Centred(stamp, HudType.Hero, HudStep.Hero, Tone.Warning, 0f);
         AvBind.Text(stampHead, "ACE DOWN");
         stampHeadHalf = stampHead.GetPreferredValues(stampHead.text).x * 0.5f + 24f;

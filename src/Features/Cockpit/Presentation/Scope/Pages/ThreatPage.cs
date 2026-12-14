@@ -20,7 +20,8 @@ internal sealed class ThreatPage : ScopePageBase
     private float now;
     private int near = -1, ir = -1, rdr = -1, cueMissile, cueSide;
     private float cueOff;
-    private ThreatCue cue;
+    private ThreatCue cue, callCue;
+    private float callAt = float.NaN;
     private bool recentDefeat;
     private readonly bool[] seenNumber = new bool[Numbers], defeatSaid = new bool[Numbers];
     private readonly System.Collections.Generic.Dictionary<int, float> lockSaid = new System.Collections.Generic.Dictionary<int, float>(8), spikeSaid = new System.Collections.Generic.Dictionary<int, float>(8);
@@ -181,7 +182,7 @@ internal sealed class ThreatPage : ScopePageBase
             flash = ThreatMath.Warn(tti);
         }
         else if (recentDefeat) { key = 1; text = MfdStrings.Scope.Defeated; }
-        else if (cue == ThreatCue.Lock) { key = 2; text = MfdStrings.Scope.Lock; tone = Red; flash = true; }
+        else if (cue == ThreatCue.Lock) { key = 2; text = MfdStrings.Scope.Lock; tone = HudLooks.Default ? Red : Amber; flash = true; }
         else
         {
             key = 3000 + d.EmitterCount;
@@ -203,7 +204,7 @@ internal sealed class ThreatPage : ScopePageBase
         units = p.Units;
         Read();
         Scope(g);
-        CallBox(g);
+        if (HudLooks.Default) CallBox(g);
     }
 
     public override void PaintIdle(ScopeCanvas g, in PagePaint p)
@@ -224,10 +225,9 @@ internal sealed class ThreatPage : ScopePageBase
 
     private void Scope(ScopeCanvas g)
     {
-        float t = now;
         keep.Clear();
         keep.Add(CX - 13f, CY - 13f, 26f, 26f);
-        if (cue == ThreatCue.Beam || cue == ThreatCue.Chaff || cue == ThreatCue.Flare) keep.Add(COL - 4f, 30f, CW + 8f, 58f);
+        if (HudLooks.Default && (cue == ThreatCue.Beam || cue == ThreatCue.Chaff || cue == ThreatCue.Flare)) keep.Add(COL - 4f, 30f, CW + 8f, 58f);
         bool sam = d.HasSam && d.SamRings > 0;
         if (sam) keep.Add(3f, 281f, 100f, 14f);
         for (int i = 0; i < d.MissileCount; i++)
@@ -257,7 +257,8 @@ internal sealed class ThreatPage : ScopePageBase
                 if ((i == near) == (pass == 1)) Missile(g, i, i == near);
         Leaders(g);
         g.Jet(CX, CY, 0f, 9f, Ink, true);
-        if (near >= 0 && d.Missiles[near].TtiS <= ThreatMath.WarnS) g.Ring(CX, CY, 15f, Red, 0.35f + 0.5f * ScopeCanvas.Pulse(t, 3f));
+        // Default rings the jet while the nearest missile is close; HudFlash: it flashes only at detection and in the last seconds.
+        if (HudLooks.Default && near >= 0 && d.Missiles[near].TtiS <= ThreatMath.WarnS) g.Ring(CX, CY, 15f, Red, 0.85f * HudFlash.FrameAlpha(d.Missiles[near].AgeS, d.Missiles[near].TtiS));
 
         if (sam) g.Text(ScopeStr.Cat(MfdStrings.Scope.SamEnvelopeCountPrefix, d.SamRings, null), 5f, 288f, Amber, 12f, ScopeAlign.Left, true);
     }
@@ -311,13 +312,14 @@ internal sealed class ThreatPage : ScopePageBase
     private void Spoke(ScopeCanvas g, in ThreatEmitter e, bool full, bool tag)
     {
         bool lockOn = e.Lock;
-        ScopeTone tone = lockOn ? Red : Amber;
+        // Default keeps its own colours: amber emitters, red locks.
+        ScopeTone tone = HudLooks.Default ? (lockOn ? Red : Amber) : lockOn ? Amber : Ink;
 
         float fade = ScopeCanvas.Seg(e.AgeS, 0f, 0.3f), a = fade * (full ? 1f : 0.6f), b = e.BearingDeg;
         At(b, R, out float x0, out float y0);
         At(b, R * ThreatMath.SpokeIn(e.RangeM), out float x1, out float y1);
         At(b, R + 1f, out float tx, out float ty);
-        g.Line(x0, y0, x1, y1, tone, a, lockOn ? 2f : 1f, lockOn ? 0f : 5f, lockOn ? 0f : 3f, -now * 10f);
+        g.Line(x0, y0, x1, y1, tone, a, lockOn ? 2f : 1f, lockOn ? 0f : 5f, lockOn ? 0f : 3f, HudLooks.Default ? -now * 10f : 0f);
         g.Diamond(tx, ty, 4f, tone, true, a);
         if (lockOn && e.AgeS < 0.7f) g.Ring(tx, ty, 3f + 22f * CueTimeline.EaseOut(e.AgeS / 0.7f), Hi, 1f - e.AgeS / 0.7f);
         if (!tag || (!full && near >= 0)) return;
@@ -379,7 +381,7 @@ internal sealed class ThreatPage : ScopePageBase
             {
                 if (keep.Overprints(l.Own)) { l.Alpha = 0f; continue; }
                 g.Fill(bx, by, w, h, Bg, 0.85f * l.Fade);
-                g.Text(top, bx + w / 2f, by + h / 2f + 1f, l.Lock ? Red : Dim, 12f, ScopeAlign.Center, false, 0.9f * l.Fade);
+                g.Text(top, bx + w / 2f, by + h / 2f + 1f, l.Lock ? (HudLooks.Default ? Red : Amber) : Dim, 12f, ScopeAlign.Center, false, 0.9f * l.Fade);
                 continue;
             }
             g.Fill(bx, by, w, h, Bg, 0.6f * l.Fade);
@@ -403,7 +405,7 @@ internal sealed class ThreatPage : ScopePageBase
         float a0 = cueOff > 0f ? b + 6f : side + 4f, a1 = cueOff > 0f ? side - 4f : b - 6f;
         if (cueOff > 0f) { if (a1 < a0) a1 += 360f; } else if (a1 < a0) a0 -= 360f;
         if (Math.Abs(a1 - a0) < 3f || Math.Abs(a1 - a0) > 180f) return;
-        g.Arc(CX, CY, R - 8f, a0, a1, Hi, 1f, 2f, 6f, 3f, (cueOff > 0f ? -1f : 1f) * now * 14f);
+        g.Arc(CX, CY, R - 8f, a0, a1, Hi, 1f, 2f, 6f, 3f, HudLooks.Default ? (cueOff > 0f ? -1f : 1f) * now * 14f : 0f);
         float e = cueOff > 0f ? a1 : a0;
         At(e, R - 8f, out float qx, out float qy);
         g.Tri(qx, qy, cueOff > 0f ? e + 90f : e - 90f, 5f, Hi);
@@ -412,7 +414,7 @@ internal sealed class ThreatPage : ScopePageBase
     private void Missile(ScopeCanvas g, int i, bool nearest)
     {
         ThreatMissile m = d.Missiles[i];
-        float t = now, b = m.BearingDeg, r = Rr(m.TtiS);
+        float b = m.BearingDeg, r = Rr(m.TtiS);
         At(b, r, out float px, out float py);
 
         int n = 0;
@@ -430,7 +432,7 @@ internal sealed class ThreatPage : ScopePageBase
             {
                 g.Arc(CX, CY, r, b - 38f, b + 38f, Red, 0.7f);
             }
-            g.Dashed(px, py, CX, CY, Red, nearest ? 0.8f : 0.45f, 1f, -t * 14f);
+            g.Dashed(px, py, CX, CY, Red, nearest ? 0.8f : 0.45f, 1f, HudLooks.Default ? -now * 14f : 0f);
             g.Trail(trailXY, n, Red, al, nearest ? 2f : 1f, 6);
             g.Chevron(px, py, b + 180f, nearest ? 10f : 8f, Red, true);
             if (m.AgeS < 0.6f) g.Ring(px, py, 4f + 26f * CueTimeline.EaseOut(m.AgeS / 0.6f), Hi, 1f - m.AgeS / 0.6f);
@@ -474,14 +476,16 @@ internal sealed class ThreatPage : ScopePageBase
         }
     }
 
+    // Default only: the BEAM / CHAFF / FLARE call beside the scope. HudFlash: the frame flashes in its first seconds, the words hold.
     private void CallBox(ScopeCanvas g)
     {
-        if (cue != ThreatCue.Beam && cue != ThreatCue.Chaff && cue != ThreatCue.Flare) return;
+        if (cue != ThreatCue.Beam && cue != ThreatCue.Chaff && cue != ThreatCue.Flare) { callAt = float.NaN; return; }
+        if (float.IsNaN(callAt) || callCue != cue || now < callAt) { callAt = now; callCue = cue; }
         int fired = Dispensed(cue == ThreatCue.Flare ? ir : cue == ThreatCue.Chaff ? rdr : -1);
         bool armed = cue == ThreatCue.Beam || fired == 0;
         float mid = COL + CW / 2f;
         g.Fill(COL - 4f, 31f, CW + 8f, 56f, Bg, 0.6f);
-        g.Box(COL, 34f, CW, 50f, armed ? Hi : Dim, armed ? (ScopeCanvas.Blink(now, 2.5f, 0.55f) ? 1f : 0.4f) : 0.8f);
+        g.Box(COL, 34f, CW, 50f, armed ? Hi : Dim, armed ? HudFlash.FrameAlpha(now - callAt, float.PositiveInfinity) : 0.8f);
         g.FitText(cue == ThreatCue.Beam ? MfdStrings.Scope.Beam : cue == ThreatCue.Chaff ? MfdStrings.Scope.Chaff : MfdStrings.Scope.Flare, mid, 48f, CW - 8f, armed ? Hi : Ink, HudType.Value, 12f, ScopeAlign.Center, true);
         if (cue == ThreatCue.Beam) g.FitText(ScopeStr.Cat(cueOff < 0f ? MfdStrings.Scope.TurnRightPrefix : MfdStrings.Scope.TurnLeftPrefix, (int)Math.Round(Math.Abs(cueOff)), "°"), mid, 72f, CW - 6f, Ink, 12f, 12f, ScopeAlign.Center, true);
         else if (fired == 0) g.FitText(MfdStrings.Scope.Dispense, mid, 72f, CW - 6f, Ink, 12f, 12f, ScopeAlign.Center, true);

@@ -15,6 +15,7 @@ internal sealed class NativeFlightMarks
     private bool cockpit;
     private float lastEdge;
     private Color lastInk;
+    private int lastLook = -1;
 
     public void Tick(FlightHud flight, HUDAppManager manager, bool inside)
     {
@@ -44,9 +45,10 @@ internal sealed class NativeFlightMarks
 
         Color ink = VanillaHudStyle.Ink;
         float edge = VanillaHudStyle.Edge;
-        if (ink == lastInk && edge == lastEdge) return;
+        if (ink == lastInk && edge == lastEdge && lastLook == HudLooks.Version) return;
         lastInk = ink;
         lastEdge = edge;
+        lastLook = HudLooks.Version;
         foreach (FlightMarkInk effect in effects)
             if (effect != null) effect.Refresh(edge);
     }
@@ -84,15 +86,33 @@ internal sealed class FlightMarkInk : Shadow, IMaterialModifier
     internal bool Ladder, TintOnly;
     private bool drawEdge;
     private UIVertex[] compassFace;
+    private Shader lastShader;
+    private bool additive;
 
+    // Default keys the game's marks with the visor navy and draws them with normal blending; the other styles leave them as the game draws them.
     internal void Refresh(float edge)
     {
-        drawEdge = false;
+        drawEdge = HudLooks.Default && !TintOnly && edge > 0.001f;
+        float strength = Mathf.Min(1f, edge / VanillaHudStyle.EdgeDefault);
+        effectColor = new Color(HudInk.TextEdge.R, HudInk.TextEdge.G, HudInk.TextEdge.B, 0.60f * strength);
         graphic.SetVerticesDirty();
         graphic.SetMaterialDirty();
     }
 
-    public Material GetModifiedMaterial(Material source) => source;
+    public Material GetModifiedMaterial(Material source)
+    {
+        // The nozzle icons encode their background in RGB black instead of transparent alpha.
+        if (!HudLooks.Default || TintOnly || !IsActive() || source == null || source.shader == null) return source;
+        if (lastShader != source.shader)
+        {
+            lastShader = source.shader;
+            // These native textures already carry alpha coverage. Additive blending makes
+            // the dark side of a line invisible over cloud and clips the tint to white.
+            string shaderName = lastShader.name;
+            additive = shaderName == "UI/AdditiveMasked" || shaderName == "Unlit/AdditiveTextShader";
+        }
+        return additive ? Graphic.defaultGraphicMaterial : source;
+    }
 
     protected override void OnDisable()
     {

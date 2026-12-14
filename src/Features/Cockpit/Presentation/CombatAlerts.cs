@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
@@ -11,53 +10,56 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal sealed class CombatAlerts
 {
-    private const int RingMax = 6;
+    private const int RingMax = 3, Tracked = 8; // shortcut: never more than 8 missiles inbound at once; raise Tracked (32 at most, the taken mask) if a fight shows more.
 
     internal const float CalloutDown = 120f;
 
     private const float BaselineDrop = 0.25f;
-    private const float IconGap = 8f, WordSpacing = 10f, LineSpacing = 2f;
+    private const float IconGap = 8f, WordSpacing = 10f, CallPad = 6f, BoxHalfH = 17f;
     private const float BreakXHalfSpan = 96f, BreakXCenterGap = 20f;
-    private const float JhmcsInnerRadius = 42f, JhmcsTargetGap = 16f;
+    private const float DodgeGap = 4f, LabelGap = 2f;
 
-    private RectTransform canvasRoot, root, ring, line, callout;
-    private TMP_FontAsset font;
-    private Material fontMaterial;
-    private TextMeshProUGUI kindWord, middle, call, calloutWord, calloutSub;
-    private TMP_Text calloutIcon;
-
-    private float kindW, middleW, callW, stickyContent;
     private sealed class RingSlot
     {
         public TextMeshProUGUI Text;
-        public int Key = int.MinValue;
+        public ulong Key;
+        public float W;
     }
 
-    private string middleShown = "";
+    private RectTransform canvasRoot, root, ring, line, chip, callout;
+    private TMP_FontAsset font;
+    private Material fontMaterial;
+    private TextMeshProUGUI kindWord, ttiWord, middle, call, chipWord, calloutWord;
+    private TMP_Text calloutIcon;
+
+    private float kindW, ttiW, middleW, callW, chipW, stickyContent;
+
+    private string middleShown = "", chipName;
+    private CanvasGroup calloutGroup;
+    private AvVector lineLines, chipLines, ringLines, calloutLines;
     private AvPool<RingSlot> ringPool;
-    private CanvasGroup calloutGroup, nativeList;
-    private AvVector lineLines, ringLines, calloutLines;
     private float lastK;
 
     private readonly AlertBoard board = new AlertBoard();
     private AlertInputs inputs;
-    private readonly char[] buf = new char[96], ringBuf = new char[24];
-    private bool on;
-    private int kindKey = -1, detailKey, calloutVersion = -1, ledgerVersion = -1;
+    private readonly char[] buf = new char[96], ttiBuf = new char[8], ringBuf = new char[24];
+    private bool on, underWord;
+    private int kindKey = -1, ttiKey = int.MinValue, chipKey = -1, detailKey, calloutVersion = -1, calloutLook = -1, ledgerVersion = -1;
     private float lastCalled = float.PositiveInfinity;
 
-    private TextMeshProUGUI jamWord;
-    private bool jam;
-
-    private readonly Missile[] missiles = new Missile[RingMax];
-    private readonly int[] numbers = new int[RingMax];
-    private readonly int[] missileSides = new int[RingMax];
-    private int lockSide, jhmcsSide;
+    private readonly Missile[] missiles = new Missile[Tracked];
+    private readonly int[] numbers = new int[Tracked];
+    private readonly int[] missileSides = new int[Tracked];
+    private readonly float[] ttis = new float[Tracked];
+    private readonly float[] labelX0 = new float[RingMax], labelX1 = new float[RingMax], labelY = new float[RingMax];
+    private int lockSide;
 
     internal bool Shown => root != null && root.gameObject.activeSelf;
-    internal bool WarningUp => on && (board.IsUp(AlertKind.PullUp) || board.IsUp(AlertKind.Missile) || board.IsUp(AlertKind.Fire) || board.IsUp(AlertKind.EngineOut) || board.IsUp(AlertKind.Locked));
 
-    public void SetJam(bool up) => jam = up;
+    /// <summary>The banner or chip drawn this frame (reference px from the centre, y up); zero width when the lane is empty. AR labels keep out of it.</summary>
+    internal static Rect LaneBox { get; private set; }
+
+    private const PlateCut Cut = PlateCut.BottomLeft;
 
     private static bool IsCockpitFirstPerson()
     {
@@ -81,10 +83,10 @@ internal sealed class CombatAlerts
         root = HudUi.CenterHolder(HudLayer.Alerts, "BoscaliCombatAlerts");
 
         ring = HudUi.CenterHolder(HudLayer.Motion, "BoscaliThreatRing");
-        ringLines = AvVector.Create(ring, "Ring", 256, HudGlow.Stroke, HudGlow.Alpha);
+        ringLines = AvVector.CreateHud(ring, "Ring", 256);
         ringPool = new AvPool<RingSlot>(() =>
         {
-            TextMeshProUGUI label = Text(ring, "RingLabel", TopCentre.ValuePt, LineSpacing, bold: true);
+            TextMeshProUGUI label = Word(ring, "RingLabel", TopCentre.ValuePt, true, 0f, 2f);
             label.rectTransform.sizeDelta = new Vector2(112f, TopCentre.ValuePt * 1.5f);
             return new RingSlot { Text = label };
         }, (s, active) => AvBind.Active(s.Text, active), initialCapacity: RingMax, maxCapacity: RingMax);
@@ -94,30 +96,31 @@ internal sealed class CombatAlerts
         ringPool.EndFrame();
 
         line = HudUi.CenterHolder(root, "Line");
-        lineLines = AvVector.Create(line, "Lines", 16, HudGlow.Stroke, HudGlow.Alpha);
-        kindWord = Word(line, "Kind", TopCentre.ValuePt, HudStep.Value, 0f);
-        middle = Word(line, "Detail", TopCentre.DetailPt, HudStep.Body, 0f);
+        lineLines = AvVector.CreateHud(line, "Lines", 24);
+        kindWord = Word(line, "Kind", TopCentre.WarnPt, true, 0f, NativeType.WarningTracking);
+        ttiWord = Word(line, "Tti", TopCentre.NamePt, true, 0f);
+        middle = Word(line, "Detail", TopCentre.DetailPt, false, 0f);
         middle.overflowMode = TextOverflowModes.Ellipsis;
-        call = Word(line, "Call", TopCentre.ValuePt, HudStep.Value, 1f);
+        call = Word(line, "Call", TopCentre.NamePt, true, 1f);
+
+        chip = HudUi.CenterHolder(root, "Chip");
+        chipLines = AvVector.CreateHud(chip, "Lines", 16);
+        chipWord = Word(chip, "Word", TopCentre.DetailPt, true, 0f);
 
         callout = HudUi.CenterHolder(root, "Callout");
         calloutGroup = HudUi.QuietGroup(callout.gameObject);
-        calloutLines = AvVector.Create(callout, "Lines", 16, HudGlow.Stroke, HudGlow.Alpha);
+        calloutLines = AvVector.CreateHud(callout, "Lines", 16);
         calloutWord = Text(callout, "Word", TopCentre.NamePt, WordSpacing, bold: true);
         calloutIcon = Icon(callout, TopCentre.NamePt);
-        calloutSub = Text(callout, "Sub", TopCentre.LabelPt, LineSpacing);
-        calloutSub.rectTransform.anchoredPosition = new Vector2(0f, -TopCentre.NamePt * 0.7f - TopCentre.LabelPt);
-
-        jamWord = Word(root, "Jam", TopCentre.LabelPt, HudStep.Label, 0f);
-        jamWord.text = JamText;
-        jamWord.gameObject.SetActive(false);
 
         line.gameObject.SetActive(false);
+        chip.gameObject.SetActive(false);
         callout.gameObject.SetActive(false);
         root.gameObject.SetActive(false);
         ring.gameObject.SetActive(false);
         lastK = 0f;
-        kindKey = calloutVersion = -1;
+        kindKey = chipKey = calloutVersion = calloutLook = -1;
+        ttiKey = int.MinValue;
         detailKey = 0;
         middleShown = "";
         return true;
@@ -166,10 +169,10 @@ internal sealed class CombatAlerts
         bool hmdCockpit = show && IsCockpitFirstPerson();
         if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
         if (ring != null && ring.gameObject.activeSelf != hmdCockpit) ring.gameObject.SetActive(hmdCockpit);
+        LaneBox = default;
         if (!show)
         {
-            TopCentre.LineUp = false;
-            NativeList(false);
+            TopCentre.LineUp = TopCentre.WarningUp = false;
             return;
         }
 
@@ -181,36 +184,35 @@ internal sealed class CombatAlerts
             if (ring != null) ring.localScale = new Vector3(k, k, 1f);
             lastK = k;
         }
-        VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
-        PaintLine(now, 1080f, boardBox, palette);
-        PaintCallout(now, palette);
-        NativeList(true);
+        HudTokens t = VanillaHudStyle.Tokens;
+        PaintLine(now, 1080f, boardBox, t);
+        PaintChip(now, 1080f, boardBox, t);
+        PaintCallout(now, t);
     }
-    private const string JamText = "EW JAM";
 
-    private static float Shift(HudBoard boardBox, float width, float height) =>
-        boardBox != null && boardBox.TryGetScreenBox(out float l, out float t, out float r, out float bt)
-            ? TopCentre.LaneShift(Screen.width, Screen.height, width, TopCentre.LineTop - TopCentre.Lift, height, l, t, r, bt) : 0f;
+    private static float Shift(HudBoard boardBox, float width, float height)
+    {
+        float top = TopCentre.LineTop - TopCentre.Lift;
+        return boardBox != null && boardBox.TryGetLaneBox(top * Screen.height / HudZones.RefHeight, out float l, out float t, out float r, out float bt)
+            ? TopCentre.LaneShift(Screen.width, Screen.height, width, top, height, l, t, r, bt) : 0f;
+    }
 
-    private void PaintLine(float now, float h, HudBoard boardBox, VanillaHudStyle.Palette palette)
+    private void PaintLine(float now, float h, HudBoard boardBox, in HudTokens t)
     {
         bool up = board.Banner(now, out AlertKind kind);
         if (line.gameObject.activeSelf != up) line.gameObject.SetActive(up);
         TopCentre.LineUp = up;
-        float top = h * 0.5f - TopCentre.LineTop + TopCentre.Lift, rowY = top - TopCentre.LineHeight * 0.5f + 2f;
-        bool jamShown = !up && !TopCentre.CardUp && jam;
-        if (jamWord.gameObject.activeSelf != jamShown) jamWord.gameObject.SetActive(jamShown);
-        if (jamShown)
-        {
-            float sx = Shift(boardBox, TopCentre.Width, TopCentre.CardHeight);
-            jamWord.rectTransform.anchoredPosition = new Vector2(sx - TopCentre.Width * 0.5f, rowY);
-            Ink(jamWord, palette.Warning);
-        }
+        TopCentre.WarningUp = up && AlertBoard.IsWarning(kind);
         if (!up) { kindKey = -1; return; }
 
-        if ((int)kind != kindKey)
+        float wordPt = TopCentre.WarnPt, height = TopCentre.LineHeight;
+        // The look is in the key: a style switch resizes and re-measures the word.
+        int key = (int)kind + AlertBoard.Count * HudLooks.Version;
+        if (key != kindKey)
         {
-            kindKey = (int)kind;
+            kindKey = key;
+            kindWord.fontSize = wordPt;
+            kindWord.characterSpacing = NativeType.WarningTracking;
             kindWord.text = AlertText.Word(kind);
             kindW = kindWord.GetPreferredValues(kindWord.text).x;
             stickyContent = 0f;
@@ -218,7 +220,15 @@ internal sealed class CombatAlerts
             WriteDetail(kind);
         }
         bool warning = AlertBoard.IsWarning(kind);
-        Color tone = warning ? palette.Alert : palette.Warning;
+        float tti = kind == AlertKind.Missile ? inputs.MissileTtiS : kind == AlertKind.PullUp ? inputs.GroundS : float.NaN;
+        int seconds = float.IsFinite(tti) ? Mathf.CeilToInt(Mathf.Clamp(tti, 0f, 99f)) : -1;
+        if (seconds != ttiKey)
+        {
+            ttiKey = seconds;
+            int n = seconds < 0 ? 0 : AvNumFormat.Append(ttiBuf, AvNumFormat.Write(ttiBuf, 0, seconds, 0), "S");
+            ttiWord.SetText(ttiBuf, 0, n);
+            ttiW = n > 0 ? ttiWord.preferredWidth : 0f;
+        }
         string wanted = detailText;
         if (middleShown != wanted)
         {
@@ -226,32 +236,100 @@ internal sealed class CombatAlerts
             middle.text = wanted;
             middleW = wanted.Length > 0 ? middle.GetPreferredValues(wanted).x : 0f;
         }
-        float content = kindW + (middleW > 0f ? TopCentre.WordGap + middleW : 0f) + (callW > 0f ? TopCentre.CallGap + callW : 0f);
+        float ttiRun = ttiW > 0f ? TopCentre.WordGap + ttiW : 0f, callBox = callW > 0f ? callW + CallPad * 2f : 0f;
+        float head = kindW + ttiRun + (callBox > 0f ? TopCentre.CallGap + callBox : 0f);
+        float content = head + (middleW > 0f ? TopCentre.WordGap + middleW : 0f);
         if (content > stickyContent) stickyContent = content;
-        float boxW = TopCentre.BoxWidth(stickyContent), x = Shift(boardBox, boxW, TopCentre.LineHeight);
-        float left = x - boxW * 0.5f, right = x + boxW * 0.5f, bottom = top - TopCentre.LineHeight, room = Mathf.Max(0f, TopCentre.MiddleRoom(boxW, kindW, callW));
-        Place(kindWord.rectTransform, left + TopCentre.Pad, rowY, kindW + 8f, TopCentre.ValuePt * 1.5f);
-
-        Place(middle.rectTransform, left + TopCentre.Pad + kindW + TopCentre.WordGap, rowY - (TopCentre.ValuePt - TopCentre.DetailPt) * BaselineDrop, Mathf.Min(middleW + 8f, room), TopCentre.DetailPt * 1.5f);
-        Place(call.rectTransform, right - TopCentre.Pad, rowY, callW + 8f, TopCentre.ValuePt * 1.5f);
-        bool calm = AvMotion.ReducedMotion;
-        InkRgb(kindWord, tone);
-        AvBind.Alpha(kindWord, calm || AlertText.Lit(kind, now - board.Since(kind), inputs.MissileTtiS) ? 1f : 0.15f);
-        Ink(middle, VanillaHudStyle.Ink);
-        Ink(call, VanillaHudStyle.InkHi);
+        float boxW = TopCentre.BoxWidth(stickyContent), x = Shift(boardBox, boxW, height);
+        float left = x - boxW * 0.5f, right = x + boxW * 0.5f, textLeft = left + TopCentre.Pad;
+        float top = Dodge(h * 0.5f - TopCentre.LineTop + TopCentre.Lift, height, left, right), bottom = top - height;
+        LaneBox = Rect.MinMaxRect(left, bottom, right, top);
+        float rowY = top - height * 0.5f + 2f;
+        float detailX = textLeft + kindW + ttiRun + TopCentre.WordGap;
+        float detailY = rowY - (wordPt - TopCentre.DetailPt) * BaselineDrop;
+        float room = Mathf.Max(0f, TopCentre.MiddleRoom(boxW, kindW + ttiRun, callBox));
+        Place(kindWord.rectTransform, textLeft, rowY, kindW + 8f, wordPt * 1.5f);
+        Place(ttiWord.rectTransform, textLeft + kindW + TopCentre.WordGap, rowY - (wordPt - TopCentre.NamePt) * BaselineDrop, ttiW + 8f, TopCentre.NamePt * 1.5f);
+        Place(middle.rectTransform, detailX, detailY, Mathf.Min(middleW + 8f, room), TopCentre.DetailPt * 1.5f);
+        Place(call.rectTransform, right - TopCentre.Pad - CallPad, rowY, callW + 8f, TopCentre.NamePt * 1.5f);
+        Color tone = warning ? t.Warning : t.Caution;
+        Ink(kindWord, tone);
+        Ink(ttiWord, tone);
+        // The whole line takes the alert's colour; only the action key (FLARE) stands apart in Hi.
+        Ink(middle, tone);
+        Ink(call, t.Hi);
 
         AvQuadBuffer b = lineLines.Buffer;
         b.Clear();
-        Rgba ink = tone.ToRgba();
+        Rgba ink = warning ? t.WarningRgba : t.CautionRgba;
+        float flash = AvMotion.ReducedMotion || AlertText.Lit(kind, now - board.Since(kind), tti) ? 1f : HudFlash.OffAlpha;
+        HudPlate.Fill(b, left, bottom, right, top, warning ? HudPlate.NavyWarn : HudPlate.Navy, Cut);
+        HudPlate.Frame(b, left, bottom, right, top, warning ? 2f : 1f, ink.WithAlpha(flash), Cut);
+        if (callBox > 0f) HudPlate.Frame(b, right - TopCentre.Pad - callBox, rowY - BoxHalfH, right - TopCentre.Pad, rowY + BoxHalfH, 2f, t.HiRgba);
 
         float share = AlertText.Countdown(kind, inputs);
         if (!float.IsNaN(share))
         {
-            float run = boxW - TopCentre.Pad * 2f, fuseY = bottom + 4f;
-            AvStrokes.Fill(b, left + TopCentre.Pad, fuseY - 0.5f, run, 1f, ink.WithAlpha(HudInk.LineLow));
-            AvStrokes.Fill(b, left + TopCentre.Pad, fuseY - 0.5f, run * share, 1f, ink);
+            float run = boxW - TopCentre.Pad * 2f;
+            AvStrokes.Fill(b, textLeft, bottom + 4f, run, 3f, ink.WithAlpha(HudInk.LineLow));
+            AvStrokes.Fill(b, textLeft, bottom + 4f, run * share, 3f, ink);
         }
         lineLines.Commit();
+    }
+
+    private void PaintChip(float now, float h, HudBoard boardBox, in HudTokens t)
+    {
+        AlertKind kind = default;
+        bool shown = !TopCentre.LineUp && !TopCentre.CardUp && board.Chip(now, out kind);
+        if (chip.gameObject.activeSelf != shown) chip.gameObject.SetActive(shown);
+        if (!shown) { chipKey = -1; return; }
+        if ((int)kind != chipKey || (kind == AlertKind.Locked && !ReferenceEquals(inputs.LockName, chipName)))
+        {
+            chipKey = (int)kind;
+            chipName = inputs.LockName;
+            string text = Join(AlertText.Word(kind), new string(buf, 0, AlertText.Detail(buf, kind, inputs)));
+            chipWord.text = text;
+            chipW = chipWord.GetPreferredValues(text).x;
+        }
+        float boxW = TopCentre.BoxWidth(chipW), left = Shift(boardBox, boxW, TopCentre.ChipHeight) - boxW * 0.5f, right = left + boxW;
+        float top = Dodge(h * 0.5f - TopCentre.LineTop + TopCentre.Lift, TopCentre.ChipHeight, left, right), bottom = top - TopCentre.ChipHeight;
+        LaneBox = Rect.MinMaxRect(left, bottom, right, top);
+        Place(chipWord.rectTransform, left + TopCentre.Pad, top - TopCentre.ChipHeight * 0.5f, chipW + 8f, TopCentre.DetailPt * 1.5f);
+        Ink(chipWord, t.Caution);
+        AvQuadBuffer b = chipLines.Buffer;
+        b.Clear();
+        HudPlate.Fill(b, left, bottom, right, top, HudPlate.Navy, Cut);
+        HudPlate.Frame(b, left, bottom, right, top, 1f, t.CautionRgba, Cut);
+        chipLines.Commit();
+    }
+
+    // V5: the lane steps down under the game's top-centre text it would cover: the target arrow's word (target above), then the RANK popup.
+    private float Dodge(float top, float height, float left, float right)
+    {
+        if (!(Screen.height > 0)) return top;
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        TextMeshProUGUI word = hud != null ? hud.targetText : null;
+        float below = top;
+        Bounds tb = word != null && word.isActiveAndEnabled ? word.textBounds : default;
+        // TMP's bounds stay inverted until it lays the word out: skip that frame rather than dodge the whole screen.
+        // The wider release margin keeps an arrow resting at the banner's edge from bouncing it.
+        if (tb.size.x > 0f && tb.size.y > 0f)
+            below = Under(word.rectTransform, tb.min, tb.max, top, height, left, right, underWord ? 24f : DodgeGap);
+        underWord = below < top;
+        KillDisplay kills = SceneSingleton<KillDisplay>.i;
+        UnityEngine.UI.Image rank = kills != null ? kills.rankBackground : null;
+        if (rank == null || !rank.isActiveAndEnabled) return below;
+        Rect r = rank.rectTransform.rect;
+        return Under(rank.rectTransform, r.min, r.max, below, height, left, right, DodgeGap);
+    }
+
+    /// <summary>The lane's top (reference px, y up) moved under a game block (its local min/max on a screen-space canvas) when the two would touch.</summary>
+    private static float Under(RectTransform block, Vector2 min, Vector2 max, float top, float height, float left, float right, float sideGap)
+    {
+        Vector3 a = block.TransformPoint(min), c = block.TransformPoint(max);
+        float s = 1080f / Screen.height, cx = Screen.width * 0.5f, cy = Screen.height * 0.5f;
+        float x0 = (Mathf.Min(a.x, c.x) - cx) * s, x1 = (Mathf.Max(a.x, c.x) - cx) * s, y0 = (Mathf.Min(a.y, c.y) - cy) * s, y1 = (Mathf.Max(a.y, c.y) - cy) * s;
+        return x0 < right + sideGap && x1 > left - sideGap && y1 > top - height - DodgeGap && y0 < top + DodgeGap ? y0 - DodgeGap : top;
     }
 
     private static void Place(RectTransform rect, float x, float y, float w, float h)
@@ -262,8 +340,6 @@ internal sealed class CombatAlerts
         if (rect.sizeDelta != s) rect.sizeDelta = s;
     }
 
-    private static void InkRgb(TextMeshProUGUI text, Color c) => AvBind.ColorRgb(text, c);
-
     private static void Ink(TextMeshProUGUI text, Color c) => AvBind.Color(text, new Color(c.r, c.g, c.b, 1f));
 
     private string detailText = "";
@@ -273,14 +349,17 @@ internal sealed class CombatAlerts
         int also = -1;
         for (int k = 0; k < AlertBoard.Count && also < 0; k++)
             if (k != (int)kind && AlertBoard.IsWarning((AlertKind)k) && board.IsUp((AlertKind)k)) also = k;
+        bool warning = AlertBoard.IsWarning(kind), locked = warning && board.IsUp(AlertKind.Locked), bingo = warning && board.IsUp(AlertKind.Bingo);
         int n = AlertText.Detail(buf, kind, inputs);
         string order = kind == AlertKind.Missile ? AlertText.CallWord(AlertText.MissileCall(inputs.Seeker, inputs.MissileTtiS)) : kind == AlertKind.Bingo ? "RTB" : "";
-        int key = (int)kind * 7919 + n * 131 + also + order.Length * 17;
+        int key = (int)kind * 7919 + n * 131 + also + order.Length * 17 + (locked ? 1009 : 0) + (bingo ? 2003 : 0);
         for (int i = 0; i < n; i++) key = key * 31 + buf[i];
         if (key == detailKey) return;
         detailKey = key;
-        string text = new string(buf, 0, n);
-        detailText = also < 0 ? text : AlertText.Word((AlertKind)also) + (n > 0 ? " · " + text : "");
+        string text = Join(also < 0 ? "" : AlertText.Word((AlertKind)also), new string(buf, 0, n));
+        if (locked) text = Join(text, "LOCKED");
+        if (bingo) text = Join(text, "BINGO");
+        detailText = text;
         if (call.text != order)
         {
             call.text = order;
@@ -288,62 +367,85 @@ internal sealed class CombatAlerts
         }
     }
 
+    private static string Join(string a, string b) => a.Length == 0 ? b : b.Length == 0 ? a : a + " · " + b;
+
     public void PaintRing(Aircraft aircraft, ThreatWatch threats, float now, in HudView view)
     {
         if (ring == null || !ring.gameObject.activeSelf || aircraft == null || !IsCockpitFirstPerson()) return;
         float k = view.CanvasSize.y / 1080f;
         if (!view.Valid || !(k > 0.01f)) return;
         float w = view.CanvasSize.x / k, h = 1080f;
-        VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
+        HudTokens t = VanillaHudStyle.Tokens;
         AvQuadBuffer b = ringLines.Buffer;
         b.Clear();
-        int used = 0;
         ringPool.BeginFrame();
-        bool calm = AvMotion.ReducedMotion;
+        bool labelled = HudLooks.Default;
         float rx = ThreatRing.WidthShare * w, ry = ThreatRing.HeightShare * h;
         Vector3 ownPos = aircraft.transform.position, ownVelocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
-        int n = threats.LiveMissiles(missiles, numbers);
-        for (int i = 0; i < n && used < RingMax; i++)
+        int n = threats.LiveMissiles(missiles, numbers), used = 0, taken = 0, placed = 0;
+        for (int i = 0; i < n; i++)
         {
-            Vector3 pos = missiles[i].transform.position, rel = pos - ownPos;
-            Vector3 velocity = missiles[i].rb != null ? missiles[i].rb.velocity : Vector3.zero;
-            float range = rel.magnitude, closure = range > 1f ? -Vector3.Dot(velocity - ownVelocity, rel / range) : float.NaN;
-            float tti = ThreatWatch.Tti(range, closure, velocity.magnitude);
-            if (!Mark(view, k, pos, w, h, rx, ry, ref missileSides[i], out float angle)) continue;
-            float size = ThreatRing.Size(tti);
-            Rgba c = palette.Alert.ToRgba().WithAlpha(calm || ThreatRing.Lit(tti, now) ? 1f : 0.25f);
-            float rad = angle * Mathf.Deg2Rad, cos = Mathf.Cos(rad), sin = Mathf.Sin(rad), r = ThreatRing.Reach(angle, rx, ry) + size * 0.5f;
-
-            AvStrokes.Chevron(b, cos * r, sin * r, size, angle, HudStroke.Standard, c);
-            AvStrokes.Chevron(b, cos * (r - size * 0.6f), sin * (r - size * 0.6f), size * 0.75f, angle, HudStroke.Hairline, c.WithAlpha(c.A * 0.55f));
-            int seconds = float.IsFinite(tti) ? Mathf.Clamp(Mathf.CeilToInt(tti), 0, 999) : 0;
-
-            bool inward = sin > 0.6f || sin < -0.6f;
-            used++;
-            RingLabel(cos, sin, inward ? r - size * 1.1f - 4f : r + size * 0.5f + 6f, numbers[i] * 1000 + seconds, numbers[i], seconds, c, inward);
+            Vector3 rel = missiles[i].transform.position - ownPos, velocity = missiles[i].rb != null ? missiles[i].rb.velocity : Vector3.zero;
+            float range = rel.magnitude;
+            ttis[i] = ThreatWatch.Tti(range, range > 1f ? -Vector3.Dot(velocity - ownVelocity, rel / range) : float.NaN, velocity.magnitude);
         }
+        // Soonest first, so a missile inside the ellipse (the AR diamond's) never costs one of the three chevrons.
+        while (used < RingMax)
+        {
+            int i = -1;
+            for (int j = 0; j < n; j++) if ((taken >> j & 1) == 0 && (i < 0 || ttis[j] < ttis[i])) i = j;
+            if (i < 0) break;
+            taken |= 1 << i;
+            if (!Mark(view, k, missiles[i].transform.position, w, h, rx, ry, ref missileSides[i], out float angle)) continue;
+            float size = ThreatRing.Size(ttis[i]), rad = angle * Mathf.Deg2Rad, cos = Mathf.Cos(rad), sin = Mathf.Sin(rad), r = ThreatRing.Reach(angle, rx, ry) + size * 0.5f;
+            HudKey.Chevron(b, cos * r, sin * r, size, angle, HudStroke.Heavy, t.WarningRgba);
+            // Default keeps the inner echo chevron.
+            if (HudLooks.Default) AvStrokes.Chevron(b, cos * (r - size * 0.6f), sin * (r - size * 0.6f), size * 0.75f, angle, HudStroke.Hairline, t.WarningRgba.WithAlpha(0.55f));
+            if (labelled) RingLabel(i, cos * r, sin * r, size, cos >= 0f, ref placed, t.Warning);
+            used++;
+        }
+        ringPool.EndFrame();
         System.Array.Clear(missiles, 0, missiles.Length);
         if (used < RingMax && threats.TryLock(now, out Unit emitter, out _) && Mark(view, k, emitter.transform.position, w, h, rx, ry, ref lockSide, out float lockAngle))
         {
-            Rgba c = palette.Warning.ToRgba();
-            float rad = lockAngle * Mathf.Deg2Rad, cos = Mathf.Cos(rad), sin = Mathf.Sin(rad), r = ThreatRing.Reach(lockAngle, rx, ry) + 8f;
-            AvStrokes.Diamond(b, cos * r, sin * r, 7f, HudStroke.Standard, c);
+            float rad = lockAngle * Mathf.Deg2Rad, r = ThreatRing.Reach(lockAngle, rx, ry) + 8f;
+            HudKey.Diamond(b, Mathf.Cos(rad) * r, Mathf.Sin(rad) * r, 7f, HudStroke.Heavy, t.CautionRgba);
         }
 
-        PaintPullUpBreakX(b, aircraft, view, k, w, h, now, calm, palette);
-        PaintJhmcsTargetLocator(b, aircraft, view, k, w, h, palette);
-
-        ringPool.EndFrame();
+        PaintPullUpBreakX(b, aircraft, view, k, w, h, t.WarningRgba);
         ringLines.Commit();
     }
 
-    private void PaintPullUpBreakX(AvQuadBuffer b, Aircraft aircraft, in HudView view, float k, float w, float h, float now, bool calm, in VanillaHudStyle.Palette palette)
+    // Default labels each chevron beside it, on its outer side, as "M1 12S".
+    private void RingLabel(int i, float x, float y, float size, bool right, ref int placed, Color ink)
+    {
+        RingSlot slot = ringPool.Rent();
+        if (slot is null) return;
+        TextMeshProUGUI label = slot.Text;
+        int n = AvNumFormat.Append(ringBuf, 0, "M");
+        n = AvNumFormat.Write(ringBuf, n, numbers[i], 0);
+        n = AvNumFormat.Append(ringBuf, n, " ");
+        n = AvNumFormat.Write(ringBuf, n, float.IsFinite(ttis[i]) ? Mathf.Clamp(Mathf.CeilToInt(ttis[i]), 0, 999) : 0, 0);
+        n = AvNumFormat.Append(ringBuf, n, "S");
+        if (AvBind.Chars(label, ringBuf, n, ref slot.Key)) slot.W = label.GetPreferredValues().x;
+        float x0 = right ? x + size * 0.5f + 6f : x - size * 0.5f - 6f - slot.W, x1 = x0 + slot.W;
+        float ly = ThreatRing.Stack(x0, x1, y, TopCentre.ValuePt + LabelGap, labelX0, labelX1, labelY, placed);
+        labelX0[placed] = x0;
+        labelX1[placed] = x1;
+        labelY[placed++] = ly;
+        RectTransform rect = label.rectTransform;
+        var pivot = new Vector2(right ? 0f : 1f, 0.5f);
+        if (rect.pivot != pivot) rect.pivot = pivot;
+        TextAlignmentOptions align = right ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
+        if (label.alignment != align) label.alignment = align;
+        var at = new Vector2(right ? x0 : x1, ly);
+        if (rect.anchoredPosition != at) rect.anchoredPosition = at;
+        Ink(label, ink);
+    }
+
+    private void PaintPullUpBreakX(AvQuadBuffer b, Aircraft aircraft, in HudView view, float k, float w, float h, Rgba ink)
     {
         if (!on || !board.IsUp(AlertKind.PullUp)) return;
-        float age = now - board.Since(AlertKind.PullUp);
-        float alpha = calm || AlertText.Lit(AlertKind.PullUp, age, inputs.GroundS) ? 0.95f : 0.25f;
-        Rgba alertInk = palette.Alert.ToRgba().WithAlpha(alpha);
-
         float cx = 0f, cy = 0f;
         Vector3 boresightWorld = aircraft.transform.position + aircraft.transform.forward * 4000f;
         if (view.Project(boresightWorld, out Vector2 proj))
@@ -353,43 +455,8 @@ internal sealed class CombatAlerts
         for (int i = 0; i < 4; i++)
         {
             bx.GetArm(i, out float x0, out float y0, out float x1, out float y1);
-            AvStrokes.Line(b, x0, y0, x1, y1, HudStroke.Heavy, alertInk);
+            HudKey.Line(b, x0, y0, x1, y1, 3f, ink);
         }
-    }
-
-    private void PaintJhmcsTargetLocator(AvQuadBuffer b, Aircraft aircraft, in HudView view, float k, float w, float h, in VanillaHudStyle.Palette palette)
-    {
-        CombatHUD hud = SceneSingleton<CombatHUD>.i;
-        List<Unit> targets = hud != null ? hud.GetTargetList() : null;
-        if (targets == null || targets.Count == 0) return;
-        Unit primary = targets[0];
-        if (primary == null || primary.disabled) return;
-
-        Vector3 targetWorld = primary.transform.position;
-        if (hud.TryGetMarker(primary, out HUDUnitMarker marker) && marker != null && marker.outdated &&
-            aircraft.NetworkHQ != null && aircraft.NetworkHQ.TryGetKnownPosition(primary, out GlobalPosition known))
-        {
-            targetWorld = known.ToLocalPosition();
-        }
-
-        Vector3 local = view.Cam.transform.InverseTransformPoint(targetWorld);
-        float offBoresight = ArHmdDomain.OffBoresightDeg(local.x, local.y, local.z);
-        if (offBoresight <= ArHmdDomain.JhmcsLocatorMinDeg) return;
-
-        Vector2 proj = default;
-        bool hasProj = local.z > 0f && view.Project(targetWorld, out proj);
-        EllipseClampResult clamp = ArHmdDomain.ClampToEllipse(
-            local.x, local.y, local.z,
-            hasProj, hasProj ? proj.x / k : 0f, hasProj ? proj.y / k : 0f,
-            w, h, jhmcsSide);
-        jhmcsSide = clamp.Side;
-
-        Rgba jhmcsInk = palette.AllClear.ToRgba().WithAlpha(0.85f);
-        if (ArHmdDomain.TryTargetLocatorLine(offBoresight, clamp.X, clamp.Y, JhmcsInnerRadius, JhmcsTargetGap, out float x0, out float y0, out float x1, out float y1))
-            AvStrokes.DashedLine(b, x0, y0, x1, y1, 10f, 6f, HudStroke.Standard, jhmcsInk);
-
-        if (!clamp.OnScreen)
-            AvStrokes.Chevron(b, clamp.X, clamp.Y, 9f, clamp.AngleDeg, HudStroke.Standard, jhmcsInk);
     }
 
     private static bool Mark(in HudView view, float k, Vector3 world, float w, float h, float rx, float ry, ref int prevSide, out float angle)
@@ -420,67 +487,30 @@ internal sealed class CombatAlerts
         return ThreatRing.Place(local.x, local.y, local.z, local.x, local.y, rx, ry, w * 0.5f, h * 0.5f, out angle);
     }
 
-    private void RingLabel(float cos, float sin, float r, int key, int number, int seconds, Rgba c, bool inward = false)
-    {
-        RingSlot slot = ringPool.Rent();
-        if (slot == null) return;
-        TextMeshProUGUI label = slot.Text;
-        if (slot.Key != key)
-        {
-            slot.Key = key;
-            int n = AvNumFormat.Append(ringBuf, 0, "M");
-            n = AvNumFormat.Write(ringBuf, n, number, 0);
-            n = AvNumFormat.Append(ringBuf, n, " ");
-            n = AvNumFormat.Write(ringBuf, n, seconds, 0);
-            n = AvNumFormat.Append(ringBuf, n, "S");
-            label.SetText(ringBuf, 0, n);
-        }
-        RectTransform rect = label.rectTransform;
-        float px = inward ? -cos : cos, py = inward ? -sin : sin;
-
-        var pivot = new Vector2(px > 0.35f ? 0f : px < -0.35f ? 1f : 0.5f, 0.5f - 0.5f * py);
-        if (rect.pivot != pivot) rect.pivot = pivot;
-        TextAlignmentOptions align = px > 0.35f ? TextAlignmentOptions.MidlineLeft : px < -0.35f ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.Center;
-        if (label.alignment != align) label.alignment = align;
-        var at = new Vector2(cos * r, sin * r);
-        if (rect.anchoredPosition != at) rect.anchoredPosition = at;
-        AvBind.Color(label, new Color(c.R, c.G, c.B, c.A));
-    }
-
-    private void PaintCallout(float now, VanillaHudStyle.Palette palette)
+    private void PaintCallout(float now, in HudTokens t)
     {
         ShotCallouts c = CueFeed.Callouts;
-        bool live = c.Live(now);
+        // Kills belong to the game's KillDisplay.
+        bool live = c.Live(now) && c.Kind != CalloutKind.Destroyed;
         if (callout.gameObject.activeSelf != live) callout.gameObject.SetActive(live);
         if (!live) return;
-        if (c.Version != calloutVersion)
+        if (c.Version != calloutVersion || HudLooks.Version != calloutLook)
         {
             calloutVersion = c.Version;
-            string text = ShotCallouts.Word(c.Kind) + (c.Streak > 1 ? " x" + c.Streak : "");
+            calloutLook = HudLooks.Version;
+            float pt = TopCentre.NamePt;
+            string text = ShotCallouts.Word(c.Kind);
             calloutWord.text = text;
-            AvIcons.Set(calloutIcon, ShotCallouts.Icon(c.Kind), TopCentre.NamePt);
-            bool sub = c.Kind == CalloutKind.Destroyed && !string.IsNullOrEmpty(c.Sub);
-            calloutSub.gameObject.SetActive(sub);
-            if (sub) calloutSub.text = c.Sub;
-            Color ink = palette.AllClear;
-            Color tone = c.Kind == CalloutKind.Destroyed || c.Kind == CalloutKind.Hit ? VanillaHudStyle.InkHi : c.Kind == CalloutKind.Decoyed ? palette.Warning
-                : c.Kind == CalloutKind.Missed ? VanillaHudStyle.InkDim : ink;
+            AvIcons.Set(calloutIcon, ShotCallouts.Icon(c.Kind), pt);
+            Color tone = c.Kind == CalloutKind.Hit ? t.Hi : t.Dim;
             calloutWord.color = tone;
             calloutIcon.color = tone;
-            calloutSub.color = new Color(ink.r, ink.g, ink.b, 1f);
-            float textWidth = calloutWord.GetPreferredValues(text).x, block = TopCentre.NamePt + IconGap + textWidth;
-            calloutIcon.rectTransform.anchoredPosition = new Vector2(-block * 0.5f + TopCentre.NamePt * 0.5f, 0f);
+            float textWidth = calloutWord.GetPreferredValues(text).x, block = pt + IconGap + textWidth, half = block * 0.5f + TopCentre.Pad;
+            calloutIcon.rectTransform.anchoredPosition = new Vector2(-block * 0.5f + pt * 0.5f, 0f);
             calloutWord.rectTransform.anchoredPosition = new Vector2(block * 0.5f - textWidth * 0.5f, 0f);
-            float half = block * 0.5f + TopCentre.Arm * 2f;
             AvQuadBuffer b = calloutLines.Buffer;
             b.Clear();
-            Rgba line = tone.ToRgba();
-
-            if (c.Kind == CalloutKind.Destroyed)
-            {
-                AvStrokes.Line(b, -half - 34f, 0f, -half - 6f, 0f, HudStroke.Hairline, line);
-                AvStrokes.Line(b, half + 6f, 0f, half + 34f, 0f, HudStroke.Hairline, line);
-            }
+            HudPlate.Fill(b, -half, -BoxHalfH, half, BoxHalfH, HudPlate.Navy);
             calloutLines.Commit();
         }
         float age = now - c.At, s = AvMotion.ReducedMotion ? 1f : ShotCallouts.Scale(age);
@@ -506,20 +536,6 @@ internal sealed class CombatAlerts
         lastCalled = newest;
     }
 
-    private void NativeList(bool hide)
-    {
-        if (nativeList == null)
-        {
-            if (!hide) return;
-            CombatHUD hud = SceneSingleton<CombatHUD>.i;
-            ThreatList list = hud != null ? hud.threatList : null;
-            if (list == null || (nativeList = list.gameObject.AddComponent<CanvasGroup>()) == null) return;
-            nativeList.blocksRaycasts = false;
-        }
-        float alpha = hide ? 0f : 1f;
-        if (nativeList.alpha != alpha) nativeList.alpha = alpha;
-    }
-
     private static TMP_Text Icon(RectTransform parent, float size)
     {
         TMP_Text icon = AvIcons.Make(parent, AvIcon.None, size, Color.white);
@@ -541,9 +557,9 @@ internal sealed class CombatAlerts
         return text;
     }
 
-    private TextMeshProUGUI Word(RectTransform parent, string name, float size, HudStep step, float pivotX)
+    private TextMeshProUGUI Word(RectTransform parent, string name, float size, bool bold, float pivotX, float spacing = 0f)
     {
-        TextMeshProUGUI text = Text(parent, name, size, HudType.Tracking(step), HudType.Bold(step, warning: name == "Jam"));
+        TextMeshProUGUI text = Text(parent, name, size, spacing, bold);
         text.alignment = pivotX > 0.5f ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft;
         text.rectTransform.pivot = new Vector2(pivotX, 0.5f);
         text.rectTransform.sizeDelta = new Vector2(size * 12f, size * 1.5f);
@@ -553,22 +569,22 @@ internal sealed class CombatAlerts
     public void Hide()
     {
         on = false;
-        TopCentre.LineUp = false;
+        LaneBox = default;
+        TopCentre.LineUp = TopCentre.WarningUp = false;
         board.Reset();
-        NativeList(false);
         if (root != null) root.gameObject.SetActive(false);
         if (ring != null) ring.gameObject.SetActive(false);
     }
 
     public void Destroy()
     {
-        if (nativeList != null) Object.Destroy(nativeList);
-        nativeList = null;
         if (root != null) Object.Destroy(root.gameObject);
         if (ring != null) Object.Destroy(ring.gameObject);
         root = ring = null;
         canvasRoot = null;
         on = false;
+        LaneBox = default;
+        TopCentre.LineUp = TopCentre.WarningUp = false;
         board.Reset();
         CueFeed.Callouts.Clear();
     }

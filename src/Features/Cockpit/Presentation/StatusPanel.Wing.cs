@@ -127,6 +127,7 @@ internal sealed partial class StatusPanel
     {
         ScopeCanvas g = shellCanvas;
         shellBeat = false;
+        shellUsed = true;
         g.Furniture = allow.Furniture;
         g.Begin(pal, unit, Whole(geo.Height * unit), pixel, 1f);
         if (g.Furniture)
@@ -189,15 +190,16 @@ internal sealed partial class StatusPanel
         else
         {
             lit = lamp.State != LampState.Dark || changed;
-            blink = lamp.State != LampState.Dark && (lamp.Flash || lamp.State == LampState.Warning);
+            // HudFlash: only the bar flashes, and only while the lamp has just changed; the legend never blinks.
+            blink = changed && lamp.State != LampState.Dark && (lamp.Flash || lamp.State == LampState.Warning);
         }
         if (blink) shellBeat = true;
         bool dip = blink && !flashOn;
         if (lit)
         {
             if (tone == Ink) tone = Hi;
-            g.Text(lamp.Legend, x, cy - 1f, tone, 12f, ScopeAlign.Left, true, dip ? 0.55f : 1f);
-            g.Fill(x, cy + barDy, w, 2f, tone, dip ? 0.4f : 1f);
+            g.Text(lamp.Legend, x, cy - 1f, tone, 12f, ScopeAlign.Left, true);
+            g.Fill(x, cy + barDy, w, 2f, tone, dip ? HudFlash.OffAlpha : 1f);
         }
         else
         {
@@ -253,11 +255,11 @@ internal sealed partial class StatusPanel
             ref readonly GaugeSpec s = ref shown[i];
             float x = r.X + gaugeX[i], cy = r.Y + ScopeLayout.GaugeLine1 / 2f + gaugeRow[i] * ScopeLayout.GaugePitch;
             bool warn = s.Tone == Amber || s.Tone == Red;
-            if (s.Flash || s.Ready) shellBeat = true;
-            float alpha = s.Flash && !flashOn ? 0.55f : 1f, vx = x + GaugeRow.GlyphW + (float)Math.Ceiling(gaugeLabel[i]) + GaugeRow.WordGap;
-            GaugePainter.Glyph(g, s, x + 8f, cy, 6f, s.Ready && !flashOn ? 0.55f : 1f);
+            // HudFlash: gauge readouts and glyphs hold steady (text never blinks).
+            float vx = x + GaugeRow.GlyphW + (float)Math.Ceiling(gaugeLabel[i]) + GaugeRow.WordGap;
+            GaugePainter.Glyph(g, s, x + 8f, cy, 6f, 1f);
             g.Text(s.Label, x + GaugeRow.GlyphW, cy, Dim, HudType.Label);
-            g.Text(s.Text, vx, cy, warn ? s.Tone : Hi, HudType.Label, ScopeAlign.Left, true, alpha);
+            g.Text(s.Text, vx, cy, warn ? s.Tone : Hi, HudType.Label, ScopeAlign.Left, true);
             if (gaugeSubs && gaugeSub[i] > 0f) g.Text(s.Sub, vx + (float)Math.Ceiling(gaugeValue[i]) + GaugeRow.SubGap, cy, Dim);
         }
     }

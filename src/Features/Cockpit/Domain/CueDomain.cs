@@ -52,7 +52,7 @@ internal sealed class Cue
 internal sealed class CueLog
 {
     public const int Capacity = 4, MaxShown = 2;
-    public const float MinLife = 1.2f, DefaultSeconds = 1.8f, MaxSeconds = 1.8f;
+    public const float MinLife = 3f, DefaultSeconds = 3f, MaxSeconds = 8f;
 
     public const float MissSeconds = 0.6f;
     private const int Sources = 4;
@@ -78,7 +78,8 @@ internal sealed class CueLog
         string plain = CueText.Plain(rich);
         if (plain.Length == 0) return null;
         CueClass cls = forced ?? CueText.Classify(plain, source, ref severity);
-        string text = CueFit.Fit(plain, out float size);
+        // Classify on capitals; show the words as the game wrote them (Default keeps its all-caps rows).
+        string text = CueFit.Fit(HudLooks.Default ? plain : TextClean.Plain(rich), out float size);
         if (count == Capacity)
         {
             Array.Copy(ring, 1, ring, 0, Capacity - 1);
@@ -88,7 +89,7 @@ internal sealed class CueLog
         var cue = new Cue
         {
             Source = source, Class = cls, Severity = severity, Text = text, Size = size,
-            Arrival = arrival, Start = start, Life = CueTimeline.LifeOf(seconds), Serial = ++serial,
+            Arrival = arrival, Start = start, Life = CueTimeline.LifeOf(seconds, text.Length), Serial = ++serial,
             Seed = unchecked((int)Deterministic.HashString(text))
         };
         ring[count++] = cue;
@@ -239,10 +240,11 @@ internal static class CueTimeline
 
     public static readonly float[] Steps = { 1f, 0.55f, 0.85f, 0.3f, 0f };
 
-    public static float LifeOf(float seconds)
+    /// <summary>The game's time, or reading time (2.5 s + 0.06 s a character) when that is longer, within MinLife..MaxSeconds.</summary>
+    public static float LifeOf(float seconds, int chars)
     {
         if (!float.IsFinite(seconds) || seconds <= 0f) seconds = CueLog.DefaultSeconds;
-        return Math.Min(CueLog.MaxSeconds, Math.Max(CueLog.MinLife, seconds));
+        return Math.Min(CueLog.MaxSeconds, Math.Max(CueLog.MinLife, Math.Max(seconds, 2.5f + 0.06f * chars)));
     }
 
     public static float StartOf(float arrival, float previousArrival, float previousStart)
@@ -263,7 +265,7 @@ internal static class CueTimeline
         return Steps[Math.Min(Steps.Length - 1, Math.Max(0, step))];
     }
 
-    public static bool Flash(float age) => age >= 0f && age < FlashSeconds;
+    public static bool Flash(float age) => false;
 
     public static float Slide(float newerAge) => EaseOut(newerAge / SlideSeconds);
 
@@ -276,24 +278,11 @@ internal static class CueTimeline
     }
 
     public static int SlideStage(float sinceArrival) => sinceArrival >= 0f && sinceArrival < SlideSeconds + 0.017f ? 1 + (int)(sinceArrival * 60f) : 0;
-
-    public static ScopeTone Raise(ScopeTone tone)
-    {
-        switch (tone)
-        {
-            case ScopeTone.Dim:
-            case ScopeTone.Faint: return ScopeTone.Ink;
-            case ScopeTone.Ink: return ScopeTone.Hi;
-            default: return ScopeTone.White;
-        }
-    }
-
-    public static ScopeTone ToneOf(CueSeverity severity) => severity == CueSeverity.Alert ? ScopeTone.Red : severity == CueSeverity.Caution ? ScopeTone.Amber : ScopeTone.Ink;
 }
 
 internal static class CueLayout
 {
-    public const float Left = 12f, Width = 281f, Pitch = 24f;
+    public const float Left = 12f, Width = 281f, Pitch = 26f;
 
     public const float TextInset = 12f, HugGap = 8f, Arm = 5f;
 

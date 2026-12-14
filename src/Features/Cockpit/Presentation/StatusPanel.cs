@@ -38,7 +38,7 @@ internal sealed partial class StatusPanel
         public ScopeSurface Surface;
     }
 
-    private RectTransform dock;
+    private RectTransform dock, capRect;
     private Canvas rootCanvas;
     private RectTransform canvasRect;
     private RectTransform root;
@@ -100,6 +100,8 @@ internal sealed partial class StatusPanel
     private void Build(RectTransform panelRect, TextMeshProUGUI nameLabel)
     {
         dock = panelRect;
+        ChargeIndicator charge = dock.GetComponentInChildren<ChargeIndicator>(true);
+        capRect = charge != null ? charge.transform as RectTransform : null;
         Canvas canvas = dock.GetComponentInParent<Canvas>();
         rootCanvas = canvas != null ? canvas.rootCanvas : null;
         canvasRect = rootCanvas != null ? rootCanvas.transform as RectTransform : null;
@@ -127,7 +129,7 @@ internal sealed partial class StatusPanel
         rootGroup.ignoreParentGroups = true;
 
         BuildShade();
-        shellVector = AvVector.Create(root, "Shell", ShellQuads, HudGlow.Stroke, HudGlow.Alpha);
+        shellVector = AvVector.CreateHud(root, "Shell", ShellQuads);
         RectTransform shellWords = Holder(root, "ShellWords");
         shellCanvas = new ScopeCanvas(shellVector.Buffer, new ScopeText(shellWords, font, fontMaterial), "scope.shell");
         shellGroup = HudUi.QuietGroup(shellWords.gameObject);
@@ -148,7 +150,7 @@ internal sealed partial class StatusPanel
     {
         RectTransform rect = Pinned(parent, name, mask);
         CanvasGroup group = quiet ? HudUi.QuietGroup(rect.gameObject) : null;
-        AvVector vector = AvVector.Create(rect, "Strokes", quads, HudGlow.Stroke, HudGlow.Alpha);
+        AvVector vector = AvVector.CreateHud(rect, "Strokes", quads);
         ScopeText text = withText ? new ScopeText(Holder(rect, "Words"), font, fontMaterial) : null;
         return new ScopeSurface
         {
@@ -181,11 +183,14 @@ internal sealed partial class StatusPanel
         RectTransform cornerRoot = CornerRoot(rootName);
         CanvasGroup group = HudUi.QuietGroup(cornerRoot.gameObject);
         group.ignoreParentGroups = true;
+        ScopeSurface surface = MakeSurface(cornerRoot, surfaceName, quads, canvasName, mask: false);
+        // Own canvas for the words: in one canvas the batcher sometimes drew the plate strokes over them (Vanilla+ cue text read dark olive).
+        AvLay.Nest((RectTransform)surface.Rect.Find("Words"), false);
         return new CornerLayer
         {
             Root = cornerRoot,
             Group = group,
-            Surface = MakeSurface(cornerRoot, surfaceName, quads, canvasName, mask: false),
+            Surface = surface,
         };
     }
 
@@ -240,7 +245,8 @@ internal sealed partial class StatusPanel
         }
         unit = baseUnit * Mathf.Clamp(Options.Scale, BoardOptions.ScaleMin, BoardOptions.ScaleMax);
 
-        underNative = !allow.ShowStores || headerFault || (corner != null && corner.Uncovered(header.HasWeapon, header.HasCap));
+        // Vanilla+ hangs the board under the game's weapon block; the Default bar replaces that block unless it cannot draw it.
+        underNative = !HudLooks.Default || !allow.ShowStores || headerFault || (corner != null && corner.Uncovered(header.HasWeapon, header.HasCap));
     }
 
     private void PlaceBoard(in BoardGeometry geo, float holdHeight, out float fromTop)
@@ -252,9 +258,20 @@ internal sealed partial class StatusPanel
         cornerY = screenTop - fromTop;
         if (underNative)
         {
-            cornerY = Mathf.Min(cornerY, dock.rect.yMin);
+            cornerY = Mathf.Min(cornerY, NativeBlockBottom());
             fromTop = screenTop - cornerY;
         }
+    }
+
+    private float NativeBlockBottom()
+    {
+        float bottom = dock.rect.yMin;
+        if (capRect != null && capRect.gameObject.activeInHierarchy)
+        {
+            capRect.GetWorldCorners(corners);
+            bottom = Mathf.Min(bottom, dock.InverseTransformPoint(corners[0]).y);
+        }
+        return bottom - 6f * baseUnit;
     }
 
     public void Hide()
@@ -293,7 +310,7 @@ internal sealed partial class StatusPanel
         rootGroup = shellGroup = null;
         shellVector = null;
         shellCanvas = null;
-        dock = null;
+        dock = capRect = null;
         rootCanvas = null;
         canvasRect = null;
         stores = null; status = airframe = null;

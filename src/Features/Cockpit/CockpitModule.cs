@@ -135,6 +135,7 @@ internal sealed class CockpitModule : FeatureModule
             EventFeed.Log.Clear();
             ShotFeed.Ledger.Clear();
             MarkerInk.Watch(null);
+            StoreIcons.Clear();
         });
 
         ctx.Logger.LogInfo("Hud: TargetCamera=" + NativeCamera.Available);

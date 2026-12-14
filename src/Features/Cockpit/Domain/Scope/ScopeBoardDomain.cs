@@ -22,7 +22,7 @@ internal struct BoardBlocks
 
     public bool Hero, Exp;
 
-    public bool StoresHidden;
+    public bool StoresHidden, Strip;
 
     public bool Sys, Info;
 
@@ -41,7 +41,7 @@ internal struct BoardGeometry
 {
     public float Width, Height;
 
-    public BoardRect Wpn, Cm, Sys, Info, Mission, Gauges;
+    public BoardRect Wpn, Cm, Sys, Info, Mission, Gauges, Strip;
 
     public BoardRect Bar0, Bar1;
 
@@ -108,9 +108,10 @@ internal static class ScopeLayout
 
     public const int MaxSlots = 3, SlotRwr = 0, SlotFires = 1, SlotWing = 2;
 
-    public const float RwrClear = ShelfRow, ShotH = 160f, WingH = 168f;
+    public const float RwrClear = ShelfRow, ShotH = 160f, WingH = 168f, StripH = 36f;
 
-    public const float SpineH = (666f - 12f) / 0.85f;
+    // The page column under the board: from the Default top bar, otherwise from under the game's weapon panel.
+    public static float SpineH => (HudZones.SpineBottom - (HudLooks.Default ? HudZones.Margin : 152f)) / 0.85f;
 
     public const float AirframeW = 190f, AirframeStackW = 140f, AirframeH = 198f;
 
@@ -166,7 +167,8 @@ internal static class ScopeLayout
                 g.FrameLeft0 = hero ? g.Wpn.X : exp ? g.Cm.X : sys ? g.Sys.X : g.Info.X;
             }
         }
-        float y = g.Bar1.Present ? g.Bar1.Bottom + PageGap : g.Bar0.Present ? g.Bar0.Bottom + PageGap : 0f;
+        if (b.Strip) g.Strip = new BoardRect(inset, 0f, headW, StripH);
+        float y = g.Bar1.Present ? g.Bar1.Bottom + PageGap : g.Bar0.Present ? g.Bar0.Bottom + PageGap : g.Strip.Present ? g.Strip.Bottom + PageGap : 0f;
         if (b.MissionH > 0f) { g.Mission = new BoardRect(spineX, y, WingW, b.MissionH); y = g.Mission.Bottom + PageGap; }
         bool sideWing = b.WingSide && !stack && !b.StoresHidden && b.WingH > 0f;
         float sideY = g.Bar0.Present ? g.Bar0.Bottom + PageGap : 0f;
@@ -196,6 +198,7 @@ internal static class ScopeLayout
         if (b.GaugeLines > 0) g.Gauges = new BoardRect(spineX, y, WingW, b.GaugeLines > 1 ? GaugeLine2 : GaugeLine1);
 
         if (g.Mission.Present) g.Height = g.Mission.Bottom;
+        if (g.Strip.Bottom > g.Height) g.Height = g.Strip.Bottom;
         for (int i = 0; i < BoardGeometry.BlockCount; i++)
         {
             BoardRect r = g.Block(i);
@@ -225,6 +228,11 @@ internal static class ScopeLayout
 
 internal static class ScopePick
 {
+    public const float RwrHoldS = 6f;
+
+    public static bool RwrOpen(int missiles, float sinceLockS) => missiles > 0 || sinceLockS <= RwrHoldS;
+
+    /// <summary>Default: the RWR page opens for a missile or whenever the threat page has something to show.</summary>
     public static bool RwrOpen(ushort liveMask, bool missileInbound) => missileInbound || CuePriority.Has(liveMask, ScopePage.Threat);
 
     public static bool Fires(ushort liveMask, out ScopePage host)
@@ -250,7 +258,7 @@ internal readonly struct ScopePalette
 {
     public static readonly Rgba PlateColor = new Rgba(0.043f, 0.110f, 0.157f), BgColor = new Rgba(0.020f, 0.051f, 0.078f);
 
-    public const float HiLift = HudInk.HiLift;
+    public const float HiLift = 0.35f;
 
     private readonly Rgba ink, hi, dim, amber, red;
 
@@ -259,8 +267,8 @@ internal readonly struct ScopePalette
         this.ink = ink.WithAlpha(1f);
         this.amber = amber.WithAlpha(1f);
         this.red = red.WithAlpha(1f);
-        hi = HudInk.Hi(this.ink);
-        dim = HudInk.Dim(this.ink);
+        hi = HudLooks.Default ? HudInk.Hi(this.ink) : HudInk.Lift(this.ink, HiLift);
+        dim = HudLooks.Default ? HudInk.Dim(this.ink) : this.ink.WithAlpha(HudInk.DimText);
     }
 
     public Rgba Of(ScopeTone tone, float alpha = 1f)

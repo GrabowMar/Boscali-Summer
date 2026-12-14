@@ -216,6 +216,15 @@ internal static class ThirdPersonHudCenter
 
 internal static class ThirdPersonWeaponProjection
 {
+    /// <summary>The active weapon state's hint ("OUT OF RANGE", "SHOOT"...), or null.</summary>
+    public static TextMeshProUGUI Hint(CombatHUD hud) => hud == null ? null : hud.weaponState switch
+    {
+        HUDBoresightState s => s.hint,
+        HUDMissileState s => s.hint,
+        HUDLaserGuidedState s => s.hint,
+        HUDTurretState s => s.hint,
+        _ => null
+    };
 
     public static void Refresh(CombatHUD hud, Aircraft aircraft, Camera camera)
     {

@@ -164,6 +164,12 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         return panel != null && panel.TryGetScreenBox(out left, out top, out right, out bottom);
     }
 
+    public bool TryGetLaneBox(float laneTop, out float left, out float top, out float right, out float bottom)
+    {
+        left = top = right = bottom = 0f;
+        return panel != null && panel.TryGetLaneBox(laneTop, out left, out top, out right, out bottom);
+    }
+
     public bool ShowsWing => panel != null && panel.ShowsWing;
 
     private static readonly string[] ReadSites =
@@ -218,14 +224,15 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             visorSway.Tick(Time.unscaledDeltaTime, options.Sway && options.Enabled && CockpitOverlayGate.NotSuppressed());
             swayX = visorSway.X;
             swayY = visorSway.Y;
-            panel.ApplySway(swayX, swayY);
+            // Default sways the whole board; elsewhere the strip, card and left stack hang under static vanilla plates, so only the AoA readout sways.
+            panel.ApplySway(HudLooks.Default ? swayX : 0f, HudLooks.Default ? swayY : 0f);
             panel.ApplyLook(BoardLook.Rest);
         }
 
         aoa?.ApplyFx(1f, swayX, swayY);
 
-        LeftHudStack.ShiftX = swayX;
-        LeftHudStack.ShiftY = swayY;
+        LeftHudStack.ShiftX = HudLooks.Default ? swayX : 0f;
+        LeftHudStack.ShiftY = HudLooks.Default ? swayY : 0f;
         LeftHudStack.TearLeft = false;
         LeftHudStack.BootAlpha = 1f;
     }
@@ -256,6 +263,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         settings?.Snapshot(ref options);
         options.Declutter = TacBoardState.Declutter;
         options.Sanitize();
+        HudLooks.Set(options.Style);
         if (panel != null) panel.Options = options;
         BoscaliSummer.Core.Effects.Fx.VisorSound.Level = options.VisorSound;
         HudSprites.Backdrop = ScopeLayout.CloudAlpha * options.Shade;
@@ -327,8 +335,8 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             if (thirdPerson && ownAircraft != null)
             {
                 flightNumberHider.Tick(clusterReady && cluster.FlightVisible, ownAircraft);
-                if (!clusterReady || !cluster.FlightShown) return;
-                // Bank pointer and slip ball track every frame; the digits stay on the 10 Hz read.
+                if (!HudLooks.Default || !clusterReady || !cluster.FlightShown) return;
+                // Default's bank pointer and slip ball track every frame; the digits stay on the 10 Hz read.
                 Transform t = ownAircraft.transform;
                 Vector3 lv = ownAircraft.rb != null ? t.InverseTransformDirection(ownAircraft.rb.velocity) : Vector3.zero;
                 cluster.Steer(Attitude.Bank(t.right.y, t.up.y), Attitude.Slip(lv.x, lv.z));

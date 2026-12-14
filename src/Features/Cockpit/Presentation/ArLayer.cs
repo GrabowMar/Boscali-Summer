@@ -14,8 +14,9 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal sealed class ArLayer
 {
-    private const int LabelMax = 20, SpinMax = 6, InboundMax = 6, MaxOpsSteerpoints = 3, MaxLosSlots = 12;
-    private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, InboundLeadS = 2f, BoxHalf = 14f;
+    // InboundMax matches CombatAlerts' Tracked: the ring leaves every in-ellipse missile to this layer's diamond.
+    private const int LabelMax = 20, SpinMax = 6, InboundMax = 8, MaxOpsSteerpoints = 3, MaxLosSlots = 12;
+    private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, BoxHalf = 14f;
     private const float SteerpointRadius = 8f, RunwayPickIntervalS = 1f;
 
     private sealed class LabelSlot
@@ -90,6 +91,10 @@ internal sealed class ArLayer
     private readonly Missile[] inbound = new Missile[InboundMax];
     private readonly int[] inboundNumbers = new int[InboundMax];
 
+    // V6: labels step down out of the top-centre blocks: the alert lane, the ace card, the game's RANK popup.
+    private readonly Rect[] keepOut = new Rect[3];
+    private int keepCount;
+
     internal Transform Root => root;
 
     private static bool IsCockpitFirstPerson()
@@ -108,8 +113,8 @@ internal sealed class ArLayer
         VanillaHudStyle.TryHudFont(out font, out fontMaterial);
 
         root = HudUi.CenterHolder(HudLayer.Under, "BoscaliArLayer");
-        lines = AvVector.Create(root, "World", 1600, HudGlow.Stroke, HudGlow.Alpha);
-        fx = AvVector.Create(root, "Fx", 96, HudGlow.Stroke, HudGlow.Alpha);
+        lines = AvVector.CreateHud(root, "World", 1600);
+        fx = AvVector.CreateHud(root, "Fx", 96);
         labelPool = new AvPool<LabelSlot>(CreateLabel, (s, active) => AvBind.Active(s.Text, active), initialCapacity: LabelMax, maxCapacity: LabelMax);
         labelPool.BeginFrame();
         for (int i = 0; i < LabelMax; i++) labelPool.Rent();
@@ -473,6 +478,7 @@ internal sealed class ArLayer
         if (root.anchoredPosition != Vector2.zero) root.anchoredPosition = Vector2.zero;
         halfW = view.CanvasSize.x / k * 0.5f;
         halfH = 540f;
+        ReadKeepOut();
 
         VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
         bool calm = AvMotion.ReducedMotion;
@@ -779,7 +785,8 @@ internal sealed class ArLayer
             float actualHeight = ownPos.y - touch.y - (aircraft.definition != null ? aircraft.definition.spawnOffset.y : 0f);
             float gsErrDeg = ArHmdDomain.GlideslopeErrorDeg(actualHeight, horiz, rwySlopeDeg);
             float errPx = Mathf.Clamp(gsErrDeg * 6f, -24f, 24f);
-            AvStrokes.Diamond(b, gx, gy + errPx, 4f, Standard, gsInk);
+            // Fly-to in this y-up buffer: above the path (errPx > 0) puts the diamond below the bracket.
+            AvStrokes.Diamond(b, gx, gy - errPx, 4f, Standard, gsInk);
         }
     }
 
@@ -811,7 +818,6 @@ internal sealed class ArLayer
                     Vector3 targetVelocity = target.rb != null ? target.rb.velocity : Vector3.zero;
                     float closure = range > 1f ? Vector3.Dot(velocity - targetVelocity, (to - pos) / range) : 0f;
                     Rgba near = Ramp(ink, target, Vector3.Distance(view.Eye, to));
-                    DashedSeg(b, pos, to, near.WithAlpha(near.A * 0.55f));
                     if (first && boxed && closure > 5f)
                     {
                         int seconds = Mathf.Clamp(Mathf.CeilToInt(range / closure), 0, 99);
@@ -824,28 +830,16 @@ internal sealed class ArLayer
 
         if (mask.ShowThreats)
         {
-            Rgba alert = palette.Alert.ToRgba();
-            Vector3 ownPos = aircraft.transform.position;
-            Vector3 ownVel = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+            Rgba warning = VanillaHudStyle.Tokens.WarningRgba;
+            float w = halfW * 2f;
             int n = threats.LiveMissiles(inbound, inboundNumbers);
             for (int i = 0; i < n && i < InboundMax; i++)
             {
                 Missile m = inbound[i];
-                if (m == null) continue;
-                Vector3 pos = m.transform.position;
-                if (!Project(pos, out float x, out float y)) continue;
-                Vector3 velocity = m.rb != null ? m.rb.velocity : Vector3.zero;
-                Vector3 leadEnd = pos + velocity * InboundLeadS;
-                Seg(b, pos, leadEnd, Standard, alert.WithAlpha(HudInk.LineMid));
-                if (Project(leadEnd, out float lx, out float ly))
-                    AvStrokes.Chevron(b, lx, ly, 7f, Mathf.Atan2(ly - y, lx - x) * Mathf.Rad2Deg, Standard, alert);
-                AvStrokes.Diamond(b, x, y, 10f, Standard, alert);
-                Vector3 rel = pos - ownPos;
-                float range = rel.magnitude;
-                float closure = range > 1f ? -Vector3.Dot(velocity - ownVel, rel / range) : float.NaN;
-                float tti = ThreatWatch.Tti(range, closure, velocity.magnitude);
-                int seconds = float.IsFinite(tti) ? Mathf.Clamp(Mathf.CeilToInt(tti), 0, 999) : -1;
-                LabelMissile(x, y + 14f, inboundNumbers[i], seconds, alert);
+                if (m == null || !Project(m.transform.position, out float x, out float y)) continue;
+                // Outside the ellipse the ring chevron is the missile's one cue: same test and frame as CombatAlerts.PaintRing.
+                if (!ThreatRing.Place(0f, 0f, 1f, x, y, ThreatRing.WidthShare * w, ThreatRing.HeightShare * 1080f, w * 0.5f, 540f, out _))
+                    HudKey.Diamond(b, x, y, 8f, HudStroke.Heavy, warning);
             }
             Array.Clear(inbound, 0, inbound.Length);
         }
@@ -907,29 +901,6 @@ internal sealed class ArLayer
         AvStrokes.Line(b, p.x / k, p.y / k, q.x / k, q.y / k, width, ink);
     }
 
-    private void DashedSeg(AvQuadBuffer b, Vector3 a, Vector3 c, Rgba ink)
-    {
-        if (!view.Clip(a, c, out Vector2 p, out Vector2 q)) return;
-        AvStrokes.DashedLine(b, p.x / k, p.y / k, q.x / k, q.y / k, 6f, 5f, 1.4f, ink);
-    }
-
-    private void LabelMissile(float x, float y, int number, int seconds, Rgba ink)
-    {
-        LabelSlot s = NextLabel(x, y, ink, TopCentre.LabelPt);
-        int key = 7_000_000 + number * 1024 + (seconds >= 0 ? seconds + 1 : 0);
-        if (s == null || s.Key == key) return;
-        s.Key = key;
-        int n = AvNumFormat.Append(buf, 0, "M");
-        n = AvNumFormat.Write(buf, n, number, 0);
-        if (seconds >= 0)
-        {
-            n = AvNumFormat.Append(buf, n, " ");
-            n = AvNumFormat.Write(buf, n, seconds, 0);
-            n = AvNumFormat.Append(buf, n, "S");
-        }
-        s.Text.SetText(buf, 0, n);
-    }
-
     private void LabelTti(float x, float y, int key, Rgba ink, int seconds)
     {
         LabelSlot s = NextLabel(x, y, ink, TopCentre.LabelPt);
@@ -956,10 +927,53 @@ internal sealed class ArLayer
         if (s == null) return null;
         TextMeshProUGUI t = s.Text;
         if (t.fontSize != size) t.fontSize = size;
+        if (keepCount > 0) y = KeepOut(t, x, y);
         var at = new Vector2(x, y);
         if (t.rectTransform.anchoredPosition != at) t.rectTransform.anchoredPosition = at;
         AvBind.Color(t, new Color(ink.R, ink.G, ink.B, ink.A));
         return s;
+    }
+
+    private void ReadKeepOut()
+    {
+        keepCount = 0;
+        Rect lane = CombatAlerts.LaneBox;
+        if (lane.width > 0f) keepOut[keepCount++] = lane;
+        if (TopCentre.CardUp)
+        {
+            // shortcut: the ace card's width and shift are Wing's own, so this keeps out of the widest card at the centre; publish its box if labels step down for nothing.
+            float top = halfH - TopCentre.LineTop + TopCentre.Lift;
+            keepOut[keepCount++] = Rect.MinMaxRect(-TopCentre.MaxWidth * 0.5f, top - TopCentre.CardHeight, TopCentre.MaxWidth * 0.5f, top);
+        }
+        KillDisplay kills = SceneSingleton<KillDisplay>.i;
+        UnityEngine.UI.Image rank = kills != null ? kills.rankBackground : null;
+        if (rank == null || !rank.isActiveAndEnabled) return;
+        RectTransform rt = rank.rectTransform;
+        Rect r = rt.rect;
+        Vector2 a = view.FromScreen(rt.TransformPoint(r.min)) / k, c = view.FromScreen(rt.TransformPoint(r.max)) / k;
+        keepOut[keepCount++] = Rect.MinMaxRect(Mathf.Min(a.x, c.x), Mathf.Min(a.y, c.y), Mathf.Max(a.x, c.x), Mathf.Max(a.y, c.y));
+    }
+
+    /// <summary>A label's bottom y (pivot 0.5, 0) moved under every keep-out block it would touch; each move only goes down, so keepCount + 1 passes settle.</summary>
+    private float KeepOut(TextMeshProUGUI t, float x, float y)
+    {
+        float h = t.rectTransform.sizeDelta.y;
+        for (int pass = 0; pass <= keepCount; pass++)
+        {
+            bool moved = false;
+            for (int i = 0; i < keepCount; i++)
+            {
+                Rect r = keepOut[i];
+                if (y > r.yMax + 2f || y + h < r.yMin - 2f) continue;
+                // The slot's text from its last frame: one frame late when the text changes.
+                float half = t.preferredWidth * 0.5f;
+                if (x + half < r.xMin - 4f || x - half > r.xMax + 4f) continue;
+                y = r.yMin - h - 4f;
+                moved = true;
+            }
+            if (!moved) break;
+        }
+        return y;
     }
 
     public void Hide()

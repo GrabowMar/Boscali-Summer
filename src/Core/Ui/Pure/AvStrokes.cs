@@ -27,11 +27,20 @@ public sealed class AvQuadBuffer
         Count = 0;
         Overflowed = false;
         ContentHash = 0;
+        if (FollowStyle)
+        {
+            Glow = StyleGlow;
+            GlowAlpha = StyleGlowAlpha;
+        }
     }
 
     public bool Hashing { get; set; } = true;
     public float Glow { get; set; }
     public float GlowAlpha { get; set; } = 0.3f;
+
+    /// <summary>Takes the HUD style's halo at every Clear, so a style switch restyles the next repaint.</summary>
+    public bool FollowStyle { get; set; }
+    public static float StyleGlow, StyleGlowAlpha = 0.3f;
 
     private void Fold(float v) => ContentHash = (ContentHash ^ (uint)BitConverter.SingleToInt32Bits(v)) * 1099511628211UL;
 

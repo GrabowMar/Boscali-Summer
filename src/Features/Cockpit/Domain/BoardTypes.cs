@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain.Scope;
 
@@ -71,6 +72,7 @@ internal struct BoardOptions
     public BoardLayout Layout;
     public float Scale, Shade;
     public BoardDeclutter Declutter;
+    public HudLook Style;
     public BoardScopeMode ScopeMode;
     public bool ShowStores;
     public bool PageMissileCam;
@@ -114,6 +116,7 @@ internal struct BoardOptions
         VisorSound = Fit(VisorSound, 0f, 1f, d.VisorSound);
         if ((uint)Layout > (uint)BoardLayout.Stack) Layout = d.Layout;
         if ((uint)Declutter > (uint)BoardDeclutter.Minimal) Declutter = d.Declutter;
+        if ((uint)Style > (uint)HudLook.VanillaPlus) Style = d.Style;
 
         if (ScopeMode != BoardScopeMode.Off) ScopeMode = BoardScopeMode.Auto;
     }
