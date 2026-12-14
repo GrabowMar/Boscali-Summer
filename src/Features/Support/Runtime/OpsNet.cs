@@ -251,7 +251,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         if (GameAccess.IsServer()) return false;
         NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
         NetworkClient client = net != null ? net.Client : null;
-        if (client == null || !client.Active || !client.IsConnected ||
+        if (NetHub.ServerSilent || client == null || !client.Active || !client.IsConnected ||
             client.Player == null || !client.Player.IsAuthenticated)
             return false;
 

@@ -42,6 +42,9 @@ internal sealed class MultiplayerModule : FeatureModule
         session.Configure(ctx.Registry, ctx.Net, ctx.Logger);
         ctx.AddNetMessage<SessionHello>(SessionNet.WriteHello, SessionNet.ReadHello, onServer: session.ReceiveHello);
         ctx.AddNetMessage<HostSettingsMessage>(SessionNet.WriteSettings, SessionNet.ReadSettings, onClient: session.ReceiveSettings);
+        SessionState.Bind(() => session.BoscaliPeers, () => session.PeersOnOtherVersion,
+            () => session.HostVersion, () => session.HostSilent, () => session.HostValues);
+        ctx.OnTeardown(SessionState.Unbind);
 
         if (ctx.Net != null)
         {

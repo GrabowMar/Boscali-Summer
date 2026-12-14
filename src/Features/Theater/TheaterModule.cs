@@ -85,10 +85,8 @@ internal sealed class TheaterModule : FeatureModule
 
     public override void Install(ModuleContext ctx)
     {
-        // Settings (bound in original section names for backwards config compatibility)
-        _ = new NationSettings(ctx);
-        _ = new HighCommandSettings(ctx);
-        _ = new DynamicOperationsSettings(ctx);
+        // Settings (bound in original section names for backwards config compatibility). Nation, HighCommand and
+        // DynamicOperations are retired: the War spine replaced them and BepInEx keeps their values as orphans.
         _ = new EventsSettings(ctx);
         var trenchSettings = new TrenchesSettings(ctx);
         var theaterOpsSettings = new TheaterOpsSettings(ctx, WarRegimentSteerer.HasRtsCommander);

@@ -306,7 +306,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
     {
         NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = manager != null ? manager.Client : null;
-        if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
+        if (NetHub.ServerSilent || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
         client.Send(message, channel);
         return true;
     }

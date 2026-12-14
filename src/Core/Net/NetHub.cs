@@ -74,6 +74,12 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
 
     public static NetHub Live { get; private set; }
 
+    /// <summary>
+    /// The server never answered the Boscali handshake, so it runs no or an incompatible Boscali Summer.
+    /// Client sends stop: a vanilla server charges every unknown message against the sender and error-kicks it.
+    /// </summary>
+    public static bool ServerSilent { get; set; }
+
     public event Action<INetworkPlayer> ClientAuthenticated;
     public static event Action<bool> ServerStateChanged;
     public static event Action<bool> ClientStateChanged;
@@ -94,6 +100,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         if (Live == this || Live == null)
         {
             if (Live == this) Live = null;
+            ServerSilent = false;
             ServerStateChanged = null;
             ClientStateChanged = null;
         }
@@ -172,7 +179,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     {
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
         NetworkClient client = network != null ? network.Client : null;
-        if (client != null && client.Active && client.Player != null)
+        if (!ServerSilent && client != null && client.Active && client.Player != null)
             client.Player.Send(message);
     }
 

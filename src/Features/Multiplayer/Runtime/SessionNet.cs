@@ -59,6 +59,7 @@ internal sealed class SessionNet : MonoBehaviour
     private readonly Dictionary<INetworkPlayer, float> peers = new Dictionary<INetworkPlayer, float>();
     private readonly SenderThrottle helloThrottle = new SenderThrottle(MaximumPeers);
     private readonly Dictionary<INetworkPlayer, string> peerMaps = new Dictionary<INetworkPlayer, string>();
+    private readonly Dictionary<INetworkPlayer, string> peerVersions = new Dictionary<INetworkPlayer, string>();
     private readonly Dictionary<INetworkPlayer, float> turnedAway = new Dictionary<INetworkPlayer, float>();
     private readonly List<INetworkPlayer> leaving = new List<INetworkPlayer>();
     private readonly List<INetworkPlayer> dropped = new List<INetworkPlayer>();
@@ -72,6 +73,7 @@ internal sealed class SessionNet : MonoBehaviour
     private Action<string, string> writeLocal;
 
     private string checkedMap = "";
+    private string hostVersion = "";
     private float nextMapCheck;
     private float nextHello;
     private float nextFlush;
@@ -98,6 +100,25 @@ internal sealed class SessionNet : MonoBehaviour
             registry.File.SettingChanged += OnSettingChanged;
         MissionProfile.Changed += OnProfileChanged;
     }
+
+    /// <summary>Host: joined players whose Boscali Summer answered the handshake.</summary>
+    internal int BoscaliPeers => peerVersions.Count;
+
+    /// <summary>Host: of <see cref="BoscaliPeers"/>, those on another version.</summary>
+    internal int PeersOnOtherVersion
+    {
+        get
+        {
+            int count = 0;
+            foreach (KeyValuePair<INetworkPlayer, string> peer in peerVersions)
+                if (!string.Equals(peer.Value, Plugin.PluginVersion, StringComparison.Ordinal)) count++;
+            return count;
+        }
+    }
+
+    internal string HostVersion => hostVersion;
+    internal bool HostSilent => hostSilentShown;
+    internal int HostValues => sessionActive ? ledger.Count : 0;
 
     internal void OnPeerAuthenticated(INetworkPlayer player)
     {
@@ -174,6 +195,7 @@ internal sealed class SessionNet : MonoBehaviour
             if (!hostSilentShown)
             {
                 hostSilentShown = true;
+                NetHub.ServerSilent = true;
                 LogWarning("The host did not answer the session handshake; it runs an older " +
                     "Boscali Summer or none. Host-owned settings stay at this client's values.");
                 Notice(HudTone.Caution, "HOST DID NOT ANSWER",
@@ -215,7 +237,7 @@ internal sealed class SessionNet : MonoBehaviour
         leaving.Clear();
         foreach (INetworkPlayer player in peerMaps.Keys)
             if (!peers.ContainsKey(player)) leaving.Add(player);
-        for (int i = 0; i < leaving.Count; i++) peerMaps.Remove(leaving[i]);
+        for (int i = 0; i < leaving.Count; i++) RemovePeer(leaving[i]);
 
         if (hosted != checkedMap)
         {
@@ -242,6 +264,7 @@ internal sealed class SessionNet : MonoBehaviour
         if (player == null) return;
         peers.Remove(player);
         peerMaps.Remove(player);
+        peerVersions.Remove(player);
         turnedAway.Remove(player);
     }
 
@@ -250,6 +273,7 @@ internal sealed class SessionNet : MonoBehaviour
         peers.Clear();
         helloThrottle.Clear();
         peerMaps.Clear();
+        peerVersions.Clear();
         turnedAway.Clear();
         dirty.Clear();
         battlefieldDirty = false;
@@ -262,6 +286,8 @@ internal sealed class SessionNet : MonoBehaviour
         mapShown = false;
         helloAttempts = 0;
         hostSilentShown = false;
+        NetHub.ServerSilent = false;
+        hostVersion = "";
         versionShown = false;
         switchMismatches.Clear();
         nextHello = Time.unscaledTime + 1f;
@@ -298,6 +324,7 @@ internal sealed class SessionNet : MonoBehaviour
                 "; this host runs " + Plugin.PluginVersion + ". Mismatched versions can break panels.");
 
         peerMaps[sender] = hello.Maps ?? "";
+        peerVersions[sender] = hello.Version ?? "";
         TurnAwayIfMapDiffers(sender, MapBuilds.Hosted(), now);
         if (hello.Content != ContentPack.Signature && !turnedAway.ContainsKey(sender))
         {
@@ -436,6 +463,7 @@ internal sealed class SessionNet : MonoBehaviour
         if ((message.Flags & FlagReply) != 0)
         {
             answered = true;
+            hostVersion = message.Version ?? "";
             if (!versionShown && !string.Equals(message.Version, Plugin.PluginVersion, StringComparison.Ordinal))
             {
                 versionShown = true;

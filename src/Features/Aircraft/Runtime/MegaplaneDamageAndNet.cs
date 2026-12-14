@@ -980,7 +980,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         NetworkClient client;
         try { NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull; client = manager != null ? manager.Client : null; }
         catch (Exception ex) { ModLog.WarnOnce("MegaplaneNet.AskClient", ex); return false; }
-        if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
+        if (NetHub.ServerSilent || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
         client.Send(new MegaplaneAskMessage { Protocol = MegaplaneWire.ProtocolVersion, Unit = carrier.persistentID.Id, Verb = verb });
         return true;
     }

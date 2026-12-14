@@ -89,7 +89,15 @@ internal sealed class ProgressionNet : MonoBehaviour
     {
         scene++; requestedPlayer = PlayerIdentity.None; requestedHq = null;
         lastTuneChange.Clear(); tunes.Clear(); nextQuery.Clear(); nextIntent.Clear();
-        Crests.Clear(); nextCrest.Clear(); greeted.Clear(); crestPublished = false;
+        nextCrest.Clear(); greeted.Clear(); crestPublished = false;
+        // A joining client loads its mission after the host's join replay: keep those crests while connected.
+        if (!ConnectedClient()) Crests.Clear();
+    }
+
+    private static bool ConnectedClient()
+    {
+        NetworkClient client = GameAccess.IsServer() ? null : Client();
+        return client != null && client.Active && client.IsConnected;
     }
 
     internal bool HasTunes => tunes.Count > 0;

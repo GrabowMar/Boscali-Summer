@@ -7,6 +7,9 @@ internal sealed class HostValueLedger
 {
     private readonly Dictionary<string, string> originals = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    /// <summary>Keys the host has set during this session.</summary>
+    public int Count => originals.Count;
+
     public bool Apply(string key, string hostValue, Func<string, string> read, Action<string, string> write)
     {
         if (string.IsNullOrEmpty(key) || hostValue == null) return false;
