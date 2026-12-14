@@ -48,8 +48,8 @@ internal sealed class MultiplayerModule : FeatureModule
 
         if (ctx.Net != null)
         {
-            ctx.Net.ClientAuthenticated += session.OnPeerAuthenticated;
-            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= session.OnPeerAuthenticated);
+            ctx.Net.PeerAuthenticated += session.OnPeerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.PeerAuthenticated -= session.OnPeerAuthenticated);
         }
     }
 

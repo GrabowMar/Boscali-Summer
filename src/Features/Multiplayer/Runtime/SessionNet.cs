@@ -41,6 +41,8 @@ internal sealed class SessionNet : MonoBehaviour
     private const string HudChannel = "session";
     private const float HelloInterval = 4f;
     private const int HelloAttempts = 4;
+    // A vanilla host error-charges every unknown message, so after the quick tries ask only now and then.
+    private const float SilentHelloInterval = 30f;
     private const float HelloSpacing = 2f;
     private const float FlushInterval = 0.5f;
     private const float TurnAwayDelay = 1.5f;
@@ -190,21 +192,17 @@ internal sealed class SessionNet : MonoBehaviour
         if (!client.IsConnected || client.Player == null || !client.Player.IsAuthenticated ||
             answered || now < nextHello || !GameManager.GetLocalPlayer<Player>(out Player local) || local == null)
             return;
-        if (helloAttempts >= HelloAttempts)
+        if (helloAttempts >= HelloAttempts && !hostSilentShown)
         {
-            if (!hostSilentShown)
-            {
-                hostSilentShown = true;
-                NetHub.ServerSilent = true;
-                LogWarning("The host did not answer the session handshake; it runs an older " +
-                    "Boscali Summer or none. Host-owned settings stay at this client's values.");
-                Notice(HudTone.Caution, "HOST DID NOT ANSWER",
-                    "The host runs an older Boscali Summer or none; host-run panels may stay empty.");
-            }
-            return;
+            hostSilentShown = true;
+            NetHub.ServerSilent = true;
+            LogWarning("The host did not answer the session handshake; it runs an older " +
+                "Boscali Summer or none. Host-owned settings stay at this client's values.");
+            Notice(HudTone.Caution, "HOST DID NOT ANSWER",
+                "The host runs an older Boscali Summer or none; host-run panels may stay empty.");
         }
         helloAttempts++;
-        nextHello = now + HelloInterval;
+        nextHello = now + (helloAttempts > HelloAttempts ? SilentHelloInterval : HelloInterval);
         if (net != null)
             net.SendToServer(new SessionHello
             {
@@ -463,6 +461,13 @@ internal sealed class SessionNet : MonoBehaviour
         if ((message.Flags & FlagReply) != 0)
         {
             answered = true;
+            if (hostSilentShown)
+            {
+                hostSilentShown = false;
+                NetHub.ServerSilent = false;
+                LogInfo("The host answered the session handshake late; Boscali requests to the host resume.");
+                Notice(HudTone.Ready, "HOST ANSWERED", "Host-run panels and requests are live again.");
+            }
             hostVersion = message.Version ?? "";
             if (!versionShown && !string.Equals(message.Version, Plugin.PluginVersion, StringComparison.Ordinal))
             {

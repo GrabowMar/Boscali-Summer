@@ -83,7 +83,15 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     /// </summary>
     public static bool ServerSilent { get; set; }
 
+    /// <summary>A remote player authenticated and has not loaded the map yet: only for state that needs no scene.</summary>
+    public event Action<INetworkPlayer> PeerAuthenticated;
+
+    /// <summary>
+    /// A remote player authenticated and loaded the map: the game spawned its character. Scene state sent before
+    /// that reaches a client that is still loading and is lost with the loading scene.
+    /// </summary>
     public event Action<INetworkPlayer> ClientAuthenticated;
+    private readonly List<INetworkPlayer> joining = new List<INetworkPlayer>();
     public static event Action<bool> ServerStateChanged;
     public static event Action<bool> ClientStateChanged;
 
@@ -99,6 +107,8 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         DetachAll();
         bindings.Clear();
         ClientAuthenticated = null;
+        PeerAuthenticated = null;
+        joining.Clear();
         nextPoll = 0f;
         if (Live == this || Live == null)
         {
@@ -128,7 +138,9 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (destroyed || Time.unscaledTime < nextPoll) return;
+        if (destroyed) return;
+        if (joining.Count > 0) RaiseLoadedJoiners();
+        if (Time.unscaledTime < nextPoll) return;
         nextPoll = Time.unscaledTime + 0.5f;
         Poll();
     }
@@ -274,7 +286,26 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         }
     }
 
-    private void OnServerAuthenticated(INetworkPlayer player) => ClientAuthenticated?.Invoke(player);
+    private void OnServerAuthenticated(INetworkPlayer player)
+    {
+        PeerAuthenticated?.Invoke(player);
+        if (player != null && !player.IsHost && !joining.Contains(player)) joining.Add(player);
+    }
+
+    // The game marks a joiner not ready while it loads the map and spawns its character once it reports ready.
+    private void RaiseLoadedJoiners()
+    {
+        for (int i = joining.Count - 1; i >= 0; i--)
+        {
+            INetworkPlayer player = joining[i];
+            bool connected = player != null && player.IsConnected;
+            if (connected && !(player.SceneIsReady && player.HasCharacter)) continue;
+            joining.RemoveAt(i);
+            if (!connected) continue;
+            try { ClientAuthenticated?.Invoke(player); }
+            catch (Exception e) { Plugin.Logger?.LogWarning("NetHub join listener failed: " + e); }
+        }
+    }
 
     private void DetachAll(bool notify = true)
     {

@@ -311,6 +311,10 @@ namespace Mirage
     public interface INetworkPlayer
     {
         void Send<T>(T message);
+        bool IsHost { get; }
+        bool IsConnected { get; }
+        bool SceneIsReady { get; set; }
+        bool HasCharacter { get; }
     }
 
     public sealed class MessageHandler
