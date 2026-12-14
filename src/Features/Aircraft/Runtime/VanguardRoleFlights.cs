@@ -65,6 +65,8 @@ internal sealed partial class VanguardFlight
         if (phase == GlidePhase.Terminal && !hawcxFinal)
         {
             hawcxFinal = true;
+            // The stock seeker that arms missiles is replaced, so without this the glide bomb lands unarmed: no blast effect, no fire.
+            missile.Arm();
         }
     }
 

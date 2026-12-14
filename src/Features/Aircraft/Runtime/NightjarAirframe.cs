@@ -90,6 +90,7 @@ internal static class NightjarTemplate
         NightjarBays.Install(aircraft);
         NightjarBooster.Install(aircraft, Definition);
         NightjarCloak.Install(aircraft);
+        NightjarHitShapes.Install(aircraft);
     }
 
     internal static void IncludeInHangar(Hangar hangar)
@@ -189,6 +190,7 @@ internal static class NightjarTemplate
             {
                 NightjarVisuals.Release(Definition.unitPrefab);
                 if (Definition.unitPrefab.TryGetComponent(out NightjarCockpit deck)) deck.Release();
+                if (Definition.unitPrefab.TryGetComponent(out NightjarHitShapes shapes)) shapes.Release();
             }
             Object.Destroy(Definition.aircraftParameters);
             Object.Destroy(Definition);
@@ -271,13 +273,6 @@ internal sealed class NightjarBays : MonoBehaviour
                     continue;
             }
 
-            Transform FindNode(string name)
-            {
-                for (int i = 0; i < nodes.Length; i++)
-                    if (nodes[i].name == name) return nodes[i];
-                throw new InvalidOperationException("Nightjar node missing: " + name);
-            }
-
             // Move the entire native hinge assembly and its independent hardpoint.
             // The damage part still owns them, and all associated rail, launch
             // and door rotations retain their original unscaled basis.
@@ -296,7 +291,7 @@ internal sealed class NightjarBays : MonoBehaviour
             AddVisibility(anchor, hingeList.ToArray(), panels);
         }
 
-        Transform FindBayNode(string name)
+        Transform FindNode(string name)
         {
             for (int i = 0; i < nodes.Length; i++)
                 if (nodes[i].name == name) return nodes[i];
@@ -305,14 +300,14 @@ internal sealed class NightjarBays : MonoBehaviour
 
         foreach (string side in new[] { "L", "R" })
         {
-            Transform mount = FindBayNode("flareDoorMount_" + side);
-            Transform hinge = FindBayNode("flareDoorHinge_" + side);
-            Transform ejector = FindBayNode("flareEjector_" + side);
+            Transform mount = FindNode("flareDoorMount_" + side);
+            Transform hinge = FindNode("flareDoorHinge_" + side);
+            Transform ejector = FindNode("flareEjector_" + side);
             // The dorsal shoulder at this span is lower than the donor's deck.
             Vector3 shift = root.TransformVector(Vector3.down * .49f);
             mount.position += shift;
             if (!ejector.IsChildOf(mount)) ejector.position += shift;
-            Renderer flap = FindBayNode("flareDoor_" + side).GetComponent<Renderer>();
+            Renderer flap = FindNode("flareDoor_" + side).GetComponent<Renderer>();
             AddVisibility(ejector, new[] { hinge }, new[] { flap });
         }
     }
@@ -392,7 +387,12 @@ internal sealed class NightjarDamage : MonoBehaviour
     [SerializeField] private int[] stages;
     [SerializeField] private Vector3[] partAnchors;
     [SerializeField] private Vector3[] neighborAnchors;
+    [SerializeField] private Renderer[] soot;
+    [SerializeField] private UnitPart[] sootParts;
+    [SerializeField] private Color[] sootColors;
     private Panel[] panels;
+    private float[] sootLevels;
+    private MaterialPropertyBlock block;
 
     internal static bool Decode(string encoded, out string part, out string condition)
     {
@@ -409,7 +409,14 @@ internal sealed class NightjarDamage : MonoBehaviour
     {
         int stage = int.TryParse(condition, out int number) ? number : 0;
         UnitPart owner = part.GetComponentInParent<UnitPart>(true);
-        UnitPart neighbor = stage == 0 ? nodes[condition].GetComponentInParent<UnitPart>(true) : null;
+        UnitPart neighbor = null;
+        if (stage == 0)
+        {
+            // Fracture edges name the neighbouring part they tear away from.
+            if (!nodes.TryGetValue(condition, out Transform side))
+                throw new System.IO.InvalidDataException("Nightjar fracture panel names unknown neighbour '" + condition + "'.");
+            neighbor = side.GetComponentInParent<UnitPart>(true);
+        }
         Vector3 center = render.transform.TransformPoint(render.GetComponent<MeshFilter>().sharedMesh.bounds.center);
         return new Panel
         {
@@ -422,9 +429,9 @@ internal sealed class NightjarDamage : MonoBehaviour
         };
     }
 
-    internal static void Install(Aircraft aircraft, List<Panel> list)
+    internal static void Install(Aircraft aircraft, List<Panel> list, List<Renderer> skin)
     {
-        if (list.Count == 0) return;
+        if (list.Count == 0 && skin.Count == 0) return;
         NightjarDamage damage = aircraft.gameObject.AddComponent<NightjarDamage>();
         Panel[] arr = list.ToArray();
         damage.panels = arr;
@@ -443,6 +450,23 @@ internal sealed class NightjarDamage : MonoBehaviour
             damage.partAnchors[i] = arr[i].PartAnchor;
             damage.neighborAnchors[i] = arr[i].NeighborAnchor;
         }
+
+        // Stock scorch drives _HitPoints on the hidden donor skin. Darken each part's own Nightjar skin instead.
+        var renderers = new List<Renderer>(skin.Count);
+        var owners = new List<UnitPart>(skin.Count);
+        var colors = new List<Color>(skin.Count);
+        foreach (Renderer renderer in skin)
+        {
+            UnitPart owner = renderer.GetComponentInParent<UnitPart>(true);
+            Material material = renderer.sharedMaterial;
+            if (owner == null || material == null || !material.HasProperty(ShaderIds.BaseColor)) continue;
+            renderers.Add(renderer);
+            owners.Add(owner);
+            colors.Add(material.GetColor(ShaderIds.BaseColor));
+        }
+        damage.soot = renderers.ToArray();
+        damage.sootParts = owners.ToArray();
+        damage.sootColors = colors.ToArray();
     }
 
     private void Awake() => EnsurePanels();
@@ -485,6 +509,25 @@ internal sealed class NightjarDamage : MonoBehaviour
             if (panel.Render == null) continue;
             bool visible = panel.Exposed();
             if (panel.Render.gameObject.activeSelf != visible) panel.Render.gameObject.SetActive(visible);
+        }
+        if (soot == null) return;
+        if (sootLevels == null)
+        {
+            sootLevels = new float[soot.Length];
+            for (int i = 0; i < sootLevels.Length; i++) sootLevels[i] = 1f; // clean skin gets no block, so it stays SRP-batched
+        }
+        for (int i = 0; i < soot.Length; i++)
+        {
+            if (soot[i] == null || sootParts[i] == null) continue;
+            // Full colour at 100 hp down to 35 % at 10 hp, in 5 % steps so a burning part re-tints a few times, not every refresh.
+            float level = Mathf.Round(Mathf.Lerp(.35f, 1f, Mathf.InverseLerp(10f, 100f, sootParts[i].hitPoints)) * 20f) / 20f;
+            if (level == sootLevels[i]) continue;
+            sootLevels[i] = level;
+            block ??= new MaterialPropertyBlock();
+            soot[i].GetPropertyBlock(block); // keeps NightjarHeat's emission
+            Color color = sootColors[i];
+            block.SetColor(ShaderIds.BaseColor, new Color(color.r * level, color.g * level, color.b * level, color.a));
+            soot[i].SetPropertyBlock(block);
         }
     }
 }

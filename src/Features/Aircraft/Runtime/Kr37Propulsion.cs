@@ -33,6 +33,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     [SerializeField] private Transform[] liftDoors;
     [SerializeField] private Transform[] liftVanes;
     [SerializeField] private Transform[] rcsThrusters;
+    [SerializeField] private AeroPart liftBay;
+    [SerializeField] private AeroPart[] rcsOwners;
     [SerializeField] private Transform wingOutL;
     [SerializeField] private Transform wingOutR;
     [SerializeField] private Transform[] foldPivotsL;
@@ -59,6 +61,10 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private Vector3 manualCommand;
     private bool hasManualCommand;
     private bool transitioningForward;
+
+    // The Turbojet and SwivelDuctSystem patches run for every stock jet each tick; these maps spare them reflection and GetComponent.
+    internal static readonly Dictionary<Turbojet, Kr37Propulsion> Jets = new Dictionary<Turbojet, Kr37Propulsion>();
+    internal static readonly Dictionary<SwivelDuctSystem, Kr37Propulsion> Swivels = new Dictionary<SwivelDuctSystem, Kr37Propulsion>();
 
     internal Aircraft Owner => aircraft;
 
@@ -149,9 +155,21 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private void OnEnable()
     {
         if (!Kr37Net.Active.Contains(this)) Kr37Net.Active.Add(this);
+        if (engines != null)
+            foreach (Turbojet jet in engines)
+                if (jet != null) Jets[jet] = this;
+        if (TryGetComponent(out SwivelDuctSystem swivel)) Swivels[swivel] = this;
     }
 
-    private void OnDisable() => Kr37Net.Active.Remove(this);
+    private void OnDisable()
+    {
+        Kr37Net.Active.Remove(this);
+        // An engine can be destroyed with its debris first; a destroyed key still removes by instance id.
+        if (engines != null)
+            foreach (Turbojet jet in engines)
+                if (!ReferenceEquals(jet, null)) Jets.Remove(jet);
+        if (TryGetComponent(out SwivelDuctSystem swivel)) Swivels.Remove(swivel);
+    }
 
     private void Update()
     {
@@ -454,7 +472,9 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             }
         }
 
-        if (!aircraft.LocalSim || liftFanThrusts == null || liftFanThrusts.Length == 0 || aircraft.rb == null) return;
+        // The fans push aircraft.rb, so a lift bay that has broken away must stop lifting.
+        // shortcut: the game checks one part's joint per physics tick (up to 32 ticks late here), push liftBay.rb as SwivelDuctSystem does once a hover sim shows its joint holds the fan load.
+        if (!aircraft.LocalSim || liftFanThrusts == null || liftFanThrusts.Length == 0 || aircraft.rb == null || Lost(liftBay)) return;
 
         // Use the assembled nozzle and fan locations, including the center section extension.
         Vector3 worldCom = aircraft.transform.TransformPoint(centerOfMassLocal);
@@ -526,23 +546,30 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
     private void ApplyBidirectionalRcs(int idx, float signedForceN)
     {
-        if (idx >= rcsThrusters.Length || rcsThrusters[idx] == null) return;
+        if (idx >= rcsThrusters.Length || rcsThrusters[idx] == null || RcsLost(idx)) return;
         if (Mathf.Abs(signedForceN) > 1f)
             aircraft.rb.AddForceAtPosition(signedForceN * rcsThrusters[idx].forward, rcsThrusters[idx].position);
     }
 
     private void ApplySingleRcs(int idx, float signedForceN)
     {
-        if (idx >= rcsThrusters.Length || rcsThrusters[idx] == null) return;
+        if (idx >= rcsThrusters.Length || rcsThrusters[idx] == null || RcsLost(idx)) return;
         float force = Mathf.Max(0f, signedForceN);
         if (force > 0f) aircraft.rb.AddForceAtPosition(force * rcsThrusters[idx].forward, rcsThrusters[idx].position);
     }
 
+    // A puffer riding off on a lost radome, boom or wingtip must not push the aircraft.
+    private bool RcsLost(int idx) => rcsOwners != null && idx < rcsOwners.Length && Lost(rcsOwners[idx]);
+
+    // The local sim flags its own joint break first; IsDetached waits for RpcBreakPart, which a dedicated server never runs itself.
+    // shortcut: a dedicated server still misses a break further up (an inner wing under a tip puffer), walk attachInfo.parentPart if a server hover sim shows it.
+    private static bool Lost(AeroPart part) =>
+        part != null && (part.IsDetached() || (part.attachInfo != null && part.attachInfo.detachedFromParentPart));
+
     internal static void EnforceHoverAfterburnerLockout(Turbojet jet)
     {
-        if (jet == null || GameRefs.AircraftRefs.TurbojetAircraft == null) return;
-        Aircraft ac = GameRefs.AircraftRefs.TurbojetAircraft.GetValue(jet) as Aircraft;
-        if (ac == null || !Kr37Template.Is(ac)) return;
+        if (jet == null || !Jets.TryGetValue(jet, out Kr37Propulsion prop) || prop == null || prop.aircraft == null) return;
+        Aircraft ac = prop.aircraft;
         ControlInputs inp = ac.GetInputs();
         if (inp == null || !Kr37Domain.IsAfterburnerLockedOut(inp.customAxis1)) return;
 
@@ -618,8 +645,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         JetNozzle nozL = BindNozzle(protoJet, engPartL, nozTfL, FindNodeOrNull(nodes, "BS_KR37_Afterburner_L"), protoNozzle);
         JetNozzle nozR = BindNozzle(jetR, engPartR, nozTfR, FindNodeOrNull(nodes, "BS_KR37_Afterburner_R"), protoNozzle);
 
-        ConfigureTurbojet(protoJet, aircraft, engPartL, nozL, nozTfL);
-        ConfigureTurbojet(jetR, aircraft, engPartR, nozR, nozTfR);
+        ConfigureTurbojet(protoJet, aircraft, engPartL, ResolveAeroPart(nodes, "BS_KR37_Nacelle_L", aircraft), nozL, nozTfL);
+        ConfigureTurbojet(jetR, aircraft, engPartR, ResolveAeroPart(nodes, "BS_KR37_Nacelle_R", aircraft), nozR, nozTfR);
 
         // Keep SwivelDuctSystem on aircraft root GameObject so it remains parented with Kr37Propulsion after SetComplexPhysics().
         SwivelDuctSystem swivel = aircraft.GetComponent<SwivelDuctSystem>();
@@ -700,6 +727,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         prop.liftDoors = doors;
         prop.liftVanes = vanes;
         prop.rcsThrusters = rcs;
+        prop.liftBay = liftBayPart;
+        prop.rcsOwners = Array.ConvertAll(rcs, t => t != null ? t.GetComponentInParent<AeroPart>(true) : null);
         prop.wingOutL = FindNodeOrNull(nodes, "BS_KR37_Wing_Out_L");
         prop.wingOutR = FindNodeOrNull(nodes, "BS_KR37_Wing_Out_R");
         AeroPart ailL = ResolveAeroPart(nodes, "BS_KR37_Aileron_L", aircraft);
@@ -834,13 +863,15 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         liner.enabled = true;
     }
 
-    private static void ConfigureTurbojet(Turbojet jet, Aircraft aircraft, AeroPart part, JetNozzle nozzle, Transform thrustTf)
+    private static void ConfigureTurbojet(Turbojet jet, Aircraft aircraft, AeroPart part, AeroPart intake, JetNozzle nozzle, Transform thrustTf)
     {
         jet.maxThrust = Kr37Domain.RearJetDryThrustKn * 1000f;
         GameRefs.AircraftRefs.TurbojetAircraft?.SetValue(jet, aircraft);
         GameRefs.AircraftRefs.TurbojetNozzles?.SetValue(jet, nozzle != null ? new[] { nozzle } : Array.Empty<JetNozzle>());
         GameRefs.AircraftRefs.TurbojetVectoringTransforms?.SetValue(jet, Array.Empty<Transform>());
-        GameRefs.AircraftRefs.TurbojetCriticalParts?.SetValue(jet, new UnitPart[] { part });
+        // Like the FS-20's intake: a wrecked or lost nacelle starves its engine. The engine stays first (Turbojet.Awake reads [0]).
+        GameRefs.AircraftRefs.TurbojetCriticalParts?.SetValue(jet,
+            intake != null && intake != part ? new UnitPart[] { part, intake } : new UnitPart[] { part });
         GameRefs.AircraftRefs.TurbojetControlInputs?.SetValue(jet, aircraft.GetInputs());
         float maxRpm = Mathf.Max(1f, jet.GetMaxRPM());
         float curStartup = ReadFloat(GameRefs.AircraftRefs.TurbojetStartupRate, jet, 0f);

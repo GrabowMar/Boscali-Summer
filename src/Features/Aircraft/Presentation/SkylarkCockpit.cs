@@ -293,6 +293,11 @@ internal static class SkylarkCockpit
         canopy.transform.SetParent(glass, false);
         canopy.transform.localPosition = Vector3.zero;
         canopy.transform.rotation = aircraft.transform.rotation;
+        // Only the stock interior glass (Shader Graphs/canopy_int) has _Cracked_Amount; take it before the donor panes go.
+        Material donorGlass = null;
+        foreach (Renderer donorPane in canopy.glassRenderers ?? Array.Empty<Renderer>())
+            if (donorGlass == null && donorPane != null && donorPane.sharedMaterial != null && donorPane.sharedMaterial.HasProperty("_Cracked_Amount"))
+                donorGlass = donorPane.sharedMaterial;
         foreach (Renderer hidden in canopy.GetComponentsInChildren<Renderer>(true)) hidden.enabled = false;
         canopy.ejectionTransform = glass;
         Vector3 launchForce = canopy.ejectionForce;
@@ -314,6 +319,23 @@ internal static class SkylarkCockpit
         canopy.openSpeed = .34f;
         // The native canopy owns opening and jettison. SkylarkAnimation poses the rear bow and both struts together.
         canopy.canopyHinges = Array.Empty<Canopy.CanopyHinge>();
+
+        // The pilot looks through Canopy_Int (inward normals, as stock interior panes), so it wears the cracking glass in the pack tint.
+        Renderer innerPane = shell[2];
+        if (donorGlass == null)
+            ModLog.WarnOnce("skylark.canopy.glass", "Skylark donor canopy has no _Cracked_Amount glass; the canopy will not crack.");
+        else if (innerPane.sharedMaterial == null || !innerPane.sharedMaterial.HasProperty("_Cracked_Amount"))
+        {
+            // No "glass" in the name: canopy rain picks its pane by material name and would move off the exterior Canopy.
+            var crackingGlass = new Material(donorGlass) { name = "BS_Skylark_Canopy_Interior_Cracking", hideFlags = HideFlags.DontUnloadUnusedAsset };
+            if (innerPane.sharedMaterial != null && innerPane.sharedMaterial.HasProperty(ShaderIds.BaseColor))
+            {
+                Color tint = innerPane.sharedMaterial.GetColor(ShaderIds.BaseColor);
+                crackingGlass.SetColor(ShaderIds.BaseColor, tint);
+                crackingGlass.SetColor(ShaderIds.Color, tint);
+            }
+            innerPane.sharedMaterial = crackingGlass;
+        }
 
         var glassRenderers = new List<Renderer>(shell.Length);
         for (int i = 0; i < shell.Length; i++)
@@ -1443,9 +1465,10 @@ internal static class SkylarkStatusDisplay
         for (int i = 0; i < rawParts.Length; i++)
         {
             UnitPart part = rawParts[i];
-            if (part.name == "elevator_R" || part.name == "nozzle_main") continue;
+            if (part.name == "nozzle_main") continue;
             parts.Add(part);
-            masks[part] = LoadSprite("BS_Skylark_Status_" + part.name, true);
+            // The right intake (elevator_R) has no mask of its own; it gets the left intake's, mirrored below.
+            masks[part] = LoadSprite("BS_Skylark_Status_" + (part.name == "elevator_R" ? "cockpit_R" : part.name), true);
         }
         if (parameters.StatusDisplay == null) throw new InvalidOperationException("Native status display is unavailable.");
 
@@ -1476,6 +1499,12 @@ internal static class SkylarkStatusDisplay
             rect.anchorMin = source.anchorMin; rect.anchorMax = source.anchorMax; rect.pivot = source.pivot;
             rect.sizeDelta = source.sizeDelta; rect.anchoredPosition3D = source.anchoredPosition3D;
             rect.localRotation = source.localRotation; rect.localScale = source.localScale;
+            if (part.name == "elevator_R")
+            {
+                // The outline is symmetric about its drawn square's centre; the shift keeps that centre fixed for any native pivot.
+                rect.localScale = new Vector3(-source.localScale.x, source.localScale.y, source.localScale.z);
+                rect.anchoredPosition3D += source.localRotation * Vector3.right * ((1f - 2f * source.pivot.x) * Mathf.Min(source.rect.width, source.rect.height) * source.localScale.x);
+            }
             rect.SetSiblingIndex(background.transform.GetSiblingIndex() + 1 + displays.Count);
             Image image = go.GetComponent<Image>();
             image.sprite = mask; image.preserveAspect = true; image.raycastTarget = false;

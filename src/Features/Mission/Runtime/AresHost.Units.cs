@@ -57,6 +57,8 @@ internal sealed partial class AresHost
         }
         if (unit.partLookup != null)
         {
+            // shortcut: repair is host-local; clients keep the damage visuals until respawn, add a net message if ARES repair is used in MP.
+            Dictionary<string, UnitPart> spawned = unit is Aircraft ? PrefabParts(unit) : null;
             foreach (UnitPart part in unit.partLookup)
             {
                 if (part == null || part.IsDetached()) continue;
@@ -72,6 +74,9 @@ internal sealed partial class AresHost
                         if (fx != null) Destroy(fx.gameObject);
                     part.hostedParticles.Clear();
                 }
+                UnitPart source = null;
+                if (spawned != null) spawned.TryGetValue(part.gameObject == unit.gameObject ? "" : part.name, out source);
+                RestorePart(unit, part, source);
             }
         }
         if (unit.spawnedEffects != null)
@@ -84,11 +89,58 @@ internal sealed partial class AresHost
         return true;
     }
 
+    // Undoes what damage changed beyond HP. No onApplyDamage on purpose: engines read any event as fresh damage (FAULT lamps), and
+    // Kr37PartMaterials stops polling on it before it restores the clean paint.
+    private static void RestorePart(Unit unit, UnitPart part, UnitPart source)
+    {
+        if (source != null && source.damageEffects != null) part.damageEffects = new List<DamageEffect>(source.damageEffects);
+        if (part.fragmented && part.disintegrateObjects != null)
+        {
+            part.fragmented = false;
+            GameObject[] spares = source != null ? source.disintegrateObjects : null;
+            for (int i = 0; i < part.disintegrateObjects.Length; i++)
+            {
+                GameObject piece = part.disintegrateObjects[i];
+                if (piece == null) continue;
+                if (piece.TryGetComponent(out Renderer renderer)) renderer.enabled = true;
+                GameObject spare = spares != null && i < spares.Length ? spares[i] : null;
+                piece.layer = spare != null && spare.name == piece.name ? spare.layer : part.gameObject.layer;
+            }
+        }
+        // What AeroPart.ApplyDamage sets at full HP: spawn joint strength (x10) and full wing effectiveness.
+        if (!(part is AeroPart aero)) return;
+        aero.wingEffectiveness = 1f;
+        if (!unit.LocalSim || aero.joints == null) return;
+        foreach (PartJoint joint in aero.joints)
+            if (joint != null && joint.joint != null)
+            {
+                joint.joint.breakForce = joint.breakForce * 10f;
+                joint.joint.breakTorque = joint.breakTorque * 10f;
+            }
+    }
+
+    private static Dictionary<string, UnitPart> PrefabParts(Unit unit)
+    {
+        GameObject prefab = unit.definition != null ? unit.definition.unitPrefab : null;
+        if (prefab == null) return null;
+        var parts = new Dictionary<string, UnitPart>();
+        foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
+        {
+            string key = part.gameObject == prefab ? "" : part.name;
+            // A name used twice is ambiguous: keep the key with no source, so neither twin copies the wrong part.
+            parts[key] = parts.ContainsKey(key) ? null : part;
+        }
+        return parts;
+    }
+
     private static void RepairAircraftSystems(Aircraft aircraft)
     {
         foreach (FuelTank tank in aircraft.GetComponentsInChildren<FuelTank>(true))
         {
             if (tank == null) continue;
+            // The stock fire loop (FuelTank.FuelTankFire) never reads onFire and ends only with the tank, so starve it instead.
+            // shortcut: a repaired tank that re-ignites burns without damage until respawn; restore fireIntensity from definition.unitPrefab's tank if repair becomes a gameplay feature.
+            if (tank.onFire || tank.fireEffectSpawn != null) tank.fireIntensity = 0f;
             tank.leakRate = 0f;
             tank.isLeaking = false;
             tank.onFire = false;
@@ -106,27 +158,33 @@ internal sealed partial class AresHost
             }
             tank.fireParticles = null;
         }
+        if (aircraft.pilots != null)
+            foreach (Pilot pilot in aircraft.pilots)
+                if (pilot != null && !pilot.dead) pilot.hitPoints = 100f;
+        GameplayUI ui = SceneSingleton<GameplayUI>.i;
+        if (ui != null && GameManager.IsLocalAircraft(aircraft)) ui.pilotHitPoints = 100f; // the hurt overlay fades at the healthy rate
         if (aircraft.engineStates == null) return;
+        // shortcut: a killed engine stays dead (KillEngine unhooked its damage handlers; nozzle thrust, FBW and cockpit displays have no
+        // restore API), respawn the aircraft as TakeControl does if ARES ever has to revive engines.
         foreach (IEngine engine in aircraft.engineStates)
         {
             if (engine is Turbojet jet && jet != null)
             {
+                if (!jet.operable) continue;
                 jet.condition = 1f;
-                jet.operable = true;
                 jet.engineFire = false;
                 jet.parasiticThrustLoss = 0f;
             }
             else if (engine is Turbofan fan && fan != null)
             {
+                if (!fan.operable) continue;
                 fan.condition = 1f;
-                fan.operable = true;
                 fan.hitPoints = 100f;
                 fan.parasiticThrustLoss = 0f;
             }
             else if (engine is TurbineEngine turbine && turbine != null)
             {
-                turbine.condition = 1f;
-                turbine.operable = true;
+                if (turbine.operable) turbine.condition = 1f;
             }
         }
     }

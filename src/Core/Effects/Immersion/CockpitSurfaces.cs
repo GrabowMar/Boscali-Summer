@@ -242,7 +242,6 @@ internal sealed class SurfaceImmersion
     private readonly List<MaterialSlotClone> surfaces = new List<MaterialSlotClone>(MaxSurfaces);
     private readonly List<Material> materials = new List<Material>(8);
     private Aircraft bound;
-    private float initialHp;
     private float damage;
     private float nextSample;
     private bool tintBound;
@@ -259,7 +258,7 @@ internal sealed class SurfaceImmersion
         candidates.Clear();
         materials.Clear();
         bound = null;
-        damage = initialHp = 0f;
+        damage = 0f;
         nextSample = 0f;
     }
 
@@ -270,11 +269,17 @@ internal sealed class SurfaceImmersion
         if (Time.unscaledTime >= nextSample)
         {
             nextSample = Time.unscaledTime + 0.5f;
-            float hp = 0f;
+            float hp = 0f, full = 0f;
             List<UnitPart> parts = aircraft.partLookup;
-            if (parts != null) for (int i = 0; i < parts.Count; i++) if (parts[i] != null) hp += Mathf.Max(0f, parts[i].hitPoints);
-            if (initialHp <= 0f) initialHp = hp;
-            damage = initialHp > 0f ? Mathf.Clamp01(1f - hp / initialHp) : 0f;
+            // Fixed 100-per-part baseline: a camera switch re-binds this, and a damaged airframe must not become the new "healthy".
+            if (parts != null)
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    if (parts[i] == null) continue;
+                    full += 100f;
+                    if (!parts[i].IsDetached()) hp += Mathf.Clamp(parts[i].hitPoints, 0f, 100f);
+                }
+            damage = full > 0f ? Mathf.Clamp01(1f - hp / full) : 0f;
         }
         if (damage <= 0.001f)
         {

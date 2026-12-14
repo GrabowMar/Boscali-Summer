@@ -157,19 +157,25 @@ internal static class Sv78TransportStores
             m.jsonKey == ChinGunKey || m.jsonKey == SofTeamKey || m.jsonKey == Halo8Key || m.jsonKey == SupplyKey));
     }
 
-    internal static void Reset()
+    internal static void Reset(Encyclopedia catalogue)
     {
-        DestroyMount(ref chinGunMount, ChinGunKey);
-        DestroyMount(ref sofTeamMount, SofTeamKey);
-        DestroyMount(ref halo8Mount, Halo8Key);
-        DestroyMount(ref supplyMount, SupplyKey);
+        // Reverse registration order, so each mount is the last index entry and leaves no null slot.
+        DestroyMount(ref supplyMount, SupplyKey, catalogue);
+        DestroyMount(ref halo8Mount, Halo8Key, catalogue);
+        DestroyMount(ref sofTeamMount, SofTeamKey, catalogue);
+        DestroyMount(ref chinGunMount, ChinGunKey, catalogue);
         if (chinGunInfo != null) { Object.Destroy(chinGunInfo); chinGunInfo = null; }
     }
 
-    private static void DestroyMount(ref WeaponMount mount, string key)
+    private static void DestroyMount(ref WeaponMount mount, string key, Encyclopedia catalogue)
     {
         if (mount == null) return;
         Encyclopedia.WeaponLookup.Remove(key);
+        if (catalogue != null)
+        {
+            catalogue.weaponMounts.Remove(mount);
+            Sv78Template.Unindex(catalogue, mount);
+        }
         Object.Destroy(mount);
         mount = null;
     }
@@ -538,13 +544,15 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
     internal float HoistAmount { get; private set; }
     internal float HoistCableLength => HoistAmount * MaxHoistCableM;
 
+    // The hull (root part) has no joints and never detaches, so "intact" means it still has structure left.
+    private bool CabinIntact => centerPart == null || centerPart.hitPoints > 25f;
+
     internal string DoorsBlockedReason
     {
         get
         {
             if (aircraft == null) return "UNAVAILABLE";
-            bool centerIntact = centerPart == null || !centerPart.IsDetached();
-            if (!centerIntact) return "CABIN DAMAGED";
+            if (!CabinIntact) return "CABIN DAMAGED";
             return Sv78OpsSafety.CanOpenSideDoors(aircraft.speed, true) ? null : "OVERSPEED (> 120 KT)";
         }
     }
@@ -554,8 +562,7 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
         get
         {
             if (aircraft == null) return "UNAVAILABLE";
-            bool centerIntact = centerPart == null || !centerPart.IsDetached();
-            if (!centerIntact) return "CABIN DAMAGED";
+            if (!CabinIntact) return "CABIN DAMAGED";
             return Sv78OpsSafety.CanDeployHoist(aircraft.speed, true) ? null : "OVERSPEED (> 87 KT)";
         }
     }
@@ -595,8 +602,7 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
 
     internal void SetDoorsRequested(bool open)
     {
-        bool centerIntact = centerPart == null || !centerPart.IsDetached();
-        if (open && (aircraft.disabled || !Sv78OpsSafety.CanOpenSideDoors(aircraft.speed, centerIntact)))
+        if (open && (aircraft.disabled || !Sv78OpsSafety.CanOpenSideDoors(aircraft.speed, CabinIntact)))
             return;
         if (DoorsRequested == open) return;
         DoorsRequested = open;
@@ -607,8 +613,7 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
 
     internal void SetHoistRequested(bool deploy)
     {
-        bool centerIntact = centerPart == null || !centerPart.IsDetached();
-        if (deploy && (aircraft.disabled || !Sv78OpsSafety.CanDeployHoist(aircraft.speed, centerIntact)))
+        if (deploy && (aircraft.disabled || !Sv78OpsSafety.CanDeployHoist(aircraft.speed, CabinIntact)))
             return;
         if (HoistRequested == deploy) return;
         HoistRequested = deploy;
@@ -623,28 +628,27 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
     internal void EnsureDoorsOpenForInsertion()
     {
         if (DoorsRequested) return;
-        bool centerIntact = centerPart == null || !centerPart.IsDetached();
-        if (aircraft != null && !aircraft.disabled && Sv78OpsSafety.CanOpenSideDoors(aircraft.speed, centerIntact))
+        if (aircraft != null && !aircraft.disabled && Sv78OpsSafety.CanOpenSideDoors(aircraft.speed, CabinIntact))
             SetDoorsRequested(true);
     }
 
     private void Update()
     {
         if (aircraft == null) return;
-        bool centerIntact = centerPart == null || !centerPart.IsDetached();
+        bool cabinIntact = CabinIntact;
 
         if (GameAccess.IsServer())
         {
-            if (HoistRequested && (aircraft.disabled || Sv78OpsSafety.ShouldAutoStowHoist(aircraft.speed, centerIntact)))
+            if (HoistRequested && (aircraft.disabled || Sv78OpsSafety.ShouldAutoStowHoist(aircraft.speed, cabinIntact)))
             {
                 HoistRequested = false;
-                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say("HOISTS AUTO-STOWED: SPEED LIMIT");
+                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say(cabinIntact ? "HOISTS AUTO-STOWED: SPEED LIMIT" : "HOISTS AUTO-STOWED: CABIN DAMAGED");
                 Sv78Net.Broadcast(aircraft);
             }
-            if (DoorsRequested && (aircraft.disabled || Sv78OpsSafety.ShouldAutoCloseSideDoors(aircraft.speed, centerIntact)))
+            if (DoorsRequested && (aircraft.disabled || Sv78OpsSafety.ShouldAutoCloseSideDoors(aircraft.speed, cabinIntact)))
             {
                 DoorsRequested = false;
-                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say("PLUG DOORS AUTO-SEALED: > 128 KT");
+                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say(cabinIntact ? "PLUG DOORS AUTO-SEALED: > 128 KT" : "PLUG DOORS AUTO-SEALED: CABIN DAMAGED");
                 Sv78Net.Broadcast(aircraft);
             }
         }

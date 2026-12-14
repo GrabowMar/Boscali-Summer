@@ -172,7 +172,7 @@ internal sealed class SkylarkPartMaterials : MonoBehaviour
         foreach (Renderer renderer in renderers)
         {
             Material material = renderer.material;
-            material.SetFloat("_HitPoints", part.hitPoints);
+            material.SetFloat(ShaderIds.HitPoints, part.hitPoints);
             owned.Add(material);
         }
     }
@@ -180,7 +180,7 @@ internal sealed class SkylarkPartMaterials : MonoBehaviour
     internal void SyncHitPoints(float hp)
     {
         foreach (Material material in owned)
-            if (material != null) material.SetFloat("_HitPoints", hp);
+            if (material != null) material.SetFloat(ShaderIds.HitPoints, hp);
     }
 
     private void OnDestroy()
@@ -874,7 +874,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
         for (int i = 0; i < nozzles.Length; i++)
             if (nozzles[i] != null)
             {
-                if (damage != null && damage.IsFanDetached(i))
+                if (damage != null && damage.FanHealth(i) <= 0f)
                 {
                     nozzles[i].pitchThrust = 0f;
                     nozzles[i].rollThrust = 0f;
@@ -911,7 +911,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
                 float proportion = (i < 2 ? forwardShare : 1f - forwardShare) * lateral;
                 hoverProportion[i] = proportion;
                 cruiseProportion[i] = (i < 2 ? .58f : .42f) * lateral;
-                nozzles[i].thrustProportion = damage != null && damage.IsFanDetached(i) ? 0f : proportion;
+                nozzles[i].thrustProportion = damage != null && damage.FanHealth(i) <= 0f ? 0f : proportion;
             }
             balanced = true;
         }

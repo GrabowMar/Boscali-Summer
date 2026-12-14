@@ -18,6 +18,8 @@ internal sealed class NightjarTaxiDisplay
     private readonly MeshRenderer face;
     private readonly Material glass;
 
+    internal bool Live { get; private set; }
+
     internal NightjarTaxiDisplay(MeshRenderer map)
     {
         // Reuse the center glass quad. Its UVs address the upper left
@@ -43,6 +45,7 @@ internal sealed class NightjarTaxiDisplay
 
     internal void Tick(Transform airframe, float brightness)
     {
+        Live = true;
         if (!video.Shoot(airframe.TransformPoint(Nose), airframe.rotation * Down, Time.unscaledTime))
         {
             face.enabled = false;
@@ -55,6 +58,15 @@ internal sealed class NightjarTaxiDisplay
             face.enabled = true;
         }
         glass.SetColor("_EmissionColor", Color.white * brightness);
+    }
+
+    // Parks the surface between taxi runs; rebuilding it costs a GameObject, a material and a render texture each time.
+    internal void Idle()
+    {
+        if (!Live) return;
+        Live = false;
+        face.enabled = false;
+        video.Idle();
     }
 
     internal void Release()

@@ -56,6 +56,8 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     [SerializeField] private Transform rotorNozzleR;
     [SerializeField] private JetNozzle jetNozzleL;
     [SerializeField] private JetNozzle jetNozzleR;
+    [SerializeField] private Transform exhaustL;
+    [SerializeField] private Transform exhaustR;
     private AnimationCurve availableThrust;
     private ControlInputs inputs;
     private PilotBaseState commandSource;
@@ -63,6 +65,9 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     private Sv78StealthSystems stealth;
 
     private AeroPart[] aeroParts;
+    private Rigidbody[] partBodies;
+    private Rigidbody[] uniqueBodies;
+    private int uniqueBodyCount;
     private float[] baseDrag;
     private float[] appliedDragDelta;
     private float lastAppliedDragMult = 1f;
@@ -116,12 +121,14 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     internal static string PhaseLabel(Sv78StopFoldPhase phase) => PhaseNames[(int)phase];
     internal static void ResetStatic() => hinted = false;
 
-    internal void BindNozzles(Transform rotorL, Transform rotorR, JetNozzle fanL, JetNozzle fanR)
+    internal void BindNozzles(Transform rotorL, Transform rotorR, JetNozzle fanL, JetNozzle fanR, Transform exhaustLeft, Transform exhaustRight)
     {
         rotorNozzleL = rotorL;
         rotorNozzleR = rotorR;
         jetNozzleL = fanL;
         jetNozzleR = fanR;
+        exhaustL = exhaustLeft;
+        exhaustR = exhaustRight;
     }
 
     private void Awake()
@@ -158,9 +165,49 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     private void Start()
     {
         if (!seeded && aircraft != null) Seed();
+        if (engine != null) engine.OnEngineDisable += OnEngineDisable;
+        if (jetNozzleL != null && jetNozzleL.part != null) jetNozzleL.part.onParentDetached += OnNacelleDetached;
+        if (jetNozzleR != null && jetNozzleR.part != null) jetNozzleR.part.onParentDetached += OnNacelleDetached;
     }
 
-    private void OnDestroy() => Sv78Net.Active.Remove(this);
+    private void OnDestroy()
+    {
+        Sv78Net.Active.Remove(this);
+        if (engine != null) engine.OnEngineDisable -= OnEngineDisable;
+        if (jetNozzleL != null && jetNozzleL.part != null) jetNozzleL.part.onParentDetached -= OnNacelleDetached;
+        if (jetNozzleR != null && jetNozzleR.part != null) jetNozzleR.part.onParentDetached -= OnNacelleDetached;
+    }
+
+    // Runs on every peer and also after the aircraft is disabled, when FixedUpdate no longer sets the shares:
+    // the falling nacelle must not keep thrusting, roaring or glowing to IR seekers.
+    private void OnNacelleDetached(UnitPart nacelle)
+    {
+        if (nozzles == null) return;
+        foreach (JetNozzle nozzle in nozzles)
+        {
+            if (nozzle == null || nozzle.part != nacelle) continue;
+            nozzle.thrustProportion = 0f;
+            nozzle.pitchThrust = 0f;
+            nozzle.rollThrust = 0f;
+            if (nozzle.thrustAudio != null) nozzle.thrustAudio.Stop();
+            if (aircraft != null && nozzle.irSource != null) aircraft.RemoveIRSource(nozzle.irSource);
+        }
+    }
+
+    // Stock FailureEffect would start under the hull (the force transforms ride the CG line); smoke the attached exhausts.
+    private void OnEngineDisable()
+    {
+        SpawnFailureSmoke(jetNozzleL, exhaustL);
+        SpawnFailureSmoke(jetNozzleR, exhaustR);
+    }
+
+    private static void SpawnFailureSmoke(JetNozzle nozzle, Transform exhaust)
+    {
+        if (nozzle == null || exhaust == null || nozzle.failureEffect == null || nozzle.part == null || nozzle.part.IsDetached()) return;
+        GameObject smoke = Instantiate(nozzle.failureEffect, exhaust);
+        // Same pose as stock FailureEffect relative to the force transform, moved to the exhaust.
+        smoke.transform.SetPositionAndRotation(exhaust.position, nozzle.transform.rotation * smoke.transform.localRotation);
+    }
 
     private void OnDisable()
     {
@@ -172,6 +219,8 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     private void CacheAeroParts()
     {
         aeroParts = GetComponentsInChildren<AeroPart>(true);
+        partBodies = new Rigidbody[aeroParts.Length];
+        uniqueBodies = new Rigidbody[aeroParts.Length];
         baseDrag = new float[aeroParts.Length];
         appliedDragDelta = new float[aeroParts.Length];
         for (int i = 0; i < aeroParts.Length; i++)
@@ -318,17 +367,14 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
         Vector3 compositeComWorld = ComputeCompositeCenterOfMass(out bool hasCom);
         Vector3 liveCgLocal = hasCom ? transform.InverseTransformPoint(compositeComWorld) : new Vector3(0f, -0.74f, 0f);
-        AlignNozzleToCg(rotorNozzleL, liveCgLocal.y, liveCgLocal.z, alignZ: true);
-        AlignNozzleToCg(rotorNozzleR, liveCgLocal.y, liveCgLocal.z, alignZ: true);
-        if (jetNozzleL != null) AlignNozzleToCg(jetNozzleL.transform, liveCgLocal.y, liveCgLocal.z, alignZ: false);
-        if (jetNozzleR != null) AlignNozzleToCg(jetNozzleR.transform, liveCgLocal.y, liveCgLocal.z, alignZ: false);
+        // A detached nacelle's nozzles fly with it: leave them alone instead of pulling them back to the hull CG.
+        bool detachedL = damage != null && damage.IsNacelleDetached(0);
+        bool detachedR = damage != null && damage.IsNacelleDetached(1);
         // Set nozzle orientations explicitly in aircraft frame so visual pylon tilt can never double-rotate thrust!
         Quaternion tiltWorld = aircraft.transform.rotation * Quaternion.AngleAxis(-stopFold.TiltDeg, Vector3.right);
-        if (rotorNozzleL != null) rotorNozzleL.rotation = tiltWorld;
-        if (rotorNozzleR != null) rotorNozzleR.rotation = tiltWorld;
-        if (jetNozzleL != null) jetNozzleL.transform.rotation = aircraft.transform.rotation;
-        if (jetNozzleR != null) jetNozzleR.transform.rotation = aircraft.transform.rotation;
-        ApplyPropulsionSharesAndDrag();
+        if (!detachedL) AimNozzles(rotorNozzleL, jetNozzleL, liveCgLocal, tiltWorld);
+        if (!detachedR) AimNozzles(rotorNozzleR, jetNozzleR, liveCgLocal, tiltWorld);
+        ApplyPropulsionSharesAndDrag(detachedL, detachedR);
 
         propulsion.swivelLimit = Mathf.Max(CruiseSwivelLimit, stopFold.TiltDeg);
         propulsion.angle = stopFold.TiltDeg;
@@ -403,24 +449,15 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             hasCom = false;
             return transform.position;
         }
+        RefreshUniqueBodies();
         Vector3 weightedSum = Vector3.zero;
         float totalMass = 0f;
-        for (int i = 0; i < aeroParts.Length; i++)
+        for (int i = 0; i < uniqueBodyCount; i++)
         {
-            AeroPart part = aeroParts[i];
-            if (part == null || part.IsDetached()) continue;
-            Rigidbody rb = part.rb;
+            Rigidbody rb = uniqueBodies[i];
             if (rb == null) continue;
-            bool duplicate = false;
-            for (int j = 0; j < i; j++)
-            {
-                if (aeroParts[j] != null && aeroParts[j].rb == rb) { duplicate = true; break; }
-            }
-            if (!duplicate)
-            {
-                weightedSum += rb.worldCenterOfMass * rb.mass;
-                totalMass += rb.mass;
-            }
+            weightedSum += rb.worldCenterOfMass * rb.mass;
+            totalMass += rb.mass;
         }
         if (totalMass <= 1f) { hasCom = false; return transform.position; }
         hasCom = true;
@@ -434,24 +471,46 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             if (primaryBody != null) primaryBody.AddTorque(angularAccel, ForceMode.Acceleration);
             return;
         }
+        // The body list was refreshed by ComputeCompositeCenterOfMass earlier in this FixedUpdate.
         bool appliedAny = false;
-        for (int i = 0; i < aeroParts.Length; i++)
+        for (int i = 0; i < uniqueBodyCount; i++)
         {
-            AeroPart part = aeroParts[i];
-            if (part == null || part.IsDetached()) continue;
-            Rigidbody rb = part.rb;
+            Rigidbody rb = uniqueBodies[i];
             if (rb == null) continue;
-            bool duplicate = false;
-            for (int j = 0; j < i; j++)
-            {
-                if (aeroParts[j] != null && aeroParts[j].rb == rb) { duplicate = true; break; }
-            }
-            if (duplicate) continue;
             rb.AddTorque(angularAccel, ForceMode.Acceleration);
             rb.AddForce(Vector3.Cross(angularAccel, rb.worldCenterOfMass - compositeComWorld), ForceMode.Acceleration);
             appliedAny = true;
         }
         if (!appliedAny && primaryBody != null) primaryBody.AddTorque(angularAccel, ForceMode.Acceleration);
+    }
+
+    // Distinct rigidbodies of the attached parts. They change only on a physics-mode switch or a detach,
+    // so the per-step cost is one pass; the dedupe reruns only after a change.
+    private void RefreshUniqueBodies()
+    {
+        bool changed = false;
+        for (int i = 0; i < aeroParts.Length; i++)
+        {
+            AeroPart part = aeroParts[i];
+            Rigidbody rb = part != null && !part.IsDetached() ? part.rb : null;
+            if (rb != partBodies[i]) { partBodies[i] = rb; changed = true; }
+        }
+        if (!changed) return;
+        uniqueBodyCount = 0;
+        for (int i = 0; i < partBodies.Length; i++)
+        {
+            Rigidbody rb = partBodies[i];
+            if (rb != null && Array.IndexOf(uniqueBodies, rb, 0, uniqueBodyCount) < 0) uniqueBodies[uniqueBodyCount++] = rb;
+        }
+    }
+
+    private void AimNozzles(Transform rotorNozzle, JetNozzle fanNozzle, Vector3 liveCgLocal, Quaternion tiltWorld)
+    {
+        AlignNozzleToCg(rotorNozzle, liveCgLocal.y, liveCgLocal.z, alignZ: true);
+        if (rotorNozzle != null) rotorNozzle.rotation = tiltWorld;
+        if (fanNozzle == null) return;
+        AlignNozzleToCg(fanNozzle.transform, liveCgLocal.y, liveCgLocal.z, alignZ: false);
+        fanNozzle.transform.rotation = aircraft.transform.rotation;
     }
 
     private void AlignNozzleToCg(Transform nozzle, float liveCgY, float liveCgZ, bool alignZ)
@@ -735,7 +794,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         inputs.throttle = collectiveCommand;
     }
 
-    private void ApplyPropulsionSharesAndDrag()
+    private void ApplyPropulsionSharesAndDrag(bool detachedL, bool detachedR)
     {
         float fanShare = stopFold.FanShare;
         float rotorShare = 1f - fanShare;
@@ -745,8 +804,9 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         float quietCap = (stealth != null && stealth.QuietRotor && stopFold.Phase == Sv78StopFoldPhase.VtolHover) ? 0.88f : 1.0f;
 
         // Cross-shafted wing drive: one intact convertible engine still drives both rotors at reduced hover margin!
-        float crossShaftL = Mathf.Max(healthL, healthR * 0.65f);
-        float crossShaftR = Mathf.Max(healthR, healthL * 0.65f);
+        // A rotor that left with its nacelle gets nothing through the cross-shaft.
+        float crossShaftL = detachedL ? 0f : Mathf.Max(healthL, healthR * 0.65f);
+        float crossShaftR = detachedR ? 0f : Mathf.Max(healthR, healthL * 0.65f);
         if (nozzles != null && nozzles.Length >= 2)
         {
             nozzles[0].thrustProportion = 0.5f * rotorShare * crossShaftL * quietCap;
@@ -759,13 +819,13 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         // Twin fixed nacelle convertible turbofan slot exhausts (direct jet thrust in jet cruise!)
         if (jetNozzleL != null)
         {
-            jetNozzleL.thrustProportion = 0.5f * fanShare * healthL;
+            jetNozzleL.thrustProportion = detachedL ? 0f : 0.5f * fanShare * healthL;
             jetNozzleL.pitchThrust = 0f;
             jetNozzleL.rollThrust = 0f;
         }
         if (jetNozzleR != null)
         {
-            jetNozzleR.thrustProportion = 0.5f * fanShare * healthR;
+            jetNozzleR.thrustProportion = detachedR ? 0f : 0.5f * fanShare * healthR;
             jetNozzleR.pitchThrust = 0f;
             jetNozzleR.rollThrust = 0f;
         }
@@ -777,7 +837,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             for (int i = 0; i < aeroParts.Length; i++)
             {
                 AeroPart part = aeroParts[i];
-                if (part == null) continue;
+                if (part == null || part.IsDetached()) continue;
                 float wantedDelta = (dragMult - 1f) * baseDrag[i];
                 float diff = wantedDelta - appliedDragDelta[i];
                 if (Mathf.Abs(diff) > 1e-4f)

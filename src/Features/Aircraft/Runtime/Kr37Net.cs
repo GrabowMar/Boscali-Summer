@@ -61,6 +61,8 @@ internal sealed class Kr37Net : MonoBehaviour, ISceneService
     internal static void ResetStatic()
     {
         Active.Clear();
+        Kr37Propulsion.Jets.Clear();
+        Kr37Propulsion.Swivels.Clear();
         Throttle.Clear();
         netHub = null;
     }

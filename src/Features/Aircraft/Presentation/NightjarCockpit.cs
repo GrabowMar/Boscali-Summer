@@ -477,12 +477,12 @@ internal sealed class NightjarCockpit : MonoBehaviour
             telemetryBound = true;
         }
         // Use two speed thresholds to avoid toggling during the takeoff roll.
-        if (telemetry != null && telemetry.Powered && IsTaxiing(taxi == null ? 20f : 25f))
+        if (telemetry != null && telemetry.Powered && IsTaxiing(taxi != null && taxi.Live ? 25f : 20f))
         {
             taxi ??= new NightjarTaxiDisplay(MainDisplay);
             taxi.Tick(aircraft.transform, telemetry.DisplayBrightness);
         }
-        else StopTaxiView();
+        else taxi?.Idle();
         if (telemetry != null)
         {
             if (ReserveNeedle != null)

@@ -667,3 +667,104 @@ internal sealed class Kr37LiverySwapper : MonoBehaviour
         }
     }
 }
+
+// Stock NavLights records on the KR-37's own anchors, in the Sv78Lights pattern: a lens with the
+// donor's materials and a small glow. Each record names its part, so a lost wingtip or boom goes dark.
+internal static class Kr37Lights
+{
+    internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
+    {
+        NavLights manager = aircraft.GetComponentInChildren<NavLights>(true);
+        if (manager == null || manager.navLights == null) return;
+        NavLights.NavLight[] original = manager.navLights;
+        NavLights.NavLight left = Find(original, "navLight_L");
+        NavLights.NavLight right = Find(original, "navLight_R");
+        NavLights.NavLight gear = Find(original, "gearLight_F");
+        // The donor wingtip glows sit inside the KR-37 wing. The gear light already rides the rebound nose leg.
+        foreach (NavLights.NavLight record in original)
+            if (record != null && record != gear && record.objects != null)
+                foreach (GameObject effect in record.objects)
+                    if (effect != null) effect.SetActive(false);
+
+        var records = new List<NavLights.NavLight>(4);
+        if (gear != null)
+        {
+            gear.part = gear.renderer.GetComponentInParent<UnitPart>(true);
+            // InstallModel hid every donor renderer, this glow among them (SkylarkLights does the same).
+            if (gear.objects != null)
+                foreach (GameObject effect in gear.objects)
+                    if (effect != null)
+                        foreach (Renderer r in effect.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+            records.Add(gear);
+        }
+        Mesh lens = Lens();
+        Add(records, aircraft, nodes, "NavLight_Port", left, lens, new Color(1f, 0.05f, 0.02f));
+        Add(records, aircraft, nodes, "NavLight_Stbd", right, lens, new Color(0.02f, 1f, 0.12f));
+        Add(records, aircraft, nodes, "NavLight_Tail", gear ?? left, lens, new Color(1f, 0.94f, 0.83f));
+        manager.aircraft = aircraft;
+        manager.navLights = records.ToArray();
+    }
+
+    private static NavLights.NavLight Find(NavLights.NavLight[] records, string name)
+    {
+        foreach (NavLights.NavLight record in records)
+            if (record != null && record.renderer != null && string.Equals(record.renderer.name, name, StringComparison.OrdinalIgnoreCase))
+                return record;
+        return null;
+    }
+
+    private static void Add(List<NavLights.NavLight> records, Aircraft aircraft, Dictionary<string, Transform> nodes,
+        string anchorName, NavLights.NavLight donor, Mesh mesh, Color color)
+    {
+        if (donor == null || !nodes.TryGetValue(anchorName, out Transform anchor) || anchor == null) return;
+        var go = new GameObject("Kr37Lamp_" + anchorName) { layer = anchor.gameObject.layer };
+        go.transform.SetParent(anchor, false);
+        go.transform.rotation = Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward);
+        go.transform.localScale = Vector3.one * 0.022f;
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer lens = go.AddComponent<MeshRenderer>();
+        lens.sharedMaterial = donor.renderer.sharedMaterial;
+        lens.shadowCastingMode = ShadowCastingMode.Off;
+        lens.receiveShadows = false;
+
+        var point = new GameObject("Kr37NavGlow_" + anchorName);
+        point.transform.SetParent(anchor, false);
+        Light light = point.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = color;
+        light.intensity = 0.45f;
+        light.range = 1.6f;
+        light.shadows = LightShadows.None;
+        point.SetActive(false);
+
+        records.Add(new NavLights.NavLight
+        {
+            renderer = lens,
+            objects = new[] { point },
+            litMaterial = donor.litMaterial,
+            part = anchor.GetComponentInParent<UnitPart>(true),
+            controlState = NavLights.ControlledState.Auto,
+        });
+    }
+
+    // A low cone (apex on +z), the same lens Sv78Lights builds.
+    private static Mesh Lens()
+    {
+        const int count = 12;
+        var vertices = new Vector3[count + 1];
+        var triangles = new int[count * 3];
+        vertices[0] = new Vector3(0f, 0f, 0.42f);
+        for (int i = 0; i < count; i++)
+        {
+            float a = i * Mathf.PI * 2f / count;
+            vertices[i + 1] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            triangles[i * 3] = 0;
+            triangles[i * 3 + 1] = i + 1;
+            triangles[i * 3 + 2] = (i + 1) % count + 1;
+        }
+        var mesh = new Mesh { name = "Kr37LightLens", vertices = vertices, triangles = triangles };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+}

@@ -117,7 +117,8 @@ internal sealed class KestrelDrone : MonoBehaviour
     {
         GlobalPosition here = missile.GlobalPosition();
         missile.UpdateRadarAlt();
-        if (GlaiveProfile.Crashing(missile.radarAlt, age)) { Remove(); return; }
+        // Crashes instead of vanishing: DroneWreckPatch drops the airframe as debris or kicks up dirt (yield 0, so no blast).
+        if (GlaiveProfile.Crashing(missile.radarAlt, age)) { Release(); missile.Detonate(missile.rb.velocity, false, true); return; }
         Designate();
         if (GroundHostile(objectiveUnit) && missile.NetworkHQ.TryGetKnownPosition(objectiveUnit, out GlobalPosition seen)) objective = seen;
         Vector3 toObjective = objective - here; toObjective.y = 0f;

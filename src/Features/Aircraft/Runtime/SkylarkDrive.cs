@@ -617,7 +617,8 @@ internal sealed class SkylarkDamage : MonoBehaviour
                 lastHp[i] = part.hitPoints;
                 partMaterials[i] = part.GetComponent<SkylarkPartMaterials>();
                 part.onApplyDamage += _ => OnPartDamaged(part);
-                part.onPartDetached += _ => OnPartDetached();
+                AudioClip tear = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
+                part.onPartDetached += _ => { AirframeEffects.PlayBreakSound(part, tear); OnPartDetached(); };
                 part.onParentDetached += _ => OnPartDetached();
             }
         }
@@ -640,7 +641,9 @@ internal sealed class SkylarkDamage : MonoBehaviour
     private void OnPartDamaged(AeroPart part)
     {
         visualsDirty = true;
-        if (aircraft == null || !aircraft.IsServer || part == null || part.IsDetached() || part.gameObject == aircraft.gameObject) return;
+        // Client-owned Skylarks break off the stock way on their owner (CheckAttachment); forcing it here would race that and
+        // send a second RpcBreakPart, which re-runs Detach on the host.
+        if (aircraft == null || !aircraft.IsServer || !aircraft.LocalSim || part == null || part.IsDetached() || part.gameObject == aircraft.gameObject) return;
         if (detachedSent.Contains(part)) return;
         // Critical cockpit stays attached until disintegrated so ejection / fatal descent remains intact.
         if (part == aircraft.cockpit && part.hitPoints > part.integrityThreshold) return;
@@ -650,6 +653,10 @@ internal sealed class SkylarkDamage : MonoBehaviour
         if (!shouldDetach) return;
 
         detachedSent.Add(part);
+        // Stock adds a part's streamlining to its parent only in CheckAttachment, which this forced detach skips.
+        UnitPart.AttachInfo attachment = part.attachInfo;
+        if (part.streamlining > 0f && attachment != null && !attachment.detachedFromParentPart && attachment.parentPart != null)
+            attachment.parentPart.ModifyDrag(part.streamlining);
         Vector3 velocity = part.rb != null ? part.rb.GetPointVelocity(part.transform.position)
             : aircraft.rb != null ? aircraft.rb.GetPointVelocity(part.transform.position) : Vector3.zero;
         aircraft.DetachPart(part.id, velocity, part.transform.position - aircraft.transform.position);
@@ -728,24 +735,15 @@ internal sealed class SkylarkDamage : MonoBehaviour
             float hp = part.hitPoints;
             if (Mathf.Abs(hp - lastHp[i]) <= .5f) continue;
 
-            // Repair sync: restore skin material _HitPoints, disintegration state, and server detach tracking.
-            if (hp > lastHp[i] + 5f)
+            // Heal sync (ARES, FallenAce): stock writes _HitPoints only on damage and never clears server detach tracking.
+            if (hp > lastHp[i])
             {
                 if (partMaterials[i] != null) partMaterials[i].SyncHitPoints(hp);
                 if (!part.IsDetached())
                 {
                     detachedSent.Remove(part);
-                    if (hp > part.integrityThreshold && part.disintegrateObjects != null)
-                    {
-                        part.fragmented = false;
-                        for (int k = 0; k < part.disintegrateObjects.Length; k++)
-                        {
-                            GameObject obj = part.disintegrateObjects[k];
-                            if (obj == null) continue;
-                            if (obj.TryGetComponent(out Renderer renderer)) renderer.enabled = true;
-                            obj.layer = part.gameObject.layer;
-                        }
-                    }
+                    // disintegrateObjects is empty, so SpawnFragments hid nothing; clearing the flag re-arms the debris burst.
+                    if (part.fragmented && hp > part.integrityThreshold) part.fragmented = false;
                 }
             }
             lastHp[i] = hp;
