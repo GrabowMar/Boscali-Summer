@@ -25,7 +25,7 @@ internal sealed class WarMapPins
     private float factor;
     private int count, occupiedCount;
     private (int revision, int preview, int front, int view, byte side, bool pick, bool planning,
-        bool economy, bool deposits, WarResource? filter, bool fronts, bool operations, int theme) previous;
+        bool economy, bool deposits, WarResource? filter, bool fronts, bool operations, int theme, int plants) previous;
 
     private sealed class Pin
     {
@@ -139,7 +139,8 @@ internal sealed class WarMapPins
         bool operations = planning && CommandOverlayState.WarLayerOperation;
         int selected = CommandOverlayState.SelectedFrontId;
         var state = (WarState.Revision, WarState.PreviewRevision, selected, CommandOverlayState.MapProjection.Revision,
-            side, MapPicker.IsBusy, planning, economy, deposits, filter, fronts, operations, AvStyleHost.FuiGeneration);
+            side, MapPicker.IsBusy, planning, economy, deposits, filter, fronts, operations, AvStyleHost.FuiGeneration,
+            WarResources.Revision);
         Matrix4x4 transform = root.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix;
         if (root.gameObject.activeSelf && previous == state && size == root.rect.size &&
             toSurface == transform && factor == map.mapDisplayFactor && projected == relief)
@@ -186,17 +187,18 @@ internal sealed class WarMapPins
         {
             resources ??= new WarResourceMarkers(root);
             resources.Begin();
-            // Front pins already own their space. Give local supplies priority when zoomed out.
+            // Front pins already own their space. Give friendly plants priority when zoomed out.
             for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < snapshot.Zones.Count && !resources.Full; i++)
+            for (int i = 0; i < WarResources.Count; i++)
             {
-                WarZoneView zone = snapshot.Zones[i];
-                if ((zone.Owner == side) != (pass == 0) ||
-                    !WarResources.TryDeposit(in zone, out WarResource kind, out int amount) ||
-                    (filter.HasValue && filter.Value != kind) || !Point(zone.X, zone.Z, out Vector2 at) ||
+                WarPlantView plant = WarResources.Plants[i];
+                var kind = (WarResource)i;
+                byte owner = WarMapRoute.TryZone(in snapshot, plant.ZoneId, out WarZoneView zone) ? zone.Owner : (byte)0;
+                if (!plant.Known || (owner == side) != (pass == 0) ||
+                    (filter.HasValue && filter.Value != kind) || !Point(plant.X, plant.Z, out Vector2 at) ||
                     !TryPlace(at, WarResourceMarkers.Width, out Rect rect, true)) continue;
                 Reserve(rect, economy ? 4f : 12f);
-                resources.Draw(at, rect, kind, amount, zone.Owner, side);
+                resources.Draw(at, rect, kind, plant.Standing ? WarResources.Yield(kind) : 0, owner, side);
             }
             resources.Commit();
             resources.Hover(this);

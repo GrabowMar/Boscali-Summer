@@ -135,20 +135,8 @@ internal static class OpsPlacement
     }
 
     /// <summary>Bare, dry, level terrain (no roads, roofs, water or trees) with nothing standing on the footprint.</summary>
-    internal static bool OpenGround(Vector3 desired, float half, out Vector3 ground)
-    {
-        if (!GroundPlacement.DryGround(desired, out ground)) return false;
-        for (int i = 0; i < 4; i++)
-        {
-            Vector3 corner = ground + new Vector3((i & 1) == 0 ? -half : half, 0f, (i & 2) == 0 ? -half : half);
-            if (!GroundPlacement.DryGround(corner, out Vector3 hit) || MathF.Abs(hit.y - ground.y) > MaxStepM) return false;
-        }
-        if (GroundPlacement.ObstructsAirfield(ground, half)) return false;
-        GlobalPosition at = ground.ToGlobalPosition();
-        if (ForestIndex.Shared.ContainsWithin(at.x, at.z, half * 1.5f)) return false;
-        return !Physics.CheckBox(ground + Vector3.up * (MaxStepM + 5f), new Vector3(half, 3.5f, half), Quaternion.identity,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-    }
+    internal static bool OpenGround(Vector3 desired, float half, out Vector3 ground) =>
+        GroundPlacement.OpenGround(desired, half, MaxStepM, half * 1.5f, out ground);
 
     private static bool Within(float ax, float az, float bx, float bz, float r)
     {

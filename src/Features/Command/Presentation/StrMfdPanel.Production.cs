@@ -139,7 +139,7 @@ internal sealed partial class StrMfdPanel
             string hint = !enabled ? "Category production is disabled for this mission."
                 : prod.IntactFactories == 0 && prod.SyntheticCapacity < 0.05f ? "No active industrial capacity."
                 : !seated ? "AI General managing factories — take Commander Seat above to adjust points or deploy brigades."
-                : shortage ? "Resource shortages are reducing industrial efficiency. Click a resource tile to view deposits."
+                : shortage ? "Resource shortages are reducing industrial efficiency. Click a resource tile to see its plant."
                 : string.Empty;
             BindCausalOrFallback(prodNotice, hint, shortage ? AvState.Caution : seated ? AvState.Info : AvState.Inert);
         }
@@ -378,7 +378,7 @@ internal sealed partial class StrMfdPanel
         }
     }
 
-    // Ported from VanillaMfdRebuild.Production.cs: 4 strategic resources with map deposit overlay toggle.
+    // Ported from VanillaMfdRebuild.Production.cs: 4 strategic resources, each tile toggles its plant on the map.
     private sealed class StrResourceStripPart : AvPart
     {
         private const float TileH = 44f, Gap = 5f;
@@ -414,9 +414,9 @@ internal sealed partial class StrMfdPanel
                 string shortName = kind switch
                 {
                     WarResource.Oil => "OIL",
-                    WarResource.Aluminium => "ALUM",
+                    WarResource.Metals => "METAL",
                     WarResource.RareEarths => "RARE",
-                    _ => "STEEL",
+                    _ => "URAN",
                 };
                 TMP_Text lbl = AvText.Make(rt, "Lbl", AvTextRole.Label, shortName, TextAlignmentOptions.MidlineLeft);
                 TMP_Text ratio = AvText.Make(rt, "Ratio", AvTextRole.DataSmall, "0/0", TextAlignmentOptions.MidlineRight);
@@ -484,7 +484,7 @@ internal sealed partial class StrMfdPanel
                 t.Bar.Value = sup > 0 ? Mathf.Clamp01((float)dem / sup) : (dem > 0 ? 1f : 0f);
                 string full = WarResources.Label(t.Kind);
                 AvTip.Set(t.Frame.rectTransform,
-                    $"{full}\nBase supply: {bal.BaseSupply}\nSynthetic bonus: +{bal.SyntheticBonus}\nTotal supply: {sup}\nDemand: {dem}\nEfficiency: {effPct:0}%\nClick to toggle map deposit overlay.");
+                    $"{full}\nBase supply: {bal.BaseSupply}\nSynthetic bonus: +{bal.SyntheticBonus}\nTotal supply: {sup}\nDemand: {dem}\nEfficiency: {effPct:0}%\nClick to show its plant on the map.");
                 PaintTile(t);
             }
             return anyShortage;

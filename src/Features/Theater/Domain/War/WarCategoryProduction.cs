@@ -284,7 +284,7 @@ internal static class WarCategoryProduction
             {
                 outputSummary = $"+{prod.ResourceBoostPct:0}% yield";
                 if (string.IsNullOrEmpty(breakdown))
-                    breakdown = "Oil, Aluminium, Rare Earths & Steel extraction";
+                    breakdown = "Oil, Metals, Rare Earths & Uranium plants";
             }
             else
             {

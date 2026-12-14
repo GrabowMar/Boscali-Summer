@@ -1551,6 +1551,55 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(2, client.AssetsIntel.ActiveUrbanSieges, "delta updates AssetsIntel");
         });
 
+        TestRunner.Run("Resource plants: one per resource, dealt to the sides, feeding whoever holds the territory", () =>
+        {
+            var model = new WarModel();
+            var a1 = new Zone(1, "A1", WarZoneKind.Airbase, 0f, 0f, owner: 1);
+            var t1 = new Zone(2, "T1", WarZoneKind.Town, 2000f, 0f, owner: 1);
+            var f1 = new Zone(3, "F1", WarZoneKind.Factory, 4000f, 0f, owner: 1);
+            var ops = new Zone(4, "OPS", WarZoneKind.OpsSite, 1000f, 1000f, owner: 1);
+            var mid = new Zone(5, "Mid", WarZoneKind.Town, 10000f, 0f, owner: 0);
+            var p2 = new Zone(6, "P2", WarZoneKind.Port, 16000f, 0f, owner: 2);
+            var t2 = new Zone(7, "T2", WarZoneKind.Town, 18000f, 0f, owner: 2);
+            var a2 = new Zone(8, "A2", WarZoneKind.Airbase, 20000f, 0f, owner: 2);
+            model.SetGraph(new[] { a1, t1, f1, ops, mid, p2, t2, a2 }, Array.Empty<Link>());
+            WarSnapshotView snap = model.ToSnapshotView();
+
+            var oil = new List<int>();
+            WarPlantSites.Candidates(snap.Zones, WarResource.Oil, oil);
+            TestRunner.AssertEqual(2, oil[0], "oil goes deepest into side 1's towns and factories");
+            TestRunner.Assert(oil.IndexOf(1) > oil.IndexOf(3), "airbases only after the side's other zones");
+            TestRunner.Assert(!oil.Contains(4), "never on an OPS site");
+            var pick = new List<int>();
+            WarPlantSites.Candidates(snap.Zones, WarResource.Metals, pick);
+            TestRunner.AssertEqual(7, pick[0], "metals go to side 2");
+            WarPlantSites.Candidates(snap.Zones, WarResource.RareEarths, pick);
+            TestRunner.AssertEqual(2, pick[0], "rare earths back to side 1");
+            WarPlantSites.Candidates(snap.Zones, WarResource.Uranium, pick);
+            TestRunner.AssertEqual(7, pick[0], "uranium to side 2");
+
+            try
+            {
+                WarResources.Plants[(int)WarResource.Oil] = new WarPlantView { Known = true, Standing = true, ZoneId = 2 };
+                TestRunner.AssertEqual(WarResources.Yield(WarResource.Oil), WarResources.Supply(in snap, 1, WarResource.Oil), "holder gets the output");
+                TestRunner.AssertEqual(0, WarResources.Supply(in snap, 2, WarResource.Oil), "the other side gets none");
+                WarEconomyModel.TickSide(model, 1, 0f);
+                WarResourceBalanceView held = model.GetOrCreateSideState(1).Economy.Resources[(int)WarResource.Oil];
+                TestRunner.AssertEqual((held.Demand * 3 + 3) / 4 + WarResources.Yield(WarResource.Oil), held.BaseSupply, "plant output on top of imports");
+
+                WarResources.Plants[(int)WarResource.Oil].Standing = false;
+                TestRunner.AssertEqual(0, WarResources.Supply(in snap, 1, WarResource.Oil), "a destroyed plant feeds nobody");
+                WarEconomyModel.TickSide(model, 1, 0f);
+                WarResourceBalanceView lost = model.GetOrCreateSideState(1).Economy.Resources[(int)WarResource.Oil];
+                TestRunner.AssertEqual((lost.Demand * 3 + 3) / 4, lost.BaseSupply, "imports alone cover three quarters of demand");
+                TestRunner.Assert(lost.Efficiency >= 0.75f, "losing a plant slows production but never stops it");
+            }
+            finally
+            {
+                WarResources.ClearPlants();
+            }
+        });
+
         TestRunner.EndSuite();
     }
 }

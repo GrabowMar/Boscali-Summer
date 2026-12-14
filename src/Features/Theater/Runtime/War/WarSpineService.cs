@@ -1575,7 +1575,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         return key;
     }
 
-    private FactionHQ FindHqForSide(byte side)
+    internal FactionHQ FindHqForSide(byte side)
     {
         if (side == 0) return null;
         if (sideHqCache.TryGetValue(side, out FactionHQ cached) && cached != null)

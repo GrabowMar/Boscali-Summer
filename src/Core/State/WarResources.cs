@@ -3,79 +3,63 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
-internal enum WarResource : byte { Oil, Aluminium, RareEarths, Steel }
+internal enum WarResource : byte { Oil, Metals, RareEarths, Uranium }
+
+/// <summary>A resource plant as every peer sees it: the stock building the host spawned for that resource.</summary>
+internal struct WarPlantView
+{
+    public bool Known, Standing;
+    public int ZoneId;
+    public float X, Z;
+}
 
 internal static class WarResources
 {
+    internal const int Count = 4;
+
+    // One plant per resource, indexed by WarResource. Theater's plant service writes it on every peer.
+    internal static readonly WarPlantView[] Plants = new WarPlantView[Count];
+    internal static int Revision;
+
     internal static string Label(WarResource kind) => kind switch
     {
         WarResource.Oil => "Oil",
-        WarResource.Aluminium => "Aluminium",
+        WarResource.Metals => "Metals",
         WarResource.RareEarths => "Rare earths",
-        _ => "Steel",
+        _ => "Uranium",
     };
 
-    // Deposits belong to the territory. Ownership, time, language and the local random
-    // stream never enter the assignment, so a captured site keeps the same material.
-    internal static bool TryDeposit(in WarZoneView zone, out WarResource kind, out int amount)
+    internal static string PlantName(WarResource kind) => kind switch
     {
-        kind = default;
-        amount = 0;
-        if (zone.Id <= 0 || !float.IsFinite(zone.X) || !float.IsFinite(zone.Z)) return false;
-        int n = zone.Id - 1;
-        kind = (WarResource)((n + n / 4) % 4);
-        int size = (n / 4 * 5 + n) % 3;
-        amount = kind switch
-        {
-            WarResource.Oil => 6 + size,
-            WarResource.Aluminium => 3 + size / 2,
-            WarResource.RareEarths => 2 + size / 2,
-            _ => 3 + size,
-        };
-        return true;
-    }
+        WarResource.Oil => "Oil Refinery",
+        WarResource.Metals => "Metal Works",
+        WarResource.RareEarths => "Rare Earth Plant",
+        _ => "Uranium Enrichment Plant",
+    };
 
-    // One oil plus one material per active line. Long-cycle ground products use rare earths.
-    internal static WarResource Needs(bool aircraft, string productKey, float nominalInterval) =>
-        aircraft ? WarResource.Aluminium : nominalInterval >= 600f ? WarResource.RareEarths : WarResource.Steel;
+    internal static int Yield(WarResource kind) => kind switch
+    {
+        WarResource.Oil => 12,
+        WarResource.Metals => 10,
+        WarResource.RareEarths => 6,
+        _ => 4,
+    };
 
+    // The plant feeds whoever holds its territory, and nobody while it lies destroyed.
     internal static int Supply(in WarSnapshotView snap, byte side, WarResource kind)
     {
-        if (side == 0 || snap.Zones == null) return 0;
-        int total = 0;
+        WarPlantView plant = Plants[(int)kind];
+        if (side == 0 || !plant.Standing || snap.Zones == null) return 0;
         for (int i = 0; i < snap.Zones.Count; i++)
-        {
-            WarZoneView z = snap.Zones[i];
-            if (z.Owner == side && TryDeposit(in z, out WarResource material, out int units) && material == kind)
-                total += units;
-        }
-        return total;
+            if (snap.Zones[i].Id == plant.ZoneId)
+                return snap.Zones[i].Owner == side ? Yield(kind) : 0;
+        return 0;
     }
 
-    internal static int Demand(IReadOnlyList<WarFactoryView> lines, WarResource kind)
+    internal static void ClearPlants()
     {
-        int count = 0;
-        for (int i = 0; i < lines.Count; i++)
-        {
-            WarFactoryView line = lines[i];
-            if (line.Idle) continue;
-            if (kind == WarResource.Oil || kind == Needs(line.Aircraft, line.OutputKey, line.NominalInterval)) count++;
-        }
-        return count;
-    }
-
-    private static float Coverage(in WarSnapshotView snap, byte side, IReadOnlyList<WarFactoryView> lines, WarResource kind)
-    {
-        int demand = Demand(lines, kind);
-        if (demand == 0) return 1f;
-        return System.Math.Min(1f, (float)Supply(in snap, side, kind) / demand);
-    }
-
-    internal static float Rate(in WarSnapshotView snap, byte side, IReadOnlyList<WarFactoryView> lines, WarProductView product)
-    {
-        WarResource material = Needs(product.Aircraft, product.Key, product.MinInterval);
-        float coverage = System.Math.Min(Coverage(in snap, side, lines, WarResource.Oil), Coverage(in snap, side, lines, material));
-        return 0.5f + 0.5f * coverage;
+        Array.Clear(Plants, 0, Count);
+        Revision++;
     }
 }
 
