@@ -86,6 +86,9 @@ internal abstract class GroundTemplate
     // Runtime components (procedural animation, special behaviour), added last, with or without art.
     protected virtual void AddBehaviour(GroundBuild build) { }
 
+    // True when our art sits on the donor's visible body (the command posts' stock trucks): its burnt wreck stays too.
+    protected virtual bool KeepsDonorBody => false;
+
     internal void Unlist(Encyclopedia encyclopedia)
     {
         if (Definition != null) encyclopedia.vehicles.Remove(Definition);
@@ -181,7 +184,7 @@ internal abstract class GroundTemplate
             if (build.HasArt)
             {
                 BindArt(build);
-                GroundBinding.SetWreck(build); // the donor's burnt hull would outlive our model
+                GroundBinding.SetWreck(build, KeepsDonorBody); // the donor's burnt hull would outlive our model
             }
             AddBehaviour(build);
             GroundBinding.SetMass(prefab, def.mass);
