@@ -192,7 +192,6 @@ internal sealed class TheaterModule : FeatureModule
             ctx.AddSceneService<WarFrontMapLayer>(68);
             ctx.AddSceneService<EventsAlertBanner>(75).Configure(eventsSettings);
             ctx.AddSceneService<EncyclopediaWindow>(76).Configure(eventsSettings);
-            ctx.AddMfdPage(new EventsMfdPanel(eventsSettings));
             ctx.AddMfdPage(new EncyclopediaMfdPanel(eventsSettings));
         }
 

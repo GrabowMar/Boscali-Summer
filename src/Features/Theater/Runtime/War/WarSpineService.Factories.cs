@@ -769,12 +769,6 @@ internal sealed partial class WarSpineService
 
             if (dt > 0f)
             {
-                if (econ.PendingTreasuryGrant > 0f)
-                {
-                    TreasuryCredit.Add(hq, econ.PendingTreasuryGrant);
-                    econ.PendingTreasuryGrant = 0f;
-                }
-
                 float econShare = WarCategoryProduction.ComputeShare(prod, WarProductionCategory.Economy);
                 float cashIn = econ.IncomePerMin * (0.35f + 0.65f * econShare) * (dt / 60f);
                 if (cashIn > 0f)
@@ -796,7 +790,6 @@ internal sealed partial class WarSpineService
 
         float effMult = prod.IndustrialEfficiencyPct / 100f;
         int totalPts = Math.Max(1, prod.TotalPoints());
-        WarFocusModifiers mods = WarFocusTree.ComputeModifiers(side, sideState.Focus.CompletedMask);
         bool isPrimeva = IsPrimevaFaction(side, hq);
         WarBrigadeCatalog.ComputeBrigadeDeficits(model, side, brigadeDeficitScratch, isPrimeva);
 
@@ -808,14 +801,7 @@ internal sealed partial class WarSpineService
             var cat = (WarProductionCategory)c;
             bool useDeficitBias = cat == WarProductionCategory.ArmorMech || cat == WarProductionCategory.SamSupport;
             float share = prod.Points[c] / (float)totalPts;
-            float catMult = cat switch
-            {
-                WarProductionCategory.LightAir => mods.LightAirMult,
-                WarProductionCategory.HeavyRotaryAir => mods.HeavyAirMult,
-                WarProductionCategory.ArmorMech => mods.ArmorMechMult,
-                WarProductionCategory.SamSupport => mods.SamSupportMult,
-                _ => 1f,
-            };
+            float catMult = WarCategoryProduction.CategoryOutputMult(model, side, cat);
 
             // Each intact factory point produces at ~1.0 baseline unit cadence scaled by category share & modifiers.
             prod.Progress[c] += effCapacity * share * effMult * catMult * dt;

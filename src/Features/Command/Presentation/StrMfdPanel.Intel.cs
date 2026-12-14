@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 // 1. Theater Balance (Territory, Airbases/Cities, Brigades, Vehicles, Casualties, Morale, Supply)
 // 2. Frontline, Trench & Urban Siege Ledger
 // 3. Enemy Reconnaissance (Fog of War — ReadIntelFow) + Spotted Enemy Generals / Command Trucks
-// 4. Stacked Active Modifiers (Friendly + Enemy), Automated Naval/Air Posture (AssetsIntel), and World Events Feed.
+// 4. Automated Naval/Air Posture (AssetsIntel) and World Events Feed. Every modifier lives in FAC -> Politics.
 internal sealed partial class StrMfdPanel
 {
     private static readonly string[] IntelBalanceKeys =
@@ -54,16 +54,10 @@ internal sealed partial class StrMfdPanel
     private StrSectionBar intelSpottedCmdSection;
     private StrSpottedGeneralsPart intelSpottedGenerals;
 
-    private StrSectionBar intelFriendlyModSection;
-    private StrReadOnlyModifierList intelFriendlyMods;
-    private StrSectionBar intelEnemyModSection;
-    private StrReadOnlyModifierList intelEnemyMods;
-
     private StrSectionBar intelPostureSection;
     private StrTheaterPosturePart intelPosturePart;
 
     private StrSectionBar intelEventsSection;
-    private AvNote intelCabinetInfo;
     private StrCardBanner intelWorldEventBanner;
     private StrReadOnlyEventFeedPart intelEventFeed;
 
@@ -156,18 +150,11 @@ internal sealed partial class StrMfdPanel
         intelSpottedCmdSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Spotted enemy commanders", string.Empty, AvIcon.Skull)));
         intelSpottedGenerals = Live(TabIntel, page.Add(new StrSpottedGeneralsPart(page.Content)));
 
-        // 4. Stacked Read-Only Modifiers, Automated Naval/Air Posture, and World Events Feed.
-        intelFriendlyModSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Friendly modifiers", string.Empty, AvIcon.Check)));
-        intelFriendlyMods = Live(TabIntel, page.Add(new StrReadOnlyModifierList(page.Content, "No active modifiers on our side.")));
-
-        intelEnemyModSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Enemy modifiers", string.Empty, AvIcon.AlertTriangle)));
-        intelEnemyMods = Live(TabIntel, page.Add(new StrReadOnlyModifierList(page.Content, "No active modifiers observed on enemy side.")));
-
+        // 4. Automated Naval/Air Posture and World Events Feed.
         intelPostureSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "Naval & air posture", string.Empty, AvIcon.Plane)));
         intelPosturePart = Live(TabIntel, page.Add(new StrTheaterPosturePart(page.Content)));
 
         intelEventsSection = Live(TabIntel, page.Add(new StrSectionBar(page.Content, "World events & feed", string.Empty, AvIcon.World)));
-        intelCabinetInfo = Live(TabIntel, page.Add(new AvNote(page.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true }));
         intelWorldEventBanner = Live(TabIntel, page.Add(new StrCardBanner(page.Content)));
         intelEventFeed = Live(TabIntel, page.Add(new StrReadOnlyEventFeedPart(page.Content)));
     }
@@ -182,14 +169,9 @@ internal sealed partial class StrMfdPanel
         intelReconZones = null;
         intelSpottedCmdSection = null;
         intelSpottedGenerals = null;
-        intelFriendlyModSection = null;
-        intelFriendlyMods = null;
-        intelEnemyModSection = null;
-        intelEnemyMods = null;
         intelPostureSection = null;
         intelPosturePart = null;
         intelEventsSection = null;
-        intelCabinetInfo = null;
         intelWorldEventBanner = null;
         intelEventFeed = null;
         intelUrbanRows.Clear();
@@ -269,22 +251,6 @@ internal sealed partial class StrMfdPanel
             : scratch.SpottedGenerals.Count.ToString(CultureInfo.InvariantCulture) + " tracked");
         intelSpottedGenerals.Bind(scratch.SpottedGenerals, now);
 
-        // 4. Stacked Read-Only Modifiers (Friendly + Enemy — ZERO side switchers, ZERO pagination).
-        WarIntel.CollectModifiers(in snap, side, enemy, scratch.Modifiers);
-        scratch.FriendlyModifiers.Clear();
-        scratch.EnemyModifiers.Clear();
-        for (int i = 0; i < scratch.Modifiers.Count; i++)
-        {
-            WarModifierRow m = scratch.Modifiers[i];
-            if (m.OnEnemy) scratch.EnemyModifiers.Add(m);
-            else scratch.FriendlyModifiers.Add(m);
-        }
-        intelFriendlyModSection.SetSummary(scratch.FriendlyModifiers.Count.ToString(CultureInfo.InvariantCulture) + " active");
-        intelFriendlyMods.Bind(scratch.FriendlyModifiers, now);
-
-        intelEnemyModSection.SetSummary(scratch.EnemyModifiers.Count.ToString(CultureInfo.InvariantCulture) + " active");
-        intelEnemyMods.Bind(scratch.EnemyModifiers, now);
-
         // Automated Naval / Air Posture Summary.
         WarDoctrine doc = WarState.GetDoctrine(side);
         string docLabel = doc == WarDoctrine.None ? "None" : StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(doc));
@@ -292,14 +258,6 @@ internal sealed partial class StrMfdPanel
         intelPosturePart.Bind(in assetsIntel, docLabel, AvNum.PercentWhole(WarState.GetOpsCostFactor(side)));
 
         // World Events & Read-Only Feed.
-        WarCabinetCardView card = WarState.GetCabinetCard(side);
-        bool pendingCard = card.Valid && card.ChosenIndex < 0;
-        intelCabinetInfo.Set(
-            pendingCard
-                ? "Cabinet decision pending in FAC -> Politics: " + StrUiKit.MixedTitle(card.Title) + " (" + AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, card.ExpiresAt - now))) + ")"
-                : string.Empty,
-            AvState.Caution);
-
         WarWorldEventView ev = snap.ActiveWorldEvent;
         intelWorldEventBanner.SetShown(ev.Active);
         if (ev.Active)
@@ -1127,136 +1085,6 @@ internal sealed partial class StrMfdPanel
             r.NameText.color = AvInk.Ink;
             r.StatusText.color = r.InTransit ? AvInk.State(AvState.Caution) : AvInk.Hostile;
             r.AgeText.color = AvInk.Dim;
-        }
-    }
-
-    // Pure read-only stacked Modifier list (NO pagination, NO side switcher, NO buttons).
-    private sealed class StrReadOnlyModifierList : AvPart
-    {
-        private const int MaxRows = 16;
-        private const float HeadH = 20f, RowH = 26f;
-
-        private readonly TMP_Text[] headers = new TMP_Text[3];
-        private readonly Image headRule;
-        private readonly ModSlot[] rows = new ModSlot[MaxRows];
-        private readonly AvNote emptyNote;
-        private int count;
-
-        private sealed class ModSlot
-        {
-            public RectTransform Rect;
-            public Image Hairline;
-            public TMP_Text Name, Effect, Left;
-            public bool Positive, Perm;
-        }
-
-        public StrReadOnlyModifierList(RectTransform parent, string emptyText)
-        {
-            Rect = AvLay.Child(parent, "ReadOnlyModList");
-            string[] cols = { "MODIFIER", "EFFECT", "LEFT" };
-            for (int i = 0; i < 3; i++)
-            {
-                headers[i] = AvText.Make(Rect, "H" + i, AvTextRole.Label, cols[i],
-                    i == 2 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
-                headers[i].fontStyle = FontStyles.UpperCase;
-                headers[i].raycastTarget = false;
-                AvText.Fit(headers[i], false);
-            }
-            headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
-            headRule.raycastTarget = false;
-
-            for (int i = 0; i < MaxRows; i++)
-            {
-                var r = new ModSlot { Rect = AvLay.Child(Rect, "ModRow" + i) };
-                r.Hairline = AvLay.Solid(r.Rect, "Rule", Color.clear);
-                r.Hairline.raycastTarget = false;
-                r.Name = AvText.Make(r.Rect, "Name", AvTextRole.ProseSmall, string.Empty);
-                r.Effect = AvText.Make(r.Rect, "Effect", AvTextRole.DataSmall, string.Empty);
-                r.Left = AvText.Make(r.Rect, "Left", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);
-                r.Name.raycastTarget = r.Effect.raycastTarget = r.Left.raycastTarget = false;
-                AvText.Fit(r.Name, false);
-                AvText.Fit(r.Effect, false);
-                AvText.Fit(r.Left, false);
-                r.Name.overflowMode = TextOverflowModes.Ellipsis;
-                r.Rect.gameObject.SetActive(false);
-                rows[i] = r;
-            }
-
-            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 20f };
-            emptyNote.Set(emptyText);
-            Restyle();
-        }
-
-        public void Bind(List<WarModifierRow> items, float gameTime)
-        {
-            int next = items != null ? Mathf.Min(items.Count, MaxRows) : 0;
-            bool changed = next != count;
-            count = next;
-            emptyNote.SetShown(count == 0);
-
-            for (int i = 0; i < MaxRows; i++)
-            {
-                ModSlot r = rows[i];
-                bool show = i < count;
-                AvBind.Active(r.Rect, show);
-                if (!show) continue;
-                WarModifierRow m = items[i];
-                string label = StrUiKit.MixedTitle(m.Label) + (m.Copies > 1 ? " ×" + m.Copies.ToString(CultureInfo.InvariantCulture) : string.Empty);
-                AvText.Set(r.Name, label);
-                AvText.Set(r.Effect, m.Effect.ToLowerInvariant());
-                string ttl = WarIntel.TtlText(m.Until, gameTime).ToLowerInvariant();
-                AvText.Set(r.Left, ttl);
-                r.Positive = !m.Effect.StartsWith("-", StringComparison.Ordinal) && !string.Equals(m.Effect, "FROZEN", StringComparison.Ordinal);
-                r.Perm = string.Equals(ttl, "perm", StringComparison.Ordinal);
-                PaintRow(r);
-            }
-            if (changed) Changed();
-        }
-
-        public override float Measure(float width) => HeadH + (count == 0 ? 22f : count * RowH);
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            const float pad = 6f, gap = 6f, wEffect = 148f, wLeft = 52f;
-            float wName = Mathf.Max(50f, s.W - wEffect - wLeft - 2f * pad - 2f * gap);
-            float x0 = pad, x1 = x0 + wName + gap, x2 = x1 + wEffect + gap;
-
-            AvLay.Place(headers[0].rectTransform, x0, 0f, wName, HeadH);
-            AvLay.Place(headers[1].rectTransform, x1, 0f, wEffect, HeadH);
-            AvLay.Place(headers[2].rectTransform, x2, 0f, wLeft, HeadH);
-            AvLay.Place(headRule.rectTransform, 0f, HeadH - 1f, s.W, 1f);
-
-            if (count == 0)
-            {
-                emptyNote.Place(new AvSlot(pad, HeadH + 2f, s.W - 2f * pad, 18f));
-                return;
-            }
-            for (int i = 0; i < count; i++)
-            {
-                ModSlot r = rows[i];
-                AvLay.Place(r.Rect, 0f, HeadH + i * RowH, s.W, RowH);
-                AvLay.Place(r.Hairline.rectTransform, 0f, RowH - 1f, s.W, 1f);
-                AvLay.Place(r.Name.rectTransform, x0, 0f, wName, RowH);
-                AvLay.Place(r.Effect.rectTransform, x1, 0f, wEffect, RowH);
-                AvLay.Place(r.Left.rectTransform, x2, 0f, wLeft, RowH);
-            }
-        }
-
-        public override void Restyle()
-        {
-            for (int i = 0; i < 3; i++) headers[i].color = AvInk.Dim;
-            headRule.color = AvInk.Hairline;
-            emptyNote.Restyle();
-            for (int i = 0; i < MaxRows; i++) PaintRow(rows[i]);
-        }
-
-        private static void PaintRow(ModSlot r)
-        {
-            r.Hairline.color = AvInk.Hairline.WithAlpha(0.38f);
-            r.Name.color = AvInk.Ink;
-            r.Effect.color = r.Positive ? AvInk.State(AvState.Ready) : AvInk.State(AvState.Danger);
-            r.Left.color = r.Perm ? AvInk.Muted : AvInk.Ink;
         }
     }
 

@@ -16,7 +16,6 @@ internal static class MfdSlots
     public const string Str = "STR";
     public const string Rad = "RAD";
     public const string Set = "SET";
-    public const string Events = "EVN";
     public const string Encyclopedia = "ENC";
     public const string Comms = "COM";
     public const string Weather = "ENV";

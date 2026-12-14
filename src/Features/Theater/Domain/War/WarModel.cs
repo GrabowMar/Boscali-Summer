@@ -39,7 +39,6 @@ internal sealed class WarModel
     private int cachedViewRevision = -1;
     private byte cachedViewSide;
     private WarSnapshotView cachedView = WarSnapshotView.Empty;
-    private int nextCardSerial = 1;
     private int nextFrontId = 1;
     private int nextBrigadeId = 1;
     private int nextContractId = 1;
@@ -101,7 +100,6 @@ internal sealed class WarModel
         flares.Clear();
         activeWorldEvent = new WarWorldEvent();
         assetsIntel = default;
-        nextCardSerial = 1;
         nextFrontId = 1;
         nextBrigadeId = 1;
         nextContractId = 1;
@@ -484,7 +482,6 @@ internal sealed class WarModel
     }
 
     public int AllocateEffectId() => nextInternalEffectId++;
-    public int AllocateCardSerial() => nextCardSerial++;
     public int AllocateContractId() => nextContractId++;
 
     public WarSideState GetOrCreateSideState(byte side)
@@ -496,7 +493,6 @@ internal sealed class WarModel
 
     public float GetMorale(byte side) => side != 0 && sideStates.TryGetValue(side, out WarSideState st) ? st.Morale : 50f;
     public WarDoctrine GetDoctrine(byte side) => side != 0 && sideStates.TryGetValue(side, out WarSideState st) ? st.Doctrine : WarDoctrine.None;
-    public WarCabinetCardView GetCabinetCardView(byte side) => side != 0 && sideStates.TryGetValue(side, out WarSideState st) && st.ActiveCard != null ? st.ActiveCard.ToView() : default;
 
     public void SetMorale(byte side, float morale)
     {
@@ -567,6 +563,9 @@ internal sealed class WarModel
 
     public float EvaluateStat(WarEffectTargetKind targetKind, int targetId, string stat, float baseValue, out bool frozen) =>
         ZoneCaptureRules.EvaluateStat(effects, targetKind, targetId, stat, baseValue, GameTime, out frozen);
+
+    /// <summary>A side-wide stat multiplier (1 = no change) from every effect in force: traits, focuses, events, doctrines, generals, morale.</summary>
+    public float SideStat(byte side, string stat) => EvaluateStat(WarEffectTargetKind.Side, side, stat, 1f, out _);
 
     public void RebuildFronts(bool preserveExistingFrontMeta = true)
     {
@@ -813,26 +812,11 @@ internal sealed class WarModel
 
     private static WarSideSnapshot ExportSide(WarSideState st)
     {
-        WarCabinetCardSnapshot cardSnap = default;
-        if (st.ActiveCard != null)
-        {
-            WarCabinetCard c = st.ActiveCard;
-            var choices = new WarCabinetChoiceSnapshot[c.Choices.Length];
-            for (int i = 0; i < choices.Length; i++)
-                choices[i] = new WarCabinetChoiceSnapshot { Label = c.Choices[i].Label, Summary = c.Choices[i].Summary };
-            cardSnap = new WarCabinetCardSnapshot
-            {
-                Serial = c.Serial, Kind = c.Kind, Side = c.Side, Title = c.Title, Prompt = c.Prompt,
-                ArtKey = c.ArtKey, ExpiresAt = c.ExpiresAt, DefaultChoice = c.DefaultChoice,
-                ChosenIndex = c.ChosenIndex, ChosenBy = c.ChosenBy, Choices = choices,
-            };
-        }
         return new WarSideSnapshot
         {
             Side = st.Side,
             Morale = st.Morale,
             Doctrine = st.Doctrine,
-            Card = cardSnap,
             CategoryPoints = CloneInts(st.Production.Points),
             ActiveFocusId = st.Focus.ActiveFocusId,
             ActiveFocusElapsed = st.Focus.ActiveElapsedSec,
@@ -1205,21 +1189,6 @@ internal sealed class WarModel
             WarSideState st = GetOrCreateSideState(ss.Side);
             st.Morale = Math.Clamp(ss.Morale, 0f, 100f);
             st.Doctrine = ss.Doctrine;
-            if (ss.Card.Serial > 0)
-            {
-                WarCabinetChoiceSnapshot[] src = ss.Card.Choices;
-                var choices = src != null ? new WarCabinetChoice[src.Length] : Array.Empty<WarCabinetChoice>();
-                for (int c = 0; c < choices.Length; c++)
-                    choices[c] = new WarCabinetChoice(src[c].Label, src[c].Summary);
-                st.ActiveCard = new WarCabinetCard
-                {
-                    Serial = ss.Card.Serial, Kind = ss.Card.Kind, Side = ss.Card.Side,
-                    Title = ss.Card.Title, Prompt = ss.Card.Prompt, ArtKey = ss.Card.ArtKey,
-                    ExpiresAt = ss.Card.ExpiresAt, DefaultChoice = ss.Card.DefaultChoice,
-                    ChosenIndex = ss.Card.ChosenIndex, ChosenBy = ss.Card.ChosenBy, Choices = choices,
-                };
-            }
-
             if (ss.CategoryPoints != null && ss.CategoryPoints.Length == WarCategoryProduction.CategoryCount)
             {
                 int sum = 0;

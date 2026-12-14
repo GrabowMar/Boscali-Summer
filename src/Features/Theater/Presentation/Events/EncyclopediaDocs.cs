@@ -54,7 +54,7 @@ internal static class EncyclopediaDocs
         new EncyclopediaDocEntry(
             "FIELD MANUAL / 02",
             "WORLD EVENTS & SUPEREVENTS",
-            "One theater event runs at a time and applies real supply, pool income, readiness, defense, or OPS cost modifiers across the war model. Minor and Medium dispatches rotate steadily; when theater momentum tilts, the director can escalate to Superevents with sharper swings and a top-of-screen bulletin. Open EVN > DISPATCH to track the live clock and mission history, or EVN > DOSSIERS to review all authored events."),
+            "One theater event runs at a time and applies real supply, pool income, readiness, defense, or OPS cost modifiers across the war model. Minor and Medium dispatches rotate steadily; when theater momentum tilts, the director can escalate to Superevents with sharper swings and a top-of-screen bulletin. FAC > POLITICS lists the live event and its clock beside every other modifier in force; the event dossiers here cover every authored event."),
 
         new EncyclopediaDocEntry(
             "FIELD MANUAL / 03",
@@ -64,7 +64,7 @@ internal static class EncyclopediaDocs
         new EncyclopediaDocEntry(
             "FIELD MANUAL / 04",
             "FACTION ECONOMY, POLITICS & PRODUCTION",
-            "FAC consolidates your national dashboard: Economy tracks factory output, manpower, and war treasury; Politics runs national focus trees (chosen by the seated commander or AI staff) and cabinet decisions; Production lets you steer industrial allocation across broad armament and economy categories."),
+            "FAC consolidates your national dashboard: Economy tracks factory output, manpower, and war treasury; Politics shows morale, every modifier in force (the live theater event among them) and the national focus tree, chosen by the seated commander or AI staff; Production lets you steer industrial allocation across broad armament and economy categories."),
 
         new EncyclopediaDocEntry(
             "FIELD MANUAL / 05",

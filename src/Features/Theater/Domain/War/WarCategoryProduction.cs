@@ -202,7 +202,6 @@ internal static class WarCategoryProduction
         WarSideState sideState = model.GetOrCreateSideState(side);
         WarSideCategoryState prod = sideState.Production;
         WarSideEconomyState econ = sideState.Economy;
-        WarFocusModifiers mods = WarFocusTree.ComputeModifiers(side, sideState.Focus.CompletedMask);
 
         int total = Math.Max(1, prod.TotalPoints());
         float econShare = prod.Points[(int)WarProductionCategory.Economy] / (float)total;
@@ -220,8 +219,8 @@ internal static class WarCategoryProduction
             }
         }
 
-        float factoryMult = mods.FactoryRateMult;
-        prod.ResourceBoostPct = resShare * 200f + mods.ResourceYieldPct;
+        float factoryMult = model.SideStat(side, "factory_output");
+        prod.ResourceBoostPct = resShare * 200f + (model.SideStat(side, "resource_yield") - 1f) * 100f;
 
         float minResourceEff = 1f;
         if (prod.HasSyncedIndustrialEfficiency && prod.SyncedIndustrialEfficiencyPct > 0f)
@@ -246,8 +245,17 @@ internal static class WarCategoryProduction
         }
 
         // Synthetic capacity growth per minute from Economy allocation
-        prod.EconomyGrowthPerMin = effCapacity * econShare * 0.08f * factoryMult * mods.EconomyIncomeMult;
+        prod.EconomyGrowthPerMin = effCapacity * econShare * 0.08f * factoryMult * model.SideStat(side, "income");
     }
+
+    public static float CategoryOutputMult(WarModel model, byte side, WarProductionCategory cat) => cat switch
+    {
+        WarProductionCategory.LightAir => model.SideStat(side, "light_air"),
+        WarProductionCategory.HeavyRotaryAir => model.SideStat(side, "heavy_air"),
+        WarProductionCategory.ArmorMech => model.SideStat(side, "armor_output"),
+        WarProductionCategory.SamSupport => model.SideStat(side, "sam_output"),
+        _ => 1f,
+    };
 
     public static WarCategoryProductionView BuildView(WarModel model, byte side, bool enabled)
     {
@@ -257,7 +265,6 @@ internal static class WarCategoryProduction
         WarSideState sideState = model.GetOrCreateSideState(side);
         WarSideCategoryState prod = sideState.Production;
         WarSideEconomyState econ = sideState.Economy;
-        WarFocusModifiers mods = WarFocusTree.ComputeModifiers(side, sideState.Focus.CompletedMask);
         RecomputeDerivedMetrics(model, side);
 
         int total = Math.Max(1, prod.TotalPoints());
@@ -275,7 +282,7 @@ internal static class WarCategoryProduction
             string breakdown = prod.CategoryBreakdowns[i];
             if (cat == WarProductionCategory.Economy)
             {
-                float fundsPerMin = (econ.IncomePerMin > 0f ? econ.IncomePerMin * share : effCapacity * share * 60f) * mods.EconomyIncomeMult;
+                float fundsPerMin = (econ.IncomePerMin > 0f ? econ.IncomePerMin * share : effCapacity * share * 60f) * model.SideStat(side, "income");
                 outputSummary = $"+${fundsPerMin:0}K/min · +{prod.EconomyGrowthPerMin:0.00} fac/min";
                 if (string.IsNullOrEmpty(breakdown))
                     breakdown = "Treasury cashflow, GDP growth & synthetic plants";
@@ -288,14 +295,7 @@ internal static class WarCategoryProduction
             }
             else
             {
-                float catMult = cat switch
-                {
-                    WarProductionCategory.LightAir => mods.LightAirMult,
-                    WarProductionCategory.HeavyRotaryAir => mods.HeavyAirMult,
-                    WarProductionCategory.ArmorMech => mods.ArmorMechMult,
-                    WarProductionCategory.SamSupport => mods.SamSupportMult,
-                    _ => 1f,
-                };
+                float catMult = CategoryOutputMult(model, side, cat);
                 float unitsPerMin = effCapacity * share * effMult * catMult * BaseCategoryUnitsPerMin(cat);
                 int stock = prod.CategoryStocks[i];
                 outputSummary = $"{unitsPerMin:0.00}/min · {stock} stock";

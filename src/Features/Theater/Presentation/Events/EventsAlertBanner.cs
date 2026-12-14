@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Theater.Presentation.Events;
 /// <summary>
 /// Sleek Kit v2 Superevent alert banner: appears cleanly at top-center when a Super-tier
 /// theater event triggers, showing poster art, title, modifier readout, live countdown bar,
-/// and quick jump to EVN. Zero bloated FX shaders.
+/// and quick jump to FAC -> Politics. Zero bloated FX shaders.
 /// </summary>
 [DefaultExecutionOrder(75)]
 internal sealed class EventsAlertBanner : MonoBehaviour, ISceneService
@@ -140,12 +140,12 @@ internal sealed class EventsAlertBanner : MonoBehaviour, ISceneService
         if (canvasGo != null) canvasGo.SetActive(false);
     }
 
-    private void OpenEventsPanel()
+    private void OpenPolitics()
     {
         Hide();
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map != null && !DynamicMap.mapMaximized) map.Maximize();
-        AvConsole.Open(MfdSlots.Events, "DISPATCH");
+        AvConsole.Open("FAC", "POLITICS");
     }
 
     private void EnsureUi()
@@ -193,7 +193,7 @@ internal sealed class EventsAlertBanner : MonoBehaviour, ISceneService
         AvLay.Place(titleText.rectTransform, tx, 24f, tw, 24f);
         AvLay.Place(summaryText.rectTransform, tx, 49f, tw, 20f);
 
-        openBtn = AvControl.Make(root, new AvControl.Spec("EVN", OpenEventsPanel, AvButtonStyle.Quiet, AvIcon.Broadcast));
+        openBtn = AvControl.Make(root, new AvControl.Spec("FAC", OpenPolitics, AvButtonStyle.Quiet, AvIcon.Broadcast));
         openBtn.SingleLine();
         AvLay.Place(openBtn.Rect, Width - 74f, 44f, 66f, 24f);
 

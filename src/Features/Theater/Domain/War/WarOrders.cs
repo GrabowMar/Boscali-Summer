@@ -498,16 +498,6 @@ internal sealed class WarCommandController
         return WarTheaterRules.SetDoctrine(model, side, doctrine);
     }
 
-    public WarOrderResult PickCabinetChoice(
-        WarModel model, byte side, ulong actorId, bool isSingleplayer, int serial, int choiceIndex, string chosenBy)
-    {
-        if (model == null || !model.HasGraph)
-            return new WarOrderResult(false, "Theater not active");
-        if (!CheckSeatAuthority(side, actorId, isSingleplayer, out WarOrderResult denied))
-            return denied;
-        return WarTheaterRules.PickCabinetChoice(model, side, serial, choiceIndex, chosenBy);
-    }
-
     public WarOrderResult DeployBrigade(
         WarModel model,
         byte side,

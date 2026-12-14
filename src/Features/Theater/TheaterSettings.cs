@@ -22,7 +22,7 @@ internal sealed class EventsSettings
     {
         SettingsSection s = ctx.Settings("Events");
         Enabled = s.Switch("Enabled", true,
-            "Run the rotating world-event director: one curated event at a time with its real gameplay modifier, shown on the EVN bezel screen. On the host this stops rotation; on a client it hides the panel and alert only, because the host's events still price support for that player.");
+            "Run the rotating world-event director: one curated event at a time with its real gameplay modifier, shown on FAC -> Politics. On the host this stops rotation; on a client it hides the panel and alert only, because the host's events still price support for that player.");
         SuperEventsEnabled = s.HostToggle(1, "SuperEventsEnabled", true,
             "Let the director escalate to scripted superevents: rare, faction-targeted interventions that fund, supply and price the theater toward a story. Host-authoritative; off leaves minor and medium events only.",
             MfdStrings.Settings.Superevents,
@@ -41,12 +41,12 @@ internal sealed class EventsSettings
             "Longest calm period between events.",
             new AcceptableValueRange<int>(10, 1800));
         HistoryLength = s.Entry("HistoryLength", 16,
-            "How many finished events the EVN screen keeps and shows this mission.",
+            "How many finished events the theater keeps this mission.",
             new AcceptableValueRange<int>(0, 16));
         AlertsEnabled = s.Toggle("AlertsEnabled", true,
             "Show the superevent alert banner when one begins. Client-local: every player chooses for themselves.");
         PicturesEnabled = s.ClientToggle("PicturesEnabled", true,
-            "Show event artwork. OFF replaces pictures in EVN cards, archive dossiers and superevent alerts with a generic event symbol. Client-local; applies now without changing event effects.",
+            "Show event artwork. OFF replaces pictures in event cards, archive dossiers and superevent alerts with a generic event symbol. Client-local; applies now without changing event effects.",
             MfdStrings.Settings.EventPictures,
             "Show event artwork. OFF uses a generic event symbol in event cards, archive dossiers and alerts. Applies now.",
             SettingsTab.Visuals, "MISSIONS");

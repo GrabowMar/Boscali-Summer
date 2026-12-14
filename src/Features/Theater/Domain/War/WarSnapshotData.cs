@@ -199,7 +199,6 @@ internal struct WarSideSnapshot
     public byte Side;
     public float Morale;
     public WarDoctrine Doctrine;
-    public WarCabinetCardSnapshot Card;
 
     public int[] CategoryPoints;
     public int ActiveFocusId;
@@ -227,18 +226,6 @@ internal struct WarSideSnapshot
     public float[] FundsHistory;
     public float[] IndustryHistory;
     public float[] ManpowerHistory;
-}
-
-internal struct WarCabinetChoiceSnapshot { public string Label, Summary; }
-
-internal struct WarCabinetCardSnapshot
-{
-    public int Serial, DefaultChoice, ChosenIndex;
-    public WarCabinetCardKind Kind;
-    public byte Side;
-    public string Title, Prompt, ArtKey, ChosenBy;
-    public float ExpiresAt;
-    public WarCabinetChoiceSnapshot[] Choices;
 }
 
 internal struct WarContractSnapshot

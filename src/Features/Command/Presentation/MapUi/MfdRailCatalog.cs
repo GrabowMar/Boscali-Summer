@@ -47,8 +47,6 @@ internal static class MfdRailCatalog
             case "OPS": return new MfdRailEntry(code, MfdStrings.Rail.Ops, AvIcon.CallDown, MfdRailGroup.War, 2);
             case "FAC":
             case "FACTION": return new MfdRailEntry(code, MfdStrings.Rail.Faction, AvIcon.Shield, MfdRailGroup.War, 3);
-            case "EVN":
-            case "EVENTS": return new MfdRailEntry(code, "Events", AvIcon.Broadcast, MfdRailGroup.War, 4);
             case "BDF": return new MfdRailEntry(code, MfdStrings.Rail.BoscaliHq, AvIcon.Shield, MfdRailGroup.War, 5);
             case "PALA": return new MfdRailEntry(code, MfdStrings.Rail.PalaHq, AvIcon.Shield, MfdRailGroup.War, 6);
             case "COM":

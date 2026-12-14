@@ -979,7 +979,7 @@ internal static class WarSpineTests
             TestRunner.Assert(hasAirAssault, "AirAssault flag propagated onto Offensive");
         });
 
-        TestRunner.Run("UnifiedLayer_HighCommand_Freeze_And_CabinetCards", () =>
+        TestRunner.Run("UnifiedLayer_HighCommand_Freeze", () =>
         {
             var model = new WarModel();
             model.SetGraph(
@@ -1004,14 +1004,6 @@ internal static class WarSpineTests
             TestRunner.Assert(WarTheaterRules.IsFrontPlanFrozen(model, f.Id), "HQ kill freezes Front plan for 120s");
             TestRunner.Assert(model.Regiments[0].Readiness < regBefore, "HQ kill drops front regiment readiness");
 
-            WarCabinetCardView card = model.GetCabinetCardView(f.Side);
-            TestRunner.Assert(card.Valid && card.Choices.Length >= 2 && card.Choices.Length <= 3, "HQ loss opens 2-3 choice cabinet card");
-            int words = card.Prompt.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-            TestRunner.Assert(words <= 30, "Cabinet prompt <= 30 words");
-
-            WarOrderResult pick = WarTheaterRules.PickCabinetChoice(model, f.Side, card.Serial, 0, "Commander");
-            TestRunner.Assert(pick.Accepted, "PickCabinetChoice succeeds");
-            TestRunner.AssertEqual(0, model.GetCabinetCardView(f.Side).ChosenIndex, "ChosenIndex recorded");
         });
 
         TestRunner.Run("UnifiedLayer_Trenches_WorldEvents_Contracts_And_Sync", () =>
@@ -1066,8 +1058,6 @@ internal static class WarSpineTests
                 client.GetMorale, client.GetDoctrine,
                 (s, d) => WarTheaterRules.SetDoctrine(client, s, d),
                 s => WarTheaterRules.GetOpsCostFactor(client, s),
-                client.GetCabinetCardView,
-                (s, ser, idx) => WarTheaterRules.PickCabinetChoice(client, s, ser, idx, "Tester"),
                 id => new WarOrderResult(true, $"Accepted {id}"),
                 id => new WarOrderResult(true, $"Canceled {id}"));
             WarState.Bind(() => client.HasGraph, () => client.Revision, () => client.GameTime,
@@ -1163,7 +1153,7 @@ internal static class WarSpineTests
             TestRunner.Assert(sawIntercept, "hostile SOF tag classifies as InterceptAsatSof");
         });
 
-        TestRunner.Run("WarIntel splits modifiers by side, merges copies, tallies forces and orders offensives", () =>
+        TestRunner.Run("WarIntel groups modifiers by source, folds local ones, tallies forces and orders offensives", () =>
         {
             var zones = new[]
             {
@@ -1211,19 +1201,31 @@ internal static class WarSpineTests
             TestRunner.AssertNear(0.75f, us.Readiness01, 0.001f, "own readiness");
             TestRunner.AssertEqual(1, them.Offensives, "cooldown offensive not counted");
 
-            var mods = new List<WarModifierRow>();
-            WarIntel.CollectModifiers(in snap, 1, 2, mods);
-            TestRunner.AssertEqual(4, mods.Count, "2 own rows + 2 enemy rows, expired dropped");
-            TestRunner.AssertEqual("ENGINEER (+25% TRENCH)", mods[0].Label, "own rows sorted by label");
-            TestRunner.AssertEqual(2, mods[0].Copies, "two Engineer fronts merge into one row");
-            TestRunner.AssertEqual("+25% TRENCH SPEED", mods[0].Effect, "multiply effect text");
-            TestRunner.AssertEqual("ENTRENCHED HOLD", mods[1].Label, "contested link counts as ours");
-            TestRunner.Assert(!mods[1].OnEnemy && mods[2].OnEnemy && mods[3].OnEnemy, "enemy rows come last");
-            TestRunner.AssertEqual("RECON PASS", mods[2].Label, "our op on the enemy side");
-            TestRunner.AssertEqual("+1 RECON", mods[2].Effect, "add effect text");
-            TestRunner.AssertEqual("SPEARHEAD (+20% ATK)", mods[3].Label, "enemy commander trait");
-            TestRunner.AssertEqual("PERM", WarIntel.TtlText(mods[0].Until, 100f), "infinite effect is permanent");
-            TestRunner.AssertEqual("1:00", WarIntel.TtlText(mods[2].Until, 100f), "timed effect counts down");
+            var rows = new List<NationModifier>();
+            var terms = new List<NationModifierTerm>();
+            WarIntel.CollectNationModifiers(in snap, 1, 1.1f, rows, terms);
+            TestRunner.AssertEqual(2, rows.Count, "morale + one front-line row; the expired event is dropped");
+            TestRunner.AssertEqual("Morale", rows[0].Source, "morale's contract pay is listed as a modifier");
+            TestRunner.AssertEqual("+10% contract pay", terms[rows[0].First].Text, "pay multiplier text");
+            TestRunner.AssertEqual(NationModifierKind.Local, rows[1].Kind, "zone, front and link effects fold into one row, last");
+            TestRunner.AssertEqual("3 local effects", terms[rows[1].First].Text, "the contested link counts as ours");
+            TestRunner.AssertEqual("Engineer  +25% entrenching  x2\nEntrenched Hold  +30% defense", rows[1].Detail, "copies merge in the detail");
+            WarIntel.CollectNationModifiers(in snap, 2, 1f, rows, terms);
+            TestRunner.AssertEqual(2, rows.Count, "enemy: one op + its front-line row");
+            TestRunner.AssertEqual("Recon Pass", rows[0].Source, "our op on the enemy side");
+            TestRunner.AssertEqual("+1 recon", terms[rows[0].First].Text, "add effect text");
+            TestRunner.AssertNear(160f, rows[0].Until, 1e-3f, "a timed source keeps its end time");
+            TestRunner.AssertEqual("Spearhead  +20% attack\nEntrenched Hold  +30% defense", rows[1].Detail, "enemy commander trait");
+
+            var strike = new WarSnapshotView(1, 100f, zones, links, null, fronts, regiments, offensives,
+                new[] { new WarEffectView(9, "world_event", WarEffectTargetKind.Side, 2, "supply", WarEffectOp.Multiply, 0.8f, 200f, "Dock Strike") },
+                activeWorldEvent: new WarWorldEventView("dock_strike", "Dock Strike", "Stevedores walk out.", "", 2, 80f, 200f));
+            WarIntel.CollectNationModifiers(in strike, 2, 1f, rows, terms);
+            TestRunner.Assert(rows.Count == 1 && rows[0].Kind == NationModifierKind.Event, "the live event is a modifier row");
+            TestRunner.Assert(terms[rows[0].First].Text == "-20% supply" && terms[rows[0].First].Tone < 0, "event effect hurts the target");
+            WarIntel.CollectNationModifiers(in strike, 1, 1f, rows, terms);
+            TestRunner.Assert(rows.Count == 1 && terms[rows[0].First].Text == "Other side only", "a live event that misses us still shows");
+            TestRunner.AssertNear(200f, rows[0].Until, 1e-3f, "and counts down to its end");
 
             var offs = new List<WarOffensiveRow>();
             WarIntel.CollectOffensives(in snap, 1, offs);
@@ -1322,13 +1324,9 @@ internal static class WarSpineTests
             TestRunner.Assert(!cmd.TakeSeat(1, 200UL, "Client", ai, isHost: false).Accepted, "non-host TakeSeat blocked while locked");
             TestRunner.Assert(cmd.TakeSeat(1, 100UL, "Host", ai, isHost: true).Accepted, "host can take locked seat");
 
-            // Seat authority enforced on Doctrine, CabinetChoice, DeployBrigade, DrawFrontLine, FortifyZone
+            // Seat authority enforced on Doctrine, DeployBrigade, DrawFrontLine, FortifyZone
             TestRunner.Assert(!cmd.SetDoctrine(model, 1, 200UL, isSingleplayer: false, WarDoctrine.TotalWar).Accepted, "non-holder SetDoctrine rejected");
             TestRunner.Assert(cmd.SetDoctrine(model, 1, 100UL, isSingleplayer: false, WarDoctrine.TotalWar).Accepted, "seat holder SetDoctrine accepted");
-            WarTheaterRules.OpenMilestoneCard(model, 1, WarCabinetCardKind.BaseLost, "B-City");
-            int serial = model.GetCabinetCardView(1).Serial;
-            TestRunner.Assert(!cmd.PickCabinetChoice(model, 1, 200UL, isSingleplayer: false, serial, 0, "Client").Accepted, "non-holder PickCabinetChoice rejected");
-            TestRunner.Assert(cmd.PickCabinetChoice(model, 1, 100UL, isSingleplayer: false, serial, 0, "Host").Accepted, "seat holder PickCabinetChoice accepted");
 
             // Draw front line & fallback line, verify preservation across RebuildFronts & DeleteFrontLine guard
             var pts = new[] { new WarPoint(2500f, -1500f), new WarPoint(2800f, 0f), new WarPoint(2500f, 1500f) };
@@ -1424,7 +1422,7 @@ internal static class WarSpineTests
                 if (model.Contracts[i].Side == 1 && model.Contracts[i].Kind == WarContractKind.VipStrike) vipCount++;
             TestRunner.AssertEqual(1, vipCount, "exactly 1 VipStrike contract emitted for the sole spotted enemy general");
 
-            // Permanent KIA: strips effects, -10 morale, +5 killer morale, opens cabinet card, completes VipStrike, rejects re-assign
+            // Permanent KIA: strips effects, -10 morale, +5 killer morale, completes VipStrike, rejects re-assign
             float bdfMoraleBefore = model.GetMorale(1);
             float palaMoraleBefore = model.GetMorale(2);
             TestRunner.Assert(WarTheaterRules.MarkGeneralKia(model, enemyVipId, killerSide: 1), "MarkGeneralKia succeeds");
@@ -1432,8 +1430,6 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(WarGeneralStatus.Kia, deadGen.Status, "status permanently Kia");
             TestRunner.AssertNear(palaMoraleBefore - 10f, model.GetMorale(2), 1e-3f, "victim morale drops by 10");
             TestRunner.AssertNear(bdfMoraleBefore + 5f, model.GetMorale(1), 1e-3f, "killer morale rises by 5");
-            TestRunner.Assert(model.GetCabinetCardView(2).Valid && model.GetCabinetCardView(2).Kind == WarCabinetCardKind.HqLost,
-                "KIA general opens HqLost cabinet card");
             bool vipCompleted = false;
             for (int i = 0; i < model.Contracts.Count; i++)
                 if (model.Contracts[i].Side == 1 && model.Contracts[i].Kind == WarContractKind.VipStrike && model.Contracts[i].Status == WarContractStatus.Completed)
@@ -1549,6 +1545,69 @@ internal static class WarSpineTests
             WarGeneral syncedGen = client.FindGeneral(g101);
             TestRunner.Assert(syncedGen != null && syncedGen.Status == WarGeneralStatus.InTransitRoad && MathF.Abs(syncedGen.X - 1200f) < 1e-2f, "GeneralDelta updates transit state and position");
             TestRunner.AssertEqual(2, client.AssetsIntel.ActiveUrbanSieges, "delta updates AssetsIntel");
+        });
+
+        TestRunner.Run("Focus tree: tiers open in order, a fork closes its rival, bonuses land and sum", () =>
+        {
+            for (byte side = 1; side <= 2; side++)
+            {
+                WarFocusNodeDef[] all = WarFocusTree.GetNodesForSide(side);
+                TestRunner.AssertEqual(WarFocusTree.FocusCountPerSide, all.Length, "22 focuses per side");
+                for (int i = 0; i < all.Length; i++)
+                {
+                    WarFocusNodeDef d = all[i];
+                    TestRunner.AssertEqual(i + 1, d.Id, "ids stay 1..22 in order: they are saved mask bits");
+                    TestRunner.Assert(!string.IsNullOrEmpty(d.Effects), d.Title + " describes its bonuses");
+                    int rivals = 0;
+                    bool fed = d.Tier == 0;
+                    foreach (WarFocusNodeDef n in all)
+                    {
+                        if (n.Lane != d.Lane || n.Id == d.Id) continue;
+                        if (n.Tier == d.Tier) rivals++;
+                        if (n.Tier + 1 == d.Tier) fed = true;
+                    }
+                    TestRunner.Assert(rivals <= 1 && fed, d.Title + ": a tier is one focus or an either-or pair, under a filled tier");
+                }
+            }
+
+            var model = new WarModel();
+            WarSideFocusState focus = model.GetOrCreateSideState(1).Focus;
+            WarFocusNodeDef[] bdf = WarFocusTree.GetNodesForSide(1);
+            WarFocusStatus Status(int id) => WarFocusTree.EvaluateNodeStatus(focus, bdf, WarFocusTree.FindNode(1, id));
+
+            TestRunner.AssertEqual(WarFocusStatus.Available, Status(1), "tier 0 open");
+            TestRunner.AssertEqual(WarFocusStatus.Locked, Status(2), "tier 1 locked");
+            TestRunner.Assert(!WarFocusTree.StartFocus(model, 1, 2).Accepted, "locked focus refused");
+            TestRunner.Assert(WarFocusTree.StartFocus(model, 1, 1).Accepted, "tier 0 starts");
+            TestRunner.Assert(!WarFocusTree.StartFocus(model, 1, 8).Accepted, "one focus at a time");
+            float synthetic = model.GetOrCreateSideState(1).Production.SyntheticCapacity;
+            WarFocusTree.TickFocus(model, 1, 45f);
+            TestRunner.AssertEqual(0, focus.ActiveFocusId, "focus completes after its duration");
+            TestRunner.Assert(WarFocusTree.IsCompleted(focus.CompletedMask, 1), "completion lands in the saved mask");
+            TestRunner.AssertNear(synthetic + 0.5f, model.GetOrCreateSideState(1).Production.SyntheticCapacity, 1e-4f, "one-time plants paid");
+
+            TestRunner.Assert(Status(2) == WarFocusStatus.Available && Status(3) == WarFocusStatus.Available, "both fork picks open");
+            TestRunner.Assert(WarFocusTree.StartFocus(model, 1, 3).Accepted, "fork pick starts");
+            TestRunner.AssertEqual(WarFocusStatus.MutuallyExcluded, Status(2), "rival closes while the pick runs");
+            WarFocusTree.TickFocus(model, 1, 60f);
+            TestRunner.AssertEqual(WarFocusStatus.MutuallyExcluded, Status(2), "rival stays closed");
+            TestRunner.Assert(!WarFocusTree.StartFocus(model, 1, 2).Accepted, "closed focus refused");
+            TestRunner.AssertEqual(WarFocusStatus.Available, Status(4), "next tier opens through either pick");
+
+            TestRunner.AssertNear(1.10f, model.SideStat(1, "factory_output"), 1e-4f, "factory bonus is a war effect");
+            TestRunner.AssertNear(1.35f, model.SideStat(1, "resource_yield"), 1e-4f, "yield bonus is a war effect");
+            TestRunner.AssertNear(1.05f, model.SideStat(1, "light_air"), 1e-4f, "faction trait in force");
+            TestRunner.AssertEqual("+10% factory output · +0.5 synthetic plants", WarFocusTree.FindNode(1, 1).Effects, "effects text");
+            WarSnapshotView focusSnap = model.ToSnapshotView();
+            var nation = new List<NationModifier>();
+            var nationTerms = new List<NationModifierTerm>();
+            WarIntel.CollectNationModifiers(in focusSnap, 1, 1f, nation, nationTerms);
+            TestRunner.Assert(nation.Count == 2 && nation[0].Source == "Faction trait" && nation[1].Source == "National focus",
+                "trait and focuses are separate sources on the board");
+            TestRunner.AssertEqual("+5% income", nationTerms[nation[0].First].Text, "trait terms in stat order");
+            TestRunner.AssertEqual("+10% factory output", nationTerms[nation[1].First].Text, "focus terms in stat order");
+            WarFocusTreeView view = WarFocusTree.BuildView(model, 1);
+            TestRunner.AssertEqual(WarFocusTree.FocusCountPerSide, view.Nodes.Length, "view lists every focus");
         });
 
         TestRunner.EndSuite();

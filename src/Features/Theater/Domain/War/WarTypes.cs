@@ -268,44 +268,11 @@ internal sealed class Effect
     }
 }
 
-internal sealed class WarCabinetChoice
-{
-    public string Label { get; set; }
-    public string Summary { get; set; }
-    public Effect[] Effects { get; set; }
-    public WarCabinetChoice(string label, string summary, Effect[] effects = null)
-    { Label = label ?? string.Empty; Summary = summary ?? string.Empty; Effects = effects ?? Array.Empty<Effect>(); }
-}
-
-internal sealed class WarCabinetCard
-{
-    public int Serial { get; set; }
-    public WarCabinetCardKind Kind { get; set; }
-    public byte Side { get; set; }
-    public string Title { get; set; }
-    public string Prompt { get; set; }
-    public string ArtKey { get; set; }
-    public float ExpiresAt { get; set; }
-    public int DefaultChoice { get; set; }
-    public int ChosenIndex { get; set; } = -1;
-    public string ChosenBy { get; set; } = string.Empty;
-    public WarCabinetChoice[] Choices { get; set; } = Array.Empty<WarCabinetChoice>();
-
-    public WarCabinetCardView ToView()
-    {
-        var list = new WarCabinetChoiceView[Choices.Length];
-        for (int i = 0; i < Choices.Length; i++) list[i] = new WarCabinetChoiceView(Choices[i].Label, Choices[i].Summary);
-        return new WarCabinetCardView(Serial, Kind, Side, Title, Prompt, ArtKey, ExpiresAt, DefaultChoice, ChosenIndex, ChosenBy, list);
-    }
-}
-
 internal sealed class WarSideState
 {
     public byte Side { get; }
     public float Morale { get; set; } = 50f;
     public WarDoctrine Doctrine { get; set; }
-    public WarCabinetCard ActiveCard { get; set; }
-    public float LastCardAt { get; set; } = -999f;
     public WarSideCategoryState Production { get; } = new WarSideCategoryState();
     public WarSideEconomyState Economy { get; } = new WarSideEconomyState();
     public WarSideFocusState Focus { get; } = new WarSideFocusState();

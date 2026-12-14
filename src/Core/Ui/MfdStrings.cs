@@ -432,7 +432,6 @@ internal static class MfdStrings
         public const string Bdf = "BDF";
         public const string Buildings = "BUILDINGS";
         public const string Buy = "Buy";
-        public const string Cabinet = "Cabinet";
         public const string CabinetInCrisis = "CABINET IN CRISIS";
         public const string Change = "Change";
         public const string Choice = "Choice";
@@ -453,7 +452,6 @@ internal static class MfdStrings
         public const string MobilizedHomeFront = "MOBILIZED HOME FRONT";
         public const string Morale = "MORALE";
         public const string NoActiveCraft = "NO ACTIVE CRAFT";
-        public const string NoDecisionBeforeTheCabinet = "No decision before the cabinet.";
         public const string NoReturnFromFactionHq = "NO RETURN FROM FACTION HQ";
         public const string NoUnitsRecorded = "No units recorded";
         public const string None = "NONE";
@@ -2253,7 +2251,6 @@ internal static class MfdStrings
         public const string Attack = "ATTACK";
         public const string BalanceOfForces = "Balance of forces";
         public const string Balanced = "BALANCED";
-        public const string CabinetDecision = "Cabinet decision";
         public const string Cancel = "CANCEL";
         public const string Careful = "CAREFUL";
         public const string Co = "CO";
