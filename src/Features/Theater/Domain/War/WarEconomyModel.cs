@@ -18,7 +18,6 @@ internal sealed class WarSideEconomyState
     public int ManpowerFielded;
     public int ManpowerCasualties;
     public float ManpowerReplenishPerMin;
-    public float PendingTreasuryGrant;
     public float NextHistorySampleAt;
 
     public readonly WarResourceBalanceView[] Resources = new WarResourceBalanceView[4];
@@ -49,7 +48,6 @@ internal sealed class WarSideEconomyState
         ManpowerFielded = 3600;
         ManpowerCasualties = 0;
         ManpowerReplenishPerMin = 120f;
-        PendingTreasuryGrant = 0f;
         NextHistorySampleAt = SampleIntervalSeconds;
 
         for (int i = 0; i < 4; i++)
@@ -120,7 +118,7 @@ internal static class WarEconomyModel
         WarSideCategoryState prod = st.Production;
         if (!econ.Initialized) econ.InitializeDefaults(side);
 
-        WarFocusModifiers mods = WarFocusTree.ComputeModifiers(side, st.Focus.CompletedMask);
+        float incomeMult = model.SideStat(side, "income");
 
         int towns = 0, airbases = 0, ports = 0, factories = 0, opsSites = 0;
         for (int i = 0; i < model.Zones.Count; i++)
@@ -151,7 +149,7 @@ internal static class WarEconomyModel
         float effCapacity = MathF.Max(0f, prod.IntactFactories + prod.SyntheticCapacity);
         float targetGdp = 140f + towns * 45f + ports * 55f + airbases * 65f +
                           prod.IntactFactories * 85f + prod.SyntheticCapacity * 70f + opsSites * 25f;
-        float gdpGrowthPct = (0.4f + econShare * 6.5f) * mods.EconomyIncomeMult -
+        float gdpGrowthPct = (0.4f + econShare * 6.5f) * incomeMult -
                              (prod.DamagedFactories * 0.35f);
         econ.GdpGrowthPctPerMin = gdpGrowthPct;
         if (dt > 0f)
@@ -163,7 +161,7 @@ internal static class WarEconomyModel
 
         // Update 4-resource supply & demand balance
         WarSnapshotView snap = model.ToSnapshotView();
-        float yieldMult = 1f + (resShare * 2.0f) + (mods.ResourceYieldPct / 100f);
+        float yieldMult = 1f + (resShare * 2.0f) + (model.SideStat(side, "resource_yield") - 1f);
         float synthBonusBase = prod.SyntheticCapacity * (0.9f + resShare * 1.5f);
         float activeArmamentScale = MathF.Max(1f, effCapacity * 2.4f);
 
@@ -211,7 +209,7 @@ internal static class WarEconomyModel
                 (model.Offensives[i].Phase == WarOffensivePhase.BuildUp || model.Offensives[i].Phase == WarOffensivePhase.Attack))
                 activeOffs++;
 
-        float baseIncome = (econ.GdpMillions * 0.08f + effCapacity * 14f) * (0.65f + econShare * 1.6f) * mods.EconomyIncomeMult;
+        float baseIncome = (econ.GdpMillions * 0.08f + effCapacity * 14f) * (0.65f + econShare * 1.6f) * incomeMult;
         float upkeep = fieldedUnits * 0.65f + effCapacity * 4.5f + activeOffs * 12f;
         econ.IncomePerMin = MathF.Max(0f, baseIncome);
         econ.UpkeepPerMin = MathF.Max(0f, upkeep);
@@ -220,17 +218,12 @@ internal static class WarEconomyModel
         // Manpower ledger
         int regFielded = fieldedUnits * 18 + (towns + airbases + ports) * 140;
         econ.ManpowerFielded = regFielded;
-        econ.ManpowerReplenishPerMin = (45f + towns * 22f + airbases * 12f) * mods.ManpowerReplenishMult;
+        econ.ManpowerReplenishPerMin = (45f + towns * 22f + airbases * 12f) * model.SideStat(side, "replacements");
         if (dt > 0f)
         {
             econ.ManpowerTotal += (int)MathF.Round(econ.ManpowerReplenishPerMin * (dt / 60f));
             if (advanceFundsLocally)
             {
-                if (econ.PendingTreasuryGrant > 0f)
-                {
-                    econ.Funds += econ.PendingTreasuryGrant;
-                    econ.PendingTreasuryGrant = 0f;
-                }
                 econ.Funds = MathF.Max(0f, econ.Funds + econ.NetCashflowPerMin * (dt / 60f));
                 prod.SyntheticCapacity += prod.EconomyGrowthPerMin * (dt / 60f);
             }

@@ -145,14 +145,6 @@ internal enum WarContractStatus : byte
     Completed = 2,
 }
 
-internal enum WarCabinetCardKind : byte
-{
-    BaseLost = 0,
-    OffensiveWon = 1,
-    HeavyCasualties = 2,
-    HqLost = 3,
-}
-
 internal readonly struct WarPoint
 {
     public readonly float X;
@@ -912,61 +904,6 @@ internal readonly struct WarContractView
     }
 }
 
-internal readonly struct WarCabinetChoiceView
-{
-    public readonly string Label;
-    public readonly string Summary;
-
-    public WarCabinetChoiceView(string label, string summary)
-    {
-        Label = label ?? string.Empty;
-        Summary = summary ?? string.Empty;
-    }
-}
-
-internal readonly struct WarCabinetCardView
-{
-    public readonly int Serial;
-    public readonly WarCabinetCardKind Kind;
-    public readonly byte Side;
-    public readonly string Title;
-    public readonly string Prompt;
-    public readonly string ArtKey;
-    public readonly float ExpiresAt;
-    public readonly int DefaultChoice;
-    public readonly int ChosenIndex;
-    public readonly string ChosenBy;
-    public readonly WarCabinetChoiceView[] Choices;
-
-    public bool Valid => Serial > 0;
-
-    public WarCabinetCardView(
-        int serial,
-        WarCabinetCardKind kind,
-        byte side,
-        string title,
-        string prompt,
-        string artKey,
-        float expiresAt,
-        int defaultChoice,
-        int chosenIndex,
-        string chosenBy,
-        WarCabinetChoiceView[] choices)
-    {
-        Serial = serial;
-        Kind = kind;
-        Side = side;
-        Title = title ?? string.Empty;
-        Prompt = prompt ?? string.Empty;
-        ArtKey = artKey ?? string.Empty;
-        ExpiresAt = expiresAt;
-        DefaultChoice = defaultChoice;
-        ChosenIndex = chosenIndex;
-        ChosenBy = chosenBy ?? string.Empty;
-        Choices = choices ?? Array.Empty<WarCabinetChoiceView>();
-    }
-}
-
 internal readonly struct WarWorldEventView
 {
     public readonly string Id;
@@ -1527,41 +1464,23 @@ internal enum WarFocusStatus : byte
     MutuallyExcluded = 4,
 }
 
+/// <summary>One focus. Nodes sharing a lane and tier are an either-or pick; a tier opens once the tier above it is done.</summary>
 internal struct WarFocusNodeView
 {
     public int Id;
-    public string Code;
-    public string Title;
-    public string Branch;
-    public string Lore;
-    public string EffectsSummary;
-    public int Col;
-    public int Row;
+    public byte Lane, Tier;
     public int DurationSec;
-    public int[] PrereqAll;
-    public int[] PrereqAny;
-    public int[] ExclusiveWith;
+    public string Title, Lore, Effects;
     public WarFocusStatus Status;
-}
-
-internal struct WarNationalSpiritView
-{
-    public string Id;
-    public string Title;
-    public string ModifiersSummary;
-    public byte Tone;
 }
 
 internal struct WarFocusTreeView
 {
     public byte Side;
     public int ActiveFocusId;
-    public string ActiveFocusTitle;
     public float ActiveProgress01;
     public float RemainingSeconds;
-    public ulong CompletedMask;
     public WarFocusNodeView[] Nodes;
-    public WarNationalSpiritView[] Spirits;
 }
 
 internal static class WarState
@@ -1693,8 +1612,6 @@ internal static class WarState
     private static Func<byte, WarDoctrine> getDoctrine;
     private static Func<byte, WarDoctrine, WarOrderResult> setDoctrine;
     private static Func<byte, float> getOpsCostFactor;
-    private static Func<byte, WarCabinetCardView> getCabinetCard;
-    private static Func<byte, int, int, WarOrderResult> pickCabinetChoice;
     private static Func<int, WarOrderResult> acceptContract;
     private static Func<int, WarOrderResult> cancelContract;
 
@@ -1719,7 +1636,6 @@ internal static class WarState
     public static int OpsRevision => getOpsRevision != null ? getOpsRevision() : 0;
 
     public static WarDoctrine ActiveDoctrine => GetDoctrine(LocalSide);
-    public static WarCabinetCardView ActiveCabinetCard => GetCabinetCard(LocalSide);
     public static WarWorldEventView ActiveWorldEvent => Snapshot.ActiveWorldEvent;
     public static IReadOnlyList<WarContractView> Contracts => Snapshot.Contracts;
     public static IReadOnlyList<WarBattleFlareView> BattleFlares => Snapshot.BattleFlares;
@@ -1741,22 +1657,6 @@ internal static class WarState
         if (setDoctrine == null)
             return new WarOrderResult(false, "War Spine not active");
         WarOrderResult res = setDoctrine(side, doctrine);
-        if (!string.IsNullOrEmpty(res.CausalSentence))
-            RecordCausalFeedback(res.CausalSentence, GameTime);
-        return res;
-    }
-
-    public static WarCabinetCardView GetCabinetCard(byte side) =>
-        getCabinetCard != null && side != 0 ? getCabinetCard(side) : default;
-
-    public static WarOrderResult PickCabinetChoice(int cardSerial, int choiceIndex) =>
-        PickCabinetChoice(LocalSide, cardSerial, choiceIndex);
-
-    public static WarOrderResult PickCabinetChoice(byte side, int cardSerial, int choiceIndex)
-    {
-        if (pickCabinetChoice == null)
-            return new WarOrderResult(false, "War Spine not active");
-        WarOrderResult res = pickCabinetChoice(side, cardSerial, choiceIndex);
         if (!string.IsNullOrEmpty(res.CausalSentence))
             RecordCausalFeedback(res.CausalSentence, GameTime);
         return res;
@@ -2167,8 +2067,6 @@ internal static class WarState
         Func<byte, WarDoctrine> onGetDoctrine,
         Func<byte, WarDoctrine, WarOrderResult> onSetDoctrine,
         Func<byte, float> onGetOpsCostFactor,
-        Func<byte, WarCabinetCardView> onGetCabinetCard,
-        Func<byte, int, int, WarOrderResult> onPickCabinetChoice,
         Func<int, WarOrderResult> onAcceptContract,
         Func<int, WarOrderResult> onCancelContract)
     {
@@ -2176,8 +2074,6 @@ internal static class WarState
         getDoctrine = onGetDoctrine;
         setDoctrine = onSetDoctrine;
         getOpsCostFactor = onGetOpsCostFactor;
-        getCabinetCard = onGetCabinetCard;
-        pickCabinetChoice = onPickCabinetChoice;
         acceptContract = onAcceptContract;
         cancelContract = onCancelContract;
     }
@@ -2188,8 +2084,6 @@ internal static class WarState
         getDoctrine = null;
         setDoctrine = null;
         getOpsCostFactor = null;
-        getCabinetCard = null;
-        pickCabinetChoice = null;
         acceptContract = null;
         cancelContract = null;
     }

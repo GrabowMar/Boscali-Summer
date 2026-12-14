@@ -86,7 +86,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly Dictionary<int, Building> frontHqUnits = new Dictionary<int, Building>(8);
     private readonly Dictionary<int, int> frontHqUnitToFront = new Dictionary<int, int>(8);
     private readonly Dictionary<int, (float Penalty, float Until)> zoneKillPenalties = new Dictionary<int, (float, float)>(16);
-    private readonly Dictionary<byte, (int Count, float WindowStart)> sideLossWindows = new Dictionary<byte, (int, float)>(4);
     private readonly HashSet<int> launchedAirAssaultIds = new HashSet<int>();
     private readonly Dictionary<byte, FactionHQ> sideHqCache = new Dictionary<byte, FactionHQ>(8);
     private readonly Dictionary<int, string> seaObjectiveKeys = new Dictionary<int, string>(16);
@@ -157,6 +156,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        seenFocusMasks.Clear();
         ResetFactories();
         model.Reset();
         generalAi.Reset();
@@ -187,7 +187,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         frontHqUnits.Clear();
         frontHqUnitToFront.Clear();
         zoneKillPenalties.Clear();
-        sideLossWindows.Clear();
         launchedAirAssaultIds.Clear();
         sideHqCache.Clear();
         seaObjectiveKeys.Clear();
@@ -280,6 +279,27 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         remoteSeats.Clear();
         if (seats != null) for (int i = 0; i < seats.Length; i++) if (seats[i].Side != 0) remoteSeats[seats[i].Side] = seats[i];
         remoteSynced = model.HasGraph; adapters?.NotifyEventTick();
+        PostFocusNews();
+    }
+
+    private readonly Dictionary<byte, ulong> seenFocusMasks = new Dictionary<byte, ulong>(4);
+
+    // A completed focus goes out as news: on the host as the spine completes it, on clients as the snapshot brings it.
+    private void PostFocusNews()
+    {
+        foreach (KeyValuePair<byte, WarSideState> kv in model.SideStates)
+        {
+            ulong mask = kv.Value.Focus.CompletedMask;
+            bool known = seenFocusMasks.TryGetValue(kv.Key, out ulong seen);
+            seenFocusMasks[kv.Key] = mask;
+            ulong added = mask & ~seen;
+            // First sight, a reset, or several at once (a loaded save, a late join): take the mask silently.
+            if (!known || (mask & seen) != seen || added == 0UL || (added & (added - 1UL)) != 0UL) continue;
+            WarFocusNodeDef[] nodes = WarFocusTree.GetNodesForSide(kv.Key);
+            for (int i = 0; i < nodes.Length; i++)
+                if (WarFocusTree.IsCompleted(added, nodes[i].Id))
+                    PoliticsWire.Post(SideDisplayName(kv.Key) + " completes national focus: " + nodes[i].Title + ".");
+        }
     }
 
     internal void ApplyRemoteDelta(WarModelDelta delta)
@@ -289,6 +309,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             model.LocalViewerSide = GetLocalSide();
             model.ApplyDelta(delta);
             adapters?.NotifyEventTick();
+            PostFocusNews();
         }
     }
 
@@ -313,7 +334,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 })
                 : new WarOrderResult(false, "Invalid order parameters"),
             WarOrderAction.SetDoctrine => commands.SetDoctrine(model, msg.Side, senderId, false, (WarDoctrine)msg.Doctrine),
-            WarOrderAction.PickCabinetChoice => commands.PickCabinetChoice(model, msg.Side, senderId, false, msg.CardSerial, msg.ChoiceIndex, senderName),
             WarOrderAction.AcceptContract => commands.AcceptContract(model, msg.Side, msg.ContractId, senderId, senderName),
             WarOrderAction.CancelContract => commands.CancelContract(model, msg.Side, msg.ContractId, senderId, senderIsHost),
             WarOrderAction.AdjustProduction => commands.AdjustProduction(model, msg.Side, senderId, msg.ProductKey,
@@ -481,6 +501,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         TickFactories(0f);
         TickBrigadeLifecycle(now);
         SyncSideMoraleEffects();
+        // Faction traits are in force from the first minute, not from the first completed focus.
+        foreach (KeyValuePair<byte, WarSideState> kv in model.SideStates) WarFocusTree.SyncFocusEffects(model, kv.Key, kv.Value.Focus.CompletedMask);
         generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now);
         SyncTrenchDirectives();
         ApplyUrbanSiegeEffects();
@@ -497,6 +519,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         sideHqCache.Clear();
         model.LocalViewerSide = GetLocalSide();
         model.SetGameTime(CurrentMissionTime());
+        PostFocusNews();
         ReleaseVacantSeats();
 
         if (!hasCommittedSweep)
@@ -1169,9 +1192,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 : (victim is GroundVehicle ? 4 : victim is Aircraft ? 2 : 1);
             WarEconomyModel.RecordCasualties(model, victimSide, crew);
 
-            var win = !sideLossWindows.TryGetValue(victimSide, out var w0) || model.GameTime - w0.WindowStart > 90f ? (1, model.GameTime) : (w0.Count + 1, w0.WindowStart);
-            if (win.Item1 >= 8) { sideLossWindows[victimSide] = (0, model.GameTime); WarTheaterRules.OpenMilestoneCard(model, victimSide, WarCabinetCardKind.HeavyCasualties); }
-            else sideLossWindows[victimSide] = win;
         }
         if (killerSide == 0 || !TryFindVictimZone(victim, out Zone z) || z.Owner == killerSide) return;
 
@@ -1253,11 +1273,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (newOwner != 0) WarTheaterRules.AdjustMorale(model, newOwner, swing);
         if (prevOwner != 0 && prevOwner != newOwner) WarTheaterRules.AdjustMorale(model, prevOwner, -swing);
         SyncSideMoraleEffects();
-        if (z.Kind == WarZoneKind.Airbase)
-        {
-            if (prevOwner != 0 && prevOwner != newOwner) WarTheaterRules.OpenMilestoneCard(model, prevOwner, WarCabinetCardKind.BaseLost, z.Name);
-            if (newOwner != 0 && newOwner != prevOwner) WarTheaterRules.OpenMilestoneCard(model, newOwner, WarCabinetCardKind.OffensiveWon, z.Name);
-        }
     }
 
     private void SyncSideMoraleEffects()
@@ -1704,9 +1719,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             foreach (KeyValuePair<byte, WarSideState> kv in sides)
             {
                 WarSideState st = kv.Value;
-                int serial = st.ActiveCard != null ? st.ActiveCard.Serial : 0;
-                int chosen = st.ActiveCard != null ? st.ActiveCard.ChosenIndex : 0;
-                h = h * 31 + st.Side + (int)MathF.Round(st.Morale * 10f) + (int)st.Doctrine * 7 + serial * 13 + chosen;
+                h = h * 31 + st.Side + (int)MathF.Round(st.Morale * 10f) + (int)st.Doctrine * 7;
                 h = h * 31 + st.Focus.ActiveFocusId + st.Focus.CompletedMask.GetHashCode() + (int)MathF.Floor(st.Focus.ActiveElapsedSec * 0.5f);
                 h = h * 31 + st.Production.IntactFactories * 3 + st.Production.DamagedFactories * 5 +
                     (int)MathF.Round(st.Production.SyntheticCapacity * 100f) +
@@ -1787,8 +1800,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             side => model.GetDoctrine(side),
             SetDoctrineLocal,
             side => WarTheaterRules.GetOpsCostFactor(model, side),
-            side => model.GetCabinetCardView(side),
-            PickCabinetChoiceLocal,
             AcceptContractLocal,
             CancelContractLocal);
     }
@@ -1960,18 +1971,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0 || side != localSide) return new WarOrderResult(false, "Join the faction to set doctrine");
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.SetDoctrine, Side = side, Doctrine = (byte)doctrine }, "Doctrine order sent");
         WarOrderResult res = commands.SetDoctrine(model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, doctrine);
-        FinishLocalAction(res);
-        return res;
-    }
-
-    private WarOrderResult PickCabinetChoiceLocal(byte side, int cardSerial, int choiceIndex)
-    {
-        byte localSide = GetLocalSide();
-        if (side == 0) side = localSide;
-        if (side == 0 || side != localSide) return new WarOrderResult(false, "Join the faction first");
-        if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.PickCabinetChoice, Side = side, CardSerial = cardSerial, ChoiceIndex = choiceIndex }, "Cabinet choice sent");
-        (ulong id, string name) = LocalIdentity();
-        WarOrderResult res = commands.PickCabinetChoice(model, side, id, GameManager.gameState == GameState.SinglePlayer, cardSerial, choiceIndex, name);
         FinishLocalAction(res);
         return res;
     }

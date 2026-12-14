@@ -185,7 +185,6 @@ internal sealed class WarGeneralAi
         WarTheaterRules.EnsureFrontCommanders(model);
         WarTheaterRules.TickGeneralTransits(model, dt);
         WarReconIntel.DecayRecon(model, dt);
-        WarTheaterRules.TickCabinetCards(model);
         WarTheaterRules.TickWorldEvents(model);
         WarSupplyLogic.TickSupplyAndPools(model, dt);
         WarTheaterRules.TickTrenches(model, dt);

@@ -11,8 +11,6 @@ internal static class WarTheaterRules
     public const float TrenchThreshold = 0.50f;
     public const float TrenchBuildPerSec = 0.025f;
     public const float TrenchDecayPerSec = 0.020f;
-    public const float CardCooldownSeconds = 180f;
-    public const float CardAnswerSeconds = 75f;
     public const float WorldEventGapSeconds = 60f;
 
     private static readonly string[] FirstNames =
@@ -376,7 +374,6 @@ internal static class WarTheaterRules
         if (g == null || !g.IsAlive) return false;
 
         int prevFrontId = g.AttachmentKind == WarGeneralAttachmentKind.Front ? g.AttachmentTargetId : 0;
-        string place = ResolveGeneralPlaceName(model, g);
 
         model.RemoveEffectsBySource(WarGeneralCatalog.EffectSourceKey(g.Id));
         g.Status = WarGeneralStatus.Kia;
@@ -405,8 +402,6 @@ internal static class WarTheaterRules
         AdjustMorale(model, g.Side, -10f);
         if (killerSide != 0 && killerSide != g.Side)
             AdjustMorale(model, killerSide, 5f);
-
-        OpenMilestoneCard(model, g.Side, WarCabinetCardKind.HqLost, place);
 
         string vipTag = "vip:" + g.Id;
         string hqTag = prevFrontId > 0 ? "hq:" + prevFrontId : string.Empty;
@@ -501,19 +496,6 @@ internal static class WarTheaterRules
         z = 0f;
     }
 
-    private static string ResolveGeneralPlaceName(WarModel model, WarGeneral g)
-    {
-        if (g.AttachmentKind == WarGeneralAttachmentKind.Front)
-        {
-            Front fr = WarOrders.FindSideFront(model, g.Side, g.AttachmentTargetId);
-            if (fr != null && model.TryGetZone(fr.HqZoneId, out Zone hq) && !string.IsNullOrEmpty(hq.Name))
-                return hq.Name;
-        }
-        if (g.AttachmentTargetId > 0 && model.TryGetZone(g.AttachmentTargetId, out Zone z) && !string.IsNullOrEmpty(z.Name))
-            return z.Name;
-        return "Theater HQ";
-    }
-
     public static void FreezeFrontHq(WarModel model, int frontId, byte attackerSide = 0)
     {
         if (model == null) return;
@@ -536,8 +518,6 @@ internal static class WarTheaterRules
 
         AdjustMorale(model, target.Side, -8f);
         if (attackerSide != 0 && attackerSide != target.Side) AdjustMorale(model, attackerSide, 5f);
-        string hqName = model.TryGetZone(target.HqZoneId, out Zone z) && !string.IsNullOrEmpty(z.Name) ? z.Name : "Front";
-        OpenMilestoneCard(model, target.Side, WarCabinetCardKind.HqLost, hqName);
         model.MarkGeometryDirty();
     }
 
@@ -546,92 +526,6 @@ internal static class WarTheaterRules
         if (model == null || frontId <= 0) return false;
         model.EvaluateStat(WarEffectTargetKind.Front, frontId, "plan", 1f, out bool frozen);
         return frozen;
-    }
-
-    public static bool OpenMilestoneCard(WarModel model, byte side, WarCabinetCardKind kind, string place = "")
-    {
-        if (model == null || side == 0) return false;
-        WarSideState st = model.GetOrCreateSideState(side);
-        if (st.ActiveCard != null && st.ActiveCard.ChosenIndex < 0) return false;
-        if (model.GameTime - st.LastCardAt < CardCooldownSeconds && st.LastCardAt > -500f) return false;
-
-        string p = string.IsNullOrWhiteSpace(place) ? "the sector" : place.Trim();
-        int serial = model.AllocateCardSerial();
-        float until = model.GameTime + 120f, expires = model.GameTime + CardAnswerSeconds;
-        string src = $"card:{side}:{serial}";
-        Effect Mk(string stat, WarEffectOp op, float f, string lbl, float u = -1f) =>
-            new Effect(0, src, WarEffectTargetKind.Side, side, stat, op, f, u > 0f ? u : until, lbl);
-
-        WarCabinetCard card = kind switch
-        {
-            WarCabinetCardKind.BaseLost => MakeCard(serial, kind, side, $"FALL OF {p.ToUpperInvariant()}",
-                $"{p} has fallen. Command awaits your immediate strategic response.", "cabinet_fall_of", expires, 0,
-                new("Counter-Order", "+15% readiness 2m, +4 morale", new[] { Mk("readiness", WarEffectOp.Multiply, 1.15f, "Counter-Order"), Mk("morale_delta", WarEffectOp.Add, 4f, "Rally", model.GameTime + 1f) }),
-                new("Consolidate", "+25% defense 2m", new[] { Mk("defense", WarEffectOp.Multiply, 1.25f, "Consolidate") }),
-                new("Emergency Levy", "+35 Pool, -4 morale", new[] { Mk("pool_grant", WarEffectOp.Add, 35f, "Emergency Levy", model.GameTime + 1f), Mk("morale_delta", WarEffectOp.Add, -4f, "Levy Strain", model.GameTime + 1f) })),
-            WarCabinetCardKind.OffensiveWon => MakeCard(serial, kind, side, $"VICTORY AT {p.ToUpperInvariant()}",
-                $"Forces secured {p}. Decide how command exploits this breakthrough.", "cabinet_victory_at", expires, 1,
-                new("Press Advance", "+20% attack power 2m", new[] { Mk("attack_power", WarEffectOp.Multiply, 1.20f, "Press Advance") }),
-                new("War Bonds", "+30% pool income 2m, +5 morale", new[] { Mk("pool_income", WarEffectOp.Multiply, 1.30f, "War Bonds"), Mk("morale_delta", WarEffectOp.Add, 5f, "Victory Rally", model.GameTime + 1f) })),
-            WarCabinetCardKind.HeavyCasualties => MakeCard(serial, kind, side, "HEAVY CASUALTIES",
-                "Heavy losses sustained across the front. Choose our response.", "cabinet_heavy_losses", expires, 0,
-                new("Rotate Crews", "+20% readiness 2m, +5 morale", new[] { Mk("readiness", WarEffectOp.Multiply, 1.20f, "Crew Rotation"), Mk("morale_delta", WarEffectOp.Add, 5f, "Crew Relief", model.GameTime + 1f) }),
-                new("Dig In", "+30% defense 2m", new[] { Mk("defense", WarEffectOp.Multiply, 1.30f, "Hold Fast") }),
-                new("Total Effort", "+25% pool income 2m, -5 morale", new[] { Mk("pool_income", WarEffectOp.Multiply, 1.25f, "Overtime"), Mk("morale_delta", WarEffectOp.Add, -5f, "War Weariness", model.GameTime + 1f) })),
-            _ => MakeCard(serial, kind, side, "FRONT HQ LOST",
-                $"Front HQ at {p} was destroyed. Direct emergency recovery.", "cabinet_war_cabinet", expires, 0,
-                new("Field Command", "+15% supply 2m", new[] { Mk("supply", WarEffectOp.Multiply, 1.15f, "Field Command") }),
-                new("Cover Ops", "-20% OPS cost 2m", new[] { Mk("ops_cost", WarEffectOp.Multiply, 0.80f, "Cover Ops") })),
-        };
-
-        st.ActiveCard = card;
-        st.LastCardAt = model.GameTime;
-        model.MarkDirty();
-        return true;
-    }
-
-    public static WarOrderResult PickCabinetChoice(WarModel model, byte side, int serial, int choiceIndex, string chosenBy)
-    {
-        if (model == null || side == 0) return new WarOrderResult(false, "No faction selected");
-        WarSideState st = model.GetOrCreateSideState(side);
-        WarCabinetCard card = st.ActiveCard;
-        if (card == null || card.Serial != serial) return new WarOrderResult(false, "Cabinet card no longer active");
-        if (card.ChosenIndex >= 0) return new WarOrderResult(false, $"Already answered by {card.ChosenBy}");
-        if (choiceIndex < 0 || choiceIndex >= card.Choices.Length) return new WarOrderResult(false, "Invalid cabinet choice");
-
-        card.ChosenIndex = choiceIndex;
-        card.ChosenBy = string.IsNullOrWhiteSpace(chosenBy) ? "Staff" : chosenBy.Trim();
-        card.ExpiresAt = MathF.Min(card.ExpiresAt, model.GameTime + 6f);
-        WarCabinetChoice chosen = card.Choices[choiceIndex];
-        for (int i = 0; i < chosen.Effects.Length; i++)
-        {
-            Effect e = chosen.Effects[i];
-            if (string.Equals(e.Stat, "morale_delta", StringComparison.Ordinal)) AdjustMorale(model, side, e.Factor);
-            else if (string.Equals(e.Stat, "pool_grant", StringComparison.Ordinal))
-            {
-                if (model.TryGetPool(side, out Pool pool)) { pool.Balance += e.Factor; model.SetPool(side, pool); }
-            }
-            else AddEff(model, e.SourceId, e.TargetKind, e.TargetId, e.Stat, e.Op, e.Factor, e.UntilGameTime, e.Label);
-        }
-        model.MarkDirty();
-        return new WarOrderResult(true, $"Cabinet decided: {chosen.Label} ({chosen.Summary})");
-    }
-
-    public static void TickCabinetCards(WarModel model)
-    {
-        if (model == null) return;
-        foreach (WarSideState st in model.SideStates.Values)
-        {
-            WarCabinetCard card = st.ActiveCard;
-            if (card == null) continue;
-            if (card.ChosenIndex < 0 && model.GameTime >= card.ExpiresAt)
-                PickCabinetChoice(model, st.Side, card.Serial, card.DefaultChoice, "Staff");
-            else if (card.ChosenIndex >= 0 && model.GameTime >= card.ExpiresAt)
-            {
-                st.ActiveCard = null;
-                model.MarkDirty();
-            }
-        }
     }
 
     public static void TickWorldEvents(WarModel model)
@@ -922,8 +816,6 @@ internal static class WarTheaterRules
     private static void AddEff(WarModel m, string src, WarEffectTargetKind k, int tid, string stat, WarEffectOp op, float f, float until, string lbl) =>
         m.AddOrUpdateEffect(new Effect(m.AllocateEffectId(), src, k, tid, stat, op, f, until, lbl));
     private static bool HasEffectSource(WarModel m, string src) { for (int i = 0; i < m.Effects.Count; i++) if (string.Equals(m.Effects[i].SourceId, src, StringComparison.Ordinal)) return true; return false; }
-    private static WarCabinetCard MakeCard(int serial, WarCabinetCardKind kind, byte side, string title, string prompt, string art, float expires, int def, params WarCabinetChoice[] choices) =>
-        new() { Serial = serial, Kind = kind, Side = side, Title = title, Prompt = prompt, ArtKey = art, ExpiresAt = expires, DefaultChoice = def, Choices = choices };
     private static void EmitWorldEffect(WarModel model, byte targetSide, string stat, float factor, float until, string label)
     {
         if (targetSide != 0) { AddEff(model, "world_event", WarEffectTargetKind.Side, targetSide, stat, WarEffectOp.Multiply, factor, until, label); return; }

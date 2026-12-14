@@ -43,9 +43,6 @@ internal sealed class StrGeneralSeatScratch
     public readonly List<WarFrontView> EnemyFronts = new List<WarFrontView>(8);
     public readonly List<StrFrontSitrepRow> EnemyFrontRows = new List<StrFrontSitrepRow>(8);
     public readonly List<WarOffensiveRow> Offensives = new List<WarOffensiveRow>(8);
-    public readonly List<WarModifierRow> Modifiers = new List<WarModifierRow>(24);
-    public readonly List<WarModifierRow> FriendlyModifiers = new List<WarModifierRow>(16);
-    public readonly List<WarModifierRow> EnemyModifiers = new List<WarModifierRow>(16);
     public readonly List<WarReconZoneView> ReconZones = new List<WarReconZoneView>(32);
     public readonly List<WarSpottedGeneralView> SpottedGenerals = new List<WarSpottedGeneralView>(12);
     public readonly List<int> ZoneIds = new List<int>(16);

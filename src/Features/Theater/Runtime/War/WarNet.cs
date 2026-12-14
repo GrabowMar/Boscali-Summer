@@ -52,7 +52,6 @@ internal enum WarOrderAction : byte
     AppointSeat = 2,
     ExecuteOrder = 3,
     SetDoctrine = 4,
-    PickCabinetChoice = 5,
     AcceptContract = 6,
     CancelContract = 7,
     AdjustProduction = 8,
@@ -84,8 +83,6 @@ internal struct WarOrderMessage
     public byte Aggressiveness;
     public bool IsAirAssault;
     public byte Doctrine;
-    public int CardSerial;
-    public int ChoiceIndex;
     public int ContractId;
     public int ExpectedCount;
     public int FactoryChange;
@@ -144,7 +141,6 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     private const int MaxEffects = 256;
     private const int MaxContracts = 64;
     private const int MaxFlares = 32;
-    private const int MaxChoices = 4;
     private const int MaxIds = 64;
     private const int MaxNameLength = 64;
     private const int MaxSentenceLength = 160;
@@ -612,7 +608,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         w.WriteByte(m.Protocol); w.WriteByte(m.Action); w.WriteByte(m.Side); w.WriteByte(m.Verb);
         w.WritePackedInt32(m.FrontId); w.WritePackedInt32(m.ZoneId); w.WritePackedInt32(m.RegimentId); w.WritePackedInt32(m.TargetFrontId);
         w.WriteByte(m.Posture); w.WriteByte(m.Aggressiveness); w.WriteBooleanExtension(m.IsAirAssault);
-        w.WriteByte(m.Doctrine); w.WritePackedInt32(m.CardSerial); w.WritePackedInt32(m.ChoiceIndex); w.WritePackedInt32(m.ContractId);
+        w.WriteByte(m.Doctrine); w.WritePackedInt32(m.ContractId);
         w.WritePackedUInt64(m.TargetPlayerId); w.WritePackedInt32(m.RequestId);
         WriteDirective(w, m.Directive);
         if (m.Action == (byte)WarOrderAction.AdjustProduction)
@@ -674,7 +670,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             Protocol = protocol, Action = r.ReadByte(), Side = r.ReadByte(), Verb = r.ReadByte(),
             FrontId = r.ReadPackedInt32(), ZoneId = r.ReadPackedInt32(), RegimentId = r.ReadPackedInt32(), TargetFrontId = r.ReadPackedInt32(),
             Posture = r.ReadByte(), Aggressiveness = r.ReadByte(), IsAirAssault = r.ReadBooleanExtension(),
-            Doctrine = r.ReadByte(), CardSerial = r.ReadPackedInt32(), ChoiceIndex = r.ReadPackedInt32(), ContractId = r.ReadPackedInt32(),
+            Doctrine = r.ReadByte(), ContractId = r.ReadPackedInt32(),
             TargetPlayerId = r.ReadPackedUInt64(), RequestId = r.ReadPackedInt32(),
             Directive = ReadDirective(r),
         };
@@ -1340,25 +1336,6 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             WriteFloats(w, s.IndustryHistory, MaxHistory);
             WriteFloats(w, s.ManpowerHistory, MaxHistory);
 
-            WarCabinetCardSnapshot c = s.Card;
-            w.WritePackedInt32(c.Serial);
-            if (c.Serial <= 0) continue;
-            w.WriteByte((byte)c.Kind);
-            w.WriteByte(c.Side);
-            w.WriteString(NetText.Clip(c.Title, MaxNameLength));
-            w.WriteString(NetText.Clip(c.Prompt, MaxSentenceLength));
-            w.WriteString(NetText.Clip(c.ArtKey, MaxNameLength));
-            w.WriteSingle(FiniteOrZero(c.ExpiresAt));
-            w.WritePackedInt32(c.DefaultChoice);
-            w.WritePackedInt32(c.ChosenIndex);
-            w.WriteString(NetText.Clip(c.ChosenBy, MaxNameLength));
-            int cc = c.Choices != null ? Math.Min(c.Choices.Length, MaxChoices) : 0;
-            w.WritePackedInt32(cc);
-            for (int j = 0; j < cc; j++)
-            {
-                w.WriteString(NetText.Clip(c.Choices[j].Label, MaxNameLength));
-                w.WriteString(NetText.Clip(c.Choices[j].Summary, MaxSentenceLength));
-            }
         }
     }
 
@@ -1412,36 +1389,11 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             if (gdpHist == null || fundsHist == null || indHist == null || mpHist == null)
                 return null;
 
-            int serial = r.ReadPackedInt32();
-            WarCabinetCardSnapshot card = default;
-            if (serial > 0)
-            {
-                byte kind = r.ReadByte();
-                byte cSide = r.ReadByte();
-                string title = NetText.Clip(r.ReadString(), MaxNameLength);
-                string prompt = NetText.Clip(r.ReadString(), MaxSentenceLength);
-                string art = NetText.Clip(r.ReadString(), MaxNameLength);
-                float exp = r.ReadSingle();
-                int def = r.ReadPackedInt32();
-                int chosen = r.ReadPackedInt32();
-                string chosenBy = NetText.Clip(r.ReadString(), MaxNameLength);
-                int cc = r.ReadPackedInt32();
-                if (!float.IsFinite(exp) || cc < 0 || cc > MaxChoices) return null;
-                var choices = cc > 0 ? new WarCabinetChoiceSnapshot[cc] : Array.Empty<WarCabinetChoiceSnapshot>();
-                for (int j = 0; j < cc; j++)
-                    choices[j] = new WarCabinetChoiceSnapshot { Label = NetText.Clip(r.ReadString(), MaxNameLength), Summary = NetText.Clip(r.ReadString(), MaxSentenceLength) };
-                card = new WarCabinetCardSnapshot
-                {
-                    Serial = serial, Kind = kind <= (byte)WarCabinetCardKind.HqLost ? (WarCabinetCardKind)kind : WarCabinetCardKind.BaseLost,
-                    Side = cSide, Title = title, Prompt = prompt, ArtKey = art, ExpiresAt = exp, DefaultChoice = def, ChosenIndex = chosen, ChosenBy = chosenBy, Choices = choices,
-                };
-            }
             list[i] = new WarSideSnapshot
             {
                 Side = side,
                 Morale = morale,
                 Doctrine = doc <= (byte)WarDoctrine.ShadowWar ? (WarDoctrine)doc : WarDoctrine.None,
-                Card = card,
                 CategoryPoints = catPts,
                 ActiveFocusId = activeFocusId,
                 ActiveFocusElapsed = activeFocusElapsed,

@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
 internal static partial class VanillaMfdRebuild
 {
-    // FAC MFD: ECONOMY (macro sparklines, nerd ledger, pinned donate bar), POLITICS (morale, cabinet cards, national spirits, 2D focus tree),
+    // FAC MFD: ECONOMY (macro sparklines, nerd ledger, pinned donate bar), POLITICS (morale, every modifier in force with the live event, focus lanes),
     // WAR EFFORT (value, losses, scrollable order of battle, airbases and players).
     private sealed partial class FactionPresenter : Presenter
     {
@@ -52,11 +52,14 @@ internal static partial class VanillaMfdRebuild
         private float economyNoticeUntil;
 
         // Page 1: Politics
-        private FactionPoliticsUi.PoliticsTopStrip politicsTop;
-        private CabinetCardPart politicsCabinet;
-        private FactionPoliticsUi.FocusTreeCanvasPart politicsTree;
-        private FactionPoliticsUi.FocusInspectorBar politicsInspector;
+        private FactionPoliticsUi.MoraleStrip politicsMorale;
+        private FactionPoliticsUi.NationBoard politicsBoard;
+        private readonly List<NationModifier> nationRows = new List<NationModifier>(12);
+        private readonly List<NationModifierTerm> nationTerms = new List<NationModifierTerm>(32);
+        private FactionPoliticsUi.FocusLanes politicsLanes;
+        private FactionPoliticsUi.FocusInspector politicsInspector;
         private int selectedFocusId;
+        private bool focusPicked;
         private byte observedPoliticsSide;
         private string politicsNotice = "";
         private float politicsNoticeUntil;
@@ -97,7 +100,7 @@ internal static partial class VanillaMfdRebuild
         protected override void BuildContent()
         {
             Console.SetTabTip(0, "Inspect GDP, treasury cashflow, industrial base, manpower and donations.");
-            Console.SetTabTip(1, "Review morale, cabinet decisions, national spirits and the national focus tree.");
+            Console.SetTabTip(1, "Morale, every modifier in force, the live theater event and the national focus tree.");
             Console.SetTabTip(2, "Compare active units and losses by type.");
             factionSelector = new FactionSelectorPart(Console.Root, SelectFaction);
             Console.HeaderRight(factionSelector, 176f);
@@ -131,7 +134,7 @@ internal static partial class VanillaMfdRebuild
                 observedHq = hq;
                 definitionsDirty = true;
                 slowNext = 0f;
-                selectedFocusId = 0;
+                focusPicked = false;
                 observedPoliticsSide = 0;
             }
             if (hq == null)
@@ -159,10 +162,10 @@ internal static partial class VanillaMfdRebuild
             economyLedger.Bind(default, default, false);
             economyBottomBar.Bind(selectedFaction == 0, false, 0f, 0);
 
-            politicsTop.Bind(null, false, 0f, 1f, default, false);
-            politicsCabinet.Bind(default, false, selectedFaction == 0, false, 0f);
-            politicsTree.Bind(0, default, 0, false);
-            politicsInspector.Bind(default, default, false, false, selectedFaction == 0, default, false);
+            politicsMorale.Bind(null, false, 0f);
+            politicsBoard.SetShown(false);
+            politicsLanes.Bind(default, 0);
+            politicsInspector.SetShown(false);
 
             factionHeader.Set(MfdStrings.Faction.NoReturnFromFactionHq, "Standing by for the selected faction and its live mission data.", ownSide: selectedFaction == 0);
             factionHeader.SetLogo(null);
@@ -205,7 +208,7 @@ internal static partial class VanillaMfdRebuild
             selectedFaction = faction;
             ResetDonatePoll();
             slowNext = 0f;
-            selectedFocusId = 0;
+            focusPicked = false;
             observedPoliticsSide = 0;
             Refresh(force: true);
         }
@@ -318,22 +321,10 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildPoliticsPage(AvFlow page)
         {
-            politicsTop = page.Add(new FactionPoliticsUi.PoliticsTopStrip(page.Content, JumpToFocusNode));
-            politicsCabinet = page.Add(new CabinetCardPart(page.Content, PickCabinetChoice));
-            politicsTree = page.Add(new FactionPoliticsUi.FocusTreeCanvasPart(page.Content, SelectFocusNode));
-            politicsInspector = page.Add(new FactionPoliticsUi.FocusInspectorBar(page.Content, EnactFocusNode, TakePoliticsSeat));
-        }
-
-        private void PickCabinetChoice(int serial, int choiceIndex)
-        {
-            byte side = SelectedSide();
-            if (side == 0 || selectedFaction != 0 || !WarState.Available) return;
-            if (!LocalHoldsSeat(WarState.GetSeat(side))) return;
-            WarOrderResult res = WarState.PickCabinetChoice(side, serial, choiceIndex);
-            AvUiSound.Play(res.Accepted ? AvUiCue.Confirm : AvUiCue.Caution);
-            politicsNotice = res.CausalSentence ?? "";
-            politicsNoticeUntil = Time.unscaledTime + 3.5f;
-            RequestRefresh();
+            politicsMorale = page.Add(new FactionPoliticsUi.MoraleStrip(page.Content));
+            politicsBoard = page.Add(new FactionPoliticsUi.NationBoard(page.Content));
+            politicsLanes = page.Add(new FactionPoliticsUi.FocusLanes(page.Content, SelectFocusNode));
+            politicsInspector = page.Add(new FactionPoliticsUi.FocusInspector(page.Content, EnactFocusNode, TakePoliticsSeat));
         }
 
         private static bool LocalHoldsSeat(WarSeatView seat)
@@ -349,13 +340,7 @@ internal static partial class VanillaMfdRebuild
         private void SelectFocusNode(int nodeId)
         {
             selectedFocusId = nodeId;
-            RequestRefresh();
-        }
-
-        private void JumpToFocusNode(int nodeId)
-        {
-            selectedFocusId = nodeId;
-            politicsTree.CenterOnNode(nodeId);
+            focusPicked = true;
             RequestRefresh();
         }
 
@@ -386,54 +371,45 @@ internal static partial class VanillaMfdRebuild
             byte side = SelectedSide();
             bool hasWar = WarState.Available && side != 0;
             WarFocusTreeView tree = hasWar ? WarState.ReadFocusTree(side) : default;
-
             if (side != observedPoliticsSide)
             {
                 observedPoliticsSide = side;
-                selectedFocusId = 0;
+                focusPicked = false;
             }
+            int pick = PickFocus(tree.Nodes, tree.ActiveFocusId);
 
-            WarFocusNodeView selectedNode = default;
-            bool hasNode = false;
-            if (hasWar && tree.Nodes != null && tree.Nodes.Length > 0)
+            politicsMorale.Bind(hq, known, morale);
+            if (hasWar)
             {
-                for (int i = 0; i < tree.Nodes.Length; i++)
-                {
-                    if (tree.Nodes[i].Id == selectedFocusId)
-                    {
-                        selectedNode = tree.Nodes[i];
-                        hasNode = true;
-                        break;
-                    }
-                }
-                if (!hasNode)
-                {
-                    // Prefer active focus, else first available focus, else first node.
-                    int pickIdx = 0;
-                    for (int i = 0; i < tree.Nodes.Length; i++)
-                    {
-                        if (tree.Nodes[i].Id == tree.ActiveFocusId && tree.ActiveFocusId > 0) { pickIdx = i; break; }
-                        if (tree.Nodes[i].Status == WarFocusStatus.Available && tree.Nodes[pickIdx].Status != WarFocusStatus.Available) pickIdx = i;
-                    }
-                    selectedNode = tree.Nodes[pickIdx];
-                    selectedFocusId = selectedNode.Id;
-                    hasNode = true;
-                }
+                WarSnapshotView snap = WarState.Snapshot;
+                WarIntel.CollectNationModifiers(in snap, side, known ? multiplier : 1f, nationRows, nationTerms);
+                politicsBoard.Bind(nationRows, nationTerms, snap.GameTime);
             }
-            else
-            {
-                selectedFocusId = 0;
-            }
-
-            politicsTop.Bind(hq, known, morale, multiplier, in tree, hasWar);
+            politicsBoard.SetShown(hasWar && nationRows.Count > 0);
 
             WarSeatView seat = hasWar ? WarState.GetSeat(side) : default;
             bool seated = hasWar && selectedFaction == 0 && LocalHoldsSeat(seat);
-            WarCabinetCardView card = hasWar ? WarState.GetCabinetCard(side) : default;
-            politicsCabinet.Bind(in card, hasWar, selectedFaction == 0, seated, hasWar ? WarState.GameTime : 0f);
 
-            politicsTree.Bind(side, in tree, selectedFocusId, hasWar);
-            politicsInspector.Bind(in tree, selectedNode, hasNode, hasWar, selectedFaction == 0, seat, seated);
+            politicsLanes.Bind(in tree, selectedFocusId);
+            politicsInspector.SetShown(pick >= 0);
+            if (pick >= 0) politicsInspector.Bind(in tree, in tree.Nodes[pick], selectedFaction == 0, in seat, seated);
+        }
+
+        // A clicked focus stays selected; until then the inspector follows the active focus, else the first open one.
+        private int PickFocus(WarFocusNodeView[] nodes, int activeId)
+        {
+            if (nodes == null || nodes.Length == 0) return -1;
+            int active = -1, open = -1;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (focusPicked && nodes[i].Id == selectedFocusId) return i;
+                if (nodes[i].Id == activeId) active = i;
+                if (open < 0 && nodes[i].Status == WarFocusStatus.Available) open = i;
+            }
+            int pick = active >= 0 ? active : open >= 0 ? open : 0;
+            focusPicked = false;
+            selectedFocusId = nodes[pick].Id;
+            return pick;
         }
 
         // WAR EFFORT
@@ -1259,292 +1235,6 @@ internal static partial class VanillaMfdRebuild
                     shapes[i].color = enabled ? App6Graphic.ColorFor(i == 0 ? App6Kind.Friendly : App6Kind.Hostile) : AvInk.Muted;
                     labels[i].color = !enabled ? AvInk.Muted : on ? cy : hover[i] ? AvInk.Ink : AvInk.Dim;
                 }
-            }
-        }
-
-        private sealed class CabinetCardPart : AvPart
-        {
-            private const int MaxChoices = 4;
-            private const float HeaderH = 26f, PadX = 10f, PadY = 7f, ChoiceBtnW = 144f, ChoiceGap = 5f, HintH = 16f;
-
-            private readonly AvFrame frame, headerBack;
-            private readonly Image headerRule;
-            private readonly TMP_Text headerIcon, titleText, timerText, chevronIcon, promptText, hintText;
-            private readonly AvControl[] choiceButtons = new AvControl[MaxChoices];
-            private readonly TMP_Text[] choiceSummaries = new TMP_Text[MaxChoices];
-
-            private int currentSerial, choiceCount, chosenIndex = -1;
-            private bool hasCard, collapsed, headerHover, canDecide, decided, hasHint;
-
-            public CabinetCardPart(RectTransform parent, Action<int, int> onPickChoice)
-            {
-                Rect = AvLay.Child(parent, "CabinetCard");
-                frame = AvFrame.Add(Rect, "Frame", default);
-                frame.Radius = 0f;
-                frame.Stroke = 1f;
-                frame.Bracket = 0f;
-                AvLay.Fill(frame.rectTransform);
-
-                headerBack = AvFrame.Add(Rect, "HeaderBack", default);
-                headerBack.Radius = 0f;
-                headerBack.Stroke = 0f;
-                headerBack.Bracket = 0f;
-
-                AvHit headerHit = AvHit.On(headerBack);
-                headerHit.Hover = h => { headerHover = h; Restyle(); };
-                headerHit.Click = e =>
-                {
-                    if (e.button != PointerEventData.InputButton.Left || !hasCard) return;
-                    collapsed = !collapsed;
-                    AvIcons.Set(chevronIcon, collapsed ? AvIcon.ChevronDown : AvIcon.ChevronUp, 14f);
-                    SyncBodyVisibility();
-                    Restyle();
-                    Changed();
-                };
-
-                headerRule = AvLay.Solid(Rect, "HeaderRule", Color.clear);
-                headerIcon = AvIcons.Make(Rect, AvIcon.AlertTriangle, 14f, Color.white);
-                titleText = AvText.Make(Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
-                timerText = AvText.Make(Rect, "Timer", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-                chevronIcon = AvIcons.Make(Rect, AvIcon.ChevronUp, 14f, Color.white);
-                AvText.Fit(titleText, false);
-                AvText.Fit(timerText, false);
-
-                promptText = AvText.Make(Rect, "Prompt", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
-
-                for (int i = 0; i < MaxChoices; i++)
-                {
-                    int idx = i;
-                    AvControl btn = AvControl.Make(Rect, new AvControl.Spec("", () =>
-                    {
-                        if (hasCard && !decided && canDecide && currentSerial > 0)
-                            onPickChoice?.Invoke(currentSerial, idx);
-                    }, AvButtonStyle.Default));
-                    btn.SingleLine();
-                    choiceButtons[i] = btn;
-
-                    TMP_Text sub = AvText.Make(Rect, "ChoiceSummary" + i, AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
-                    choiceSummaries[i] = sub;
-                }
-
-                hintText = AvText.Make(Rect, "Hint", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
-                AvText.Fit(hintText, false);
-
-                SetShown(false);
-                Restyle();
-            }
-
-            public void Bind(in WarCabinetCardView card, bool hasWar, bool ownFaction, bool seated, float gameTime)
-            {
-                bool active = hasWar && card.Valid && card.Choices != null && card.Choices.Length > 0;
-                if (!active)
-                {
-                    if (hasCard)
-                    {
-                        hasCard = false;
-                        currentSerial = 0;
-                        choiceCount = 0;
-                        chosenIndex = -1;
-                        SetShown(false);
-                        Changed();
-                    }
-                    else
-                    {
-                        SetShown(false);
-                    }
-                    return;
-                }
-
-                bool layoutDirty = !hasCard;
-                hasCard = true;
-                if (card.Serial != currentSerial)
-                {
-                    currentSerial = card.Serial;
-                    collapsed = false;
-                    layoutDirty = true;
-                }
-                SetShown(true);
-
-                decided = card.ChosenIndex >= 0;
-                chosenIndex = card.ChosenIndex;
-                canDecide = !decided && ownFaction && seated;
-
-                int nextChoices = Mathf.Min(card.Choices.Length, MaxChoices);
-                if (nextChoices != choiceCount)
-                {
-                    choiceCount = nextChoices;
-                    layoutDirty = true;
-                }
-
-                float remaining = Mathf.Max(0f, card.ExpiresAt - gameTime);
-                string clock = AvNum.Clock(Mathf.Ceil(remaining));
-
-                AvIcons.Set(headerIcon, decided ? AvIcon.Check : AvIcon.AlertTriangle, 14f);
-                AvIcons.Set(chevronIcon, collapsed ? AvIcon.ChevronDown : AvIcon.ChevronUp, 14f);
-                AvText.Set(titleText, string.IsNullOrEmpty(card.Title) ? "CABINET DECISION" : "CABINET · " + card.Title);
-                AvText.Set(timerText, decided ? MfdStrings.Faction.Decided : clock);
-                AvTip.Set(headerBack.rectTransform, collapsed
-                    ? "Click to expand cabinet decision."
-                    : "Click to collapse cabinet decision.");
-
-                if (AvText.Set(promptText, card.Prompt ?? ""))
-                    layoutDirty = true;
-
-                for (int i = 0; i < choiceCount; i++)
-                {
-                    WarCabinetChoiceView ch = card.Choices[i];
-                    bool isChosen = decided && i == chosenIndex;
-                    bool isDefault = !decided && i == card.DefaultChoice;
-                    string label = string.IsNullOrEmpty(ch.Label) ? "Choice " + (i + 1) : ch.Label;
-                    string summary = ch.Summary ?? "";
-
-                    AvControl btn = choiceButtons[i];
-                    btn.Label = label;
-                    btn.SetStyle(isChosen || (canDecide && isDefault) ? AvButtonStyle.Primary : AvButtonStyle.Default);
-                    btn.Latched = isChosen;
-                    btn.Interactable = canDecide;
-
-                    if (AvText.Set(choiceSummaries[i], summary))
-                        layoutDirty = true;
-
-                    string tip = decided
-                        ? (isChosen ? "Selected: " + label + "\n" + summary : label + "\n" + summary)
-                        : canDecide
-                            ? label + "\n" + summary
-                            : "Commander seat required.\n" + label + ": " + summary;
-                    AvTip.Set(btn.Rect, tip);
-                }
-
-                string hint;
-                if (decided)
-                {
-                    string by = string.IsNullOrEmpty(card.ChosenBy) ? "Staff" : card.ChosenBy;
-                    hint = "Decided by " + by;
-                }
-                else if (!canDecide)
-                {
-                    hint = ownFaction ? "Commander seat required" : "Commander seat required (opposition)";
-                }
-                else if (card.DefaultChoice >= 0 && card.DefaultChoice < card.Choices.Length)
-                {
-                    hint = MfdStrings.Faction.UnansweredTheStaffPicksIn(card.Choices[card.DefaultChoice].Label, clock);
-                }
-                else
-                {
-                    hint = "";
-                }
-
-                bool nextHint = hint.Length > 0;
-                if (nextHint != hasHint)
-                {
-                    hasHint = nextHint;
-                    layoutDirty = true;
-                }
-                AvText.Set(hintText, hint);
-
-                SyncBodyVisibility();
-                Restyle();
-                if (layoutDirty) Changed();
-            }
-
-            private void SyncBodyVisibility()
-            {
-                bool bodyOn = hasCard && !collapsed;
-                AvLay.Show(headerRule, bodyOn);
-                AvLay.Show(promptText, bodyOn && promptText.text.Length > 0);
-                AvLay.Show(hintText, bodyOn && hasHint);
-                for (int i = 0; i < MaxChoices; i++)
-                {
-                    bool rowOn = bodyOn && i < choiceCount;
-                    AvLay.Show(choiceButtons[i], rowOn);
-                    AvLay.Show(choiceSummaries[i], rowOn);
-                }
-            }
-
-            public override float Measure(float width)
-            {
-                if (!hasCard) return 0f;
-                if (collapsed) return HeaderH;
-
-                float iw = Mathf.Max(40f, width - 2f * PadX);
-                float h = HeaderH + 6f;
-                if (promptText.text.Length > 0)
-                    h += AvText.Height(promptText, iw) + 6f;
-
-                float summaryW = Mathf.Max(40f, iw - ChoiceBtnW - 8f);
-                for (int i = 0; i < choiceCount; i++)
-                {
-                    float rowH = Mathf.Max(26f, AvText.Height(choiceSummaries[i], summaryW) + 4f);
-                    h += rowH + (i + 1 < choiceCount ? ChoiceGap : 0f);
-                }
-                if (hasHint) h += 5f + HintH;
-                h += PadY;
-                return h;
-            }
-
-            public override void Place(AvSlot s)
-            {
-                base.Place(s);
-                if (!hasCard) return;
-
-                AvLay.Place(headerBack.rectTransform, 0f, 0f, s.W, HeaderH);
-                float chevX = s.W - PadX - 14f;
-                float timerW = 58f;
-                float timerX = chevX - 6f - timerW;
-                AvLay.Place(headerIcon.rectTransform, PadX, (HeaderH - 14f) * 0.5f, 14f, 14f);
-                AvLay.Place(titleText.rectTransform, PadX + 20f, 0f, Mathf.Max(40f, timerX - (PadX + 24f)), HeaderH);
-                AvLay.Place(timerText.rectTransform, timerX, 0f, timerW, HeaderH);
-                AvLay.Place(chevronIcon.rectTransform, chevX, (HeaderH - 14f) * 0.5f, 14f, 14f);
-
-                SyncBodyVisibility();
-                if (collapsed) return;
-
-                AvLay.Place(headerRule.rectTransform, 0f, HeaderH, s.W, 1f);
-                float iw = Mathf.Max(40f, s.W - 2f * PadX);
-                float y = HeaderH + 6f;
-
-                if (promptText.text.Length > 0)
-                {
-                    float ph = AvText.Height(promptText, iw);
-                    AvLay.Place(promptText.rectTransform, PadX, y, iw, ph);
-                    y += ph + 6f;
-                }
-
-                float summaryW = Mathf.Max(40f, iw - ChoiceBtnW - 8f);
-                for (int i = 0; i < choiceCount; i++)
-                {
-                    float rowH = Mathf.Max(26f, AvText.Height(choiceSummaries[i], summaryW) + 4f);
-                    AvLay.Place(choiceButtons[i].Rect, PadX, y + (rowH - 26f) * 0.5f, ChoiceBtnW, 26f);
-                    AvLay.Place(choiceSummaries[i].rectTransform, PadX + ChoiceBtnW + 8f, y, summaryW, rowH);
-                    y += rowH + (i + 1 < choiceCount ? ChoiceGap : 0f);
-                }
-
-                if (hasHint)
-                    AvLay.Place(hintText.rectTransform, PadX, y + 5f, iw, HintH);
-            }
-
-            public override void Restyle()
-            {
-                Color accent = decided ? AvInk.State(AvState.Ready) : AvInk.State(AvState.Caution);
-                frame.Paint(AvInk.Surface, accent.WithAlpha(decided ? 0.55f : 0.75f));
-                frame.SetLeftBar(3f, accent);
-                headerBack.Paint(headerHover ? AvInk.Raised : Color.Lerp(AvInk.Surface, accent, 0.08f), Color.clear);
-                headerRule.color = AvInk.Hairline.WithAlpha(0.45f);
-                headerIcon.color = accent;
-                titleText.color = AvInk.Ink;
-                timerText.color = accent;
-                chevronIcon.color = headerHover ? AvInk.Ink : AvInk.Dim;
-                promptText.color = AvInk.Dim;
-                for (int i = 0; i < MaxChoices; i++)
-                {
-                    choiceButtons[i].Restyle();
-                    choiceSummaries[i].color = decided && i == chosenIndex
-                        ? AvInk.State(AvState.Ready)
-                        : canDecide ? AvInk.Ink : AvInk.Dim;
-                }
-                hintText.color = decided
-                    ? AvInk.State(AvState.Ready)
-                    : !canDecide ? AvInk.State(AvState.Caution) : AvInk.Muted;
             }
         }
     }

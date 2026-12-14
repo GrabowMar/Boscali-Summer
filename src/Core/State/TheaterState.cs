@@ -373,105 +373,6 @@ internal static class FrontlineTraceLimits
     public const int MaximumPoints = 4096 + MaximumTraces;
 }
 
-internal enum EconomyPolicy : byte { Civilian, Balanced, War }
-internal enum PriorityPolicy : byte { Air, Balanced, Ground }
-internal enum Doctrine : byte { None, TotalWar, Fortress, Shadow }
-internal enum LineKind : byte { Idle, Aircraft, Vehicle, Construction }
-internal enum NationOutcome : byte { Ok, Off, Locked, NotOpen, NoFunds, NoSlot, NoSite, Busy, Unknown, NotMember, NotProduced, NoSupport }
-internal enum NationVerb : byte { Economy, Priority, Line, Unpin, Build, Answer, Decide }
-
-internal struct PlantView { public int Id, Row; public LineKind Kind; public bool Pinned, Raided; public float NextIn, Interval, Health01, X, Z; }
-internal struct StockView { public string Name, Code; public bool Aircraft; public int Count, Target; }
-internal struct SupportMove { public float Delta, Age; public string Text; }
-
-internal sealed class NationView
-{
-    public int Slots, Escalation, Rank, JetsDelta, Decided = -1, DecidedSerial, EnemyRank, EnemyDecided = -1, EnemyDecidedSerial;
-    public int CabinetSerial, CabinetId = -1, CabinetStaff, CabinetChosen = -1;
-    public float Output = 1f, Stability = 50f, Funds, FactoryCost, EconomyLock, PriorityLock, BuildLeft, BuildTotal, WarSupport = 40f;
-    public float DoctrineAge = -1f, DecidedAge, EnemyWarSupport = 40f, EnemyDecidedAge, EnemyDecidedLeft, CabinetLeft;
-    public EconomyPolicy Economy = EconomyPolicy.Balanced;
-    public PriorityPolicy Priority = PriorityPolicy.Balanced;
-    public Doctrine Doctrine, EnemyDoctrine;
-    public bool Building;
-    public byte PostureFloor, PostureCeiling = 2;
-    public string DoctrineBy = "", DecidedBy = "", EnemyName = "", EnemyIntel = "", CabinetPlace = "", CabinetChosenBy = "";
-    public readonly List<PlantView> Plants = new List<PlantView>(12);
-    public readonly List<StockView> Stock = new List<StockView>(24);
-    public readonly List<SupportMove> Moves = new List<SupportMove>(4);
-    public readonly float[] Cooldown = new float[Decisions.Count], InForce = new float[Decisions.Count];
-}
-
-internal static class NationWords
-{
-    public static string EconomyWord(EconomyPolicy p) =>
-        p == EconomyPolicy.War ? "WAR ECONOMY" : p == EconomyPolicy.Civilian ? "CIVILIAN ECONOMY" : "BALANCED ECONOMY";
-
-    public static string PriorityWord(PriorityPolicy p) =>
-        p == PriorityPolicy.Air ? "AIR FIRST" : p == PriorityPolicy.Ground ? "GROUND FIRST" : "BALANCED";
-
-    public static string Outcome(NationOutcome o) => o switch
-    {
-        NationOutcome.Off => "NATION OFF", NationOutcome.Locked => "LOCKED", NationOutcome.NotOpen => "NOT OPEN YET",
-        NationOutcome.NoFunds => "NO FUNDS", NationOutcome.NoSlot => "NO FREE SLOT", NationOutcome.NoSite => "NO GROUND FOR IT",
-        NationOutcome.Busy => "BUSY", NationOutcome.Unknown => "UNKNOWN", NationOutcome.NotMember => "NOT YOUR FACTION",
-        NationOutcome.NotProduced => "NOT PRODUCED", NationOutcome.NoSupport => "NOT ENOUGH WAR SUPPORT", _ => "",
-    };
-}
-
-internal enum DecisionId : byte
-{
-    WarBonds, SurgeProduction, GeneralOffensive, AirSurge, StrategicStrike,
-    HoldTheLine, Shield, Counterattack, Sabotage, Propaganda, Defector,
-}
-
-internal static class Decisions
-{
-    public const int Count = 11, PerSide = 5;
-    public const float CooldownSeconds = 600f;
-    private static readonly string[] Names =
-    {
-        "WAR BONDS", "SURGE PRODUCTION", "GENERAL OFFENSIVE", "AIR SURGE", "STRATEGIC STRIKE",
-        "HOLD THE LINE", "SHIELD", "COUNTERATTACK", "SABOTAGE", "PROPAGANDA", "DEFECTOR",
-    };
-    private static readonly string[] Effects =
-    {
-        "+3 000 FUNDS", "PLANTS +50 % FOR 10 MIN", "STAFF BOLD 10 MIN · FREE WAVE · TAKEN: +15 BACK",
-        "+4 AI JETS FOR 10 MIN", "+1 NUCLEAR WARHEAD", "STRONGPOINTS AT MOST THREATENED BASE",
-        "THEIR ASSAULTS NEED x1.5 FOR 10 MIN", "OFFENSIVE + FREE WAVE ON LAST BASE LOST",
-        "ONE ENEMY PLANT STOPS 5 MIN · DESTROY IT: +5", "ENEMY WAR SUPPORT -20",
-        "THEIR MAIN EFFORT SHOWN · AI SKILL -10 % 10 MIN",
-    };
-    private static readonly byte[] Costs = { 15, 20, 30, 25, 60, 20, 25, 30, 20, 25, 40 };
-    private static readonly short[] Durations = { 0, 600, 600, 600, 0, 0, 600, 0, 300, 0, 600 };
-
-    public static bool Valid(int id) => id >= 0 && id < Count;
-    public static string Name(int id) => Valid(id) ? Names[id] : "";
-    public static string Effect(int id) => Valid(id) ? Effects[id] : "";
-    public static int Cost(int id) => Valid(id) ? Costs[id] : 0;
-    public static float Lasts(int id) => Valid(id) ? Durations[id] : 0f;
-    public static Doctrine DoctrineOf(int id) => !Valid(id) || id < 2 ? Doctrine.None : (Doctrine)(1 + (id - 2) / 3);
-    public static int Rank(int id) => !Valid(id) || id < 2 ? 0 : 1 + (id - 2) % 3;
-    public static int Of(Doctrine d, int rank) => d == Doctrine.None || rank < 1 || rank > 3 ? -1 : 2 + ((int)d - 1) * 3 + rank - 1;
-
-    public static int Shown(Doctrine d, int[] into)
-    {
-        int n = 0;
-        for (int r = 1; r <= 3 && d != Doctrine.None; r++) into[n++] = Of(d, r);
-        into[n++] = (int)DecisionId.WarBonds;
-        into[n++] = (int)DecisionId.SurgeProduction;
-        return n;
-    }
-}
-
-internal static class Doctrines
-{
-    private static readonly string[] Names = { "NO DOCTRINE", "TOTAL WAR", "FORTRESS", "SHADOW WAR" };
-    private static readonly string[] Art = { "", "doctrine_total_war", "doctrine_fortress", "doctrine_shadow_war" };
-    public static string Name(Doctrine d) => (int)d < Names.Length ? Names[(int)d] : "";
-    public static string ArtKey(Doctrine d) => (int)d < Art.Length ? Art[(int)d] : "";
-}
-
 internal static class PoliticsWire
 {
     public static event Action<string> Posted;
@@ -739,13 +640,6 @@ internal static class TheaterState
         public static IAirAssaultHandler Events => airAssault;
         public static void Bind(IAirAssaultHandler handler) => airAssault = handler;
     }
-
-    public static bool NationActive => false;
-    public static NationView LocalNation => null;
-    public static NationOutcome LastNationOutcome => NationOutcome.Off;
-    public static float LastNationOutcomeAt => 0f;
-    public static bool TryGetNationView(out NationView view) { view = null; return false; }
-    public static NationOutcome RequestNation(NationVerb verb, int a = 0, int b = 0) => NationOutcome.Off;
 
     public static void ResetForScene() { }
 

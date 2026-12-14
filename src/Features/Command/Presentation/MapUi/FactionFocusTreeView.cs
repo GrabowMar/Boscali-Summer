@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -8,9 +8,12 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
+// POLITICS page: the morale strip, every modifier in force (the live theater event among them), the three focus lanes
+// and the inspector for the selected focus.
 internal static class FactionPoliticsUi
 {
     private static readonly string[] BandNames =
@@ -21,931 +24,676 @@ internal static class FactionPoliticsUi
         MfdStrings.Faction.CabinetInCrisis,
     };
 
+    // In the war spine's lane order: industry, air, ground.
+    private static readonly string[] LaneNames = { "Industry", "Air", "Ground" };
+    private static readonly AvIcon[] LaneIcons = { AvIcon.BuildingFactory, AvIcon.Plane, AvIcon.Tank };
+    private const int LaneCount = 3, MaxTiers = 8;
+
     private static int BandOf(float morale) => morale >= 80f ? 0 : morale >= 50f ? 1 : morale >= 25f ? 2 : 3;
 
-    internal sealed class PoliticsTopStrip : AvPart
+    private static AvFrame Panel(RectTransform parent, string name)
     {
-        private const int MaxSpirits = 8;
-        private const float PadX = 10f, PadY = 7f;
+        AvFrame f = AvFrame.Add(parent, name, default);
+        f.Radius = 0f;
+        f.Stroke = 1f;
+        f.Bracket = 0f;
+        AvLay.Fill(f.rectTransform);
+        return f;
+    }
+
+    /// <summary>The nation's morale at a glance; what it does is listed on the board below.</summary>
+    internal sealed class MoraleStrip : AvPart
+    {
+        private const float PadX = 10f, PadY = 7f, LineH = 16f, BarY = 27f, LabelW = 62f;
 
         private readonly AvFrame frame;
-        private readonly Image seal, divider;
-        private readonly TMP_Text moraleLabel, moraleBand, moraleVal, spiritEmpty, activeLabel, activeTime;
-        private readonly AvGaugeGraphic moraleBar, activeBar;
-        private readonly AvFrame[] spiritFrames = new AvFrame[MaxSpirits];
-        private readonly TMP_Text[] spiritIcons = new TMP_Text[MaxSpirits];
-        private readonly AvState[] spiritStates = new AvState[MaxSpirits];
-        private readonly AvHit activeHit;
-        private int spiritCount;
+        private readonly Image seal;
+        private readonly TMP_Text moraleLabel, moraleBand, moraleVal;
+        private readonly AvGaugeGraphic moraleBar;
         private AvState moraleState = AvState.Inert;
-        private bool hasActiveFocus;
-        private int activeFocusId;
+        private AvSlot lastSlot;
+        private bool placed;
 
-        public PoliticsTopStrip(RectTransform parent, Action<int> onJumpToActive)
+        public MoraleStrip(RectTransform parent)
         {
-            Rect = AvLay.Child(parent, "PoliticsTopStrip");
-            frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 0f;
-            frame.Stroke = 1f;
-            frame.Bracket = 0f;
-            AvLay.Fill(frame.rectTransform);
-
+            Rect = AvLay.Child(parent, "MoraleStrip");
+            frame = Panel(Rect, "Frame");
             seal = AvLay.Solid(Rect, "Seal", Color.white);
             seal.preserveAspect = true;
             seal.enabled = false;
 
-            moraleLabel = AvText.Make(Rect, "MoraleLabel", AvTextRole.Label, "Morale", TextAlignmentOptions.MidlineLeft);
-            moraleBand = AvText.Make(Rect, "MoraleBand", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
+            moraleLabel = AvText.Make(Rect, "MoraleLabel", AvTextRole.Micro, "Morale");
+            moraleBand = AvText.Make(Rect, "MoraleBand", AvTextRole.Label);
             moraleVal = AvText.Make(Rect, "MoraleVal", AvTextRole.DataSmall, "—", TextAlignmentOptions.MidlineRight);
-            AvText.Fit(moraleLabel, false);
             AvText.Fit(moraleBand, false);
             AvText.Fit(moraleVal, false);
 
-            var mBarGo = new GameObject("MoraleBar", typeof(RectTransform), typeof(CanvasRenderer));
-            mBarGo.transform.SetParent(Rect, false);
-            moraleBar = mBarGo.AddComponent<AvGaugeGraphic>();
+            var barGo = new GameObject("MoraleBar", typeof(RectTransform), typeof(CanvasRenderer));
+            barGo.transform.SetParent(Rect, false);
+            moraleBar = barGo.AddComponent<AvGaugeGraphic>();
             moraleBar.Shape = AvGaugeShape.Bar;
             moraleBar.raycastTarget = false;
-
-            divider = AvLay.Solid(Rect, "Divider", Color.clear);
-
-            for (int i = 0; i < MaxSpirits; i++)
-            {
-                AvFrame sf = AvFrame.Add(Rect, "Spirit" + i, default);
-                sf.Radius = 0f;
-                sf.Stroke = 1f;
-                sf.Bracket = 0f;
-                TMP_Text si = AvIcons.Make(sf.rectTransform, AvIcon.Star, 14f, Color.white);
-                AvLay.Fill(si.rectTransform);
-                sf.gameObject.SetActive(false);
-                spiritFrames[i] = sf;
-                spiritIcons[i] = si;
-            }
-            spiritEmpty = AvText.Make(Rect, "SpiritEmpty", AvTextRole.ProseSmall, "No national spirits", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(spiritEmpty, false);
-
-            activeLabel = AvText.Make(Rect, "ActiveFocus", AvTextRole.ProseSmall, "No active focus", TextAlignmentOptions.MidlineLeft);
-            activeTime = AvText.Make(Rect, "ActiveTime", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-            AvText.Fit(activeLabel, false);
-            AvText.Fit(activeTime, false);
-
-            var aBarGo = new GameObject("ActiveBar", typeof(RectTransform), typeof(CanvasRenderer));
-            aBarGo.transform.SetParent(Rect, false);
-            activeBar = aBarGo.AddComponent<AvGaugeGraphic>();
-            activeBar.Shape = AvGaugeShape.Bar;
-            activeBar.raycastTarget = false;
-
-            activeHit = AvHit.On(activeLabel);
-            activeHit.Click = e =>
-            {
-                if (e.button == PointerEventData.InputButton.Left && activeFocusId > 0)
-                    onJumpToActive?.Invoke(activeFocusId);
-            };
             Restyle();
         }
 
-        public void Bind(FactionHQ hq, bool moraleKnown, float morale, float multiplier, in WarFocusTreeView tree, bool hasWar)
+        public void Bind(FactionHQ hq, bool moraleKnown, float morale)
         {
             Sprite logo = hq != null && hq.faction != null ? hq.faction.factionColorLogo : null;
-            bool showSeal = logo != null;
+            bool replace = seal.enabled != (logo != null);
             seal.sprite = logo;
-            if (seal.enabled != showSeal)
-            {
-                seal.enabled = showSeal;
-                Changed();
-            }
+            seal.enabled = logo != null;
 
+            string band = moraleKnown ? BandNames[BandOf(morale)] : MfdStrings.Faction.ReportUnavailable;
             moraleState = !moraleKnown ? AvState.Inert : morale >= 50f ? AvState.Ready : morale >= 25f ? AvState.Caution : AvState.Danger;
-            AvText.Set(moraleBand, moraleKnown ? BandNames[BandOf(morale)] : MfdStrings.Faction.ReportUnavailable);
+            AvText.Set(moraleBand, band);
             AvText.Set(moraleVal, moraleKnown ? AvNum.Fixed(morale, 1) + " / 100" : "—");
             moraleBar.Value = moraleKnown ? Mathf.Clamp01(morale / 100f) : 0f;
-            int pct = moraleKnown ? Mathf.RoundToInt((multiplier - 1f) * 100f) : 0;
-            AvTip.Set(moraleBar.rectTransform, moraleKnown
-                ? $"Faction Morale: {morale:0.0} / 100\n{BandNames[BandOf(morale)]}\n{MfdStrings.Faction.ContractsMoneyXp(AvNum.Signed(pct, 0))}"
-                : "Morale telemetry unavailable.");
-            AvTip.Set(moraleLabel.rectTransform, moraleKnown
-                ? $"Faction Morale ({BandNames[BandOf(morale)]}): {MfdStrings.Faction.ContractsMoneyXp(AvNum.Signed(pct, 0))}"
-                : "Morale telemetry unavailable.");
-
-            WarNationalSpiritView[] spirits = hasWar ? tree.Spirits : null;
-            int nextSpirits = spirits != null ? Mathf.Min(MaxSpirits, spirits.Length) : 0;
-            spiritCount = nextSpirits;
-            spiritEmpty.gameObject.SetActive(spiritCount == 0);
-            for (int i = 0; i < MaxSpirits; i++)
-            {
-                bool on = i < spiritCount;
-                AvLay.Show(spiritFrames[i], on);
-                if (!on) continue;
-                WarNationalSpiritView sp = spirits[i];
-                spiritStates[i] = sp.Tone switch
-                {
-                    1 => AvState.Ready,
-                    2 => AvState.Caution,
-                    3 => AvState.Danger,
-                    _ => AvState.Info,
-                };
-                AvIcons.Set(spiritIcons[i], SpiritIcon(sp.Id, sp.Title), 14f);
-                AvTip.Set(spiritFrames[i].rectTransform, $"{sp.Title}\n{sp.ModifiersSummary}");
-            }
-
-            hasActiveFocus = hasWar && tree.ActiveFocusId > 0;
-            activeFocusId = hasActiveFocus ? tree.ActiveFocusId : 0;
-            activeHit.Interactable = hasActiveFocus;
-            if (hasActiveFocus)
-            {
-                string clock = AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, tree.RemainingSeconds)));
-                AvText.Set(activeLabel, "Active: " + tree.ActiveFocusTitle);
-                AvText.Set(activeTime, clock);
-                activeBar.Value = Mathf.Clamp01(tree.ActiveProgress01);
-                AvTip.Set(activeLabel.rectTransform, $"Active focus: {tree.ActiveFocusTitle}\nRemaining: {clock}\nClick to inspect in tree.");
-            }
-            else
-            {
-                AvText.Set(activeLabel, hasWar ? "No active focus" : "Focus tree offline");
-                AvText.Set(activeTime, "");
-                activeBar.Value = 0f;
-                AvTip.Set(activeLabel.rectTransform, hasWar ? "Select an available focus below to start." : "War Spine inactive.");
-            }
-
+            string tip = moraleKnown ? "Morale scales readiness and contract pay." : "Morale telemetry unavailable.";
+            AvTip.Set(moraleLabel.rectTransform, tip);
+            AvTip.Set(moraleBar.rectTransform, tip);
             Restyle();
+            if (replace && placed) Place(lastSlot);
         }
 
-        private static AvIcon SpiritIcon(string id, string title)
-        {
-            string s = (id ?? "") + " " + (title ?? "");
-            if (s.IndexOf("AIR", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("SKY", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.Plane;
-            if (s.IndexOf("IND", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("FACT", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("ECON", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.BuildingFactory;
-            if (s.IndexOf("SPACE", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("SAT", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.Satellite;
-            if (s.IndexOf("EW", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("CYBER", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.Antenna;
-            if (s.IndexOf("ARMOR", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("GROUND", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("FORT", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.Shield;
-            if (s.IndexOf("OIL", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("RES", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.Database;
-            return AvIcon.Star;
-        }
-
-        public override float Measure(float width) => 78f;
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            float sealSpace = seal.enabled ? 38f : 0f;
-            if (seal.enabled) AvLay.Place(seal.rectTransform, PadX, PadY, 32f, 32f);
-
-            float left = PadX + sealSpace;
-            float iw = Mathf.Max(40f, s.W - left - PadX);
-            float valW = 72f;
-            float labelW = 54f;
-            AvLay.Place(moraleLabel.rectTransform, left, PadY, labelW, 16f);
-            AvLay.Place(moraleBand.rectTransform, left + labelW + 4f, PadY, Mathf.Max(20f, iw - labelW - valW - 8f), 16f);
-            AvLay.Place(moraleVal.rectTransform, s.W - PadX - valW, PadY, valW, 16f);
-            AvLay.Place((RectTransform)moraleBar.transform, left, PadY + 19f, iw, 5f);
-
-            AvLay.Place(divider.rectTransform, PadX, 40f, Mathf.Max(0f, s.W - 2f * PadX), 1f);
-
-            float row2Y = 46f;
-            float spiritW = spiritCount > 0 ? spiritCount * 26f : 126f;
-            spiritW = Mathf.Min(spiritW, s.W * 0.46f);
-            if (spiritCount == 0)
-            {
-                AvLay.Place(spiritEmpty.rectTransform, PadX, row2Y, spiritW, 24f);
-            }
-            else
-            {
-                for (int i = 0; i < spiritCount; i++)
-                    AvLay.Place(spiritFrames[i].rectTransform, PadX + i * 26f, row2Y, 22f, 22f);
-            }
-
-            float focusX = PadX + spiritW + 10f;
-            float focusW = Mathf.Max(60f, s.W - focusX - PadX);
-            float timeW = 46f;
-            AvLay.Place(activeLabel.rectTransform, focusX, row2Y - 1f, Mathf.Max(20f, focusW - timeW - 4f), 17f);
-            AvLay.Place(activeTime.rectTransform, focusX + focusW - timeW, row2Y - 1f, timeW, 17f);
-            AvLay.Place((RectTransform)activeBar.transform, focusX, row2Y + 19f, focusW, 4f);
-        }
-
-        public override void Restyle()
-        {
-            frame.Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.45f));
-            Color mInk = moraleState == AvState.Inert ? AvInk.Dim : AvInk.State(moraleState);
-            frame.SetLeftBar(moraleState == AvState.Inert ? 0f : 3f, mInk);
-            moraleLabel.color = AvInk.Dim;
-            moraleBand.color = mInk;
-            moraleVal.color = AvInk.Ink;
-            moraleBar.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-            moraleBar.FillColor = moraleBar.FillEnd = mInk;
-            moraleBar.SetVerticesDirty();
-
-            divider.color = AvInk.Hairline.WithAlpha(0.4f);
-            spiritEmpty.color = AvInk.Muted;
-            for (int i = 0; i < spiritCount; i++)
-            {
-                Color c = AvInk.State(spiritStates[i]);
-                spiritFrames[i].Paint(c.WithAlpha(0.14f), c.WithAlpha(0.75f));
-                spiritIcons[i].color = c;
-            }
-
-            activeLabel.color = hasActiveFocus ? AvInk.Ink : AvInk.Muted;
-            activeTime.color = AvInk.Select;
-            activeBar.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-            activeBar.FillColor = activeBar.FillEnd = AvInk.Select;
-            activeBar.SetVerticesDirty();
-        }
-    }
-
-    internal sealed class FocusScrollRect : ScrollRect
-    {
-        public override void OnScroll(PointerEventData data)
-        {
-            if (!IsActive()) return;
-            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
-            {
-                var shifted = new PointerEventData(EventSystem.current)
-                {
-                    scrollDelta = new Vector2(-data.scrollDelta.y, data.scrollDelta.x),
-                    position = data.position,
-                };
-                base.OnScroll(shifted);
-                return;
-            }
-            base.OnScroll(data);
-        }
-    }
-
-    internal sealed class FocusTreeLinesGraphic : MaskableGraphic
-    {
-        private struct LineItem
-        {
-            public float Ax, Ay, Bx, By, Width;
-            public Color Color;
-            public bool Dashed;
-        }
-
-        private struct DiamondItem
-        {
-            public float X, Y, Radius;
-            public Color Color;
-        }
-
-        private readonly List<LineItem> lines = new List<LineItem>(128);
-        private readonly List<DiamondItem> diamonds = new List<DiamondItem>(8);
-
-        public void ClearGeometry()
-        {
-            lines.Clear();
-            diamonds.Clear();
-        }
-
-        public void AddLine(float ax, float ay, float bx, float by, float width, Color color, bool dashed = false)
-        {
-            lines.Add(new LineItem { Ax = ax, Ay = ay, Bx = bx, By = by, Width = width, Color = color, Dashed = dashed });
-        }
-
-        public void AddDiamond(float x, float y, float radius, Color color)
-        {
-            diamonds.Add(new DiamondItem { X = x, Y = y, Radius = radius, Color = color });
-        }
-
-        public void Commit() => SetVerticesDirty();
-
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            Rect r = GetPixelAdjustedRect();
-            for (int i = 0; i < lines.Count; i++)
-            {
-                LineItem l = lines[i];
-                float ax = r.xMin + l.Ax, ay = r.yMax - l.Ay;
-                float bx = r.xMin + l.Bx, by = r.yMax - l.By;
-                if (l.Dashed) DrawDashed(vh, ax, ay, bx, by, l.Width, l.Color, 5f, 4f);
-                else DrawSegment(vh, ax, ay, bx, by, l.Width, l.Color);
-            }
-            for (int i = 0; i < diamonds.Count; i++)
-            {
-                DiamondItem d = diamonds[i];
-                float cx = r.xMin + d.X, cy = r.yMax - d.Y, rad = d.Radius;
-                int s = vh.currentVertCount;
-                vh.AddVert(new Vector3(cx, cy + rad), d.Color, Vector4.zero);
-                vh.AddVert(new Vector3(cx + rad, cy), d.Color, Vector4.zero);
-                vh.AddVert(new Vector3(cx, cy - rad), d.Color, Vector4.zero);
-                vh.AddVert(new Vector3(cx - rad, cy), d.Color, Vector4.zero);
-                vh.AddTriangle(s, s + 1, s + 2);
-                vh.AddTriangle(s, s + 2, s + 3);
-            }
-        }
-
-        private static void DrawDashed(VertexHelper vh, float ax, float ay, float bx, float by, float w, Color c, float dash, float gap)
-        {
-            float dx = bx - ax, dy = by - ay;
-            float len = Mathf.Sqrt(dx * dx + dy * dy);
-            if (len < 0.5f) return;
-            float ux = dx / len, uy = dy / len;
-            float t = 0f;
-            while (t < len)
-            {
-                float t1 = Mathf.Min(len, t + dash);
-                DrawSegment(vh, ax + ux * t, ay + uy * t, ax + ux * t1, ay + uy * t1, w, c);
-                t += dash + gap;
-            }
-        }
-
-        private static void DrawSegment(VertexHelper vh, float ax, float ay, float bx, float by, float width, Color c)
-        {
-            float dx = bx - ax, dy = by - ay;
-            float len = Mathf.Sqrt(dx * dx + dy * dy);
-            if (len < 0.1f) return;
-            float nx = -dy / len * (width * 0.5f), ny = dx / len * (width * 0.5f);
-            int idx = vh.currentVertCount;
-            vh.AddVert(new Vector3(ax - nx, ay - ny), c, Vector4.zero);
-            vh.AddVert(new Vector3(ax + nx, ay + ny), c, Vector4.zero);
-            vh.AddVert(new Vector3(bx + nx, by + ny), c, Vector4.zero);
-            vh.AddVert(new Vector3(bx - nx, by - ny), c, Vector4.zero);
-            vh.AddTriangle(idx, idx + 1, idx + 2);
-            vh.AddTriangle(idx, idx + 2, idx + 3);
-        }
-    }
-
-    internal sealed class FocusTreeCanvasPart : AvPart
-    {
-        private const float NodeW = 122f, NodeH = 48f, ColStep = 144f, RowStep = 76f, Pad = 18f;
-
-        private sealed class NodeTile
-        {
-            public RectTransform Rect;
-            public AvFrame Frame;
-            public Image Strike;
-            public AvGaugeGraphic Progress;
-            public TMP_Text Icon, Title, Meta;
-            public AvHit Hit;
-            public int NodeId;
-            public WarFocusStatus Status;
-            public bool Selected, Hover;
-        }
-
-        private readonly AvFrame backdrop;
-        private readonly FocusScrollRect scroll;
-        private readonly RectTransform viewport, content;
-        private readonly FocusTreeLinesGraphic linesGraphic;
-        private readonly AvNote emptyNote;
-        private readonly List<NodeTile> pool = new List<NodeTile>(24);
-        private readonly Dictionary<int, (WarFocusNodeView node, float x, float y)> byId = new Dictionary<int, (WarFocusNodeView, float, float)>(32);
-        private readonly Action<int> onSelect;
-
-        private WarFocusNodeView[] cachedNodes;
-        private int activeFocusId, selectedNodeId;
-        private float activeProgress;
-        private byte cachedSide;
-        private float contentW = 480f, contentH = 320f;
-        private bool needsInitialScroll;
-        private int pendingCenterId;
-
-        public FocusTreeCanvasPart(RectTransform parent, Action<int> selectNode)
-        {
-            onSelect = selectNode;
-            Rect = AvLay.Child(parent, "FocusTreeCanvas");
-            Grow = 1f;
-
-            backdrop = AvFrame.Add(Rect, "Backdrop", default);
-            backdrop.Radius = 0f;
-            backdrop.Stroke = 1f;
-            backdrop.Bracket = 0f;
-            AvLay.Fill(backdrop.rectTransform);
-
-            var vpGo = AvLay.Child(Rect, "Viewport");
-            AvLay.Fill(vpGo, 1f);
-            vpGo.gameObject.AddComponent<RectMask2D>();
-            var vpHit = vpGo.gameObject.AddComponent<Image>();
-            vpHit.color = Color.clear;
-            vpHit.raycastTarget = true;
-            viewport = vpGo;
-
-            content = AvLay.Child(viewport, "Content");
-            content.anchorMin = content.anchorMax = content.pivot = new Vector2(0f, 1f);
-
-            var lineGo = new GameObject("TreeConnectors", typeof(RectTransform), typeof(CanvasRenderer));
-            lineGo.transform.SetParent(content, false);
-            linesGraphic = lineGo.AddComponent<FocusTreeLinesGraphic>();
-            linesGraphic.raycastTarget = false;
-            AvLay.Fill(linesGraphic.rectTransform);
-
-            scroll = Rect.gameObject.AddComponent<FocusScrollRect>();
-            scroll.horizontal = true;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.inertia = true;
-            scroll.decelerationRate = 0.135f;
-            scroll.scrollSensitivity = 32f;
-            scroll.viewport = viewport;
-            scroll.content = content;
-
-            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set("No focus tree active for this theater.");
-            emptyNote.SetShown(false);
-            Restyle();
-        }
-
-        public void Bind(byte side, in WarFocusTreeView tree, int selectedId, bool hasWar)
-        {
-            if (side != cachedSide)
-            {
-                cachedSide = side;
-                needsInitialScroll = true;
-            }
-            selectedNodeId = selectedId;
-            activeFocusId = hasWar ? tree.ActiveFocusId : 0;
-            activeProgress = hasWar ? Mathf.Clamp01(tree.ActiveProgress01) : 0f;
-            cachedNodes = hasWar ? tree.Nodes : null;
-
-            int count = cachedNodes != null ? cachedNodes.Length : 0;
-            emptyNote.SetShown(count == 0);
-            if (count == 0)
-            {
-                for (int i = 0; i < pool.Count; i++) AvLay.Show(pool[i].Rect, false);
-                linesGraphic.ClearGeometry();
-                linesGraphic.Commit();
-                contentW = 460f;
-                contentH = 220f;
-                content.sizeDelta = new Vector2(contentW, contentH);
-                return;
-            }
-
-            int minCol = int.MaxValue, maxCol = int.MinValue, minRow = int.MaxValue, maxRow = int.MinValue;
-            for (int i = 0; i < count; i++)
-            {
-                WarFocusNodeView n = cachedNodes[i];
-                if (n.Col < minCol) minCol = n.Col;
-                if (n.Col > maxCol) maxCol = n.Col;
-                if (n.Row < minRow) minRow = n.Row;
-                if (n.Row > maxRow) maxRow = n.Row;
-            }
-            contentW = Pad * 2f + Mathf.Max(0, maxCol - minCol) * ColStep + NodeW;
-            contentH = Pad * 2f + Mathf.Max(0, maxRow - minRow) * RowStep + NodeH;
-            content.sizeDelta = new Vector2(contentW, contentH);
-
-            byId.Clear();
-            EnsurePool(count);
-            for (int i = 0; i < pool.Count; i++)
-            {
-                NodeTile tile = pool[i];
-                bool show = i < count;
-                AvLay.Show(tile.Rect, show);
-                if (!show) { tile.NodeId = 0; continue; }
-
-                WarFocusNodeView n = cachedNodes[i];
-                float nx = Pad + (n.Col - minCol) * ColStep;
-                float ny = Pad + (n.Row - minRow) * RowStep;
-                byId[n.Id] = (n, nx, ny);
-
-                tile.NodeId = n.Id;
-                tile.Status = n.Status;
-                tile.Selected = n.Id == selectedNodeId;
-                AvLay.Place(tile.Rect, nx, ny, NodeW, NodeH);
-                AvText.Set(tile.Title, n.Title);
-                string meta = n.Status switch
-                {
-                    WarFocusStatus.Completed => "DONE",
-                    WarFocusStatus.Active => AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, tree.RemainingSeconds))),
-                    WarFocusStatus.MutuallyExcluded => "EXCL",
-                    WarFocusStatus.Available => n.DurationSec.ToString(CultureInfo.InvariantCulture) + "s",
-                    _ => n.DurationSec.ToString(CultureInfo.InvariantCulture) + "s",
-                };
-                AvText.Set(tile.Meta, meta);
-                AvIcons.Set(tile.Icon, NodeIcon(n), 13f);
-                tile.Progress.gameObject.SetActive(n.Status == WarFocusStatus.Active);
-                if (n.Status == WarFocusStatus.Active) tile.Progress.Value = activeProgress;
-                tile.Strike.enabled = n.Status == WarFocusStatus.MutuallyExcluded;
-
-                string stWord = n.Status switch
-                {
-                    WarFocusStatus.Completed => "Completed",
-                    WarFocusStatus.Active => "Active",
-                    WarFocusStatus.Available => "Available",
-                    WarFocusStatus.MutuallyExcluded => "Mutually Excluded",
-                    _ => "Locked",
-                };
-                AvTip.Set(tile.Rect, $"{n.Title} ({n.DurationSec}s)\n{n.Branch} · {stWord}\n{n.EffectsSummary}\n{n.Lore}");
-                PaintTile(tile);
-            }
-
-            RebuildLines();
-            if (needsInitialScroll)
-            {
-                needsInitialScroll = false;
-                CenterOnNode(selectedNodeId > 0 ? selectedNodeId : activeFocusId);
-            }
-        }
-
-        public void CenterOnNode(int nodeId)
-        {
-            if (nodeId <= 0 || !byId.TryGetValue(nodeId, out var info)) return;
-            float vw = viewport.rect.width, vh = viewport.rect.height;
-            if (vw <= 1f || vh <= 1f)
-            {
-                pendingCenterId = nodeId;
-                return;
-            }
-            pendingCenterId = 0;
-            float maxX = Mathf.Max(0f, contentW - vw);
-            float maxY = Mathf.Max(0f, contentH - vh);
-            float targetX = Mathf.Clamp(info.x + NodeW * 0.5f - vw * 0.5f, 0f, maxX);
-            float targetY = Mathf.Clamp(info.y + NodeH * 0.5f - vh * 0.5f, 0f, maxY);
-            scroll.StopMovement();
-            content.anchoredPosition = new Vector2(-targetX, targetY);
-        }
-
-        private void EnsurePool(int count)
-        {
-            while (pool.Count < count)
-            {
-                int idx = pool.Count;
-                var tile = new NodeTile { Rect = AvLay.Child(content, "FocusNode_" + idx) };
-                tile.Frame = AvFrame.Add(tile.Rect, "Frame", default);
-                tile.Frame.Radius = 0f;
-                tile.Frame.Stroke = 1f;
-                tile.Frame.Bracket = 0f;
-                AvLay.Fill(tile.Frame.rectTransform);
-
-                tile.Icon = AvIcons.Make(tile.Rect, AvIcon.Flag, 13f, Color.white);
-                tile.Meta = AvText.Make(tile.Rect, "Meta", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-                tile.Title = AvText.Make(tile.Rect, "Title", AvTextRole.Label, "", TextAlignmentOptions.TopLeft, true);
-                AvText.Fit(tile.Meta, false);
-                AvText.Fit(tile.Title, true);
-
-                tile.Strike = AvLay.Solid(tile.Rect, "Strike", Color.clear);
-                tile.Strike.enabled = false;
-
-                var progGo = new GameObject("Prog", typeof(RectTransform), typeof(CanvasRenderer));
-                progGo.transform.SetParent(tile.Rect, false);
-                tile.Progress = progGo.AddComponent<AvGaugeGraphic>();
-                tile.Progress.Shape = AvGaugeShape.Bar;
-                tile.Progress.raycastTarget = false;
-                tile.Progress.gameObject.SetActive(false);
-
-                AvLay.Place(tile.Icon.rectTransform, 6f, 5f, 14f, 14f);
-                AvLay.Place(tile.Meta.rectTransform, NodeW - 46f, 4f, 40f, 15f);
-                AvLay.Place(tile.Title.rectTransform, 6f, 19f, NodeW - 12f, 25f);
-                AvLay.Place(tile.Strike.rectTransform, 6f, 28f, NodeW - 12f, 1f);
-                AvLay.Place((RectTransform)tile.Progress.transform, 2f, NodeH - 4f, NodeW - 4f, 3f);
-
-                tile.Hit = AvHit.On(tile.Frame);
-                tile.Hit.Hover = h => { tile.Hover = h; PaintTile(tile); };
-                tile.Hit.Click = e =>
-                {
-                    if (!e.dragging && e.button == PointerEventData.InputButton.Left && tile.NodeId != 0)
-                        onSelect?.Invoke(tile.NodeId);
-                };
-                pool.Add(tile);
-            }
-        }
-
-        private void RebuildLines()
-        {
-            linesGraphic.ClearGeometry();
-            if (cachedNodes == null) { linesGraphic.Commit(); return; }
-
-            for (int i = 0; i < cachedNodes.Length; i++)
-            {
-                WarFocusNodeView child = cachedNodes[i];
-                if (!byId.TryGetValue(child.Id, out var cPos)) continue;
-                float cx = cPos.x + NodeW * 0.5f;
-                float cyTop = cPos.y;
-
-                DrawPrereqGroup(child.PrereqAll, child.Status, cx, cyTop, dashed: false);
-                DrawPrereqGroup(child.PrereqAny, child.Status, cx, cyTop, dashed: true);
-
-                if (child.ExclusiveWith != null)
-                {
-                    for (int k = 0; k < child.ExclusiveWith.Length; k++)
-                    {
-                        int otherId = child.ExclusiveWith[k];
-                        if (otherId <= child.Id || !byId.TryGetValue(otherId, out var oPos)) continue;
-                        DrawExclusiveFork(cPos.x, cPos.y, child.Status, oPos.x, oPos.y, oPos.node.Status);
-                    }
-                }
-            }
-            linesGraphic.Commit();
-        }
-
-        private void DrawPrereqGroup(int[] parents, WarFocusStatus childStatus, float cx, float cyTop, bool dashed)
-        {
-            if (parents == null) return;
-            for (int i = 0; i < parents.Length; i++)
-            {
-                if (!byId.TryGetValue(parents[i], out var pPos)) continue;
-                float px = pPos.x + NodeW * 0.5f;
-                float pyBot = pPos.y + NodeH;
-                float midY = (pyBot + cyTop) * 0.5f;
-
-                Color lineCol = LinkColor(pPos.node.Status, childStatus);
-                float width = childStatus == WarFocusStatus.Active || childStatus == WarFocusStatus.Completed ? 2f : 1.5f;
-
-                if (Mathf.Abs(px - cx) < 1f)
-                {
-                    linesGraphic.AddLine(px, pyBot, cx, cyTop, width, lineCol, dashed);
-                }
-                else
-                {
-                    linesGraphic.AddLine(px, pyBot, px, midY, width, lineCol, dashed);
-                    linesGraphic.AddLine(px, midY, cx, midY, width, lineCol, dashed);
-                    linesGraphic.AddLine(cx, midY, cx, cyTop, width, lineCol, dashed);
-                }
-            }
-        }
-
-        private void DrawExclusiveFork(float ax, float ay, WarFocusStatus aStatus, float bx, float by, WarFocusStatus bStatus)
-        {
-            float leftX = ax < bx ? ax + NodeW : bx + NodeW;
-            float rightX = ax < bx ? bx : ax;
-            float y = (ay + by) * 0.5f + NodeH * 0.5f;
-            bool settled = aStatus == WarFocusStatus.Completed || bStatus == WarFocusStatus.Completed ||
-                           aStatus == WarFocusStatus.MutuallyExcluded || bStatus == WarFocusStatus.MutuallyExcluded;
-            Color col = settled ? AvInk.Muted.WithAlpha(0.55f) : AvInk.State(AvState.Caution);
-            if (rightX > leftX + 2f)
-                linesGraphic.AddLine(leftX, y, rightX, y, 1.5f, col, dashed: true);
-            float mx = (leftX + rightX) * 0.5f;
-            linesGraphic.AddDiamond(mx, y, 5.5f, col);
-        }
-
-        private static Color LinkColor(WarFocusStatus parent, WarFocusStatus child)
-        {
-            if (child == WarFocusStatus.MutuallyExcluded) return AvInk.Muted.WithAlpha(0.32f);
-            if (parent == WarFocusStatus.Completed && (child == WarFocusStatus.Completed || child == WarFocusStatus.Active))
-                return AvInk.State(AvState.Ready);
-            if (parent == WarFocusStatus.Completed && child == WarFocusStatus.Available)
-                return AvInk.Select.WithAlpha(0.8f);
-            return AvInk.Hairline.WithAlpha(0.55f);
-        }
-
-        private static AvIcon NodeIcon(in WarFocusNodeView n)
-        {
-            if (n.Status == WarFocusStatus.Completed) return AvIcon.Check;
-            if (n.Status == WarFocusStatus.Active) return AvIcon.Clock;
-            if (n.Status == WarFocusStatus.MutuallyExcluded) return AvIcon.X;
-            if (n.Status == WarFocusStatus.Locked) return AvIcon.Lock;
-            string b = n.Branch ?? "";
-            if (b.IndexOf("AIR", StringComparison.OrdinalIgnoreCase) >= 0 || b.IndexOf("SPACE", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.Plane;
-            if (b.IndexOf("GROUND", StringComparison.OrdinalIgnoreCase) >= 0 || b.IndexOf("ARMY", StringComparison.OrdinalIgnoreCase) >= 0) return AvIcon.Tank;
-            return AvIcon.BuildingFactory;
-        }
-
-        public override float Measure(float width) => 176f;
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            if (emptyNote.Shown)
-                emptyNote.Place(new AvSlot(12f, (s.H - 24f) * 0.5f, Mathf.Max(40f, s.W - 24f), 24f));
-            if (pendingCenterId > 0) CenterOnNode(pendingCenterId);
-        }
-
-        public override void Restyle()
-        {
-            backdrop.Paint(AvStyleHost.FuiColor("surface-sunken", AvInk.Ground), AvInk.Hairline.WithAlpha(0.45f));
-            emptyNote.Restyle();
-            for (int i = 0; i < pool.Count; i++)
-                if (pool[i].NodeId != 0) PaintTile(pool[i]);
-            RebuildLines();
-        }
-
-        private static void PaintTile(NodeTile t)
-        {
-            Color fill, border, leftBar, titleCol, metaCol, iconCol;
-            switch (t.Status)
-            {
-                case WarFocusStatus.Completed:
-                    Color ready = AvInk.State(AvState.Ready);
-                    fill = Color.Lerp(AvInk.Surface, ready, t.Hover ? 0.16f : 0.10f);
-                    border = ready.WithAlpha(0.7f);
-                    leftBar = ready;
-                    titleCol = AvInk.Ink;
-                    metaCol = ready;
-                    iconCol = ready;
-                    break;
-                case WarFocusStatus.Active:
-                    Color sel = AvInk.Select;
-                    fill = Color.Lerp(AvInk.Raised, sel, t.Hover ? 0.20f : 0.14f);
-                    border = sel;
-                    leftBar = sel;
-                    titleCol = AvInk.Ink;
-                    metaCol = sel;
-                    iconCol = sel;
-                    break;
-                case WarFocusStatus.Available:
-                    Color act = AvInk.Frame;
-                    fill = t.Hover ? AvInk.Raised : AvInk.Surface;
-                    border = t.Hover ? AvInk.Select : act;
-                    leftBar = AvInk.Select;
-                    titleCol = AvInk.Ink;
-                    metaCol = AvInk.Select;
-                    iconCol = AvInk.Ink;
-                    break;
-                case WarFocusStatus.MutuallyExcluded:
-                    fill = AvInk.Inert.WithAlpha(0.6f);
-                    border = AvInk.Hairline.WithAlpha(0.28f);
-                    leftBar = Color.clear;
-                    titleCol = AvInk.Muted;
-                    metaCol = AvInk.Muted;
-                    iconCol = AvInk.Muted;
-                    break;
-                default: // Locked
-                    fill = AvInk.Ground.WithAlpha(0.85f);
-                    border = AvInk.Hairline.WithAlpha(t.Hover ? 0.6f : 0.35f);
-                    leftBar = Color.clear;
-                    titleCol = AvInk.Dim;
-                    metaCol = AvInk.Muted;
-                    iconCol = AvInk.Dim;
-                    break;
-            }
-            if (t.Selected)
-            {
-                border = AvTheme.Picked;
-                leftBar = AvTheme.Picked;
-            }
-            t.Frame.Paint(fill, border);
-            t.Frame.SetLeftBar(leftBar.a > 0.01f ? 3f : 0f, leftBar);
-            t.Title.color = titleCol;
-            t.Meta.color = metaCol;
-            t.Icon.color = iconCol;
-            t.Strike.color = AvInk.Muted.WithAlpha(0.7f);
-            t.Progress.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-            t.Progress.FillColor = t.Progress.FillEnd = AvInk.Select;
-            t.Progress.SetVerticesDirty();
-        }
-    }
-
-    internal sealed class FocusInspectorBar : AvPart
-    {
-        private const float BarH = 104f, PadX = 10f, PadY = 7f;
-
-        private readonly AvFrame frame;
-        private readonly Image topRule;
-        private readonly TMP_Text title, meta, effects, lore, seatHint;
-        private readonly AvControl enactBtn;
-        private int currentNodeId;
-        private bool canEnact, canTakeSeat, placed;
-        private AvSlot lastSlot;
-        private AvState statusState = AvState.Inert;
-
-        public FocusInspectorBar(RectTransform parent, Action<int> onStartFocus, Action onTakeSeat)
-        {
-            Rect = AvLay.Child(parent, "FocusInspector");
-            frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 0f;
-            frame.Stroke = 1f;
-            frame.Bracket = 0f;
-            AvLay.Fill(frame.rectTransform);
-            topRule = AvLay.Solid(Rect, "TopRule", Color.clear);
-
-            title = AvText.Make(Rect, "Title", AvTextRole.Head, "SELECT A FOCUS", TextAlignmentOptions.MidlineLeft);
-            meta = AvText.Make(Rect, "Meta", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-            effects = AvText.Make(Rect, "Effects", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
-            lore = AvText.Make(Rect, "Lore", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
-            seatHint = AvText.Make(Rect, "SeatHint", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(title, false);
-            AvText.Fit(meta, false);
-            AvText.Fit(seatHint, false);
-
-            enactBtn = AvControl.Make(Rect, new AvControl.Spec("START FOCUS", () =>
-            {
-                if (canTakeSeat) onTakeSeat?.Invoke();
-                else if (canEnact && currentNodeId > 0) onStartFocus?.Invoke(currentNodeId);
-            }, AvButtonStyle.Primary, AvIcon.PlayerPlay));
-            enactBtn.SingleLine();
-            Restyle();
-        }
-
-        public void Bind(in WarFocusTreeView tree, WarFocusNodeView node, bool hasNode, bool hasWar, bool ownFaction, WarSeatView seat, bool seated)
-        {
-            if (!hasWar)
-            {
-                currentNodeId = 0;
-                canEnact = canTakeSeat = false;
-                statusState = AvState.Inert;
-                AvText.Set(title, "FOCUS TREE OFFLINE");
-                AvText.Set(meta, "");
-                AvText.Set(effects, "Theater War is inactive for this mission.");
-                AvText.Set(lore, "");
-                AvText.Set(seatHint, "");
-                enactBtn.gameObject.SetActive(false);
-                Restyle();
-                return;
-            }
-
-            if (!hasNode)
-            {
-                currentNodeId = 0;
-                canEnact = canTakeSeat = false;
-                statusState = AvState.Inert;
-                AvText.Set(title, "NO FOCUS SELECTED");
-                AvText.Set(meta, "");
-                AvText.Set(effects, "Click any node in the focus tree above to inspect modifiers and enact.");
-                AvText.Set(lore, "");
-            }
-            else
-            {
-                currentNodeId = node.Id;
-                statusState = node.Status switch
-                {
-                    WarFocusStatus.Completed => AvState.Ready,
-                    WarFocusStatus.Active => AvState.Info,
-                    WarFocusStatus.Available => AvState.Ready,
-                    WarFocusStatus.MutuallyExcluded => AvState.Danger,
-                    _ => AvState.Inert,
-                };
-                string stTag = node.Status switch
-                {
-                    WarFocusStatus.Completed => "DONE",
-                    WarFocusStatus.Active => "ACTIVE · " + AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, tree.RemainingSeconds))),
-                    WarFocusStatus.Available => "AVAILABLE",
-                    WarFocusStatus.MutuallyExcluded => "EXCLUDED",
-                    _ => "LOCKED",
-                };
-                AvText.Set(title, node.Title);
-                AvText.Set(meta, $"{node.Branch} · {node.DurationSec}s · {stTag}");
-                AvText.Set(effects, string.IsNullOrEmpty(node.EffectsSummary) ? "No modifier summary." : node.EffectsSummary);
-                AvText.Set(lore, node.Lore ?? "");
-            }
-
-            canEnact = false;
-            canTakeSeat = false;
-            if (!ownFaction)
-            {
-                AvText.Set(seatHint, "Viewing opposition focus tree (read-only).");
-                enactBtn.gameObject.SetActive(false);
-            }
-            else if (!seated)
-            {
-                if (!seat.HasPlayerSeat && seat.LocalCanTake)
-                {
-                    string aiText = tree.ActiveFocusId > 0 && !string.IsNullOrEmpty(tree.ActiveFocusTitle)
-                        ? "AI General pursuing: " + tree.ActiveFocusTitle
-                        : "AI General idle";
-                    AvText.Set(seatHint, aiText);
-                    canTakeSeat = true;
-                    enactBtn.gameObject.SetActive(true);
-                    enactBtn.Label = "TAKE SEAT";
-                    enactBtn.SetStyle(AvButtonStyle.Default);
-                    enactBtn.Interactable = true;
-                    AvTip.Set(enactBtn.Rect, "Take Theater Command seat to choose national focuses.");
-                }
-                else
-                {
-                    AvText.Set(seatHint, "Seat held by " + (string.IsNullOrEmpty(seat.HolderName) ? "Commander" : seat.HolderName));
-                    enactBtn.gameObject.SetActive(false);
-                }
-            }
-            else
-            {
-                enactBtn.gameObject.SetActive(true);
-                bool avail = hasNode && node.Status == WarFocusStatus.Available;
-                canEnact = avail;
-                enactBtn.Label = hasNode && node.Status == WarFocusStatus.Active ? "IN PROGRESS"
-                    : hasNode && node.Status == WarFocusStatus.Completed ? "COMPLETED" : "START FOCUS";
-                enactBtn.SetStyle(avail ? AvButtonStyle.Primary : AvButtonStyle.Quiet);
-                enactBtn.Interactable = avail;
-                AvText.Set(seatHint, avail ? "Ready to enact immediately."
-                    : !hasNode ? ""
-                    : node.Status == WarFocusStatus.Active ? "Currently researching this focus."
-                    : node.Status == WarFocusStatus.Completed ? "Focus already completed."
-                    : node.Status == WarFocusStatus.MutuallyExcluded ? "Blocked by a mutually exclusive focus."
-                    : "Complete prerequisite focuses first.");
-                AvTip.Set(enactBtn.Rect, avail ? $"Enact {node.Title} ({node.DurationSec}s)." : seatHint.text);
-            }
-
-            Restyle();
-            if (placed) Place(lastSlot);
-        }
-
-        public override float Measure(float width) => BarH;
+        public override float Measure(float width) => BarY + 5f + PadY;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
             lastSlot = s;
             placed = true;
-            AvLay.Place(topRule.rectTransform, 0f, 0f, s.W, 1f);
-            float iw = Mathf.Max(40f, s.W - 2f * PadX);
-            float metaW = Mathf.Min(iw * 0.48f, 200f);
-            AvLay.Place(title.rectTransform, PadX, PadY, Mathf.Max(40f, iw - metaW - 6f), 18f);
-            AvLay.Place(meta.rectTransform, s.W - PadX - metaW, PadY, metaW, 18f);
-            AvLay.Place(effects.rectTransform, PadX, PadY + 20f, iw, 28f);
-            AvLay.Place(lore.rectTransform, PadX, PadY + 48f, iw, 22f);
+            float left = PadX;
+            if (seal.enabled)
+            {
+                AvLay.Place(seal.rectTransform, PadX, PadY - 1f, 26f, 26f);
+                left += 34f;
+            }
+            float iw = Mathf.Max(40f, s.W - left - PadX);
+            const float valW = 80f;
+            AvLay.Place(moraleLabel, left, PadY, LabelW, LineH);
+            AvLay.Place(moraleBand, left + LabelW, PadY, Mathf.Max(20f, iw - LabelW - valW - 6f), LineH);
+            AvLay.Place(moraleVal, s.W - PadX - valW, PadY, valW, LineH);
+            AvLay.Place((RectTransform)moraleBar.transform, left, BarY, iw, 5f);
+        }
 
-            float botY = s.H - 28f;
-            float btnW = enactBtn.gameObject.activeSelf ? 120f : 0f;
-            AvLay.Place(seatHint.rectTransform, PadX, botY, Mathf.Max(40f, iw - btnW - (btnW > 0f ? 8f : 0f)), 24f);
-            if (btnW > 0f)
-                AvLay.Place(enactBtn.Rect, s.W - PadX - btnW, botY - 1f, btnW, 24f);
+        public override void Restyle()
+        {
+            Color ink = moraleState == AvState.Inert ? AvInk.Dim : AvInk.State(moraleState);
+            frame.Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.45f));
+            frame.SetLeftBar(moraleState == AvState.Inert ? 0f : 3f, ink);
+            moraleLabel.color = AvInk.Dim;
+            moraleBand.color = ink;
+            moraleVal.color = AvInk.Ink;
+            moraleBar.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+            moraleBar.FillColor = moraleBar.FillEnd = ink;
+            moraleBar.SetVerticesDirty();
+        }
+    }
+
+    /// <summary>Every modifier in force on the side, one row per source like HOI4's national spirits. The live theater
+    /// event is one of the rows, with its countdown; hover a row for its full list.</summary>
+    internal sealed class NationBoard : AvPart
+    {
+        private const float PadX = 10f, PadY = 6f, HeadH = 16f, RowH = 18f, IconW = 16f, NameW = 140f, TimeW = 40f, Gap = 6f;
+        private const int MaxRows = 10;
+
+        private sealed class Row
+        {
+            public RectTransform Rect;
+            public TMP_Text Icon, Name, Terms, Time;
+            public NationModifierKind Kind = (NationModifierKind)255;
+        }
+
+        private readonly AvFrame frame;
+        private readonly TMP_Text head;
+        private readonly Row[] rows = new Row[MaxRows];
+        private readonly StringBuilder sb = new StringBuilder(256);
+        private int count;
+
+        public NationBoard(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "NationBoard");
+            frame = Panel(Rect, "Frame");
+            head = AvText.Make(Rect, "Head", AvTextRole.Micro, "In force");
+            AvTip.Set(head.rectTransform, "Every modifier on this side, by source: faction trait, national focus, doctrine, commanders, theater events and morale.");
+            for (int i = 0; i < MaxRows; i++)
+            {
+                var r = new Row { Rect = AvLay.Child(Rect, "Row" + i) };
+                r.Icon = AvIcons.Make(r.Rect, AvIcon.Star, 12f, Color.white);
+                r.Name = AvText.Make(r.Rect, "Name", AvTextRole.Label);
+                r.Terms = AvText.Make(r.Rect, "Terms", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft, true);
+                r.Time = AvText.Make(r.Rect, "Time", AvTextRole.DataSmall, "", TextAlignmentOptions.TopRight);
+                r.Terms.richText = true;
+                AvText.Fit(r.Name, false);
+                AvLay.Show(r.Rect, false);
+                rows[i] = r;
+            }
+            Restyle();
+        }
+
+        public void Bind(List<NationModifier> mods, List<NationModifierTerm> terms, float now)
+        {
+            int n = Mathf.Min(mods.Count, MaxRows);
+            bool resize = n != count;
+            for (int i = 0; i < MaxRows; i++)
+            {
+                Row r = rows[i];
+                bool on = i < n;
+                resize |= on != r.Rect.gameObject.activeSelf;
+                AvLay.Show(r.Rect, on);
+                if (!on) continue;
+                NationModifier m = mods[i];
+                if (r.Kind != m.Kind)
+                {
+                    r.Kind = m.Kind;
+                    AvIcons.Set(r.Icon, KindIcon(m.Kind), 12f);
+                    r.Icon.color = m.Kind == NationModifierKind.Event ? AvInk.State(AvState.Caution) : AvInk.Dim;
+                }
+                AvText.Set(r.Name, m.Source);
+                resize |= AvText.Set(r.Terms, TermsText(terms, m, true));
+                bool timed = m.Until > 0f && !float.IsInfinity(m.Until);
+                AvText.Set(r.Time, timed ? AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, m.Until - now))) : "");
+                string full = TermsText(terms, m, false).Replace(", ", "\n");
+                AvTip.Set(r.Rect, m.Detail.Length > 0 ? m.Source + "\n" + full + "\n\n" + m.Detail : m.Source + "\n" + full);
+            }
+            count = n;
+            if (resize) Changed();
+        }
+
+        private string TermsText(List<NationModifierTerm> terms, in NationModifier m, bool rich)
+        {
+            sb.Clear();
+            for (int k = 0; k < m.Count; k++)
+            {
+                NationModifierTerm t = terms[m.First + k];
+                if (k > 0) sb.Append(", ");
+                if (rich && t.Tone != 0)
+                    sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(AvInk.State(t.Tone > 0 ? AvState.Ready : AvState.Danger)))
+                        .Append('>').Append(t.Text).Append("</color>");
+                else sb.Append(t.Text);
+            }
+            return sb.ToString();
+        }
+
+        private static AvIcon KindIcon(NationModifierKind kind) => kind switch
+        {
+            NationModifierKind.Trait => AvIcon.Flag,
+            NationModifierKind.Focus => AvIcon.Star,
+            NationModifierKind.Doctrine => AvIcon.Swords,
+            NationModifierKind.General => AvIcon.Crown,
+            NationModifierKind.Event => AvIcon.Broadcast,
+            NationModifierKind.Morale => AvIcon.Heart,
+            NationModifierKind.Local => AvIcon.Map2,
+            _ => AvIcon.Bolt,
+        };
+
+        private static float TermsWidth(float width) => Mathf.Max(40f, width - 2f * PadX - IconW - NameW - TimeW - 3f * Gap);
+        private static float RowHeight(Row r, float width) => Mathf.Max(RowH, AvText.Height(r.Terms, TermsWidth(width)) + 2f);
+
+        public override float Measure(float width)
+        {
+            float h = PadY + HeadH;
+            for (int i = 0; i < count; i++) h += RowHeight(rows[i], width);
+            return h + PadY;
+        }
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            AvLay.Place(head, PadX, PadY, s.W - 2f * PadX, HeadH);
+            float y = PadY + HeadH, tw = TermsWidth(s.W);
+            float nameX = PadX + IconW + Gap, termsX = nameX + NameW + Gap;
+            for (int i = 0; i < count; i++)
+            {
+                Row r = rows[i];
+                float h = RowHeight(r, s.W);
+                AvLay.Place(r.Rect, 0f, y, s.W, h);
+                AvLay.Place(r.Icon, PadX, 1f, IconW, RowH - 2f);
+                AvLay.Place(r.Name, nameX, 1f, NameW, RowH - 2f);
+                AvLay.Place(r.Terms, termsX, 2f, tw, Mathf.Max(RowH, AvText.Height(r.Terms, tw)));
+                AvLay.Place(r.Time, s.W - PadX - TimeW, 2f, TimeW, RowH - 2f);
+                y += h;
+            }
         }
 
         public override void Restyle()
         {
             frame.Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.45f));
-            topRule.color = AvInk.Select.WithAlpha(0.45f);
+            head.color = AvInk.Dim;
+            for (int i = 0; i < MaxRows; i++)
+            {
+                Row r = rows[i];
+                r.Icon.color = r.Kind == NationModifierKind.Event ? AvInk.State(AvState.Caution) : AvInk.Dim;
+                r.Name.color = AvInk.Ink;
+                r.Terms.color = AvInk.Dim;
+                r.Time.color = AvInk.Dim;
+            }
+        }
+    }
+
+    /// <summary>The focus tree as three lanes of tiers. Two focuses in one tier are an either-or pick;
+    /// the tier below opens once either is done.</summary>
+    internal sealed class FocusLanes : AvPart
+    {
+        private const float HeaderH = 22f, HeaderGap = 6f, ColGap = 8f, TierGap = 8f, ForkGap = 3f,
+            MinSlot = 40f, MaxSlot = 72f, ClockW = 36f, TextX = 10f;
+
+        private sealed class Cell
+        {
+            public RectTransform Rect;
+            public AvFrame Frame;
+            public TMP_Text Title, Clock, Check;
+            public Image Strike;
+            public AvGaugeGraphic Progress;
+            public int NodeId;
+            public byte Lane, Tier;
+            public bool Fork, Lower, Selected, Hover;
+            public WarFocusStatus Status;
+        }
+
+        private readonly TMP_Text[] laneIcons = new TMP_Text[LaneCount], laneNames = new TMP_Text[LaneCount];
+        private readonly Image[] laneRules = new Image[LaneCount];
+        private readonly Image[] ticks = new Image[LaneCount * MaxTiers];
+        private readonly int[] laneTiers = new int[LaneCount];
+        private readonly bool[] tierDone = new bool[LaneCount * MaxTiers];
+        private readonly List<Cell> cells = new List<Cell>(24);
+        private readonly AvNote emptyNote;
+        private readonly Action<int> onSelect;
+        private int used, tiers;
+        private AvSlot lastSlot;
+        private bool placed;
+
+        public FocusLanes(RectTransform parent, Action<int> select)
+        {
+            onSelect = select;
+            Rect = AvLay.Child(parent, "FocusLanes");
+            Grow = 1f;
+            for (int l = 0; l < LaneCount; l++)
+            {
+                laneIcons[l] = AvIcons.Make(Rect, LaneIcons[l], 14f, Color.white);
+                laneNames[l] = AvText.Make(Rect, "Lane " + LaneNames[l], AvTextRole.Head, LaneNames[l]);
+                AvText.Fit(laneNames[l], false);
+                laneRules[l] = AvLay.Solid(Rect, "LaneRule " + l, Color.clear);
+            }
+            for (int i = 0; i < ticks.Length; i++)
+                ticks[i] = AvLay.Solid(Rect, "Tick " + i, Color.clear);
+            emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
+            emptyNote.Set("Focus tree offline: the theater war is not running.");
+            emptyNote.SetShown(false);
+            Restyle();
+        }
+
+        public void Bind(in WarFocusTreeView tree, int selectedId)
+        {
+            WarFocusNodeView[] nodes = tree.Nodes;
+            int count = nodes != null ? nodes.Length : 0;
+            bool relayout = count != used;
+            Array.Clear(laneTiers, 0, laneTiers.Length);
+            Array.Clear(tierDone, 0, tierDone.Length);
+            while (cells.Count < count) cells.Add(MakeCell(cells.Count));
+
+            for (int i = 0; i < cells.Count; i++)
+            {
+                Cell c = cells[i];
+                bool on = i < count && nodes[i].Lane < LaneCount && nodes[i].Tier < MaxTiers;
+                AvLay.Show(c.Rect, on);
+                if (!on)
+                {
+                    c.NodeId = 0;
+                    continue;
+                }
+
+                WarFocusNodeView n = nodes[i];
+                bool fork = false, lower = false;
+                for (int j = 0; j < count; j++)
+                {
+                    if (j == i || nodes[j].Lane != n.Lane || nodes[j].Tier != n.Tier) continue;
+                    fork = true;
+                    lower |= j < i;
+                }
+                relayout |= c.NodeId != n.Id || c.Lane != n.Lane || c.Tier != n.Tier || c.Fork != fork || c.Lower != lower || c.Status != n.Status;
+                c.NodeId = n.Id;
+                c.Lane = n.Lane;
+                c.Tier = n.Tier;
+                c.Fork = fork;
+                c.Lower = lower;
+                c.Status = n.Status;
+                c.Selected = n.Id == selectedId;
+                laneTiers[n.Lane] = Mathf.Max(laneTiers[n.Lane], n.Tier + 1);
+                if (n.Status == WarFocusStatus.Completed) tierDone[n.Lane * MaxTiers + n.Tier] = true;
+
+                c.Title.enableWordWrapping = !fork;
+                AvText.Set(c.Title, n.Title);
+                bool active = n.Status == WarFocusStatus.Active;
+                AvLay.Show(c.Clock, active);
+                AvLay.Show(c.Progress, active);
+                AvLay.Show(c.Check, n.Status == WarFocusStatus.Completed);
+                c.Strike.enabled = n.Status == WarFocusStatus.MutuallyExcluded;
+                if (active)
+                {
+                    AvText.Set(c.Clock, AvNum.Clock(Mathf.Ceil(Mathf.Max(0f, tree.RemainingSeconds))));
+                    c.Progress.Value = Mathf.Clamp01(tree.ActiveProgress01);
+                }
+                Paint(c);
+            }
+            used = count;
+
+            int deepest = 0;
+            for (int l = 0; l < LaneCount; l++)
+            {
+                deepest = Mathf.Max(deepest, laneTiers[l]);
+                bool lane = laneTiers[l] > 0;
+                AvLay.Show(laneIcons[l], lane);
+                AvLay.Show(laneNames[l], lane);
+                AvLay.Show(laneRules[l], lane);
+                for (int t = 0; t < MaxTiers; t++)
+                    AvLay.Show(ticks[l * MaxTiers + t], t + 1 < laneTiers[l]);
+            }
+            relayout |= deepest != tiers;
+            tiers = deepest;
+            emptyNote.SetShown(count == 0);
+            PaintTicks();
+            if (!relayout) return;
+            if (placed) Place(lastSlot);
+            Changed();
+        }
+
+        public override float Measure(float width) =>
+            used == 0 ? 72f : HeaderH + HeaderGap + tiers * MinSlot + Mathf.Max(0, tiers - 1) * TierGap;
+
+        private float SlotHeight(float height) =>
+            Mathf.Clamp((height - HeaderH - HeaderGap - Mathf.Max(0, tiers - 1) * TierGap) / Mathf.Max(1, tiers), MinSlot, MaxSlot);
+
+        private static float TierTop(int tier, float slot) => HeaderH + HeaderGap + tier * (slot + TierGap);
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            lastSlot = s;
+            placed = true;
+            if (used == 0)
+            {
+                emptyNote.Place(new AvSlot(12f, Mathf.Max(0f, (s.H - 24f) * 0.5f), Mathf.Max(40f, s.W - 24f), 24f));
+                return;
+            }
+
+            float colW = (s.W - (LaneCount - 1) * ColGap) / LaneCount;
+            float slot = SlotHeight(s.H);
+            for (int l = 0; l < LaneCount; l++)
+            {
+                float x = l * (colW + ColGap);
+                AvLay.Place(laneIcons[l].rectTransform, x, 2f, 16f, 16f);
+                AvLay.Place(laneNames[l], x + 21f, 0f, colW - 21f, 18f);
+                AvLay.Place(laneRules[l].rectTransform, x, HeaderH - 1f, colW, 1f);
+                for (int t = 0; t + 1 < MaxTiers; t++)
+                    AvLay.Place(ticks[l * MaxTiers + t].rectTransform, x + colW * 0.5f - 1f, TierTop(t, slot) + slot, 2f, TierGap);
+            }
+            for (int i = 0; i < used && i < cells.Count; i++)
+                if (cells[i].NodeId != 0) PlaceCell(cells[i], colW, slot);
+        }
+
+        private static void PlaceCell(Cell c, float colW, float slot)
+        {
+            float h = c.Fork ? (slot - ForkGap) * 0.5f : slot;
+            AvLay.Place(c.Rect, c.Lane * (colW + ColGap), TierTop(c.Tier, slot) + (c.Lower ? h + ForkGap : 0f), colW, h);
+            float tag = c.Status == WarFocusStatus.Active ? ClockW : c.Status == WarFocusStatus.Completed ? 18f : 0f;
+            float tw = Mathf.Max(20f, colW - TextX - tag - 6f);
+            AvLay.Place(c.Title, TextX, 0f, tw, h);
+            AvLay.Place(c.Clock, colW - 6f - ClockW, 0f, ClockW, h);
+            AvLay.Place(c.Check.rectTransform, colW - 20f, (h - 14f) * 0.5f, 14f, 14f);
+            AvLay.Place(c.Strike.rectTransform, TextX, Mathf.Round(h * 0.5f), Mathf.Min(tw, AvText.Width(c.Title)), 1f);
+            AvLay.Place((RectTransform)c.Progress.transform, 2f, h - 4f, colW - 4f, 3f);
+        }
+
+        private Cell MakeCell(int index)
+        {
+            var c = new Cell { Rect = AvLay.Child(Rect, "Focus " + index) };
+            c.Frame = Panel(c.Rect, "Frame");
+            c.Title = AvText.Make(c.Rect, "Title", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft, true);
+            AvText.Fit(c.Title, true);
+            c.Clock = AvText.Make(c.Rect, "Clock", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+            c.Check = AvIcons.Make(c.Rect, AvIcon.Check, 13f, Color.white);
+            c.Strike = AvLay.Solid(c.Rect, "Strike", Color.clear);
+            c.Strike.enabled = false;
+            var progGo = new GameObject("Progress", typeof(RectTransform), typeof(CanvasRenderer));
+            progGo.transform.SetParent(c.Rect, false);
+            c.Progress = progGo.AddComponent<AvGaugeGraphic>();
+            c.Progress.Shape = AvGaugeShape.Bar;
+            c.Progress.raycastTarget = false;
+
+            AvHit hit = AvHit.On(c.Frame);
+            hit.Hover = h =>
+            {
+                c.Hover = h;
+                Paint(c);
+            };
+            hit.Click = e =>
+            {
+                if (e.button == PointerEventData.InputButton.Left && c.NodeId != 0) onSelect?.Invoke(c.NodeId);
+            };
+            return c;
+        }
+
+        public override void Restyle()
+        {
+            for (int l = 0; l < LaneCount; l++)
+            {
+                laneIcons[l].color = AvInk.Dim;
+                laneNames[l].color = AvInk.Ink;
+                laneRules[l].color = AvInk.Hairline.WithAlpha(0.45f);
+            }
+            emptyNote.Restyle();
+            for (int i = 0; i < cells.Count; i++)
+                if (cells[i].NodeId != 0) Paint(cells[i]);
+            PaintTicks();
+        }
+
+        // A walked step is green: the tier above it is done.
+        private void PaintTicks()
+        {
+            Color done = AvInk.State(AvState.Ready), open = AvInk.Hairline.WithAlpha(0.5f);
+            for (int i = 0; i < ticks.Length; i++) ticks[i].color = tierDone[i] ? done : open;
+        }
+
+        private static void Paint(Cell c)
+        {
+            Color fill, border, bar, title;
+            switch (c.Status)
+            {
+                case WarFocusStatus.Completed:
+                    Color ready = AvInk.State(AvState.Ready);
+                    fill = Color.Lerp(AvInk.Surface, ready, c.Hover ? 0.16f : 0.10f);
+                    border = ready.WithAlpha(0.55f);
+                    bar = ready;
+                    title = AvInk.Ink;
+                    break;
+                case WarFocusStatus.Active:
+                    fill = Color.Lerp(AvInk.Raised, AvInk.Select, c.Hover ? 0.20f : 0.14f);
+                    border = AvInk.Select;
+                    bar = AvInk.Select;
+                    title = AvInk.Ink;
+                    break;
+                case WarFocusStatus.Available:
+                    fill = c.Hover ? AvInk.Raised : AvInk.Surface;
+                    border = c.Hover ? AvInk.Select : AvInk.Frame;
+                    bar = AvInk.Select;
+                    title = AvInk.Ink;
+                    break;
+                case WarFocusStatus.MutuallyExcluded:
+                    fill = AvInk.Inert.WithAlpha(0.6f);
+                    border = AvInk.Hairline.WithAlpha(c.Hover ? 0.5f : 0.25f);
+                    bar = Color.clear;
+                    title = AvInk.Muted;
+                    break;
+                default: // Locked
+                    fill = AvInk.Ground.WithAlpha(0.85f);
+                    border = AvInk.Hairline.WithAlpha(c.Hover ? 0.6f : 0.35f);
+                    bar = Color.clear;
+                    title = AvInk.Dim;
+                    break;
+            }
+            if (c.Selected)
+            {
+                border = AvTheme.Picked;
+                bar = AvTheme.Picked;
+            }
+            c.Frame.Paint(fill, border);
+            c.Frame.SetLeftBar(bar.a > 0.01f ? 3f : 0f, bar);
+            c.Title.color = title;
+            c.Clock.color = AvInk.Select;
+            c.Check.color = AvInk.State(AvState.Ready);
+            c.Strike.color = AvInk.Muted.WithAlpha(0.7f);
+            c.Progress.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+            c.Progress.FillColor = c.Progress.FillEnd = AvInk.Select;
+            c.Progress.SetVerticesDirty();
+        }
+    }
+
+    /// <summary>The selected focus: what it gives, why it can or cannot start, and the one action that applies.</summary>
+    internal sealed class FocusInspector : AvPart
+    {
+        private const float PanelH = 108f, PadX = 10f, PadY = 7f, MetaW = 110f, SideW = 160f, FootH = 24f;
+
+        private readonly AvFrame frame;
+        private readonly TMP_Text title, meta, effects, lore, rule, decider;
+        private readonly AvControl action;
+        private int nodeId, shownId = -1, shownActive = -1;
+        private byte shownSide;
+        private WarFocusStatus shownStatus;
+        private bool takeSeat;
+        private AvState tone = AvState.Inert;
+
+        public FocusInspector(RectTransform parent, Action<int> onStart, Action onTakeSeat)
+        {
+            Rect = AvLay.Child(parent, "FocusInspector");
+            frame = Panel(Rect, "Frame");
+            title = AvText.Make(Rect, "Title", AvTextRole.Head);
+            meta = AvText.Make(Rect, "Meta", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+            effects = AvText.Make(Rect, "Effects", AvTextRole.ProseSmall);
+            lore = AvText.Make(Rect, "Lore", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
+            rule = AvText.Make(Rect, "Rule", AvTextRole.ProseSmall);
+            decider = AvText.Make(Rect, "Decider", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
+            AvText.Fit(title, false);
+            AvText.Fit(meta, false);
+            AvText.Fit(effects, false);
+            AvText.Fit(lore, true);
+            AvText.Fit(rule, false);
+            AvText.Fit(decider, false);
+            action = AvControl.Make(Rect, new AvControl.Spec("", () =>
+            {
+                if (takeSeat) onTakeSeat?.Invoke();
+                else if (nodeId > 0) onStart?.Invoke(nodeId);
+            }, AvButtonStyle.Primary));
+            action.SingleLine();
+            Restyle();
+        }
+
+        public void Bind(in WarFocusTreeView tree, in WarFocusNodeView node, bool ownFaction, in WarSeatView seat, bool seated)
+        {
+            nodeId = node.Id;
+            if (node.Id != shownId || node.Status != shownStatus || tree.ActiveFocusId != shownActive || tree.Side != shownSide)
+            {
+                shownId = node.Id;
+                shownStatus = node.Status;
+                shownActive = tree.ActiveFocusId;
+                shownSide = tree.Side;
+                string lane = node.Lane < LaneCount ? LaneNames[node.Lane] : "";
+                AvText.Set(title, node.Title);
+                AvText.Set(meta, node.Status == WarFocusStatus.Completed ? lane : lane + " · " + node.DurationSec + " s");
+                AvText.Set(effects, node.Effects);
+                AvText.Set(lore, node.Lore);
+                AvText.Set(rule, Rule(in tree, in node, out tone));
+            }
+
+            // Hide what the viewer cannot do: START only when it would start, TAKE SEAT only when the seat is free.
+            bool canTake = ownFaction && !seated && !seat.HasPlayerSeat && seat.LocalCanTake;
+            bool canStart = ownFaction && seated && node.Status == WarFocusStatus.Available && tree.ActiveFocusId == 0;
+            takeSeat = canTake;
+            AvLay.Show(action, canTake || canStart);
+            if (canTake || canStart)
+            {
+                action.Label = canTake ? MfdStrings.Theater.TakeSeat : "START";
+                action.SetStyle(canTake ? AvButtonStyle.Default : AvButtonStyle.Primary);
+                AvTip.Set(action.Rect, canTake ? "The AI general picks focuses until you take the theater command seat." : null);
+            }
+            AvText.Set(decider, seated || canTake || canStart ? ""
+                : seat.HasPlayerSeat ? (string.IsNullOrEmpty(seat.HolderName) ? "Commander" : seat.HolderName) + " decides"
+                : "AI general decides");
+            Restyle();
+        }
+
+        private static string Rule(in WarFocusTreeView tree, in WarFocusNodeView node, out AvState tone)
+        {
+            WarFocusNodeView[] nodes = tree.Nodes;
+            switch (node.Status)
+            {
+                case WarFocusStatus.Completed:
+                    tone = AvState.Ready;
+                    return "Completed.";
+                case WarFocusStatus.Active:
+                    tone = AvState.Info;
+                    return "In progress.";
+                case WarFocusStatus.MutuallyExcluded:
+                    tone = AvState.Inert;
+                    return "Closed: " + Titles(nodes, in node, node.Tier, true, " and ") + " was chosen.";
+                case WarFocusStatus.Locked:
+                    tone = AvState.Inert;
+                    return "Opens after " + Titles(nodes, in node, node.Tier - 1, false, " or ") + ".";
+            }
+            if (tree.ActiveFocusId > 0)
+            {
+                tone = AvState.Inert;
+                for (int i = 0; i < nodes.Length; i++)
+                    if (nodes[i].Id == tree.ActiveFocusId) return nodes[i].Title + " must finish first.";
+                return "Another focus must finish first.";
+            }
+            string rivals = Titles(nodes, in node, node.Tier, false, " and ");
+            tone = rivals.Length > 0 ? AvState.Caution : AvState.Inert;
+            return rivals.Length > 0 ? "Closes " + rivals + "." : "";
+        }
+
+        // Titles in the node's lane at the given tier: the picked ones, or the ones still open.
+        private static string Titles(WarFocusNodeView[] nodes, in WarFocusNodeView node, int tier, bool picked, string joiner)
+        {
+            string s = "";
+            for (int i = 0; nodes != null && i < nodes.Length; i++)
+            {
+                WarFocusNodeView n = nodes[i];
+                if (n.Id == node.Id || n.Lane != node.Lane || n.Tier != tier) continue;
+                bool chosen = n.Status == WarFocusStatus.Completed || n.Status == WarFocusStatus.Active;
+                if (picked ? !chosen : n.Status == WarFocusStatus.MutuallyExcluded) continue;
+                s = s.Length == 0 ? n.Title : s + joiner + n.Title;
+            }
+            return s;
+        }
+
+        public override float Measure(float width) => PanelH;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            float iw = Mathf.Max(40f, s.W - 2f * PadX);
+            AvLay.Place(title, PadX, PadY, Mathf.Max(40f, iw - MetaW - 6f), 18f);
+            AvLay.Place(meta, s.W - PadX - MetaW, PadY, MetaW, 18f);
+            AvLay.Place(effects, PadX, PadY + 20f, iw, 16f);
+            AvLay.Place(lore, PadX, PadY + 38f, iw, 32f);
+            float footY = s.H - PadY - FootH;
+            AvLay.Place(rule, PadX, footY, Mathf.Max(40f, iw - SideW - 8f), FootH);
+            AvLay.Place(decider, s.W - PadX - SideW, footY, SideW, FootH);
+            AvLay.Place(action.Rect, s.W - PadX - 116f, footY, 116f, FootH);
+        }
+
+        public override void Restyle()
+        {
+            frame.Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.45f));
+            frame.SetLeftBar(3f, AvTheme.Picked);
             title.color = AvInk.Ink;
-            meta.color = statusState == AvState.Inert ? AvInk.Dim : AvInk.State(statusState);
+            meta.color = AvInk.Dim;
             effects.color = AvInk.Select;
             lore.color = AvInk.Dim;
-            seatHint.color = AvInk.Dim;
-            enactBtn.Restyle();
+            rule.color = tone == AvState.Inert ? AvInk.Dim : AvInk.State(tone);
+            decider.color = AvInk.Muted;
+            action.Restyle();
         }
     }
 }
