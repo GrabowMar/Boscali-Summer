@@ -258,6 +258,8 @@ internal static class ModuleGraphTests
                 TestRunner.Assert(!MissionProfile.HasRemoteBattlefieldOverrides, "starts without remote overrides");
                 TestRunner.Assert(MissionProfile.IsBattlefield("weather"), "weather is a battlefield module");
                 TestRunner.Assert(MissionProfile.IsBattlefield("squad"), "squad is a battlefield module");
+                TestRunner.Assert(MissionProfile.IsBattlefield("kaiju") && MissionProfile.IsBattlefield("skylark"),
+                    "kaiju and skylark follow the host's mask: clients must see the host's bosses and aircraft");
                 TestRunner.Assert(!MissionProfile.IsBattlefield("maps"), "Core maps is not a battlefield module");
                 TestRunner.Assert(!MissionProfile.IsBattlefield("nation"), "nation is not a battlefield module");
 

@@ -194,7 +194,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         if (server == null || !server.Active || ReferenceEquals(player, server.LocalPlayer)) return;
 
         byte peerSide = ResolvePeerSide(player);
-        WarModelSnapshot raw = owner.ExportSnapshot();
+        WarModelSnapshot raw = owner.ExportJoinerSnapshot();
         player.Send(new WarSnapshotMessage
         {
             Protocol = ProtocolVersion,
@@ -333,7 +333,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         WarOrderResult result = owner.ApplyNetworkOrder(senderId, senderName, senderIsHost, msg);
         SendReply(sender, msg.RequestId, result.Accepted, result.CausalSentence);
         if (result.Accepted)
-            BroadcastSnapshot();
+            owner.PublishChanges(Time.unscaledTime);
     }
 
     internal void ReceiveOrderReply(INetworkPlayer _, WarOrderReplyMessage reply)

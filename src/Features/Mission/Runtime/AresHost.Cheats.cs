@@ -56,6 +56,8 @@ internal sealed partial class AresHost
     public string SetLowGravity(bool on)
     {
         if (!Host(out string refusal)) return Say(refusal);
+        // Gravity is per process: clients fly their own aircraft at full gravity while host-run units float.
+        if (on && GameManager.gameState != GameState.SinglePlayer) return Say("LOW GRAVITY is single player only.");
         if (on != AresCheats.LowGravity)
         {
             if (on) previousGravity = Physics.gravity;

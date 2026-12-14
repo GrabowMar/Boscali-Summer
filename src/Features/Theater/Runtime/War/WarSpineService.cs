@@ -75,6 +75,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private float lastTickTime;
     private float nextHeartbeat;
     private int lastStructuralHash;
+    // The revision clients hold after the last send: the base of the next delta, and the label on a joiner's snapshot.
+    private int sentRevision;
     private bool remoteSynced;
     private JObject pendingRestore;
     private int nextOpsEffectId = 900000;
@@ -220,6 +222,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     internal byte SideOf(FactionHQ hq) => sideMap.SideOf(hq);
 
     internal WarModelSnapshot ExportSnapshot() => model.ExportSnapshot();
+
+    /// <summary>A snapshot for one joiner, labelled with the revision the next delta builds on. Deltas carry absolute values, so the joiner converges.</summary>
+    internal WarModelSnapshot ExportJoinerSnapshot()
+    {
+        WarModelSnapshot snap = model.ExportSnapshot();
+        snap.Revision = sentRevision;
+        return snap;
+    }
 
     internal WarSeatSnapshot[] ExportSeats()
     {
@@ -488,7 +498,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     private void StepServer(float now, float dt)
     {
-        int baseRevision = model.Revision;
         sideHqCache.Clear();
         model.LocalViewerSide = GetLocalSide();
         model.SetGameTime(CurrentMissionTime());
@@ -513,7 +522,12 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         UpdateReconAndAssetsIntel();
         adapters?.NotifyEventTick();
         SyncBrigadeSteering();
+        PublishChanges(now);
+    }
 
+    /// <summary>Sends clients what changed since the last send: a full snapshot when the structure changed or the heartbeat is due, else a delta.</summary>
+    internal void PublishChanges(float now)
+    {
         int structuralHash = ComputeStructuralHash();
         // A steady stream of income deltas must not starve late joiners of a full baseline.
         if (structuralHash != lastStructuralHash || now >= nextHeartbeat)
@@ -522,13 +536,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             SnapshotBaseline();
             nextHeartbeat = now + SnapshotHeartbeatSeconds;
             if (net != null) net.BroadcastSnapshot();
+            return;
         }
-        else if (model.Revision != baseRevision)
-        {
-            WarModelDelta delta = BuildZoneDelta(baseRevision, model.Revision, model.GameTime);
-            SnapshotBaseline();
-            if (net != null) net.BroadcastDelta(delta);
-        }
+        WarModelDelta delta = BuildZoneDelta(sentRevision, model.Revision, model.GameTime);
+        // Side, contract and brigade changes need not bump the revision, so an unchanged revision alone says nothing.
+        if (model.Revision == sentRevision && delta.IsEmpty) return;
+        SnapshotBaseline();
+        if (net != null) net.BroadcastDelta(delta);
     }
 
     private void SyncBrigadeSteering()
@@ -725,6 +739,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     private void SnapshotBaseline()
     {
+        sentRevision = model.Revision;
         IReadOnlyList<Zone> zones = model.Zones; EnsureZoneBuffers(zones.Count);
         for (int i = 0; i < zones.Count; i++)
         { Zone z = zones[i]; prevOwners[i] = z.Owner; prevStrengths[i] = z.Strength; prevSupplies[i] = z.Supply; prevHolds[i] = z.CaptureHoldSeconds; prevCandidates[i] = z.CandidateOwner; }
@@ -1719,11 +1734,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             int h = 17;
             h = h * 31 + idleFactories.Count;
             h = h * 31 + extraProducts.Count;
-            for (int i = 0; i < model.Zones.Count; i++) h = h * 31 + model.Zones[i].Owner;
-            h = h * 31 + ComputeFrontMetaHash() + ComputeSidesHash() + ComputeContractsHash() + ComputeWorldEventHash();
+            // Only what a delta cannot carry. Owners, fronts, sides, contracts, the world event, brigades and generals ride
+            // in BuildZoneDelta: hashing them here (funds and production points move every tick) sent a 13-32 KB snapshot every tick.
             for (byte s = 1; s < MaxTrackedSides; s++) { GeneralSeatState seat = commands.GetOrCreateSeat(s); h = h * 31 + (seat.HasPlayerSeat ? 1 : 0) + (seat.SeatLocked ? 2 : 0) + seat.HolderPlayerId.GetHashCode(); }
             for (int i = 0; i < model.Regiments.Count; i++) { Regiment r = model.Regiments[i]; h = h * 31 + r.Id + r.FrontId * 7 + (int)r.Role * 13 + r.ZoneId + r.UnitIds.Length; }
-            h = h * 31 + ComputeBrigadesStructHash() + ComputeGeneralsStructHash();
             for (int i = 0; i < model.Offensives.Count; i++) { Offensive o = model.Offensives[i]; h = h * 31 + o.Id + o.FrontId * 7 + o.PathZoneIds.Length + (o.IsAirAssault ? 1 : 0); }
             for (int i = 0; i < model.Effects.Count; i++) { Effect e = model.Effects[i]; h = h * 31 + e.Id + e.TargetId * 7 + (int)e.Op * 13 + (int)MathF.Round(e.Factor * 100f); }
             return h;

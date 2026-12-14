@@ -296,6 +296,10 @@ internal sealed class WarModelDelta
     public WarOffensiveDelta[] OffensiveDeltas = Array.Empty<WarOffensiveDelta>();
     public bool EffectsChanged, FrontsChanged, SidesChanged, ContractsChanged, WorldEventChanged, FlaresChanged;
     public bool BrigadesChanged, GeneralsChanged, ReconChanged, AssetsIntelChanged;
+    public bool IsEmpty => ZoneDeltas.Length == 0 && LinkDeltas.Length == 0 && Pools.Length == 0 && RegimentDeltas.Length == 0 &&
+        BrigadeDeltas.Length == 0 && GeneralDeltas.Length == 0 && OffensiveDeltas.Length == 0 && !EffectsChanged && !FrontsChanged &&
+        !SidesChanged && !ContractsChanged && !WorldEventChanged && !FlaresChanged && !BrigadesChanged && !GeneralsChanged &&
+        !ReconChanged && !AssetsIntelChanged;
     public WarEffectSnapshot[] Effects = Array.Empty<WarEffectSnapshot>();
     public WarFrontSnapshot[] Fronts = Array.Empty<WarFrontSnapshot>();
     public WarBrigadeSnapshot[] Brigades = Array.Empty<WarBrigadeSnapshot>();

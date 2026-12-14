@@ -9,7 +9,8 @@ namespace BoscaliSummer.Core.Game
         {
             "fire-and-destruction", "urban-combat", "player-spawn-priority", "squad", "progression", "support",
             "theater-ops", "air-survival", "trenches", "events",
-            "weather", "vanguard", "strategic-command", "combat", "sea", "tuning"
+            "weather", "vanguard", "strategic-command", "combat", "sea", "tuning",
+            "skylark", "gigafly", "kaiju", "spooktober"
         };
 
         private static HashSet<string> disabled = new HashSet<string>(StringComparer.Ordinal);

@@ -1018,12 +1018,12 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("megaplane") || Instance == null ||
             message.Protocol != MegaplaneWire.ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected) return;
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null || player.Identity == null) return;
+        // Resolve the unit first: made-up unit ids would otherwise fill the throttle's 64 slots and lock out every sender.
+        var unit = new PersistentID { Id = message.Unit };
+        if (!unit.TryGetUnit(out Unit u) || !(u is Aircraft carrier)) return;
         ulong senderKey = ((ulong)player.Identity.NetId << 32) | ((ulong)message.Unit << 8) | message.Verb;
         float interval = message.Verb == MegaplaneWire.InitialDamageVerb ? SeedInterval : AskInterval;
         if (!Instance.throttle.Allow(senderKey, Time.unscaledTime, interval)) return;
-
-        var unit = new PersistentID { Id = message.Unit };
-        if (!unit.TryGetUnit(out Unit u) || !(u is Aircraft carrier)) return;
         if (message.Verb == MegaplaneWire.InitialDamageVerb)
         {
             MegaplaneDamage damage = carrier.GetComponent<MegaplaneDamage>();

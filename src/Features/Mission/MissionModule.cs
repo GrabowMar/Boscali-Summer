@@ -22,15 +22,16 @@ internal sealed class MissionModule : FeatureModule
     private ConfigEntry<bool> spooktoberEnabledEntry, kaijuEnabledEntry, aresEnabledEntry;
 
     private bool SpooktoberEnabled => spooktoberEnabledEntry == null || spooktoberEnabledEntry.Value;
-    private bool KaijuEnabled => SpooktoberEnabled && (kaijuEnabledEntry == null || kaijuEnabledEntry.Value);
     private bool AresEnabled => aresEnabledEntry == null || aresEnabledEntry.Value;
 
     private void EnsureToggles(SettingsRegistry settings)
     {
         if (settings == null) return;
-        spooktoberEnabledEntry ??= settings.Section("Spooktober").Toggle("Enabled", true,
+        // A switch: it decides at launch what is installed, so a host and a joiner that differ get the mismatch warning.
+        spooktoberEnabledEntry ??= settings.Section("Spooktober").Switch("Enabled", true,
             "Seasonal easter egg: a boss menu (MISC › SPOOKTOBER) with the kaiju, the fallen ace, Hell's Army and the Gigafly.");
-        kaijuEnabledEntry ??= settings.Section("Kaiju").Toggle("Enabled", true,
+        // Host-owned: a joiner follows the host's value, so a pilot who turned it off still sees the host's kaiju.
+        kaijuEnabledEntry ??= settings.Section("Kaiju").HostOnly("Enabled", true,
             "Let the host summon a mountain-sized kaiju that every aircraft has to fight.");
         aresEnabledEntry ??= settings.Section("Ares").Toggle("Enabled", true,
             "ARES game-master console on the MISC screen: spawn and manage units, god powers and cheats. " +
@@ -72,10 +73,7 @@ internal sealed class MissionModule : FeatureModule
                 }
                 .Concat(GamemodePatches.Types)
                 .Concat(PmcPatches.All);
-            if (SpooktoberEnabled)
-                types = types.Concat(KaijuEnabled
-                    ? SpooktoberPatches.All
-                    : SpooktoberPatches.All.Where(t => t != typeof(KaijuPrefabPatch)));
+            if (SpooktoberEnabled) types = types.Concat(SpooktoberPatches.All);
             if (AresEnabled) types = types.Concat(AresPatches.All);
             return types.ToArray();
         }
@@ -261,20 +259,18 @@ internal sealed class MissionModule : FeatureModule
 
         if (!SpooktoberEnabled) return;
 
-        if (KaijuEnabled)
+        // Always registered with Spooktober: a client must take the host's kaiju whatever its own Kaiju setting says.
+        ctx.AddNetMessage<KaijuState>(KaijuNet.WriteState, KaijuNet.ReadState, onClient: KaijuNet.OnState);
+        ctx.AddNetMessage<KaijuSpikes>(KaijuNet.WriteSpikes, KaijuNet.ReadSpikes, onClient: KaijuNet.OnSpikes);
+        KaijuDirector director = ctx.AddSceneService<KaijuDirector>(71);
+        director.Configure(kaijuCfg);
+        if (ctx.Net != null)
         {
-            ctx.AddNetMessage<KaijuState>(KaijuNet.WriteState, KaijuNet.ReadState, onClient: KaijuNet.OnState);
-            ctx.AddNetMessage<KaijuSpikes>(KaijuNet.WriteSpikes, KaijuNet.ReadSpikes, onClient: KaijuNet.OnSpikes);
-            KaijuDirector director = ctx.AddSceneService<KaijuDirector>(71);
-            director.Configure(kaijuCfg);
-            if (ctx.Net != null)
-            {
-                ctx.Net.ClientAuthenticated += director.OnPeerAuthenticated;
-                ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= director.OnPeerAuthenticated);
-            }
-            ctx.OnTeardown(KaijuAssets.Release);
-            ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
+            ctx.Net.ClientAuthenticated += director.OnPeerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= director.OnPeerAuthenticated);
         }
+        ctx.OnTeardown(KaijuAssets.Release);
+        ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
 
         SpookStore.Init(cfg);
         ctx.OnTeardown(SpookStore.Reset);

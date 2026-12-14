@@ -12,11 +12,14 @@ namespace BoscaliSummer.Features.Cockpit.Patches;
 internal static class RemoteTurretSearchPatch
 {
     [HarmonyPrefix]
-    private static bool Prefix()
+    private static bool Prefix(Turret __instance)
     {
         try
         {
-            return !ModuleServices.TryGet(out ClientSavings savings) || savings == null || !savings.SkipTurretSearch;
+            if (!ModuleServices.TryGet(out ClientSavings savings) || savings == null || !savings.SkipTurretSearch) return true;
+            // Skip only turrets the host simulates: the pilot's own aircraft (LocalSim) still has to find its targets.
+            Unit unit = __instance != null ? __instance.GetAttachedUnit() : null;
+            return unit != null && unit.LocalSim;
         }
         catch (System.Exception e)
         {

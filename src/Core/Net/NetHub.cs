@@ -69,6 +69,9 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     private NetworkServer subscribedServer;
     private MessageHandler currentServerHandler;
     private MessageHandler currentClientHandler;
+    // Handlers detached by ResetForScene: Poll re-registers on the same object without telling listeners.
+    private MessageHandler rebindServer;
+    private MessageHandler rebindClient;
     private float nextPoll;
     private bool destroyed;
 
@@ -108,11 +111,19 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
-        DetachAll();
+        // A map load keeps the connection. Listeners hear false/true only for a side whose handler changed or
+        // stopped: raising it on every load wiped per-connection state the host sends once, at authentication
+        // (the Wing hello, OPS and landing-zone join snapshots).
+        rebindServer = currentServerHandler;
+        rebindClient = currentClientHandler;
+        DetachAll(notify: false);
         // Mirage can flush queued snapshots as soon as the map finishes loading,
         // before Update. Rebind now and check again next frame if the manager changes.
         nextPoll = 0f;
         Poll();
+        if (rebindServer != null && currentServerHandler == null) NotifyStateChanged(ServerStateChanged, false);
+        if (rebindClient != null && currentClientHandler == null) NotifyStateChanged(ClientStateChanged, false);
+        rebindServer = rebindClient = null;
     }
 
     private void Update()
@@ -218,22 +229,23 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         MessageHandler nextServer = serverActive ? server.MessageHandler : null;
         if (!ReferenceEquals(nextServer, currentServerHandler))
         {
-            bool hadServer = currentServerHandler != null;
+            bool hadServer = currentServerHandler != null || rebindServer != null;
+            bool sameHandler = nextServer != null && ReferenceEquals(nextServer, rebindServer);
             currentServerHandler = nextServer;
             foreach (Binding binding in bindings.Values)
             {
                 if (nextServer != null) binding.AttachServer(nextServer);
                 else binding.DetachServer();
             }
-            if (hadServer && nextServer != null)
+            if (!sameHandler) // the same handler a map load detached: nothing changed for listeners
             {
-                NotifyStateChanged(ServerStateChanged, false);
-                if (destroyed) return;
-                NotifyStateChanged(ServerStateChanged, true);
-            }
-            else
-            {
-                NotifyStateChanged(ServerStateChanged, nextServer != null);
+                if (hadServer && nextServer != null)
+                {
+                    NotifyStateChanged(ServerStateChanged, false);
+                    if (destroyed) return;
+                    NotifyStateChanged(ServerStateChanged, true);
+                }
+                else NotifyStateChanged(ServerStateChanged, nextServer != null);
             }
             if (destroyed) return;
         }
@@ -241,29 +253,30 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         MessageHandler nextClient = client != null ? client.MessageHandler : null;
         if (!ReferenceEquals(nextClient, currentClientHandler))
         {
-            bool hadClient = currentClientHandler != null;
+            bool hadClient = currentClientHandler != null || rebindClient != null;
+            bool sameHandler = nextClient != null && ReferenceEquals(nextClient, rebindClient);
             currentClientHandler = nextClient;
             foreach (Binding binding in bindings.Values)
             {
                 if (nextClient != null) binding.AttachClient(nextClient);
                 else binding.DetachClient();
             }
-            if (hadClient && nextClient != null)
+            if (!sameHandler) // the same handler a map load detached: nothing changed for listeners
             {
-                NotifyStateChanged(ClientStateChanged, false);
-                if (destroyed) return;
-                NotifyStateChanged(ClientStateChanged, true);
-            }
-            else
-            {
-                NotifyStateChanged(ClientStateChanged, nextClient != null);
+                if (hadClient && nextClient != null)
+                {
+                    NotifyStateChanged(ClientStateChanged, false);
+                    if (destroyed) return;
+                    NotifyStateChanged(ClientStateChanged, true);
+                }
+                else NotifyStateChanged(ClientStateChanged, nextClient != null);
             }
         }
     }
 
     private void OnServerAuthenticated(INetworkPlayer player) => ClientAuthenticated?.Invoke(player);
 
-    private void DetachAll()
+    private void DetachAll(bool notify = true)
     {
         if (subscribedServer != null)
         {
@@ -280,8 +293,8 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             binding.DetachServer();
             binding.DetachClient();
         }
-        if (hadServer) NotifyStateChanged(ServerStateChanged, false);
-        if (hadClient) NotifyStateChanged(ClientStateChanged, false);
+        if (notify && hadServer) NotifyStateChanged(ServerStateChanged, false);
+        if (notify && hadClient) NotifyStateChanged(ClientStateChanged, false);
     }
 
     private static void NotifyStateChanged(Action<bool> handler, bool available)
