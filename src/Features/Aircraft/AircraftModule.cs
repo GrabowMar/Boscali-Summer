@@ -28,6 +28,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("skylark", "VS-4 Skylark"),
             new ModuleMetadata("sv78", "SV-78 Shearwater"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
+            new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         }
@@ -39,6 +40,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("skylark", "VS-4 Skylark"),
             new ModuleMetadata("sv78", "SV-78 Shearwater"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
+            new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
 
@@ -358,6 +360,7 @@ internal sealed class AircraftModule : FeatureModule
             AircraftCapabilityState.Kr37.Unbind();
             Kr37Template.Reset();
             Kr37Net.ResetStatic();
+            GroundTemplates.Reset();
         });
 
         if (!HasVanguard) return;

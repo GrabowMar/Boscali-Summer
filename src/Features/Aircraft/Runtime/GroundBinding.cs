@@ -1,0 +1,432 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace BoscaliSummer.Features.Airframes.Runtime;
+
+// Building blocks for the GroundTemplate hooks. All of it runs once on the inactive template prefab, never per frame.
+// Private game fields go through GameRefs.GroundRefs (checked at startup); a missing field leaves the donor's value.
+internal static class GroundBinding
+{
+    // ---- stats ----
+
+    // Km/h like the game's fields; 0 keeps the donor's value.
+    internal static void SetDrive(GroundVehicle vehicle, float roadKph, float offroadKph, float acceleration)
+    {
+        if (roadKph > 0f) GameRefs.GroundRefs.VehicleTopSpeedOnroad?.SetValue(vehicle, roadKph);
+        if (offroadKph > 0f) GameRefs.GroundRefs.VehicleTopSpeedOffroad?.SetValue(vehicle, offroadKph);
+        if (acceleration > 0f) GameRefs.GroundRefs.VehicleAcceleration?.SetValue(vehicle, acceleration);
+    }
+
+    internal static void SetSuspension(GroundVehicle vehicle, GroundSuspension suspension)
+    {
+        GameRefs.GroundRefs.VehicleSuspensionTravel?.SetValue(vehicle, suspension.Travel);
+        GameRefs.GroundRefs.VehicleSpringRate?.SetValue(vehicle, suspension.SpringRate);
+        GameRefs.GroundRefs.VehicleDampingRate?.SetValue(vehicle, suspension.DampingRate);
+    }
+
+    // The body mass (GroundVehicle copies definition.mass) and the parts scaled to add up to it, as CacheMass sums them.
+    internal static void SetMass(GameObject prefab, float massKg)
+    {
+        Rigidbody body = prefab.GetComponent<Rigidbody>();
+        if (body != null) body.mass = massKg;
+        UnitPart[] parts = prefab.GetComponentsInChildren<UnitPart>(true);
+        float total = 0f;
+        foreach (UnitPart part in parts) total += part.mass;
+        if (total <= 0f) return;
+        foreach (UnitPart part in parts) part.mass *= massKg / total;
+    }
+
+    internal static void SetTraverse(Turret turret, float degreesPerSecond)
+    {
+        if (turret != null) GameRefs.GroundRefs.TurretTraverseRate?.SetValue(turret, degreesPerSecond);
+    }
+
+    // A hard stop: the turret turns at most this far either side of the nose (360 or more turns all round).
+    internal static void SetTraverseRange(Turret turret, float degrees)
+    {
+        if (turret != null) GameRefs.GroundRefs.TurretTraverseRange?.SetValue(turret, degrees);
+    }
+
+    internal static void SetElevation(Turret turret, float minDegrees, float maxDegrees)
+    {
+        if (turret == null) return;
+        GameRefs.GroundRefs.TurretMinElevation?.SetValue(turret, minDegrees);
+        GameRefs.GroundRefs.TurretMaxElevation?.SetValue(turret, maxDegrees);
+    }
+
+    // Gun.Awake derives the fire interval from this.
+    internal static void SetFireRate(Gun gun, float roundsPerMinute)
+    {
+        if (gun != null) GameRefs.GroundRefs.GunFireRate?.SetValue(gun, roundsPerMinute);
+    }
+
+    internal static void SetLauncher(MissileLauncher launcher, int ammo, float fireIntervalS, float reloadS)
+    {
+        if (launcher == null) return;
+        launcher.ammo = ammo;
+        GameRefs.GroundRefs.LauncherFireInterval?.SetValue(launcher, fireIntervalS);
+        GameRefs.GroundRefs.LauncherReloadTime?.SetValue(launcher, reloadS);
+    }
+
+    internal static void SetVisualRange(TargetDetector detector, float metres)
+    {
+        if (detector != null) GameRefs.GroundRefs.DetectorVisualRange?.SetValue(detector, metres);
+    }
+
+    // ---- donor visuals and colliders ----
+
+    // Hides the donor's meshes: all of them, or only those under the named prefab paths. Particle effects stay.
+    internal static void HideDonor(GroundBuild build, params string[] paths)
+    {
+        foreach (Transform scope in Scopes(build, paths))
+            foreach (Renderer r in scope.GetComponentsInChildren<Renderer>(true))
+                if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !build.ArtRenderers.Contains(r)) r.enabled = false;
+    }
+
+    // Drops the donor's LODGroups. Renderers only lower LODs used are hidden, so LOD0 looks as before.
+    internal static void RemoveLods(GameObject prefab)
+    {
+        foreach (LODGroup group in prefab.GetComponentsInChildren<LODGroup>(true))
+        {
+            LOD[] lods = group.GetLODs();
+            var lod0 = new HashSet<Renderer>();
+            if (lods.Length > 0)
+                foreach (Renderer r in lods[0].renderers) if (r != null) lod0.Add(r);
+            for (int i = 1; i < lods.Length; i++)
+                foreach (Renderer r in lods[i].renderers) if (r != null && !lod0.Contains(r)) r.enabled = false;
+            Object.DestroyImmediate(group);
+        }
+    }
+
+    // Drops the donor's solid colliders (all, or only under the named paths) and turns every col_* node of our art into
+    // a BoxCollider on the GameObject of the UnitPart above it, so hits land on that part. Call once, after the pivots
+    // moved: the parenting decides which part a node belongs to. A model without col_* nodes keeps the donor's.
+    internal static void ReplaceColliders(GroundBuild build, params string[] paths)
+    {
+        List<Transform> proxies = build.Prefixed("col_");
+        if (proxies.Count == 0) return;
+        foreach (Transform scope in Scopes(build, paths))
+            foreach (Collider c in scope.GetComponentsInChildren<Collider>(true))
+                if (!c.isTrigger) Object.DestroyImmediate(c);
+        foreach (Transform node in proxies)
+        {
+            MeshFilter filter = node.GetComponent<MeshFilter>();
+            UnitPart part = node.GetComponentInParent<UnitPart>(true);
+            if (filter == null || filter.sharedMesh == null || part == null) continue;
+            Bounds box = InSpace(part.transform, node, filter.sharedMesh.bounds);
+            BoxCollider collider = part.gameObject.AddComponent<BoxCollider>();
+            collider.center = box.center;
+            collider.size = box.size;
+        }
+    }
+
+    // ---- pivots ----
+
+    // Moves a donor pivot that the game drives (Turret, Gun, MissileLauncher) onto our node, square to the hull, and
+    // parents our node under it, so traverse and elevation move our geometry. Bind parents before children: the
+    // pivot's own children (muzzles, scanner) move with it until they are bound in turn.
+    internal static void TakePivot(Transform donor, Transform node)
+    {
+        if (donor == null || node == null) return;
+        donor.SetPositionAndRotation(node.position, node.rotation);
+        node.SetParent(donor, true);
+    }
+
+    // The standard weapon mounts (DESIGN.md node names), parents first: TakeTurret, then TakeGun and TakeLauncher, then
+    // MoveScanner. A second mount passes its own names (turret_aft, gun_aft, muzzle_aft_). Null components and missing
+    // nodes leave the donor's part where it was.
+
+    // Our turret node becomes the donor Turret's traverse pivot (the Turret writes its local yaw every aim step).
+    internal static void TakeTurret(GroundBuild build, Turret turret, string node = "turret")
+    {
+        if (turret != null) TakePivot(turret.transform, build.Node(node));
+    }
+
+    // Our gun node becomes the elevation pivot and the gun fires from our muzzle nodes. The Turret elevates its first
+    // weapon's transform (elevationTransform is unset or the gun itself on the AFV8, MBT, SPAAG and CRAM turrets).
+    internal static void TakeGun(GroundBuild build, Gun gun, string node = "gun", string muzzlePrefix = "muzzle_")
+    {
+        if (gun == null) return;
+        TakePivot(gun.transform, build.Node(node));
+        SetMuzzles(gun, build.Numbered(muzzlePrefix));
+    }
+
+    // Our launcher node carries the donor MissileLauncher square to its parent (a donor tilt, like the AFV8's 6 deg, is
+    // dropped) and the missiles leave from our cell nodes. MissileLauncher.Fire moves its launch particles to the cell.
+    internal static void TakeLauncher(GroundBuild build, MissileLauncher launcher, string node = "launcher", string cellPrefix = "cell_")
+    {
+        if (launcher == null) return;
+        TakePivot(launcher.transform, build.Node(node));
+        SetCells(launcher, build.Numbered(cellPrefix));
+    }
+
+    // Re-parents a donor transform (a scanner, a Radar, a part that should ride on our moving geometry) onto our node.
+    internal static void AttachTo(Transform donor, Transform node)
+    {
+        if (donor == null || node == null) return;
+        donor.SetParent(node, false);
+        donor.localPosition = Vector3.zero;
+        donor.localRotation = Quaternion.identity;
+    }
+
+    // The gun fires from our muzzle nodes (+Z out of the barrel). A Gun fires every muzzle on each shot, so pass only
+    // barrels that fire together. A muzzle node is the barrel tip and the effect point (DESIGN.md): the donor's flash
+    // and smoke move onto the first node, keeping their turn from the old muzzle (the AFV8 had its flash 0.78 m past
+    // the barrel end); further nodes get copies.
+    internal static void SetMuzzles(Gun gun, IList<Transform> muzzles)
+    {
+        FieldInfo muzzleField = GameRefs.GroundRefs.GunMuzzles;
+        FieldInfo effectField = GameRefs.GroundRefs.GunMuzzleParticles;
+        if (gun == null || muzzles == null || muzzles.Count == 0 || muzzleField == null || effectField == null) return;
+        var nodes = new Transform[muzzles.Count];
+        for (int i = 0; i < nodes.Length; i++) nodes[i] = muzzles[i];
+
+        Transform anchor = muzzleField.GetValue(gun) is Transform[] old && old.Length > 0 && old[0] != null ? old[0] : gun.transform;
+        ParticleSystem[] donorEffects = effectField.GetValue(gun) as ParticleSystem[] ?? Array.Empty<ParticleSystem>();
+        // Measure every effect before moving any: the old muzzle is often one of them.
+        var turns = new Quaternion[donorEffects.Length];
+        for (int e = 0; e < donorEffects.Length; e++)
+            if (donorEffects[e] != null) turns[e] = Quaternion.Inverse(anchor.rotation) * donorEffects[e].transform.rotation;
+        var effects = new List<ParticleSystem>();
+        for (int e = 0; e < donorEffects.Length; e++)
+        {
+            if (donorEffects[e] == null) continue;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                ParticleSystem placed = i == 0 ? donorEffects[e] : Object.Instantiate(donorEffects[e], nodes[i], false);
+                placed.transform.SetParent(nodes[i], false);
+                placed.transform.SetLocalPositionAndRotation(Vector3.zero, turns[e]);
+                effects.Add(placed);
+            }
+        }
+        muzzleField.SetValue(gun, nodes);
+        effectField.SetValue(gun, effects.ToArray());
+    }
+
+    // The launcher fires from our cell nodes in turn (+Z = launch direction). It deactivates its cells on enable, so
+    // cells must be empty leaf nodes; rotate them here when the model cannot (vertical cells).
+    internal static void SetCells(MissileLauncher launcher, IList<Transform> cells)
+    {
+        if (launcher == null || cells == null || cells.Count == 0) return;
+        var array = new Transform[cells.Count];
+        for (int i = 0; i < array.Length; i++) array[i] = cells[i];
+        GameRefs.GroundRefs.LauncherLaunchTransforms?.SetValue(launcher, array);
+    }
+
+    // The detector looks from our sensor node.
+    internal static void MoveScanner(TargetDetector detector, Transform node)
+    {
+        if (detector == null || node == null) return;
+        if (GameRefs.GroundRefs.DetectorScanner?.GetValue(detector) is Transform scanner && scanner != null) AttachTo(scanner, node);
+    }
+
+    // ---- running gear ----
+
+    // Our wheel_L1.. and wheel_R1.. nodes replace the donor's wheels, whatever its count. Wheels are visual only: the
+    // GroundVehicle rides on one ray from its root (ride height = hub height + tyre radius puts the tyres on the ground).
+    internal static void SetWheels(GroundBuild build)
+    {
+        List<Transform> wheels = build.Numbered("wheel_L", 1);
+        wheels.AddRange(build.Numbered("wheel_R", 1));
+        SetWheels(build.Vehicle, wheels);
+    }
+
+    // GroundVehicle.AnimateWheels spins these about local X; the radius is read off the first wheel's mesh.
+    internal static void SetWheels(GroundVehicle vehicle, IList<Transform> wheels)
+    {
+        if (vehicle == null || wheels == null || wheels.Count == 0) return;
+        var objects = new GameObject[wheels.Count];
+        for (int i = 0; i < objects.Length; i++) objects[i] = wheels[i].gameObject;
+        GameRefs.GroundRefs.VehicleWheels?.SetValue(vehicle, objects);
+        MeshFilter filter = wheels[0].GetComponent<MeshFilter>();
+        if (filter != null && filter.sharedMesh != null && filter.sharedMesh.bounds.extents.y > 0.05f)
+            GameRefs.GroundRefs.VehicleWheelRadius?.SetValue(vehicle, filter.sharedMesh.bounds.extents.y);
+    }
+
+    // GroundVehicle scrolls the texture of one track renderer; further belts share its material through GroundTrackSync.
+    // The BSMP "track" material already is the donor's scrolling track material.
+    internal static void SetTracks(GroundVehicle vehicle, IList<Renderer> belts)
+    {
+        if (vehicle == null || belts == null || belts.Count == 0 || belts[0] == null) return;
+        GameRefs.GroundRefs.VehicleTracks?.SetValue(vehicle, belts[0]);
+        if (belts.Count < 2) return;
+        var followers = new Renderer[belts.Count - 1];
+        for (int i = 1; i < belts.Count; i++) followers[i - 1] = belts[i];
+        vehicle.gameObject.AddComponent<GroundTrackSync>().Configure(belts[0], followers);
+    }
+
+    // ---- deployables and spinning sensors ----
+
+    // GroundVehicle.DeployablePart is private: parts travel as objects. Poses are the transform's local euler angles and
+    // local position, as DeployablePart.TryAnimate writes them; the radar only works deployed, the turret is stowed.
+    internal static object NewDeployable(Transform transform, float ratePerSecond, Vector3 angleStowed, Vector3 angleDeployed,
+        Vector3 positionStowed, Vector3 positionDeployed, bool disableWhenStowed = false, Radar radar = null,
+        Turret turret = null, Collider collider = null)
+    {
+        object part = GameRefs.GroundRefs.NewDeployablePart();
+        if (part == null || transform == null) return null;
+        GameRefs.GroundRefs.DeployTransform?.SetValue(part, transform);
+        GameRefs.GroundRefs.DeployRate?.SetValue(part, ratePerSecond);
+        GameRefs.GroundRefs.DeployAngleStowed?.SetValue(part, angleStowed);
+        GameRefs.GroundRefs.DeployAngleDeployed?.SetValue(part, angleDeployed);
+        GameRefs.GroundRefs.DeployPositionStowed?.SetValue(part, positionStowed);
+        GameRefs.GroundRefs.DeployPositionDeployed?.SetValue(part, positionDeployed);
+        GameRefs.GroundRefs.DeployDisableWhenStowed?.SetValue(part, disableWhenStowed);
+        GameRefs.GroundRefs.DeployRadar?.SetValue(part, radar);
+        GameRefs.GroundRefs.DeployTurret?.SetValue(part, turret);
+        GameRefs.GroundRefs.DeployCollider?.SetValue(part, collider);
+        return part;
+    }
+
+    // A visual-only deployable on our node: stowed is its pose in the art, deployed is `offset` (local metres) and `turn`
+    // (local euler degrees) from there, `seconds` either way. GroundVehicle deploys it once the vehicle has stood still
+    // for 5 s and stows it when it moves, on the host and on every client (the networkStationary hook).
+    internal static void AddDeployable(GroundVehicle vehicle, Transform node, Vector3 offset, Vector3 turn, float seconds)
+    {
+        if (node == null || !(seconds > 0f)) return;
+        Vector3 angles = node.localEulerAngles, position = node.localPosition;
+        AddDeployable(vehicle, NewDeployable(node, 1f / seconds, angles, angles + turn, position, position + offset));
+    }
+
+    internal static void AddDeployable(GroundVehicle vehicle, object part)
+    {
+        FieldInfo field = GameRefs.GroundRefs.VehicleDeployableParts;
+        if (vehicle == null || part == null || field == null) return;
+        var parts = new List<object>();
+        if (field.GetValue(vehicle) is Array current)
+            foreach (object existing in current) parts.Add(existing);
+        parts.Add(part);
+        field.SetValue(vehicle, GameRefs.GroundRefs.ToArray(field, parts));
+    }
+
+    // Points the donor deployable that moves `from` at our node with new poses; its rate, radar, turret and collider
+    // stay. False when the donor has no such part.
+    internal static bool RetargetDeployable(GroundVehicle vehicle, Transform from, Transform to, Vector3 angleStowed,
+        Vector3 angleDeployed, Vector3 positionStowed, Vector3 positionDeployed)
+    {
+        if (vehicle == null || from == null || to == null) return false;
+        if (!(GameRefs.GroundRefs.VehicleDeployableParts?.GetValue(vehicle) is Array parts)) return false;
+        foreach (object part in parts)
+        {
+            if (part == null || GameRefs.GroundRefs.DeployTransform == null) continue;
+            var moved = GameRefs.GroundRefs.DeployTransform.GetValue(part) as Transform;
+            if (moved != from) continue;
+            GameRefs.GroundRefs.DeployTransform.SetValue(part, to);
+            GameRefs.GroundRefs.DeployAngleStowed?.SetValue(part, angleStowed);
+            GameRefs.GroundRefs.DeployAngleDeployed?.SetValue(part, angleDeployed);
+            GameRefs.GroundRefs.DeployPositionStowed?.SetValue(part, positionStowed);
+            GameRefs.GroundRefs.DeployPositionDeployed?.SetValue(part, positionDeployed);
+            return true;
+        }
+        return false;
+    }
+
+    // Every rotator of the detector (a radar's spinning antenna) now spins our node, about the same axis and rate.
+    internal static void RetargetRotators(TargetDetector detector, Transform spin)
+    {
+        if (detector == null || spin == null || GameRefs.GroundRefs.RotatorTransform == null) return;
+        if (!(GameRefs.GroundRefs.DetectorRotators?.GetValue(detector) is Array rotators)) return;
+        foreach (object rotator in rotators)
+            if (rotator != null) GameRefs.GroundRefs.RotatorTransform.SetValue(rotator, spin);
+    }
+
+    // ---- wreck ----
+
+    // 5 s after it dies a GroundVehicle hides its renderers and leaves a copy of its `wreckage` prefab, the donor's burnt
+    // hull. The template gets its own wreck instead: the donor's (Wreckage, scorch decal, collider) with its meshes hidden
+    // and our model on it, charred, in the bound pose, the collider fitted to it. GroundTemplate calls this after BindArt.
+    internal static void SetWreck(GroundBuild build)
+    {
+        FieldInfo field = GameRefs.GroundRefs.VehicleWreckage;
+        if (field == null || !(field.GetValue(build.Vehicle) is GameObject donor) || donor == null) return;
+        Transform root = build.Prefab.transform;
+        GameObject wreck = Object.Instantiate(donor, root.parent, false); // under the inactive holder, like the prefab
+        wreck.name = build.Spec.JsonKey + "_destroyed";
+        wreck.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        wreck.transform.localScale = Vector3.one; // the game sets position and rotation, never scale
+        foreach (Renderer r in wreck.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+
+        var extent = new Bounds();
+        bool any = false;
+        foreach (Renderer r in build.ArtRenderers)
+        {
+            MeshFilter filter = r.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) continue;
+            var piece = new GameObject(r.name) { layer = wreck.layer };
+            piece.transform.SetParent(wreck.transform, false);
+            piece.transform.SetLocalPositionAndRotation(root.InverseTransformPoint(r.transform.position),
+                Quaternion.Inverse(root.rotation) * r.transform.rotation);
+            piece.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            Material[] charred = r.sharedMaterials;
+            for (int i = 0; i < charred.Length; i++) charred[i] = GroundArt.Charred(charred[i]);
+            piece.AddComponent<MeshRenderer>().sharedMaterials = charred;
+            Bounds box = InSpace(wreck.transform, piece.transform, filter.sharedMesh.bounds);
+            if (any) extent.Encapsulate(box);
+            else extent = box;
+            any = true;
+        }
+        BoxCollider collider = wreck.GetComponent<BoxCollider>();
+        if (collider != null && any)
+        {
+            collider.center = extent.center;
+            collider.size = extent.size;
+        }
+        field.SetValue(build.Vehicle, wreck);
+    }
+
+    // ---- helpers ----
+
+    private static List<Transform> Scopes(GroundBuild build, string[] paths)
+    {
+        var scopes = new List<Transform>();
+        Transform root = build.Prefab.transform;
+        if (paths == null || paths.Length == 0) scopes.Add(root);
+        else
+            foreach (string path in paths)
+            {
+                Transform found = root.Find(path);
+                if (found != null) scopes.Add(found);
+            }
+        return scopes;
+    }
+
+    // Axis-aligned bounds, in `space`, of a box given in `node`'s local space.
+    private static Bounds InSpace(Transform space, Transform node, Bounds local)
+    {
+        var result = new Bounds(space.InverseTransformPoint(node.TransformPoint(local.min)), Vector3.zero);
+        for (int i = 1; i < 8; i++)
+        {
+            var corner = new Vector3((i & 1) == 0 ? local.min.x : local.max.x, (i & 2) == 0 ? local.min.y : local.max.y,
+                (i & 4) == 0 ? local.min.z : local.max.z);
+            result.Encapsulate(space.InverseTransformPoint(node.TransformPoint(corner)));
+        }
+        return result;
+    }
+}
+
+// GroundVehicle scrolls the material instance of its one track renderer; the other belts share that instance.
+internal sealed class GroundTrackSync : MonoBehaviour
+{
+    [SerializeField] private Renderer lead;
+    [SerializeField] private Renderer[] followers;
+
+    internal void Configure(Renderer leadBelt, Renderer[] followerBelts)
+    {
+        lead = leadBelt;
+        followers = followerBelts;
+    }
+
+    private void LateUpdate()
+    {
+        if (lead == null || followers == null) return;
+        Material scrolling = lead.sharedMaterial;
+        for (int i = 0; i < followers.Length; i++)
+            if (followers[i] != null && followers[i].sharedMaterial != scrolling) followers[i].sharedMaterial = scrolling;
+    }
+}

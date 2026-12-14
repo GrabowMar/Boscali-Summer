@@ -1,0 +1,277 @@
+using System;
+
+namespace BoscaliSummer.Features.Airframes.Domain;
+
+// Runtime ground-vehicle templates (nomodkit mods/boscalisummer/vehicles/DESIGN.md). Speeds in km/h like the game's
+// GroundVehicle fields, masses in kg, lengths in metres. A size, armour, speed or acceleration of 0 keeps the donor's.
+// Acceleration is GroundVehicleJob's drive multiplier (up to 5 m/s² per unit, mass-independent; 1.0 on every stock
+// vehicle): it is also all the climbing force, and in the sandbox 0.6 and 0.15 stalled on a 16° slope that 0.8 climbed.
+internal sealed class GroundSpec
+{
+    public string Id;            // vehicles/<Id> folder
+    public string JsonKey;       // encyclopedia key and prefab name; never rename once shipped
+    public string DonorKey;      // stock VehicleDefinition whose prefab and definition are cloned
+    public string UnitName;
+    public string Code;
+    public string Description;
+    public float LengthM, WidthM, HeightM;
+    public float MassKg;
+    public float Value;
+    public float ArmorTier;
+    public float RoadKph, OffroadKph;
+    public float Acceleration;
+    public float RideHeightM;    // physics root above the ground at rest = definition.spawnOffset.y
+    public string ArtPrefix;     // textures are ArtPrefix + ".<material>_b|_n|_m"
+    public string Model;         // BSMP logical name; missing => the template keeps the donor's visuals
+    public int PrefabHash;
+}
+
+internal static class GroundSpecs
+{
+    public const string Subsystem = "ground";
+
+    // Command posts keep the donor truck's size, armour, speeds and ride height; both donors weigh 20 t (+1 t shelter).
+    // Both share one atlas; the art may ship one BSMP with two roots or two BSMPs, so Model is per variant.
+    public static readonly GroundSpec HltCommandPost = new GroundSpec
+    {
+        Id = "cp", JsonKey = "BS_HLTCommandPost", DonorKey = "HLT-R", UnitName = "HLT Command Post", Code = "HLT-CP",
+        Description = "Stock HLT 8x8 carrying a command shelter. When it stops it raises a mast radar and two satcom " +
+            "dishes and shares its radar picture over the datalink.",
+        MassKg = 21000f, Value = 14f, RideHeightM = 0.9f,
+        ArtPrefix = "BoscaliSummer.Ground.Cp", Model = "BoscaliSummer.Ground.Cp.model", PrefabHash = 0x42534731, // 'BSG1'
+    };
+
+    public static readonly GroundSpec MsvCommandPost = new GroundSpec
+    {
+        Id = "cp", JsonKey = "BS_MSVCommandPost", DonorKey = "Truck2-R", UnitName = "MSV Command Post", Code = "MSV-CP",
+        Description = "Stock MSV 8x8 carrying a command shelter. When it stops it raises a mast radar and two satcom " +
+            "dishes and shares its radar picture over the datalink.",
+        MassKg = 21000f, Value = 14f, RideHeightM = 1.26f,
+        ArtPrefix = "BoscaliSummer.Ground.Cp", Model = "BoscaliSummer.Ground.Cp.model", PrefabHash = 0x42534732, // 'BSG2'
+    };
+
+    public static readonly GroundSpec Rk6 = new GroundSpec
+    {
+        Id = "rk6", JsonKey = "BS_RK6Lasica", DonorKey = "AFV8_IFV", UnitName = "RK-6 Lasica", Code = "RK-6",
+        Description = "Fast 6x6 scout with a 30 mm unmanned turret, two ATGM tubes and a mast sensor that sees out " +
+            "to 9 km. Leads recon brigades.",
+        LengthM = 7.3f, WidthM = 3.0f, HeightM = 2.9f, MassKg = 17000f, Value = 2.6f, ArmorTier = 2f,
+        RoadKph = 120f, OffroadKph = 75f, Acceleration = 1.6f, RideHeightM = 1.4f,
+        ArtPrefix = "BoscaliSummer.Ground.Rk6", Model = "BoscaliSummer.Ground.Rk6.model", PrefabHash = 0x42534733, // 'BSG3'
+    };
+
+    public static readonly GroundSpec Tw7 = new GroundSpec
+    {
+        Id = "tw7", JsonKey = "BS_TW7Volot", DonorKey = "AFV8_IFV", UnitName = "TW-7 Volot", Code = "TW-7",
+        Description = "Reverse-knee tactical walker for broken ground. Two 30 mm rotary cannon arms and a four-cell " +
+            "missile box; fights IFVs and helicopters at close range.",
+        LengthM = 4.4f, WidthM = 4.6f, HeightM = 7.0f, MassKg = 26000f, Value = 4.5f, ArmorTier = 3f,
+        RoadKph = 50f, OffroadKph = 45f, Acceleration = 0.8f, RideHeightM = 3.4f,
+        ArtPrefix = "BoscaliSummer.Ground.Tw7", Model = "BoscaliSummer.Ground.Tw7.model", PrefabHash = 0x42534734, // 'BSG4'
+    };
+
+    public static readonly GroundSpec Ldc8 = new GroundSpec
+    {
+        Id = "ldc8", JsonKey = "BS_LDC8Roj", DonorKey = "Truck2-MLRS", UnitName = "LDC-8 Roj", Code = "LDC-8",
+        Description = "Armoured 8-axle drone carrier. Its elevating 24-cell magazine fires salvos of loitering " +
+            "munitions at datalink and fire-support targets.",
+        LengthM = 16.5f, WidthM = 3.6f, HeightM = 4.0f, MassKg = 38000f, Value = 18f, ArmorTier = 2f,
+        RoadKph = 80f, OffroadKph = 40f, Acceleration = 1f, RideHeightM = 1.25f,
+        ArtPrefix = "BoscaliSummer.Ground.Ldc8", Model = "BoscaliSummer.Ground.Ldc8.model", PrefabHash = 0x42534735, // 'BSG5'
+    };
+
+    // DESIGN.md asks for armour tier 7 once the tiers are checked. The game compares armorTier with each weapon's
+    // WeaponInfo.armorTierEffectiveness (CombatAI.AnalyzeTarget, Turret target scoring), so a tier above every
+    // weapon's would leave the cruiser untargetable by AI. Kept at the MBT's 6 until the weapon tiers are measured.
+    public static readonly GroundSpec Kolos = new GroundSpec
+    {
+        Id = "kolos", JsonKey = "BS_KolosCruiser", DonorKey = "MBT", UnitName = "Kolos Land Cruiser", Code = "KOLOS",
+        Description = "Tracked land warship on four independent track units: two twin heavy-gun turrets, a 16-cell " +
+            "vertical launcher and four CIWS mounts. Slow, enormous, armed for everything.",
+        LengthM = 42f, WidthM = 18f, HeightM = 15f, MassKg = 3800000f, Value = 120f, ArmorTier = 6f,
+        RoadKph = 30f, OffroadKph = 22f, Acceleration = 1f, RideHeightM = 2.6f,
+        ArtPrefix = "BoscaliSummer.Ground.Kolos", Model = "BoscaliSummer.Ground.Kolos.model", PrefabHash = 0x42534736, // 'BSG6'
+    };
+
+    // Registration order = network index order, identical on host and clients.
+    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Tw7, Ldc8, Kolos };
+}
+
+// Stock GroundVehicleJob suspension: one ray from the unit root along its down axis finds radarAlt (root height above
+// the ground plane); the spring pushes springRate * max(suspensionTravel - radarAlt, 0) along the ground normal and
+// the damper adds dampingRate * closing speed (compression only); nothing acts above 2 * suspensionTravel.
+// Stock vehicles use springRate = 50 * mass and dampingRate = springRate / 10 (HLT-R and Truck2-R 20 t: 1e6; AFV8 30 t:
+// 1.5e6; Linebreaker 40 t: 2e6; MBT 59 t: 3e6, travel 1.10 / 1.405 / 1.8 / 1.5 / 1.7, spawnOffset.y 0.9 / 1.26 / 1.6 /
+// 1.35 / 1.55), so every vehicle sags g / 50 = 0.196 m, rings at sqrt(50) = 7.1 rad/s with damping ratio
+// 5 / sqrt(50) = 0.35, whatever its mass. Sizing:
+//     springRate = 50 * m,  dampingRate = 5 * m,  suspensionTravel = rideHeight + g / 50
+// so the resting root sits exactly at rideHeight (= spawnOffset.y, where TryAttachToSurface places it).
+internal readonly struct GroundSuspension
+{
+    public const float Gravity = 9.81f;
+    public const float SpringPerKg = 50f;
+    public const float DampingPerSpring = 0.1f;
+    public const float Sag = Gravity / SpringPerKg;
+
+    public readonly float Travel;
+    public readonly float SpringRate;
+    public readonly float DampingRate;
+
+    public GroundSuspension(float travel, float springRate, float dampingRate)
+    {
+        Travel = travel;
+        SpringRate = springRate;
+        DampingRate = dampingRate;
+    }
+
+    public static GroundSuspension Size(float rideHeightM, float massKg)
+    {
+        if (!(rideHeightM > 0f) || !(massKg > 0f)) throw new ArgumentOutOfRangeException(nameof(massKg), "ride height and mass must be positive");
+        float spring = SpringPerKg * massKg;
+        return new GroundSuspension(rideHeightM + Sag, spring, spring * DampingPerSpring);
+    }
+
+    // Root height above the ground where the spring carries the weight.
+    public static float RestHeight(float travel, float springRate, float massKg) => travel - massKg * Gravity / springRate;
+}
+
+// Two-legged walker geometry in metres, measured from the art's rest pose (feet flat on the ground plane).
+internal readonly struct WalkerLegs
+{
+    public readonly float HipHeight;   // hip joint above the ground plane
+    public readonly float HalfSpan;    // foot centre to the body centreline
+    public readonly float FootOutset;  // foot centre outboard of its hip joint
+    public readonly float Thigh;       // hip to knee
+    public readonly float Shin;        // knee to ankle
+    public readonly float AnkleHeight; // ankle above the sole
+    public readonly float Stride;      // stance stroke of one foot, front to back
+    public readonly float StepHeight;  // swing apex lift
+    public readonly float Duty;        // stance share of a gait cycle, 0.5..0.9
+    public readonly float BobHeight;   // body rise at mid-stance at walking pace
+    public readonly bool ReverseKnee;  // knee behind the hip-to-ankle line (digitigrade); read it off the rest pose
+
+    public WalkerLegs(float hipHeight, float halfSpan, float footOutset, float thigh, float shin, float ankleHeight,
+        float stride, float stepHeight, float duty, float bobHeight, bool reverseKnee = true)
+    {
+        ReverseKnee = reverseKnee;
+        HipHeight = hipHeight;
+        HalfSpan = halfSpan;
+        FootOutset = footOutset;
+        Thigh = thigh;
+        Shin = shin;
+        AnkleHeight = ankleHeight;
+        Stride = stride;
+        StepHeight = stepHeight;
+        Duty = duty;
+        BobHeight = bobHeight;
+    }
+}
+
+// Joint angles in radians. Pitch is about the hip's side axis, positive toward the nose (a Unity X rotation of
+// -angle swings a hanging bone forward). Apply them as offsets from the rest pose's own Leg(legs, 0, 0, 0).
+internal readonly struct LegPose
+{
+    public readonly float Hip;     // thigh pitch from straight down
+    public readonly float Knee;    // shin relative to the thigh; positive (reverse knee) swings the shin forward
+    public readonly float Ankle;   // foot relative to the shin; keeps the sole level
+    public readonly float Roll;    // hip splay outboard; counter it at the ankle to keep the sole flat
+    public readonly float Reach;   // ankle ahead of the hip, m
+    public readonly float Lift;    // sole above the ground plane, m
+    public readonly bool Reached;  // false when the target was out of reach and the leg was clamped
+
+    public LegPose(float hip, float knee, float ankle, float roll, float reach, float lift, bool reached)
+    {
+        Hip = hip;
+        Knee = knee;
+        Ankle = ankle;
+        Roll = roll;
+        Reach = reach;
+        Lift = lift;
+        Reached = reached;
+    }
+}
+
+internal readonly struct WalkerPose
+{
+    public readonly LegPose Left;
+    public readonly LegPose Right;
+    public readonly float Bob;     // body rise, m
+
+    public WalkerPose(LegPose left, LegPose right, float bob)
+    {
+        Left = left;
+        Right = right;
+        Bob = bob;
+    }
+}
+
+// Procedural gait for a digitigrade (reverse-knee) two-legged walker. The caller keeps one phase per walker, advances
+// it from the distance travelled and the yaw turned each frame, and solves the pose from the phase and the stroke
+// shares of the current speed and yaw rate.
+internal static class GroundGait
+{
+    // A stance foot strokes Stride * |share| backwards while the body covers the same distance, so the phase advances
+    // Duty / Stride cycles per metre of foot travel; turning moves each foot HalfSpan metres per radian.
+    public static float Advance(float phase, float distanceM, float yawRad, in WalkerLegs legs)
+    {
+        float travel = Math.Abs(distanceM) + Math.Abs(yawRad) * legs.HalfSpan;
+        double next = phase + travel * legs.Duty / legs.Stride;
+        return (float)(next - Math.Floor(next));
+    }
+
+    // Signed stroke share of each foot: +1 walks forward, -1 backwards; turning right (positive yaw rate, Unity +Y)
+    // strokes the left foot forward and the right foot back. Both are 0 standing still.
+    public static void Shares(float speed, float yawRate, float halfSpan, out float left, out float right)
+    {
+        float arc = yawRate * halfSpan;
+        float total = Math.Abs(speed) + Math.Abs(arc);
+        if (total < 1e-4f)
+        {
+            left = right = 0f;
+            return;
+        }
+        left = (speed + arc) / total;
+        right = (speed - arc) / total;
+    }
+
+    // Left foot leads the cycle, the right one is half a cycle behind. The body is highest at each mid-stance.
+    public static WalkerPose Solve(in WalkerLegs legs, float phase, float shareLeft, float shareRight)
+    {
+        float moving = Math.Max(Math.Abs(shareLeft), Math.Abs(shareRight));
+        float bob = legs.BobHeight * moving * (float)Math.Cos(4.0 * Math.PI * (phase - legs.Duty * 0.5f));
+        return new WalkerPose(Foot(legs, phase, shareLeft, bob), Foot(legs, phase + 0.5f, shareRight, bob), bob);
+    }
+
+    private static LegPose Foot(in WalkerLegs legs, float legPhase, float share, float bob)
+    {
+        float p = legPhase - (float)Math.Floor(legPhase);
+        if (p < legs.Duty) return Leg(legs, share * legs.Stride * (0.5f - p / legs.Duty), 0f, bob);
+        double u = (p - legs.Duty) / (1f - legs.Duty);
+        float reach = share * legs.Stride * 0.5f * -(float)Math.Cos(Math.PI * u);
+        float lift = Math.Abs(share) * legs.StepHeight * (float)Math.Sin(Math.PI * u);
+        return Leg(legs, reach, lift, bob);
+    }
+
+    // Two-bone solve in the leg's plane (after the hip splays the leg outboard). A reverse knee sits behind the
+    // hip-to-ankle line, so the thigh swings back from that line by the hip angle and the shin swings forward past the
+    // thigh; a plain knee mirrors both.
+    public static LegPose Leg(in WalkerLegs legs, float reach, float lift, float bob)
+    {
+        float drop = legs.HipHeight + bob - legs.AnkleHeight - lift;
+        float roll = (float)Math.Atan2(legs.FootOutset, drop);
+        double down = Math.Sqrt((double)drop * drop + (double)legs.FootOutset * legs.FootOutset);
+        double t = legs.Thigh, s = legs.Shin;
+        double wanted = Math.Sqrt((double)reach * reach + down * down);
+        double d = Math.Min(Math.Max(wanted, Math.Abs(t - s) + 1e-4), t + s - 1e-4);
+        double line = Math.Atan2(reach, down);
+        double atHip = Math.Acos(Clamp((t * t + d * d - s * s) / (2.0 * t * d)));
+        double atKnee = Math.Acos(Clamp((t * t + s * s - d * d) / (2.0 * t * s)));
+        double bend = legs.ReverseKnee ? 1.0 : -1.0;
+        double thigh = line - bend * atHip;
+        double knee = bend * (Math.PI - atKnee);
+        return new LegPose((float)thigh, (float)knee, (float)-(thigh + knee), roll, reach, lift,
+            Math.Abs(wanted - d) < 1e-3);
+    }
+
+    private static double Clamp(double cosine) => Math.Min(1.0, Math.Max(-1.0, cosine));
+}
