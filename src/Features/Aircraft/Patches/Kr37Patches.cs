@@ -183,7 +183,8 @@ internal static class Kr37FlightCommandPatch
     {
         try
         {
-            if (___aircraft != null && ___aircraft.TryGetComponent(out Kr37Propulsion propulsion))
+            // Runs for every aircraft's controls; skip the component lookup while no KR-37 is alive.
+            if (Kr37Net.Active.Count > 0 && ___aircraft != null && ___aircraft.TryGetComponent(out Kr37Propulsion propulsion))
                 propulsion.CaptureCommand(rawInputs);
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Kr37FlightCommandPatch), ex); }
@@ -203,10 +204,7 @@ internal static class Kr37SwivelDuctFixedUpdatePatch
     {
         try
         {
-            if (__instance == null) return true;
-            Kr37Propulsion prop = __instance.GetComponent<Kr37Propulsion>();
-            if (prop == null) prop = __instance.GetComponentInParent<Kr37Propulsion>();
-            if (prop == null) return true;
+            if (__instance == null || !Kr37Propulsion.Swivels.TryGetValue(__instance, out Kr37Propulsion prop) || prop == null) return true;
             prop.DriveFixedUpdate(__instance);
             return false;
         }
@@ -301,6 +299,55 @@ internal static class Kr37MissileFixedUpdatePatch
         catch (Exception e)
         {
             PatchGuard.Report(nameof(Kr37MissileFixedUpdatePatch), e);
+        }
+    }
+}
+
+// The KR-37's Turbojets sit on child objects of the engine parts. StatusDisplay.Initialize subscribes only part objects and
+// damageables, so engine failures never reached the HUD: no failure text, lamp or audio callout.
+[HarmonyPatch(typeof(StatusDisplay), nameof(StatusDisplay.Initialize))]
+internal static class Kr37StatusInitializePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(StatusDisplay __instance, Aircraft aircraft)
+    {
+        try
+        {
+            if (!Kr37Template.Is(aircraft)) return;
+            foreach (UnitPart part in aircraft.partLookup)
+            {
+                if (part == null) continue;
+                foreach (IReportDamage reporter in part.GetComponentsInChildren<IReportDamage>(true))
+                {
+                    if (reporter is not Component component || component.GetComponentInParent<UnitPart>(true) != part ||
+                        __instance.damageReporters.Contains(reporter)) continue;
+                    reporter.onReportDamage += __instance.StatusDisplay_OnReportDamage;
+                    __instance.damageReporters.Add(reporter); // StatusDisplay.OnDestroy unsubscribes everything in this list
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37StatusInitializePatch), e);
+        }
+    }
+}
+
+// With no part tiles the display switches itself off 10 s after spawn, which strands queued audio callouts. Keep it up after a
+// failure report, as stock does after the first part damage (DisplayDamage).
+[HarmonyPatch(typeof(StatusDisplay), nameof(StatusDisplay.StatusDisplay_OnReportDamage))]
+internal static class Kr37StatusReportPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(StatusDisplay __instance)
+    {
+        try
+        {
+            if (__instance.statusDisplays.Count == 0 && Kr37Template.Is(__instance.aircraft)) __instance.DisplayDamage();
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37StatusReportPatch), e);
         }
     }
 }

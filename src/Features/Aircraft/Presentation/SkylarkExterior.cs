@@ -1645,22 +1645,21 @@ internal static class SkylarkWreckArt
                 .Box(new Vector3(0f, -.18f, 0f), new Vector3(.64f, .20f, .06f)),
             spar => PairX(spar, .30f, .05f, 0f, new Vector3(.05f, .18f, .18f)));
 
-        // 3. Nose <-> Radome (Internal_Radar + bulkhead reveal on Nose; charred mounting collar on Radome aft face)
-        if (nose != null && radome != null && nose != radome)
+        // 3. Nose <-> Radome (Internal_Radar + bulkhead reveal on Nose; charred mounting collar on both faces, torn lugs on the Radome)
+        AddSeam("Radome", nose, radome, new Vector3(0f, -.13f, 4.31f),
+            cap => cap.HollowRing(Vector3.zero, Vector3.forward, .18f, .27f, .05f, 10),
+            spar => PairX(spar, .18f, 0f, -.03f, new Vector3(.04f, .08f, .10f)), sparOnParent: false);
+
+        // Thin joints (LERX root, hinge lines) cap as charred strips along a polyline of aircraft-frame points.
+        void AddStrip(string key, AeroPart parentPart, AeroPart childPart, params Vector3[] line)
         {
-            Vector3 radomeWorld = root.TransformPoint(new Vector3(0f, -.13f, 4.31f) * size);
-            Transform collar = AttachGroup("Wreck_Radome_Child", root, radome.transform, radomeWorld, size,
-                cap => cap.HollowRing(Vector3.zero, Vector3.forward, .18f, .27f, .05f, 10),
-                spar => PairX(spar, .18f, 0f, -.03f, new Vector3(.04f, .08f, .10f)));
-            collar.gameObject.SetActive(false);
-            result.Seams.Add(new SkylarkDamage.SeamCap
+            Vector3 origin = (line[0] + line[line.Length - 1]) * .5f;
+            AddSeam(key, parentPart, childPart, origin, cap =>
             {
-                Visual = collar.gameObject,
-                Owner = radome,
-                Neighbor = nose,
-                OwnerAnchor = radome.transform.InverseTransformPoint(radomeWorld),
-                NeighborAnchor = nose.transform.InverseTransformPoint(radomeWorld)
-            });
+                for (int i = 1; i < line.Length; i++)
+                    cap.Box((line[i - 1] + line[i]) * .5f - origin, new Vector3(.05f, .05f, Vector3.Distance(line[i - 1], line[i])),
+                        Quaternion.LookRotation(line[i] - line[i - 1]));
+            }, null);
         }
 
         // 4. Center <-> Engine firewall
@@ -1723,6 +1722,13 @@ internal static class SkylarkWreckArt
                 cap => cap.Box(Vector3.zero, new Vector3(.28f, .24f, .05f)),
                 spar => spar.Box(new Vector3(0f, .10f, 0f), new Vector3(.24f, .035f, .18f))
                     .Box(new Vector3(0f, -.10f, 0f), new Vector3(.24f, .035f, .18f)));
+
+            // 13-16. LERX root along the cockpit side, then the flap, elevon and ruddervator hinge lines (measured on the art).
+            Vector3 P(float x, float y, float z) => new Vector3(sign * x, y, z);
+            AddStrip("LERX_" + side, cockpit, PartOf("LERX_" + side), P(.768f, .27f, .29f), P(.65f, .27f, 1.55f), P(.354f, .272f, 2.81f));
+            AddStrip("Flap_" + side, wing, PartOf("Flap_" + side), P(1.484f, .273f, -1.502f), P(1.036f, .303f, -1.425f));
+            AddStrip("Elevon_" + side, wing, PartOf("Elevon_" + side), P(3.875f, .315f, -1.954f), P(1.529f, .315f, -1.522f));
+            AddStrip("Ruddervator_" + side, fin, PartOf("Ruddervator_" + side), P(.349f, .441f, -4.564f), P(1.045f, 1.565f, -5.096f));
         }
 
         // Per-duct battle-damage scorch plates attached to each Duct_<FL|FR|RL|RR> so damaged ducts visibly scar.

@@ -257,18 +257,14 @@ internal static class Kr37Krd9Store
         missile.blastYield = 34f;
         missile.pierceDamage = 28f;
 
-        if (GameRefs.NativeCore.MissileMotors != null &&
-            GameRefs.NativeCore.MissileMotors.GetValue(missile) is Array motors && motors.Length > 0)
+        if (missile.motors != null && missile.motors.Length > 0 && missile.motors[0] != null)
         {
-            object motor = motors.GetValue(0);
-            if (motor != null)
-            {
-                ReflectField(motor, "thrust", 1450f);
-                ReflectField(motor, "topSpeed", Kr37Domain.Krd9DashSpeedMs);
-                ReflectField(motor, "burnTime", 480f);
-                ReflectField(motor, "fuelMass", 26f);
-                ReflectField(motor, "delayTimer", 0.35f);
-            }
+            Missile.Motor motor = missile.motors[0];
+            motor.thrust = 1450f;
+            motor.topSpeed = Kr37Domain.Krd9DashSpeedMs;
+            motor.burnTime = 480f;
+            motor.fuelMass = 26f;
+            motor.delayTimer = 0.35f;
         }
 
         IRSeeker ir = krd9UnitPrefab.GetComponentInChildren<IRSeeker>(true);
@@ -288,6 +284,10 @@ internal static class Kr37Krd9Store
         krd9MountPrefab.name = Kr37Domain.Krd9MountJsonKey + "_Prefab";
         Transform stowedWing = AttachKrd9Visuals(krd9MountPrefab.transform, artPrefab, krd9Skin, hideOld: true);
         if (stowedWing != null) stowedWing.localEulerAngles = new Vector3(0f, 90f, 0f);
+        // The hidden AGM-1 shapes would spark and deflect rounds in the bay cells; the DorsalBay collider covers the stowed store.
+        // The flying missile prefab keeps its collider, so the launched KRD-9 can still be shot down.
+        foreach (Collider c in krd9MountPrefab.GetComponentsInChildren<Collider>(true))
+            if (c != null) c.enabled = false;
 
         MountedMissile mm = krd9MountPrefab.GetComponentInChildren<MountedMissile>(true);
         if (mm != null)
@@ -396,8 +396,12 @@ internal static class Kr37Krd9Store
         }
     }
 
-    internal static void Reset()
+    internal static void Reset(Encyclopedia encyclopedia)
     {
+        // Reverse of RegisterInEncyclopedia, so trailing IndexLookup slots are trimmed rather than nulled.
+        Kr37Template.DropIndex(encyclopedia, gun30Mount);
+        Kr37Template.DropIndex(encyclopedia, krd9Mount);
+        Kr37Template.DropIndex(encyclopedia, krd9Def);
         if (krd9Def != null) Encyclopedia.Lookup.Remove(Kr37Domain.Krd9JsonKey);
         if (krd9Mount != null) Encyclopedia.WeaponLookup.Remove(Kr37Domain.Krd9MountJsonKey);
         if (gun30Mount != null) Encyclopedia.WeaponLookup.Remove(GunMountJsonKey);
@@ -457,11 +461,6 @@ internal static class Kr37Krd9Store
         return null;
     }
 
-    private static void ReflectField(object target, string name, float value)
-    {
-        var f = target.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-        if (f != null && f.FieldType == typeof(float)) f.SetValue(target, value);
-    }
 }
 
 internal static class Kr37Weapons

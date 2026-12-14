@@ -181,6 +181,7 @@ internal static class SkylarkTemplate
         AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             if (!r.transform.IsChildOf(model)) r.enabled = false;
+        AirframeEffects.ShowDonorParticles(aircraft); // vortices, vapour, contrails and scrape sparks ride the re-homed donor parts
         foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
 
@@ -590,7 +591,8 @@ internal static class SkylarkTemplate
                 doors.Add(new LandingGear.GearDoor { transform = nodes[doorNames[i]], closedAngle = Vector3.zero, openAngle = new Vector3(0, open, 0) });
             }
             gear.gearDoors = doors;
-            gear.dust.transform.position = wheel.position;
+            gear.dust.transform.position = wheel.position - aircraft.transform.up * radius;
+            if (gear.dust.TryGetComponent(out ParticleSystemRenderer dustRenderer)) dustRenderer.enabled = true; // hidden with the donor renderers
             built.Add((gear, side, hinge, unsprung, axle, spin, mount, doorNames));
         }
         SkylarkGear.Install(aircraft, nodes).ConfigureLegs(aircraft, nodes, built, size);
@@ -721,34 +723,9 @@ internal static class SkylarkGeometry
 
     internal static void WireDisintegration(Aircraft aircraft)
     {
-        // Stock LandingGear.BreakWheel unparents gearHinge and destroys it 20 s later; a dead entry NREs UnitPart.SpawnFragments.
-        LandingGear[] gears = aircraft.GetComponentsInChildren<LandingGear>(true);
-        bool OnGear(Transform t)
-        {
-            for (int i = 0; i < gears.Length; i++)
-                if (gears[i].gearHinge != null && t.IsChildOf(gears[i].gearHinge)) return true;
-            return false;
-        }
+        // Stock airframes list nothing: AeroPart.Detach runs SpawnFragments on every detach within 5 km, which would hide the falling hull.
         foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
-        {
-            if (part.gameObject == aircraft.gameObject || part.name == "cockpit_F")
-            {
-                part.disintegrateObjects = Array.Empty<GameObject>();
-                continue;
-            }
-            var objects = new List<GameObject>();
-            var seen = new HashSet<GameObject>();
-            foreach (SkylarkHitbox hitbox in part.GetComponentsInChildren<SkylarkHitbox>(true))
-                if (hitbox.Owner == part && seen.Add(hitbox.gameObject)) objects.Add(hitbox.gameObject);
-            foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>(true))
-            {
-                if (renderer.GetComponentInParent<AeroPart>(true) != part) continue;
-                string n = renderer.name;
-                if (n.StartsWith("Wreck_", StringComparison.Ordinal) || n.StartsWith("Internal_", StringComparison.Ordinal) || OnGear(renderer.transform)) continue;
-                if (seen.Add(renderer.gameObject)) objects.Add(renderer.gameObject);
-            }
-            part.disintegrateObjects = objects.ToArray();
-        }
+            part.disintegrateObjects = Array.Empty<GameObject>();
     }
 
     private static void RestoreLods(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -890,7 +867,14 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
     private System.Collections.IEnumerator RestoreDebrisContacts()
     {
         yield return _waitForSeconds1;
-        if (colliders == null || owners == null) { restoreContacts = null; yield break; }
+        restoreContacts = null;
+        Refresh();
+    }
+
+    // Contacts on between separate pieces, off inside each still-attached assembly. Also run after a collider changes shape.
+    internal void Refresh()
+    {
+        if (colliders == null || owners == null) return;
         var assemblies = new UnitPart[owners.Length];
         for (int i = 0; i < owners.Length; i++) assemblies[i] = AssemblyRoot(owners[i]);
         for (int i = 0; i < colliders.Length; i++)
@@ -898,7 +882,6 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
                 for (int j = i + 1; j < colliders.Length; j++)
                     if (colliders[j] != null && colliders[j].enabled && owners[j] != null && owners[i] != owners[j])
                         Physics.IgnoreCollision(colliders[i], colliders[j], assemblies[i] == assemblies[j]);
-        restoreContacts = null;
     }
 
     private static UnitPart AssemblyRoot(UnitPart part)
@@ -932,9 +915,16 @@ internal sealed class SkylarkHitbox : MonoBehaviour, IDamageable
     {
         if (Owner == null) return;
         bool areaHit = pierce == 0f && impact == 0f;
-        float scaledAffected = areaHit && blast > 0f ? affected * BlastShare : affected;
-        float scaledFire = areaHit && fire > 0f ? fire * BlastShare : fire;
-        Owner.TakeDamage(pierce, blast, scaledAffected, scaledFire, impact, dealer);
+        if (areaHit && fire > 0f)
+        {
+            // Stock fire hits every collider in its sphere once; the part's first hitbox each frame takes it whole (Groza gate).
+            // A laser (blast + fire) strikes one collider, so it lands whole too.
+            // shortcut: blast+fire is assumed to come only from single-collider lasers; gate it too if an incendiary blast appears.
+            if (blast == 0f && Group != null && !Group.AcceptFire()) return;
+            Owner.TakeDamage(pierce, blast, affected, fire, impact, dealer);
+            return;
+        }
+        Owner.TakeDamage(pierce, blast, areaHit && blast > 0f ? affected * BlastShare : affected, fire, impact, dealer);
     }
     public void ApplyDamage(float pierce, float blast, float fire, float impact)
     {
@@ -963,6 +953,14 @@ internal sealed class SkylarkDamageGroup : MonoBehaviour
         if (lastFrame == Time.frameCount && lastOrigin == origin) return false;
         lastFrame = Time.frameCount;
         lastOrigin = origin;
+        return true;
+    }
+
+    private int lastFireFrame = -1;
+    internal bool AcceptFire()
+    {
+        if (lastFireFrame == Time.frameCount) return false;
+        lastFireFrame = Time.frameCount;
         return true;
     }
 }

@@ -57,6 +57,12 @@ internal sealed class AircraftModule : FeatureModule
 
                 // XF-72 Nightjar
                 typeof(NightjarTaxiSteeringPatch),
+                typeof(NightjarSimplePhysicsPatch),
+                typeof(NightjarComplexPhysicsPatch),
+                typeof(NightjarTankEffectsPatch),
+                typeof(NightjarTankFirePatch),
+                typeof(NightjarDetachPatch),
+                typeof(NightjarMassPatch),
 
                 // KY-44 Groza (Megaplane)
                 typeof(MegaplaneAeroInitializePatch),
@@ -136,6 +142,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Kr37TurbojetFixedUpdatePatch),
                 typeof(Kr37WeaponStationFirePatch),
                 typeof(Kr37MissileFixedUpdatePatch),
+                typeof(Kr37StatusInitializePatch),
+                typeof(Kr37StatusReportPatch),
             };
 
             if (HasVanguard)
@@ -158,6 +166,7 @@ internal sealed class AircraftModule : FeatureModule
                     typeof(LanceArmorPenetratePatch),
                     typeof(LanceTurbineThrottlePatch),
                     typeof(HawcxGlowPatch),
+                    typeof(DroneWreckPatch),
 
                 // Drone pilot & roster
                 typeof(DronePilotAxesPatch),
@@ -350,6 +359,7 @@ internal sealed class AircraftModule : FeatureModule
             AircraftCapabilityState.Sv78.Unbind();
             ScopeBus.UnregisterGauge("drive", SkylarkDrive.ReadGauge);
             if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
+            // SkylarkTemplate, MegaplaneTemplate (Groza) and ContentPack persist by design: Encyclopedia.AfterLoad registers them once.
             NightjarTemplate.Reset();
             GigaflyTemplate.Reset();
             SkylarkDrive.ResetStatic();

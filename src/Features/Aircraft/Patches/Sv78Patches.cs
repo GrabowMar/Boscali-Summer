@@ -34,21 +34,6 @@ internal static class Sv78AeroInitializePatch
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Sv78AeroInitializePatch), ex); }
     }
-
-    [HarmonyPostfix]
-    private static void Postfix(AeroPart __instance)
-    {
-        try
-        {
-            if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Sv78PatchHelpers.IsSv78(ac)) return;
-            if (__instance == ac.GetComponent<AeroPart>() || __instance.name == "cockpit_F" ||
-                __instance.name == "wing1_L" || __instance.name == "wing1_R")
-            {
-                __instance.structuralThreshold = Mathf.Max(__instance.structuralThreshold, 28f);
-            }
-        }
-        catch (Exception ex) { PatchGuard.Report(nameof(Sv78AeroInitializePatch), ex); }
-    }
 }
 
 [HarmonyPatch]

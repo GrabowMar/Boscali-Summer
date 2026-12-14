@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -79,6 +80,69 @@ internal static class VanguardSlowChecksPatch
             return false;
         }
         catch (Exception ex) { PatchGuard.Report(nameof(VanguardSlowChecksPatch), ex); return true; }
+    }
+}
+
+// An unarmed RpcDetonate skips Missile.Disappear, so a shot-down or spent drone flew on intact and blinked out at DelayedDestroy (2 s).
+// Runs on every observer; BlastFrag damage already happened in the RPC, everything here only draws.
+[HarmonyPatch]
+internal static class DroneWreckPatch
+{
+    private const float ReplayYield = 10f, LowPass = 10f, FallProbe = 400f, DebrisSeconds = 6f;
+
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileRpcDetonate;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(Missile __instance, bool armed, bool hitArmor, bool hitTerrain, Vector3 normal)
+    {
+        try
+        {
+            if (armed || __instance == null || __instance.definition == null || __instance.rb == null ||
+                !VanguardKeys.IsSteerable(VanguardKeys.RoleOf(__instance.definition.jsonKey))) return;
+            Vector3 at = __instance.transform.position, velocity = __instance.rb.velocity;
+            // Wreck first: it detaches the art that falls as debris, which Disappear would otherwise hide.
+            try { if (!GameManager.IsHeadless) Wreck(__instance, at, velocity, hitArmor, hitTerrain, normal); }
+            finally
+            {
+                __instance.Disappear();
+                __instance.rb.isKinematic = true;
+            }
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(DroneWreckPatch), ex); }
+    }
+
+    private static void Wreck(Missile drone, Vector3 at, Vector3 velocity, bool hitArmor, bool hitTerrain, Vector3 normal)
+    {
+        float yield = drone.GetYield();
+        Missile.Warhead warhead = drone.warhead;
+        // Past 200 the stock effect carries a damaging Shockwave, which a dud must not get.
+        if (yield >= ReplayYield && yield <= 200f && warhead != null && warhead.airEffect != null)
+        {
+            // Replays the stock armed effect pick (underwater, terrain, armor, water surface, air) for the Remora/Manta/HAWC-X.
+            warhead.detonated = false;
+            warhead.Detonate(drone.rb, drone.ownerID, at, normal, true, yield, hitArmor, hitTerrain);
+            return;
+        }
+        // MALD, KESTREL and HAMILCAR carry no real blast: low down they kick up dirt or spray, higher up the airframe falls away.
+        bool ground = Physics.Raycast(at, Vector3.down, out RaycastHit hit, FallProbe, PhysicsLayers.StaticsMask) && hit.point.y > Datum.LocalSeaY;
+        float drop = at.y - (ground ? hit.point.y : Datum.LocalSeaY);
+        if (drop >= LowPass)
+        {
+            Transform visual = drone.transform.Find("VanguardVisual");
+            if (visual == null) return;
+            // The debris has no collider, so it goes when it reaches the surface instead of sinking through it.
+            // No linear drag: the drag-free fall time below is then exact over flat ground (0.15 drag ended it up to ~20 m short).
+            float g = Mathf.Max(0.1f, -Physics.gravity.y);
+            float fall = (velocity.y + Mathf.Sqrt(velocity.y * velocity.y + 2f * g * drop)) / g;
+            VfxBuild.DetachDebris(visual, 50f, 0f, 0.2f, velocity, UnityEngine.Random.insideUnitSphere * 2f, Mathf.Min(DebrisSeconds, fall));
+            return;
+        }
+        GameObject prefab = ground ? GameAssets.i.rotorStrike_dirt : GameAssets.i.rotorStrike_water;
+        if (prefab == null) return;
+        GameObject puff = UnityEngine.Object.Instantiate(prefab, Datum.origin);
+        puff.transform.SetPositionAndRotation(ground ? hit.point : new Vector3(at.x, Datum.LocalSeaY, at.z),
+            Quaternion.LookRotation(Vector3.up + new Vector3(velocity.x, 0f, velocity.z) * 0.1f));
+        UnityEngine.Object.Destroy(puff, 20f);
     }
 }
 

@@ -71,6 +71,7 @@ internal static class NightjarVisuals
         bool hasCleanBounds = false;
         var near = new List<Renderer>();
         var skin = new List<Renderer>();
+        var soot = new List<Renderer>();
         var far = new List<Renderer>();
         var damage = new List<NightjarDamage.Panel>();
         var assets = root.gameObject.AddComponent<NightjarVisualAssets>();
@@ -199,6 +200,7 @@ internal static class NightjarVisuals
             renderer.sharedMaterial = material;
             skin.Add(renderer);
             if (parent == booster.name) continue;
+            if (!damaged) soot.Add(renderer);
             // Keep the outermost lens of each kind: the wingtip or the nose strut pod pair.
             if (!damaged && lamps[materialIndex] is string lamp &&
                 (!lenses.TryGetValue(lamp, out var known) || Mathf.Abs(mesh.bounds.center.x) > Mathf.Abs(known.Center.x)))
@@ -217,7 +219,8 @@ internal static class NightjarVisuals
                 hasCleanBounds = true;
             }
             near.Add(renderer);
-            if (!detail) far.Add(renderer);
+            // Spall stays past LOD1; a panel draws nothing until its part is damaged.
+            if (!detail || damaged) far.Add(renderer);
             // The stowed nose leg shares the cockpit volume, like the nose well around it.
             if (parent == "cockpit" || parent == "canopyHinge" || parent.StartsWith("NightjarGear_F_", StringComparison.Ordinal))
                 exteriorView.Add(renderer);
@@ -226,17 +229,35 @@ internal static class NightjarVisuals
         RefitLights(aircraft, lenses, litLamps);
         NightjarMovingVisuals.Install(aircraft);
         aircraft.exteriorRenderers = exteriorView.ToArray();
-        NightjarDamage.Install(aircraft, damage);
+        NightjarDamage.Install(aircraft, damage, soot);
         if (heatedSurfaces != null && heatedSurfaces.Count > 0) NightjarHeat.Install(root.gameObject, heatedSurfaces.ToArray());
         booster.gameObject.SetActive(false);
 
-        // Keep the native LODGroups for working details. The separately
-        // controlled Nightjar LODGroup drops fine markings and engine bands.
-        LODGroup lod = Child("Nightjar exterior LOD", root).gameObject.AddComponent<LODGroup>();
-        lod.SetLODs(new[] { new LOD(.065f, near.ToArray()), new LOD(.00065f, far.ToArray()) });
-        lod.localReferencePoint = cleanBounds.center;
-        lod.size = cleanBounds.size.z;
+        // Keep the native LODGroups for working details. The separately controlled Nightjar LODGroups drop fine markings and
+        // engine bands. One per owning part, all referenced to the hull centre: attached parts switch together, and a shot-off
+        // piece switches on its own distance instead of the hull's.
+        var farSet = new HashSet<Renderer>(far);
+        var groups = new Dictionary<Transform, List<Renderer>>();
+        foreach (Renderer renderer in near)
+        {
+            UnitPart owner = renderer.GetComponentInParent<UnitPart>(true);
+            Transform key = owner != null ? owner.transform : root;
+            if (!groups.TryGetValue(key, out List<Renderer> members)) groups[key] = members = new List<Renderer>();
+            members.Add(renderer);
+        }
+        foreach (KeyValuePair<Transform, List<Renderer>> group in groups)
+        {
+            LODGroup lod = Child("Nightjar LOD", group.Key).gameObject.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(.065f, group.Value.ToArray()), new LOD(.00065f, group.Value.FindAll(farSet.Contains).ToArray()) });
+            lod.localReferencePoint = lod.transform.InverseTransformPoint(root.TransformPoint(cleanBounds.center));
+            lod.size = cleanBounds.size.z;
+        }
         if (!GameManager.IsHeadless) NightjarCloakSkin.Install(root.gameObject, aircraft, skin.ToArray(), cleanBounds);
+        // The donor vortex and wing-vapour points sit on the Ifrit's wing, in open air beside the Nightjar's.
+        AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "wingtip_L", new Vector3(.5f, .5f, 0f));
+        AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "wingtip_R", new Vector3(.5f, .5f, 0f));
+        AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "wing1_L", new Vector3(.5f, 1f, .5f));
+        AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "wing1_R", new Vector3(.5f, 1f, .5f));
         return cleanBounds;
     }
 
@@ -337,6 +358,15 @@ internal static class NightjarVisuals
                 Transform haze = nozzle.heatHaze.system.transform;
                 haze.SetParent(mount, true);
                 haze.position += aperture.position - thrust.position;
+            }
+            // Stock pins the engine-failure smoke to the donor thrust point, inside the nacelle ahead of the slot. Hand it a
+            // wrapper under the inactive template holder whose copy sits on the slot.
+            if (nozzle.failureEffect != null && aircraft.transform.parent != null)
+            {
+                var wrapper = new GameObject(nozzle.failureEffect.name);
+                wrapper.transform.SetParent(aircraft.transform.parent, false);
+                Object.Instantiate(nozzle.failureEffect, wrapper.transform).transform.localPosition = thrust.InverseTransformPoint(aperture.position);
+                nozzle.failureEffect = wrapper;
             }
             if (GameManager.IsHeadless) continue;
             if (jet == null)
@@ -1024,6 +1054,9 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
     private void Break(LandingGear broken)
     {
         broken.onGearBreak -= Break;
+        // A stowed leg is hidden while the gear is up: show it falling, and keep later lever moves from hiding it.
+        if (broken.aircraft != null && broken.aircraft.TryGetComponent(out NightjarMovingVisuals moving)) moving.Forget(transform);
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true)) renderer.forceRenderingOff = false;
         transform.SetParent(broken.gearHinge, true);
         enabled = false;
     }
@@ -1105,6 +1138,13 @@ internal sealed class NightjarMovingVisuals : MonoBehaviour
         // The Nightjar pressure cell supplies its own seat while occupied.
         Apply(ejectionSeat, !ejected, ref seatHidden);
         Apply(gear, aircraft.gearState == LandingGear.GearState.LockedRetracted, ref gearHidden);
+    }
+
+    internal void Forget(Transform leg)
+    {
+        if (gear == null) return;
+        for (int i = 0; i < gear.Length; i++)
+            if (gear[i] != null && gear[i].transform.IsChildOf(leg)) gear[i] = null;
     }
 
     private static void Apply(Renderer[] renderers, bool hidden, ref bool? previous)

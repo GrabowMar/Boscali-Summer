@@ -29,6 +29,7 @@ internal static class Sv78Template
 
     private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
+    private static Encyclopedia catalogue;
     private static bool registered;
 
     internal static AircraftDefinition Definition { get; private set; }
@@ -59,6 +60,7 @@ internal static class Sv78Template
             registered = Definition != null;
         }
         if (Definition == null) return;
+        catalogue = encyclopedia;
 
         Sv78TransportStores.RegisterInEncyclopedia(encyclopedia);
 
@@ -87,6 +89,13 @@ internal static class Sv78Template
         if (Definition != null)
         {
             Encyclopedia.Lookup.Remove(Key);
+            // As NightjarTemplate.Reset: a destroyed definition left in these lists breaks the next catalogue walk.
+            if (catalogue != null)
+            {
+                catalogue.aircraft.Remove(Definition);
+                catalogue.aircraftAndVehiclesCache = null;
+                Unindex(catalogue, Definition);
+            }
             if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
             {
                 NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
@@ -102,9 +111,20 @@ internal static class Sv78Template
             Object.Destroy(prefabHolder);
             prefabHolder = null;
         }
-        Sv78TransportStores.Reset();
+        Sv78TransportStores.Reset(catalogue);
+        catalogue = null;
         Sv78Propulsion.ResetStatic();
         Sv78Visuals.Release();
+    }
+
+    // Null the slot instead of shifting the list, so later definitions keep their network index.
+    internal static void Unindex(Encyclopedia encyclopedia, INetworkDefinition definition)
+    {
+        int index = encyclopedia.IndexLookup.IndexOf(definition);
+        if (index < 0) return;
+        if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
+        else encyclopedia.IndexLookup[index] = null;
+        definition.LookupIndex = null;
     }
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
@@ -179,7 +199,6 @@ internal static class Sv78Template
         Definition = def;
 
         Dictionary<string, Transform> nodes = Sv78Visuals.InstallModel(aircraft);
-        Sv78Materials.Refit(aircraft, nodes);
         AeroPart rootAero = RefitAirframe(aircraft, nodes);
         (Transform rotorNozzleL, Transform rotorNozzleR, JetNozzle fanNozzleL, JetNozzle fanNozzleR) =
             RefitPropulsion(aircraft, rootAero, parameters, nodes);
@@ -192,6 +211,8 @@ internal static class Sv78Template
         Sv78TransportStores.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts ?? new List<WeaponMount>());
         Sv78Lights.Refit(aircraft, nodes);
         Sv78Cockpit.Refit(aircraft, parameters, nodes);
+        // Scorch ownership follows the hierarchy, so assign it only once every refit above has re-parented its art.
+        Sv78Materials.Refit(aircraft, nodes);
 
         float totalMass = 0f;
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
@@ -208,13 +229,22 @@ internal static class Sv78Template
         stealth.Configure(aircraft, nodes);
 
         Sv78Propulsion propulsion = prefab.AddComponent<Sv78Propulsion>();
-        propulsion.BindNozzles(rotorNozzleL, rotorNozzleR, fanNozzleL, fanNozzleR);
+        nodes.TryGetValue("Nozzle_L", out Transform exhaustL);
+        nodes.TryGetValue("Nozzle_R", out Transform exhaustR);
+        propulsion.BindNozzles(rotorNozzleL, rotorNozzleR, fanNozzleL, fanNozzleR, exhaustL, exhaustR);
 
         Sv78Animator animator = prefab.AddComponent<Sv78Animator>();
         animator.Configure(nodes);
 
-        Sv78CollisionFilter filter = prefab.AddComponent<Sv78CollisionFilter>();
-        filter.Configure(aircraft);
+        AirframeEffects.ShowDonorParticles(aircraft);
+        // The donor wing-vapour points sit on root stubs at the centreline.
+        AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "wing1_L", new Vector3(.5f, 1f, .5f));
+        AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "wing1_R", new Vector3(.5f, 1f, .5f));
+        foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
+            if (part.gameObject != aircraft.gameObject) AirframeBreakSound.Bind(part);
+        AirframeHitboxes.Wire(aircraft);
+        // Restores contacts between pieces 1 s after a detach, so shot-off parts no longer pass through the hull.
+        prefab.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
     }
 
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
@@ -270,11 +300,10 @@ internal static class Sv78Template
         rootAero.integrityThreshold = -50f;
         rootAero.centerOfLift = Vector3.zero;
         rootAero.airflowChanneling = 0f;
-        rootAero.hitPoints = 180f;
+        Toughen(rootAero, 1.8f);
         rootAero.SetWingArea(1.8f);
         rootAero.dragArea = 0.34f;
         rootAero.mass = 1980f;
-        rootAero.collisionSize = Vector3.one * 0.35f;
         rootAero.Joints = Array.Empty<PartJoint>();
         if (nodes.TryGetValue("BS_SV78_Fuselage_Center", out Transform centerVis) && centerVis != null)
         {
@@ -289,7 +318,8 @@ internal static class Sv78Template
 
         // The wing model allocates 9.1 m² per side. The outboard panel's effective area
         // includes the wing section whose lift changes with its deflection.
-        (string donorName, string parentDonor, string nodeName, float hp, float wingArea, float dragArea, float mass, float breakForce)[] bindings =
+        // toughness: % of the donor's damage tolerance (UnitPart.Awake pins every part at 100 hp).
+        (string donorName, string parentDonor, string nodeName, float toughness, float wingArea, float dragArea, float mass, float breakForce)[] bindings =
         {
             ("cockpit_F", null, "BS_SV78_Fuselage_Cockpit", 140f, 0.30f, 0.14f, 680f, 750000f),
             ("nose", "cockpit_F", "BS_SV78_Fuselage_Nose", 85f, 0.10f, 0.08f, 260f, 550000f),
@@ -308,6 +338,7 @@ internal static class Sv78Template
             ("wingtip_R", "wing1_R", "BS_SV78_Nacelle_R", 150f, 0.45f, 0.16f, 720f, 850000f),
         };
 
+        GameObject nacelleFire = CoinNacelleFire();
         var boundDonors = new HashSet<AeroPart> { rootAero };
         var resolvedVisuals = new Transform[bindings.Length];
         var resolvedParents = new AeroPart[bindings.Length];
@@ -347,7 +378,7 @@ internal static class Sv78Template
         {
             AeroPart part = resolvedParts[i];
             if (part == null) continue;
-            (_, _, _, float hp, float wingArea, float dragArea, float mass, float breakForce) = bindings[i];
+            (_, _, _, float toughness, float wingArea, float dragArea, float mass, float breakForce) = bindings[i];
             Transform visualRoot = resolvedVisuals[i];
             AeroPart parentPart = resolvedParents[i];
 
@@ -399,22 +430,26 @@ internal static class Sv78Template
                 part.liftNormal = CreateAlignedLiftNormal(part, aeroFrame);
             }
 
-            part.hitPoints = hp;
+            Toughen(part, toughness / 100f);
             part.SetWingArea(wingArea);
             part.dragArea = dragArea;
             part.mass = mass;
-            part.structuralThreshold = 15f;
+            bool cockpit = part.name == "cockpit_F";
+            bool nacelle = part.name == "wingtip_L" || part.name == "wingtip_R";
+            // The crew section is critical; its joint holds to 0 hp so it cannot tear off before the kill registers.
+            if (cockpit) part.criticalPart = true;
+            part.structuralThreshold = cockpit ? 0f : 15f;
             part.integrityThreshold = -50f;
-            part.collisionSize = Vector3.one * 0.25f;
-
-            // Armour properties on cockpit (armoured floor/seats) & fixed engine nacelles only (RESEARCH.md §4.4)
-            if (part.name == "cockpit_F" || part.name == "wingtip_L" || part.name == "wingtip_R")
-            {
-                ArmorProperties armor = part.armorProperties;
-                armor.pierceArmor = Mathf.Max(armor.pierceArmor, 14f);
-                armor.blastArmor = Mathf.Max(armor.blastArmor, 12f);
-                part.armorProperties = armor;
-            }
+            // Wings, nacelles and the crew section take crash damage like the donor hull.
+            if ((cockpit || nacelle || part.name == "wing1_L" || part.name == "wing1_R") && rootAero.impactDamage != null)
+                part.impactDamage = new ImpactDamage { threshold = rootAero.impactDamage.threshold, multiplier = rootAero.impactDamage.multiplier };
+            // Drag the parent gains when this piece is shot off: sized to the SV-78 fairings, not the donor's nose cone.
+            if (part.name == "nose" || part.name == "nozzle_main") part.streamlining = 0.3f;
+            else if (part.name == "cockpit_R") part.streamlining = 0.15f;
+            else if (nacelle) part.streamlining = 0.5f;
+            // Engine fire before the nacelle's joint lets go (structural 15).
+            if (nacelle && nacelleFire != null)
+                part.damageEffects = new List<DamageEffect> { new DamageEffect { threshold = 35f, prefab = nacelleFire } };
 
             AudioClip oldSound = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
             if (part == rootAero || parentPart == null)
@@ -440,6 +475,20 @@ internal static class Sv78Template
                     }
                 };
             }
+        }
+
+        // Authored hitboxes and LODs outside the binding visuals: the gear sponsons (hull) and rotor pylons (nacelles).
+        // They must exist before AirframeHitboxes.Wire runs at the end of Build.
+        partByDonorName.TryGetValue("wingtip_L", out AeroPart pylonOwnerL);
+        partByDonorName.TryGetValue("wingtip_R", out AeroPart pylonOwnerR);
+        foreach ((string nodeName, AeroPart owner) in new[]
+                 {
+                     ("BS_SV78_Sponson_L", rootAero), ("BS_SV78_Sponson_R", rootAero),
+                     ("BS_SV78_Pylon_L", pylonOwnerL), ("BS_SV78_Pylon_R", pylonOwnerR),
+                 })
+        {
+            if (nodes.TryGetValue(nodeName, out Transform extraVisual))
+                AttachCollidersAndLods(owner, extraVisual, nodes);
         }
 
         if (nodes.TryGetValue("Int_RadarDish", out Transform radarDish) && radarDish != null)
@@ -496,8 +545,6 @@ internal static class Sv78Template
             part.SetWingArea(0f);
             part.dragArea = 0f;
             part.mass = 1f;
-            part.hitPoints = 200f;
-            part.collisionSize = Vector3.one * 0.25f;
             part.structuralThreshold = -100f;
             part.integrityThreshold = -100f;
             part.Joints = new[]
@@ -599,6 +646,29 @@ internal static class Sv78Template
                 surface.yawRange = 24f;
                 break;
         }
+    }
+
+    // Durability lives in the damage tolerances: UnitPart.Awake resets every part to 100 hp.
+    private static void Toughen(UnitPart part, float factor)
+    {
+        ArmorProperties armor = part.armorProperties;
+        if (armor == null) return;
+        armor.pierceTolerance *= factor;
+        armor.blastTolerance *= factor;
+        armor.fireTolerance *= factor;
+    }
+
+    // The stock COIN's nacelle fire; DamageParticles keeps it on the part instead of dropping it into the world.
+    private static GameObject CoinNacelleFire()
+    {
+        if (!Encyclopedia.Lookup.TryGetValue("COIN", out UnitDefinition coin) || coin == null || coin.unitPrefab == null) return null;
+        foreach (UnitPart part in coin.unitPrefab.GetComponentsInChildren<UnitPart>(true))
+        {
+            if (part.name != "nacelle_L" || part.damageEffects == null) continue;
+            foreach (DamageEffect effect in part.damageEffects)
+                if (effect != null && effect.prefab != null && effect.prefab.GetComponent<DamageParticles>() != null) return effect.prefab;
+        }
+        return null;
     }
 
     private static void AttachCollidersAndLods(AeroPart part, Transform visualRoot, Dictionary<string, Transform> nodes)
@@ -767,6 +837,9 @@ internal static class Sv78Template
             nozzle.thrustTransform = go.transform;
             nozzle.vectorTransforms = Array.Empty<Transform>();
             nozzle.afterburners = Array.Empty<JetNozzle.Afterburner>();
+            // thrustTransform sits on the CG line, so stock failure smoke would start under the hull;
+            // Sv78Propulsion.OnEngineDisable spawns it at the exhausts instead.
+            nozzle.engine = null;
         }
         return nozzle;
     }
@@ -1065,7 +1138,8 @@ internal static class Sv78Template
         for (int i = 0; i < colliders.Length; i++)
         {
             MeshCollider mc = colliders[i];
-            if (mc != null && mc.enabled) bounds.Encapsulate(mc.bounds);
+            // Own colliders only: on a remote peer the child parts are still nested under this one.
+            if (mc != null && mc.enabled && mc.GetComponentInParent<AeroPart>(true) == part) bounds.Encapsulate(mc.bounds);
         }
         part.collisionSize = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
         if (part.rb != null && part.LiftNormal != null)
@@ -1080,13 +1154,11 @@ internal sealed class Sv78Damage : MonoBehaviour
 {
     [SerializeField] private UnitPart nacelleL;
     [SerializeField] private UnitPart nacelleR;
-    [SerializeField] private UnitPart tailPart;
     [SerializeField] private UnitPart radomePart;
     [SerializeField] private Transform radarDish;
     private float healthL = 1f;
     private float healthR = 1f;
 
-    internal bool TailLost { get; private set; }
     internal bool RadomeLost { get; private set; }
     internal float RotorThrustCapacity => 0.5f * (healthL + healthR);
     internal float HoverStability => healthL > 0.05f && healthR > 0.05f ? 1f : 0.45f;
@@ -1107,7 +1179,6 @@ internal sealed class Sv78Damage : MonoBehaviour
             if (part == null) continue;
             if (part.name == "wingtip_L") nacelleL = part;
             else if (part.name == "wingtip_R") nacelleR = part;
-            else if (part.name == "nozzle_main") tailPart = part;
             else if (part.name == "cockpit_R") radomePart = part;
         }
         if (nodes != null && nodes.TryGetValue("Int_RadarDish", out Transform dish))
@@ -1116,14 +1187,13 @@ internal sealed class Sv78Damage : MonoBehaviour
 
     private void Awake()
     {
-        if (nacelleL == null || nacelleR == null || tailPart == null || radomePart == null)
+        if (nacelleL == null || nacelleR == null || radomePart == null)
         {
             foreach (UnitPart part in GetComponentsInChildren<UnitPart>(true))
             {
                 if (part == null) continue;
                 if (part.name == "wingtip_L") nacelleL = part;
                 else if (part.name == "wingtip_R") nacelleR = part;
-                else if (part.name == "nozzle_main") tailPart = part;
                 else if (part.name == "cockpit_R") radomePart = part;
             }
         }
@@ -1151,7 +1221,6 @@ internal sealed class Sv78Damage : MonoBehaviour
     {
         healthL = PartRatio(nacelleL);
         healthR = PartRatio(nacelleR);
-        TailLost = tailPart == null || tailPart.IsDetached();
         bool radomeGone = radomePart == null || radomePart.IsDetached();
         if (radomeGone && !RadomeLost)
         {
@@ -1163,47 +1232,6 @@ internal sealed class Sv78Damage : MonoBehaviour
 
     private static float PartRatio(UnitPart part) =>
         part == null || part.IsDetached() ? 0f : Mathf.Clamp01(part.hitPoints / 100f);
-}
-
-internal sealed class Sv78CollisionFilter : MonoBehaviour
-{
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Collider[] colliders;
-
-    internal void Configure(Aircraft owner)
-    {
-        aircraft = owner;
-        colliders = owner != null ? owner.GetComponentsInChildren<Collider>(true) : Array.Empty<Collider>();
-        IgnoreInternalContacts();
-    }
-
-    private void Awake()
-    {
-        if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        if (colliders == null || colliders.Length < 2) colliders = GetComponentsInChildren<Collider>(true);
-        if (aircraft != null) aircraft.onInitialize += IgnoreInternalContacts;
-        IgnoreInternalContacts();
-    }
-
-    private void OnDestroy()
-    {
-        if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
-    }
-
-    private void IgnoreInternalContacts()
-    {
-        if (colliders == null || colliders.Length < 2) return;
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            Collider a = colliders[i];
-            if (a == null) continue;
-            for (int j = i + 1; j < colliders.Length; j++)
-            {
-                Collider b = colliders[j];
-                if (b != null && a != b) Physics.IgnoreCollision(a, b, true);
-            }
-        }
-    }
 }
 
 internal static class Sv78Hangars
@@ -1269,7 +1297,6 @@ internal sealed class Sv78Control : MonoBehaviour, ISceneService
     internal static void Say(string text, float seconds = 4f)
     {
         if (string.IsNullOrEmpty(text)) return;
-        Debug.Log("[SV78] " + text);
         if (SceneSingleton<GameplayUI>.i != null)
             SceneSingleton<GameplayUI>.i.GameMessage(text, seconds);
     }
