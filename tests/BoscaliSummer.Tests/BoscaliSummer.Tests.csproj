@@ -189,6 +189,7 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapTerrainField.cs" Link="Features/World/Domain/MapTerrainField.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/MinHeap.cs" Link="Features/World/Domain/MinHeap.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/TerrainModels.cs" Link="Features/Command/Domain/TerrainModels.cs" />
   </ItemGroup>
 

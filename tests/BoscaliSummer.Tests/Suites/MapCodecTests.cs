@@ -157,6 +157,42 @@ internal static class MapCodecTests
             }
         });
 
+        TestRunner.Run("MinHeap (road search queue) pops keys in order through interleaved pushes, ties and reuse", () =>
+        {
+            var heap = new MinHeap<int>();
+            var rng = new Random(7);
+            for (int round = 0; round < 2; round++)
+            {
+                var expected = new System.Collections.Generic.List<float>();
+                for (int i = 0; i < 2000; i++)
+                {
+                    if (expected.Count > 0 && rng.Next(3) == 0)
+                    {
+                        expected.Sort();
+                        int item = heap.Pop(out float key);
+                        TestRunner.AssertEqual(expected[0], key, "popped key is the minimum");
+                        TestRunner.AssertEqual((int)(key * 4f), item, "item travels with its key");
+                        expected.RemoveAt(0);
+                    }
+                    float push = rng.Next(0, 500) * .25f;   // quarter steps repeat, so ties occur
+                    heap.Push((int)(push * 4f), push);
+                    expected.Add(push);
+                }
+                expected.Sort();
+                TestRunner.AssertEqual(expected.Count, heap.Count, "count");
+                foreach (float key in expected)
+                {
+                    int item = heap.Pop(out float popped);
+                    TestRunner.AssertEqual(key, popped, "drain order");
+                    TestRunner.AssertEqual((int)(popped * 4f), item, "drained item travels with its key");
+                }
+                TestRunner.AssertEqual(0, heap.Count, "drained");
+                heap.Push(1, 1f);
+                heap.Clear();
+                TestRunner.AssertEqual(0, heap.Count, "cleared");
+            }
+        });
+
         TestRunner.EndSuite();
     }
 }
