@@ -127,7 +127,7 @@ internal static class ScopeLayout
     public static float FiresHeight(ScopePage host) => host == ScopePage.Strike ? Full : ShotH;
 
     public static bool WingFits(float barH, float rwrH, float firesH, float gaugesH = 0f) =>
-        barH + PageGap + rwrH + PageGap + (firesH > 0f ? firesH + PageGap : 0f) + WingH + (gaugesH > 0f ? PageGap + gaugesH : 0f) <= SpineH;
+        barH + PageGap + (rwrH > 0f ? rwrH + PageGap : 0f) + (firesH > 0f ? firesH + PageGap : 0f) + WingH + (gaugesH > 0f ? PageGap + gaugesH : 0f) <= SpineH;
 
     public static bool UseSideWing(bool stack, bool storesHidden, float rwrH, float firesH, float wingH, float gaugesH = 0f) =>
         !stack && !storesHidden && wingH > 0f && !WingFits(BarLinesH(false), rwrH, firesH, gaugesH);

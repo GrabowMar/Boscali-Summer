@@ -26,6 +26,8 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private static readonly Color32 Amber = new Color32(255, 182, 99, 255);
 
     internal float AltitudeMetres { get; private set; }
+    internal float RadarAltitudeMetres { get; private set; }
+    internal float Mach { get; private set; }
     internal float VerticalSpeed { get; private set; }
     internal float ReserveSeconds { get; private set; }
     internal bool PackFitted { get; private set; }
@@ -222,6 +224,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         if (!Mathf.Approximately(brightness, DisplayBrightness) || SamplesRendered == 0)
         {
             DisplayBrightness = brightness;
+            shownLamps = -1;
             Color ink = Color.white * brightness;
             profileGlass.SetColor("_EmissionColor", ink);
             driveGlass.SetColor("_EmissionColor", ink);
@@ -275,7 +278,6 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
 
     private void OnEnable()
     {
-        historyCount = 0;
         nextSample = 0f;
     }
 
@@ -306,6 +308,9 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             return;
         }
         AltitudeMetres = aircraft.GlobalPosition().y;
+        RadarAltitudeMetres = Mathf.Max(0f, aircraft.radarAlt);
+        float soundSpeed = LevelInfo.GetSpeedOfSound(AltitudeMetres);
+        Mach = soundSpeed > .01f ? aircraft.speed / soundSpeed : 0f;
         VerticalSpeed = aircraft.rb.velocity.y;
         PackFitted = NightjarBooster.IsFitted(aircraft);
         NightjarRocket rocket = PackFitted ? MountedPack() : null;
@@ -365,7 +370,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             Color tint = i == 2 ? (Color)Amber : i == 1 ? (Color)Cyan : (Color)White;
             lens.GetPropertyBlock(lampColors);
             lampColors.SetColor("_BaseColor", tint * (on ? .40f : .07f));
-            lampColors.SetColor("_EmissionColor", on ? tint * .9f : Color.black);
+            lampColors.SetColor("_EmissionColor", on ? tint * Mathf.Lerp(.18f, .9f, DisplayBrightness) : Color.black);
             lens.SetPropertyBlock(lampColors);
         }
     }
@@ -408,54 +413,63 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private void PlotProfile()
     {
         int second = Mathf.FloorToInt(Time.time);
-        if (historyCount > 0 && (second < lastSecond || second - lastSecond > 1)) historyCount = 0;
-        if (historyCount == 0 || second != lastSecond)
+        // The deck sleeps in orbit view. Retain the recent trace but leave real
+        // gaps for unsampled seconds instead of joining unrelated readings.
+        int elapsed = second - lastSecond;
+        if (elapsed < 0 || elapsed > HistorySeconds) historyCount = 0;
+        int advance = historyCount == 0 ? 1 : elapsed;
+        for (int i = 0; i < advance; i++)
         {
             newest = (newest + 1) % history.Length;
+            history[newest] = float.NaN;
             historyCount = Math.Min(historyCount + 1, history.Length);
         }
         lastSecond = second;
         history[newest] = VerticalSpeed;
         Array.Copy(profileFace, profilePixels, profilePixels.Length);
-        float km = AltitudeMetres / 1000f;
-        string format = Mathf.Abs(km) < 100f ? "0.00" : Mathf.Abs(km) < 1000f ? "0.0" : "0";
-        var ink = NightjarInstrumentInk.Cyan;
-        var green = NightjarInstrumentInk.Green;
-        PlotDuctBar(92, LeftRpmPercent);
-        PlotDuctBar(214, RightRpmPercent);
-        NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 43, km.ToString(format, CultureInfo.InvariantCulture), 26, ink, Size);
-        string rateText = Mathf.RoundToInt(VerticalSpeed).ToString("+0;-0;0", CultureInfo.InvariantCulture);
-        NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 114, rateText, 22, green, Size);
-        // Show the last minute at one-second intervals. Keep a minimum scale
-        // for level flight and expand symmetrically for a rapid climb or descent.
-        float range = 50f;
-        for (int age = 0; age < historyCount; age++)
-            range = Mathf.Max(range, Mathf.Abs(history[(newest - age + history.Length) % history.Length]));
-        int previousX = 488, previousY = 220;
+        // Keep metres at every altitude. The signed rate remains readable beyond
+        // the adjacent analogue instrument's +/-100 m/s stops.
+        var culture = CultureInfo.InvariantCulture;
+        float rateNow = Mathf.Abs(VerticalSpeed) < 9.95f ? Mathf.Round(VerticalSpeed * 10f) * .1f : Mathf.Round(VerticalSpeed);
+        string rateFormat = Mathf.Abs(rateNow) < 10f ? "+0.0;-0.0;0.0" : "+0;-0;0";
+        ProfileValue(132, 28, Mach.ToString("0.00", culture), White);
+        ProfileValue(380, 28, Mathf.RoundToInt(AltitudeMetres).ToString(culture), White);
+        ProfileValue(132, 126, rateNow.ToString(rateFormat, culture), rateNow < 0 ? Amber : Green);
+        ProfileValue(380, 126, Mathf.RoundToInt(RadarAltitudeMetres).ToString(culture), Cyan);
+
+        // Finer ranges for approach, doubling above 25 m/s for the climb.
+        float peak = 0f;
         for (int age = 0; age < historyCount; age++)
         {
-            int x = 488 - Mathf.RoundToInt(206f * age / HistorySeconds);
+            float value = Mathf.Abs(history[(newest - age + history.Length) % history.Length]);
+            if (value > peak) peak = value;
+        }
+        int range = peak <= 5f ? 5 : peak <= 10f ? 10 : 25;
+        while (range < peak && range < 6400) range *= 2;
+        string scale = range.ToString(culture);
+        int labelWidth = Mathf.Min(21, 94 / (scale.Length + 1));
+        Number(profilePixels, glyphs, 10, 201, "+" + scale, labelWidth, Green, Size);
+        Number(profilePixels, glyphs, 10, 278, "-" + scale, labelWidth, Amber, Size);
+        int previousX = -1, previousY = 0;
+        for (int age = historyCount - 1; age >= 0; age--)
+        {
+            int x = 488 - 6 * age;
             float rate = history[(newest - age + history.Length) % history.Length];
-            int y = 220 - Mathf.RoundToInt(46f * rate / range);
-            if (age == 0) previousY = y;
-            NightjarInstrumentInk.Line(profilePixels, previousX, previousY, x, y, green, 3, Size);
+            if (float.IsNaN(rate)) { previousX = -1; continue; }
+            int y = 256 - Mathf.RoundToInt(42f * Mathf.Clamp(rate / range, -1f, 1f));
+            if (previousX >= 0)
+                Line(profilePixels, previousX, previousY, x, y, rate < 0 ? Amber : Green, 6, Size);
+            if (age == 0) FillRect(profilePixels, x - 5, y - 5, x + 5, y + 5, White, Size);
             previousX = x;
             previousY = y;
         }
         Upload(profile, profilePixels);
     }
 
-    private void PlotDuctBar(int yTop, int rpm)
+    private void ProfileValue(int center, int top, string value, Color32 color)
     {
-        int clamped = Mathf.Clamp(rpm, 0, 100);
-        int width = clamped * 120 / 100;
-        if (width > 0)
-        {
-            Color32 barColor = clamped > 88 ? NightjarInstrumentInk.Amber : NightjarInstrumentInk.Cyan;
-            NightjarInstrumentInk.FillRect(profilePixels, 94, yTop, 94 + width, yTop + 10, barColor, Size);
-        }
-        string value = rpm < 0 ? "--" : rpm.ToString("00", CultureInfo.InvariantCulture);
-        NightjarInstrumentInk.Number(profilePixels, glyphs, 222, yTop - 6, value, value.Length == 3 ? 10 : 15, White, Size);
+        int width = Mathf.Min(45, 224 / value.Length);
+        Number(profilePixels, glyphs, center - value.Length * width / 2, top, value, width, color, Size);
     }
 
     private void PlotDrive()
@@ -473,10 +487,17 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         shownFuel = FuelPercent;
         Array.Copy(driveFaces, (3 - state) * Size * Size, drivePixels, 0, drivePixels.Length);
         Color32 color = PackBurning ? NightjarInstrumentInk.Amber : NightjarInstrumentInk.Green;
-        NightjarInstrumentInk.Number(drivePixels, glyphs, 396, 310, PackFitted ? seconds.ToString("00", CultureInfo.InvariantCulture) : "--", 32, color, Size);
+        Number(drivePixels, glyphs, 364, 373, PackFitted ? seconds.ToString("00", CultureInfo.InvariantCulture) : "--", 40, color, Size);
         PlotEngine(100, LeftRpmPercent);
         PlotEngine(412, RightRpmPercent);
-        NightjarInstrumentInk.Number(drivePixels, glyphs, 376, 260, FuelPercent.ToString("000", CultureInfo.InvariantCulture), 20, NightjarInstrumentInk.Green, Size);
+        string fuel = FuelPercent.ToString(CultureInfo.InvariantCulture);
+        Number(drivePixels, glyphs, 444 - 40 * fuel.Length, 245, fuel, 40, White, Size);
+        if (FuelPercent > 0) FillRect(drivePixels, 145, 270, 144 + FuelPercent * 3 / 2, 286, Cyan, Size);
+        for (int quarter = 1; quarter < 4; quarter++)
+        {
+            int x = 145 + 150 * quarter / 4;
+            FillRect(drivePixels, x - 1, 270, x + 1, quarter == 2 ? 280 : 276, Black, Size);
+        }
         for (int bar = 0; bar < bars; bar++)
         {
             int x = 96 + bar * 20;
@@ -488,9 +509,9 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private void PlotEngine(int x, int rpm)
     {
         string value = rpm < 0 ? "--" : rpm.ToString(CultureInfo.InvariantCulture);
-        NightjarInstrumentInk.Number(drivePixels, glyphs, x - value.Length * 9, 184, value, 18, White, Size);
+        Number(drivePixels, glyphs, x - 8 - value.Length * 17, 179, value, 34, White, Size);
         if (rpm >= 0)
-            NightjarInstrumentInk.Needle(drivePixels, x, 154, 46, -130f + 2.6f * rpm, NightjarInstrumentInk.Cyan, Size, 4);
+            Needle(drivePixels, x, 117, 60, -130f + 2.6f * rpm, Cyan, Size, 6);
     }
 
     internal static void Upload(Texture2D target, Color32[] pixels)
@@ -541,8 +562,8 @@ internal static class NightjarInstrumentInk
             for (int j = 0; j < weight; j++)
             {
                 int offset = j - weight / 2;
-                int x = dx >= -dy ? x0 : x0 + offset;
-                int y = dx >= -dy ? y0 + offset : y0;
+                int x = dx >= dy ? x0 : x0 + offset;
+                int y = dx >= dy ? y0 + offset : y0;
                 if ((uint)x < pageWidth && (uint)y < height) page[(height - 1 - y) * pageWidth + x] = ink;
             }
             if (x0 == x1 && y0 == y1) break;
@@ -655,9 +676,17 @@ internal sealed class NightjarStandbyHorizon
         previousHeading = heading;
         previousUp = up;
         Array.Copy(overlay, pixels, pixels.Length);
-        PaintAttitude(up);
+        float pitch = Mathf.Asin(Mathf.Clamp(up.z, -1f, 1f)) * Mathf.Rad2Deg;
+        PaintAttitude(up, pitch);
         DrawBankPointer(up);
-        Number(pixels, digits, 104, -2, heading.ToString("000", CultureInfo.InvariantCulture), 16, White);
+        // Keep pitch outside the bank pointer's sweep, including when the
+        // horizon is off the glass. North matches the primary's 360.
+        string degrees = Mathf.RoundToInt(pitch).ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        FillRect(pixels, 178, 145, 238, 170, Black, Width);
+        Number(pixels, digits, 228 - degrees.Length * 16, 143, degrees, 16, White);
+        FillRect(pixels, 229, 147, 235, 153, White, Width);
+        FillRect(pixels, 231, 149, 233, 151, Black, Width);
+        Number(pixels, digits, 98, -6, (heading == 0 ? 360 : heading).ToString("000", CultureInfo.InvariantCulture), 20, White);
         Upload(texture, pixels);
     }
 
@@ -669,33 +698,41 @@ internal sealed class NightjarStandbyHorizon
         if (norm < .01f) return;
         float x = up.x / norm, y = up.y / norm;
         const int middle = 101;
-        int tipX = 128 + Mathf.RoundToInt(61f * x), tipY = middle - Mathf.RoundToInt(61f * y);
-        int baseX = 128 + Mathf.RoundToInt(54f * x), baseY = middle - Mathf.RoundToInt(54f * y);
-        int dx = Mathf.RoundToInt(4f * y), dy = Mathf.RoundToInt(4f * x);
-        Line(pixels, tipX, tipY, baseX - dx, baseY - dy, White);
-        Line(pixels, tipX, tipY, baseX + dx, baseY + dy, White);
-        Line(pixels, baseX - dx, baseY - dy, baseX + dx, baseY + dy, White);
+        int tipX = 128 + Mathf.RoundToInt(63f * x), tipY = middle - Mathf.RoundToInt(63f * y);
+        int baseX = 128 + Mathf.RoundToInt(53f * x), baseY = middle - Mathf.RoundToInt(53f * y);
+        int dx = Mathf.RoundToInt(6f * y), dy = Mathf.RoundToInt(6f * x);
+        Line(pixels, tipX, tipY, baseX - dx, baseY - dy, White, 3);
+        Line(pixels, tipX, tipY, baseX + dx, baseY + dy, White, 3);
+        Line(pixels, baseX - dx, baseY - dy, baseX + dx, baseY + dy, White, 3);
     }
 
-    private void PaintAttitude(Vector3 up)
+    private void PaintAttitude(Vector3 up, float pitch)
     {
         const int left = 15, right = 240, top = 23, bottom = 175, centerY = 101;
+        const float focal = 142f;
+        float bank = Mathf.Sqrt(up.x * up.x + up.y * up.y);
+        float sin = bank > .01f ? up.x / bank : 0f, cos = bank > .01f ? up.y / bank : 1f;
         for (int y = top; y <= bottom; y++)
         {
-            float vertical = (centerY-y)*up.y + 142f*up.z;
+            float vertical = (centerY-y)*up.y + focal*up.z;
             int idx = (Height-1-y)*256 + left;
             for (int x = left; x <= right; x++,idx++)
             {
                 if (overlay[idx].a == 255) continue;
                 float level = (x-128)*up.x + vertical;
-                Color32 tint = Mathf.Abs(level) < .85f ? White : level > 0f ? Sky : Earth;
-                // Graduations occur at approximately five degrees near the datum.
-                float step = Mathf.Abs(level)/12.5f;
-                int rung = Mathf.RoundToInt(step);
-                if (rung > 0 && rung <= 6 && Mathf.Abs(step-rung) < .065f)
+                Color32 tint = Mathf.Abs(level) < 1.5f ? White : level > 0f ? Sky : Earth;
+                // Project the local pitch through the same focal length as the
+                // horizon. The clipped ladder stays clear of the bank scale.
+                float across = Mathf.Abs((x-128)*cos - (centerY-y)*sin);
+                float rise = (x-128)*sin + (centerY-y)*cos;
+                if (across > 6f && across < 28f && Mathf.Abs(rise) < 47f && bank > .01f)
                 {
-                    float lateral = Mathf.Abs((x-128)*up.y-(centerY-y)*up.x);
-                    if (lateral > 4f && lateral < (rung%2 == 0 ? 24f : 13f)) tint = White;
+                    float angle = pitch + Mathf.Atan(rise / focal) * Mathf.Rad2Deg;
+                    int rung = Mathf.RoundToInt(angle * .2f);
+                    bool major = rung % 2 == 0;
+                    if (rung != 0 && Mathf.Abs(rung) <= 17 && (major || across < 17f) &&
+                        Mathf.Abs(angle - rung * 5f) < (major ? .60f : .40f))
+                        tint = White;
                 }
                 pixels[idx] = overlay[idx].a == 0 ? tint : Color32.Lerp(tint, overlay[idx], overlay[idx].a / 255f);
             }

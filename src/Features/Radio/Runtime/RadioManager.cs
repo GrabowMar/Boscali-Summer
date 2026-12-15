@@ -259,8 +259,16 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     {
         if (aftermathStatic != null) aftermathStatic.Stop();
         aftermathRevision = -1;
+        aftermathPhase = 0;
+        aftermathGhostAt = 0f;
+        aftermathTrackOn = aftermathTrackServed = false;
         receiver?.Stop();
         deck?.Stop();
+        status = "Choose a station";
+        deckStatus = "Deck stopped";
+        nextDeckAdvanceAt = 0f;
+        deckLastClipGen = deckCrossfadeClipGen = -1;
+        deckCrossfadeFailures = 0;
         hold.Reset();
         receiver?.SetMuted(false);
         deck?.SetMuted(false);
@@ -318,7 +326,13 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private void OnDestroy()
     {
         MissionProfile.Changed -= OnProfileChanged;
-        if (aftermathStatic != null) aftermathStatic.Stop();
+        if (aftermathStatic != null)
+        {
+            aftermathStatic.Stop();
+            aftermathStatic.clip = null;
+            Destroy(aftermathStatic);
+            aftermathStatic = null;
+        }
         hold.Reset();
         receiver?.Dispose();
         deck?.Dispose();

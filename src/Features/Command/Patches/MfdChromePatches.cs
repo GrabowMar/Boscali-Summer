@@ -226,7 +226,8 @@ internal static class MfdSinglePanelPatch
             Reset();
             return;
         }
-        if (lastOpened != null && !MfdPanelDock.IsDocked(lastOpened)) Reset();
+        // Unity may destroy the selected screen while rebuilding the dock.
+        if (hasSelection && (lastOpened == null || !MfdPanelDock.IsDocked(lastOpened))) Reset();
         if (!hasSelection)
         {
             FindActive(MapUiAccess.GetLeftScreens(mfd));

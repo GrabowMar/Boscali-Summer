@@ -52,7 +52,10 @@ internal sealed class ChatterVoices
     }
 
     private readonly List<Pack> packs = new List<Pack>();
-    private readonly Dictionary<string, Pack> assigned = new Dictionary<string, Pack>(StringComparer.Ordinal);
+    // Speakers are reused on respawn and network changes. A cached miss on one
+    // net must never mute a later speaker on another.
+    private readonly Dictionary<(string, ChatterNet, string, string), Pack> assigned =
+        new Dictionary<(string, ChatterNet, string, string), Pack>();
     private readonly List<Pack> scratch = new List<Pack>();
     private readonly Queue<(Pack Pack, int File)> queue = new Queue<(Pack, int)>();
     private readonly List<Load> loads = new List<Load>();
@@ -402,14 +405,16 @@ internal sealed class ChatterVoices
         }
         for (int i = loads.Count - 1; i >= 0; i--)
             if (loads[i].Request.isDone) { Finish(loads[i]); loads.RemoveAt(i); }
-        int bundleBudget = MaxInFlight;
-        while (loads.Count < MaxInFlight && bundleBudget > 0 && queue.Count > 0 && decodedBytes < MaxDecodedBytes)
+        // Even a failed Start consumes a slot this frame. A bad pack cannot
+        // synchronously drain the entire queue during one Update.
+        int attempts = MaxInFlight;
+        while (loads.Count < MaxInFlight && attempts > 0 && queue.Count > 0 && decodedBytes < MaxDecodedBytes)
         {
+            attempts--;
             (Pack Pack, int File) next = queue.Dequeue();
             if (next.Pack.FromBundle)
             {
                 LoadFromBundle(next);
-                bundleBudget--;
             }
             else
             {
@@ -585,7 +590,8 @@ internal sealed class ChatterVoices
     private Pack PackFor(string speakerId, ChatterNet speakerNet, string character, string persona)
     {
         if (string.IsNullOrEmpty(speakerId)) return null;
-        if (assigned.TryGetValue(speakerId, out Pack pack)) return pack;
+        var identity = (speakerId, speakerNet, character, persona);
+        if (assigned.TryGetValue(identity, out Pack pack)) return pack;
         string net = speakerNet.ToString().ToLowerInvariant();
         scratch.Clear();
         if (!string.IsNullOrEmpty(character))
@@ -601,8 +607,8 @@ internal sealed class ChatterVoices
             foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Count == 0) scratch.Add(p);
         pack = scratch.Count == 0 ? null : scratch[(int)(Deterministic.HashString(speakerId) % (uint)scratch.Count)];
         scratch.Clear();
-        if (assigned.Count > 256) assigned.Clear();
-        assigned[speakerId] = pack;
+        if (assigned.Count >= 256) assigned.Clear();
+        assigned[identity] = pack;
         return pack;
     }
 
@@ -610,6 +616,7 @@ internal sealed class ChatterVoices
     private AudioClip Take(Pack pack, Dictionary<string, List<int>> map, string key, ref bool waiting)
     {
         if (string.IsNullOrEmpty(key) || !map.TryGetValue(key, out List<int> files)) return null;
+        bool queued = false;
         pack.Turn.TryGetValue(key, out int turn);
         for (int i = 0; i < files.Count; i++)
         {
@@ -620,8 +627,11 @@ internal sealed class ChatterVoices
                 return pack.Clips[file];
             }
             Request(pack, file);
-            if (pack.State[file] == Queued && decodedBytes < MaxDecodedBytes) waiting = true;
+            if (pack.State[file] == Queued && decodedBytes < MaxDecodedBytes) queued = true;
         }
+        // Only wait if no usable take exists for this key. Preserve any
+        // outstanding wait for a different segment of the same transmission.
+        waiting |= queued;
         return null;
     }
 }

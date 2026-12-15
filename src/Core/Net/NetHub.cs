@@ -79,7 +79,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
 
     /// <summary>
     /// The server never answered the Boscali handshake, so it runs no or an incompatible Boscali Summer.
-    /// Client sends stop: a vanilla server charges every unknown message against the sender and error-kicks it.
+    /// Only slow session hellos continue. A vanilla server charges every unknown message against the sender.
     /// </summary>
     public static bool ServerSilent { get; set; }
 
@@ -131,7 +131,11 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         // before Update. Rebind now and check again next frame if the manager changes.
         nextPoll = 0f;
         Poll();
-        if (rebindServer != null && currentServerHandler == null) NotifyStateChanged(ServerStateChanged, false);
+        if (rebindServer != null && currentServerHandler == null)
+        {
+            joining.Clear();
+            NotifyStateChanged(ServerStateChanged, false);
+        }
         if (rebindClient != null && currentClientHandler == null) NotifyStateChanged(ClientStateChanged, false);
         rebindServer = rebindClient = null;
     }
@@ -139,10 +143,23 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     private void Update()
     {
         if (destroyed) return;
-        if (joining.Count > 0) RaiseLoadedJoiners();
-        if (Time.unscaledTime < nextPoll) return;
+        if (Time.unscaledTime < nextPoll && !HasReadyJoiner()) return;
         nextPoll = Time.unscaledTime + 0.5f;
         Poll();
+        if (joining.Count > 0) RaiseLoadedJoiners();
+    }
+
+    // Both targeted join replies and routine scene broadcasts need the same gate.
+    internal static bool SceneReady(INetworkPlayer player) =>
+        player != null && player.IsConnected && player.IsAuthenticated &&
+        player.SceneIsReady && player.HasCharacter;
+
+    // Revalidate the server before dispatching a snapshot without polling it every frame during a long load.
+    private bool HasReadyJoiner()
+    {
+        foreach (INetworkPlayer player in joining)
+            if (SceneReady(player)) return true;
+        return false;
     }
 
     public Action RegisterMessage<T>(
@@ -198,12 +215,24 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         player.Send(message);
     }
 
+    private static bool ConnectedToServer(NetworkClient client) =>
+        client != null && client.Active && client.IsConnected &&
+        client.Player != null && client.Player.IsConnected && client.Player.IsAuthenticated;
+
+    internal static bool CanSendToServer(NetworkClient client) => !ServerSilent && ConnectedToServer(client);
+
+    internal static bool IsCurrentServerPeer(INetworkPlayer sender)
+    {
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = network != null ? network.Client : null;
+        return ConnectedToServer(client) && ReferenceEquals(sender, client.Player);
+    }
+
     public void SendToServer<T>(T message)
     {
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
         NetworkClient client = network != null ? network.Client : null;
-        if (!ServerSilent && client != null && client.Active && client.Player != null)
-            client.Player.Send(message);
+        if (CanSendToServer(client)) client.Player.Send(message);
     }
 
     internal void Poll()
@@ -251,6 +280,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             }
             if (!sameHandler) // the same handler a map load detached: nothing changed for listeners
             {
+                if (hadServer) joining.Clear();
                 if (hadServer && nextServer != null)
                 {
                     NotifyStateChanged(ServerStateChanged, false);
@@ -258,6 +288,13 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
                     NotifyStateChanged(ServerStateChanged, true);
                 }
                 else NotifyStateChanged(ServerStateChanged, nextServer != null);
+                // Mirage's Authenticated event does not replay peers who joined between
+                // server startup and this poll. Seed once per handler, never on a map rebind.
+                if (!destroyed && nextServer != null)
+                {
+                    IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
+                    for (int i = 0; i < players.Count && !destroyed; i++) OnServerAuthenticated(players[i]);
+                }
             }
             if (destroyed) return;
         }
@@ -288,8 +325,10 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
 
     private void OnServerAuthenticated(INetworkPlayer player)
     {
-        PeerAuthenticated?.Invoke(player);
-        if (player != null && !player.IsHost && !joining.Contains(player)) joining.Add(player);
+        if (player == null || player.IsHost || !player.IsConnected || !player.IsAuthenticated ||
+            joining.Contains(player)) return;
+        joining.Add(player);
+        Notify(PeerAuthenticated, player, "authentication");
     }
 
     // The game marks a joiner not ready while it loads the map and spawns its character once it reports ready.
@@ -298,12 +337,12 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         for (int i = joining.Count - 1; i >= 0; i--)
         {
             INetworkPlayer player = joining[i];
-            bool connected = player != null && player.IsConnected;
-            if (connected && !(player.SceneIsReady && player.HasCharacter)) continue;
+            bool connected = player != null && player.IsConnected && player.IsAuthenticated;
+            if (connected && !SceneReady(player)) continue;
             joining.RemoveAt(i);
             if (!connected) continue;
-            try { ClientAuthenticated?.Invoke(player); }
-            catch (Exception e) { Plugin.Logger?.LogWarning("NetHub join listener failed: " + e); }
+            Notify(ClientAuthenticated, player, "join");
+            if (destroyed || joining.Count < i) return;
         }
     }
 
@@ -328,10 +367,17 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         if (notify && hadClient) NotifyStateChanged(ClientStateChanged, false);
     }
 
-    private static void NotifyStateChanged(Action<bool> handler, bool available)
+    private static void NotifyStateChanged(Action<bool> handler, bool available) =>
+        Notify(handler, available, "state");
+
+    // Each feature sends its own snapshot. One failed listener must not skip the others.
+    private static void Notify<T>(Action<T> handler, T value, string stage)
     {
         if (handler == null) return;
-        try { handler(available); }
-        catch (Exception e) { Plugin.Logger?.LogWarning("NetHub state listener failed: " + e); }
+        foreach (Action<T> listener in handler.GetInvocationList())
+        {
+            try { listener(value); }
+            catch (Exception e) { Plugin.Logger?.LogWarning("NetHub " + stage + " listener failed: " + e); }
+        }
     }
 }

@@ -61,6 +61,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private Vector3 manualCommand;
     private bool hasManualCommand;
     private bool transitioningForward;
+    private SwivelDuctSystem registeredSwivel;
 
     // The Turbojet and SwivelDuctSystem patches run for every stock jet each tick; these maps spare them reflection and GetComponent.
     internal static readonly Dictionary<Turbojet, Kr37Propulsion> Jets = new Dictionary<Turbojet, Kr37Propulsion>();
@@ -79,13 +80,13 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         {
             if (aircraft == null) return false;
             ControlInputs inp = aircraft.GetInputs();
-            return Kr37Domain.IsAfterburnerLockedOut(inp.customAxis1);
+            return inp != null && Kr37Domain.IsAfterburnerLockedOut(inp.customAxis1);
         }
     }
     public bool WingFolded => targetWingFolded;
     public float WingFoldFraction => wingFoldFraction;
     public string WingFoldBlockedReason => cachedFoldBlock;
-    internal bool VerticalSelected => aircraft != null && aircraft.GetInputs().customAxis1 < 0.5f;
+    internal bool VerticalSelected => aircraft != null && aircraft.GetInputs() is ControlInputs inputs && inputs.customAxis1 < 0.5f;
     internal bool VectoringBlocked => !VerticalSelected && aircraft != null && aircraft.speed > MaxSwivelAirspeed;
 
     internal void ToggleVectoring()
@@ -158,7 +159,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         if (engines != null)
             foreach (Turbojet jet in engines)
                 if (jet != null) Jets[jet] = this;
-        if (TryGetComponent(out SwivelDuctSystem swivel)) Swivels[swivel] = this;
+        if (TryGetComponent(out registeredSwivel)) Swivels[registeredSwivel] = this;
     }
 
     private void OnDisable()
@@ -168,7 +169,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         if (engines != null)
             foreach (Turbojet jet in engines)
                 if (!ReferenceEquals(jet, null)) Jets.Remove(jet);
-        if (TryGetComponent(out SwivelDuctSystem swivel)) Swivels.Remove(swivel);
+        if (!ReferenceEquals(registeredSwivel, null)) Swivels.Remove(registeredSwivel);
+        registeredSwivel = null;
     }
 
     private void Update()
@@ -178,14 +180,16 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
         ControlInputs inp = aircraft.GetInputs();
         float throttle = inp != null ? inp.throttle : 0f;
-        bool airborne = aircraft.radarAlt > 1.2f && !aircraft.gearDeployed;
+        bool airborne = Kr37Domain.AirborneForWingFold(aircraft.radarAlt);
         if (Kr37Domain.ShouldAutoUnfold(targetWingFolded, airborne, aircraft.gearDeployed, throttle, aircraft.speed))
         {
-            if (aircraft.LocalSim)
+            // A client-flown aircraft is remote-simulated on the host. Keep the late-join snapshot in sync.
+            if (GameAccess.IsServer())
             {
                 targetWingFolded = false;
-                if (GameAccess.IsServer()) Kr37Net.Broadcast(aircraft);
+                Kr37Net.Broadcast(aircraft);
             }
+            else if (aircraft.LocalSim && GameManager.IsLocalAircraft(aircraft)) SetWingFold(false);
         }
 
         float target = targetWingFolded ? 1f : 0f;
@@ -203,7 +207,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private void RefreshFoldBlock()
     {
         if (aircraft == null) { cachedFoldBlock = "UNAVAILABLE"; return; }
-        bool airborne = aircraft.radarAlt > 1.2f;
+        bool airborne = Kr37Domain.AirborneForWingFold(aircraft.radarAlt);
         cachedFoldBlock = Kr37Domain.EvaluateWingFoldBlock(airborne, aircraft.speed, aircraft.gearDeployed);
     }
 

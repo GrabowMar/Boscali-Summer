@@ -11,10 +11,9 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 
 internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
 {
-    private const int Capacity = 32;
     private static VanguardHudFeeds instance;
     private readonly Dictionary<string, Channel> channels = new Dictionary<string, Channel>();
-    private readonly List<Line> lines = new List<Line>(Capacity);
+    private readonly VanguardHudLines lines = new VanguardHudLines(() => Time.unscaledTime);
     private void Awake() => instance = this;
     private void OnDestroy() { ResetForScene(); if (instance == this) instance = null; }
 
@@ -22,14 +21,13 @@ internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
     {
         foreach (Channel channel in channels.Values) ScopeBus.UnregisterGauge(channel.Id, channel.Provider);
         channels.Clear();
-        foreach (Line line in lines) line.Release();
         lines.Clear();
     }
 
     public static void DeclareChannel(string id, string label)
     {
-        if (instance == null || Dedicated(id) || instance.channels.ContainsKey(id) || instance.channels.Count >= Capacity) return;
-        var channel = new Channel { Id = id, Label = label };
+        if (instance == null || Dedicated(id) || instance.channels.ContainsKey(id) || instance.channels.Count >= VanguardHudLines.Capacity) return;
+        var channel = new Channel { Id = id, Label = label, Lines = instance.lines };
         channel.Provider = channel.Read;
         instance.channels.Add(id, channel);
         ScopeBus.RegisterGauge(id, channel.Provider);
@@ -41,36 +39,18 @@ internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
     {
         if (Dedicated(channel)) return HudBus.Acquire(owner, channel, key);
         if (instance == null || !instance.channels.TryGetValue(channel, out Channel feed)) return null;
-        Line stale = null;
-        foreach (Line line in instance.lines)
-        {
-            if (line.Owner == owner && line.Key == key) return line.Handle;
-            if (!line.Live && stale == null) stale = line;
-        }
-        if (instance.lines.Count >= Capacity)
-        {
-            if (stale == null) return null;
-            stale.Channel.Lines.Remove(stale);
-            instance.lines.Remove(stale);
-        }
-        var created = new Line { Owner = owner, Key = key, Channel = feed };
-        created.Handle = new HudLineHandle(created.Set, created.Release);
-        instance.lines.Add(created);
-        feed.Lines.Add(created);
-        return created.Handle;
+        return feed.Lines.Acquire(owner, channel, key, feed.Label);
     }
 
     private sealed class Channel
     {
         public string Id, Label;
         public GaugeProvider Provider;
-        public readonly List<Line> Lines = new List<Line>();
+        public VanguardHudLines Lines;
         public bool Read(out GaugeSpec gauge)
         {
             gauge = default;
-            Line best = null;
-            foreach (Line line in Lines)
-                if (line.Live && (best == null || line.Tone > best.Tone || line.Tone == best.Tone && line.At > best.At)) best = line;
+            VanguardHudLines.Line best = Lines.Best(Id);
             if (best == null) return false;
             gauge = new GaugeSpec { Id = Id, Label = Label, Kind = GaugeKind.Mode, Value = best.Bar, Text = best.Text, Sub = best.Detail,
                 Tone = best.Tone == HudTone.Warning ? ScopeTone.Red : best.Tone == HudTone.Caution ? ScopeTone.Amber : ScopeTone.Ink,
@@ -79,41 +59,12 @@ internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
         }
     }
 
-    private sealed class Line
-    {
-        public HudLineHandle Handle;
-        public string Owner, Key, Text, Detail;
-        public Channel Channel;
-        public HudTone Tone;
-        public float Bar, At = -99f;
-        public bool Live => Time.unscaledTime - At <= 2f;
-        private string sourceText, sourceDetail;
-        public void Set(HudTone tone, string text, string detail, float bar)
-        {
-            Tone = tone; Bar = Mathf.Clamp01(bar); At = Time.unscaledTime;
-            if (sourceText != text)
-            {
-                sourceText = text;
-                string prefix = Channel.Label + " ";
-                string value = text != null && text.StartsWith(prefix, System.StringComparison.Ordinal) ? text.Substring(prefix.Length).TrimStart() : text ?? "";
-                Text = value.Length <= 14 ? value : value.Substring(0, 13) + "…";
-            }
-            if (sourceDetail != detail)
-            {
-                sourceDetail = detail;
-                Detail = detail == null || detail.Length <= 16 ? detail : detail.Substring(0, 15) + "…";
-            }
-        }
-        public void Release() => At = -99f;
-    }
 }
 
 internal sealed class VanguardScopeGauges
 {
     private readonly DroneLinkService drones;
     private readonly string[] percents = new string[101], lanceRounds = new string[100];
-    private Aircraft stationsFor;
-    private WeaponStation lance;
     private int droneKey = -1;
     private string droneSub;
 
@@ -135,19 +86,6 @@ internal sealed class VanguardScopeGauges
 
     private static bool Local(out Aircraft me) => GameManager.GetLocalAircraft(out me) && me != null && !me.disabled;
 
-    private void Stations(Aircraft me)
-    {
-        if (stationsFor == me) return;
-        stationsFor = me;
-        lance = null;
-        for (int i = 0; me.weaponStations != null && i < me.weaponStations.Count; i++)
-        {
-            WeaponStation s = me.weaponStations[i];
-            if (s?.WeaponInfo == null) continue;
-            if (lance == null && s.WeaponInfo.name.Contains(VanguardKeys.LanceInfo)) lance = s;
-        }
-    }
-
     private string Percent(float v)
     {
         int n = Mathf.Clamp(Mathf.RoundToInt(v * 100f), 0, 100);
@@ -164,16 +102,12 @@ internal sealed class VanguardScopeGauges
     {
         gauge = default;
         if (!MissionProfile.AllowsModule("vanguard") || !Local(out Aircraft me)) return false;
-        Stations(me);
-        WeaponStation selected = me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
-        WeaponStation station = selected?.WeaponInfo != null && selected.WeaponInfo.name.Contains(VanguardKeys.LanceInfo) ? selected : lance;
-        if (station == null) return false;
-        LanceService.TryState(me, out float value, out bool charging, out bool recharging);
-        bool empty = station.Ammo <= 0;
+        if (!LanceService.TryState(me, out int rounds, out float value, out bool charging, out bool recharging)) return false;
+        bool empty = rounds <= 0;
         gauge = new GaugeSpec
         {
             Id = "lance", Label = "LANCE", Kind = GaugeKind.Arc, Value = empty ? 0f : Mathf.Clamp01(value), Text = empty ? "EMPTY" : charging && value >= 1f ? "FIRE" : Percent(value),
-            Sub = Rounds(station.Ammo, lanceRounds, " RDS"), Tone = empty ? ScopeTone.Amber : recharging ? ScopeTone.Dim : ScopeTone.Ink, Ready = !empty && charging && value >= 1f, Rank = 60,
+            Sub = Rounds(rounds, lanceRounds, " RDS"), Tone = empty ? ScopeTone.Amber : recharging ? ScopeTone.Dim : ScopeTone.Ink, Ready = !empty && charging && value >= 1f, Rank = 60,
         };
         return true;
     }
@@ -305,8 +239,9 @@ internal static class MaldxHud
                 if (mine || me.persistentID.Id == e.Site) HudBus.Notice(Channel, HudTone.Info, "CHAFF — MISSILE BLINDED", e.Count + " BLINDED");
                 break;
             case MaldxNet.Exposed:
-                if (!UnitRegistry.TryGetUnit(new PersistentID { Id = e.Site }, out Unit site) || site.NetworkHQ == me.NetworkHQ) return;
-                if (UnitRegistry.TryGetUnit(new PersistentID { Id = e.Bait }, out Unit bait) && bait.NetworkHQ != me.NetworkHQ) return;
+                if (!UnitRegistry.TryGetUnit(new PersistentID { Id = e.Site }, out Unit site) || site == null || site.disabled ||
+                    site.definition == null || string.IsNullOrEmpty(site.definition.unitName) || site.NetworkHQ == me.NetworkHQ) return;
+                if (!UnitRegistry.TryGetUnit(new PersistentID { Id = e.Bait }, out Unit bait) || bait == null || bait.NetworkHQ != me.NetworkHQ) return;
                 float km = FastMath.Distance(site.GlobalPosition(), me.GlobalPosition()) / 1000f;
                 HudBus.Notice(Channel, HudTone.Caution, "EMITTER EXPOSED " + site.definition.unitName.ToUpperInvariant() + " " + km.ToString("F1") + " KM",
                     e.Count + " EXPOSED");

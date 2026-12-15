@@ -10,6 +10,41 @@ internal enum BaitDrfmMode : byte
     Heavy = 2,
 }
 
+// The mode event can arrive before the corresponding unit is registered on a client.
+internal sealed class BaitClientModes
+{
+    internal const float SweepSeconds = 5f;
+    private readonly Dictionary<uint, (BaitDrfmMode Mode, float Received)> modes = new();
+    private readonly List<uint> stale = new();
+    private float nextSweep;
+
+    internal BaitDrfmMode Read(uint id) => modes.TryGetValue(id, out var item) ? item.Mode : BaitDrfmMode.Fighter;
+
+    internal void Apply(uint id, BaitDrfmMode mode, bool retired, float now)
+    {
+        if (id == 0) return;
+        if (retired) modes.Remove(id);
+        else modes[id] = (mode, now);
+    }
+
+    internal void Prune(float now, System.Func<uint, bool> alive)
+    {
+        if (modes.Count == 0 || now < nextSweep) return;
+        nextSweep = now + SweepSeconds;
+        stale.Clear();
+        foreach (var pair in modes)
+            if (now - pair.Value.Received >= SweepSeconds && !alive(pair.Key)) stale.Add(pair.Key);
+        foreach (uint id in stale) modes.Remove(id);
+    }
+
+    internal void Clear()
+    {
+        modes.Clear();
+        stale.Clear();
+        nextSweep = 0f;
+    }
+}
+
 internal static class BaitRules
 {
     public const string Name = "ADM-160X Bait";
@@ -225,7 +260,8 @@ internal sealed class BaitExposureLedger
 
         float window = BaitRules.ScanInterval * 2.5f;
         bool crossFixed = false;
-        int selfIndex = -1;
+        var updated = new Observation { ObserverId = observerId, DirFromSite = dirFromSite, ObservedAt = now };
+        bool refreshed = false;
         for (int i = s.Observations.Count - 1; i >= 0; i--)
         {
             Observation obs = s.Observations[i];
@@ -236,7 +272,9 @@ internal sealed class BaitExposureLedger
             }
             if (obs.ObserverId == observerId)
             {
-                selfIndex = i;
+                // Removing older entries later in this reverse pass can shift this index.
+                s.Observations[i] = updated;
+                refreshed = true;
             }
             else if (BaitRules.CrossFixBaselineMet(obs.DirFromSite, dirFromSite))
             {
@@ -244,9 +282,7 @@ internal sealed class BaitExposureLedger
             }
         }
 
-        var updated = new Observation { ObserverId = observerId, DirFromSite = dirFromSite, ObservedAt = now };
-        if (selfIndex >= 0) s.Observations[selfIndex] = updated;
-        else if (s.Observations.Count < 8) s.Observations.Add(updated);
+        if (!refreshed && s.Observations.Count < 8) s.Observations.Add(updated);
 
         if (s.Until > now)
         {

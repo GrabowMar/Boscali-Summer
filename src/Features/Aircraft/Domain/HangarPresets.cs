@@ -24,7 +24,16 @@ internal sealed class HangarPreset
         if (!includeTuning) return true;
         if (Parts.Length != other.Parts.Length) return false;
         for (int i = 0; i < Parts.Length; i++)
-            if (Array.IndexOf(other.Parts, Parts[i]) < 0 || Array.IndexOf(Parts, other.Parts[i]) < 0) return false;
+        {
+            // Imported setups can contain repeated ids. Match each occurrence only once.
+            int balance = 0;
+            for (int j = 0; j < Parts.Length; j++)
+            {
+                if (Parts[j] == Parts[i]) balance++;
+                if (other.Parts[j] == Parts[i]) balance--;
+            }
+            if (balance != 0) return false;
+        }
         return true;
     }
 }

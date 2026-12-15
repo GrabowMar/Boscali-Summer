@@ -27,11 +27,11 @@ internal sealed class MiscMfdPanel : MfdPage
 
     protected override RectTransform Build(RectTransform host, float height)
     {
-        AvConsole c = MiscConsoleBuilder.Build(host, Key, height, finish: true);
-        registeredRoot = c.Root;
+        Console = MiscConsoleBuilder.Build(host, Key, height, finish: true);
+        registeredRoot = Console.Root;
         MapControlRects.Register(registeredRoot);
         builtRevision = MiscTabRegistry.Revision;
-        return c.Root;
+        return registeredRoot;
     }
 
     protected override void Clear()

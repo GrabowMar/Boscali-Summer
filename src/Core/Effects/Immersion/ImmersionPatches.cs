@@ -16,6 +16,10 @@ internal static class CockpitHeadRotationPatch
     private static MethodBase TargetMethod() => GameRefs.NativeCore.CameraCockpitStateUpdateState;
     private static bool Prepare() => TargetMethod() != null;
 
+    // Native smoothing reads the previous local rotation. Remove our last head offset
+    // first so it cannot accumulate into the pilot's aim over successive frames.
+    private static void Prefix() => CockpitHeadResetPatch.RestoreView();
+
     private static void Postfix(CameraStateManager cam)
     {
         try
@@ -34,7 +38,9 @@ internal static class CockpitHeadResetPatch
     private static MethodBase TargetMethod() => GameRefs.NativeCore.CameraCockpitStateLeaveState;
     private static bool Prepare() => TargetMethod() != null;
 
-    private static void Prefix()
+    private static void Prefix() => RestoreView();
+
+    internal static void RestoreView()
     {
         try
         {

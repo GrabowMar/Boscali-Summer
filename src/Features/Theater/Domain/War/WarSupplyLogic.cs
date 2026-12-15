@@ -94,14 +94,15 @@ internal static class WarSupplyLogic
 
     public static bool CanAfford(WarModel model, byte side, float cost)
     {
-        if (model == null || side == 0) return false;
-        return model.TryGetPool(side, out Pool pool) && pool.Balance >= cost;
+        if (model == null || side == 0 || !float.IsFinite(cost) || cost < 0f) return false;
+        return model.TryGetPool(side, out Pool pool) && float.IsFinite(pool.Balance) && pool.Balance >= cost;
     }
 
     public static bool TrySpendPool(WarModel model, byte side, float cost)
     {
-        if (model == null || side == 0 || cost <= 0f) return false;
-        if (!model.TryGetPool(side, out Pool pool) || pool.Balance < cost) return false;
+        if (model == null || side == 0 || !float.IsFinite(cost) || cost <= 0f) return false;
+        if (!model.TryGetPool(side, out Pool pool) || !float.IsFinite(pool.Balance) || pool.Balance < cost ||
+            !float.IsFinite(pool.SpentTotal + cost)) return false;
         pool.Balance -= cost;
         pool.SpentTotal += cost;
         model.SetPool(side, pool);
@@ -110,7 +111,7 @@ internal static class WarSupplyLogic
 
     public static bool TrySpendOpsPool(WarModel model, byte side, float baseCost)
     {
-        if (model == null || side == 0 || baseCost <= 0f) return false;
+        if (model == null || side == 0 || !float.IsFinite(baseCost) || baseCost <= 0f) return false;
         float scaled = MathF.Max(1f, baseCost * WarTheaterRules.GetOpsCostFactor(model, side));
         return TrySpendPool(model, side, scaled);
     }

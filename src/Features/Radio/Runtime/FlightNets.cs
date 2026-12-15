@@ -78,22 +78,16 @@ internal sealed class FlightNets
 
     public void Tick(Aircraft player)
     {
-        if (!ReferenceEquals(me, player)) Watch(player);
-        if (player != null) playerHq = player.NetworkHQ;
-        else if (GameManager.GetLocalPlayer<Player>(out Player local)) playerHq = local.HQ;
-        if (playerHq == null) return;
-        if (headquarters.Count == 0)
+        FactionHQ nextHq = player != null ? player.NetworkHQ :
+            GameManager.GetLocalPlayer<Player>(out Player local) && local != null ? local.HQ : null;
+        if (!ReferenceEquals(playerHq, nextHq))
         {
-            foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
-            {
-                if (hq == null) continue;
-                hq.onAirbaseAdded += OnAirbase;
-                headquarters.Add(hq);
-            }
-            if (FactionRegistry.airbaseLookup != null)
-                foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
-                    if (airbase != null && !airbase.AttachedAirbase) baseOwners[airbase] = airbase.CurrentHQ;
+            Reset();
+            playerHq = nextHq;
         }
+        if (playerHq == null) return;
+        if (!ReferenceEquals(me, player)) Watch(player);
+        SyncHeadquarters();
         if (me == null || me.NetworkHQ == null) return;
         TickGround();
         TickBandits();
@@ -109,13 +103,45 @@ internal sealed class FlightNets
         alarm = underAttack;
     }
 
+    private void SyncHeadquarters()
+    {
+        // A late join can populate the registry over several ticks or replace a faction's HQ in place.
+        bool changed = false;
+        for (int i = headquarters.Count - 1; i >= 0; i--)
+        {
+            FactionHQ hq = headquarters[i];
+            if (hq != null && hq.faction != null &&
+                FactionRegistry.HQLookup.TryGetValue(hq.faction, out FactionHQ current) && current == hq) continue;
+            if (hq != null) hq.onAirbaseAdded -= OnAirbase;
+            headquarters.RemoveAt(i);
+            changed = true;
+        }
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            if (hq == null || headquarters.Contains(hq)) continue;
+            hq.onAirbaseAdded += OnAirbase;
+            headquarters.Add(hq);
+            changed = true;
+        }
+        if (!changed) return;
+        baseOwners.Clear();
+        if (FactionRegistry.airbaseLookup == null) return;
+        foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
+            if (airbase != null && !airbase.AttachedAirbase) baseOwners[airbase] = airbase.CurrentHQ;
+    }
+
     private void Watch(Aircraft player)
     {
         if (me != null) me.onRegisterMissile -= OnOwnMissile;
         if (warning != null) warning.onMissileWarning -= OnInbound;
         me = player;
         warning = player != null ? player.GetComponent<MissileWarning>() : null;
-        threatSince = float.NaN;
+        // A respawn can replace the aircraft without a scene change or a landing.
+        gearSince = threatSince = float.NaN;
+        lastGear = float.NegativeInfinity;
+        fuelCalled = 0;
+        checkedIn = wasAirborne = alarm = false;
+        tower = null;
         if (player == null) return;
         player.onRegisterMissile += OnOwnMissile;
         if (warning != null) warning.onMissileWarning += OnInbound;

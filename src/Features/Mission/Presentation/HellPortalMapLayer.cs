@@ -145,11 +145,10 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
         if (breathTick) nextBreath = now + BreathInterval;
         int shown = 0;
         IReadOnlyList<HellPortal> portals = HellPortal.All;
-        for (int i = 0; i < portals.Count; i++)
+        for (int i = 0; !HellDimension.Inside && i < portals.Count; i++)
         {
             HellPortal portal = portals[i];
             if (shown >= MaxSigns || !portal.Alive) continue;
-            if (HellDimension.Inside && !portal.IsDimensionExit) continue;
 
             GlobalPosition at = portal.Root.transform.position.ToGlobalPosition();
             if (!Project(at.x, at.z, factor, projected, out float x, out float y)) continue;
@@ -160,7 +159,6 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
             Vector3 scale = new Vector3(inverse, inverse, 1f);
             if (sign.localScale != scale) sign.localScale = scale;
             TMP_Text label = portalLabels[shown];
-            AvBind.Text(label, portal.IsDimensionExit ? "RETURN RIFT" : "HELLGATE");
 
             bool flipAbove = y - 52f * inverse < bottomClear;
             label.rectTransform.pivot = flipAbove ? new Vector2(0.5f, 0f) : new Vector2(0.5f, 1f);

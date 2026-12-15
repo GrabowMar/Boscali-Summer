@@ -139,6 +139,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         serverSites.Clear();
         domainSites.Clear();
+        ownerSites.Clear();
         viewCache.Clear();
         activeJams.Clear();
         launches.Clear();
@@ -180,22 +181,26 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     internal void TeardownReset()
     {
         BuildingDamageService.ExplosiveImpact -= OnExplosiveImpact;
+        // Unity may deliver OnDestroy after a replacement service has bound its callbacks.
+        if (!ReferenceEquals(Active, this)) return;
         ResetForScene();
         WarState.UnbindOps();
         SupportFrontState.BindOpsWithoutFob(null);
         SupportFrontState.AirAsat.Unbind();
         BaseBenefitState.ClearBindings();
+        Active = null;
     }
 
-    private void OnDestroy()
-    {
-        TeardownReset();
-        if (ReferenceEquals(Active, this)) Active = null;
-    }
+    private void OnDestroy() => TeardownReset();
 
     internal void ClearRemoteState()
     {
         if (GameAccess.IsServer()) return;
+        domainSites.Clear();
+        ownerSites.Clear();
+        choiceScratch.Clear();
+        sideByName.Clear();
+        extraSideNames.Clear();
         viewCache.Clear();
         activeJams.Clear();
         launches.Clear();
@@ -214,6 +219,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         SupportFrontState.SyncOpsWithoutFob(opsWithoutFob);
         launches.Clear();
         if (ascents != null) launches.AddRange(ascents);
+        // Visibility can change between snapshots without a revision or site count change.
+        baseViewsRevision = -1;
+        jamCacheOpsRev = -1;
         baseCache.Clear();
         if (bases != null) baseCache.AddRange(bases);
         viewCache.Clear();
@@ -632,6 +640,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         byte resolvedSide = side != 0 ? side : WarState.LocalSide;
         if (resolvedSide == 0)
             return new WarOpsResult(false, "Join a faction to call OPS");
+        if (!float.IsFinite(x) || !float.IsFinite(z))
+            return new WarOpsResult(false, "Invalid map position");
 
         if (!GameAccess.IsServer())
         {
@@ -652,6 +662,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     {
         if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available)
             return new WarOpsResult(false, "OPS server not ready");
+        if (side == 0 || !float.IsFinite(x) || !float.IsFinite(z))
+            return new WarOpsResult(false, "Invalid OPS parameters");
         if (!OpsOrders.Valid(actionId, mode) || !OpsDefinitions.TryGetAction(actionId, out OpsActionDef def) || !def.Enabled)
             return new WarOpsResult(false, "OPS action unavailable");
         def = OpsOrders.Configure(def, mode);

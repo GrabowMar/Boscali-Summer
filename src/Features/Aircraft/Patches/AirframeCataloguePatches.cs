@@ -140,6 +140,7 @@ internal static class AirframesSupplyPatch
     {
         try
         {
+            if (!GameAccess.IsServer()) return;
             SkylarkHangars.MatchSupply(__instance);
             NightjarTemplate.MatchSupply(__instance);
             Sv78Hangars.MatchSupply(__instance);

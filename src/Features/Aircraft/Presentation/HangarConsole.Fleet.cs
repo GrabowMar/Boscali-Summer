@@ -113,7 +113,14 @@ internal sealed partial class HangarConsole
             gridLayout.Cells.RemoveRange(matches, gridLayout.Cells.Count - matches);
             dirty = true;
         }
-        if (dirty) LayoutRebuilder.MarkLayoutForRebuild(container);
+        if (dirty)
+        {
+            // The native refresh can rebuild just the buttons while the parent fitter
+            // still reserves the filtered row count. Size the whole inventory together.
+            var root = (RectTransform)inventory.transform;
+            if (CanvasUpdateRegistry.IsRebuildingLayout()) LayoutRebuilder.MarkLayoutForRebuild(root);
+            else LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+        }
         bool filtering = !string.IsNullOrWhiteSpace(fleetQuery.text) || atBase.Latched || owned.Latched || withPresets.Latched;
         clearFleet.Interactable = filtering;
         tabs[Filters].Label = filtering && page != Filters ? "Filters " + matches + "/" + total : "Filters";

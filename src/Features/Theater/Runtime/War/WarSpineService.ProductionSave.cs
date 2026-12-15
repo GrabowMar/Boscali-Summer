@@ -10,6 +10,33 @@ namespace BoscaliSummer.Features.Theater.Runtime.War;
 
 internal sealed partial class WarSpineService
 {
+    private static int SavedInt(JObject item, string key) =>
+        item[key] is JValue { Type: JTokenType.Integer } value && int.TryParse(value.ToString(), out int parsed) ? parsed : -1;
+
+    private JArray SavePools()
+    {
+        var saved = new JArray();
+        foreach (KeyValuePair<byte, Pool> entry in model.Pools)
+            saved.Add(new JObject
+            {
+                ["side"] = entry.Key, ["balance"] = entry.Value.Balance, ["spent"] = entry.Value.SpentTotal,
+            });
+        return saved;
+    }
+
+    private void RestorePools(JArray saved)
+    {
+        foreach (JToken token in saved)
+        {
+            if (token is not JObject row) continue;
+            int side = SavedInt(row, "side");
+            if (side <= 0 || side > byte.MaxValue ||
+                !TryCycleNumber(row["balance"], out float balance) || balance < 0f ||
+                !TryCycleNumber(row["spent"], out float spent) || spent < 0f) continue;
+            model.SetPool((byte)side, new Pool(balance, WarSupplyLogic.ComputeIncomePerMin(model, (byte)side), spent));
+        }
+    }
+
     private JArray SaveAllocations() => new JArray();
 
     private void RestoreAllocations(JArray saved)
@@ -47,7 +74,7 @@ internal sealed partial class WarSpineService
         foreach (JToken token in saved)
         {
             if (token is not JObject row) continue;
-            int side = (int?)row["side"] ?? 0;
+            int side = SavedInt(row, "side");
             if (side <= 0 || side > byte.MaxValue) continue;
             if (row["points"] is not JArray ptsArr || ptsArr.Count < 2 || ptsArr.Count > WarRules.MaxFrontControlPoints) continue;
             var pts = new WarPoint[ptsArr.Count];
@@ -61,16 +88,20 @@ internal sealed partial class WarSpineService
             }
             if (!ok) continue;
 
-            int id = (int?)row["id"] ?? model.AllocateFrontId();
-            bool isFallback = (bool?)row["fallback"] ?? false;
-            bool execute = (bool?)row["execute"] ?? !isFallback;
+            int id = SavedInt(row, "id");
+            if (id <= 0 || id == int.MaxValue) id = model.AllocateFrontId();
+            bool isFallback = row["fallback"]?.Type == JTokenType.Boolean && (bool)row["fallback"];
+            bool execute = row["execute"]?.Type == JTokenType.Boolean ? (bool)row["execute"] : !isFallback;
+            int posture = SavedInt(row, "posture"), tempo = SavedInt(row, "tempo");
             var fr = new Front(
                 id,
                 (byte)side,
                 componentId: -id,
                 linkIds: Array.Empty<int>(),
                 regimentIds: Array.Empty<int>(),
-                posture: isFallback ? WarPosture.FallBack : WarPosture.Hold,
+                posture: (uint)posture <= (uint)WarPosture.FallBack ? (WarPosture)posture :
+                    isFallback ? WarPosture.FallBack : WarPosture.Hold,
+                aggressiveness: (uint)tempo <= (uint)WarAggressiveness.Rush ? (WarAggressiveness)tempo : WarAggressiveness.Balanced,
                 hqZoneId: FindNearestFriendlyZoneId((byte)side, pts[pts.Length / 2].X, pts[pts.Length / 2].Z),
                 isPlayerDrawn: true,
                 isFallbackLine: isFallback,
@@ -165,8 +196,9 @@ internal sealed partial class WarSpineService
         foreach (JToken token in saved)
         {
             if (token is not JObject row) continue;
-            byte side = (byte)((int?)row["side"] ?? 0);
-            if (side == 0) continue;
+            int savedSide = SavedInt(row, "side");
+            if (savedSide <= 0 || savedSide > byte.MaxValue) continue;
+            byte side = (byte)savedSide;
 
             WarSideState st = model.GetOrCreateSideState(side);
             if (row["points"] is JArray pts && pts.Count == WarCategoryProduction.CategoryCount)

@@ -183,7 +183,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         serverMode = lastServerMode = server;
         clientCon.Root.gameObject.SetActive(!server);
         serverCon.Root.gameObject.SetActive(server);
-        con = server ? serverCon : clientCon;
+        Console = con = server ? serverCon : clientCon;
         con.Ticker.TickNow();
     }
 
@@ -318,6 +318,9 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         maintenanceState = AvState.Inert;
         refreshMaintenance = null;
         surface = null;
+        // Reset handles the active console. Release the other side of the mode switch as well.
+        if (clientCon != Console) clientCon?.Unregister();
+        if (serverCon != Console) serverCon?.Unregister();
         con = clientCon = serverCon = null;
         nextTick = 0f;
         actionEcho = null;

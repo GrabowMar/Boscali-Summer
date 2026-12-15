@@ -184,16 +184,35 @@ internal sealed class WingMirror
 
     public bool Apply(in WcSnapshot s, float now)
     {
-        if (s.Owner != Owner || s.Members == null || (any && s.Tick <= tick)) return false;
+        // Packets may arrive out of order across a uint wrap. Only advance on a positive serial delta.
+        if (s.Owner != Owner || s.Members == null || (uint)s.Count > WcSnapshot.MaxMembers ||
+            s.Count > s.Members.Length || (any && unchecked((int)(s.Tick - tick)) <= 0)) return false;
         tick = s.Tick;
         any = true;
         at = now;
-        Count = Math.Min(s.Members.Length, members.Length);
+        Count = s.Count;
         for (int i = 0; i < Count; i++) members[i] = s.Members[i];
         return true;
     }
 
     public bool Stale(float now) => !any || now - at > StaleSeconds;
+}
+
+internal struct WingGreeting
+{
+    internal float SentAt { get; private set; }
+    private bool retried;
+
+    internal WingGreeting(float now) { SentAt = now; retried = false; }
+
+    // Mirage's reliable delivery can still precede registration of the joining client's handlers.
+    internal bool TryRetry(float now, bool ready)
+    {
+        if (retried || !ready || now - SentAt < 2f) return false;
+        retried = true;
+        SentAt = now;
+        return true;
+    }
 }
 
 internal static class WingNet
@@ -227,7 +246,7 @@ internal static class WingNet
     private static uint snapshotTick;
     private static readonly SnapshotMember[] snapshotMembers = new SnapshotMember[WcSnapshot.MaxMembers];
     private static readonly byte[] buffer = new byte[Protocol.MaxMessage];
-    private static readonly Dictionary<INetworkPlayer, float> hellos = new Dictionary<INetworkPlayer, float>();
+    private static readonly Dictionary<INetworkPlayer, WingGreeting> hellos = new Dictionary<INetworkPlayer, WingGreeting>();
     private static readonly HashSet<INetworkPlayer> answered = new HashSet<INetworkPlayer>();
     private static readonly HashSet<INetworkPlayer> silent = new HashSet<INetworkPlayer>();
     private static readonly SenderThrottle clientThrottle = new SenderThrottle(64);
@@ -289,8 +308,7 @@ internal static class WingNet
             {
                 wasAllowed = false;
                 ClearPlayers();
-                HostGreeted = false;
-                Mirror = null;
+                ResetClient();
                 helloClock = snapshotClock = 0f;
             }
             return;
@@ -322,8 +340,7 @@ internal static class WingNet
         wasAllowed = false;
         hub = null;
         ClearPlayers();
-        HostGreeted = false;
-        Mirror = null;
+        ResetClient();
         helloClock = snapshotClock = 0f;
     }
 
@@ -358,10 +375,15 @@ internal static class WingNet
         WingLog.Logger?.LogInfo("[Net] host handlers registered");
     }
 
-    private static void OnClientState(bool active)
+    internal static void ResetClient()
     {
         HostGreeted = false;
         Mirror = null;
+    }
+
+    private static void OnClientState(bool active)
+    {
+        ResetClient();
         if (active) WingLog.Logger?.LogInfo("[Net] client handlers registered");
     }
 
@@ -379,18 +401,23 @@ internal static class WingNet
 
     private static void GreetPlayer(INetworkPlayer p, float now)
     {
-        if (p == null || !p.IsAuthenticated) return;
-        if (!hellos.TryGetValue(p, out float at))
+        if (p == null || !p.IsConnected || !p.IsAuthenticated || answered.Contains(p)) return;
+        if (!hellos.TryGetValue(p, out WingGreeting greeting))
         {
             if (hellos.Count >= 128) ClearPlayers();
-            var w = new ByteWriter(buffer);
-            new WcHello { ModVersion = Version, PerPlayer = 8, Total = 16 }.Encode(w);
-            p.Send(new WcToClient { Payload = buffer, Count = w.Length }, Channel.Reliable);
-            hellos[p] = now; Greeted++; Out++;
+            greeting = new WingGreeting(now);
+        }
+        else if (!greeting.TryRetry(now, p.SceneIsReady && p.HasCharacter))
+        {
+            if (now - greeting.SentAt > SilentSeconds && silent.Add(p))
+                WingLog.Logger?.LogWarning($"[Net] a player did not answer the hello in {SilentSeconds:0} s: Wing Command is missing there");
             return;
         }
-        if (!answered.Contains(p) && now - at > SilentSeconds && silent.Add(p))
-            WingLog.Logger?.LogWarning($"[Net] a player did not answer the hello in {SilentSeconds:0} s: Wing Command is missing there");
+        hellos[p] = greeting;
+        var w = new ByteWriter(buffer);
+        new WcHello { ModVersion = Version, PerPlayer = 8, Total = 16 }.Encode(w);
+        p.Send(new WcToClient { Payload = buffer, Count = w.Length }, Channel.Reliable);
+        Greeted++; Out++;
     }
 
     private static ulong SenderKey(INetworkPlayer player) =>
@@ -401,7 +428,7 @@ internal static class WingNet
     private static void FromClient(INetworkPlayer player, WcToHost m)
     {
         if (Disabled || !MissionProfile.AllowsModule("wing") || !GameAccess.IsServer() ||
-            player == null || !player.IsAuthenticated) return;
+            player == null || !player.IsConnected || !player.IsAuthenticated || !hellos.ContainsKey(player)) return;
         if (!clientThrottle.Allow(SenderKey(player), Time.unscaledTime, 0.25f)) return;
         In++;
         if (m.Payload == null || m.Count < 2 || m.Count > Protocol.MaxMessage || m.Count > m.Payload.Length)
@@ -429,7 +456,7 @@ internal static class WingNet
         int length = -1;
         foreach (INetworkPlayer p in answered)
         {
-            if (p == null || !p.IsAuthenticated || p.IsHost) continue;
+            if (p == null || !p.IsConnected || !p.IsAuthenticated || p.IsHost) continue;
             if (length < 0)
             {
                 int n = wing.FillSnapshot(snapshotMembers);
@@ -442,9 +469,21 @@ internal static class WingNet
         }
     }
 
+    internal static bool ApplyHostSnapshot(in WcSnapshot snapshot, float now)
+    {
+        if (snapshot.Owner != HostWing) return false;
+        // The current host only streams to peers that replied. Resume after a local handler reset.
+        WingMirror mirror = Mirror ?? new WingMirror(HostWing);
+        if (!mirror.Apply(snapshot, now)) return false;
+        Mirror = mirror;
+        HostGreeted = true;
+        SnapshotsIn++;
+        return true;
+    }
+
     private static void FromHost(INetworkPlayer player, WcToClient m)
     {
-        if (Disabled || !MissionProfile.AllowsModule("wing")) return;
+        if (Disabled || !MissionProfile.AllowsModule("wing") || !NetHub.IsCurrentServerPeer(player)) return;
         In++;
         if (m.Payload == null || m.Count < 2 || m.Count > Protocol.MaxMessage || m.Count > m.Payload.Length)
         {
@@ -454,18 +493,15 @@ internal static class WingNet
         ByteReader r = WireCodec.Open(m.Payload, 0, m.Count, out MessageKind kind);
         if (kind == MessageKind.Snapshot)
         {
-            if (!ClientOnly || !HostGreeted || !WcSnapshot.TryDecode(r, out WcSnapshot snapshot)) { DecodeFailures++; return; }
-            if (Mirror == null) Mirror = new WingMirror(snapshot.Owner);
-            if (Mirror.Apply(snapshot, Time.unscaledTime)) SnapshotsIn++;
+            if (!ClientOnly || !WcSnapshot.TryDecode(r, out WcSnapshot snapshot)) { DecodeFailures++; return; }
+            ApplyHostSnapshot(snapshot, Time.unscaledTime);
             return;
         }
         if (kind != MessageKind.Hello || !WcHello.TryDecode(r, out WcHello hello)) { DecodeFailures++; return; }
         HostGreeted = true;
         var w = new ByteWriter(buffer);
         new WcHelloReply { ModVersion = Version }.Encode(w);
-        NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
-        if (nm != null && nm.Client != null && nm.Client.Active)
-            nm.Client.Send(new WcToHost { Payload = buffer, Count = w.Length }, Channel.Reliable);
+        player.Send(new WcToHost { Payload = buffer, Count = w.Length }, Channel.Reliable);
         Out++;
         WingLog.Logger?.LogInfo($"[Net] greeted by a host with Wing Command {hello.ModVersion}");
     }

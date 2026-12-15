@@ -1442,30 +1442,12 @@ internal static class Kr37Hangars
 
         bool allowed = MissionProfile.AllowsModule(Kr37Template.Subsystem) &&
                        Array.Exists(available, d => d != null && Kr37Domain.IsHangarHostKey(d.jsonKey));
-        int index = Array.IndexOf(available, aircraft);
-        if (allowed)
-        {
-            if (index >= 0) return;
-            Array.Resize(ref available, available.Length + 1);
-            available[available.Length - 1] = aircraft;
-            hangar.availableAircraft = available;
-        }
-        else if (index >= 0)
-        {
-            var trimmed = new AircraftDefinition[available.Length - 1];
-            if (index > 0) Array.Copy(available, 0, trimmed, 0, index);
-            if (index < available.Length - 1) Array.Copy(available, index + 1, trimmed, index, available.Length - index - 1);
-            hangar.availableAircraft = trimmed;
-        }
+        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
     }
 
     internal static void MatchSupply(FactionHQ hq)
     {
         if (!MissionProfile.AllowsModule(Kr37Template.Subsystem)) return;
-        AircraftDefinition aircraft = Kr37Template.Definition;
-        if (hq == null || aircraft == null || hq.AircraftSupply.ContainsKey(aircraft) ||
-            hq.restrictedAircraft.Contains(aircraft.jsonKey) || hq.restrictedAircraft.Contains(Kr37Domain.IfritKey)) return;
-        if (Encyclopedia.Lookup.TryGetValue(Kr37Domain.IfritKey, out UnitDefinition ifrit) && hq.GetUnitSupply(ifrit) > 0)
-            hq.ModifyUnitSupply(aircraft, hq.GetUnitSupply(ifrit));
+        AirframeSupply.Match(hq, Kr37Template.Definition, Kr37Domain.IfritKey);
     }
 }

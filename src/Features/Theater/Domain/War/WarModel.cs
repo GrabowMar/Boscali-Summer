@@ -623,9 +623,9 @@ internal sealed class WarModel
             AssetsIntel = ExportAssetsIntel(),
             Offensives = new WarOffensiveSnapshot[offensives.Count],
             Pools = new WarPoolSnapshot[pools.Count],
-            Effects = new WarEffectSnapshot[effects.Count],
-            Sides = new WarSideSnapshot[sideStates.Count],
-            Contracts = new WarContractSnapshot[contracts.Count],
+            Effects = ExportEffects(),
+            Sides = ExportSides(),
+            Contracts = ExportContracts(),
             WorldEvent = ExportWorldEvent(),
             Flares = flares.Count > 0 ? flares.ToArray() : Array.Empty<WarBattleFlare>(),
         };
@@ -683,19 +683,40 @@ internal sealed class WarModel
         foreach (KeyValuePair<byte, Pool> kvp in pools)
             snap.Pools[poolIdx++] = new WarPoolSnapshot { Side = kvp.Key, Balance = kvp.Value.Balance, IncomePerMin = kvp.Value.IncomePerMin, SpentTotal = kvp.Value.SpentTotal };
 
+        return snap;
+    }
+
+    // Effects are mutable, including in-place expiry and label changes. Retain the previous
+    // wire values only when every field matches. A change to an empty list must still be sent.
+    internal WarEffectSnapshot[] ExportEffects(WarEffectSnapshot[] previous = null)
+    {
+        if (effects.Count == 0) return Array.Empty<WarEffectSnapshot>();
+        if (previous != null && previous.Length == effects.Count)
+        {
+            int i = 0;
+            for (; i < effects.Count; i++)
+            {
+                Effect e = effects[i];
+                ref readonly WarEffectSnapshot old = ref previous[i];
+                if (old.Id != e.Id || old.SourceId != e.SourceId || old.TargetKind != e.TargetKind ||
+                    old.TargetId != e.TargetId || old.Stat != e.Stat || old.Op != e.Op || old.Factor != e.Factor ||
+                    old.UntilGameTime != e.UntilGameTime || old.Label != e.Label) break;
+            }
+            if (i == effects.Count) return previous;
+        }
+
+        var result = new WarEffectSnapshot[effects.Count];
         for (int i = 0; i < effects.Count; i++)
         {
             Effect e = effects[i];
-            snap.Effects[i] = new WarEffectSnapshot
+            result[i] = new WarEffectSnapshot
             {
                 Id = e.Id, SourceId = e.SourceId, TargetKind = e.TargetKind, TargetId = e.TargetId,
                 Stat = e.Stat, Op = e.Op, Factor = e.Factor, UntilGameTime = e.UntilGameTime, Label = e.Label,
             };
         }
 
-        snap.Sides = ExportSides();
-        snap.Contracts = ExportContracts();
-        return snap;
+        return result;
     }
 
     internal static WarFrontSnapshot ExportFront(Front f) => new()

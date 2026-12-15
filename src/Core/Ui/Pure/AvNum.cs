@@ -14,6 +14,9 @@ public static class AvNum
     [ThreadStatic] private static char[] buf;
     private static char[] Buf => buf ??= new char[48];
 
+    internal static string CountLabel(int count, string singular, string plural) =>
+        count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? singular : plural);
+
     public static string Fixed(double v, int decimals)
     {
         char[] b = Buf;

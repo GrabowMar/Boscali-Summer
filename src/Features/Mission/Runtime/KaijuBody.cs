@@ -229,7 +229,8 @@ internal sealed class KaijuBody : MonoBehaviour
             Quaternion rot = look.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(look) : bone.rotation;
             Transform blister = Instantiate(KaijuAssets.Blister, bone, false).transform;
             blister.SetPositionAndRotation(world, rot);
-            blister.localScale = Vector3.one * (spots[i].Radius * 2f * KaijuRules.Scale * spotScale / bone.lossyScale.x);
+            // Half the hitbox diameter: full-size blisters read as giant floating orbs; the lock box stays HitboxRadius.
+            blister.localScale = Vector3.one * (spots[i].Radius * KaijuRules.Scale * spotScale / bone.lossyScale.x);
             blisters[i] = blister.GetComponentInChildren<Renderer>();
         }
 

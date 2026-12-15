@@ -23,15 +23,11 @@ internal sealed class PerformanceMonitor : MonoBehaviour, ISceneService
         appliedReduction = false;
         wasEnabled = false;
         FxBus.SetAdaptiveCap(null);
-        AdaptiveBudgetReport.Reduced = false;
+        AdaptiveBudgetReport.Enabled = AdaptiveBudgetReport.Reduced = false;
         AdaptiveBudgetReport.LastAverageMs = AdaptiveBudgetReport.LastFps = 0f;
     }
 
-    private void OnDestroy()
-    {
-        FxBus.SetAdaptiveCap(null);
-        AdaptiveBudgetReport.Enabled = AdaptiveBudgetReport.Reduced = false;
-    }
+    private void OnDisable() => ResetForScene();
 
     private void Update()
     {
@@ -39,14 +35,7 @@ internal sealed class PerformanceMonitor : MonoBehaviour, ISceneService
         AdaptiveBudgetReport.Enabled = enabled;
         if (!enabled)
         {
-            if (wasEnabled)
-            {
-                wasEnabled = false;
-                appliedReduction = false;
-                FxBus.SetAdaptiveCap(null);
-                AdaptiveBudgetReport.Reduced = false;
-                policy.Reset();
-            }
+            if (wasEnabled) ResetForScene();
             return;
         }
         if (!wasEnabled)

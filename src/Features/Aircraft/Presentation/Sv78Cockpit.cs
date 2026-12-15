@@ -806,6 +806,7 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
     private Sv78Propulsion propulsion;
     private Sv78DoorAndHoistOps ops;
     private Sv78StealthSystems stealth;
+    private (Sv78FlightRequestMode Mode, Sv78StopFoldPhase Phase, int Tilt, int Rpm, int Fold, int Power)? shownDrive;
     private float nextUpdate;
     private bool dark;
 
@@ -863,6 +864,7 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
             if (!dark)
             {
                 primaryReadout.text = string.Empty;
+                shownDrive = null;
                 if (stealthReadout != null) stealthReadout.text = string.Empty;
                 if (dvepsReadout != null) dvepsReadout.text = string.Empty;
                 dark = true;
@@ -870,14 +872,23 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
             return;
         }
 
-        // Update immediately on view changes. Limit only the steady-state telemetry.
+        float gain = bootSequence != null ? bootSequence.LabelGain : 1f;
+        Color Lit(Color ink) => new Color(ink.r * gain, ink.g * gain, ink.b * gain, 1f);
+        bool booting = bootSequence != null && bootSequence.IsBooting;
+        if (!booting && propulsion != null)
+        {
+            bool trans = propulsion.Phase == Sv78StopFoldPhase.TiltTransition || propulsion.Phase == Sv78StopFoldPhase.FeatherAndIndexStop;
+            primaryReadout.color = Lit(trans ? AmberColor : CyanColor);
+            RefreshDrive();
+        }
+
+        // The remaining text is independent of the pilot's live drive strip.
         if (!dark && Time.unscaledTime < nextUpdate) return;
         nextUpdate = Time.unscaledTime + 0.10f;
         dark = false;
-        float gain = bootSequence != null ? bootSequence.LabelGain : 1f;
-        Color Lit(Color ink) => new Color(ink.r * gain, ink.g * gain, ink.b * gain, 1f);
-        if (bootSequence != null && bootSequence.IsBooting)
+        if (booting)
         {
+            shownDrive = null;
             int pct = Mathf.RoundToInt(bootSequence.BootProgress * 100f);
             primaryReadout.color = Lit(CyanColor);
             primaryReadout.text = bootSequence.BootStageText;
@@ -893,33 +904,15 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
             }
             return;
         }
-        if (propulsion != null)
-        {
-            string mode = Sv78Propulsion.ModeLabel(propulsion.RequestMode);
-            string phase = Sv78Propulsion.PhaseLabel(propulsion.Phase);
-            int tilt = Mathf.RoundToInt(propulsion.TiltDeg);
-            int rpm = Mathf.RoundToInt(propulsion.RotorRpmRatio * 100f);
-            int fld = Mathf.RoundToInt((propulsion.FoldDeg / 90f) * 100f);
-            bool trans = propulsion.Phase == Sv78StopFoldPhase.TiltTransition || propulsion.Phase == Sv78StopFoldPhase.FeatherAndIndexStop;
-            primaryReadout.color = Lit(trans ? AmberColor : CyanColor);
-            // Pin labels to the glass. With centred, variable-length strings
-            // every switch from e.g. 99 to 100 moved the adjacent columns.
-            primaryReadout.text = "MODE   " + mode + "<pos=52%>" + phase +
-                "\nTILT " + tilt + "°<pos=33%>RPM " + rpm + "%<pos=67%>FOLD " + fld + "%";
-        }
 
-        // Free the middle band for the approach instruments whenever the
-        // undercarriage is out or either door is moving.
+        // Keep ground drift in view even with the wheels up during a hover.
         bool approach = aircraft.gearState != LandingGear.GearState.LockedRetracted ||
-                        (ops != null && ops.DoorAmount > .001f);
+                        (propulsion != null && propulsion.Phase == Sv78StopFoldPhase.VtolHover) ||
+                        (ops != null && (ops.DoorAmount > .001f || ops.HoistDeployed));
         if (stealthReadout != null && (approach || stealth == null))
         {
-            int height = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
-            int climb = aircraft.rb != null ? Mathf.RoundToInt(aircraft.rb.velocity.y * 10f) : 0;
             stealthReadout.color = Lit(InstrumentWhite);
-            int power = propulsion == null ? 0 : Mathf.RoundToInt(propulsion.PilotLevers.z * 100f);
-            stealthReadout.text = "AGL    " + height + " M<pos=63%>PWR " + power + "%\nV/S    " +
-                (climb / 10f).ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.InvariantCulture) + " M/S";
+            stealthReadout.text = ApproachReadout();
         }
         else if (stealthReadout != null)
         {
@@ -943,12 +936,75 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
                 LandingGear.GearState.Retracting => "RET",
                 _ => "---"
             };
-            string lz = stealth != null ? (stealth.LzStatusText + " " + Mathf.RoundToInt(stealth.LzSlopeDeg) + "°") : "DVEPS";
+            // A missing surface sample is not a measured zero-degree slope.
+            string lz = LandingReadout();
             bool moving = aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting;
             dvepsReadout.color = Lit(moving || travel > .001f || (ops != null && ops.HoistDeployed) ? AmberColor : GreenColor);
             string hoist = ops == null ? "---" : ops.HoistDeployed ? "OUT" : "STOW";
-            dvepsReadout.text = "GEAR   " + gear + "<pos=52%>DOOR " + dr + "\nHOIST  " + hoist + "<pos=52%>" + lz;
+            dvepsReadout.text = "GEAR   " + gear + "<pos=50%>DOOR " + dr + "\nHOIST  " + hoist + "<pos=50%>" + lz;
         }
+    }
+
+    private void RefreshDrive()
+    {
+        // Match the shader's integer drums on this frame. During steady
+        // flight no strings or TMP geometry need to be rebuilt.
+        static int Drum(float value) => Mathf.FloorToInt(Mathf.Abs(value) + .5f);
+        var state = (Mode: propulsion.RequestMode, propulsion.Phase, Tilt: Drum(propulsion.TiltDeg),
+            Rpm: Drum(propulsion.RotorRpmRatio * 100f), Fold: Drum(propulsion.FoldDeg * (100f / 90f)),
+            Power: Drum(propulsion.PilotLevers.z * 100f));
+        if (shownDrive.HasValue && shownDrive.Value == state) return;
+        shownDrive = state;
+        string mode = Sv78Propulsion.ModeLabel(state.Mode);
+        string phase = Sv78Propulsion.PhaseLabel(state.Phase);
+        // Reserve the hundreds digit so changing power never shifts the unit.
+        primaryReadout.text = $"MODE {mode}<pos=37%>{phase}<pos=68%>PWR  {state.Power,3}%" +
+            $"\nTILT {state.Tilt,2}°<pos=37%>RPM {state.Rpm,3}%<pos=68%>FOLD {state.Fold,3}%";
+    }
+
+    private string ApproachReadout()
+    {
+        int height = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
+        if (aircraft.rb == null) return $"AGL {height,5}<size=82%> M</size><pos=50%>V/S     ---\nDRIFT ---";
+
+        // Resolve speed over ground along the heading, not the tilted body.
+        // A vertical descent while pitched or banked must show zero drift.
+        Vector3 velocity = aircraft.rb.velocity;
+        Vector3 forward = Vector3.ProjectOnPlane(aircraft.transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < .0001f)
+            forward = Vector3.Cross(aircraft.transform.right, Vector3.up);
+        forward.Normalize();
+        float fore = Vector3.Dot(velocity, forward);
+        float side = Vector3.Dot(velocity, Vector3.Cross(Vector3.up, forward));
+        // Reserve five cells for speed and keep both decimal points in each
+        // column aligned. Smaller units leave a gap even for "RIGHT 100.0".
+        string climb = velocity.y.ToString(Mathf.Abs(velocity.y) < 99.95f ? "+0.0;-0.0;0.0" : "+0;-0;0",
+            System.Globalization.CultureInfo.InvariantCulture);
+        return $"AGL {height,5}<size=82%> M</size><pos=50%>V/S   {climb,5}<size=82%> M/S</size>\n" +
+               Drift(fore, "FWD", "AFT", "F/A", 3) + "<pos=50%>" + Drift(side, "RIGHT", "LEFT", "L/R", 5);
+    }
+
+    private static string Drift(float speed, string positive, string negative, string still, int labelWidth)
+    {
+        int tenths = Mathf.RoundToInt(Mathf.Abs(speed) * 10f);
+        string direction = tenths == 0 ? still : speed > 0f ? positive : negative;
+        return $"{direction.PadRight(labelWidth)} {tenths / 10,3}.{tenths % 10}<size=82%> M/S</size>";
+    }
+
+    private string LandingReadout()
+    {
+        if (stealth == null) return "---";
+        int slope = Mathf.RoundToInt(stealth.LzSlopeDeg);
+        return stealth.LzStatusText switch
+        {
+            "STANDBY" or "NO RETURN" or "HIGH AGL" => "<color=#BDD4DB>" + stealth.LzStatusText + "</color>",
+            "WATER - NO ROPE" => "<color=#FFC153>WATER NO ROPE</color>",
+            "SLOPE CAUTION" => $"<color=#FFC153>CAUTION {slope}°</color>",
+            "UNSAFE SLOPE" => $"<color=#FF6956>UNSAFE {slope}°</color>",
+            "FAST-ROPE / LAND" => $"ROPE/LAND {slope}°",
+            "FAST-ROPE OK" => $"ROPE OK {slope}°",
+            _ => stealth.LzStatusText + " " + slope + "°"
+        };
     }
 
     private static TextMeshPro CreateText(TMP_FontAsset font, string name, Transform parent, Vector3 localPos, float scale, Color color, int layer, float fontSize, float height)

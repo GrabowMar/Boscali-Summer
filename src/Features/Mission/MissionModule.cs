@@ -94,12 +94,13 @@ internal sealed class MissionModule : FeatureModule
             if (GameAccess.IsServer())
             {
                 if (!MissionProfile.AllowsModule("spooktober") &&
-                    (FallenAce.Alive || HellGate.Alive || GigaflyBoss.Alive || SpookBosses.KaijuBodyOut))
-                    SpookBosses.Dismiss();
+                    (FallenAce.Alive || FallenAce.HasWreck || HellGate.Alive || GigaflyBoss.Alive ||
+                     GigaflyBoss.HasWreck || SpookBosses.KaijuBodyOut))
+                    SpookBosses.Shutdown();
                 else if (!MissionProfile.AllowsModule("kaiju") &&
                     KaijuDirector.Instance != null && KaijuDirector.Instance.Body != null)
                     KaijuDirector.Instance.Dismiss();
-                if (!MissionProfile.AllowsModule("gigafly") && GigaflyBoss.Alive)
+                if (!MissionProfile.AllowsModule("gigafly") && (GigaflyBoss.Alive || GigaflyBoss.HasWreck))
                     GigaflyBoss.Dismiss();
             }
         }

@@ -118,6 +118,8 @@ internal sealed class ProgressionNet : MonoBehaviour
         if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
         NetHub.ServerStateChanged -= OnServerState;
         NetHub.ServerStateChanged += OnServerState;
+        NetHub.ClientStateChanged -= OnClientState;
+        NetHub.ClientStateChanged += OnClientState;
         NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
         if (nm != null && nm.Server != null && nm.Server.Active) OnServerState(true);
         ctx.AddNetMessage<ProgressionSubmit>(WriteSubmit, ReadSubmit, onServer: ReceiveSubmit);
@@ -132,6 +134,7 @@ internal sealed class ProgressionNet : MonoBehaviour
     {
         if (hub != null) { hub.ClientAuthenticated -= OnClientAuthenticated; hub = null; }
         NetHub.ServerStateChanged -= OnServerState;
+        NetHub.ClientStateChanged -= OnClientState;
         UnhookServer();
         ResetScene();
     }
@@ -148,7 +151,13 @@ internal sealed class ProgressionNet : MonoBehaviour
     {
         greeted.Clear();
         UnhookServer();
-        if (!active) return;
+        if (!active)
+        {
+            nextCrest.Clear();
+            Crests.Clear();
+            crestPublished = false;
+            return;
+        }
         NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
         if (nm != null && nm.Server != null)
         {
@@ -157,21 +166,39 @@ internal sealed class ProgressionNet : MonoBehaviour
         }
     }
 
-    private void Forget(INetworkPlayer player) => greeted.Remove(player);
+    private void OnClientState(bool active)
+    {
+        if (active || GameAccess.IsServer()) return;
+        // Scene rebinds preserve the join replay, a disconnected server must not.
+        Crests.Clear();
+        crestPublished = false;
+    }
+
+    private void Forget(INetworkPlayer player)
+    {
+        greeted.Remove(player);
+        var hub = NetHub.Live;
+        while (Crests.RemovePublisher(player, out ulong owner))
+            if (hub != null) hub.Broadcast(CrestStateOf(owner, EmblemDesign.Default, EmblemPaint.Off), excludeLocalPlayer: true);
+    }
+
+    private void ReplayCrests(INetworkPlayer sender)
+    {
+        if (greeted.Count >= MaximumGreeted) greeted.Clear();
+        if (!greeted.Add(sender)) return;
+        Crests.CopyTo(replay);
+        try
+        {
+            for (int i = 0; i < replay.Count; i++)
+                SendTo(sender, CrestStateOf(replay[i].Key, replay[i].Value.Design, replay[i].Value.Paint));
+        }
+        finally { replay.Clear(); }
+    }
 
     private void OnClientAuthenticated(INetworkPlayer sender)
     {
-        if (!GameAccess.IsServer() || sender == null || !sender.IsAuthenticated || sender.IsHost) return;
-        if (CrestActive)
-        {
-            if (greeted.Count >= MaximumGreeted) greeted.Clear();
-            if (greeted.Add(sender))
-            {
-                Crests.CopyTo(replay);
-                for (int i = 0; i < replay.Count; i++)
-                    SendTo(sender, CrestStateOf(replay[i].Key, replay[i].Value.Design, replay[i].Value.Paint));
-            }
-        }
+        if (!GameAccess.IsServer() || sender == null || !sender.IsConnected || !sender.IsAuthenticated || sender.IsHost) return;
+        if (CrestActive) ReplayCrests(sender);
         if (ProgressionActive && tunes.Count > 0)
         {
             staleTunes.Clear();
@@ -263,7 +290,7 @@ internal sealed class ProgressionNet : MonoBehaviour
         else
         {
             NetworkClient client = Client();
-            if (NetHub.Live == null || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
+            if (NetHub.Live == null || !NetHub.CanSendToServer(client)) return;
             NetHub.Live.SendToServer(new CrestSubmit
             {
                 Protocol = ProtocolVersion, Paint = (byte)paint,
@@ -275,9 +302,9 @@ internal sealed class ProgressionNet : MonoBehaviour
         nextCrestPublish = Time.unscaledTime + (same ? CrestPublishInterval * 4f : CrestPublishInterval);
     }
 
-    private void AcceptCrest(ulong owner, EmblemDesign design, EmblemPaint paint)
+    private void AcceptCrest(ulong owner, EmblemDesign design, EmblemPaint paint, INetworkPlayer publisher = null)
     {
-        if (!Crests.Set(owner, design, paint)) return;
+        if (!Crests.Set(owner, design, paint, publisher)) return;
         if (NetHub.Live != null)
             NetHub.Live.Broadcast(CrestStateOf(owner, design, paint), excludeLocalPlayer: true);
     }
@@ -300,23 +327,20 @@ internal sealed class ProgressionNet : MonoBehaviour
 
     private void ReceiveCrestSubmit(INetworkPlayer sender, CrestSubmit submit)
     {
-        if (!CrestActive || !GameAccess.IsServer() || submit.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated ||
+        if (!CrestActive || !GameAccess.IsServer() || submit.Protocol != ProtocolVersion || sender == null || !sender.IsConnected || !sender.IsAuthenticated ||
             !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
         ulong owner = PlayerIdentity.Of(player);
         if (owner == PlayerIdentity.None || !CrestBoard.TryDecode(submit.Shape, submit.Division, submit.Charge,
                 submit.Accent, submit.Field, submit.Second, submit.Ink, submit.Number, submit.Paint,
                 out EmblemDesign design, out EmblemPaint paint) || !Allow(nextCrest, owner, CrestHostInterval)) return;
-        AcceptCrest(owner, design, paint);
-        if (greeted.Count >= MaximumGreeted) greeted.Clear();
-        if (!greeted.Add(sender)) return;
-        Crests.CopyTo(replay);
-        for (int i = 0; i < replay.Count; i++)
-            SendTo(sender, CrestStateOf(replay[i].Key, replay[i].Value.Design, replay[i].Value.Paint));
+        AcceptCrest(owner, design, paint, sender);
+        if (sender.SceneIsReady && sender.HasCharacter) ReplayCrests(sender);
     }
 
-    private void ReceiveCrestState(INetworkPlayer _, CrestState state)
+    private void ReceiveCrestState(INetworkPlayer sender, CrestState state)
     {
-        if (!CrestActive || GameAccess.IsServer() || state.Protocol != ProtocolVersion || state.Owner == PlayerIdentity.None ||
+        if (!CrestActive || GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(sender) ||
+            state.Protocol != ProtocolVersion || state.Owner == PlayerIdentity.None ||
             !CrestBoard.TryDecode(state.Shape, state.Division, state.Charge, state.Accent, state.Field,
                 state.Second, state.Ink, state.Number, state.Paint, out EmblemDesign design, out EmblemPaint paint)) return;
         Crests.Set(state.Owner, design, paint);

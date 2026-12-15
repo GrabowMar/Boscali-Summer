@@ -482,9 +482,15 @@ internal sealed class LancePod
 
     public WeaponStation ResolveStation()
     {
-        if (Station == null && Aircraft != null)
-            Station = Aircraft.weaponStations.Find(s => s.Weapons.Contains(Gun));
-        return Station;
+        List<WeaponStation> stations = Aircraft != null ? Aircraft.weaponStations : null;
+        if (stations == null || Gun == null) return Station = null;
+        if (Station != null && Station.Number < stations.Count && stations[Station.Number] == Station &&
+            Station.Weapons != null && Station.Weapons.Contains(Gun)) return Station;
+        // A rearm can rebuild the stations without replacing the aircraft.
+        foreach (WeaponStation station in stations)
+            if (station != null && station.Weapons != null && station.Weapons.Contains(Gun))
+                return Station = station;
+        return Station = null;
     }
 
     public LanceLook Look(float now)
@@ -609,11 +615,12 @@ internal sealed class LanceService : MonoBehaviour, ISceneService
         if (instance != null && HudBus.Bound) HudBus.Notice(Channel, tone, text, detail);
     }
 
-    internal static bool TryState(Aircraft me, out float value, out bool charging, out bool recharging)
+    internal static bool TryState(Aircraft me, out int rounds, out float value, out bool charging, out bool recharging)
     {
+        rounds = 0;
         value = 1f;
         charging = recharging = false;
-        if (me == null || me.disabled) return false;
+        if (me == null || me.disabled || me.weaponStations == null || Pods.Count == 0) return false;
         LancePod best = null;
         WeaponStation selected = me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
         foreach (LancePod pod in Pods.Values)
@@ -622,6 +629,8 @@ internal sealed class LanceService : MonoBehaviour, ISceneService
             if (Prefer(pod, best, selected)) best = pod;
         }
         if (best == null) return false;
+        // The ammo and charge must refer to the same attached pod, even after a loadout change.
+        rounds = best.Station.Ammo;
         LanceLook look = best.Look(Time.time);
         charging = look.Charging;
         recharging = look.Recharge01 >= 0f;
@@ -631,11 +640,12 @@ internal sealed class LanceService : MonoBehaviour, ISceneService
 
     private static bool Prefer(LancePod pod, LancePod current, WeaponStation selected)
     {
+        if (pod.ResolveStation() == null) return false;
         if (current == null) return true;
         if (selected != null)
         {
-            bool selectedPod = pod.ResolveStation() == selected;
-            if (selectedPod != (current.ResolveStation() == selected)) return selectedPod;
+            bool selectedPod = pod.Station == selected;
+            if (selectedPod != (current.Station == selected)) return selectedPod;
         }
         return pod.Rank > current.Rank;
     }

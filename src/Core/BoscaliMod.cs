@@ -235,15 +235,18 @@ internal sealed class BoscaliMod : IDisposable
         catch (Exception e) { logger.LogError("Module failed to unpatch: " + loaded.Metadata.DisplayName + ": " + e); }
     }
 
-    private void Rollback(LoadedModule loaded)
+    private void Rollback(LoadedModule loaded) => Rollback(loaded.Context, loaded.Metadata);
+
+    private void Rollback(ModuleContext context, ModuleMetadata metadata)
     {
-        try { loaded.Context.Rollback(); }
-        catch (Exception e) { logger.LogError("Module failed to roll back: " + loaded.Metadata.DisplayName + ": " + e); }
+        try { context?.Rollback(); }
+        catch (Exception e) { logger.LogError("Module failed to roll back: " + metadata.DisplayName + ": " + e); }
     }
 
     private void ResetForMission()
     {
         if (disposed) return;
+        ModLog.EndMission();
         CoreStateRegistry.ResetAll();
         sceneLifecycle.ResetAll();
     }
@@ -315,7 +318,7 @@ internal sealed class BoscaliMod : IDisposable
             }
             catch (Exception e)
             {
-                context?.Rollback();
+                Rollback(context, moduleMetadata);
                 installed[moduleMetadata.Id] = false;
                 logger.LogError("Module failed to start: " + moduleMetadata.DisplayName + ": " + e);
             }
@@ -332,7 +335,7 @@ internal sealed class BoscaliMod : IDisposable
             LoadedModule candidate = candidates[i];
             if (!DependenciesStarted(candidate.Metadata, started))
             {
-                candidate.Context.Rollback();
+                Rollback(candidate);
                 started[candidate.Metadata.Id] = false;
                 logger.LogWarning("Skipped module '" + candidate.Metadata.DisplayName +
                     "' because a required module did not finish patching.");
@@ -353,8 +356,8 @@ internal sealed class BoscaliMod : IDisposable
             }
             catch (Exception e)
             {
-                candidate.Harmony.UnpatchSelf();
-                candidate.Context.Rollback();
+                Unpatch(candidate);
+                Rollback(candidate);
                 started[candidate.Metadata.Id] = false;
                 logger.LogError("Module failed to patch: " + candidate.Metadata.DisplayName + ": " + e);
             }
@@ -462,6 +465,14 @@ internal sealed class BoscaliMod : IDisposable
             if (patch.owner == owner && patch.PatchMethod?.DeclaringType != null) landed.Add(patch.PatchMethod.DeclaringType);
     }
 
+    // A destroyed screen or failing subscriber must not leave the remaining
+    // modules patched after Dispose marks this instance as finished.
+    private void Cleanup(string stage, Action action)
+    {
+        try { action(); }
+        catch (Exception error) { logger.LogError("Shutdown failed at " + stage + ": " + error); }
+    }
+
     public void Dispose()
     {
         if (disposed) return;
@@ -472,37 +483,41 @@ internal sealed class BoscaliMod : IDisposable
 
         if (settingsPanel != null)
         {
-            settingsPanel.Release();
+            Cleanup("settings listeners", settingsPanel.Release);
             MfdPages.Remove(settingsPanel);
-            settingsPanel.Reset();
+            Cleanup("settings screen", settingsPanel.Reset);
             settingsPanel = null;
         }
         if (miscPanel != null)
         {
             MfdPages.Remove(miscPanel);
-            miscPanel.Reset();
+            Cleanup("miscellaneous screen", miscPanel.Reset);
             miscPanel = null;
         }
 
         for (int i = loadedModules.Count - 1; i >= 0; i--) Unpatch(loadedModules[i]);
         for (int i = loadedModules.Count - 1; i >= 0; i--) Rollback(loadedModules[i]);
-        int fxFailures = FxBus.Shutdown();
-        if (fxFailures > 0) logger.LogWarning("Client FX teardown failures: " + fxFailures);
-        AssetStore.ReleaseAll();
+        Cleanup("effects", () =>
+        {
+            int fxFailures = FxBus.Shutdown();
+            if (fxFailures > 0) logger.LogWarning("Client FX teardown failures: " + fxFailures);
+        });
+        Cleanup("assets", () => AssetStore.ReleaseAll());
         loadedModules.Clear();
 
         if (sceneLifecycle != null) sceneLifecycle.enabled = false;
-        if (mfdPageHost != null) mfdPageHost.ResetForScene();
-        if (uiBridge != null) uiBridge.ResetForScene();
-        CoreStateRegistry.ClearAllBindings();
+        if (mfdPageHost != null) Cleanup("MFD host", mfdPageHost.ResetForScene);
+        if (uiBridge != null) Cleanup("UI bridge", uiBridge.ResetForScene);
+        Cleanup("state bindings", CoreStateRegistry.ClearAllBindings);
         MiscTabRegistry.Clear();
         RadialPageRegistry.Clear();
         services.Clear();
         if (ReferenceEquals(ModuleServices.Active, services)) ModuleServices.Active = null;
         if (runtimeRoot != null) UnityEngine.Object.Destroy(runtimeRoot);
-        BoscaliMission.Unregister();
-        MissionProfile.ClearRemoteBattlefieldOverrides();
-        MissionProfile.SetRequiredDisabled(null);
-        MissionProfile.SetDisabled(null);
+        Cleanup("mission hooks", BoscaliMission.Unregister);
+        Cleanup("remote profile", MissionProfile.ClearRemoteBattlefieldOverrides);
+        Cleanup("required modules", () => MissionProfile.SetRequiredDisabled(null));
+        Cleanup("mission modules", () => MissionProfile.SetDisabled(null));
+        ModLog.EndMission();
     }
 }

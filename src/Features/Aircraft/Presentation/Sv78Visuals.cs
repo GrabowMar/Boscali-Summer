@@ -313,8 +313,13 @@ internal static class Sv78Materials
         if (mat.HasProperty(GlossinessId)) mat.SetFloat(GlossinessId, 0f);
         if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 0f);
         if (mat.HasProperty("_GlossyReflections")) mat.SetFloat("_GlossyReflections", 0f);
-        if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-        if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.5f);
+        // AircraftSkin uses a texture called _Metallic; URP Lit uses a scalar
+        // and a separate gloss map. Preserve the authored map multipliers.
+        if (!mat.HasTexture("_MetallicGlossMap") && mat.HasFloat(ShaderIds.Metallic))
+        {
+            mat.SetFloat(ShaderIds.Metallic, 0f);
+            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.5f);
+        }
         if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1f);
         if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 1f);
         if (mat.HasProperty("_HitPoints")) mat.SetFloat("_HitPoints", 100f);
@@ -375,7 +380,9 @@ internal static class Sv78Materials
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (dmgBase != null) mat.SetTexture("_BasecolorDmg", dmgBase);
+                Texture worn = tex != null ? Sv78Visuals.FindBundleTexture(tex.name + "Dmg") : null;
+                if (worn == null) worn = dmgBase;
+                if (worn != null) mat.SetTexture("_BasecolorDmg", worn);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -459,6 +466,8 @@ internal sealed class Sv78PartMaterials : MonoBehaviour
     [SerializeField] private Renderer[] renderers;
     private readonly List<Material> owned = new List<Material>();
     private UnitPart part;
+    private Texture2D cleanPaint;
+    private Texture wornPaint;
 
     internal void Configure(Renderer[] value) => renderers = value;
 
@@ -488,17 +497,22 @@ internal sealed class Sv78PartMaterials : MonoBehaviour
                 owned.Add(m);
             }
         }
+        // A livery callback can precede this part's late Awake.
+        if (cleanPaint != null) ApplyLiveryTexture(cleanPaint, wornPaint);
     }
 
-    internal void ApplyLiveryTexture(Texture2D tex)
+    internal void ApplyLiveryTexture(Texture2D tex, Texture worn)
     {
         if (tex == null) return;
+        cleanPaint = tex;
+        wornPaint = worn;
         for (int i = 0; i < owned.Count; i++)
         {
             Material m = owned[i];
             if (m == null) continue;
             if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", tex);
             if (m.HasProperty("_Livery")) m.SetTexture("_Livery", tex);
+            if (worn != null && m.HasTexture("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", worn);
             if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
             if (m.HasProperty(Sv78Materials.GlossinessId)) m.SetFloat(Sv78Materials.GlossinessId, 0f);
         }
@@ -520,7 +534,7 @@ internal sealed class Sv78LiverySwapper : MonoBehaviour
     private Aircraft aircraft;
     private Sv78PartMaterials[] partMaterials;
     private bool resolved;
-    private float resolveTimer;
+    private LiveryKey lastAppliedKey;
 
     internal Sv78LiveryKind Current { get; private set; } = Sv78LiveryKind.Columbian;
     internal void Configure(Renderer[] renderers) => skinRenderers = renderers;
@@ -531,47 +545,50 @@ internal sealed class Sv78LiverySwapper : MonoBehaviour
         partMaterials = GetComponentsInChildren<Sv78PartMaterials>(true);
     }
 
-    private void Start() => TryResolveFaction();
+    private void Start() => SyncFromNetworkKey();
 
-    private void Update()
-    {
-        if (resolved) { enabled = false; return; }
-        resolveTimer += Time.deltaTime;
-        if (TryResolveFaction() || resolveTimer > 3f) enabled = false;
-    }
+    // Several paint schemes share the donor's asset reference. A new key may arrive
+    // without another native texture load, or trigger one callback for every part.
+    private void Update() => SyncFromNetworkKey();
 
-    private bool TryResolveFaction()
+    internal void SyncFromNetworkKey()
     {
-        if (aircraft == null) return false;
+        if (aircraft == null) return;
+        LiveryKey key = aircraft.NetworkLiveryKey;
+        if (resolved && key.Equals(lastAppliedKey)) return;
         string factionName = aircraft.NetworkHQ != null && aircraft.NetworkHQ.faction != null ? aircraft.NetworkHQ.faction.factionName : null;
-        string liveryName = ResolveSelectedLiveryName();
-        if (string.IsNullOrEmpty(factionName) && string.IsNullOrEmpty(liveryName)) return false;
+        string liveryName = ResolveSelectedLiveryName(key);
+        if (string.IsNullOrEmpty(factionName) && string.IsNullOrEmpty(liveryName)) return;
         Apply(Sv78LinkageMath.ResolveLivery(factionName, liveryName));
-        resolved = true;
-        return true;
     }
 
-    private string ResolveSelectedLiveryName()
+    private string ResolveSelectedLiveryName(LiveryKey key)
     {
-        if (aircraft == null || aircraft.definition == null || aircraft.definition.aircraftParameters == null) return null;
+        if (key.Type == LiveryKey.KeyType.AppData) return key.AppDataName;
+        if (key.Type != LiveryKey.KeyType.Builtin || aircraft.definition == null || aircraft.definition.aircraftParameters == null) return null;
         var list = aircraft.definition.aircraftParameters.liveries;
-        if (list == null || list.Count == 0) return null;
-        int idx = aircraft.LiveryKey.Index;
-        if (idx >= 0 && idx < list.Count && !string.IsNullOrEmpty(list[idx].name)) return list[idx].name;
-        return aircraft.LiveryKey.ToString();
+        return list != null && key.Index >= 0 && key.Index < list.Count ? list[key.Index].name : null;
     }
 
     internal void Apply(Sv78LiveryKind kind)
     {
+        // Explicit paint snapshots remain authoritative until the native key actually changes.
+        if (aircraft != null)
+        {
+            lastAppliedKey = aircraft.NetworkLiveryKey;
+            if (resolved && Current == kind) return;
+            resolved = true;
+        }
         Current = kind;
         Texture2D tex = Sv78Materials.GetLiveryTexture(kind);
+        Material shared = Sv78Materials.GetLiveryMaterial(kind);
         if (tex != null && partMaterials != null && partMaterials.Length > 0)
         {
+            Texture worn = shared != null && shared.HasTexture("_BasecolorDmg") ? shared.GetTexture("_BasecolorDmg") : null;
             for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex);
+                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex, worn);
             return;
         }
-        Material shared = Sv78Materials.GetLiveryMaterial(kind);
         if (shared != null && skinRenderers != null)
         {
             for (int i = 0; i < skinRenderers.Length; i++)

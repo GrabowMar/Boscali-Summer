@@ -252,12 +252,18 @@ internal static class MegaplaneTemplate
         foreach (string socket in new[] { "TacticalScreen", "SystemsScreen" })
             if (nodes.TryGetValue(socket, out Transform face)) face.localRotation = Quaternion.Euler(ScreenTilt, 0f, 0f);
         var displays = new List<Renderer>(15);
-        Renderer donor = null;
-        foreach (Renderer r in aircraft.cockpit.GetComponentsInChildren<Renderer>(true))
-            if (r.name == "tacScreen") { donor = r; break; }
+        var equipment = aircraft.GetComponentInChildren<global::Cockpit>(true);
+        Renderer donor = equipment != null ? equipment.tacScreenRender : null;
         if (nodes.TryGetValue("SystemsScreen", out Transform systems))
             displays.Add(MegaplaneSystemsDisplay.Install(aircraft, systems, nodes, donor != null ? donor.gameObject.layer : systems.gameObject.layer));
-        if (donor != null && donor.sharedMaterial != null) displays.Add(BuildTacticalDisplay(donor, pilot, nodes));
+        if (donor != null && donor.sharedMaterial != null)
+        {
+            // The game assigns a per-aircraft render texture to this renderer on
+            // seat entry. Copying the prefab material alone leaves the new glass blank.
+            equipment.tacScreenRender = BuildTacticalDisplay(donor, pilot, nodes);
+            displays.Add(equipment.tacScreenRender);
+            donor.enabled = false;
+        }
         int panelLayer = donor != null ? donor.gameObject.layer : pilot.gameObject.layer;
         MegaplanePilotReadouts.Install(aircraft, nodes, displays, panelLayer);
         MegaplanePrimaryFlightDisplay.Install(aircraft, nodes, displays, panelLayer);

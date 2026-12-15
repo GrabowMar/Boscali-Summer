@@ -28,15 +28,18 @@ internal sealed class NightjarHitShapes : MonoBehaviour
         foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
         {
             string name = filter.name;
+            Mesh mesh = filter.sharedMesh;
+            // The slot plume is GPU-only exhaust. It must never contribute to a physical hull.
+            if (mesh == null || !mesh.isReadable || mesh.vertexCount == 0 || name == "Nightjar slot plume") continue;
             // Gear legs and their doors swing below the hull; the booster is a separate store.
-            if (filter.sharedMesh == null || !name.StartsWith("Nightjar ", StringComparison.Ordinal) ||
+            if (!name.StartsWith("Nightjar ", StringComparison.Ordinal) ||
                 name.StartsWith("Nightjar damage ", StringComparison.Ordinal) || name.Contains("NightjarGear_") ||
                 name.Contains("NightjarHinge_Gear") || name.Contains("NightjarBooster")) continue;
             AeroPart owner = filter.GetComponentInParent<AeroPart>(true);
             if (owner == null) continue;
             if (!points.TryGetValue(owner, out List<Vector3> list)) points[owner] = list = new List<Vector3>();
             Matrix4x4 toPart = owner.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
-            foreach (Vector3 vertex in filter.sharedMesh.vertices) list.Add(toPart.MultiplyPoint3x4(vertex));
+            foreach (Vector3 vertex in mesh.vertices) list.Add(toPart.MultiplyPoint3x4(vertex));
         }
 
         var centres = new Dictionary<AeroPart, Vector3>(); // root space

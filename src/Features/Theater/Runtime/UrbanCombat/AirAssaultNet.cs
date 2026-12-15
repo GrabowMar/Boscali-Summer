@@ -83,7 +83,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
         }
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
-        if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
+        if (!NetHub.CanSendToServer(client)) return;
         client.Send(new RopeExfilRequest { Protocol = ProtocolVersion });
     }
 

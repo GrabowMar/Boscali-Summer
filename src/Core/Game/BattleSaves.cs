@@ -20,8 +20,8 @@ namespace BoscaliSummer.Core.Game
     // registered (see Register) are not saved; upgrade when a save has to resume a battle exactly.
     internal static class BattleSaves
     {
-        private const string StateKey = "boscaliSave";
-        private const string Stamp = "yyyy-MM-dd HH.mm.ss";
+        private const string Stamp = BattleSaveFiles.Stamp;
+        private static readonly BattleSaveFiles Files = new BattleSaveFiles();
 
         private static Group group;
 
@@ -42,7 +42,11 @@ namespace BoscaliSummer.Core.Game
                         .OrderByDescending(k => k, StringComparer.Ordinal).ToArray()
                     : Array.Empty<string>();
             }
-            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { return Array.Empty<string>(); }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                ModLog.WarnOnce("BattleSaves.List", error);
+                return Array.Empty<string>();
+            }
         }
 
         internal static string Title(string key) => key.Length > Stamp.Length + 1 ? key.Substring(Stamp.Length + 1) : key;
@@ -179,21 +183,14 @@ namespace BoscaliSummer.Core.Game
                     try { if (part.Value.Capture() is JToken token) modules[part.Key] = token; }
                     catch (Exception error) { PatchGuard.Report("BattleSaves.Capture." + part.Key, error); }
                 }
-                root[StateKey] = new JObject
+                root[BattleSaveFiles.StateKey] = new JObject
                 {
                     ["mission"] = live.Name, ["funds"] = funds, ["scores"] = scores, ["bases"] = bases, ["dead"] = dead,
                     ["done"] = done, ["running"] = running, ["pilot"] = pilot, ["modules"] = modules,
                     ["off"] = MissionProfile.DisabledList, ["units"] = worn,
                 };
 
-                string title = string.Concat((live.Name ?? "Battle").Select(c => Array.IndexOf(Path.GetInvalidFileNameChars(), c) >= 0 ? '_' : c)).Trim();
-                if (title.Length > 60) title = title.Substring(0, 60).Trim();
-                string path = FileOf(DateTime.Now.ToString(Stamp) + " " + title);
-                Directory.CreateDirectory(Folder);
-                // Written beside the target first, so a failed write never leaves a half save that looks loadable.
-                using (var writer = new Newtonsoft.Json.JsonTextWriter(new StreamWriter(path + ".tmp"))) root.WriteTo(writer);
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(path + ".tmp", path);
+                string path = Files.Publish(Folder, DateTime.Now, live.Name, root);
                 int units = aircraft.Count + vehicles.Count + ships.Count;
                 message = "Battle saved: " + units + " units, " + dead.Count + " map buildings down.";
                 Plugin.Logger?.LogInfo("[Saves] " + path + ": " + units + " units (" + added + " raised in play), " + dead.Count +
@@ -363,11 +360,7 @@ namespace BoscaliSummer.Core.Game
         {
             try
             {
-                string path = FileOf(key);
-                if (key == cachedKey) cachedKey = null;
-                if (path == null || !File.Exists(path)) return false;
-                File.Delete(path);
-                return true;
+                return Files.Delete(FileOf(key));
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
@@ -381,7 +374,7 @@ namespace BoscaliSummer.Core.Game
         {
             message = Blocked;
             if (message != null) return false;
-            JObject state = State(key);
+            JObject state = State(key, refresh: true);
             if (state == null) { message = "That save cannot be read."; return false; }
             group = group ?? new Group();
             var missionKey = new MissionKey(key, (string)state["mission"] ?? Title(key), null, group);
@@ -416,21 +409,11 @@ namespace BoscaliSummer.Core.Game
             finally { screen.HideLoadingScreen(); }
         }
 
-        // The last save read: a load asks for its block several times (the mission prompt, the restore, a Restart).
-        private static string cachedKey;
-        private static JObject cachedState;
-
-        private static JObject State(string key)
+        private static JObject State(string key, bool refresh = false)
         {
-            if (key != null && key == cachedKey) return cachedState;
             try
             {
-                string path = FileOf(key);
-                if (path == null || !File.Exists(path)) return null;
-                // Cloned out of the file's tree so the cache does not keep the whole mission in memory.
-                cachedState = (JObject.Parse(File.ReadAllText(path))[StateKey] as JObject)?.DeepClone() as JObject;
-                cachedKey = key;
-                return cachedState;
+                return Files.ReadState(FileOf(key), refresh);
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is Newtonsoft.Json.JsonException)
             {
@@ -577,6 +560,91 @@ namespace BoscaliSummer.Core.Game
 
             public override UniTask<Sprite> GetPreview(string key, System.Threading.CancellationToken token = default) =>
                 UniTask.FromResult<Sprite>(null);
+        }
+    }
+
+    internal sealed class BattleSaveFiles
+    {
+        internal const string StateKey = "boscaliSave";
+        internal const string Stamp = "yyyy-MM-dd HH.mm.ss";
+
+        // The prompt and delayed restore read the same block. An explicit load always starts a fresh read.
+        private FileInfo cachedFile;
+        private JObject cachedState;
+
+        internal string Publish(string folder, DateTime savedAt, string missionName, JObject root)
+        {
+            char[] invalid = Path.GetInvalidFileNameChars();
+            string title = string.Concat((missionName ?? "Battle").Select(c => Array.IndexOf(invalid, c) >= 0 ? '_' : c)).Trim();
+            if (title.Length > 60) title = title.Substring(0, char.IsHighSurrogate(title[59]) ? 59 : 60).Trim();
+            string key = savedAt.ToString(Stamp, System.Globalization.CultureInfo.InvariantCulture) + " " + title;
+            Directory.CreateDirectory(folder);
+            string temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
+            bool staged = false;
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    staged = true;
+                    using (var text = new StreamWriter(stream, new System.Text.UTF8Encoding(false, true), 4096, leaveOpen: true))
+                    using (var writer = new Newtonsoft.Json.JsonTextWriter(text))
+                        root.WriteTo(writer);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                // Move within the same directory without replacing an earlier save. Let the move
+                // decide collisions, including another writer finishing in the same second.
+                for (int copy = 1; ; copy++)
+                {
+                    string suffix = copy == 1 ? "" : " (" + copy.ToString("D4", System.Globalization.CultureInfo.InvariantCulture) + ")";
+                    string path = Path.Combine(folder, key + suffix + ".json");
+                    try { File.Move(temp, path); }
+                    catch (IOException) when (File.Exists(path)) { continue; }
+                    staged = false;
+                    Invalidate();
+                    return path;
+                }
+            }
+            finally
+            {
+                if (staged)
+                {
+                    try { File.Delete(temp); }
+                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                    {
+                        ModLog.WarnOnce("BattleSaves.RemoveStagingFile", error);
+                    }
+                }
+            }
+        }
+
+        internal bool Delete(string path)
+        {
+            if (path == null || !File.Exists(path)) return false;
+            File.Delete(path);
+            Invalidate();
+            return true;
+        }
+
+        internal JObject ReadState(string path, bool refresh = false)
+        {
+            var file = path == null ? null : new FileInfo(path);
+            if (!refresh && file != null && file.Exists && cachedFile != null && cachedFile.FullName == file.FullName &&
+                cachedFile.LastWriteTimeUtc == file.LastWriteTimeUtc && cachedFile.Length == file.Length)
+                return cachedState;
+
+            Invalidate();
+            if (file == null || !file.Exists) return null;
+            // Keep only the block, not the mission tree that owns it.
+            cachedState = (JObject.Parse(File.ReadAllText(path))[StateKey] as JObject)?.DeepClone() as JObject;
+            cachedFile = file;
+            return cachedState;
+        }
+
+        private void Invalidate()
+        {
+            cachedFile = null;
+            cachedState = null;
         }
     }
 }

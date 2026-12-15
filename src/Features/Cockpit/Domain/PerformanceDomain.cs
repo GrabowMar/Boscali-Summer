@@ -101,9 +101,10 @@ internal sealed class FrameBudgetPolicy
             warmup = WarmupSeconds;
             elapsed = 0f;
             frames = 0;
+            slowWindows = fastWindows = 0;
             return;
         }
-        if (frameSeconds <= 0f || frameSeconds > MaxSampleSeconds) return;
+        if (!(frameSeconds > 0f && frameSeconds <= MaxSampleSeconds)) return;
         if (warmup > 0f)
         {
             warmup -= frameSeconds;

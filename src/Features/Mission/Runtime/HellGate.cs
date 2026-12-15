@@ -11,6 +11,7 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 internal static class HellGate
 {
     internal const string Name = "HELL'S ARMY";
+    internal const string SealedMessage = "HELL IS SEALED · BREAK THE RIFT ANCHORS TO ESCAPE";
     private const float OrdersSeconds = 15f, FeedSeconds = 1f, SightRange = 6000f, AirSight = 15000f, MarchRange = 30000f, BaseRange = 45000f;
     private static readonly float[] SiteTurns = { 0f, 25f, -25f, 50f, -50f, 90f, -90f, 180f };
     private static readonly float[] SiteDistances = { 7000f, 9000f, 5000f, 11000f, 13000f };
@@ -47,6 +48,7 @@ internal static class HellGate
     public static string CannotSpawn()
     {
         if (!GameAccess.IsServer()) return "HOST ONLY";
+        if (HellDimension.Inside) return SealedMessage;
         if (GhostSide.RemoteClients()) return Name + ": SINGLE PLAYER ONLY FOR NOW";
         if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) return Name + ": GET AIRBORNE FIRST";
         if (Roll(HellTheme.Horde, false).Count == 0) return Name + ": NO VEHICLES";
@@ -74,7 +76,7 @@ internal static class HellGate
         nextStream = nextOrders = nextFeed = 0f;
         PostWardens(ground, toward);
         FallenAce.Announce("THE GATE IS OPEN");
-        FallenAce.Announce("DIVE INTO THE RIFT · BREAK ITS ANCHORS IN HELL");
+        FallenAce.Announce("ONE-WAY RIFT · BREAK ALL THREE ANCHORS TO RETURN");
         Plugin.Logger.LogInfo("[Spooktober] HELL'S ARMY gate opened " + (Vector3.Distance(ground, host.transform.position) / 1000f).ToString("0.0") +
                               " km out, " + Wardens.Count + " wardens.");
         return Name + ": THE GATE IS OPEN";
@@ -83,6 +85,7 @@ internal static class HellGate
     public static string Dismiss()
     {
         if (!Alive) return "NO BOSS";
+        if (HellDimension.Inside) return SealedMessage;
         Close(false, playFx: false);
         return Name + " DISMISSED";
     }
@@ -112,7 +115,7 @@ internal static class HellGate
         if (HellDimension.Inside)
         {
             title = "HELL CALDERA";
-            detail = HellDimension.Collapsing ? "CALDERA COLLAPSING" : remaining + " / " + HellRules.Anchors + " ANCHORS";
+            detail = HellDimension.Collapsing ? "CALDERA COLLAPSING" : "SEALED · " + remaining + " / " + HellRules.Anchors + " ANCHORS";
             tone = HudTone.Warning;
         }
         else

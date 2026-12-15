@@ -119,7 +119,8 @@ internal struct WarOrderReplyMessage
 
 internal sealed class WarNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 8;
+    // v9 removes cabinet fields from both orders and side snapshots.
+    internal const byte ProtocolVersion = 9;
     private const int MaxCategories = 6;
     private const int MaxHistory = 24;
     private const int MaxBreakdownLength = 128;
@@ -182,7 +183,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     internal void SendSnapshot(INetworkPlayer player)
     {
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null ||
-            !owner.HasGraph || player == null || !player.IsAuthenticated || player.IsHost)
+            !owner.HasGraph || !NetHub.SceneReady(player) || player.IsHost)
             return;
 
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
@@ -199,7 +200,23 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         });
     }
 
-    internal void BroadcastSnapshot()
+    private static bool IsRemote(INetworkPlayer player, NetworkServer server) =>
+        NetHub.SceneReady(player) && !player.IsHost &&
+        !ReferenceEquals(player, server.LocalPlayer);
+
+    internal bool HasRemotePlayers()
+    {
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = network != null ? network.Server : null;
+        if (server == null || !server.Active) return false;
+        IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
+        if (players == null) return false;
+        for (int i = 0; i < players.Count; i++)
+            if (IsRemote(players[i], server)) return true;
+        return false;
+    }
+
+    internal void BroadcastSnapshot(WarModelSnapshot raw)
     {
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null || !owner.HasGraph) return;
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
@@ -209,21 +226,24 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
         if (players == null || players.Count == 0) return;
 
-        WarModelSnapshot raw = owner.ExportSnapshot();
+        // Filtering depends only on the viewing side. Keep the two common views
+        // local to this broadcast so no peer can inherit stale or cross-side data.
+        WarModelSnapshot sideOne = null, sideTwo = null;
         WarSeatSnapshot[] seats = owner.ExportSeats();
         for (int i = 0; i < players.Count; i++)
         {
             INetworkPlayer player = players[i];
-            if (player == null || !player.IsAuthenticated || !player.IsConnected || player.IsHost ||
-                ReferenceEquals(player, server.LocalPlayer))
-                continue;
+            if (!IsRemote(player, server)) continue;
             byte peerSide = ResolvePeerSide(player);
-            player.Send(new WarSnapshotMessage
+            WarModelSnapshot view = peerSide switch
             {
-                Protocol = ProtocolVersion,
-                Snapshot = peerSide != 0 ? WarReconIntel.FilterSnapshotForViewer(raw, peerSide) : raw,
-                Seats = seats,
-            });
+                0 => raw,
+                1 => sideOne ??= WarReconIntel.FilterSnapshotForViewer(raw, 1),
+                2 => sideTwo ??= WarReconIntel.FilterSnapshotForViewer(raw, 2),
+                _ => WarReconIntel.FilterSnapshotForViewer(raw, peerSide),
+            };
+            try { player.Send(new WarSnapshotMessage { Protocol = ProtocolVersion, Snapshot = view, Seats = seats }); }
+            catch (Exception ex) { ModLog.WarnOnce("WarNet.BroadcastSnapshot", ex); }
         }
     }
 
@@ -236,30 +256,26 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
 
         bool needsFowFilter = delta.ReconChanged || delta.GeneralsChanged ||
             (delta.GeneralDeltas != null && delta.GeneralDeltas.Length > 0);
-        if (!needsFowFilter || owner == null)
-        {
-            server.SendToAll(new WarDeltaMessage
-            {
-                Protocol = ProtocolVersion,
-                Delta = delta,
-            }, authenticatedOnly: true, excludeLocalPlayer: true);
-            return;
-        }
-
+        // SendToAll includes authenticated clients still loading their scene handlers.
+        // Use the same ready set as full snapshots, including for unfiltered deltas.
+        if (needsFowFilter && owner == null) return;
         IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
         if (players == null || players.Count == 0) return;
+        WarModelDelta sideOne = null, sideTwo = null;
         for (int i = 0; i < players.Count; i++)
         {
             INetworkPlayer player = players[i];
-            if (player == null || !player.IsAuthenticated || !player.IsConnected || player.IsHost ||
-                ReferenceEquals(player, server.LocalPlayer))
-                continue;
-            byte peerSide = ResolvePeerSide(player);
-            player.Send(new WarDeltaMessage
+            if (!IsRemote(player, server)) continue;
+            byte peerSide = needsFowFilter ? ResolvePeerSide(player) : (byte)0;
+            WarModelDelta view = peerSide switch
             {
-                Protocol = ProtocolVersion,
-                Delta = peerSide != 0 ? WarReconIntel.FilterDeltaForViewer(delta, peerSide, owner.Model) : delta,
-            });
+                0 => delta,
+                1 => sideOne ??= WarReconIntel.FilterDeltaForViewer(delta, 1, owner.Model),
+                2 => sideTwo ??= WarReconIntel.FilterDeltaForViewer(delta, 2, owner.Model),
+                _ => WarReconIntel.FilterDeltaForViewer(delta, peerSide, owner.Model),
+            };
+            try { player.Send(new WarDeltaMessage { Protocol = ProtocolVersion, Delta = view }); }
+            catch (Exception ex) { ModLog.WarnOnce("WarNet.BroadcastDelta", ex); }
         }
     }
 
@@ -276,27 +292,26 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         if (GameAccess.IsServer()) return false;
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
         NetworkClient client = network != null ? network.Client : null;
-        if (client == null || !client.Active || !client.IsConnected ||
-            client.Player == null || !client.Player.IsAuthenticated)
-            return false;
+        if (!NetHub.CanSendToServer(client)) return false;
 
         msg.Protocol = ProtocolVersion;
-        msg.RequestId = nextRequestId >= int.MaxValue ? 1 : nextRequestId++;
+        if (nextRequestId >= int.MaxValue) nextRequestId = 1;
+        msg.RequestId = nextRequestId++;
         client.Player.Send(msg);
         return true;
     }
 
-    internal void ReceiveSnapshot(INetworkPlayer _, WarSnapshotMessage message)
+    internal void ReceiveSnapshot(INetworkPlayer sender, WarSnapshotMessage message)
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
-        if (message.Protocol != ProtocolVersion || message.Snapshot == null) return;
+        if (message.Protocol != ProtocolVersion || message.Snapshot == null || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteSnapshot(message.Snapshot, message.Seats, Array.Empty<int>(), Array.Empty<WarExtraProduct>());
     }
 
-    internal void ReceiveDelta(INetworkPlayer _, WarDeltaMessage message)
+    internal void ReceiveDelta(INetworkPlayer sender, WarDeltaMessage message)
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
-        if (message.Protocol != ProtocolVersion || message.Delta == null) return;
+        if (message.Protocol != ProtocolVersion || message.Delta == null || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteDelta(message.Delta);
     }
 
@@ -332,10 +347,10 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             owner.PublishChanges(Time.unscaledTime);
     }
 
-    internal void ReceiveOrderReply(INetworkPlayer _, WarOrderReplyMessage reply)
+    internal void ReceiveOrderReply(INetworkPlayer sender, WarOrderReplyMessage reply)
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
-        if (reply.Protocol != ProtocolVersion) return;
+        if (reply.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteOrderReply(reply.Accepted, NetText.Clip(reply.CausalSentence, MaxSentenceLength));
     }
 

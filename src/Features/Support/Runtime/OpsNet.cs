@@ -255,12 +255,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     internal bool SendCallRequest(
         byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, byte mode)
     {
-        if (GameAccess.IsServer()) return false;
+        if (GameAccess.IsServer() || side == 0 || !float.IsFinite(x) || !float.IsFinite(z)) return false;
         NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
         NetworkClient client = net != null ? net.Client : null;
-        if (NetHub.ServerSilent || client == null || !client.Active || !client.IsConnected ||
-            client.Player == null || !client.Player.IsAuthenticated)
-            return false;
+        if (!NetHub.CanSendToServer(client)) return false;
 
         client.Player.Send(new OpsCallRequestMessage
         {
@@ -271,20 +269,18 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             ZoneId = zoneId,
             LinkId = linkId,
             UnitId = unitId,
-            X = FiniteOrZero(x),
-            Z = FiniteOrZero(z),
+            X = x,
+            Z = z,
         });
         return true;
     }
 
     internal bool SendBaseOrder(byte side, byte order, byte module, float x, float z)
     {
-        if (GameAccess.IsServer() || side == 0) return false;
+        if (GameAccess.IsServer() || side == 0 || !float.IsFinite(x) || !float.IsFinite(z)) return false;
         NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
         NetworkClient client = net != null ? net.Client : null;
-        if (client == null || !client.Active || !client.IsConnected ||
-            client.Player == null || !client.Player.IsAuthenticated)
-            return false;
+        if (!NetHub.CanSendToServer(client)) return false;
 
         client.Player.Send(new OpsBaseOrderMessage
         {
@@ -292,16 +288,16 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             Side = side,
             Order = order,
             Module = module,
-            X = FiniteOrZero(x),
-            Z = FiniteOrZero(z),
+            X = x,
+            Z = z,
         });
         return true;
     }
 
-    internal void ReceiveSnapshot(INetworkPlayer _, OpsSnapshotMessage msg)
+    internal void ReceiveSnapshot(INetworkPlayer sender, OpsSnapshotMessage msg)
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
-        if (msg.Protocol != ProtocolVersion) return;
+        if (msg.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches, msg.OpsWithoutFob);
     }
 
@@ -335,7 +331,6 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         WarOpsResult res = owner.ExecuteActionFromNet(
             playerSide, PlayerIdentity.Of(player), (WarOpsActionId)msg.ActionId, msg.ZoneId, msg.LinkId, msg.UnitId, msg.X, msg.Z, msg.Mode);
         SendReply(sender, res.Accepted, res.CausalSentence);
-        if (res.Accepted) BroadcastSnapshots();
     }
 
     internal void ReceiveBaseOrder(INetworkPlayer sender, OpsBaseOrderMessage msg)
@@ -370,10 +365,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         SendReply(sender, accepted, sentence);
     }
 
-    internal void ReceiveCallReply(INetworkPlayer _, OpsCallReplyMessage reply)
+    internal void ReceiveCallReply(INetworkPlayer sender, OpsCallReplyMessage reply)
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
-        if (reply.Protocol != ProtocolVersion) return;
+        if (reply.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteReply(reply.Accepted, NetText.Clip(reply.CausalSentence, MaxSentenceLength));
     }
 
@@ -509,9 +504,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         for (int i = 0; i < sc; i++) w.WritePackedInt32(siteIds[i]);
     }
 
-    private static OpsBaseWire ReadBase(NetworkReader r)
+    private static bool TryReadBase(NetworkReader r, out OpsBaseWire b)
     {
-        var b = new OpsBaseWire
+        b = new OpsBaseWire
         {
             Id = r.ReadPackedInt32(),
             Owner = r.ReadUInt64(),
@@ -534,7 +529,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         b.DefendersTotal = r.ReadByte();
         b.BreachedMask = r.ReadUInt16();
         b.Authority = OpsAuthority.Of(r.ReadByte(), r.ReadByte(), r.ReadByte());
-        int mc = Math.Min((int)r.ReadByte(), OpsDoctrine.ModuleCount);
+        int mc = r.ReadByte();
+        if (mc > OpsDoctrine.ModuleCount) return false;
         var modules = mc > 0 ? new OpsModuleWire[mc] : Array.Empty<OpsModuleWire>();
         int kept = 0;
         for (int i = 0; i < mc; i++)
@@ -555,11 +551,12 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         }
         if (kept < modules.Length) Array.Resize(ref modules, kept);
         b.Modules = modules;
-        int sc = Math.Min((int)r.ReadByte(), MaxSiteKinds);
+        int sc = r.ReadByte();
+        if (sc > MaxSiteKinds) return false;
         var siteIds = new int[MaxSiteKinds];
         for (int i = 0; i < sc; i++) siteIds[i] = r.ReadPackedInt32();
         b.SiteIds = siteIds;
-        return b;
+        return true;
     }
 
     private static byte Level(byte v) => Math.Min(v, OpsDoctrine.MaxLevel);
@@ -574,7 +571,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
 
         int rev = r.ReadPackedInt32();
         bool opsWithoutFob = r.ReadBoolean();
-        int sc = Math.Clamp(r.ReadPackedInt32(), 0, MaxSites);
+        // A clamped count would leave unread records in the next field. Reject the entire snapshot.
+        int sc = r.ReadPackedInt32();
+        if ((uint)sc > MaxSites) return default;
         var sites = sc > 0 ? new WarOpsSiteView[sc] : Array.Empty<WarOpsSiteView>();
         for (int i = 0; i < sc; i++)
         {
@@ -624,7 +623,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 Finite(phaseUntil), action, OpsOrders.Valid(action, mode) ? mode : (byte)0, activeFrom);
         }
 
-        int jc = Math.Clamp(r.ReadPackedInt32(), 0, MaxJams);
+        int jc = r.ReadPackedInt32();
+        if ((uint)jc > MaxJams) return default;
         var jams = jc > 0 ? new OpsJamWire[jc] : Array.Empty<OpsJamWire>();
         for (int i = 0; i < jc; i++)
         {
@@ -645,11 +645,14 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             };
         }
 
-        int bc = Math.Clamp(r.ReadPackedInt32(), 0, MaxBases);
+        int bc = r.ReadPackedInt32();
+        if ((uint)bc > MaxBases) return default;
         var bases = bc > 0 ? new OpsBaseWire[bc] : Array.Empty<OpsBaseWire>();
-        for (int i = 0; i < bc; i++) bases[i] = ReadBase(r);
+        for (int i = 0; i < bc; i++)
+            if (!TryReadBase(r, out bases[i])) return default;
 
-        int lc = Math.Min((int)r.ReadByte(), MaxLaunches);
+        int lc = r.ReadByte();
+        if (lc > MaxLaunches) return default;
         var launches = lc > 0 ? new OpsLaunchWire[lc] : Array.Empty<OpsLaunchWire>();
         for (int i = 0; i < lc; i++)
             launches[i] = new OpsLaunchWire
@@ -696,12 +699,17 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteString(NetText.Clip(m.CausalSentence, MaxSentenceLength));
     }
 
-    internal static OpsCallReplyMessage ReadCallReply(NetworkReader r) => new OpsCallReplyMessage
+    internal static OpsCallReplyMessage ReadCallReply(NetworkReader r)
     {
-        Protocol = r.ReadByte(),
-        Accepted = r.ReadBoolean(),
-        CausalSentence = NetText.Clip(r.ReadString(), MaxSentenceLength),
-    };
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new OpsCallReplyMessage { Protocol = protocol };
+        return new OpsCallReplyMessage
+        {
+            Protocol = protocol,
+            Accepted = r.ReadBoolean(),
+            CausalSentence = NetText.Clip(r.ReadString(), MaxSentenceLength),
+        };
+    }
 
     internal static void WriteBaseOrder(NetworkWriter w, OpsBaseOrderMessage m)
     {
@@ -713,15 +721,20 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteSingle(FiniteOrZero(m.Z));
     }
 
-    internal static OpsBaseOrderMessage ReadBaseOrder(NetworkReader r) => new OpsBaseOrderMessage
+    internal static OpsBaseOrderMessage ReadBaseOrder(NetworkReader r)
     {
-        Protocol = r.ReadByte(),
-        Side = r.ReadByte(),
-        Order = r.ReadByte(),
-        Module = r.ReadByte(),
-        X = r.ReadSingle(),
-        Z = r.ReadSingle(),
-    };
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new OpsBaseOrderMessage { Protocol = protocol };
+        return new OpsBaseOrderMessage
+        {
+            Protocol = protocol,
+            Side = r.ReadByte(),
+            Order = r.ReadByte(),
+            Module = r.ReadByte(),
+            X = r.ReadSingle(),
+            Z = r.ReadSingle(),
+        };
+    }
 
     private static float FiniteOrZero(float v) => float.IsFinite(v) ? v : 0f;
 }

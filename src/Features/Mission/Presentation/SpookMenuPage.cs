@@ -308,7 +308,7 @@ internal static class SpookMenuPage
         private readonly string statusOut, statusOffline, statusIdle;
         private bool dossierLoaded, refreshed;
         private SpookBoss? shownActive;
-        private bool shownBeaten, shownAvailable, shownHost, shownRemote, shownAirborne, shownKaijuBodyOut;
+        private bool shownBeaten, shownAvailable, shownHost, shownRemote, shownAirborne, shownKaijuBodyOut, shownSealed;
         private string shownTelemetry;
         private int styledGen = -1;
 
@@ -357,7 +357,6 @@ internal static class SpookMenuPage
             spawn.SingleLine();
             send = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.Banish, banish, AvButtonStyle.Danger, AvIcon.X));
             send.SingleLine();
-            AvTip.Set(send.Rect, "End the encounter without recording a defeat.");
             AvTip.Set(artFrame.rectTransform, theme.FileLabel + " reconnaissance dossier.");
 
             Restyle();
@@ -509,8 +508,10 @@ internal static class SpookMenuPage
             bool out_ = active == theme.Boss;
             bool soloBlocked = !theme.MultiplayerOk && remoteClients;
             bool groundedBlocked = !theme.MultiplayerOk && !airborne;
+            bool sealedInHell = HellDimension.Inside;
 
-            string blocked = !host ? "Only the session host can summon."
+            string blocked = sealedInHell ? HellGate.SealedMessage
+                : !host ? "Only the session host can summon."
                 : !available ? (theme.Boss == SpookBoss.Gigafly ? "Module offline · enable Gigafly airframe." : "Module offline · enable Kaiju module.")
                 : soloBlocked ? "Unavailable with remote pilots connected."
                 : groundedBlocked ? "Enter an aircraft first."
@@ -518,7 +519,7 @@ internal static class SpookMenuPage
 
             if (refreshed && active == shownActive && beaten == shownBeaten && available == shownAvailable &&
                 host == shownHost && remoteClients == shownRemote && airborne == shownAirborne &&
-                kaijuBodyOut == shownKaijuBodyOut && liveTelemetry == shownTelemetry) return;
+                kaijuBodyOut == shownKaijuBodyOut && sealedInHell == shownSealed && liveTelemetry == shownTelemetry) return;
 
             refreshed = true;
             shownActive = active;
@@ -528,9 +529,10 @@ internal static class SpookMenuPage
             shownRemote = remoteClients;
             shownAirborne = airborne;
             shownKaijuBodyOut = kaijuBodyOut;
+            shownSealed = sealedInHell;
             shownTelemetry = liveTelemetry;
 
-            AvBind.Text(status, out_ ? statusOut : !available ? statusOffline : statusIdle);
+            AvBind.Text(status, out_ && !sealedInHell ? statusOut : !available ? statusOffline : statusIdle);
             AvBind.Text(record, beaten ? "CONTAINED · DEFEAT ON FILE" : "UNCONTAINED · NO DEFEAT");
 
             bool hasTelemetry = out_ && !string.IsNullOrEmpty(liveTelemetry);
@@ -542,7 +544,8 @@ internal static class SpookMenuPage
             AvTip.Set(spawn.Rect, !canSummon ? blocked
                 : active.HasValue ? "Replace the active encounter with " + theme.Name + "."
                 : "Start the " + theme.Name + " encounter.");
-            spawn.Label = !host ? MfdStrings.Extras.HostOnlyLabel
+            spawn.Label = sealedInHell ? "SEALED"
+                : !host ? MfdStrings.Extras.HostOnlyLabel
                 : !available ? MfdStrings.Extras.ModuleOffline
                 : soloBlocked ? MfdStrings.Extras.SoloOnlyLabel
                 : groundedBlocked ? MfdStrings.Extras.GetAirborne
@@ -550,7 +553,8 @@ internal static class SpookMenuPage
                 : active.HasValue ? MfdStrings.Extras.ReplaceActive
                 : MfdStrings.Extras.Summon;
             spawn.Interactable = canSummon;
-            send.Interactable = host && (out_ || kaijuBodyOut);
+            AvTip.Set(send.Rect, sealedInHell ? HellGate.SealedMessage : "End the encounter without recording a defeat.");
+            send.Interactable = !sealedInHell && host && (out_ || kaijuBodyOut);
         }
     }
 

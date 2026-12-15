@@ -43,10 +43,10 @@ internal static class SkylarkMaterials
         if (nativeSkin == null)
         {
             Material source = skin[0].sharedMaterial;
-            Texture color = SkylarkWingSkin.Patch(OwnTexture(source, "_BaseMap", "_Basecolor"), "Base", false);
-            Texture normal = SkylarkWingSkin.Patch(OwnTexture(source, "_BumpMap", "_Normal"), "Normal", true);
-            Texture metallic = SkylarkWingSkin.Patch(OwnTexture(source, "_MetallicGlossMap", "_Metallic"), "Ms", true);
-            Texture ao = SkylarkWingSkin.Patch(OwnTexture(source, "_OcclusionMap", "_AO"), "Ao", true);
+            Texture color = SkylarkWingSkin.Patch(OwnTexture(source, "_BaseMap", "_Basecolor"));
+            Texture normal = OwnTexture(source, "_BumpMap", "_Normal");
+            Texture metallic = OwnTexture(source, "_MetallicGlossMap", "_Metallic");
+            Texture ao = OwnTexture(source, "_OcclusionMap", "_AO");
             Material donor = null;
             foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
             {
@@ -190,45 +190,59 @@ internal sealed class SkylarkPartMaterials : MonoBehaviour
     }
 }
 
-// The pack's upper-wing panels carry rivet rows, seams and patchy per-panel tones. The pack has no authoring source to rebake,
-// so the two wing islands (bottom-left corner of the skin atlas) are pasted over a copy of each map once, when the template is
-// built. The patch images come from Assets/wing_patch.py.
+// The upper wings and cockpit stencils share the colour atlas. Leave the pack's BC5 normal,
+// metal/gloss and AO maps intact, including the baked shadows under the formation lights.
 internal static class SkylarkWingSkin
 {
-    private const float RegionU = 800f / 4096f, RegionV = 836f / 4096f;
-
-    internal static Texture Patch(Texture source, string map, bool linear)
+    internal static Texture Patch(Texture source)
     {
         if (GameManager.IsHeadless || source == null) return source;
-        Texture2D patch = Load("BoscaliSummer.Skylark.Wing" + map + ".png", linear);
-        Texture2D mask = Load("BoscaliSummer.Skylark.WingMask.png", true);
+        Texture2D patch = null, mask = null, cheeks = null, result = null;
         RenderTexture previous = RenderTexture.active;
-        RenderTexture copy = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32,
-            linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
-        Texture2D result = null;
+        RenderTexture copy = null;
         try
         {
+            patch = Load("BoscaliSummer.Skylark.WingBase.png", false);
+            mask = Load("BoscaliSummer.Skylark.WingMask.png", true);
             if (patch == null || mask == null) return source;
+            int width = patch.width, height = patch.height, stride = source.width;
+            if (mask.width != width || mask.height != height ||
+                width * 4096 != stride * 800 || height * 4096 != source.height * 836)
+                throw new InvalidOperationException("Wing paint and skin atlas scales differ.");
+            copy = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             Graphics.Blit(source, copy);
             RenderTexture.active = copy;
-            result = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true, linear)
+            result = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true, false)
             {
                 name = source.name + "_Wing", hideFlags = HideFlags.DontUnloadUnusedAsset,
                 wrapMode = source.wrapMode, filterMode = FilterMode.Trilinear, anisoLevel = Mathf.Max(1, source.anisoLevel)
             };
             result.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
-            int width = Mathf.CeilToInt(source.width * RegionU), height = Mathf.CeilToInt(source.height * RegionV);
-            Color32[] pixels = result.GetPixels32();
+            // GetPixelData gives a view into the readable atlas. Only the small patch and mask need managed arrays.
+            var pixels = result.GetPixelData<Color32>(0);
+            Color32[] paint = patch.GetPixels32(), coverage = mask.GetPixels32();
             for (int y = 0; y < height; y++)
                 for (int x = 0; x < width; x++)
                 {
-                    float u = (x + .5f) / width, v = (y + .5f) / height;
-                    float amount = mask.GetPixelBilinear(u, v).r;
-                    if (amount <= 0f) continue;
-                    int i = y * source.width + x;
-                    pixels[i] = Color32.Lerp(pixels[i], patch.GetPixelBilinear(u, v), amount);
+                    int p = y * width + x;
+                    byte amount = coverage[p].r;
+                    if (amount == 0) continue;
+                    int i = y * stride + x;
+                    pixels[i] = Color32.Lerp(pixels[i], paint[p], amount / 255f);
                 }
-            result.SetPixels32(pixels);
+            cheeks = Load("BoscaliSummer.Skylark.Cheeks.png", false);
+            if (cheeks != null && cheeks.width == 384 && cheeks.height == 148 && stride == 4096 && source.height == 4096)
+            {
+                // wing_patch.py stacks two upright charts. The starboard UV island
+                // is rotated clockwise, and Unity's texture rows start at the bottom.
+                Color32[] marks = cheeks.GetPixels32();
+                for (int y = 0; y < 74; y++)
+                    for (int x = 0; x < 384; x++)
+                    {
+                        pixels[(4095 - 2584 - y) * stride + 700 + x] = marks[(147 - y) * 384 + x];
+                        pixels[(4095 - 3696 - x) * stride + 1376 + 73 - y] = marks[(73 - y) * 384 + x];
+                    }
+            }
             result.Apply(true);
             result.Compress(true);
             result.Apply(false, true);
@@ -236,16 +250,17 @@ internal static class SkylarkWingSkin
         }
         catch (Exception error)
         {
-            Debug.LogWarning("[Skylark] wing skin patch for " + map + " skipped: " + error.Message);
+            Debug.LogWarning("[Skylark] wing paint skipped: " + error.Message);
             if (result != null) Object.Destroy(result);
             return source;
         }
         finally
         {
             RenderTexture.active = previous;
-            RenderTexture.ReleaseTemporary(copy);
+            if (copy != null) RenderTexture.ReleaseTemporary(copy);
             if (patch != null) Object.Destroy(patch);
             if (mask != null) Object.Destroy(mask);
+            if (cheeks != null) Object.Destroy(cheeks);
         }
     }
 
@@ -307,11 +322,11 @@ internal static class SkylarkMeshKit
     internal static Material BurntBulkhead => burntBulkhead != null ? burntBulkhead : (burntBulkhead = Coat("BurntBulkhead", new Color(.11f, .12f, .11f), .18f, .22f));
 
     internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Trimmed(Coat("ConsoleDark", new Color(.095f, .11f, .125f), .12f, .28f)));
-    internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.135f, .145f, .16f), .10f, .30f)));
-    internal static Material KnobBlack => knobBlack != null ? knobBlack : (knobBlack = Coat("KnobBlack", new Color(.035f, .036f, .04f), .05f, .35f));
-    internal static Material DashTrim => dashTrim != null ? dashTrim : (dashTrim = Trimmed(Coat("DashTrim", new Color(.19f, .20f, .215f), .10f, .30f)));
+    internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.194f, .214f, .228f), .08f, .28f)));
+    internal static Material KnobBlack => knobBlack != null ? knobBlack : (knobBlack = Coat("KnobBlack", new Color(.070f, .079f, .085f), .04f, .27f));
+    internal static Material DashTrim => dashTrim != null ? dashTrim : (dashTrim = Trimmed(Coat("DashTrim", new Color(.236f, .252f, .268f), .12f, .32f)));
     // Untrimmed: bezels and frames carry their edges in geometry, and the 0..1 trim border would stretch across thin members.
-    internal static Material DashFrame => dashFrame != null ? dashFrame : (dashFrame = Coat("DashFrame", new Color(.17f, .18f, .195f), .25f, .42f));
+    internal static Material DashFrame => dashFrame != null ? dashFrame : (dashFrame = Coat("DashFrame", new Color(.285f, .302f, .316f), .38f, .40f));
     internal static Material HandleWhite => handleWhite != null ? handleWhite : (handleWhite = Coat("HandleWhite", new Color(.55f, .55f, .53f), .02f, .30f));
     internal static Material ConsoleWhite =>consoleWhite != null ? consoleWhite : (consoleWhite = Coat("ConsoleWhite", new Color(.82f, .82f, .80f), .02f, .40f));
     internal static Material SwitchRed => switchRed != null ? switchRed : (switchRed = Coat("SwitchRed", new Color(.62f, .13f, .12f), .15f, .42f));
@@ -772,10 +787,12 @@ internal static class SkylarkMeshKit
 internal sealed class SkylarkAnimation : MonoBehaviour
 {
     private static readonly int BaseColor = ShaderIds.BaseColor;
-    [SerializeField] private Transform[] ducts, rotors, vanes, airbrakes, airbrakePistons, airbrakeLugs, flaps;
+    private const float BlurStart = .10f, BlurFull = .28f;
+    [SerializeField] private Transform[] ducts, ductArt, rotors, vanes, airbrakes, airbrakePistons, airbrakeLugs, flaps;
     [SerializeField] private Transform[] canopyBarrels, canopyRods, canopyBasePins, canopyBowPins;
     [SerializeField] private Transform canopyHinge;
-    [SerializeField] private Renderer[] rotorMeshes, rotorBlur, rotorHubs;
+    [SerializeField] private Renderer[] rotorMeshes, rotorBlur;
+    [SerializeField] private Material fadingBlades;
     [SerializeField] private UnitPart airbrakePart;
     [SerializeField] private UnitPart[] fanParts, flapParts;
     private Quaternion[] ductRest, rotorRest, vaneRest, airbrakeRest;
@@ -793,9 +810,9 @@ internal sealed class SkylarkAnimation : MonoBehaviour
     private readonly float[] cruiseProportion = { .2900f, .2900f, .2100f, .2100f };
     private float alphaLimiter;
     private float airbrakeAmount;
-    private float lastBlurStrength = -1f;
+    private float shownTilt = 90f;
     private MaterialPropertyBlock blurProperties;
-    private Color blurTint;
+    private Color bladeTint;
     private bool balanced;
 
     internal float AirbrakeAngle => airbrakeAmount * 42f;
@@ -804,19 +821,38 @@ internal sealed class SkylarkAnimation : MonoBehaviour
     internal void Configure(Dictionary<string, Transform> nodes)
     {
         string[] suffixes = { "FL", "FR", "RL", "RR" };
-        ducts = new Transform[4]; rotors = new Transform[4]; vanes = new Transform[8];
-        rotorMeshes = new Renderer[4]; rotorBlur = new Renderer[4]; rotorHubs = new Renderer[4];
+        ducts = new Transform[4]; ductArt = new Transform[4]; rotors = new Transform[4]; vanes = new Transform[8];
+        rotorMeshes = new Renderer[4]; rotorBlur = new Renderer[4];
         fanParts = new UnitPart[4];
         for (int i = 0; i < 4; i++)
         {
             ducts[i] = nodes["Duct_" + suffixes[i]];
+            ductArt[i] = nodes["DuctArt_" + suffixes[i]];
             fanParts[i] = ducts[i].GetComponentInParent<UnitPart>(true);
             rotors[i] = nodes["Rotor_" + suffixes[i]];
             rotorMeshes[i] = rotors[i].GetComponent<Renderer>();
             rotorBlur[i] = nodes["Rotor_" + suffixes[i] + "_Blur"].GetComponent<Renderer>();
-            rotorHubs[i] = nodes["Rotor_" + suffixes[i] + "_Hub"].GetComponent<Renderer>();
+            rotorMeshes[i].enabled = true;
+            rotorBlur[i].enabled = false;
             vanes[i * 2] = nodes["ExitVane_" + suffixes[i] + "_A"];
             vanes[i * 2 + 1] = nodes["ExitVane_" + suffixes[i] + "_B"];
+        }
+        // Share one transparent version across all four fans and all aircraft. Stopped blades
+        // keep the normal opaque material, depth writes and shadows.
+        Material blur = rotorBlur[0].sharedMaterial;
+        Material blades = SkylarkMeshKit.FanComposite;
+        if (blur != null && blur.HasProperty(BaseColor) && blades != null && blades.HasProperty(BaseColor))
+        {
+            fadingBlades = new Material(blur)
+            {
+                name = "BS_Skylark_FadingBlades", hideFlags = HideFlags.DontUnloadUnusedAsset,
+                renderQueue = blur.renderQueue - 1
+            };
+            fadingBlades.SetTexture(ShaderIds.BaseMap, Texture2D.whiteTexture);
+            fadingBlades.SetFloat(ShaderIds.Metallic, blades.GetFloat(ShaderIds.Metallic));
+            fadingBlades.SetFloat(ShaderIds.Smoothness, blades.GetFloat(ShaderIds.Smoothness));
+            fadingBlades.SetFloat("_Cull", (float)CullMode.Back);
+            fadingBlades.SetShaderPassEnabled("ShadowCaster", false);
         }
         Transform FindOpt(string k) => nodes.TryGetValue(k, out Transform t) ? t : null;
         airbrakes = new[] { FindOpt("Airbrake_L"), FindOpt("Airbrake_R") };
@@ -845,12 +881,10 @@ internal sealed class SkylarkAnimation : MonoBehaviour
         flyByWire = GetComponentInChildren<ControlsFilter>().flyByWire;
         alphaLimiter = flyByWire.alphaLimiterStrength;
         engine = GetComponentInChildren<Turbofan>();
-        Material blur = rotorBlur[0] != null ? rotorBlur[0].sharedMaterial : null;
-        if (blur != null && blur.HasProperty(BaseColor))
+        if (fadingBlades != null)
         {
             blurProperties = new MaterialPropertyBlock();
-            // Dark satin grey haze: seven slim blades blur into a solid-reading disc (alpha .55..76 with blurStrength) that hides the stators.
-            blurTint = new Color(.20f, .21f, .23f, .46f);
+            bladeTint = SkylarkMeshKit.FanComposite.GetColor(BaseColor);
         }
         ductRest = new Quaternion[4]; rotorRest = new Quaternion[4]; vaneRest = new Quaternion[8];
         for (int i = 0; i < 4; i++) { ductRest[i] = ducts[i].localRotation; rotorRest[i] = rotors[i].localRotation; }
@@ -917,42 +951,27 @@ internal sealed class SkylarkAnimation : MonoBehaviour
         }
         float rpm = engine != null ? engine.GetRPMRatio() : 0f;
         ControlInputs inputs = aircraft.GetInputs();
-        bool blurred = rpm > .30f;
-        float blurStrength = Mathf.Lerp(1.20f, 1.65f, Mathf.InverseLerp(.30f, 1f, rpm));
-        bool updateBlur = blurred && blurProperties != null && Mathf.Abs(blurStrength - lastBlurStrength) > .02f;
-        Color tint = blurTint;
-        tint.a *= blurStrength;
+        // The donor starts at zero and the local flight mode can seed 90 degrees in one tick.
+        // Take up the difference at the swivel rate, including across long spawn frames.
+        float dt = Time.deltaTime;
+        shownTilt = Mathf.MoveTowards(shownTilt, propulsion.angle, Mathf.Min(270f * dt, 9f));
+        Quaternion tilt = Quaternion.AngleAxis(propulsion.angle - 90f, Vector3.right);
+        Quaternion correction = Quaternion.AngleAxis(shownTilt - propulsion.angle, Vector3.right);
         for (int i = 0; i < 4; i++)
         {
             if (ducts[i] == null || rotors[i] == null) continue;
             bool detached = fanParts != null && i < fanParts.Length && fanParts[i] != null && fanParts[i].IsDetached();
             bool fanDead = detached || (damage != null && damage.FanHealth(i) <= 0f);
-            fanRpm[i] = fanDead ? Mathf.MoveTowards(fanRpm[i], 0f, Time.deltaTime * .45f) : rpm;
-            fanPhase[i] = (fanPhase[i] + fanRpm[i] * 5400f * Time.deltaTime) % 360f;
-            bool fanBlurred = fanRpm[i] > .30f;
-
-            if (!detached) ducts[i].localRotation = ductRest[i] * Quaternion.AngleAxis(propulsion.angle - 90f, Vector3.right);
-            rotors[i].localRotation = rotorRest[i] * Quaternion.AngleAxis(fanPhase[i] * (i == 0 || i == 3 ? 1f : -1f), Vector3.forward);
-            if (rotorMeshes[i] != null) rotorMeshes[i].enabled = !fanBlurred;
-            if (rotorBlur[i] != null)
-            {
-                rotorBlur[i].enabled = fanBlurred;
-                if (fanBlurred && updateBlur)
-                {
-                    rotorBlur[i].GetPropertyBlock(blurProperties);
-                    blurProperties.SetColor(BaseColor, tint);
-                    rotorBlur[i].SetPropertyBlock(blurProperties);
-                }
-            }
-            if (rotorHubs[i] != null) rotorHubs[i].enabled = fanBlurred;
+            SpinFan(i, rpm, fanDead, dt);
             if (!detached)
             {
+                ducts[i].localRotation = ductRest[i] * tilt;
+                ductArt[i].localRotation = correction;
                 float vane = Mathf.Clamp(inputs.yaw * (i % 2 == 0 ? -15f : 15f), -15f, 15f);
                 if (vanes[i * 2] != null) vanes[i * 2].localRotation = vaneRest[i * 2] * Quaternion.AngleAxis(vane, Vector3.right);
                 if (vanes[i * 2 + 1] != null) vanes[i * 2 + 1].localRotation = vaneRest[i * 2 + 1] * Quaternion.AngleAxis(vane, Vector3.right);
             }
         }
-        if (updateBlur) lastBlurStrength = blurStrength;
 
         if (airbrakePart == null || !airbrakePart.IsDetached())
         {
@@ -966,7 +985,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
                 {
                     if (airbrakes[i] != null) airbrakes[i].localRotation = airbrakeRest[i] * Quaternion.AngleAxis(42f * airbrakeAmount, Vector3.right);
                     if (airbrakePistons[i] != null && airbrakeLugs[i] != null)
-                        airbrakePistons[i].LookAt(airbrakeLugs[i].position, aircraft.transform.up);
+                        SkylarkExterior.SeatPiston(airbrakePistons[i], airbrakeLugs[i], aircraft.transform.up);
                 }
             }
         }
@@ -998,6 +1017,45 @@ internal sealed class SkylarkAnimation : MonoBehaviour
                     if (showStruts && canopyBasePins[i] != null) canopyRods[i].LookAt(canopyBasePins[i].position, aircraft.transform.up);
                 }
             }
+        }
+    }
+
+    private void SpinFan(int i, float target, bool dead, float dt)
+    {
+        float previous = fanRpm[i];
+        float rpm = fanRpm[i] = Mathf.MoveTowards(previous, dead ? 0f : target, Mathf.Min((dead ? .45f : 1.6f) * dt, .03f));
+        // Beyond half a blade spacing per rendered frame, the nearest blade appears to
+        // move backwards. Bound the visible step even during a hitch or a slow spool-down.
+        const float maxStep = .4f * 360f / SkylarkDucts.Blades;
+        float advance = Mathf.Min(maxStep, .5f * (previous + rpm) * 5400f * dt);
+        fanPhase[i] = (fanPhase[i] + advance) % 360f;
+        rotors[i].localRotation = rotorRest[i] * Quaternion.AngleAxis(fanPhase[i] * (i == 0 || i == 3 ? 1f : -1f), Vector3.forward);
+        if (rpm == previous) return;
+
+        Renderer blades = rotorMeshes[i], disc = rotorBlur[i];
+        if (blades == null || disc == null) return;
+        bool fade = blurProperties != null && rpm > BlurStart && rpm < BlurFull;
+        bool wasFading = blurProperties != null && previous > BlurStart && previous < BlurFull;
+        if (fade != wasFading) blades.sharedMaterial = fade ? fadingBlades : SkylarkMeshKit.FanComposite;
+        blades.enabled = rpm < BlurFull;
+        disc.enabled = fade || rpm >= BlurFull;
+        if (blurProperties == null) return;
+
+        float mix = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BlurStart, BlurFull, rpm));
+        if (fade || wasFading)
+        {
+            Color tint = bladeTint;
+            if (fade) tint.a = 1f - mix;
+            blades.GetPropertyBlock(blurProperties);
+            blurProperties.SetColor(BaseColor, tint);
+            blades.SetPropertyBlock(blurProperties);
+        }
+        if (mix > 0f)
+        {
+            float opacity = Mathf.Lerp(.68f, .94f, Mathf.InverseLerp(BlurFull, 1f, rpm));
+            disc.GetPropertyBlock(blurProperties);
+            blurProperties.SetColor(BaseColor, new Color(.68f, .70f, .74f, opacity * mix));
+            disc.SetPropertyBlock(blurProperties);
         }
     }
 
@@ -1040,7 +1098,10 @@ internal static class SkylarkLights
         var records = new NavLights.NavLight[4];
         records[0] = Bind(manager, aircraft, nodes["NavLight_L"], left, "L", new Color(1f, .04f, .015f), null);
         records[1] = Bind(manager, aircraft, nodes["NavLight_R"], right, "R", new Color(.02f, 1f, .10f), null);
-        records[2] = Bind(manager, aircraft, nodes["NavLight_Tail"], landing, "Tail", new Color(1f, .94f, .83f), null, false);
+        // The small rectangular housing faces aft, just below the exhaust lip.
+        Transform tail = nodes["NavLight_Tail"];
+        tail.position += aircraft.transform.TransformVector(new Vector3(0f, -.009f, -.027f) * (SkylarkTemplate.Scale / 1.15f));
+        records[2] = Bind(manager, aircraft, tail, landing, "Tail", new Color(1f, .94f, .83f), null, false);
 
         LandingGear gear = null;
         foreach (LandingGear g in aircraft.GetComponentsInChildren<LandingGear>(true))
@@ -1113,6 +1174,12 @@ internal static class SkylarkLights
             ? Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward)
             : Quaternion.LookRotation(aircraft.transform.forward - aircraft.transform.up * .08f, aircraft.transform.up);
         go.transform.localScale = Vector3.one * (gear == null ? .019f : .035f);
+        bool tailLens = suffix == "Tail";
+        if (tailLens)
+        {
+            go.transform.rotation = Quaternion.LookRotation(-aircraft.transform.forward, aircraft.transform.up);
+            go.transform.localScale = new Vector3(.031f, .010f, .014f);
+        }
         go.AddComponent<MeshFilter>().sharedMesh = Lens();
         MeshRenderer lens = go.AddComponent<MeshRenderer>();
         lens.sharedMaterial = donor.renderer.sharedMaterial;
@@ -1139,6 +1206,14 @@ internal static class SkylarkLights
         }
         if (gear == null)
         {
+            // The navigation lenses are open underneath. Seat their rims in
+            // shallow, tapered bezels that follow the same detachable parts.
+            SkylarkMeshKit.AircraftPart("Fittings_NavBezel_" + suffix, aircraft.transform, anchor, anchor.position,
+                SkylarkTemplate.Scale / 1.15f, SkylarkMeshKit.DarkAlloy, b =>
+                {
+                    if (tailLens) b.BevelBox(Vector3.forward * .0035f, new Vector3(.081f, .029f, .007f), .0015f);
+                    else b.Cylinder(Vector3.down * .012f, Vector3.zero, .026f, .021f, 16);
+                }, castShadows: false);
             var point = new GameObject("SkylarkNavGlow_" + suffix);
             point.transform.SetParent(anchor, false);
             Light light = point.AddComponent<Light>();

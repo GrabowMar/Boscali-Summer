@@ -215,8 +215,12 @@ internal sealed class ModuleContext
             Component component = installedComponents[i];
             if (component != null && component is MonoBehaviour behaviour)
             {
-                behaviour.enabled = false;
-                behaviour.StopAllCoroutines();
+                try
+                {
+                    behaviour.enabled = false;
+                    if (behaviour != null) behaviour.StopAllCoroutines();
+                }
+                catch (Exception error) { Logger.LogWarning("Module component disable failed: " + error); }
             }
         }
 
@@ -233,7 +237,9 @@ internal sealed class ModuleContext
         for (int i = installedComponents.Count - 1; i >= 0; i--)
         {
             Component component = installedComponents[i];
-            if (component != null) UnityEngine.Object.DestroyImmediate(component);
+            if (component == null) continue;
+            try { UnityEngine.Object.DestroyImmediate(component); }
+            catch (Exception error) { Logger.LogWarning("Module component destruction failed: " + error); }
         }
         installedComponents.Clear();
     }

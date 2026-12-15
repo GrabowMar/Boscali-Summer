@@ -97,8 +97,8 @@ internal sealed class RadioProgram : IDisposable
 
     public bool Prepare()
     {
-        if (currentSource == null) currentSource = CreateSource(name + ".Current");
-        if (incomingSource == null) incomingSource = CreateSource(name + ".Incoming");
+        if (currentSource == null) currentSource = CreateSource();
+        if (incomingSource == null) incomingSource = CreateSource();
         try
         {
             currentSource.volume = Level(currentGain);
@@ -340,10 +340,10 @@ internal sealed class RadioProgram : IDisposable
         incomingClipOwned = false;
     }
 
-    private AudioSource CreateSource(string sourceName)
+    private AudioSource CreateSource()
     {
+        // Component.name would rename the shared mod root that hosts both players.
         AudioSource source = host.AddComponent<AudioSource>();
-        source.name = sourceName;
         source.playOnAwake = false;
         source.loop = false;
         source.ignoreListenerPause = true;

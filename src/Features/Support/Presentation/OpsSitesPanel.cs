@@ -382,10 +382,11 @@ internal sealed partial class OpsSitesPanel : MfdPage
             else
             {
                 OpsAuthority auth = c.NoFob ? OpsAuthority.Maximum : ownBase.Authority;
-                int slots = OpsDoctrine.Slots(Math.Max(ownBase.BuiltLevels(levelScratch), (byte)1), auth);
+                int slots = OpsDoctrine.Slots(ownBase.BuiltLevels(levelScratch), auth);
                 int built = ownBase.Doctrine.Built;
                 kpi.Set(2, built.ToString(CultureInfo.InvariantCulture) + "/" + slots.ToString(CultureInfo.InvariantCulture),
-                    ownBase.Moving ? MfdStrings.Operations.Moving : MfdStrings.Operations.Slots, ownBase.Moving ? AvState.Caution : AvState.Ready);
+                    ownBase.Moving ? MfdStrings.Operations.Moving : OpsPanelText.SlotTag(built, slots),
+                    ownBase.Moving || slots <= 0 || built > slots ? AvState.Caution : AvState.Ready);
             }
             kpi.Set(3, live.ToString(CultureInfo.InvariantCulture), live > 0 ? MfdStrings.Operations.Running : MfdStrings.Operations.Idle,
                 live > 0 ? AvState.Caution : AvState.Inert);
@@ -552,7 +553,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         if (c.Side == 0) { Console.Footer.Set(MfdStrings.Operations.OpsStandbyNoActiveTheater, AvState.Inert); return; }
         if (tab == TabFob) { BindFobFooter(in c); return; }
         if (c.NoFob) { Console.Footer.Set("NO-FOB CHEAT ACTIVE · Click AIM ON MAP on any mission, then right-click map", AvState.Caution); return; }
-        if (!hasOwnBase) { Console.Footer.Set("Found a FOB on the FOB tab to unlock branch missions", AvState.Info); return; }
+        if (!hasOwnBase) { Console.Footer.Set("Open the FOB tab and select PLACE FOB to unlock missions.", AvState.Info); return; }
         Console.Footer.Set("Click AIM ON MAP on a mission card, then right-click the map", AvState.Ready);
     }
 

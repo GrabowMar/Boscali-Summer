@@ -246,7 +246,12 @@ internal sealed class ChatterAudioBus
         if (up != null) key.PlayOneShot(up);
 
         float seconds = 0f;
-        foreach (AudioClip clip in clips) { seconds += clip.length; queue.Enqueue(clip); }
+        foreach (AudioClip clip in clips)
+        {
+            if (clip == null) continue;
+            seconds += clip.length;
+            queue.Enqueue(clip);
+        }
         voices[0].panStereo = voices[1].panStereo = pan;
         nextStart = now + Lead;
         Feed(now);
@@ -291,6 +296,8 @@ internal sealed class ChatterAudioBus
             int i = turn & 1;
             if (busyUntil[i] > now) return;
             AudioClip clip = queue.Dequeue();
+            // The voice pack can be unloaded while a segment is waiting for its turn.
+            if (clip == null) continue;
             if (nextStart < now + 0.02) nextStart = now + 0.02;
             voices[i].clip = clip;
             voices[i].PlayScheduled(nextStart);

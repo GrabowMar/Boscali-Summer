@@ -604,10 +604,12 @@ internal struct SkywellView
     public bool Active => State != TenderState.Stowed;
 
     // During service the phase clock describes the current job, including any interrupted hold.
-    public float StateAge => StateTenths / 10f + ((Flags & PitFlags.Paused) != 0 ? 0f : Mathf.Max(0f, Time.timeSinceLevelLoad - At));
+    internal SkywellTimers Timers => new SkywellTimers(StateTenths, Cooldown, (Flags & PitFlags.Paused) != 0, At, Time.timeSinceLevelLoad);
+
+    public float StateAge => Timers.Age;
 
     public float CooldownLeft(uint id) =>
-        Released != 0u && Released == id ? Mathf.Max(0f, Cooldown - (Time.timeSinceLevelLoad - At)) : 0f;
+        Released != 0u && Released == id ? Timers.CooldownLeft : 0f;
 }
 
 internal static class SkywellBoard

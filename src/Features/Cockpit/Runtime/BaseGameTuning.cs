@@ -170,12 +170,14 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         }
         catch (Exception error)
         {
-            Plugin.Logger?.LogWarning("Performance: LOD bias tuning failed: " + error.Message);
+            ModLog.WarnOnce("Performance.LodBias", error);
         }
     }
 
     private void SyncShadow(bool want)
     {
+        if (want && shadowApplied && (shadowAsset == null || !ReferenceEquals(GraphicsSettings.currentRenderPipeline, shadowAsset)))
+            SyncShadow(false);
         if (want == shadowApplied) return;
         try
         {
@@ -203,7 +205,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         }
         catch (Exception error)
         {
-            Plugin.Logger?.LogWarning("Performance: shadow cap tuning failed: " + error.Message);
+            ModLog.WarnOnce("Performance.ShadowCap", error);
         }
     }
 
@@ -225,22 +227,22 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     {
         float cap = want ? ClientTuningMath.ClampRenderScale(settings.RenderScale.Value) : scaleCap;
 
-        if (want && scaleApplied && cap != scaleCap)
-        {
-            if (!ReferenceEquals(GraphicsSettings.currentRenderPipeline, scaleAsset))
-            {
-                SyncScale(false);
-            }
-            else
-            {
-                scaleCap = cap;
-                scaleAsset.renderScale = ClientTuningMath.PlanRenderScale(scaleOriginal, true, cap);
-                return;
-            }
-        }
-        if (want == scaleApplied) return;
+        if (want && scaleApplied && (scaleAsset == null || !ReferenceEquals(GraphicsSettings.currentRenderPipeline, scaleAsset)))
+            SyncScale(false);
+
         try
         {
+            if (want && scaleApplied && cap != scaleCap)
+            {
+                // A preset may have lowered the live scale since the last poll.
+                // Only undo the value we installed before applying a different cap.
+                float baseline = ClientTuningMath.RestoreRenderScale(scaleOriginal, scaleAsset.renderScale, scaleCap);
+                scaleAsset.renderScale = ClientTuningMath.PlanRenderScale(baseline, true, cap);
+                scaleOriginal = baseline;
+                scaleCap = cap;
+                return;
+            }
+            if (want == scaleApplied) return;
             if (want)
             {
                 var asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
@@ -265,7 +267,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         }
         catch (Exception error)
         {
-            Plugin.Logger?.LogWarning("Performance: render scale tuning failed: " + error.Message);
+            ModLog.WarnOnce("Performance.RenderScale", error);
         }
     }
 

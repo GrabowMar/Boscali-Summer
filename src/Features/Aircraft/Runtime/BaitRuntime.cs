@@ -24,6 +24,8 @@ internal static class BaitChuteRegistry
 
     internal static void Clear()
     {
+        foreach (Entry entry in Active)
+            if (entry.Missile != null) entry.Missile.onDisableUnit -= OnDisabled;
         Active.Clear();
         ByMissile.Clear();
         SpotScratch.Clear();

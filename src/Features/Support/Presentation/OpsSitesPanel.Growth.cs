@@ -368,8 +368,7 @@ internal sealed partial class OpsSitesPanel
                     ? SetButton(siteBtn, MfdStrings.Operations.Cancel, AvButtonStyle.Default, true, AvIcon.X)
                     : SetButton(siteBtn, MfdStrings.Operations.PlaceFobFormat(Cost(found)), canFound ? AvButtonStyle.Primary : AvButtonStyle.Default, canFound, AvIcon.MapPin);
                 string hint = placing ? MfdStrings.Operations.RightClickOpenLevelGroundInYourTerritory
-                    : c.NoFob ? "Optional (NO-FOB active) · radial compound on open friendly ground ≥ 2.5 km from airfields"
-                    : canFound ? "Radial center-out compound · open friendly ground ≥ 2.5 km from airfields"
+                    : c.NoFob || canFound ? OpsPanelText.PlacementHint(c.NoFob)
                     : MfdStrings.Operations.NeedPoolToFound(Cost(found), Mathf.FloorToInt(c.Balance).ToString(CultureInfo.InvariantCulture) + "P");
                 SetHeader(MfdStrings.Operations.NoFobDeployed, hint, placing ? Cost(found) : "", canFound ? AvState.Info : AvState.Caution);
                 panel.baseCard.SetHighlight(Color.clear, AvInk.State(canFound ? AvState.Info : AvState.Caution));
@@ -674,10 +673,7 @@ internal sealed partial class OpsSitesPanel
             byte core = b != null ? b.BuiltLevels(panel.levelScratch) : (byte)0;
             OpsAuthority auth = c.NoFob ? OpsAuthority.Maximum : b != null ? b.Authority : OpsAuthority.Cleared;
             int totalSlots = b != null ? OpsDoctrine.Slots(core, auth) : 0;
-            int free = b != null ? totalSlots - b.Doctrine.Built : 0;
-            string slotCap = b == null ? "" : free == 1 ? "1 FREE SLOT"
-                : free > 0 ? free.ToString(CultureInfo.InvariantCulture) + " FREE SLOTS" : "SLOTS FULL";
-            panel.pathSection.SetCaption(slotCap);
+            panel.pathSection.SetCaption(b == null ? "" : OpsPanelText.DevelopmentCaption(b.Doctrine.Built, totalSlots));
             AvText.Set(bandBranchSlots, b == null ? "REQUIRES FOB"
                 : b.Doctrine.Built.ToString(CultureInfo.InvariantCulture) + "/" + totalSlots.ToString(CultureInfo.InvariantCulture) + " SLOTS");
 
@@ -854,7 +850,8 @@ internal sealed partial class OpsSitesPanel
             if (b.Moving)
             {
                 float eta = b.Until > gameTime ? b.Until - gameTime : 0f;
-                string txt = "Convoy relocating" + (eta > 0f ? " · ETA " + Clock(eta) : "") + (inbound > 0 ? " (" + inbound + " trucks)" : "");
+                string txt = "Convoy relocating" + (eta > 0f ? " · ETA " + Clock(eta) : "") +
+                    (inbound > 0 ? " (" + AvNum.CountLabel(inbound, "truck", "trucks") + ")" : "");
                 AvText.Set(summary, txt);
                 nextState = AvState.Caution;
             }
@@ -881,7 +878,7 @@ internal sealed partial class OpsSitesPanel
             else
             {
                 string defNote = b.DefendersTotal > 0 ? $" · {b.DefendersAlive}/{b.DefendersTotal} perimeter defenses up" : "";
-                AvText.Set(summary, "All " + b.Modules.Length + " FOB modules parked" + defNote);
+                AvText.Set(summary, AvNum.CountLabel(b.Modules.Length, "FOB module", "FOB modules") + " parked" + defNote);
                 nextState = AvState.Ready;
             }
 

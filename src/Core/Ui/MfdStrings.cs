@@ -1942,6 +1942,7 @@ internal static class MfdStrings
         public const string TacticalCursor = "TACTICAL CURSOR";
         public const string TailFinPaint = "TAIL FIN PAINT";
         public const string TargetCam = "TARGET CAM";
+        public const string ChaseCam = "CHASE CAM";
         public const string TemporalClouds = "TEMPORAL CLOUDS";
         public const string TerrainGhost = "TERRAIN GHOST";
         public const string TerrainImage = "TERRAIN IMAGE";

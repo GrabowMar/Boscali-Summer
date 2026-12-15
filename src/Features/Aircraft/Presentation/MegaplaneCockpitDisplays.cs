@@ -74,6 +74,8 @@ internal sealed class MegaplanePilotControls : MonoBehaviour
                 seat.stick = pilotGrip;
                 seat.stickOnRight = false;
                 seat.throttle = throttleGrip;
+                // Clear the yoke crossbar at full roll without shifting the eye or the column.
+                seat.bodySetback = .04f;
                 // Move from the aft face to the shaft below the thumb switches.
                 seat.stickPalm = new Vector3(.001f, -.054f, .021f);
                 seat.throttlePalm = new Vector3(0f, -.028f, .026f);
@@ -204,7 +206,15 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
         instrument.bridge = mounts[0].GetComponentInParent<AeroPart>(true);
         instrument.readouts = new TextMeshPro[mounts.Length];
         for (int i = 0; i < mounts.Length; i++)
+        {
             instrument.readouts[i] = MakeField(mounts[i], "GrozaReadout_" + Fields[i], font, 59f, 0f, layer, cockpit);
+            // Leave room inside the bezel for a sign and two or more digits of climb rate.
+            TextMeshPro field = instrument.readouts[i];
+            field.fontSizeMin = 9f;
+            field.fontSizeMax = 14f;
+            field.enableAutoSizing = true;
+            field.overflowMode = TextOverflowModes.Truncate;
+        }
 
         instrument.podLenses = new TextMeshPro[instrument.podStates.Length];
         instrument.pods = new AeroPart[instrument.podStates.Length];
@@ -291,8 +301,8 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
     }
 }
 
-/// <summary>One air-data image shared by the captain's and copilot's primary displays.</summary>
-internal sealed class MegaplanePrimaryFlightDisplay : MonoBehaviour
+/// <summary>Draws the shared primary instruments and the slower auxiliary displays for both seats.</summary>
+internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
 {
     private const int Size = 256, Middle = 128;
     private static readonly Color32 Black = new Color32(9, 17, 22, 255);
@@ -306,23 +316,22 @@ internal sealed class MegaplanePrimaryFlightDisplay : MonoBehaviour
     private static readonly Dictionary<char, uint> Glyph = new Dictionary<char, uint>
     {
         ['0']=0x699996, ['1']=0x262227, ['2']=0x69124F, ['3']=0xE1611E, ['4']=0xAAAE22,
-        ['5']=0xF8E11E, ['6']=0x688996, ['7']=0xF12244, ['8']=0x696996, ['9']=0x699716,
+        ['5']=0xF8E11E, ['6']=0x68E996, ['7']=0xF12244, ['8']=0x696996, ['9']=0x699716,
         ['A']=0x69F999, ['D']=0xE9999E, ['F']=0xF8E888, ['G']=0x698B96, ['H']=0x99F999,
         ['K']=0x9ACCA9, ['L']=0x88888F, ['M']=0x9FF999, ['P']=0xE99E88, ['S']=0x78861E,
         ['T']=0xF66666, ['V']=0x999966, ['/']=0x112488, ['+']=0x026F60, ['-']=0x000F00,
-        ['.']=0x000006, [' ']=0,
+        ['B']=0xE9E99E, ['C']=0x788887, ['E']=0xF8E88F, ['I']=0x722227, ['N']=0x9DDBB9,
+        ['O']=0x699996, ['R']=0xE99EA9, ['U']=0x999996, ['W']=0x999FF9, ['Y']=0x996222,
+        ['%']=0x910489, ['.']=0x000006, [' ']=0,
     };
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private AeroPart bridge;
     [SerializeField] private Renderer face;
     private Mesh templateGeometry;
-    private Texture2D texture;
-    private Material glass;
-    private Color32[] pixels;
     private MegaplaneReactor reactor;
     private Vector3 lastUp;
-    private int lastSpeed, lastAltitude, lastHeading, lastClimb;
+    private int lastSpeed, lastAltitude, lastHeading, lastClimb, lastAgl;
     private bool powered;
     private float nextSample;
 
@@ -330,7 +339,7 @@ internal sealed class MegaplanePrimaryFlightDisplay : MonoBehaviour
     {
         if (GameManager.IsHeadless) return;
         if (Shader.Find("Universal Render Pipeline/Lit") == null) return;
-        Renderer face = MegaplanePrimaryFlightFaces.Install(nodes, MegaplaneArt.SystemsDisplay(), layer, out Mesh mesh);
+        Renderer face = MegaplanePrimaryFlightFaces.Install(nodes, MegaplaneArt.SystemsDisplay(), layer, true, out Mesh mesh);
         if (face == null) return;
         var controller = face.gameObject.AddComponent<MegaplanePrimaryFlightDisplay>();
         controller.aircraft = aircraft;
@@ -339,27 +348,22 @@ internal sealed class MegaplanePrimaryFlightDisplay : MonoBehaviour
         // Clones share the template mesh, while each aircraft creates its own texture and glass in Start.
         controller.templateGeometry = mesh;
         cockpit.Add(face);
+        controller.auxiliary = MegaplanePrimaryFlightFaces.Install(nodes, face.sharedMaterial, layer, false,
+            out controller.auxiliaryGeometry);
+        if (controller.auxiliary == null) return;
+        cockpit.Add(controller.auxiliary);
+        controller.pods = new AeroPart[8];
+        for (int i = 0; i < controller.pods.Length; i++)
+            if (nodes.TryGetValue("Pod_" + (i < 4 ? "L" : "R") + (i % 4 + 1), out Transform engine))
+                controller.pods[i] = engine.GetComponentInParent<AeroPart>(true);
     }
 
     private void Start()
     {
         reactor = aircraft.GetComponent<MegaplaneReactor>();
-        texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
-        {
-            name = "Groza flight display pixels", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
-        };
-        pixels = new Color32[Size * Size];
-        glass = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Groza primary flight glass" };
-        glass.SetColor("_BaseColor", Color.black);
-        glass.SetFloat("_Smoothness", 0f);
-        glass.SetFloat("_SpecularHighlights", 0f);
-        glass.SetFloat("_EnvironmentReflections", 0f);
-        glass.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-        glass.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
-        glass.EnableKeyword("_EMISSION");
-        glass.SetTexture("_EmissionMap", texture);
-        glass.SetColor("_EmissionColor", Color.black);
-        face.sharedMaterial = glass;
+        flight = aircraft.GetComponent<MegaplaneFlight>();
+        gear = aircraft.GetComponent<MegaplaneGear>();
+        ramp = aircraft.GetComponent<MegaplaneRamp>();
     }
 
     private void LateUpdate()
@@ -370,105 +374,146 @@ internal sealed class MegaplanePrimaryFlightDisplay : MonoBehaviour
             !bridge.IsDetached() && (reactor == null || reactor.AvailablePower > .04f);
         if (!online)
         {
-            if (powered) glass.SetColor("_EmissionColor", Color.black);
+            if (powered) { panel.Power(false); pages?.Power(false); }
             powered = false;
             return;
         }
 
+        if (panel == null)
+        {
+            panel = new Surface(face, "Groza flight display", Size, 1, 1);
+            if (auxiliary != null) pages = new Surface(auxiliary, "Groza flight pages", PageSize, 3, 2, 2 * LampHeight);
+        }
         Vector3 up = aircraft.transform.InverseTransformDirection(Vector3.up);
+        Vector3 velocity = aircraft.rb.velocity;
         int speed = Mathf.RoundToInt(aircraft.speed * 3.6f);
         int altitude = Mathf.RoundToInt(aircraft.GlobalPosition().y);
+        int agl = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
         int heading = Mathf.RoundToInt(aircraft.transform.eulerAngles.y) % 360;
-        int climb = Mathf.RoundToInt(aircraft.rb.velocity.y * 10f);
-        if (powered && speed == lastSpeed && altitude == lastAltitude && heading == lastHeading &&
+        int climb = Mathf.RoundToInt(velocity.y * 10f);
+        if (!powered || Time.unscaledTime >= nextPages)
+        {
+            nextPages = Time.unscaledTime + .24f;
+            DrawPages(velocity, heading, speed, climb, agl);
+        }
+        if (powered && speed == lastSpeed && altitude == lastAltitude && agl == lastAgl && heading == lastHeading &&
             climb == lastClimb && (up-lastUp).sqrMagnitude < .000001f) return;
 
-        Array.Fill(pixels, Black);
+        panel.Clear();
         DrawHorizon(up);
-        Tape(3, speed, 20, "SPD", "KM/H");
-        Tape(208, altitude, 100, "ALT", "M");
-        Text(8, 240, "PFD", Cyan, 2);
-        Text(86, 240, "HDG " + heading.ToString("000", CultureInfo.InvariantCulture), Cyan, 2);
-        Text(76, 15, "VS " + (climb / 10f).ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " M/S", Cyan, 2);
-        texture.SetPixels32(pixels);
-        texture.Apply(false, false);
-        if (!powered) glass.SetColor("_EmissionColor", Color.white);
+        Tape(3, speed, 20, "SPD", "KM/H", true);
+        Tape(200, altitude, 100, "MSL", "M", false);
+        panel.Text(10, 235, "HDG", Cyan);
+        panel.Number(92, 232, heading, White, 3, 3);
+        panel.Rect(109, 231, 2, 20, Rail);
+        panel.Text(124, 235, "AGL", Cyan);
+        int heightScale = agl < 10000 ? 3 : 2;
+        panel.Number(225, 241 - 3 * heightScale, agl, White, heightScale);
+        panel.Text(235, 235, "M", Scale);
+        panel.Text(38, 13, "VS", Cyan);
+        panel.Number(167, 10, climb, White, 3, signed: true, tenths: true);
+        panel.Text(185, 13, "M/S", Scale);
+        panel.Publish();
+        if (!powered) { panel.Power(true); pages?.Power(true); }
         powered = true;
         lastUp = up;
         lastSpeed = speed;
         lastAltitude = altitude;
+        lastAgl = agl;
         lastHeading = heading;
         lastClimb = climb;
     }
 
     private void DrawHorizon(Vector3 up)
     {
-        for (int y = 41; y < 225; y++)
+        // Pitch in the rolled frame keeps five-degree rungs evenly spaced in a bank.
+        float bank = Mathf.Atan2(up.x, up.y);
+        float sin = Mathf.Sin(bank), cos = Mathf.Cos(bank);
+        float pitch = Mathf.Asin(Mathf.Clamp(up.z, -1f, 1f)) * Mathf.Rad2Deg * 2.5f;
+        for (int y = 38; y < 224; y++)
         {
-            float height = (y-Middle)*up.y + 144f*up.z;
-            float lateral = (y-Middle)*up.x;
-            for (int x = 52; x < 204; x++)
+            float height = (y - Middle) * cos + pitch;
+            float lateral = (y - Middle) * sin;
+            for (int x = 59; x < 197; x++)
             {
-                float level = (x-Middle)*up.x + height;
+                float level = (x - Middle) * sin + height;
                 float distance = Mathf.Abs(level);
-                float width = Mathf.Abs((x-Middle)*up.y - lateral);
+                float width = Mathf.Abs((x - Middle) * cos - lateral);
                 int rung = (int)(distance / 12.5f + .5f);
-                bool ladder = rung > 0 && rung <= 6 && Mathf.Abs(distance-rung*12.5f) < .7f &&
-                    width > 4f && width < (rung % 2 == 0 ? 25f : 13f);
-                pixels[y*Size+x] = distance < .9f || ladder ? White : level >= 0f ? Sky : Earth;
+                bool ladder = rung > 0 && rung <= 17 && Mathf.Abs(distance - rung * 12.5f) < .8f &&
+                    width > 5f && width < (rung % 2 == 0 ? 26f : 14f) && Mathf.Abs(level - pitch) <= 61f &&
+                    (level >= 0f || width % 8f < 5f);
+                panel.Pixels[y * Size + x] = distance < 1f || ladder ? White : level >= 0f ? Sky : Earth;
             }
         }
-        Rect(92, Middle-1, 25, 3, Director);
-        Rect(114, Middle-6, 3, 5, Director);
-        Rect(139, Middle-1, 25, 3, Director);
-        Rect(139, Middle-6, 3, 5, Director);
-        Rect(Middle-2, Middle-2, 5, 5, Director);
+        // Keep the tens upright on either side of the ladder. Reserve the top arc
+        // for the roll pointer and the centre for the fixed aircraft symbol.
+        int center = Mathf.RoundToInt(pitch / 25f);
+        for (int i = center - 2; i <= center + 2; i++)
+        {
+            float rise = i * 25f - pitch;
+            if (i == 0 || Mathf.Abs(i) > 8 || Mathf.Abs(rise) > 49f) continue;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int dx = Mathf.RoundToInt(side * 36 * cos + rise * sin);
+                int dy = Mathf.RoundToInt(rise * cos - side * 36 * sin);
+                if (Mathf.Abs(dx) <= 43 && dy >= -11 && dy <= 6) continue;
+                panel.Number(Middle + dx + 5, Middle + dy - 3, Mathf.Abs(i) * 10, White, 1);
+            }
+        }
+        // Fixed bank scale and a pointer along the same local vertical as the horizon.
+        for (int i = -4; i <= 4; i++)
+        {
+            float a = i * 10f * Mathf.Deg2Rad;
+            int inner = i % 3 == 0 ? 80 : 85;
+            panel.Line(Middle + Mathf.RoundToInt(90 * Mathf.Sin(a)), Middle + Mathf.RoundToInt(90 * Mathf.Cos(a)),
+                Middle + Mathf.RoundToInt(inner * Mathf.Sin(a)), Middle + Mathf.RoundToInt(inner * Mathf.Cos(a)), White);
+        }
+        if (Mathf.Abs(bank) <= 42f * Mathf.Deg2Rad)
+            for (int i = 0; i < 9; i++)
+            {
+                int x = Middle + Mathf.RoundToInt((77 - i) * sin);
+                int y = Middle + Mathf.RoundToInt((77 - i) * cos);
+                int w = Mathf.RoundToInt(.5f * i * cos), h = Mathf.RoundToInt(.5f * i * sin);
+                panel.Line(x - w, y + h, x + w, y - h, Director);
+            }
+        panel.Rect(91, Middle - 1, 26, 3, Director);
+        panel.Rect(114, Middle - 7, 3, 6, Director);
+        panel.Rect(139, Middle - 1, 26, 3, Director);
+        panel.Rect(139, Middle - 7, 3, 6, Director);
+        panel.Rect(Middle - 2, Middle - 2, 5, 5, Director);
     }
 
-    private void Tape(int x, int value, int step, string label, string unit)
+    private void Tape(int x, int value, int step, string label, string unit, bool left)
     {
-        Rect(x, 41, 45, 184, Rail);
-        Text(x+5, 208, label, Cyan, 2);
-        Text(x+5, 52, unit, Scale, 1);
+        panel.Rect(x, 38, 53, 186, Rail);
+        panel.Text(x + 13, 205, label, Cyan);
+        panel.Text(x + 27 - 5 * unit.Length, 45, unit, Scale);
         int nearby = Mathf.FloorToInt((float)value / step) * step;
-        for (int i = -3; i <= 3; i++)
+        for (int i = -3; i <= 4; i++)
         {
-            int mark = nearby + i*step;
-            int y = Middle + Mathf.RoundToInt(19f * (mark-value) / step);
-            Rect(x+37, y+2, 6, 1, Scale);
-            Text(x+4, y, mark.ToString(CultureInfo.InvariantCulture), Scale, 1);
+            int mark = nearby + i * step;
+            int y = Middle + Mathf.RoundToInt(19f * (mark - value) / step);
+            int half = Middle + Mathf.RoundToInt(19f * (mark + step / 2 - value) / step);
+            if (half >= 65 && half <= 195 && (!left || mark >= 0))
+                panel.Rect(x + (left ? 48 : 1), half, 4, 1, Scale);
+            if (y < 65 || y > 195 || (left && mark < 0)) continue;
+            panel.Rect(x + (left ? 45 : 1), y - 1, 7, 2, Scale);
+            if (Mathf.Abs(y - Middle) >= 16) panel.Number(x + (left ? 39 : 46), y - 3, mark, Scale, 1);
         }
-        Rect(x, Middle-7, 45, 19, Black);
-        Rect(x, Middle-7, 45, 1, Cyan);
-        Rect(x, Middle+11, 45, 1, Cyan);
-        Text(x+5, Middle-3, value.ToString(CultureInfo.InvariantCulture), White, 1);
-    }
-
-    private void Rect(int x, int y, int width, int height, Color32 color)
-    {
-        for (int row = y; row < y+height; row++)
-            for (int col = x; col < x+width; col++)
-                pixels[row*Size+col] = color;
-    }
-
-    private void Text(int x, int y, string value, Color32 color, int scale)
-    {
-        foreach (char character in value)
-        {
-            uint glyph = Glyph[character];
-            for (int row = 0; row < 6; row++)
-                for (int col = 0; col < 4; col++)
-                    if ((glyph & (1u << (row*4+3-col))) != 0)
-                        Rect(x+col*scale, y+row*scale, scale, scale, color);
-            x += 5*scale;
-        }
+        panel.Rect(x, Middle - 11, 53, 23, Black);
+        panel.Rect(x, Middle - 11, 53, 1, Cyan);
+        panel.Rect(x, Middle + 11, 53, 1, Cyan);
+        int scale = value >= 100000 || value <= -10000 ? 1 : 2;
+        panel.Number(x + 50, Middle - 3 * scale, value, White, scale);
     }
 
     private void OnDestroy()
     {
-        if (glass != null) Destroy(glass);
-        if (texture != null) Destroy(texture);
+        panel?.Release();
+        pages?.Release();
         if (templateGeometry != null) Destroy(templateGeometry);
+        if (auxiliaryGeometry != null) Destroy(auxiliaryGeometry);
     }
 }
 
@@ -477,7 +522,7 @@ internal static class MegaplanePrimaryFlightFaces
     private const float GlassOffset = .0012f;
 
     // The returned mesh belongs to the caller. The child renderer shares the supplied material.
-    internal static Renderer Install(Dictionary<string, Transform> nodes, Material material, int layer, out Mesh geometry)
+    internal static Renderer Install(Dictionary<string, Transform> nodes, Material material, int layer, bool primary, out Mesh geometry)
     {
         geometry = null;
         if (GameManager.IsHeadless || material == null || !nodes.TryGetValue("FlightDeck_Displays", out Transform source) ||
@@ -490,37 +535,55 @@ internal static class MegaplanePrimaryFlightFaces
         Vector2[] sourceUv = baked.uv;
         if (sourceUv.Length != sourcePoints.Length || sourceNormals.Length != sourcePoints.Length) return null;
 
-        List<int> pilot = new List<int>(6), copilot = new List<int>(6);
-        FindFaces(baked, original.sharedMaterials, sourcePoints, sourceUv, pilot, copilot);
-        if (pilot.Count != 6 || copilot.Count != 6) return null;
-
-        pilot.AddRange(copilot);
-        Vector2 min = sourceUv[pilot[0]], max = min;
-        foreach (int i in pilot)
+        // Use the authored atlas cells, not guessed panel positions. Both pilot seats
+        // share cell zero. The remaining six glasses share one slower dynamic atlas.
+        var indices = new List<int>(primary ? 12 : 36);
+        var cells = new List<int>(indices.Capacity);
+        Material[] materials = original.sharedMaterials;
+        for (int slot = 0; slot < baked.subMeshCount && slot < materials.Length; slot++)
         {
-            min = Vector2.Min(min, sourceUv[i]);
-            max = Vector2.Max(max, sourceUv[i]);
+            if (materials[slot] == null || !materials[slot].name.EndsWith("Display_Emit", StringComparison.Ordinal)) continue;
+            foreach (int i in baked.GetTriangles(slot))
+            {
+                int cell = (int)(sourceUv[i].x * 4) + (int)(sourceUv[i].y * 2) * 4;
+                if ((cell == 0) != primary) continue;
+                indices.Add(i);
+                cells.Add(cell);
+            }
         }
-        Vector2 span = max - min;
-        if (span.x < .1f || span.y < .1f) return null;
+        if (indices.Count != (primary ? 12 : 36)) return null;
 
-        var vertices = new Vector3[pilot.Count];
-        var normals = new Vector3[pilot.Count];
-        var uv = new Vector2[pilot.Count];
-        var triangles = new int[pilot.Count];
-        for (int i = 0; i < pilot.Count; ++i)
+        var vertices = new Vector3[indices.Count];
+        var normals = new Vector3[indices.Count];
+        var uv = new Vector2[indices.Count];
+        var triangles = new int[indices.Count];
+        for (int i = 0; i < indices.Count; i++)
         {
-            int sourceIndex = pilot[i];
-            Vector2 corner = sourceUv[sourceIndex] - min;
-            normals[i] = sourceNormals[sourceIndex];
-            vertices[i] = sourcePoints[sourceIndex] + normals[i] * GlassOffset;
-            uv[i] = new Vector2(corner.x / span.x, corner.y / span.y);
+            int index = indices[i], cell = cells[i];
+            normals[i] = sourceNormals[index];
+            vertices[i] = sourcePoints[index] + normals[i] * GlassOffset;
+            // Each glass is a quad. Snap its four inset corners to the pixel centres
+            // of the new page, keeping filtering inside the page at oblique angles.
+            float u = sourceUv[index].x * 4 - cell % 4 > .5f ? 1f : 0f;
+            float v = sourceUv[index].y * 2 - cell / 4 > .5f ? 1f : 0f;
+            if (primary) uv[i] = new Vector2(u, v);
+            else
+            {
+                int page = cell switch { 4 => 0, 5 => 1, 7 => 2, 6 => 3, 1 => 4, 2 => 5, _ => -1 };
+                if (page < 0) return null;
+                const float inset = .5f / MegaplanePrimaryFlightDisplay.PageSize;
+                uv[i] = new Vector2((page % 3 + Mathf.Lerp(inset, 1f - inset, u)) / 3f,
+                    (page / 3 + Mathf.Lerp(inset, 1f - inset, v)) * MegaplanePrimaryFlightDisplay.PageSize /
+                        MegaplanePrimaryFlightDisplay.AtlasHeight);
+            }
             triangles[i] = i;
         }
-
-        geometry = new Mesh { name = "GrozaPrimaryFlightDisplay", vertices = vertices, normals = normals, uv = uv, triangles = triangles };
+        string name = primary ? "GrozaPrimaryFlightDisplay" : "GrozaFlightPages";
+        if (!primary && nodes.TryGetValue("FlightDeck_InstrumentBridge", out Transform bridge))
+            AppendLamps(source, bridge, ref vertices, ref normals, ref uv, ref triangles);
+        geometry = new Mesh { name = name, vertices = vertices, normals = normals, uv = uv, triangles = triangles };
         geometry.RecalculateBounds();
-        var glass = new GameObject("GrozaPrimaryFlightDisplay", typeof(MeshFilter), typeof(MeshRenderer)) { layer = layer };
+        var glass = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer)) { layer = layer };
         glass.transform.SetParent(source, false);
         glass.GetComponent<MeshFilter>().sharedMesh = geometry;
         MeshRenderer renderer = glass.GetComponent<MeshRenderer>();
@@ -531,28 +594,47 @@ internal static class MegaplanePrimaryFlightFaces
         return renderer;
     }
 
-    private static void FindFaces(Mesh baked, Material[] materials, Vector3[] points, Vector2[] uv,
-        List<int> pilot, List<int> copilot)
+    // Match the exact inset quads of flightdeck.py. Tiles 2 and 3 are the two
+    // shrouded lenses, 8 and 9 are six caps each on the wraparound hood.
+    private static void AppendLamps(Transform target, Transform bridge, ref Vector3[] points, ref Vector3[] normals,
+        ref Vector2[] uv, ref int[] triangles)
     {
-        for (int slot = 0; slot < baked.subMeshCount && slot < materials.Length; ++slot)
+        Mesh mesh = bridge.GetComponent<MeshFilter>().sharedMesh;
+        if (mesh == null || !mesh.isReadable) return;
+        var mats = bridge.GetComponent<MeshRenderer>().sharedMaterials;
+        int slot = Array.FindIndex(mats, m => m != null && m.name.EndsWith("DeckLegend_Emit", StringComparison.Ordinal));
+        if (slot < 0 || slot >= mesh.subMeshCount) return;
+        Vector3[] source = mesh.vertices, facing = mesh.normals;
+        Vector2[] coords = mesh.uv;
+        int[] faces = mesh.GetTriangles(slot);
+        Matrix4x4 toTarget = target.worldToLocalMatrix * bridge.localToWorldMatrix;
+        const int w = MegaplanePrimaryFlightDisplay.LampWidth, h = MegaplanePrimaryFlightDisplay.LampHeight;
+        const int atlasHeight = MegaplanePrimaryFlightDisplay.AtlasHeight;
+        int next = points.Length, total = next + 14 * 6;
+        Array.Resize(ref points, total);
+        Array.Resize(ref normals, total);
+        Array.Resize(ref uv, total);
+        Array.Resize(ref triangles, total);
+        for (int i = 0; i < faces.Length && next + 3 <= total; i += 3)
         {
-            Material original = materials[slot];
-            if (original == null || !original.name.EndsWith("Display_Emit", StringComparison.Ordinal)) continue;
-            int[] triangles = baked.GetTriangles(slot);
-            for (int i = 0; i < triangles.Length; i += 3)
+            Vector2 mid = (coords[faces[i]] + coords[faces[i + 1]] + coords[faces[i + 2]]) / 3f;
+            int tile = (int)(mid.x * 4) + (6 - (int)(mid.y * 7)) * 4;
+            if (tile != 2 && tile != 3 && tile != 8 && tile != 9) continue;
+            int lamp = tile < 4 ? tile - 2 : 2 + (int)(mid.x * 24);
+            float split = tile < 4 ? (tile + .5f) / 4f : (lamp - 1.5f) / 24f;
+            for (int j = 0; j < 3; j++, next++)
             {
-                int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
-                if (!IsPrimaryCell(uv[a]) || !IsPrimaryCell(uv[b]) || !IsPrimaryCell(uv[c])) continue;
-                List<int> face = points[a].x + points[b].x + points[c].x < 0f ? pilot : copilot;
-                face.Add(a);
-                face.Add(b);
-                face.Add(c);
+                int k = faces[i + j];
+                normals[next] = toTarget.MultiplyVector(facing[k]).normalized;
+                points[next] = toTarget.MultiplyPoint3x4(source[k]) + normals[next] * .0005f;
+                float x = w * (lamp % 8) + (coords[k].x < split ? .5f : w - .5f);
+                float y = atlasHeight - 2 * h + h * (lamp / 8) + (coords[k].y * 7 % 1f < .5f ? .5f : h - .5f);
+                uv[next] = new Vector2(x / (8 * w), y / atlasHeight);
+                triangles[next] = next;
             }
         }
+        if (next != total) Array.Resize(ref triangles, next);
     }
-
-    // Both baked PFDs use the lower-left display atlas cell.
-    private static bool IsPrimaryCell(Vector2 uv) => uv.x >= 0f && uv.x < .25f && uv.y >= 0f && uv.y < .5f;
 }
 
 internal sealed class MegaplaneSystemsDisplay : MonoBehaviour

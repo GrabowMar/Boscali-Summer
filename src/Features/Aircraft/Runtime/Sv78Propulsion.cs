@@ -159,8 +159,9 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             propulsion.swivelLimit = CruiseSwivelLimit;
         }
         if (inputs != null) inputs.customAxis1 = 0f;
-        Sv78Net.Active.Add(this);
     }
+
+    private void OnEnable() => Sv78Net.Active.Add(this);
 
     private void Start()
     {
@@ -172,7 +173,6 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
     private void OnDestroy()
     {
-        Sv78Net.Active.Remove(this);
         if (engine != null) engine.OnEngineDisable -= OnEngineDisable;
         if (jetNozzleL != null && jetNozzleL.part != null) jetNozzleL.part.onParentDetached -= OnNacelleDetached;
         if (jetNozzleR != null && jetNozzleR.part != null) jetNozzleR.part.onParentDetached -= OnNacelleDetached;
@@ -211,6 +211,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
     private void OnDisable()
     {
+        Sv78Net.Active.Remove(this);
         remoteSwivelLimit = CruiseSwivelLimit;
         sentSwivelLimit = CruiseSwivelLimit;
         nextSwivelSync = 0f;
@@ -244,9 +245,8 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
     internal void SetRequestMode(Sv78FlightRequestMode mode, bool announce = true)
     {
-        if (RequestMode == mode && seeded) return;
+        if (RequestMode == mode) return;
         RequestMode = mode;
-        seeded = true;
         collectiveTrim = 0f;
         attitudeTrim = Vector2.zero;
         if (propulsion != null) propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
@@ -878,17 +878,10 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
     private void Seed()
     {
+        // A snapshot can set RequestMode before Start. Seed the physical pose exactly once and keep that request.
         bool fast = ForwardSpeed() > CruiseSeedSpeed && aircraft.radarAlt > HoverAlt;
-        if (fast)
-        {
-            stopFold.Reset(Sv78StopFoldPhase.StopFoldJetCruise, 0f);
-            SetRequestMode(Sv78FlightRequestMode.Auto, announce: false);
-        }
-        else
-        {
-            stopFold.Reset(Sv78StopFoldPhase.VtolHover, 90f);
-            SetRequestMode(Sv78FlightRequestMode.Auto, announce: false);
-        }
+        stopFold.Reset(fast ? Sv78StopFoldPhase.StopFoldJetCruise : Sv78StopFoldPhase.VtolHover);
+        seeded = true;
         if (propulsion != null)
         {
             propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;

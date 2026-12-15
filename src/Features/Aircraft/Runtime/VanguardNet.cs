@@ -245,6 +245,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         groundThreatFor = null;
         groundThreat = null;
         nextGroundThreat = 0f;
+        nextResend = 0f;
         throttle.Clear();
         inputThrottle.Clear();
         DroneRoster.Clear();
@@ -274,6 +275,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     private static bool SendOrder(Aircraft aircraft, DroneAction action, Unit target = null)
     {
+        if (!MissionProfile.AllowsModule("vanguard")) return false;
         if (GameAccess.IsServer())
         {
             if (action >= DroneAction.TargetedAssault) return DroneTactics.Issue(aircraft, TacticalOrderOf(action), target);
@@ -289,6 +291,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     internal bool SendDroneAction(Missile drone, DroneAction action)
     {
+        if (!MissionProfile.AllowsModule("vanguard")) return false;
         bool valid = (action >= DroneAction.Share && action <= DroneAction.Release) ||
             (action >= DroneAction.BaitCycleMode && action <= DroneAction.SakerWeaponsFree);
         if (!valid || !DroneRoster.TryGet(drone, out DroneRoster.Entry entry) ||
@@ -299,7 +302,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     internal static bool SendDroneControls(Missile drone, Vector3 axes, float throttle, DroneWeapon fireWeapon = DroneWeapon.None, uint target = 0)
     {
-        if (!DroneRoster.TryGet(drone, out DroneRoster.Entry entry) ||
+        if (!MissionProfile.AllowsModule("vanguard") || !DroneRoster.TryGet(drone, out DroneRoster.Entry entry) ||
             !GameManager.GetLocalPlayer(out Player player) || !entry.ControlledBy(player)) return false;
         var message = new VanguardDroneControls
         {
@@ -337,6 +340,15 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         throttle.Prune(now);
         inputThrottle.Prune(now);
         if (!GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard"))
+        {
+            // Disabled hosts reject Release packets. Revoke leases locally and
+            // publish the fresh state on the first enabled tick.
+            foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+                if (entry.Occupied) entry.SetPilot(null);
+            nextResend = 0f;
+            return;
+        }
         bool resend = now >= nextResend;
         if (resend) nextResend = now + ResendInterval;
         foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
@@ -512,9 +524,9 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        if (instance != this) return;
         ResetForScene();
-        if (instance == this) instance = null;
-        DroneRoster.Clear();
+        instance = null;
     }
 }
 
@@ -636,12 +648,7 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         if (Time.unscaledTime >= nextResend && GameAccess.IsServer())
         {
             nextResend = Time.unscaledTime + ResendInterval;
-            foreach (SkywellView view in SkywellBoard.Views.Values)
-            {
-                SkywellView fresh = view;
-                fresh.StateTenths = (byte)Mathf.Clamp(Mathf.RoundToInt(view.StateAge * 10f), 0, 255);
-                Broadcast(fresh);
-            }
+            foreach (SkywellView view in SkywellBoard.Views.Values) Broadcast(view);
         }
     }
 
@@ -659,12 +666,12 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         JobIndex = view.JobIndex,
         JobCount = view.JobCount,
         JobTenths = view.JobTenths,
-        StateTenths = view.StateTenths,
+        StateTenths = view.Timers.StateTenths,
         Flags = view.Flags,
         PitTenths = view.PitTenths,
         Released = view.Released,
         ReleaseKind = view.ReleaseKind,
-        Cooldown = view.Cooldown,
+        Cooldown = view.Timers.CooldownSeconds,
     };
 
     private static void Broadcast(SkywellView view)
@@ -680,12 +687,7 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
             !player.IsAuthenticated || !player.IsConnected) return;
         if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
-        foreach (SkywellView view in SkywellBoard.Views.Values)
-        {
-            SkywellView fresh = view;
-            fresh.StateTenths = (byte)Mathf.Clamp(Mathf.RoundToInt(view.StateAge * 10f), 0, 255);
-            NetHub.Live.SendTo(player, ToState(fresh));
-        }
+        foreach (SkywellView view in SkywellBoard.Views.Values) NetHub.Live.SendTo(player, ToState(view));
     }
 
     internal static void ReceiveIntent(INetworkPlayer sender, SkywellIntent message)
@@ -806,7 +808,11 @@ internal sealed class LanceNet : MonoBehaviour, ISceneService
         return fx;
     }
 
-    public void ResetForScene() => throttle.Clear();
+    public void ResetForScene()
+    {
+        throttle.Clear();
+        nextCue = 0f;
+    }
 
     private void Update()
     {
@@ -992,7 +998,7 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (Time.unscaledTime >= nextResend && GameAccess.IsServer())
+        if (Time.unscaledTime >= nextResend && MissionProfile.AllowsModule("vanguard") && GameAccess.IsServer())
         {
             nextResend = Time.unscaledTime + ResendInterval;
             foreach (RemoraView view in RemoraBoard.Views.Values) Broadcast(view);
@@ -1008,7 +1014,8 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
 
     private static void Broadcast(RemoraView view)
     {
-        if (NetHub.Live != null) NetHub.Live.Broadcast(ToState(view), excludeLocalPlayer: true);
+        if (MissionProfile.AllowsModule("vanguard") && NetHub.Live != null)
+            NetHub.Live.Broadcast(ToState(view), excludeLocalPlayer: true);
     }
 
     internal static void OnClientAuthenticated(INetworkPlayer player)
@@ -1039,8 +1046,9 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        if (instance != this) return;
         ResetForScene();
-        if (instance == this) instance = null;
+        instance = null;
         if (RemoraBoard.Changed == (Action<RemoraView>)Broadcast) RemoraBoard.Changed = null;
     }
 }
@@ -1104,7 +1112,7 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (!GameAccess.IsServer() || Time.unscaledTime < nextSnapshot) return;
+        if (Time.unscaledTime < nextSnapshot || !MissionProfile.AllowsModule("vanguard") || !GameAccess.IsServer()) return;
         nextSnapshot = Time.unscaledTime + 3f;
         if (dropEpoch != Sa74Fallout.Epoch) { dropId = 0; dropEpoch = Sa74Fallout.Epoch; }
         if (!Sa74Fallout.Active && Sa74IcbmService.ActiveCount == 0 && NetHub.Live != null)

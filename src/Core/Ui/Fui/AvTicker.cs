@@ -39,6 +39,12 @@ public sealed class AvTicker : MonoBehaviour
     public Action Shown;
     public Action Frame;
 
+    private void OnDestroy()
+    {
+        Console?.Unregister();
+        Console = null;
+    }
+
     private void OnEnable()
     {
         nextFast = nextSlow = float.NegativeInfinity;

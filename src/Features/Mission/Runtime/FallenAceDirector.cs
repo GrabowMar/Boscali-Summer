@@ -52,6 +52,7 @@ internal sealed class FallenAceDirector : MonoBehaviour, ISceneService
     private void Update()
     {
         if (!GameAccess.IsServer()) return;
+        if (FallenAce.HasWreck && GhostSide.RemoteClients()) FallenAce.Dismiss();
         FallenAce.TickWreckCleanup(Time.time);
         if (!FallenAce.Alive)
         {
@@ -108,6 +109,7 @@ internal sealed class FallenAceDirector : MonoBehaviour, ISceneService
     {
         rules = FallenAce.Rules;
         failed = false;
+        nextStep = now;
         nextSecond = 0f;
         nextFlareRegen = now + FlareRegenInterval;
         feintAt = float.NegativeInfinity;

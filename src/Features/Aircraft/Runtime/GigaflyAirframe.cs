@@ -63,7 +63,8 @@ internal static class GigaflyTemplate
         holder.SetActive(false);
         Object.DontDestroyOnLoad(holder);
         GameObject prefab = Object.Instantiate(donor.unitPrefab, holder.transform);
-        prefab.name = Key;
+        // Unit copies this name to the spawned root. The donor's engine display finds its IEngine by that name.
+        prefab.name = donor.unitPrefab.name;
         prefab.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         prefab.GetComponent<NetworkIdentity>().PrefabHash = PrefabHash;
         Definition = Object.Instantiate(donor);
@@ -87,8 +88,6 @@ internal static class GigaflyTemplate
         Dictionary<string, Transform> art = GigaflyVisuals.Install(aircraft, Definition);
         GigaflyVisuals.UseBuzz(aircraft);
         GigaflyArsenal.Install(aircraft, parameters, art, holder.transform);
-        if (art.TryGetValue("CamPoint", out Transform eyes) && aircraft.cockpitViewPoint != null)
-            aircraft.cockpitViewPoint.position = eyes.position;
     }
 
     internal static void Reset()

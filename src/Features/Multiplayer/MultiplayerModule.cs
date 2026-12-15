@@ -24,6 +24,8 @@ internal sealed class MultiplayerModule : FeatureModule
     {
         typeof(CommsMapControlsPatch),
         typeof(PlayerSpawnPriorityPatch),
+        typeof(StationaryVehiclePosePatch),
+        typeof(LateJoinVehicleRegistryPatch),
     };
 
     public override void Install(ModuleContext ctx)
@@ -45,12 +47,6 @@ internal sealed class MultiplayerModule : FeatureModule
         SessionState.Bind(() => session.BoscaliPeers, () => session.PeersOnOtherVersion,
             () => session.HostVersion, () => session.HostSilent, () => session.HostValues);
         ctx.OnTeardown(SessionState.Unbind);
-
-        if (ctx.Net != null)
-        {
-            ctx.Net.PeerAuthenticated += session.OnPeerAuthenticated;
-            ctx.OnTeardown(() => ctx.Net.PeerAuthenticated -= session.OnPeerAuthenticated);
-        }
     }
 
     private static void InstallComms(ModuleContext ctx)

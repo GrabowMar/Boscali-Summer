@@ -16,11 +16,13 @@ internal sealed class SceneLifecycle : MonoBehaviour
     {
         public string ModuleId;
         public ISceneService Service;
-        public int Order;
+        public int Order, Registration;
+        public bool Retired;
     }
 
     private readonly List<Entry> entries = new List<Entry>();
-    private bool sorted;
+    private Entry[] schedule;
+    private int registration;
 
     internal event Action AfterResetAll;
 
@@ -30,15 +32,19 @@ internal sealed class SceneLifecycle : MonoBehaviour
     internal void Register(string moduleId, ISceneService service, int order)
     {
         if (service == null) throw new ArgumentNullException(nameof(service));
-        entries.Add(new Entry { ModuleId = moduleId, Service = service, Order = order });
-        sorted = false;
+        entries.Add(new Entry { ModuleId = moduleId, Service = service, Order = order, Registration = registration++ });
+        schedule = null;
     }
 
     internal void Unregister(string moduleId)
     {
         for (int i = entries.Count - 1; i >= 0; i--)
-            if (string.Equals(entries[i].ModuleId, moduleId, StringComparison.Ordinal))
-                entries.RemoveAt(i);
+        {
+            if (!string.Equals(entries[i].ModuleId, moduleId, StringComparison.Ordinal)) continue;
+            entries[i].Retired = true;
+            entries.RemoveAt(i);
+            schedule = null;
+        }
     }
 
     private void SceneLoaded(Scene scene, LoadSceneMode mode)
@@ -61,16 +67,16 @@ internal sealed class SceneLifecycle : MonoBehaviour
 
     private void ResetEntries(ISet<string> moduleIds)
     {
-        if (!sorted)
+        if (schedule == null)
         {
             entries.Sort(CompareEntries);
-            sorted = true;
+            schedule = entries.ToArray();
         }
 
-        for (int i = 0; i < entries.Count; i++)
+        // A reset may unload or install a module. Finish this pass in its original order, skipping removed services.
+        foreach (Entry entry in schedule)
         {
-            Entry entry = entries[i];
-            if (moduleIds != null && !moduleIds.Contains(entry.ModuleId)) continue;
+            if (entry.Retired || (moduleIds != null && !moduleIds.Contains(entry.ModuleId))) continue;
             try
             {
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -88,8 +94,8 @@ internal sealed class SceneLifecycle : MonoBehaviour
     private static int CompareEntries(Entry left, Entry right)
     {
         int byOrder = left.Order.CompareTo(right.Order);
-        return byOrder != 0
-            ? byOrder
-            : string.Compare(left.ModuleId, right.ModuleId, StringComparison.Ordinal);
+        if (byOrder != 0) return byOrder;
+        int byModule = string.Compare(left.ModuleId, right.ModuleId, StringComparison.Ordinal);
+        return byModule != 0 ? byModule : left.Registration.CompareTo(right.Registration);
     }
 }

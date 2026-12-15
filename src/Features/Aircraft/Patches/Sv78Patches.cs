@@ -135,7 +135,7 @@ internal static class Sv78LiveryPatch
         {
             if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Sv78PatchHelpers.IsSv78(ac)) return true;
             if (ac.TryGetComponent(out Sv78LiverySwapper swapper))
-                swapper.Apply((Sv78LiveryKind)Mathf.Clamp(ac.NetworkLiveryKey.Index, 0, (int)Sv78LiveryKind.Halyard));
+                swapper.SyncFromNetworkKey();
             return false;
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Sv78LiveryPatch), ex); return true; }

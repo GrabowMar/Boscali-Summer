@@ -74,6 +74,9 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         public float LastIssuedAt;
         public bool HasIssued;
         public bool Holding;
+        public GroundVehicle PendingVehicle;
+        public GlobalPosition PendingDestination;
+        public float CommandTime;
 
         public void Reset()
         {
@@ -82,6 +85,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             LastIssuedAt = 0f;
             HasIssued = false;
             Holding = false;
+            PendingVehicle = null;
         }
     }
 
@@ -102,6 +106,10 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
     private readonly Dictionary<int, RearmVehicleAI> rearmAiCache = new Dictionary<int, RearmVehicleAI>(256);
     private readonly Dictionary<int, VehicleDispatchState> dispatchByUnit = new Dictionary<int, VehicleDispatchState>(512);
     private readonly Stack<VehicleDispatchState> dispatchPool = new Stack<VehicleDispatchState>(128);
+    private readonly WarRouteQueue routes = new WarRouteQueue();
+    internal int PendingRoutes => routes.Count;
+    internal int MaxRoutesPerFrameObserved { get; private set; }
+    internal int RoutesIssued { get; private set; }
     private readonly Dictionary<int, BrigadeRuntimeState> brigadeStates = new Dictionary<int, BrigadeRuntimeState>(64);
     private readonly Dictionary<int, int> frontBrigadeTotals = new Dictionary<int, int>(16);
     private readonly Dictionary<int, int> frontBrigadeCursors = new Dictionary<int, int>(16);
@@ -157,6 +165,8 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             if (dispatchPool.Count < 256) dispatchPool.Push(d);
         }
         dispatchByUnit.Clear();
+        routes.Clear();
+        MaxRoutesPerFrameObserved = RoutesIssued = 0;
         brigadeStates.Clear();
         frontBrigadeTotals.Clear();
         frontBrigadeCursors.Clear();
@@ -273,8 +283,11 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         IReadOnlyList<Brigade> brigades = model.Brigades;
         if (brigades == null || brigades.Count == 0)
         {
+            routes.Clear();
+            seenDispatchUnits.Clear();
+            seenBrigadeIds.Clear();
+            if (dispatchByUnit.Count > 0) PruneStaleRuntimeEntries();
             GroundControlBridge.PruneMissing(null);
-            if (model.Regiments.Count > 0) SyncAssignments(model);
             return;
         }
 
@@ -519,7 +532,13 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
     private void Update()
     {
         lastFrameRaycasts = 0;
-        if (!MissionManager.IsRunning || !SteeringEnabled || dirtyQueue.Count == 0) return;
+        if (!MissionManager.IsRunning || !SteeringEnabled)
+        {
+            if (routes.Count > 0) routes.Clear();
+            return;
+        }
+        if (routes.Count > 0) ProcessRoutes();
+        if (dirtyQueue.Count == 0) return;
 
         while (lastFrameRaycasts < RaycastsPerFrameCap && dirtyQueue.Count > 0)
         {
@@ -1105,6 +1124,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
         if (holdWhenSettled && distSq <= settleRadiusM * settleRadiusM)
         {
+            state.PendingVehicle = null;
             bool newlyHolding = !state.Holding;
             if (!gv.GetHoldPosition())
                 gv.SetHoldPosition(true);
@@ -1130,15 +1150,46 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
         if (wasHolding || movedSignificantly || dueForRefresh)
         {
-            gv.UnitCommand.SetDestination(destPos, playerCommand: false);
-            gv.resetStationary = true;
-            state.LastIssuedX = destPos.x;
-            state.LastIssuedZ = destPos.z;
-            state.LastIssuedAt = now;
-            state.HasIssued = true;
+            state.PendingVehicle = gv;
+            state.PendingDestination = destPos;
+            state.CommandTime = gv.UnitCommand.GetCommandCached().time;
+            routes.Schedule(instId);
         }
+        else state.PendingVehicle = null;
 
         return false;
+    }
+
+    private void ProcessRoutes()
+    {
+        long start = Stopwatch.GetTimestamp();
+        int issued = 0;
+        while (routes.TryTake(issued, Stopwatch.GetTimestamp() - start, out int id))
+        {
+            if (!dispatchByUnit.TryGetValue(id, out VehicleDispatchState state)) continue;
+            GroundVehicle gv = state.PendingVehicle;
+            state.PendingVehicle = null;
+            if (gv == null || !gv.IsServer || gv.disabled || gv.UnitCommand == null ||
+                state.Holding || gv.GetHoldPosition() || gv.IsSlung()) continue;
+            // A player can supersede an AI request while it waits for the next frame.
+            UnitCommand.Command command = gv.UnitCommand.GetCommandCached();
+            if (command.FromPlayer && (gv.commandedDestination || command.time != state.CommandTime)) continue;
+
+            GlobalPosition destination = state.PendingDestination;
+            issued++;
+            try
+            {
+                gv.UnitCommand.SetDestination(destination, playerCommand: false);
+                gv.resetStationary = true;
+                state.LastIssuedX = destination.x;
+                state.LastIssuedZ = destination.z;
+                state.LastIssuedAt = Time.timeSinceLevelLoad;
+                state.HasIssued = true;
+                RoutesIssued++;
+            }
+            catch (Exception ex) { ModLog.WarnOnce("WarRegimentSteerer.ProcessRoutes", ex); }
+        }
+        if (issued > MaxRoutesPerFrameObserved) MaxRoutesPerFrameObserved = issued;
     }
 
     private static float ComputeBrigadeCombatWeight(WarModel model, Brigade brigade, Front front)

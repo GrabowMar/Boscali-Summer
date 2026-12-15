@@ -13,6 +13,8 @@ internal static class MfdColumnFold
     private const string LegacyName = "NOAvionics.CardToggles";
 
     internal static bool Folded { get; private set; }
+    internal static bool KeepsCommander => Folded && DynamicMap.mapMaximized &&
+        (CommandOverlayState.CommanderMode || IsStrScreen(Selected));
     internal static bool CardsHidden { get; private set; }
     internal static MFDScreen Selected { get; private set; }
 
