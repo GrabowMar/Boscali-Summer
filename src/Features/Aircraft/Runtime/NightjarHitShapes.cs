@@ -28,10 +28,11 @@ internal sealed class NightjarHitShapes : MonoBehaviour
         foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
         {
             string name = filter.name;
-            // Gear legs and their doors swing below the hull; the booster is a separate store.
+            // Gear legs and their doors swing below the hull; the booster is a separate store; the slot plumes are exhaust
+            // (and their mesh is not CPU-readable).
             if (filter.sharedMesh == null || !name.StartsWith("Nightjar ", StringComparison.Ordinal) ||
                 name.StartsWith("Nightjar damage ", StringComparison.Ordinal) || name.Contains("NightjarGear_") ||
-                name.Contains("NightjarHinge_Gear") || name.Contains("NightjarBooster")) continue;
+                name.Contains("NightjarHinge_Gear") || name.Contains("NightjarBooster") || name == "Nightjar slot plume") continue;
             AeroPart owner = filter.GetComponentInParent<AeroPart>(true);
             if (owner == null) continue;
             if (!points.TryGetValue(owner, out List<Vector3> list)) points[owner] = list = new List<Vector3>();

@@ -382,7 +382,6 @@ internal static class VanguardLabels
             RemoraVisuals.FitMountedModel(mount);
             HawcxVisuals.FitMountedPair(mount);
             if (mount == null || mount.info == null || !Write(mount.info)) continue;
-            if (mount.jsonKey == AlexScreenProfile.MountKey) mount.countermeasure = true;
             Match count = Count.Match(mount.mountName ?? "");
             mount.mountName = mount.info.weaponName + (count.Success ? count.Value : "");
         }

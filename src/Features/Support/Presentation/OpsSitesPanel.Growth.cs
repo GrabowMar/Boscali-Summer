@@ -368,8 +368,8 @@ internal sealed partial class OpsSitesPanel
                     ? SetButton(siteBtn, MfdStrings.Operations.Cancel, AvButtonStyle.Default, true, AvIcon.X)
                     : SetButton(siteBtn, MfdStrings.Operations.PlaceFobFormat(Cost(found)), canFound ? AvButtonStyle.Primary : AvButtonStyle.Default, canFound, AvIcon.MapPin);
                 string hint = placing ? MfdStrings.Operations.RightClickOpenLevelGroundInYourTerritory
-                    : c.NoFob ? "Optional (NO-FOB active) · radial compound on open friendly ground ≥ 2.5 km from airfields"
-                    : canFound ? "Radial center-out compound · open friendly ground ≥ 2.5 km from airfields"
+                    : c.NoFob ? "Optional (NO-FOB active) · radial compound on open friendly ground at least 2.5 km from airfields"
+                    : canFound ? "Radial center-out compound · open friendly ground at least 2.5 km from airfields"
                     : MfdStrings.Operations.NeedPoolToFound(Cost(found), Mathf.FloorToInt(c.Balance).ToString(CultureInfo.InvariantCulture) + "P");
                 SetHeader(MfdStrings.Operations.NoFobDeployed, hint, placing ? Cost(found) : "", canFound ? AvState.Info : AvState.Caution);
                 panel.baseCard.SetHighlight(Color.clear, AvInk.State(canFound ? AvState.Info : AvState.Caution));

@@ -90,8 +90,8 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             {
                 bool canUp = d.Offset > 0, canDn = d.Offset + d.Cap < d.Count;
                 MenuRect up = Shift(d.ChipUp, dockX), dn = Shift(d.ChipDown, dockX);
-                text.Draw(Chip(Ups, '▲', d.Offset), MenuFont.Badge, 12.5f * T, up, MenuTextPool.Align.Center, TC(canUp ? P.InkHi : P.Hair, dockA));
-                text.Draw(Chip(Downs, '▼', d.Count - d.Offset - d.Cap), MenuFont.Badge, 12.5f * T, dn, MenuTextPool.Align.Center, TC(canDn ? P.InkHi : P.Hair, dockA));
+                text.Draw(Chip(Ups, '↑', d.Offset), MenuFont.Badge, 12.5f * T, up, MenuTextPool.Align.Center, TC(canUp ? P.InkHi : P.Hair, dockA));
+                text.Draw(Chip(Downs, '↓', d.Count - d.Offset - d.Cap), MenuFont.Badge, 12.5f * T, dn, MenuTextPool.Align.Center, TC(canDn ? P.InkHi : P.Hair, dockA));
             }
             else if (showCtx)
                 text.Draw(ctx, MenuFont.Badge, 12.5f * T, new MenuRect(R.R - 1f - pad - ctxW - 2f, ty, R.R - 1f - pad, ty + th), MenuTextPool.Align.Right, TC(P.Ink2, dockA));

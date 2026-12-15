@@ -517,10 +517,11 @@ internal static class Kr37Weapons
             "AAM1_single", "AGM1_quad", "AGM_heavy_single", "AGM_heavy_single", "bomb_500_single",
             "bomb_500_single", "AGM_heavy_single", "AGM_heavy_single", "AGM1_quad", "AAM1_single",
         }),
+        // The game disables bomb_cluster1_single, so the loadout screen would leave ST4-ST7 empty.
         ("GRAD", 1.00f, new[]
         {
-            "AAM1_single", "RocketPod1_single", "RocketPod1_triple", "bomb_cluster1_single", "bomb_cluster1_single",
-            "bomb_cluster1_single", "bomb_cluster1_single", "RocketPod1_triple", "RocketPod1_single", "AAM1_single",
+            "AAM1_single", "RocketPod1_single", "RocketPod1_triple", "bomb_500_glide_single", "bomb_500_single",
+            "bomb_500_single", "bomb_500_glide_single", "RocketPod1_triple", "RocketPod1_single", "AAM1_single",
         }),
         ("SHILO", 1.00f, new[]
         {
