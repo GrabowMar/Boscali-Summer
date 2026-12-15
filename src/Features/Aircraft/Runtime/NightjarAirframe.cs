@@ -100,6 +100,8 @@ internal static class NightjarTemplate
         AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
         if (aircraft == null || available == null || Array.IndexOf(available, aircraft) >= 0 ||
             !Array.Exists(available, d => d != null && d.jsonKey == DonorKey)) return;
+        // The art hit hulls (NightjarHitShapes) are longer than the Ifrit: in a fighter shelter they hit the walls and shed parts.
+        if (!Array.Exists(available, d => d != null && d != aircraft && d.length >= aircraft.length)) return;
         Array.Resize(ref available, available.Length + 1);
         available[available.Length - 1] = aircraft;
         hangar.availableAircraft = available;

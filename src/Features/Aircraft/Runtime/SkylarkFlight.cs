@@ -66,6 +66,17 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         availableThrust = propulsion.thrustAtAirspeed;
         inputs = aircraft.GetInputs();
         foreach (LandingGear gear in GetComponentsInChildren<LandingGear>(true)) gear.onGearBreak += Broke;
+        aircraft.onSpawnedInPosition += GroundStartOnPad;
+    }
+
+    // Stock OnStartClient reads radarAlt right after this event: above spawnOffset + 1 it air-starts (gear stowed, throttle .6),
+    // and a Skylark stowed on a pad drops onto its belly and sheds the parts holding the legs. A hangar or pad spawn is a ground start.
+    private void GroundStartOnPad()
+    {
+        Hangar hangar = aircraft.NetworkspawningHangar;
+        if (hangar == null || aircraft.radarAlt <= aircraft.definition.spawnOffset.y + 1f) return;
+        AircraftModule.Log?.LogWarning("[Skylark] " + hangar.name + " spawn read as airborne (radar alt " + aircraft.radarAlt.ToString("0.0") + " m); starting on the ground");
+        aircraft.radarAlt = 0f;
     }
 
     private void OnDisable()

@@ -324,7 +324,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (d.Overflow)
             {
                 float cw = 6f * T, ch = 22f * T, cy = top + 1f + 10f * Lg;
-                float wUp = metrics.Width("▲" + offset, MenuFont.Badge) * T + cw, wDn = metrics.Width("▼" + Math.Max(0, normalN - offset - normalCap), MenuFont.Badge) * T + cw;
+                float wUp = metrics.Width("↑" + offset, MenuFont.Badge) * T + cw, wDn = metrics.Width("↓" + Math.Max(0, normalN - offset - normalCap), MenuFont.Badge) * T + cw;
                 float right = left + DockW - 1f - 14f * T;
                 d.ChipDown = MenuRect.Of(right - wDn, cy, wDn, ch);
                 d.ChipUp = MenuRect.Of(right - wDn - wUp, cy, wUp, ch);

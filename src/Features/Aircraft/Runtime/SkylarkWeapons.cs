@@ -22,7 +22,7 @@ internal static class SkylarkWeapons
     private static readonly string[] Tip = { "AAM1_single", "AAM1_double", "IRMS1_single", "IRMS1_double", "AAM2_single", "AAM3_single" };
     private static readonly string[] Mid = { "AGM1_single", "AGM1_double", "AGM1_triple", "AGM1_quad", "AGM2_6Pod", "RocketPod1_single", "RocketPod1_triple", "Rocket2_4Pod", "bomb_125_double", "bomb_250_glide_single", "IRMS1_double", "AAM2_single", "ARM1_single", "ECMPod1" };
     private static readonly string[] Belly = { "gunpod_20mm", "ECMPod1", "JammingPod1", "ARM1_single", "AGM_heavy_single", "bomb_250_glide_single" };
-    private static readonly string[] MidDrop = { "bomb_125_double", "bomb_250_glide_single", "bomb_250_glide_double", "bomb_cluster1_single", "VG_Aegis_Pod", "VG_AleX_Pod", "ECMPod1", "JammingPod1", "SpecialFlarePod" };
+    private static readonly string[] MidDrop = { "bomb_125_double", "bomb_250_glide_single", "bomb_250_glide_double", "bomb_cluster1_single", "VG_Aegis_Pod", "VG_AleX_Pod", "ECMPod1", "JammingPod1" };
     private static readonly string[][] Options = { null, Inner, Inner, Tip, Tip, Mid, Mid, Belly, MidDrop, MidDrop };
 
     private static readonly (string Name, float Fuel, string[] Stores)[] Loadouts =
