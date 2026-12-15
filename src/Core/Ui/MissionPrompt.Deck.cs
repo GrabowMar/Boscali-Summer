@@ -47,8 +47,8 @@ namespace BoscaliSummer.Core.Ui
                 RectTransform show = AvLay.Child(stage, "Posters");
                 AvLay.Place(show, 0f, 0f, W, H);
                 AvLay.Nest(show, false);
-                PosterSide left = PosterSide.Make(show, false, SeamTop, SeamBottom, W, H);
-                PosterSide right = PosterSide.Make(show, true, SeamTop, SeamBottom, W, H);
+                PosterSide left = PosterSide.Make(show, false, Mint, SeamTop, SeamBottom, W, H);
+                PosterSide right = PosterSide.Make(show, true, Amber, SeamTop, SeamBottom, W, H);
                 // The posters' paper edges meet at the seam; it sits under the scrims like the posters themselves.
                 VersusMarks marks = AvLay.Child(show, "Seam").gameObject.AddComponent<VersusMarks>();
                 marks.SeamTop = SeamTop; marks.SeamBottom = SeamBottom; marks.color = Paper; marks.raycastTarget = false;
@@ -120,6 +120,7 @@ namespace BoscaliSummer.Core.Ui
                 director.Left = left; director.Right = right; director.Marks = marks; director.Versus = versus; director.Grain = grain;
                 director.LeftJoin = factions[0].JoinRect; director.RightJoin = factions[1].JoinRect;
                 director.SeamTop = SeamTop; director.SeamBottom = SeamBottom; director.Width = W; director.Height = H;
+                show.gameObject.AddComponent<PosterSound>().Director = director;
                 BindFactions();
                 Refresh();
             }

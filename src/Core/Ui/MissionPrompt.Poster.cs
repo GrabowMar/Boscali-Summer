@@ -145,7 +145,7 @@ namespace BoscaliSummer.Core.Ui
     // One faction's half of the deploy page: its cutouts, stencil-clipped to its side of the slanted seam, posed every frame.
     internal sealed class PosterSide : MonoBehaviour
     {
-        private const float DriftX = 34f, DriftY = 18f, Rise = 150f, Push = .045f;
+        private const float DriftX = 34f, DriftY = 18f, Rise = 150f, Push = .07f;
         private sealed class Actor
         {
             public PosterPiece Piece;
@@ -157,19 +157,22 @@ namespace BoscaliSummer.Core.Ui
         private readonly List<Actor> actors = new List<Actor>();
         private PosterMask mask;
         private RawImage sheen;
-        private Image dim;
+        private Image dim, glow;
+        private Color accent;
         private bool right, mirror;
         private string scene;
-        private float width, height;
+        private float width, height, chosen, pulseAt = -10f;
+
+        public string Scene => scene;
 
         public int Pieces { get; private set; }   // cutouts with art loaded, for the sim probe
 
-        public static PosterSide Make(RectTransform parent, bool right, float seamTop, float seamBottom, float width, float height)
+        public static PosterSide Make(RectTransform parent, bool right, Color accent, float seamTop, float seamBottom, float width, float height)
         {
             RectTransform root = AvLay.Child(parent, right ? "PosterRight" : "PosterLeft");
             AvLay.Place(root, 0f, 0f, width, height);
             PosterSide side = root.gameObject.AddComponent<PosterSide>();
-            side.right = right; side.width = width; side.height = height;
+            side.right = right; side.accent = accent; side.width = width; side.height = height;
             side.mask = root.gameObject.AddComponent<PosterMask>();
             side.mask.RightSide = right; side.mask.SeamTop = seamTop; side.mask.SeamBottom = seamBottom; side.mask.raycastTarget = false;
             root.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = false;
@@ -178,7 +181,10 @@ namespace BoscaliSummer.Core.Ui
             RectTransform shine = side.sheen.rectTransform;
             shine.anchorMin = shine.anchorMax = new Vector2(0f, 1f); shine.pivot = new Vector2(.5f, .5f);
             shine.sizeDelta = new Vector2(260f, height * 1.9f);
-            side.dim = AvLay.Solid(root, "Dim", new Color(.01f, .015f, .03f, 0f));
+            side.glow = AvLay.Solid(root, "Glow", accent.WithAlpha(0f));
+            AvLay.Place(side.glow.rectTransform, 0f, 0f, width, height);
+            side.glow.raycastTarget = false;
+            side.dim = AvLay.Solid(root, "Dim", new Color(.03f, .035f, .05f, 0f));
             AvLay.Place(side.dim.rectTransform, 0f, 0f, width, height);
             return side;
         }
@@ -236,6 +242,7 @@ namespace BoscaliSummer.Core.Ui
                 actors.Add(actor);
             }
             sheen.rectTransform.SetAsLastSibling();
+            glow.rectTransform.SetAsLastSibling();
             dim.rectTransform.SetAsLastSibling();
         }
 
@@ -273,8 +280,17 @@ namespace BoscaliSummer.Core.Ui
                     graphic.color = p.Kind == PosterKind.Band ? Color.white.WithAlpha(alpha) : p.Tint.WithAlpha(p.Tint.a * alpha);
                 }
             }
-            PoseSheen(time);
-            float shade = dimming * .42f;
+            // Choosing a side flashes it once in its colour (on the real clock, so a frozen sim pose shows no flash) and quickens
+            // its sheen; the other side sinks into a cold grey, which is what makes the chosen one read as the vivid one.
+            float now = Time.unscaledTime;
+            if (focus > .5f && chosen <= .5f) pulseAt = now;
+            chosen = focus;
+            float pulse = Mathf.Exp(-(now - pulseAt) * 6f);
+            PoseSheen(time, focus);
+            float wash = pulse * .16f;
+            Color glowing = Color.Lerp(accent, new Color(1f, .97f, .9f), .5f).WithAlpha(wash);
+            if (glow.color != glowing) { glow.color = glowing; glow.enabled = wash > .004f; }
+            float shade = dimming * .62f;
             if (!Mathf.Approximately(dim.color.a, shade)) dim.color = dim.color.WithAlpha(shade);
         }
 
@@ -318,17 +334,18 @@ namespace BoscaliSummer.Core.Ui
         }
 
         // A soft band of light crosses the poster every few seconds, the left side first.
-        private void PoseSheen(float time)
+        private void PoseSheen(float time, float focus)
         {
-            const float Every = 9f, Lasts = 1.5f;
-            float u = (Mathf.Repeat(time - (right ? 6.5f : 2f), Every)) / Lasts;
+            const float Lasts = 1.5f;
+            float every = Mathf.Lerp(9f, 3.2f, focus);
+            float u = (Mathf.Repeat(time - (right ? 6.5f : 2f), every)) / Lasts;
             bool on = u < 1f && time > 1.2f;
             if (sheen.enabled != on) sheen.enabled = on;
             if (!on) return;
             float x0 = right ? width * .42f : -260f, x1 = right ? width + 260f : width * .58f;
             sheen.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(x0, x1, u), -height * .5f);
             sheen.rectTransform.localEulerAngles = new Vector3(0f, 0f, right ? -18f : 18f);
-            sheen.color = new Color(1f, .97f, .9f, .13f * Mathf.Sin(u * Mathf.PI));
+            sheen.color = new Color(1f, .97f, .9f, (.13f + .17f * focus) * Mathf.Sin(u * Mathf.PI));
         }
 
         private static float EaseOutBack(float k)
@@ -370,6 +387,8 @@ namespace BoscaliSummer.Core.Ui
         private float opened, lastMove, focus, focusVelocity, nextGrain;
         private Canvas root;
 
+        public float Hovered { get; private set; }   // -1 the left poster is pointed at or its join button selected, 1 the right, 0 neither
+
         private void OnEnable() => Restart();
 
         // Plays the reveal again from its first frame, as when the page opens.
@@ -402,6 +421,7 @@ namespace BoscaliSummer.Core.Ui
             if (selected != null && LeftJoin != null && selected.transform.IsChildOf(LeftJoin)) chosen = -1f;
             else if (selected != null && RightJoin != null && selected.transform.IsChildOf(RightJoin)) chosen = 1f;
 
+            Hovered = chosen;
             pointer = ClockOverride.HasValue ? target : Vector2.SmoothDamp(pointer, target, ref pointerVelocity, .4f, Mathf.Infinity, dt);
             focus = ClockOverride.HasValue ? chosen : Mathf.SmoothDamp(focus, chosen, ref focusVelocity, .28f, Mathf.Infinity, dt);
             float shift = -focus * Spread;
