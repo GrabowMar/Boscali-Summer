@@ -31,7 +31,7 @@ internal sealed class MapTerrain : MonoBehaviour
     private MapEntry ownerEntry;
     private Texture2D height;
     private bool ownsHeight;
-    private Material material;
+    private Material material, margin;
     private Vector4 grid, range;
     private Light sun;
 
@@ -171,6 +171,7 @@ internal sealed class MapTerrain : MonoBehaviour
         {
             ms = terrain.Configure(entry.HeightTexture, entry.Nodes, info.res, info.cell, info.floor, info.span);
             terrain.Dress(groundMat, info);
+            terrain.DressMargin(map);
         }
         catch (Exception error)
         {
@@ -273,13 +274,41 @@ internal sealed class MapTerrain : MonoBehaviour
     internal void Dress(Material ground, MapManifest.TerrainInfo info)
     {
         if (ground == null) throw new InvalidOperationException("the fallback chunks carry no dressed ground material");
-        void Copy(string from, string to, Texture fallback) =>
-            material.SetTexture(to, ground.HasProperty(from) && ground.GetTexture(from) != null ? ground.GetTexture(from) : fallback);
-        Copy("_macro_basecolor", "_BS_Macro", Texture2D.grayTexture);
-        Texture macroTex = material.GetTexture("_BS_Macro");
+        Texture Copy(string from, string to, Texture fallback)
+        {
+            Texture texture = ground.HasProperty(from) ? ground.GetTexture(from) : null;
+            material.SetTexture(to, texture != null ? texture : fallback);
+            return texture;
+        }
+        Texture macroTex = Copy("_macro_basecolor", "_BS_Macro", Texture2D.grayTexture);
+        // Use the map's own sampler for repeating ground detail at shallow viewing angles.
+        // TerrainLook clamps the whole-map colour separately. Leave all stock assets alone.
+        if (macroTex != null && ownerEntry?.GroundMaterial == ground &&
+            macroTex == ownerEntry.Bundle.LoadAsset<Texture2D>("macro"))
+        {
+            macroTex.wrapMode = TextureWrapMode.Repeat;
+            macroTex.filterMode = FilterMode.Trilinear;
+            macroTex.anisoLevel = 8;
+        }
         if (material.HasProperty("_BS_HasIce"))
             material.SetFloat("_BS_HasIce", MacroHasIceAlpha(macroTex) ? 1f : 0f);
-        Copy("_macro_normal", "_BS_MacroNormal", Texture2D.normalTexture);
+        // Optional for compatibility with the earlier shared terrain bundle and the isolated shader probes.
+        if (material.HasProperty("_BS_Climate"))
+        {
+            string biome = ownerEntry?.Manifest?.biome;
+            material.SetVector("_BS_Climate", new Vector4(biome == "desert" ? 1f : 0f,
+                biome == "tropical" ? 1f : 0f, biome == "arctic" ? 1f : 0f, 0f));
+        }
+        Texture macroNormal = Copy("_macro_normal", "_BS_MacroNormal", Texture2D.normalTexture);
+        // The terrain masks span a whole map. They need a clamped anisotropic sampler
+        // so their detail survives grazing angles without wrapping a coastline.
+        if (macroNormal != null && ownerEntry?.GroundMaterial == ground &&
+            macroNormal == ownerEntry.Bundle.LoadAsset<Texture2D>("macro_normal"))
+        {
+            macroNormal.wrapMode = TextureWrapMode.Clamp;
+            macroNormal.filterMode = FilterMode.Trilinear;
+            macroNormal.anisoLevel = 8;
+        }
         Copy("_macro_ao", "_BS_MacroAO", Texture2D.whiteTexture);
         foreach (string cover in new[] { "grass", "rock", "lush", "fields" })
             Copy("_splat_" + cover, "_BS_Splat" + char.ToUpperInvariant(cover[0]) + cover.Substring(1), Texture2D.blackTexture);
@@ -301,6 +330,21 @@ internal sealed class MapTerrain : MonoBehaviour
         }
         material.SetVectorArray("_BS_Holes", boxes);
         material.SetFloat("_BS_HoleCount", count);
+    }
+
+    // An ice cap's margin past the map edge (BuildMapBundle.BuildIceMargin: UV1 holds the mirrored survey position)
+    // takes the terrain's own look, so the ice runs on without a seam. Other maps keep their plain far mesh.
+    private void DressMargin(Transform map)
+    {
+        Transform far = map.Find("Far");
+        if (far == null || !far.TryGetComponent(out MeshFilter filter) || !far.TryGetComponent(out MeshRenderer renderer) ||
+            filter.sharedMesh == null || !filter.sharedMesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return;
+        margin = new Material(material) { name = "BoscaliTerrainMargin" };
+        margin.EnableKeyword("BS_ICE_MARGIN");
+        margin.SetTexture(HeightId, height);
+        margin.SetVector(GridId, grid);
+        margin.SetVector(RangeId, range);
+        renderer.sharedMaterial = margin;
     }
 
     private static bool MacroHasIceAlpha(Texture macro)
@@ -404,5 +448,6 @@ internal sealed class MapTerrain : MonoBehaviour
         Indices?.Dispose();
         if (height != null && ownsHeight) Object.Destroy(height);
         if (material != null) Object.Destroy(material);
+        if (margin != null) Object.Destroy(margin);
     }
 }

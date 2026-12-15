@@ -49,7 +49,7 @@ internal static class MapAirfields
                 if (collider.transform == surfacePad && tarmac != null) collider.sharedMaterial = tarmac;
                 else if (ground != null) collider.sharedMaterial = ground;
             }
-        DressPaving(pad, strip, manager);
+        DressPaving(pad, map, strip, manager);
 
         var airbase = root.GetComponent<Airbase>();
         var saved = new SavedAirbase
@@ -129,20 +129,72 @@ internal static class MapAirfields
         return tarmac;
     }
 
-    private static void DressPaving(Transform pad, MapManifest.Strip strip, MapSettingsManager manager)
+    private static void DressPaving(Transform pad, MapManifest map, MapManifest.Strip strip, MapSettingsManager manager)
     {
-        if (manager == null || strip.surface == "ice") return;
+        if (manager == null) return;
         if (!string.IsNullOrEmpty(strip.donor) && strip.donor != "none") return;
-        string wanted = strip.surface == "asphalt" ? "asphalt" : "road_dirt";
-        Dictionary<string, Material> borrowed = MapTowns.BorrowMaterials(manager, new[] { wanted });
-        if (!borrowed.TryGetValue(wanted, out Material material) || material == null) return;
+        Material pavement, runway;
+        if (strip.surface == "asphalt")
+        {
+            var borrowed = MapTowns.BorrowMaterials(manager, new[] { "asphalt", "runway1" });
+            borrowed.TryGetValue("asphalt", out pavement);
+            borrowed.TryGetValue("runway1", out runway);
+        }
+        else
+        {
+            // The dirt-road material cuts holes through the wheel paths. Keep these strips opaque.
+            pavement = runway = CompactedSurface(pad, MapCatalog.Find(map.prefabName), strip);
+        }
+        // RunwayMesh uses the game's 1:8 UVs. Keep our strip-specific marks and taxi paint on their own meshes.
         foreach (string child in new[] { "runway", "shoulders", "apron", "taxi" })
         {
+            Material material = child == "runway" && runway != null ? runway : pavement;
+            if (material == null) continue;
             Transform part = pad.Find(child);
             if (part == null) continue;
             MeshRenderer renderer = part.GetComponent<MeshRenderer>();
-            if (renderer != null) renderer.sharedMaterial = material;
+            if (renderer == null) continue;
+            renderer.sharedMaterial = material;
+            if (child == "runway")
+                MapCatalog.Log?.LogInfo($"[Maps] {strip.name}: runway surface {material.name}.");
         }
+    }
+
+    private static Material CompactedSurface(Transform pad, MapEntry entry, MapManifest.Strip strip)
+    {
+        Transform part = pad.Find("runway");
+        if (entry == null || entry.GroundMaterial == null || part == null || !part.TryGetComponent(out MeshRenderer renderer)) return null;
+        Material src = renderer.sharedMaterial;
+        if (src == null || !src.HasProperty("_Airstrip")) return null;
+
+        // Use the same fine grain and normals as the surrounding terrain. Only the local clone changes.
+        Material ground = entry.GroundMaterial;
+        var skin = MapGround.SkinSlots["sand"];
+        Texture Tile(string id)
+        {
+            string key = MapGround.Sample + id + MapGround.SampleEnd;
+            return ground.HasProperty(key) ? ground.GetTexture(key) : null;
+        }
+        Texture detail = Tile(skin.albedo[0]), normal = Tile(skin.normal[0]);
+        Texture macro = ground.HasProperty("_macro_basecolor") ? ground.GetTexture("_macro_basecolor") : null;
+        if (detail == null || normal == null || macro == null) return null;
+
+        bool ice = strip.surface == "ice";
+        var surface = new Material(src) { name = ice ? "MapIceStrip" : "MapGravelStrip", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        entry.Owned.Add(surface);
+        surface.SetTexture("_DetailTex", detail);
+        surface.SetTexture("_DetailNormal", normal);
+        surface.SetTexture("_StripGround", macro);
+        surface.SetVector("_Airstrip", new Vector4(strip.width * .5f, strip.length * .5f, ice ? 1f : 0f, 0f));
+        // Approximate TerrainLook's soil grade at the lip without resampling the terrain layers.
+        surface.SetVector("_StripTint", entry.Manifest.biome switch
+        {
+            "desert" => new Vector4(.634f, .577f, .628f, .94f),
+            "tropical" => new Vector4(.86f, .955f, 1.18f, 0f),
+            "arctic" => ice ? new Vector4(.37f, .42f, .48f, 0f) : new Vector4(.80f, .90f, 1.02f, 0f),
+            _ => new Vector4(1f, 1f, 1f, 0f)
+        });
+        return surface;
     }
 
     private static void BuildRunway(Airbase airbase, SavedAirbase saved, MapManifest.Strip strip)

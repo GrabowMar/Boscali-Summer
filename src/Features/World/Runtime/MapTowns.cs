@@ -104,9 +104,18 @@ internal static class MapTowns
         var wanted = new HashSet<string>(names, StringComparer.Ordinal);
         var found = new Dictionary<string, Material>(StringComparer.Ordinal);
         if (manager == null) return found;
+        var slots = new List<Material>();
         foreach (Renderer part in manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab)).SelectMany(m => m.Prefab.GetComponentsInChildren<MeshRenderer>(true)))
-            if (part.sharedMaterial != null && wanted.Contains(part.sharedMaterial.name) && !found.ContainsKey(part.sharedMaterial.name))
-                found[part.sharedMaterial.name] = part.sharedMaterial;
+        {
+            // Native airfields can share one mesh between the runway and the adjoining asphalt.
+            part.GetSharedMaterials(slots);
+            foreach (Material material in slots)
+            {
+                if (material == null || !wanted.Remove(material.name)) continue;
+                found.Add(material.name, material);
+                if (wanted.Count == 0) return found;
+            }
+        }
         return found;
     }
 

@@ -70,9 +70,27 @@ internal static class MapGround
             Plugin.Logger?.LogInfo("[Maps] Terrain material scalars: " + string.Join(", ", scalars) + "; keywords: " + string.Join(",", donor.shaderKeywords) + ".");
         }
         if (Has(material, "_macro_basecolor")) material.SetTexture("_macro_basecolor", colour);
+        // The stock pairs are calibrated for the terrain graph's linear Overlay blend.
+        // Keep them on the clone and load a bundled pair only when the game lacks one.
+        int nativePairs = 0;
         bool hasFieldSkin = false;
-        foreach (KeyValuePair<string, string> skin in manifest.skins ?? new Dictionary<string, string>())
-            if (Skin(material, entry, skin.Key, skin.Value) && skin.Key == "fields") hasFieldSkin = true;
+        foreach (var slot in SkinSlots)
+        {
+            bool ready = slot.Value.albedo.All(HasTile) && slot.Value.normal.All(HasTile);
+            if (ready) nativePairs++;
+            else if (manifest.skins != null && manifest.skins.TryGetValue(slot.Key, out string name))
+                ready = Skin(material, entry, slot.Key, name);
+            if (slot.Key == "fields") hasFieldSkin = ready;
+        }
+        bool HasTile(string id)
+        {
+            string property = Sample + id + SampleEnd;
+            return Has(material, property) && material.GetTexture(property) is Texture2D tile && tile.width > 2 && tile.height > 2;
+        }
+        // The donor's field direction map is specific to its own landscape.
+        if (hasFieldSkin && Has(material, Sample + FieldsAngle + SampleEnd))
+            material.SetTexture(Sample + FieldsAngle + SampleEnd, Texture2D.grayTexture);
+        Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} uses {nativePairs}/{SkinSlots.Count} native terrain texture pairs.");
 
         foreach ((string texture, string property, int fallback) in Layers)
         {
@@ -110,11 +128,7 @@ internal static class MapGround
     private static bool Skin(Material material, MapEntry entry, string slot, string name)
     {
         if (string.IsNullOrEmpty(name)) return false;
-        if (!SkinSlots.TryGetValue(slot, out (string[] albedo, string[] normal) ids))
-        {
-            if (reported.Add("slot " + slot)) Plugin.Logger?.LogWarning("[Maps] Ground skin slot '" + slot + "' is not one this build knows; skipped.");
-            return false;
-        }
+        var ids = SkinSlots[slot];
         var albedo = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_b");
         var normal = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_n");
         if (albedo == null && MapSharedTextures.LoadSkin(entry.Manifest.biome, name, out Texture2D sharedAlbedo, out Texture2D sharedNormal))
@@ -132,7 +146,6 @@ internal static class MapGround
         foreach (string id in ids.normal)
             if (Has(material, Sample + id + SampleEnd)) material.SetTexture(Sample + id + SampleEnd, normal != null ? normal : Texture2D.normalTexture);
 
-        if (slot == "fields" && Has(material, Sample + FieldsAngle + SampleEnd)) material.SetTexture(Sample + FieldsAngle + SampleEnd, Texture2D.grayTexture);
         return true;
     }
 
@@ -294,6 +307,7 @@ internal static class MapGround
             int count = compressed ? MapForestCodec.Count(data) : data.Length / ForestVisibilityBudget.PositionBytes;
             if (count == 0 || (!compressed && data.Length % ForestVisibilityBudget.PositionBytes != 0)) return;
             TreeRenderer tree = kept.Count == 0 ? first : Copy(first);
+            if (kept.Count == 0) DressCanopy(entry, tree);
             tree.PositionData = positions;
             tree.AltitudeRange = altitude;
             if (lush != null) tree.LushMap = lush;
@@ -317,6 +331,26 @@ internal static class MapGround
             planted += count;
             kept.Add(tree);
         }
+    }
+
+    private static void DressCanopy(MapEntry entry, TreeRenderer tree)
+    {
+        // The native renderer draws a whole clump per position. Its shader varies the canopy
+        // within these ranges, leaving the game's culling, tree range and shadow passes intact.
+        Material source = tree.material;
+        if (!source.HasProperty("_ScaleMinMax") || !source.HasProperty("_ValueVariation") ||
+            !source.HasProperty("_ColorLush") || !source.HasProperty("_ColorAltitude")) return;
+        bool tropical = entry.Manifest.biome == "tropical";
+        if (!tropical && entry.Manifest.biome != "desert") return;
+        var canopy = new Material(source) { name = "BoscaliMapCanopy", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        entry.Owned.Add(canopy);
+        canopy.SetVector("_ScaleMinMax", new Vector4(.80f, tropical ? 1.36f : 1.30f, 0f, 0f));
+        canopy.SetVector("_ValueVariation", new Vector4(.54f, 1.09f, 0f, 0f));
+        // The native lush mask also drives the ground. Keep grove interiors cool on the
+        // islands and let the dry foothills shade from olive in the valleys to dusty sage.
+        canopy.SetColor("_ColorLush", tropical ? new Color(.21f, .68f, .37f) : new Color(.46f, .61f, .27f));
+        canopy.SetColor("_ColorAltitude", tropical ? new Color(.30f, .51f, .36f) : new Color(.50f, .53f, .35f));
+        tree.material = canopy;
     }
 
     private static TreeRenderer Copy(TreeRenderer first)
