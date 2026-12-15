@@ -313,6 +313,7 @@ namespace Mirage
         void Send<T>(T message);
         bool IsHost { get; }
         bool IsConnected { get; }
+        bool IsAuthenticated { get; }
         bool SceneIsReady { get; set; }
         bool HasCharacter { get; }
     }
@@ -328,12 +329,14 @@ namespace Mirage
         public bool Active => false;
         public MessageHandler MessageHandler => null;
         public readonly AuthEvent Authenticated = new AuthEvent();
+        public IReadOnlyList<INetworkPlayer> AuthenticatedPlayers => Array.Empty<INetworkPlayer>();
         public void SendToAll<T>(T msg, bool authenticatedOnly = true, bool excludeLocalPlayer = true) { }
     }
 
     public sealed class NetworkClient
     {
         public bool Active => false;
+        public bool IsConnected => false;
         public INetworkPlayer Player => null;
         public MessageHandler MessageHandler => null;
     }
