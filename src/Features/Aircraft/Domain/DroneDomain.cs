@@ -275,10 +275,12 @@ internal enum RemoraPhase : byte { Escort, Engage, Ram }
 
 internal enum AirCue : byte { Missile, Locker, Designated, Nearest }
 
-internal static class RemoraArcher
+internal static partial class RemoraArcher
 {
     public const string Description =
-        "High-agility stealth loyal-wingman CCA fighter drone (18 G, Mach 0.95+ dash, 10 min endurance). Carries 2 conformal AAM-2 radar missiles (26 km / 24 deg), a 220-round 20 mm nose cannon, 8 flare bursts, and 4 radar-jam bursts.";
+        "High-agility stealth loyal-wingman CCA fighter drone (18 G, Mach 0.95+ dash, 10 min endurance). " +
+        "Carries four AAM-2 radar missiles (26 km / 24 deg), two under the wings and two in the belly bay. " +
+        "Also carries a 220-round 20 mm nose cannon, an internal warhead, 8 flare bursts and 4 radar-jam bursts.";
 
     public const float Mass = 480f;
     public const float Thrust = 6600f;
@@ -291,7 +293,6 @@ internal static class RemoraArcher
     public const float RadarSize = 0.035f;
     public const float Price = 2.8f;
 
-    public const int Rounds = 2;
     public const float FireRange = 26000f;
     public const float FireCone = 24f;
     public const float DefenceCone = 120f;
@@ -325,8 +326,6 @@ internal static class RemoraArcher
     public const float Boost = 1.65f;
 
     public const float RecoverSpeed = 165f, RecoveredSpeed = 215f;
-
-    public static int Left(int firedMask) => DroneRounds.Left(firedMask, Rounds);
 
     public static RemoraPhase Decide(bool hasTarget, int left, bool designated, bool cueSpent, bool ramMode = false, bool gunReady = false)
     {
@@ -385,40 +384,12 @@ internal static class RemoraArcher
     }
 }
 
-internal static class DroneRounds
-{
-    public static int Left(int firedMask, int rounds) => rounds - BitCount(firedMask & ((1 << rounds) - 1));
-
-    public static int Next(int firedMask, int rounds)
-    {
-        for (int i = 0; i < rounds; i++) if ((firedMask & (1 << i)) == 0) return i;
-        return -1;
-    }
-
-    public static int PylonOf(int round) => round & 1;
-
-    public static bool RailSpent(int firedMask, int pylon, int rounds)
-    {
-        for (int round = pylon; round < rounds; round += 2) if ((firedMask & (1 << round)) == 0) return false;
-        return true;
-    }
-
-    public static bool HoldForResult(bool roundInFlight, float sinceRound, float lookSeconds) => roundInFlight && sinceRound < lookSeconds;
-
-    private static int BitCount(int value)
-    {
-        int n = 0;
-        for (; value != 0; value &= value - 1) n++;
-        return n;
-    }
-}
-
 internal enum GroundCue : byte { Designated, Shooter, Area }
 
 internal static class MantaRules
 {
     public const string Description =
-        "Heavy stealth flying-wing bomber UCAV (12.8 m span, 20 min endurance, 0.015 RCS with bays closed). Dual internal bays carry 4x 250 kg glide bombs and 4x AGM-48 missiles auto-matched to target class; transitions to 22 km passive stealth recon when Winchester.";
+        "Folds onto a single hardpoint. Heavy stealth flying-wing bomber UCAV (12.8 m span, 20 min endurance, 0.015 RCS with bays closed). Dual internal bays carry 4x 250 kg glide bombs and 4x AGM-48 missiles auto-matched to target class; transitions to 22 km passive stealth recon when Winchester.";
 
     public const float Scale = 2.3f;
     public const float Length = 8.2f;
@@ -465,8 +436,6 @@ internal static class MantaRules
 
     // Option A Heavy Carriers Only: Groza, Darkreach, and heavy twin-engine jets >= 14,000 kg empty mass.
     public const float MinCarrierMassKg = 14000f;
-    public const float CentreX = 0.6f;
-    public const float MaxGap = 14f;
 
     public static int Left(int firedMask) => DroneRounds.Left(firedMask, Rounds);
 
@@ -518,40 +487,5 @@ internal static class MantaRules
     {
         if (worst == RemoraPhase.Engage) return "MANTA STRIKING " + ready + "/" + capacity;
         return ready > 0 ? "MANTA STEALTH " + ready + "/" + capacity : "MANTA RECON — WINCHESTER";
-    }
-
-    public static int Partner(int lead, Vector3[][] sets, ICollection<int> taken)
-    {
-        if (lead < 0 || lead >= sets.Length || sets[lead].Length == 0 || OnCentreline(sets[lead])) return -1;
-        int best = -1;
-        float bestCost = float.MaxValue;
-        for (int i = 0; i < sets.Length; i++)
-        {
-            if (i == lead || (taken != null && taken.Contains(i)) || sets[i].Length == 0 || OnCentreline(sets[i])) continue;
-            float cost = 0f;
-            bool reach = true;
-            foreach (Vector3 point in sets[lead])
-            {
-                float near = Nearest(point, sets[i]);
-                if (near > MaxGap) { reach = false; break; }
-                cost += near;
-            }
-            if (reach && cost < bestCost) { best = i; bestCost = cost; }
-        }
-        return best;
-    }
-
-    public static bool OnCentreline(Vector3[] points)
-    {
-        foreach (Vector3 point in points) if (Mathf.Abs(point.x) < CentreX) return true;
-        return false;
-    }
-
-    private static float Nearest(Vector3 from, Vector3[] others)
-    {
-        float best = float.MaxValue;
-        foreach (Vector3 other in others)
-            if (other.x * from.x > 0f) best = Mathf.Min(best, Vector3.Distance(from, other));
-        return best;
     }
 }

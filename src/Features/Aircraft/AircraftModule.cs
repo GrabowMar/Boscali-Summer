@@ -409,7 +409,7 @@ internal sealed class AircraftModule : FeatureModule
         SunspearPod.Register(ctx);
         StormcellPod.Register(ctx);
         if (!Vanguard2OrdnanceWiring.ReplaceLegacyWatchtower) WatchtowerPod.Register(ctx);
-        MantaStore.Register(ctx);
+        MantaStore.Register();
         ApogeeStore.Register();
         Sa74Store.Register(ctx);
         // Fixed Vanguard 2.0 RuntimeStores order (identical on host and clients): EW -> Ordnance/Utilities -> Ground/Glider.

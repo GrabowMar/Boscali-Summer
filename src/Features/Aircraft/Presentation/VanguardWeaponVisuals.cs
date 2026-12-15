@@ -21,11 +21,39 @@ internal sealed class WeaponArticulation : MonoBehaviour
     private const float MantaFold = 180f;
     private Missile missile;
     private RigJoint left, right;
+    private RigJoint[] pleats;
     private Transform wingLatches;
     private Vector3 latchRest;
     private Vector3 latchTravel;
     private float swing;
     private float sign = 1f;
+
+    private static readonly string[] MantaPanels = { "Fold1L", "Fold1R", "Fold2L", "Fold2R", "Fold3L", "Fold3R" };
+
+    // Resolve the complete chain in its rest pose before turning any parent.
+    // Older store bundles and Remora have only the two original wing joints.
+    private static RigJoint[] CompactPanels(Transform[] parts, Vector3 axis)
+    {
+        RigJoint[] hinges = new RigJoint[MantaPanels.Length];
+        string missing = null;
+        for (int i = 0; i < hinges.Length; i++)
+        {
+            hinges[i] = RigJoint.Find(parts, MantaPanels[i], axis, ref missing);
+            if (!hinges[i].Valid) return null;
+        }
+        return hinges;
+    }
+
+    private static void TurnPanels(RigJoint[] hinges, float degrees)
+    {
+        if (hinges == null) return;
+        for (int i = 0; i < hinges.Length; i += 2)
+        {
+            float angle = (i / 2) % 2 == 0 ? -degrees : degrees;
+            hinges[i].Turn(angle);
+            hinges[i + 1].Turn(-angle);
+        }
+    }
 
     public static void Attach(Missile missile)
     {
@@ -36,7 +64,8 @@ internal sealed class WeaponArticulation : MonoBehaviour
         Transform visual = missile.transform.Find("VanguardVisual");
         if (visual == null) return;
         Transform leftPart = null, rightPart = null;
-        foreach (Transform joint in visual.GetComponentsInChildren<Transform>(true))
+        Transform[] parts = visual.GetComponentsInChildren<Transform>(true);
+        foreach (Transform joint in parts)
         {
             if (joint.name == "WingL") leftPart = joint;
             else if (joint.name == "WingR") rightPart = joint;
@@ -60,6 +89,7 @@ internal sealed class WeaponArticulation : MonoBehaviour
         if (manta || key == VanguardKeys.Remora && StoreArt.Prefab(StoreArt.Remora) != null)
         {
             // Bundle art is exported deployed, outer panels hinged streamwise: Manta folds under, Remora over the top.
+            if (manta) animation.pleats = CompactPanels(parts, missile.transform.forward);
             animation.swing = MantaFold;
             animation.sign = manta ? -1f : 1f;
             animation.left = RigJoint.Of(leftPart, missile.transform.forward);
@@ -97,16 +127,20 @@ internal sealed class WeaponArticulation : MonoBehaviour
         float fold = swing * (1f - deployment);
         left.Turn(-fold * sign);
         right.Turn(fold * sign);
+        TurnPanels(pleats, fold);
         if (deployment >= 1f) enabled = false;
     }
 
     public static void FoldManta(Transform model, Transform frame, float degrees)
     {
-        foreach (Transform joint in model.GetComponentsInChildren<Transform>(true))
+        Transform[] parts = model.GetComponentsInChildren<Transform>(true);
+        RigJoint[] panels = CompactPanels(parts, frame.forward);
+        foreach (Transform joint in parts)
         {
             if (joint.name != "WingL" && joint.name != "WingR") continue;
             RigJoint.Of(joint, frame.forward).Turn(joint.name == "WingL" ? degrees : -degrees);
         }
+        TurnPanels(panels, degrees);
     }
 }
 
@@ -961,9 +995,10 @@ internal sealed class RemoraVisuals : MonoBehaviour
         }
         if (RemoraBoard.Views.TryGetValue(missile.persistentID.Id, out RemoraView view))
         {
-            int rounds = manta ? MantaRules.Rounds : RemoraArcher.Rounds;
-            Hide(missileL, DroneRounds.RailSpent(view.Fired, 0, rounds));
-            Hide(missileR, DroneRounds.RailSpent(view.Fired, 1, rounds));
+            // The two internal Remora slots have no visible wing meshes.
+            int visible = manta ? MantaRules.Rounds : RemoraArcher.ExternalRounds;
+            Hide(missileL, DroneRounds.RailSpent(view.Fired, 0, visible));
+            Hide(missileR, DroneRounds.RailSpent(view.Fired, 1, visible));
             if (seenFlares >= 0 && view.Flares < seenFlares) Burst();
             seenFlares = view.Flares;
             if (gun != null && !missile.IsServer && seenShots >= 0 && view.Shots != seenShots)

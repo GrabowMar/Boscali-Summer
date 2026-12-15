@@ -9,7 +9,6 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using NuclearOption.Networking;
-using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -150,7 +149,6 @@ internal static class RuntimeStores
             int added = 0;
             foreach (StoreRecipe built in Recipes) if (Built.TryGetValue(built.Key, out WeaponMount store)) added += Place(e, built, store);
             if (added == 0) return;
-            MantaPartners.Invalidate();
             Adopt();
             return;
         }
@@ -1316,7 +1314,7 @@ internal static class MantaStore
     private static bool failed;
     private static ClientObjectManager registeredWith;
 
-    public static void Register(ModuleContext context)
+    public static void Register()
     {
         RuntimeStores.Add(new StoreRecipe
         {
@@ -1326,7 +1324,6 @@ internal static class MantaStore
             Ready = BuildMissile,
             Build = BuildMount,
         });
-        context.AddSceneService<MantaPartners>(60);
     }
 
     private static bool BuildMissile()
@@ -1346,7 +1343,7 @@ internal static class MantaStore
             info.name = "WI_" + VanguardKeys.Manta;
             info.weaponName = "XQ-90 Manta";
             info.shortName = "XQ-90";
-            info.description = "Heavy escort drone, a bigger REMORA on two wing stations: four radar missiles with shoot-look-shoot, twelve flare bursts, a body-guard slot toward whatever locks you, a 20 km passive sensor that reveals enemy aircraft, fifteen minutes of endurance. DESIGNATE an aircraft and it hunts inside 16 km; a ground unit and it dives in as a guided bomb. Out of rounds it stays on your wing as a decoy.";
+            info.description = MantaRules.Description;
             info.massPerRound = MantaRules.Mass;
             info.costPerRound = VanguardPrices.Munition(VanguardKeys.Manta);
             info.blastDamage = MantaRules.BlastYield;
@@ -1406,7 +1403,6 @@ internal static class MantaStore
             Transform visual = station.transform.Find("VanguardVisual");
             if (visual != null) visual.localScale *= MantaRules.Scale;
         }
-        mount.prefab.AddComponent<MantaSeat>();
     }
 
     internal static void EnsureRegistered(bool byGame)
@@ -1446,160 +1442,5 @@ internal static class MantaStore
                     case SphereCollider ball: ball.radius *= MantaRules.Scale; ball.center *= MantaRules.Scale; break;
                 }
         return true;
-    }
-}
-
-internal sealed class MantaPartners : MonoBehaviour, ISceneService
-{
-    private static readonly Dictionary<string, Dictionary<int, int>> Pairs = new Dictionary<string, Dictionary<int, int>>();
-    private static readonly Dictionary<HardpointSet, KeyValuePair<string, int>> Owners = new Dictionary<HardpointSet, KeyValuePair<string, int>>();
-    private static bool resolved;
-
-    public void ResetForScene()
-    {
-        Owners.Clear();
-        Resolve();
-    }
-
-    private void Update() => Resolve();
-
-    public static int PartnerOf(string aircraft, int set)
-    {
-        Resolve();
-        return Pairs.TryGetValue(aircraft, out Dictionary<int, int> map) && map.TryGetValue(set, out int partner) ? partner : -1;
-    }
-
-    public static bool Blocks(HardpointSet set, Loadout loadout)
-    {
-        Resolve();
-        WeaponMount manta = RuntimeStores.Mount(VanguardKeys.MantaMount);
-        if (manta == null || Pairs.Count == 0 || loadout == null || loadout.weapons == null || !loadout.weapons.Contains(manta)) return false;
-        KeyValuePair<string, int> owner = OwnerOf(set);
-        if (owner.Value < 0 || !Pairs.TryGetValue(owner.Key, out Dictionary<int, int> map)) return false;
-        foreach (KeyValuePair<int, int> pair in map)
-            if (pair.Value == owner.Value && pair.Key < loadout.weapons.Count && loadout.weapons[pair.Key] == manta) return true;
-        return false;
-    }
-
-    public static void Invalidate() => resolved = false;
-
-    public static void Resolve()
-    {
-        if (resolved) return;
-        WeaponMount manta = RuntimeStores.Mount(VanguardKeys.MantaMount);
-        if (manta == null || GameAccess.EncyclopediaOrNull == null) return;
-        resolved = true;
-        var leads = new Dictionary<string, List<int>>();
-        foreach (RuntimeStores.Placement placed in RuntimeStores.Placed)
-        {
-            if (placed.Store != VanguardKeys.MantaMount) continue;
-            if (!leads.TryGetValue(placed.Aircraft, out List<int> list)) leads[placed.Aircraft] = list = new List<int>();
-            list.Add(placed.Set);
-        }
-        foreach (KeyValuePair<string, List<int>> entry in leads)
-        {
-            if (Pairs.ContainsKey(entry.Key)) continue;
-            if (entry.Key == "BS_Megaplane") continue;
-            HardpointSet[] sets = PrefabSets(entry.Key);
-            if (sets == null) continue;
-            Vector3[][] points = Points(entry.Key, sets);
-            var taken = new HashSet<int>();
-            var map = new Dictionary<int, int>();
-            entry.Value.Sort();
-            foreach (int lead in entry.Value)
-            {
-                int partner = taken.Contains(lead) ? -1 : MantaRules.Partner(lead, points, taken);
-                if (partner < 0) { Prune(entry.Key, lead, manta); continue; }
-                taken.Add(lead);
-                taken.Add(partner);
-                map[lead] = partner;
-                Prune(entry.Key, partner, manta);
-            }
-            Pairs[entry.Key] = map;
-            Debug.Log("[Vanguard] MANTA on " + entry.Key + ": " + map.Count + " two-station pairs of " + entry.Value.Count + " ARM stations");
-        }
-    }
-
-    private static HardpointSet[] PrefabSets(string aircraft)
-    {
-        if (Encyclopedia.Lookup == null || !Encyclopedia.Lookup.TryGetValue(aircraft, out UnitDefinition def) || !(def is AircraftDefinition ad) || ad.unitPrefab == null) return null;
-        WeaponManager manager = ad.unitPrefab.GetComponentInChildren<WeaponManager>(true);
-        return manager != null ? manager.hardpointSets : null;
-    }
-
-    private static Vector3[][] Points(string aircraft, HardpointSet[] sets)
-    {
-        Transform root = ((AircraftDefinition)Encyclopedia.Lookup[aircraft]).unitPrefab.transform;
-        var points = new Vector3[sets.Length][];
-        for (int i = 0; i < sets.Length; i++)
-        {
-            var list = new List<Vector3>();
-            foreach (Hardpoint hardpoint in sets[i].hardpoints)
-                if (hardpoint != null && hardpoint.transform != null) list.Add(root.InverseTransformPoint(hardpoint.transform.position));
-            points[i] = list.ToArray();
-        }
-        return points;
-    }
-
-    private static void Prune(string aircraft, int set, WeaponMount manta)
-    {
-        PrefabSets(aircraft)[set].weaponOptions.Remove(manta);
-        foreach (Aircraft live in UnitRegistry.allAircraft)
-        {
-            HardpointSet[] sets = live.definition != null && live.definition.jsonKey == aircraft && live.weaponManager != null ? live.weaponManager.hardpointSets : null;
-            if (sets != null && set < sets.Length) sets[set].weaponOptions.Remove(manta);
-        }
-    }
-
-    private static KeyValuePair<string, int> OwnerOf(HardpointSet set)
-    {
-        if (Owners.TryGetValue(set, out KeyValuePair<string, int> known)) return known;
-        var found = new KeyValuePair<string, int>(null, -1);
-        foreach (string key in Pairs.Keys)
-        {
-            int index = Array.IndexOf(PrefabSets(key) ?? Array.Empty<HardpointSet>(), set);
-            if (index >= 0) { found = new KeyValuePair<string, int>(key, index); break; }
-        }
-        if (found.Value < 0)
-            foreach (Aircraft live in UnitRegistry.allAircraft)
-            {
-                int index = live.weaponManager != null && live.definition != null && Pairs.ContainsKey(live.definition.jsonKey) ? Array.IndexOf(live.weaponManager.hardpointSets, set) : -1;
-                if (index >= 0) { found = new KeyValuePair<string, int>(live.definition.jsonKey, index); break; }
-            }
-        Owners[set] = found;
-        return found;
-    }
-}
-
-internal sealed class MantaSeat : MonoBehaviour
-{
-    private void Awake()
-    {
-        try { Seat(); }
-        catch (Exception error) { PatchGuard.Report("Vanguard.MantaSeat", error); }
-    }
-
-    private void Seat()
-    {
-        Aircraft aircraft = GetComponentInParent<Aircraft>();
-        Transform hardpoint = transform.parent;
-        HardpointSet[] sets = aircraft != null && aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null;
-        if (sets == null || hardpoint == null || aircraft.definition == null) return;
-        int lead = -1;
-        for (int i = 0; i < sets.Length && lead < 0; i++)
-            foreach (Hardpoint h in sets[i].hardpoints)
-                if (h != null && h.transform == hardpoint) { lead = i; break; }
-        int partner = MantaPartners.PartnerOf(aircraft.definition.jsonKey, lead);
-        if (partner < 0) return;
-        Transform nearest = null;
-        float best = float.MaxValue;
-        foreach (Hardpoint h in sets[partner].hardpoints)
-        {
-            float gap = h != null && h.transform != null ? Vector3.Distance(h.transform.position, hardpoint.position) : float.MaxValue;
-            if (gap < best) { best = gap; nearest = h.transform; }
-        }
-        if (nearest == null) return;
-        Vector3 shift = (nearest.position - hardpoint.position) * 0.5f;
-        foreach (MountedMissile station in GetComponentsInChildren<MountedMissile>(true)) station.transform.position += shift;
     }
 }

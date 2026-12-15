@@ -308,10 +308,22 @@ internal static class Vanguard2EwWiring
 
     private static void TrySwapStoreArt(Transform missileRoot, string artName)
     {
-        if (StoreArt.Prefab(artName) == null) return;
         Transform old = missileRoot.Find("VanguardVisual");
-        if (old != null) Object.DestroyImmediate(old.gameObject);
         GameObject art = StoreArt.Spawn(artName, missileRoot);
-        if (art != null) art.name = "VanguardVisual";
+        if (art == null) return;
+        // The content prefab owns the live component. Both art rigs supply an
+        // anchor, but the store prefab only contains renderers and transforms.
+        if (artName == StoreArt.Remora && old != null && art.GetComponentInChildren<Gun>(true) == null)
+        {
+            Gun component = old.GetComponentInChildren<Gun>(true);
+            if (component != null)
+            {
+                Transform anchor = StoreArt.Joint(art.transform, "Muzzle");
+                if (anchor != null) component.transform.SetParent(anchor, false);
+                else component.transform.SetParent(art.transform, true);
+            }
+        }
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        art.name = "VanguardVisual";
     }
 }

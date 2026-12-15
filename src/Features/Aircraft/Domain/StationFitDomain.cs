@@ -31,6 +31,9 @@ internal static class StationFit
 
     public static bool IsVanguard(string jsonKey) => jsonKey != null && jsonKey.StartsWith("VG_", StringComparison.Ordinal);
 
+    /// <summary>Minimum spacing between two identical racks. Zero leaves adjacent hardpoints free.</summary>
+    public static float RackSpacingM(string jsonKey) => jsonKey == "VG_Remora_ARM1_single" ? 2.1f : 0f;
+
     public static bool MassFits(float storeMass, float heaviestStock) => heaviestStock <= 0f || storeMass <= heaviestStock * MaxMassRatio;
 
     /// <summary>Lowest points and ground are heights in the aircraft's frame; ground is NaN when the gear is not trusted.</summary>

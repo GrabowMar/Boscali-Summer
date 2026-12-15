@@ -397,8 +397,9 @@ internal sealed partial class VanguardFlight
         int pylon = manta ? (MantaRules.IsGlideRound(round) ? 0 : 1) : DroneRounds.PylonOf(round);
         float scale = manta ? MantaRules.Scale : 1f;
         Transform t = missile.transform;
-        Transform rail = RemoraVisuals.Pylon(missile, pylon);
-
+        // The belly inventory uses the model centre, independent of the hidden wing meshes.
+        bool internalSlot = !manta && RemoraArcher.IsInternal(round);
+        Transform rail = internalSlot ? t : RemoraVisuals.Pylon(missile, pylon);
         Vector3 from = (rail != null ? rail.position : t.position + (pylon == 0 ? -1.0f : 1.0f) * t.right) - t.up * (manta ? 0.8f : 0.5f * scale);
 
         Quaternion launchRot = toTarget.sqrMagnitude > 1f

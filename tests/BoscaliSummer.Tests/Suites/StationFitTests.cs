@@ -16,6 +16,13 @@ internal static class StationFitTests
             TestRunner.Assert(!StationFit.IsVanguard(null), "null key");
         });
 
+        TestRunner.Run("Folded Manta uses one hardpoint and Remora retains rack spacing", () =>
+        {
+            TestRunner.Assert(StationFit.RackSpacingM("VG_Manta_Wing") == 0f, "Manta leaves adjacent hardpoints free");
+            TestRunner.Assert(StationFit.RackSpacingM("VG_Remora_ARM1_single") == 2.1f, "spacing between Remoras");
+            TestRunner.Assert(StationFit.RackSpacingM(null) == 0f, "empty station");
+        });
+
         TestRunner.Run("A store may weigh up to 1.7x the heaviest stock store on the station", () =>
         {
             TestRunner.Assert(StationFit.MassFits(665f, 400f), "light tank on a 400 kg helo pylon");

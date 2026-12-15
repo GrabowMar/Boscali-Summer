@@ -301,9 +301,6 @@ internal static class StoreBlockedPatch
     private static void Postfix(HardpointSet __instance, Loadout loadout, ref bool __result)
     {
         if (__result || !MissionProfile.AllowsModule("vanguard")) return;
-        try { __result = MantaPartners.Blocks(__instance, loadout); }
-        catch (Exception error) { PatchGuard.Report("Vanguard.MantaBlocked", error); }
-        if (__result) return;
         try { __result = Sa74Store.Blocks(__instance, loadout); }
         catch (Exception error) { PatchGuard.Report("Vanguard.Sa74Blocked", error); }
         if (__result) return;

@@ -29,6 +29,7 @@ internal static class Program
         BuildingDamageTests.Run();
         MapCodecTests.Run();
         StationFitTests.Run();
+        DroneInventoryTests.Run();
         return TestRunner.Summary();
     }
 }

@@ -7,15 +7,11 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>
 /// Measures stores and stations on aircraft prefabs for <see cref="StationFit"/> (offers made by carrier matching and by
-/// the content pack), keeps folded Remora racks a span apart, clears whatever a carried Manta's folded wings cover,
-/// and holds AI picks to the same blockers players get.
+/// the content pack), keeps folded Remora racks a span apart, and holds AI picks to the same blockers players get.
 /// A mount prefab's own frame is its station's frame once hung, so boxes are measured there once per mount.
 /// </summary>
 internal static class StationFitGate
 {
-    private const string RemoraRack = "VG_Remora_ARM1_single";
-    private const float RemoraSpanM = 2.1f; // folded 2.0 m wing; FS-20 and KR-67 inner/outer pylons sit 1.6 m apart
-
     private static readonly Dictionary<WeaponMount, StoreBox?> Boxes = new Dictionary<WeaponMount, StoreBox?>();
     private static readonly Dictionary<AircraftDefinition, float> Grounds = new Dictionary<AircraftDefinition, float>();
 
@@ -24,7 +20,7 @@ internal static class StationFitGate
         if (aircraft == null || aircraft.unitPrefab == null || set == null || store == null || !StationFit.IsVanguard(store.jsonKey))
             return true;
         StoreBox? stock = Stock(set, out float heaviest);
-        // The Manta rides two pylons (MantaPartners blocks its partner), so no one station takes its mass.
+        // Manta availability is governed by the heavy-carrier rule in Vanguard2EwWiring.
         if (store.jsonKey != VanguardKeys.MantaMount && !StationFit.MassFits(store.mass, heaviest)) return false;
         StoreBox? own = Box(store);
         if (!own.HasValue || !stock.HasValue) return true;
@@ -36,32 +32,21 @@ internal static class StationFitGate
     internal static bool Blocks(HardpointSet set, Loadout loadout)
     {
         if (set == null || loadout == null || loadout.weapons == null) return false;
-        WeaponMount manta = RuntimeStores.Mount(VanguardKeys.MantaMount);
-        bool mantas = manta != null && loadout.weapons.Contains(manta);
-        if (!mantas && !Carries(loadout, RemoraRack)) return false;
+        if (!CarriesSpacedRack(loadout)) return false;
         if (!HadrianStore.TryResolveOwner(set, out AircraftDefinition aircraft, out int self) || aircraft == null || aircraft.unitPrefab == null)
             return false;
         WeaponManager wm = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
         if (wm == null || wm.hardpointSets == null || self < 0 || self >= wm.hardpointSets.Length || self >= loadout.weapons.Count) return false;
-        Transform root = aircraft.unitPrefab.transform;
-        StoreBox? mine = mantas ? Stock(wm.hardpointSets[self], out _) : null;
+        WeaponMount selected = loadout.weapons[self];
+        if (selected == null) return false;
+        float spacing = StationFit.RackSpacingM(selected.jsonKey);
+        if (spacing <= 0f) return false;
         for (int other = 0; other < loadout.weapons.Count && other < wm.hardpointSets.Length; other++)
         {
-            if (other == self) continue;
-            if (IsRemora(loadout.weapons[self]) && IsRemora(loadout.weapons[other]) &&
-                HadrianStore.SetsCloserThan(wm.hardpointSets[self], wm.hardpointSets[other], RemoraSpanM * RemoraSpanM)) return true;
-            // Folded Manta wings cover more than their partner pylon (the XF-72 special module): what they reach is taken.
-            if (mine.HasValue && loadout.weapons[other] == manta && Box(manta) is StoreBox wings &&
-                Reaches(root, wm.hardpointSets[other], wings, wm.hardpointSets[self], mine.Value)) return true;
+            WeaponMount adjacent = loadout.weapons[other];
+            if (other != self && adjacent != null && adjacent.jsonKey == selected.jsonKey &&
+                HadrianStore.SetsCloserThan(wm.hardpointSets[self], wm.hardpointSets[other], spacing * spacing)) return true;
         }
-        return false;
-    }
-
-    private static bool Reaches(Transform root, HardpointSet from, StoreBox box, HardpointSet to, StoreBox space)
-    {
-        foreach (Hardpoint a in from.hardpoints)
-            foreach (Hardpoint b in to.hardpoints)
-                if (a != null && b != null && StationFit.Overlaps(Hung(root, a, box), Hung(root, b, space))) return true;
         return false;
     }
 
@@ -77,11 +62,9 @@ internal static class StationFitGate
         }
     }
 
-    private static bool IsRemora(WeaponMount mount) => mount != null && mount.jsonKey == RemoraRack;
-
-    private static bool Carries(Loadout loadout, string key)
+    private static bool CarriesSpacedRack(Loadout loadout)
     {
-        foreach (WeaponMount m in loadout.weapons) if (m != null && m.jsonKey == key) return true;
+        foreach (WeaponMount m in loadout.weapons) if (m != null && StationFit.RackSpacingM(m.jsonKey) > 0f) return true;
         return false;
     }
 
