@@ -114,8 +114,8 @@ internal struct FogPulse
 
 internal static class KneeboardCard
 {
-    public const int Width = 28, MaxLines = 14, WeaponRows = 6;
-    private const int LabelWidth = 10;
+    public const int Width = 32, MaxLines = 14, WeaponRows = 6, SectionRow = 6;
+    private const int LabelWidth = 9;
 
     public static string[] Lines(string unitName, string airframe, IReadOnlyList<KeyValuePair<string, int>> loadout,
         string home, string mission, float timeOfDayHours)
@@ -172,7 +172,12 @@ internal static class KneeboardCard
 
     public static int Wrap(int index, int count) => count <= 0 ? 0 : ((index % count) + count) % count;
 
-    private static string Fit(string line) => line.Length <= Width ? line : line.Substring(0, Width - 3) + "...";
+    private static string Fit(string line)
+    {
+        // User-supplied names must stay on a single line of the printed form.
+        line = line.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+        return line.Length <= Width ? line : line.Substring(0, Width - 3) + "...";
+    }
 }
 
 internal sealed class KneeboardSchedule

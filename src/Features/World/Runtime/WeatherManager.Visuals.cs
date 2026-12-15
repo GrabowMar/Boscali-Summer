@@ -33,7 +33,7 @@ internal sealed partial class WeatherManager
                 localRainIntensity = Mathf.Clamp01(localWeather.RainRate / 20f);
             }
         }
-        float atmosHaze = !SkyYielded && settings != null ? settings.AtmosphericHaze.Value : 0f;
+        float atmosHaze = liveWeather && !SkyYielded ? settings.AtmosphericHaze.Value : 0f;
         Shader.SetGlobalFloat(CloudHazeId, atmosHaze);
 
         if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, renderView, viewTransmission); }

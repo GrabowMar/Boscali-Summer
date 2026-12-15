@@ -39,9 +39,10 @@ internal static class HellRules
     public const float EntryHeight = 180f;
     public const float EntryFloor = -40f;
     public const float EntryRadiusFactor = 1.15f;
-    public const float ReentryCooldown = 3f;
-    public const float DimensionRadius = 7500f;
+    public const float DimensionRadius = 8250f;
+    public const float DimensionFloor = -30f; // Lower than the lava channels at the bottom of the basin.
     public const float DimensionCeiling = 8000f;
+    public const float SouthShelfZ = -DimensionRadius * .62f;
 
     private static readonly int[] BaseSize = { 6, 8, 6, 12 };
     private static readonly int[] BaseAir = { 0, 1, 2, 3 };
@@ -86,6 +87,25 @@ internal static class HellRules
         float.IsFinite(height) && float.IsFinite(across) && float.IsFinite(radius) && radius > 0f &&
         across >= 0f && across <= radius * EntryRadiusFactor &&
         height >= EntryFloor && height <= EntryHeight;
+
+    // Crossing the rim leads to the opposite slope. A vertical breach drops the pilot
+    // back above the basin, clear of the peaks and well below the ceiling.
+    public static bool TryFold(float x, float y, float z, out Vec3 destination)
+    {
+        destination = default;
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return false;
+        float distanceSq = x * x + z * z;
+        bool rim = distanceSq >= DimensionRadius * DimensionRadius;
+        bool vertical = y >= DimensionCeiling || y < DimensionFloor;
+        if (!rim && !vertical) return false;
+
+        float inset = DimensionRadius * .63f;
+        float scale = distanceSq > inset * inset ? inset / MathF.Sqrt(distanceSq) : 1f;
+        if (rim) scale = -scale;
+        float height = vertical ? 2150f : Math.Clamp(y, 1650f, DimensionCeiling - 800f);
+        destination = new Vec3(x * scale, height, z * scale);
+        return true;
+    }
 
     public static void PickFarCorner(float mapW, float mapH, float gateX, float gateZ,
         IReadOnlyList<(float x, float z)> airbases, float radius, out float cx, out float cz)

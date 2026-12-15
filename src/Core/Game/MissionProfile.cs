@@ -53,9 +53,17 @@ namespace BoscaliSummer.Core.Game
             Changed?.Invoke();
         }
 
+        public static bool IsFreeFlightName(string missionName)
+        {
+            // Direct resource loads keep the map suffix. A workshop mission may share the prefix.
+            string name = missionName?.Trim();
+            return string.Equals(name, "Free Flight", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "Free Flight - Heartland", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "Free Flight - Ignus Archipelago", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool AllowsFortifications(string missionName) =>
-            !string.IsNullOrWhiteSpace(missionName) &&
-            !string.Equals(missionName.Trim(), "Free Flight", StringComparison.OrdinalIgnoreCase);
+            !string.IsNullOrWhiteSpace(missionName) && !IsFreeFlightName(missionName);
 
         public static string ContentOwner(string key)
         {

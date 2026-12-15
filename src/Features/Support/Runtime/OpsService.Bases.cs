@@ -40,10 +40,12 @@ internal sealed partial class OpsService
         /// <summary>Waypoints in world space; the last is where the truck stops.</summary>
         public GlobalPosition[] Route = Array.Empty<GlobalPosition>();
         public int Leg;
+        public OpsTruckProgress Progress;
         public float DueAt, EtaGameTime;
         /// <summary>Game time the truck sets off while it waits its turn (see <see cref="TakeDepartSlot"/>), 0 once it drives.</summary>
         public float StartAt;
         public bool Corrected;
+        public float RetryParkingAt;
         /// <summary>Leaving the base for good (dismantled): despawned at the end of the route.</summary>
         public bool Leaving;
     }
@@ -209,6 +211,7 @@ internal sealed partial class OpsService
     internal bool BaseOrderServer(byte side, ulong owner, string ownerName, byte order, byte module, float x, float z, out string sentence)
     {
         if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available || side == 0) { sentence = "OPS offline"; return false; }
+        if (!float.IsFinite(x) || !float.IsFinite(z)) return Fail("Invalid map position", out sentence);
         ServerBase b = FindBase(side, owner);
         bool ok;
         switch (order)
@@ -384,6 +387,8 @@ internal sealed partial class OpsService
         for (int i = 0; i < moduleScratch.Count; i++)
         {
             BaseTruck t = moduleScratch[i].Truck;
+            // Cancel any old inbound route before the truck waits for its new departure slot.
+            if (!t.Unit.disabled && !t.Parked) t.Unit.StopImmediately();
             Route(t, InboundFrom(b, moduleScratch[i], t.Unit.GlobalPosition()), TakeDepartSlot(b));
         }
         sentence = $"FOB packing up, moving to {ResolveZoneName(zoneId)}";
@@ -587,7 +592,9 @@ internal sealed partial class OpsService
         t.Leg = 0;
         t.Parked = false;
         t.Corrected = false;
+        t.RetryParkingAt = 0f;
         GlobalPosition at = t.Unit.GlobalPosition();
+        t.Progress.Begin(at.x, at.z, WarState.GameTime, Dist(at, route[0]));
         float len = 0f;
         for (int i = 0; i < route.Length; i++)
         {
@@ -686,16 +693,30 @@ internal sealed partial class OpsService
         {
             if (WarState.GameTime < t.StartAt) return false;
             t.StartAt = 0f;
+            GlobalPosition start = t.Unit.GlobalPosition();
+            t.Progress.Begin(start.x, start.z, WarState.GameTime, Dist(start, t.Route[0]));
             if (t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(t.Route[0], false);
         }
         GlobalPosition at = t.Unit.GlobalPosition();
         bool last = t.Leg >= t.Route.Length - 1;
-        float d = Dist(at, t.Route[t.Leg]);
+        GlobalPosition goal = t.Route[t.Leg];
+        float d = Dist(at, goal);
+        bool inbound = m.State == ModuleEnRoute && m.ReturnAt <= 0f && m.Sortie == null && !t.Leaving;
+        OpsTruckStep progress = inbound && !t.Corrected
+            ? t.Progress.Observe(at.x, at.z, WarState.GameTime, goal.x, goal.z, d, last ? 0f : WaypointM)
+            : OpsTruckStep.Drive;
+        if (progress == OpsTruckStep.Repath && WarState.GameTime < t.DueAt && t.Unit.UnitCommand != null)
+        {
+            // The game ignores repeated destinations within 10 m of its cached goal.
+            t.Unit.StopImmediately();
+            t.Unit.UnitCommand.SetDestination(goal, false);
+        }
         if (!last)
         {
-            if (d <= WaypointM)
+            if (d <= WaypointM || progress == OpsTruckStep.Advance)
             {
                 t.Leg++;
+                t.Progress.Begin(at.x, at.z, WarState.GameTime, Dist(at, t.Route[t.Leg]));
                 if (t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(t.Route[t.Leg], false);
             }
             else if (WarState.GameTime >= t.DueAt) return GiveUp(b, m, t);
@@ -711,8 +732,7 @@ internal sealed partial class OpsService
     private bool GiveUp(ServerBase b, BaseModule m, BaseTruck t)
     {
         if (t.Leaving || m.State == ModuleOut || m.Sortie != null) return true;
-        Place(b, m, t);
-        return m.Truck != null;
+        return Place(b, m, t);
     }
 
     /// <summary>
@@ -737,29 +757,36 @@ internal sealed partial class OpsService
             if (t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(t.Route[t.Route.Length - 1], false);
             return false;
         }
-        Place(b, m, t);
-        return m.Truck != null;
+        return Place(b, m, t);
     }
 
     // shortcut: a truck that cannot reach or square up on its pad is swapped for one parked there; upgrade when stock pathfinding can be asked whether a route exists.
-    private void Place(ServerBase b, BaseModule m, BaseTruck t)
+    private bool Place(ServerBase b, BaseModule m, BaseTruck t)
     {
+        if (WarState.GameTime < t.RetryParkingAt) return false;
         FactionHQ hq = t.Unit.NetworkHQ;
         OpsBaseLayout.TruckSpot(m.Plot, out float sx, out float sz, out float syaw);
         GlobalPosition spot = World(b, sx, sz), at = t.Unit.GlobalPosition();
         int shortM = (int)Dist(at, spot);
         ToBase(b, at.x, at.z, out float ax, out float az);
         string name = t.Unit.UniqueName + "_p";
-        DespawnServerUnit(t.Unit);
         GroundVehicle fresh = Spawner.i != null && hq != null
             ? Spawner.i.SpawnVehicle(t.Def.unitPrefab, OnWheels(spot, t.Def), Quaternion.Euler(0f, b.Heading + syaw, 0f), Vector3.zero, hq, name, 1f, true, null)
             : null;
-        if (fresh != null) TakeOrders(fresh);
+        if (fresh == null)
+        {
+            // A failed parking correction is not a lost module. Keep tracking the original.
+            t.RetryParkingAt = t.DueAt = WarState.GameTime + 15f;
+            logger?.LogWarning($"[Support.Ops] FOB #{b.Id} {OpsDoctrine.Def(m.Module).Name} parking deferred: no replacement");
+            return false;
+        }
+        TakeOrders(fresh);
+        DespawnServerUnit(t.Unit);
         logger?.LogInfo($"[Support.Ops] {t.Def.jsonKey} for FOB #{b.Id} {OpsDoctrine.Def(m.Module).Name} {shortM} m off its pad (stopped at base {ax:0}, {az:0}, leg {t.Leg}): placed on it");
         t.Unit = fresh;
         t.Route = new[] { spot };
         t.Leg = 0;
-        if (fresh == null) m.Truck = null;
+        return true;
     }
 
     private static void Despawn(BaseModule m)

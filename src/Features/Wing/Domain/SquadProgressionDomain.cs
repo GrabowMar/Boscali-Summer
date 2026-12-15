@@ -1163,20 +1163,41 @@ internal sealed class CrestBoard
         public readonly EmblemDesign Design;
         public readonly EmblemPaint Paint;
 
-        public Entry(EmblemDesign design, EmblemPaint paint) { Design = design; Paint = paint; }
+        // Server-only connection identity. A replacement connection supersedes a pending disconnect.
+        internal readonly object Publisher;
+
+        public Entry(EmblemDesign design, EmblemPaint paint, object publisher = null)
+        {
+            Design = design;
+            Paint = paint;
+            Publisher = publisher;
+        }
     }
 
     private readonly Dictionary<ulong, Entry> entries = new Dictionary<ulong, Entry>(Capacity);
 
     public int Count => entries.Count;
 
-    public bool Set(ulong owner, EmblemDesign design, EmblemPaint paint)
+    public bool Set(ulong owner, EmblemDesign design, EmblemPaint paint, object publisher = null)
     {
         if (owner == NoOwner) return false;
         if (paint == EmblemPaint.Off) { entries.Remove(owner); return true; }
         if (entries.Count >= Capacity && !entries.ContainsKey(owner)) return false;
-        entries[owner] = new Entry(design, paint);
+        entries[owner] = new Entry(design, paint, publisher);
         return true;
+    }
+
+    internal bool RemovePublisher(object publisher, out ulong owner)
+    {
+        owner = NoOwner;
+        if (publisher == null) return false;
+        foreach (var pair in entries)
+        {
+            if (!ReferenceEquals(pair.Value.Publisher, publisher)) continue;
+            owner = pair.Key;
+            break;
+        }
+        return owner != NoOwner && entries.Remove(owner);
     }
 
     public void Clear() => entries.Clear();

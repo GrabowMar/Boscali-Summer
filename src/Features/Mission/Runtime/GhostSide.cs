@@ -21,6 +21,13 @@ internal static class GhostSide
 
     internal static void Forget() => Side.Forget();
 
+    // Both encounters share the side. UnitRegistry can still contain a despawned wreck until the end of the frame.
+    internal static void ReleaseIfIdle()
+    {
+        if (!FallenAce.Alive && !FallenAce.HasWreck && !GigaflyBoss.Alive && !GigaflyBoss.HasWreck)
+            Forget();
+    }
+
     internal static bool RemoteClients()
     {
         var networkManager = GameAccess.NetworkManagerOrNull;
@@ -44,6 +51,8 @@ internal sealed class SpookSide
     private readonly Color colour;
     private Faction faction;
     private FactionHQ hq;
+    private NuclearOption.SavedMission.Mission owner;
+    private MissionFaction ownedEntry;
     private bool hooked, refusedLogged;
 
     internal SpookSide(string key, Color colour)
@@ -58,9 +67,17 @@ internal sealed class SpookSide
 
     internal FactionHQ HQ => hq;
 
+    // A custom mission may already use GHOST or HELL. Never overwrite its faction or lock its players out.
+    internal bool NameAvailable()
+    {
+        if (FactionRegistry.factionLookup.TryGetValue(Key, out Faction existing) && existing != faction) return false;
+        NuclearOption.SavedMission.Mission mission = MissionManager.CurrentMission;
+        return mission == null || !mission.TryGetFaction(Key, out MissionFaction entry) ||
+            (ReferenceEquals(mission, owner) && ReferenceEquals(entry, ownedEntry));
+    }
+
     internal FactionHQ Ensure()
     {
-        if (hq != null) return hq;
         var networkManager = GameAccess.IsServer() ? GameAccess.NetworkManagerOrNull : null;
         ServerObjectManager som = networkManager != null ? networkManager.ServerObjectManager : null;
         if (som == null) return null;
@@ -70,6 +87,8 @@ internal sealed class SpookSide
             refusedLogged = true;
             return null;
         }
+        if (!NameAvailable()) return null;
+        if (hq != null) return hq;
         if (!hooked)
         {
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -109,6 +128,8 @@ internal sealed class SpookSide
             if (mission != null)
             {
                 mission.EnsureFactionExists(faction, out MissionFaction entry);
+                owner = mission;
+                ownedEntry = entry;
                 entry.preventJoin = true;
             }
             som.Spawn(identity);
@@ -138,12 +159,13 @@ internal sealed class SpookSide
             SceneManager.sceneLoaded -= OnSceneLoaded;
             hooked = false;
         }
+        if (owner != null && ownedEntry != null) owner.factions.Remove(ownedEntry);
+        owner = null;
+        ownedEntry = null;
         if (faction == null) return;
         FactionRegistry.factions.Remove(faction);
         if (FactionRegistry.factionLookup.TryGetValue(Key, out Faction listed) && listed == faction) FactionRegistry.factionLookup.Remove(Key);
         FactionRegistry.HQLookup.Remove(faction);
-        NuclearOption.SavedMission.Mission mission = MissionManager.CurrentMission;
-        if (mission != null && mission.TryGetFaction(Key, out MissionFaction entry)) mission.factions.Remove(entry);
     }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)

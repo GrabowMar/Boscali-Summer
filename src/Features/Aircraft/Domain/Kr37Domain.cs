@@ -274,6 +274,8 @@ internal static class Kr37Domain
             (float)(phi3Rad * radToDeg));
     }
 
+    internal static bool AirborneForWingFold(float radarAlt) => radarAlt > 1.2f;
+
     public static string EvaluateWingFoldBlock(bool isAirborne, float speedMs, bool gearDeployed)
     {
         if (isAirborne) return "AIRBORNE";

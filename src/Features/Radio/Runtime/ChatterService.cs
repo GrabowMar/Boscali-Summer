@@ -90,6 +90,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
             ChatterBus.Unbind();
             Hush();
             questions.Reset();
+            voices?.Deactivate();
         }
     }
 
@@ -198,6 +199,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         flight?.Reset();
         ChatterAudio.Reset();
         hasWaiting = false;
+        waiting = default;
         for (int i = 0; i < lastAired.Length; i++) lastAired[i] = float.NegativeInfinity;
         enabled = Active;
         if (Active && voices != null && settings != null && !Application.isBatchMode)
@@ -212,8 +214,14 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
 
     private void OnDisable()
     {
+        // A disabled module no longer ticks its world observers, so unsubscribe while their sources are still alive.
+        command.Reset();
+        flight?.Reset();
+        asks.Reset();
+        nextWorld = 0f;
         strip?.Clear();
         hasWaiting = false;
+        waiting = default;
         ChatterAudio.Reset();
     }
 

@@ -5,6 +5,7 @@ internal static class LogTag
 {
     public static string Format(string tag, string message)
     {
+        if (string.IsNullOrWhiteSpace(tag)) tag = "Boscali Summer";
         if (message == null) message = "";
         if (message.Length > 2 && message[0] == '[')
         {

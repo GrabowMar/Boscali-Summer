@@ -117,6 +117,7 @@ internal sealed class HudSettings
     public ConfigEntry<bool> ShowStores { get; }
     public ConfigEntry<bool> PageMissileCam { get; }
     public ConfigEntry<bool> TargetCam { get; }
+    public ConfigEntry<bool> ChaseCam { get; }
     public ConfigEntry<bool> ShowLamps { get; }
     public ConfigEntry<bool> ShowGauges { get; }
     public ConfigEntry<bool> ShowTicker { get; }
@@ -170,6 +171,11 @@ internal sealed class HudSettings
             MfdStrings.Settings.TargetCam,
             "Target camera feed in a bottom-right visor card when locked on (or in third-person).",
             SettingsTab.Hud, "FLIGHT AIDS");
+        ChaseCam = tac.ClientToggle("ChaseCam", true,
+            "Third-person view of your own aircraft uses the mod's smoothed chase camera (on) or the game's vanilla orbit camera (off).",
+            MfdStrings.Settings.ChaseCam,
+            "Smoothed chase camera in third person. Off restores the vanilla orbit camera.",
+            SettingsTab.Hud, "FLIGHT AIDS");
         ShowLamps = tac.Toggle("ShowLamps", d.ShowLamps, "Show the status lamps (RWR, fuel, gear, radar, NVG, hover, FA) on the Default Tac Board.");
         ShowGauges = tac.Toggle("ShowGauges", d.ShowGauges, "Show the flight gauges (G-load, autopilot mode, radio) on the Default Tac Board.");
         ShowTicker = tac.Toggle("ShowTicker", d.ShowTicker, "Show the single-line notice ticker for incoming warnings and mod status.");
@@ -204,7 +210,7 @@ internal sealed class HudSettings
         allEntries = new ConfigEntryBase[]
         {
             Enabled, Layout, Scale, Declutter, Style, Shade, ScopeMode, ShowStores,
-            PageMissileCam, TargetCam,
+            PageMissileCam, TargetCam, ChaseCam,
             ShowLamps, ShowGauges, ShowTicker, ShowSystems, Sway, Corners, CentreAlerts,
             ArMissiles, ArBeacons, HudFx,
             Brow, Arcs, Boot, Reactive, VisorSound, TextEdge, Span,

@@ -169,6 +169,15 @@ public sealed class AvConsole
     private static readonly Dictionary<string, AvConsole> byId = new Dictionary<string, AvConsole>(16);
     private static readonly Dictionary<string, string> pendingPage = new Dictionary<string, string>(4);
 
+    internal void Unregister()
+    {
+        // A replacement may have claimed this id before Unity destroys its previous root.
+        if (byId.TryGetValue(id, out AvConsole current) && ReferenceEquals(current, this))
+            byId.Remove(id);
+        all.Remove(this);
+        PageChanged = null;
+    }
+
     internal static void ClearRegistry()
     {
         AvControl.ClearPendingSeats();
@@ -196,6 +205,7 @@ public sealed class AvConsole
         for (int i = 0; i < pageNames.Length; i++)
         {
             if (!string.Equals(pageNames[i], page, StringComparison.OrdinalIgnoreCase)) continue;
+            if (tabs?.IsHidden(i) == true) return false;
             if (tabs != null) tabs.Select(i); else SetPage(i);
             return true;
         }
@@ -296,6 +306,7 @@ public sealed class AvConsole
     public void SetPage(int index)
     {
         index = Mathf.Clamp(index, 0, PageCount - 1);
+        if (tabs?.IsHidden(index) == true) return;
         if (!pageRects[index].gameObject.activeSelf) pageRects[index].gameObject.SetActive(true);
         for (int i = 0; i < PageCount; i++)
         {

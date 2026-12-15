@@ -13,10 +13,11 @@ internal sealed class CockpitSeatControls : MonoBehaviour
     [SerializeField] internal bool stickOnRight;
     [SerializeField] internal Vector3 stickPalm, throttlePalm;
     [SerializeField] internal Vector3 kneeRest, ankleRest;
-    [SerializeField] internal float seatOffset;
+    [SerializeField] internal float seatOffset, bodySetback;
     [SerializeField] internal Vector3 stickElbow;
     [SerializeField] internal float stickGripYaw;
     [SerializeField] internal bool shadedSuit;
+    [SerializeField] internal bool hasAuthoredBody;
     [SerializeField] internal MeshRenderer[] cabinControls;
     private int[] cabinLayers;
 
@@ -107,6 +108,15 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         }
         if (aircraft != bound || aircraft.cockpitViewPoint != boundEye || !rig.Valid)
         {
+            // An open seat can already have a rider model. Do not copy the hidden
+            // donor crew mesh into the foreground or attach a second kneeboard.
+            if (aircraft.cockpitViewPoint != null &&
+                aircraft.cockpitViewPoint.TryGetComponent(out CockpitSeatControls controls) && controls.hasAuthoredBody)
+            {
+                if (bound != null) Release();
+                active = false;
+                return;
+            }
             if (Time.unscaledTime < retryAt) return;
             if (!Bind(aircraft, camera)) { retryAt = Time.unscaledTime + .5f; return; }
             active = true;
@@ -163,7 +173,7 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         inputs = aircraft.GetInputs();
         cockpit = aircraft.cockpit != null ? aircraft.cockpit.transform : aircraft.transform;
         rig.SetFrame(cockpit);
-        if (seat != null) rig.FitSeat(boundEye, true, seat.stickElbow, seat.shadedSuit);
+        if (seat != null) rig.FitSeat(boundEye, true, seat.stickElbow, seat.shadedSuit, seat.bodySetback);
         else rig.FitSeat(boundEye, false);
         if (seat != null && seat.ankleRest != Vector3.zero)
             rig.FitPedals(boundEye, seat.seatOffset, seat.kneeRest, seat.ankleRest);

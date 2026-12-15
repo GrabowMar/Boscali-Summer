@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Immersion;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using TMPro;
@@ -168,6 +170,28 @@ internal static class Kr37Cockpit
             {
                 new Cockpit.Throttle { transform = throttle, rotation = false, motion = true, range = ThrottleTravel }
             };
+
+            // These are grip centres in the authored moving meshes. The two
+            // palms belong on opposite handles of the shared throttle.
+            void BindSeat(string view, int index, Transform stick)
+            {
+                if (stick == null || index >= aircraft.pilots.Length ||
+                    !nodes.TryGetValue(view, out Transform eye) || eye == null) return;
+                var seat = eye.gameObject.AddComponent<CockpitSeatControls>();
+                seat.occupant = aircraft.pilots[index];
+                seat.stick = stick;
+                seat.throttle = throttleNode;
+                seat.stickOnRight = index == 1;
+                seat.stickPalm = new Vector3(0f, .344f, -.026f);
+                seat.throttlePalm = new Vector3(index == 0 ? -.048f : .022f, .155f, .034f);
+                seat.stickElbow = new Vector3(index == 0 ? -.64f : .64f, -.72f, -.25f);
+                // Clear the central stick at full roll, then turn the boots
+                // back toward the two pedal lanes, 216 mm apart after scaling.
+                seat.kneeRest = new Vector3(.214f, -1.072f, .465f);
+                seat.ankleRest = new Vector3(.108f, -1.486f, .60f);
+            }
+            BindSeat("CamPoint", 0, leftStick);
+            BindSeat("WsoCamPoint", 1, rightStick);
         }
     }
 
@@ -548,6 +572,8 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
 
 internal sealed class Kr37AvionicsDisplay : MonoBehaviour
 {
+    private static readonly int FlightId = Shader.PropertyToID("_Flight");
+    private static readonly int AttitudeId = Shader.PropertyToID("_Attitude");
     private static readonly Color CyanColor = new Color(0.24f, 0.92f, 0.85f, 1f);
     private static readonly Color AmberColor = new Color(1.00f, 0.72f, 0.18f, 1f);
     private static readonly Color GreenColor = new Color(0.32f, 0.95f, 0.45f, 1f);
@@ -556,14 +582,18 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private UnitPart cockpitPart;
     [SerializeField] private Renderer visibilityProbe;
+    [SerializeField] private Renderer standby;
+    [SerializeField] private Renderer rightPanel;
     [SerializeField] private TextMeshPro centerReadout;
     [SerializeField] private TextMeshPro wsoReadout;
     [SerializeField] private TextMeshPro clockReadout;
 
     private Kr37Propulsion propulsion;
+    private MaterialPropertyBlock displayBlock;
     private Kr37ArmamentState armament;
     private float nextUpdate;
-    private bool dark = true;
+    private float backlight = -1f;
+    private bool dark;
     private int shownSecond = -1;
 
     internal static void Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
@@ -580,24 +610,35 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         ctrl.aircraft = aircraft;
         ctrl.cockpitPart = cockpitPart;
         ctrl.visibilityProbe = probe;
+        if (nodes.TryGetValue("Cockpit_Emit_Gauges", out Transform gauges) && gauges != null)
+            ctrl.standby = gauges.GetComponent<Renderer>();
 
+        TMP_FontAsset mono = AvType.Face(AvFace.MonoStrong);
+        if (mono == null) mono = font;
         if (centerPanel != null)
         {
             Transform host = CreatePanelHost("KR37CenterSyn", centerPanel, aircraft.transform, cockpitLayer);
-            ctrl.centerReadout = CreateSynopticText(font, "KR37CenterText", host, 0.0010f, CyanColor, cockpitLayer);
+            ctrl.centerReadout = CreateSynopticText(mono, "KR37CenterText", host, 0.0010f, CyanColor, cockpitLayer);
+            ctrl.centerReadout.fontSize = 14.25f;
+            ctrl.centerReadout.lineSpacing = 7f;
+            ctrl.centerReadout.rectTransform.sizeDelta = new Vector2(194f, 90f);
         }
         if (wsoPanel != null)
         {
             Transform host = CreatePanelHost("KR37WsoSyn", wsoPanel, aircraft.transform, cockpitLayer);
+            ctrl.rightPanel = wsoPanel.GetComponent<Renderer>();
             ctrl.wsoReadout = CreateSynopticText(font, "KR37WsoText", host, 0.0010f, GreenColor, cockpitLayer);
         }
         if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null)
         {
             // The authored quad positions the digits over the recessed clock window.
-            Transform host = CreatePanelHost("KR37Clock", clock, aircraft.transform, cockpitLayer);
-            ctrl.clockReadout = CreateSynopticText(font, "KR37ClockText", host, 0.001f, AmberColor, cockpitLayer);
+            // The clock mesh is GPU-only. Its face shares the centre display's
+            // rake, baked into the FBX vertices rather than the transform.
+            Transform parallel = ctrl.centerReadout != null ? ctrl.centerReadout.transform : null;
+            Transform host = CreatePanelHost("KR37Clock", clock, aircraft.transform, cockpitLayer, parallel);
+            ctrl.clockReadout = CreateSynopticText(mono, "KR37ClockText", host, 0.001f, AmberColor, cockpitLayer);
             ctrl.clockReadout.alignment = TextAlignmentOptions.Center;
-            ctrl.clockReadout.fontSize = 22f;
+            ctrl.clockReadout.fontSize = 20f;
             ctrl.clockReadout.rectTransform.sizeDelta = new Vector2(108f, 41f);
             // Drop only the preview face on this prefab. Unity resets forceRenderingOff
             // when it clones an aircraft, which would layer the sample digits over the time.
@@ -605,13 +646,15 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         }
     }
 
-    private static Transform CreatePanelHost(string name, Transform panel, Transform aircraftRoot, int layer)
+    private static Transform CreatePanelHost(string name, Transform panel, Transform aircraftRoot, int layer,
+        Transform parallel = null)
     {
         var host = new GameObject(name) { layer = layer };
         host.transform.SetParent(panel, false);
         Mesh mesh = panel.GetComponent<MeshFilter>().sharedMesh;
         Vector3[] normals = mesh.isReadable ? mesh.normals : null;
-        Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) : -panel.forward;
+        Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) :
+            parallel != null ? -parallel.forward : -panel.forward;
         if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
         host.transform.rotation = Quaternion.LookRotation(-dirToPilot, aircraftRoot.up);
         host.transform.position = panel.TransformPoint(mesh.bounds.center) + dirToPilot * 0.0015f;
@@ -621,21 +664,31 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
     private void Start()
     {
         if (aircraft == null) return;
+        displayBlock = new MaterialPropertyBlock();
         propulsion = aircraft.GetComponent<Kr37Propulsion>();
         armament = aircraft.GetComponent<Kr37ArmamentState>();
     }
 
+    private void SetBacklight(Renderer face, float gain)
+    {
+        if (face == null) return;
+        face.GetPropertyBlock(displayBlock);
+        displayBlock.SetColor(ShaderIds.EmissionColor, new Color(gain, gain, gain, 1f));
+        face.SetPropertyBlock(displayBlock);
+    }
+
     private void LateUpdate()
     {
-        if (Time.unscaledTime < nextUpdate) return;
-        nextUpdate = Time.unscaledTime + 0.12f;
-
+        if (aircraft == null || displayBlock == null) return;
         bool visible = visibilityProbe != null && visibilityProbe.enabled && visibilityProbe.gameObject.activeInHierarchy;
-        bool powered = aircraft != null && cockpitPart != null && !aircraft.disabled && aircraft.Ignition && !cockpitPart.IsDetached();
+        bool powered = cockpitPart != null && !aircraft.disabled && aircraft.Ignition && !cockpitPart.IsDetached();
         if (!visible || !powered)
         {
             if (!dark)
             {
+                SetBacklight(standby, 0f);
+                SetBacklight(visibilityProbe, 0f);
+                SetBacklight(rightPanel, 0f);
                 if (centerReadout != null) centerReadout.text = string.Empty;
                 if (wsoReadout != null) wsoReadout.text = string.Empty;
                 if (clockReadout != null) clockReadout.text = string.Empty;
@@ -645,10 +698,35 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             return;
         }
 
+        // The ball and pointers must follow every rendered frame. Only the
+        // small numerical readouts run at the slower panel refresh rate.
+        if (standby != null)
+        {
+            Vector3 up = aircraft.transform.InverseTransformDirection(Vector3.up);
+            standby.GetPropertyBlock(displayBlock);
+            displayBlock.SetVector(AttitudeId, new Vector4(up.x, up.y, up.z, 1f));
+            displayBlock.SetVector(FlightId, new Vector4(aircraft.speed * 3.6f, Mathf.Max(0f, aircraft.radarAlt),
+                propulsion != null ? propulsion.NozzleAngleDeg : 0f, 1f));
+            standby.SetPropertyBlock(displayBlock);
+        }
+        if (!dark && Time.unscaledTime < nextUpdate) return;
+        nextUpdate = Time.unscaledTime + .12f;
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        // Reduce bloom on the standby dial ticks and keypad legends at night.
+        // Follow solar elevation through twilight, including time-of-day jumps.
+        float day = level != null && level.sun != null
+            ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.06f, .22f, -level.sun.transform.forward.y)) : 1f;
+        float gain = Mathf.Lerp(.85f, 1.8f, day);
+        if (dark || Mathf.Abs(backlight - gain) > .005f)
+        {
+            backlight = gain;
+            SetBacklight(standby, gain);
+            SetBacklight(visibilityProbe, gain);
+            SetBacklight(rightPanel, gain);
+        }
         dark = false;
         if (clockReadout != null)
         {
-            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             int second = level != null ? Mathf.FloorToInt(Mathf.Repeat(level.NetworktimeOfDay, 24f) * 3600f) % 86400 : -1;
             if (second != shownSecond)
             {
@@ -659,12 +737,27 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         if (centerReadout != null && propulsion != null)
         {
             int noz = Mathf.RoundToInt(propulsion.NozzleAngleDeg);
-            string abState = propulsion.AfterburnerLocked ? "AB LOCK" : "AB READY";
-            string fold = propulsion.WingFolded ? "FOLDED" : "SPREAD";
-            centerReadout.color = propulsion.AfterburnerLocked ? AmberColor : CyanColor;
-            centerReadout.text = "NOZZLE<pos=47%>" + noz + "°<pos=67%>" + abState +
-                                 "\nLIFT DOORS<pos=62%>" + (propulsion.LiftDoorsOpen ? "OPEN" : "CLOSED") +
-                                 "\nWINGS<pos=62%>" + fold;
+            string abState = propulsion.AfterburnerLocked ? "<color=#FFB82E>AB LOCK</color>" : "AB READY";
+            string lift = Travel(propulsion.LiftDoorPosition, "SHUT", "OPEN");
+            string wing = Travel(propulsion.WingFoldFraction, "OUT", "FOLD");
+            string gear = aircraft.gearState switch
+            {
+                LandingGear.GearState.LockedExtended => "DOWN",
+                LandingGear.GearState.LockedRetracted => "UP",
+                LandingGear.GearState.Extending => "<color=#FFB82E>EXT</color>",
+                LandingGear.GearState.Retracting => "<color=#FFB82E>RET</color>",
+                _ => "---"
+            };
+            int height = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
+            int fuel = Mathf.RoundToInt(Mathf.Clamp01(aircraft.GetFuelLevel()) * 100f);
+            // Keep the units and percent signs stationary as values change.
+            // At triple-digit vertical speeds the tenths would cross into FUEL.
+            float rate = aircraft.rb != null ? aircraft.rb.velocity.y : 0f;
+            string climb = aircraft.rb == null ? "---" : rate.ToString(
+                Mathf.Abs(rate) < 99.95f ? "+0.0;-0.0;0.0" : "+0;-0;0", System.Globalization.CultureInfo.InvariantCulture);
+            centerReadout.text = $"NOZZLE {noz,2}°<pos=57%>{abState}\nLIFT <pos=31%>{lift}<pos=57%>WING {wing}" +
+                $"\n<color=#DCEFF1>AGL {height,5}<size=80%> M</size><pos=57%>GEAR {gear}" +
+                $"\nV/S {climb,5}<size=80%> M/S</size><pos=57%>FUEL {fuel,3}%</color>";
         }
 
         if (wsoReadout != null && armament != null)
@@ -676,6 +769,10 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
                               "\n" + (string.IsNullOrEmpty(blk) ? "SYSTEM READY" : blk);
         }
     }
+
+    private static string Travel(float fraction, string home, string end) =>
+        fraction <= .001f ? home : fraction >= .999f ? end :
+            $"<color=#FFB82E>{Mathf.Clamp(Mathf.RoundToInt(fraction * 100f), 1, 99)}%</color>";
 
     private static TextMeshPro CreateSynopticText(
         TMP_FontAsset font,

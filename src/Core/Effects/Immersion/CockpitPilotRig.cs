@@ -356,7 +356,8 @@ internal sealed class CockpitPilotRig
 
     internal void SetFrame(Transform value) { if (value != null) frame = value; }
 
-    internal void FitSeat(Transform seatEye, bool sideStick, Vector3 elbow = default, bool shadedSuit = false)
+    internal void FitSeat(Transform seatEye, bool sideStick, Vector3 elbow = default, bool shadedSuit = false,
+        float bodySetback = 0f)
     {
         if (seatEye == null) return;
         sideStickSeat = sideStick;
@@ -374,6 +375,7 @@ internal sealed class CockpitPilotRig
             float depth = Vector3.Dot(seatEye.position - shoulders, frame.forward);
             if (depth > .20f) root.transform.position += frame.forward * Mathf.Min(.30f, depth - .045f);
         }
+        if (bodySetback != 0f) root.transform.position -= frame.forward * bodySetback;
         if (!sideStick) return;
         // The donor's helmet eye sits about 6 cm above the SV-78 eye mount.
         // Lower only the visual copy. Track the mount rather than the moving

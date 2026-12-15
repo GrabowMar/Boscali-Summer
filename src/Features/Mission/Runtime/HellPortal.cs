@@ -17,13 +17,13 @@ internal sealed class HellPortal
 
     public readonly GameObject Root;
     public readonly float Radius;
+    private readonly Transform rim;
     private readonly Material material;
     private readonly Mesh surfaceMesh;
     private readonly List<ParticleSystem> effects = new List<ParticleSystem>(3);
     private static Gradient ashColour, emberColour, waveColour;
 
     public float Scale { get; private set; } = 1f;
-    internal bool IsDimensionExit { get; set; }
     internal int ParticleBudget { get; private set; }
     internal int EffectSystems => effects.Count;
 
@@ -33,13 +33,16 @@ internal sealed class HellPortal
         Root = new GameObject("HellPortal");
         if (Datum.origin != null) Root.transform.SetParent(Datum.origin, true);
         Root.transform.SetPositionAndRotation(worldPos, facing);
+        rim = new GameObject("Rift Lip").transform;
+        rim.SetParent(Root.transform, false);
 
         Shader shader = SpookAssets.HellPortal;
         if (shader != null)
         {
             var disc = new GameObject("Abyss");
             disc.transform.SetParent(Root.transform, false);
-            surfaceMesh = BuildSurface();
+            surfaceMesh = new Mesh { name = "HellRiftVortexDisc" };
+            BuildSurface();
             disc.AddComponent<MeshFilter>().sharedMesh = surfaceMesh;
             material = new Material(shader) { name = "BoscaliSummer.HellPortal" };
             if (material.HasProperty(GroundMeshId)) material.SetFloat(GroundMeshId, 1f);
@@ -63,32 +66,54 @@ internal sealed class HellPortal
     public void SetScale(float scale)
     {
         if (Root == null) return;
-        Scale = Mathf.Clamp(scale, 1f, HellRules.MaxGateScale);
+        float next = Mathf.Clamp(scale, 1f, HellRules.MaxGateScale);
+        if (!float.IsFinite(next) || Mathf.Approximately(next, Scale)) return;
+        Scale = next;
         Root.transform.localScale = Vector3.one * Scale;
+        // Re-sample only when a wave expands the gate. Scaling the original heights
+        // would also scale the slope and the clearance above the canopy.
+        if (surfaceMesh != null) BuildSurface();
     }
 
-    private Mesh BuildSurface()
+    private void BuildSurface()
     {
         var vertices = new Vector3[GridSide * GridSide];
         var uv = new Vector2[vertices.Length];
         var triangles = new int[(GridSide - 1) * (GridSide - 1) * 6];
+        const int half = GridSide / 2;
+        float baseY = Root.transform.position.y;
+        float high = baseY - 3f;
         for (int z = 0; z < GridSide; z++)
             for (int x = 0; x < GridSide; x++)
             {
                 int i = z * GridSide + x;
-                float u = x / (float)(GridSide - 1);
-                float v = z / (float)(GridSide - 1);
-                uv[i] = new Vector2(u, v);
-
-                float nx = u * 2f - 1f;
-                float nz = v * 2f - 1f;
-                float rNorm = Mathf.Sqrt(nx * nx + nz * nz);
-                Vector3 world = Root.transform.TransformPoint(new Vector3(nx * Radius, 0f, nz * Radius));
-                Vector3 from = new Vector3(world.x, Root.transform.position.y + 750f, world.z);
-                float groundY = SampleSurface(from, out float hitY) ? hitY + 0.6f : Root.transform.position.y - 2.5f;
-                float skirt = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.84f, 1f, rNorm)) * 12f;
-                world.y = groundY - skirt;
-                vertices[i] = Root.transform.InverseTransformPoint(world);
+                // Map each square loop of the grid onto a circle. The last two loops
+                // support the crown and bury its outer wall in the sampled hillside.
+                Vector2 direction = new Vector2(x - half, z - half).normalized;
+                int loop = Mathf.Max(Mathf.Abs(x - half), Mathf.Abs(z - half));
+                float radial = loop / (float)half;
+                float textureRadius = radial;
+                if (loop == half)
+                {
+                    float crag = Mathf.PerlinNoise(13f + direction.x * 11f, 9f + direction.y * 11f);
+                    radial = 1.02f + .23f * crag;
+                }
+                else if (loop == half - 1)
+                {
+                    radial = .99f;
+                    textureRadius = .865f;
+                }
+                uv[i] = Vector2.one * .5f + direction * (.5f * textureRadius);
+                Vector3 local = new Vector3(direction.x, 0f, direction.y) * (Radius * radial);
+                Vector3 from = Root.transform.TransformPoint(local) + Vector3.up * 750f;
+                float groundY = SampleSurface(from, out float hitY) ? hitY : baseY - 3f;
+                if (loop == half) local.y = (groundY - baseY - 8f) / Scale;
+                else
+                {
+                    high = Mathf.Max(high, groundY);
+                    local.y = -7f * (1f - Mathf.SmoothStep(0f, 1f, radial / .8f)) / Scale;
+                }
+                vertices[i] = local;
 
                 if (x == GridSide - 1 || z == GridSide - 1) continue;
                 int t = (z * (GridSide - 1) + x) * 6;
@@ -99,10 +124,18 @@ internal sealed class HellPortal
                 triangles[t + 4] = i + GridSide;
                 triangles[t + 5] = i + GridSide + 1;
             }
-        var mesh = new Mesh { name = "HellRiftVortexDisc", vertices = vertices, uv = uv, triangles = triangles };
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        return mesh;
+        // Level the opening over treetops and recess the throat. Keep the visual lip
+        // within the existing entry cylinder even if a wave reaches a steep cliff.
+        float lift = Mathf.Min(high - baseY + 28f, HellRules.EntryHeight * .6f);
+        rim.localPosition = Vector3.up * (lift / Scale);
+        for (int z = 1; z < GridSide - 1; z++)
+            for (int x = 1; x < GridSide - 1; x++)
+                vertices[z * GridSide + x].y += lift / Scale;
+        surfaceMesh.vertices = vertices;
+        surfaceMesh.uv = uv;
+        surfaceMesh.triangles = triangles;
+        surfaceMesh.RecalculateNormals();
+        surfaceMesh.RecalculateBounds();
     }
 
     private void BuildCrown()
@@ -110,9 +143,8 @@ internal sealed class HellPortal
         Mesh crownMesh = SpookAssets.Mesh("hell_gate_ring");
         if (crownMesh == null) return;
         var crown = new GameObject("GateCrown", typeof(MeshFilter), typeof(MeshRenderer));
-        crown.transform.SetParent(Root.transform, false);
-        crown.transform.localPosition = new Vector3(0f, -0.5f, 0f);
-        crown.transform.localScale = Vector3.one * Radius;
+        crown.transform.SetParent(rim, false);
+        crown.transform.localScale = new Vector3(1f, 1.45f, 1f) * Radius;
         crown.GetComponent<MeshFilter>().sharedMesh = crownMesh;
         MeshRenderer r = crown.GetComponent<MeshRenderer>();
         r.sharedMaterials = crownMesh.subMeshCount <= 2 ? SpookAssets.MatterMaterials2 : SpookAssets.MatterMaterials;
@@ -141,7 +173,7 @@ internal sealed class HellPortal
         if (Root == null || Datum.origin == null) return;
         ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftShockwave", Datum.origin, 1f, 72, WaveColour);
         ps.gameObject.SetActive(false);
-        ps.transform.SetPositionAndRotation(Root.transform.position + Vector3.up * 4f, Quaternion.Euler(-90f, 0f, 0f));
+        ps.transform.SetPositionAndRotation(rim.position + Vector3.up * 4f, Quaternion.Euler(-90f, 0f, 0f));
         ParticleSystem.MainModule main = ps.main;
         main.loop = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(1.8f, 3.0f);
@@ -169,7 +201,7 @@ internal sealed class HellPortal
 
     public bool Alive => Root != null;
 
-    public static HellPortal Spawn(Vector3 worldPos, Quaternion facing, float radius = 145f)
+    public static HellPortal Spawn(Vector3 worldPos, Quaternion facing, float radius = HellRules.PortalRadius)
     {
         var portal = new HellPortal(worldPos, facing, radius);
         Open.Add(portal);
@@ -198,12 +230,12 @@ internal sealed class HellPortal
     {
         Material puff = SmokeFx.Puff;
         if (puff == null) return;
-        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftAshColumn", Root.transform, 1f, 96, AshColour);
+        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftAshColumn", rim, 1f, 96, AshColour);
         ps.gameObject.SetActive(false);
         ps.transform.SetLocalPositionAndRotation(Vector3.up * 6f, Quaternion.Euler(-90f, 0f, 0f));
         ParticleSystem.MainModule main = ps.main;
         main.startLifetime = new ParticleSystem.MinMaxCurve(6f, 10f);
-        main.startSize = new ParticleSystem.MinMaxCurve(7f, 18f);
+        main.startSize = new ParticleSystem.MinMaxCurve(13f, 29f);
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Circle;
@@ -230,23 +262,25 @@ internal sealed class HellPortal
 
     private void RisingEmbers()
     {
-        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftEmbers", Root.transform, 1f, 96, EmberColour);
+        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftEmbers", rim, 1f, 96, EmberColour);
         ps.gameObject.SetActive(false);
         ps.transform.SetLocalPositionAndRotation(Vector3.up * 4f, Quaternion.Euler(-90f, 0f, 0f));
         ParticleSystem.MainModule main = ps.main;
         main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 6f);
-        main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 3.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(2.6f, 6.8f);
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Circle;
         shape.radius = Radius * 0.78f;
-        shape.radiusThickness = 0.3f;
+        shape.radiusThickness = 0.18f;
         ParticleSystem.VelocityOverLifetimeModule rise = ps.velocityOverLifetime;
         rise.space = ParticleSystemSimulationSpace.Local;
         rise.x = new ParticleSystem.MinMaxCurve(-3f, 3f);
         rise.y = new ParticleSystem.MinMaxCurve(-3f, 3f);
         rise.z = new ParticleSystem.MinMaxCurve(24f, 52f);
-        rise.radial = new ParticleSystem.MinMaxCurve(-8f, -2f);
+        rise.radial = new ParticleSystem.MinMaxCurve(-12f, -4f);
+        rise.orbitalX = rise.orbitalY = new ParticleSystem.MinMaxCurve(0f, 0f);
+        rise.orbitalZ = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
         ParticleSystem.NoiseModule noise = ps.noise;
         noise.strength = 3f;
         ps.GetComponent<ParticleSystemRenderer>().minParticleSize = 0.002f;

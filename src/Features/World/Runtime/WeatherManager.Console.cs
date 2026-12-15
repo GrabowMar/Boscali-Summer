@@ -76,11 +76,11 @@ internal sealed partial class WeatherManager
         LevelInfo level = LevelInfo.i;
         if (level == null || level.sun == null) return new SolarData(0f, 0f, -1f, -1f, false, false, -1f, "---");
 
-        Vector3 sunDir = level.sun.transform.forward;
-        Vector3 worldAxis = level.worldAxis != null ? level.worldAxis.transform.forward : Vector3.up;
+        Vector3 lightForward = level.sun.transform.forward;
+        Vector3 worldAxis = level.worldAxis != null ? level.worldAxis.transform.forward : Vector3.forward;
         float tod = level.timeOfDay;
 
-        return WeatherForecast.ComputeSolarData(sunDir.x, sunDir.y, sunDir.z, worldAxis.x, worldAxis.y, worldAxis.z, tod);
+        return WeatherForecast.SolarFromLight(lightForward.x, lightForward.y, lightForward.z, worldAxis.x, worldAxis.y, worldAxis.z, tod);
     }
 
     public LunarData GetLunarData()

@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
@@ -17,13 +18,13 @@ internal static class HellGrowth
     internal static int Count { get; private set; }
     internal static int Forms { get; private set; }
 
-    internal static Handle CreateHell(Transform parent, int seed, float radius, Vector3 exitLocal, IReadOnlyList<Vector3> anchorLocals)
+    internal static Handle CreateHell(Transform parent, int seed, float radius, IReadOnlyList<Vector3> anchorLocals)
     {
         if (parent == null || !float.IsFinite(radius) || radius < 100f) return null;
         var handle = new Handle();
         try
         {
-            handle.BuildHell(parent, seed, radius, exitLocal, anchorLocals);
+            handle.BuildHell(parent, seed, radius, anchorLocals);
             return handle;
         }
         catch (Exception e)
@@ -59,10 +60,10 @@ internal static class HellGrowth
         private int forms;
         private bool counted, disposed;
 
-        internal void BuildHell(Transform parent, int seed, float radius, Vector3 exitLocal, IReadOnlyList<Vector3> anchorLocals)
+        internal void BuildHell(Transform parent, int seed, float radius, IReadOnlyList<Vector3> anchorLocals)
         {
             InitRoot(parent, "Hell caldera props", Vector3.zero);
-            hazeRange = 7500f;
+            hazeRange = radius;
             var random = new System.Random(seed);
             Mesh[] meshes = LoadMeshes();
             int colliders = 0;
@@ -82,18 +83,18 @@ internal static class HellGrowth
                 float r = rFrac * radius;
                 Vector3 probe = new Vector3(Mathf.Cos(angle) * r, 0f, Mathf.Sin(angle) * r);
 
-                if (InHellKeepout(probe, exitLocal, anchorLocals, radius)) continue;
+                if (InHellKeepout(probe, anchorLocals, radius)) continue;
                 if (!SampleHellSurface(probe, out Vector3 local)) continue;
 
                 float height = kind switch
                 {
-                    3 => Mathf.Lerp(65f, 145f, Next(random)),
-                    2 => Mathf.Lerp(26f, 62f, Next(random)),
+                    3 => Mathf.Lerp(110f, 315f, Next(random)),
+                    2 => Mathf.Lerp(40f, 92f, Next(random)),
                     4 => Mathf.Lerp(14f, 28f, Next(random)),
-                    _ => Mathf.Lerp(22f, 96f, Mathf.Pow(Next(random), 0.75f))
+                    _ => Mathf.Lerp(32f, 145f, Mathf.Pow(Next(random), 0.75f))
                 };
                 bool addCollider = (kind == 0 || kind == 1 || kind == 3) && colliders < HellMaxColliders && height >= 60f &&
-                    !InEntryCorridor(probe, exitLocal, 450f);
+                    !InEntryCorridor(probe, 450f);
                 if (addCollider) colliders++;
 
                 SpawnProp(MeshKeys[kind], mesh, local, height, Next(random) * 360f,
@@ -269,12 +270,12 @@ internal static class HellGrowth
             return (index & 1) == 0 ? 0 : 1;                               // hell_spire_a / hell_spire_b (~55%)
         }
 
-        private static bool InHellKeepout(Vector3 probe, Vector3 exitLocal, IReadOnlyList<Vector3> anchors, float radius)
+        private static bool InHellKeepout(Vector3 probe, IReadOnlyList<Vector3> anchors, float radius)
         {
             if (probe.x * probe.x + probe.z * probe.z < 280f * 280f) return true;
-            float dxExit = probe.x - exitLocal.x, dzExit = probe.z - exitLocal.z;
-            if (dxExit * dxExit + dzExit * dzExit < 420f * 420f) return true;
-            if (InEntryCorridor(probe, exitLocal, 340f)) return true;
+            float south = probe.z - HellRules.SouthShelfZ;
+            if (probe.x * probe.x + south * south < 420f * 420f) return true;
+            if (InEntryCorridor(probe, 340f)) return true;
             if (anchors != null)
             {
                 for (int i = 0; i < anchors.Count; i++)
@@ -286,12 +287,8 @@ internal static class HellGrowth
             return probe.x * probe.x + probe.z * probe.z > radius * radius * 0.92f;
         }
 
-        private static bool InEntryCorridor(Vector3 probe, Vector3 exitLocal, float halfWidth)
-        {
-            float zMin = exitLocal.z - 250f;
-            float zMax = -900f;
-            return probe.z >= zMin && probe.z <= zMax && Mathf.Abs(probe.x - exitLocal.x) < halfWidth;
-        }
+        private static bool InEntryCorridor(Vector3 probe, float halfWidth) =>
+            probe.z >= HellRules.SouthShelfZ - 250f && probe.z <= -900f && Mathf.Abs(probe.x) < halfWidth;
 
         public void Dispose()
         {

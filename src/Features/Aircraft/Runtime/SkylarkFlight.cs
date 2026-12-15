@@ -360,7 +360,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         inputs.throttle = collectiveCommand;
     }
 
-    private Vector3 SurfaceVelocity(float altitude)
+    internal Vector3 SurfaceVelocity(float altitude)
     {
         if (altitude > 18f) return Vector3.zero;
         RaycastHit hit = aircraft.hit;

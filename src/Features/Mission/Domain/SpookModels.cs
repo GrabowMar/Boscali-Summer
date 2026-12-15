@@ -16,11 +16,11 @@ internal sealed class SpookProgress
 
     public int ChainLevel => Count(beaten);
 
-    public bool Beaten(SpookBoss b) => (beaten & (1 << (int)b)) != 0;
+    public bool Beaten(SpookBoss b) => SpookMenu.Known(b) && (beaten & (1 << (int)b)) != 0;
 
     public bool RecordDefeat(SpookBoss b)
     {
-        if (Beaten(b)) return false;
+        if (!SpookMenu.Known(b) || Beaten(b)) return false;
         beaten |= 1 << (int)b;
         return true;
     }
@@ -68,6 +68,8 @@ internal sealed class SpookProgress
 internal static class SpookMenu
 {
     public const string HellTitle = "HELL'S ARMY";
+
+    public static bool Known(SpookBoss boss) => (byte)boss <= (byte)SpookBoss.Gigafly;
 
     public static bool SpawnBlocked(bool isHost) => !isHost;
 }

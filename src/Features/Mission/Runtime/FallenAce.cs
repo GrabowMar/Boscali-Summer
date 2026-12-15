@@ -23,6 +23,7 @@ internal static class FallenAce
     internal static RadGhostLook.Handle Look { get; private set; }
 
     public static bool Alive => Rules != null;
+    internal static bool HasWreck => !float.IsNegativeInfinity(wreckCleanupAt);
     internal static AceRules Rules { get; private set; }
 
     internal static Unit Target;
@@ -168,7 +169,6 @@ internal static class FallenAce
             Despawn(ace);
         }
         CleanupWreck(despawn: true);
-        Retire();
         return Name + " DISMISSED";
     }
 
@@ -176,12 +176,13 @@ internal static class FallenAce
     {
         if (!GhostSide.Made) return;
         leftovers.Clear();
-        foreach (Unit unit in UnitRegistry.allUnits)
+        if (UnitRegistry.allUnits != null)
         {
-            if (unit != null && Ids.Contains(unit.persistentID) && unit != defeatedWreck &&
-                unit.Identity != null && unit.Identity.NetId != 0)
+            foreach (Unit unit in UnitRegistry.allUnits)
             {
-                leftovers.Add(unit);
+                if (unit != null && GhostSide.IsGhost(unit.NetworkHQ) && Ids.Contains(unit.persistentID) && unit != defeatedWreck &&
+                    unit.Identity != null && unit.Identity.NetId != 0)
+                    leftovers.Add(unit);
             }
         }
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
@@ -190,12 +191,16 @@ internal static class FallenAce
         {
             if (unit is Aircraft aircraft && aircraft.pilots != null)
                 foreach (Pilot pilot in aircraft.pilots)
-                    if (pilot != null) pilot.SwitchState(null);
+                {
+                    if (pilot == null) continue;
+                    try { pilot.SwitchState(null); }
+                    catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] GHOST stop pilot: " + e.Message); }
+                }
             try { if (objects != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
             catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] GHOST leftover " + unit.name + ": " + e.Message); }
         }
         leftovers.Clear();
-        if (!Alive && defeatedWreck == null && !GigaflyBoss.Alive) GhostSide.Forget();
+        GhostSide.ReleaseIfIdle();
     }
 
     internal static void Forget()
@@ -225,8 +230,7 @@ internal static class FallenAce
 
     internal static void TickWreckCleanup(float now)
     {
-        if (defeatedWreck == null && float.IsNegativeInfinity(wreckCleanupAt)) return;
-        if (now < wreckCleanupAt) return;
+        if (!HasWreck || (defeatedWreck != null && now < wreckCleanupAt)) return;
         CleanupWreck(despawn: true);
     }
 
@@ -236,7 +240,7 @@ internal static class FallenAce
         defeatedWreck = null;
         wreckCleanupAt = float.NegativeInfinity;
         if (despawn && wreck != null) Despawn(wreck);
-        if (!Alive) Retire();
+        if (despawn && !Alive) Retire();
     }
 
     internal static void Frame()

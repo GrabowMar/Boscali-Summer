@@ -88,6 +88,11 @@ internal static class WeatherForecast
         return new ForecastStep(offsetMinutes, futureConditions, futureDeck, rainProb);
     }
 
+    // Unity's directional light points along the incoming rays. The weather display needs the vector toward the sun.
+    public static SolarData SolarFromLight(float forwardX, float forwardY, float forwardZ,
+        float axisX, float axisY, float axisZ, float timeOfDayHours) =>
+        ComputeSolarData(-forwardX, -forwardY, -forwardZ, axisX, axisY, axisZ, timeOfDayHours);
+
     public static SolarData ComputeSolarData(float sunDirX, float sunDirY, float sunDirZ,
         float axisX, float axisY, float axisZ, float timeOfDayHours)
     {

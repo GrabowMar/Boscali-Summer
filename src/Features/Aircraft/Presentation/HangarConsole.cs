@@ -119,7 +119,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         initial = current = Capture();
         int slot = 0;
         for (int i = 0; i < HangarPresets.Slots; i++)
-            if (current.Matches(presets.Get(Key, i))) { slot = i; break; }
+            if (current.Matches(presets.Get(Key, i), allowed)) { slot = i; break; }
         SelectSlot(slot);
         Layout();
         UpdateVisibility();
@@ -243,7 +243,7 @@ internal sealed partial class HangarConsole : MonoBehaviour
         try
         {
             if (aircraft == null || aircraft != menu.previewAircraft) return;
-            if (pending) RecordChange();
+            if (pending || VariantChanged()) RecordChange();
             action();
         }
         catch (Exception e)

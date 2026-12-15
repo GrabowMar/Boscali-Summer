@@ -106,7 +106,7 @@ internal sealed partial class OpsSitesPanel
         feedControls.SetShown(linked);
         string status = c.SpaceDenied ? "Signal lost · Space denied"
             : c.NoFob ? (ready ? SatelliteWhere(in c) : "Satellite link standing by")
-            : !hasOwnBase ? "Found a FOB to build a Tracking Array"
+            : !hasOwnBase ? "Place a FOB before building a Tracking Array."
             : !Authority.Clears(WarOpsFamily.Space, 2) ? Authority.LockReason(WarOpsFamily.Space, 2)
             : !TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) || !pad.Alive || pad.Tier < 2 ? "Requires Tracking Array · Space L2"
             : !ready ? "Waiting for satellite uplink" : SatelliteWhere(in c);

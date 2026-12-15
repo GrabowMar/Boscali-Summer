@@ -33,7 +33,7 @@ internal sealed partial class HangarConsole
             Stations = new string[controls.Count],
             Fuel = menu.fuelLevel.value,
             Parts = new List<string>(AircraftTuning.Equipped(Definition)).ToArray(),
-            Livery = PaintCount > 0 ? PaintKey(selector.liveryDropdown.value) : "",
+            Livery = (uint)selector.liveryDropdown.value < (uint)PaintCount ? PaintKey(selector.liveryDropdown.value) : "",
             Variant = Variant()
         };
         for (int i = 0; i < controls.Count; i++) setup.Stations[i] = StoreKey(controls[i].GetValue());

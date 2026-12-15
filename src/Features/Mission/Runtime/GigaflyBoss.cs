@@ -19,7 +19,7 @@ internal static class GigaflyBoss
 
     public static bool Alive { get; private set; }
 
-    public static bool HasWreck => wreck != null;
+    public static bool HasWreck => !float.IsNegativeInfinity(wreckDestroyAt);
 
     private static Aircraft wreck;
     private static float wreckDestroyAt = float.NegativeInfinity;
@@ -63,7 +63,7 @@ internal static class GigaflyBoss
             -ahead * MissionUnitOps.CruiseSpeed(definition));
         if (fly == null)
         {
-            ReleaseGhostSideIfEmpty();
+            GhostSide.ReleaseIfIdle();
             return Name + ": SPAWN FAILED";
         }
         Current = fly;
@@ -79,12 +79,12 @@ internal static class GigaflyBoss
     {
         bool wasAlive = Alive;
         Aircraft fly = Current;
-        bool hadWreck = wreck != null;
+        bool hadWreck = HasWreck;
         if (!wasAlive && !hadWreck) return "NO BOSS";
         Forget();
         if (fly != null) Despawn(fly);
         ClearWreck(destroy: true);
-        ReleaseGhostSideIfEmpty();
+        GhostSide.ReleaseIfIdle();
         return wasAlive ? Name + " DISMISSED" : "NO BOSS";
     }
 
@@ -102,14 +102,9 @@ internal static class GigaflyBoss
 
     internal static void TickWreck(float now)
     {
-        if (wreck == null)
-        {
-            wreckDestroyAt = float.NegativeInfinity;
-            return;
-        }
-        if (now < wreckDestroyAt) return;
+        if (!HasWreck || (wreck != null && now < wreckDestroyAt)) return;
         ClearWreck(destroy: true);
-        ReleaseGhostSideIfEmpty();
+        GhostSide.ReleaseIfIdle();
     }
 
     // Server only, from GigaflyDirector.
@@ -121,7 +116,7 @@ internal static class GigaflyBoss
         {
             Plugin.Logger.LogWarning("[Spooktober] GIGAFLY aircraft vanished (not by a kill); the boss is gone.");
             Forget();
-            ReleaseGhostSideIfEmpty();
+            GhostSide.ReleaseIfIdle();
             return;
         }
         if (fly.disabled) Defeat(fly);
@@ -180,7 +175,7 @@ internal static class GigaflyBoss
         }
         else
         {
-            ReleaseGhostSideIfEmpty();
+            GhostSide.ReleaseIfIdle();
         }
         try { Defeated?.Invoke(); }
         catch (Exception e) { Plugin.Logger.LogError("[Spooktober] GIGAFLY defeat listener: " + e); }
@@ -198,15 +193,6 @@ internal static class GigaflyBoss
     {
         try { MissionUnitOps.DespawnUnit(fly); }
         catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] GIGAFLY despawn: " + e.Message); }
-    }
-
-    private static void ReleaseGhostSideIfEmpty()
-    {
-        if (!GhostSide.Made || FallenAce.Alive) return;
-        if (UnitRegistry.allUnits != null)
-            foreach (Unit unit in UnitRegistry.allUnits)
-                if (unit != null && GhostSide.IsGhost(unit.NetworkHQ)) return;
-        GhostSide.Forget();
     }
 
     private static Loadout Preset(AircraftDefinition definition)
@@ -236,13 +222,20 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
         "STAY STILL. I AM ONLY LOOKING."
     };
 
+    private Aircraft tracked;
     private float nextSecond, nextTaunt;
     private int taunts, errorCount;
 
     public void ResetForScene()
     {
         GigaflyBoss.ForgetAll();
-        nextTaunt = 0f;
+        ResetClock(null);
+    }
+
+    private void ResetClock(Aircraft fly)
+    {
+        tracked = fly;
+        nextSecond = nextTaunt = 0f;
         taunts = 0;
         errorCount = 0;
     }
@@ -262,21 +255,16 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
 
         if (!GigaflyBoss.Alive)
         {
-            nextTaunt = 0f;
-            taunts = 0;
-            if (!GigaflyBoss.HasWreck) errorCount = 0;
+            if (!GigaflyBoss.HasWreck) ResetClock(null);
             return;
         }
+        if (tracked != GigaflyBoss.Current) ResetClock(GigaflyBoss.Current);
         try
         {
             GigaflyBoss.Frame();
             Aircraft fly = GigaflyBoss.Current;
             float now = Time.time;
-            if (fly == null || fly.disabled || now < nextSecond)
-            {
-                errorCount = 0;
-                return;
-            }
+            if (fly == null || fly.disabled || now < nextSecond) return;
             nextSecond = now + 1f;
             Tick(fly, now);
             errorCount = 0;

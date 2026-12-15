@@ -41,6 +41,15 @@ internal struct WeatherSyncMessage
 
 internal static class WeatherSyncKey
 {
+    // The local field advances on the mission clock. A later timestamp alone does not invalidate it.
+    public static bool Repeats(in WeatherSyncMessage message, WeatherKey current, WeatherKey incoming,
+        bool manual, float? forcedRain) =>
+        current != null && current.Equals(incoming) && manual == message.FieldManual &&
+        forcedRain == Rain(message);
+
+    public static float? Rain(in WeatherSyncMessage message) =>
+        message.ForcedRain >= 0f ? message.ForcedRain : (float?)null;
+
     public static WeatherKeyWire.Fields Read(in WeatherSyncMessage m) => new WeatherKeyWire.Fields
     {
         Seed = m.FieldSeed, Story = m.FieldStory, SkyPin = m.FieldSkyPin, LayoutSalt = m.FieldSalt,
@@ -116,18 +125,26 @@ internal sealed class WeatherNet : MonoBehaviour
         resyncsLeft = 0;
     }
 
-    private void OnPeerAuthenticated(INetworkPlayer _) => ArmResends();
+    // NetHub waits for the map and character. A late join must not restart the lobby's heartbeat.
+    private void OnPeerAuthenticated(INetworkPlayer peer)
+    {
+        if (hub == null || manager == null || peer == null || peer.IsHost ||
+            !peer.IsConnected || !peer.IsAuthenticated || !peer.SceneIsReady || !peer.HasCharacter) return;
+        if (manager.TryGetSnapshot(out WeatherSyncMessage message)) hub.SendTo(peer, message);
+    }
 
     private void Update()
     {
-        if (Time.unscaledTime < nextPeerCheck) return;
-        nextPeerCheck = Time.unscaledTime + 1.0f;
-
-        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = network != null && network.Server != null && network.Server.Active ? network.Server : null;
-        int peers = server != null ? server.AuthenticatedPlayers?.Count ?? 0 : 0;
-        if (peers > knownPeers) ArmResends();
-        knownPeers = peers;
+        // Only a standalone manager lacks the loaded-peer callback.
+        if (hub == null && Time.unscaledTime >= nextPeerCheck)
+        {
+            nextPeerCheck = Time.unscaledTime + 1.0f;
+            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = network != null ? network.Server : null;
+            int peers = server != null && server.Active ? server.AuthenticatedPlayers?.Count ?? 0 : 0;
+            if (peers > knownPeers) ArmResends();
+            knownPeers = peers;
+        }
         if (resyncsLeft > 0 && Time.unscaledTime >= resyncAt)
         {
             resyncsLeft--;

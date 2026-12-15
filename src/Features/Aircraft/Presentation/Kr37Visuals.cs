@@ -406,7 +406,9 @@ internal static class Kr37Visuals
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (dmgBase != null) mat.SetTexture("_BasecolorDmg", dmgBase);
+                Texture worn = GetDistressedPaint((Kr37LiveryKind)i);
+                if (worn == null) worn = dmgBase;
+                if (worn != null) mat.SetTexture("_BasecolorDmg", worn);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -429,8 +431,11 @@ internal static class Kr37Visuals
         if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0f);
         if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 0f);
         if (mat.HasProperty("_GlossyReflections")) mat.SetFloat("_GlossyReflections", 0f);
-        if (mat.HasProperty(ShaderIds.Metallic)) mat.SetFloat(ShaderIds.Metallic, 0f);
-        if (mat.HasProperty(ShaderIds.Smoothness)) mat.SetFloat(ShaderIds.Smoothness, 0.5f);
+        if (!mat.HasTexture("_MetallicGlossMap") && mat.HasFloat(ShaderIds.Metallic))
+        {
+            mat.SetFloat(ShaderIds.Metallic, 0f);
+            if (mat.HasProperty(ShaderIds.Smoothness)) mat.SetFloat(ShaderIds.Smoothness, 0.5f);
+        }
         if (mat.HasProperty(ShaderIds.BumpScale)) mat.SetFloat(ShaderIds.BumpScale, 1f);
         if (mat.HasProperty(ShaderIds.OcclusionStrength)) mat.SetFloat(ShaderIds.OcclusionStrength, 1f);
         if (mat.HasProperty("_Damage")) mat.SetFloat("_Damage", 0f);
@@ -505,6 +510,8 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
                 owned.Add(material);
             }
         }
+        // A livery callback can precede this part's late Awake.
+        if (cleanPaint != null) ApplyFinish();
     }
 
     internal void ApplyLiveryTexture(Texture2D tex, Texture2D distressed)

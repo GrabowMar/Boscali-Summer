@@ -44,6 +44,8 @@ internal sealed class Kr37Net : MonoBehaviour, ISceneService
 
     internal static void Configure(NetHub hub) => netHub = hub;
 
+    internal static bool ValidLivery(byte value) => value <= (byte)Kr37LiveryKind.FactoryTwoTone;
+
     private void Awake() => instance = this;
 
     private void OnDestroy()
@@ -132,7 +134,7 @@ internal sealed class Kr37Net : MonoBehaviour, ISceneService
                 Broadcast(aircraft);
             }
         }
-        else if (action == LiveryAction && value <= (byte)Kr37LiveryKind.PalaMatteBlack)
+        else if (action == LiveryAction && ValidLivery(value))
         {
             if (aircraft.TryGetComponent(out Kr37LiverySwapper liv) && liv != null)
             {
@@ -203,7 +205,7 @@ internal sealed class Kr37Net : MonoBehaviour, ISceneService
 
         bool valid =
             (message.Action == FoldAction && message.Value <= 1) ||
-            (message.Action == LiveryAction && message.Value <= (byte)Kr37LiveryKind.PalaMatteBlack);
+            (message.Action == LiveryAction && ValidLivery(message.Value));
         if (!valid) return;
 
         Aircraft aircraft = player.Aircraft;
@@ -221,7 +223,7 @@ internal sealed class Kr37Net : MonoBehaviour, ISceneService
 
         if (message.WingFolded <= 1 && aircraft.TryGetComponent(out Kr37Propulsion prop) && prop != null)
             prop.ApplyRemoteWingFold(message.WingFolded == 1);
-        if (message.Livery <= (byte)Kr37LiveryKind.PalaMatteBlack && aircraft.TryGetComponent(out Kr37LiverySwapper liv) && liv != null)
+        if (ValidLivery(message.Livery) && aircraft.TryGetComponent(out Kr37LiverySwapper liv) && liv != null)
             liv.Apply((Kr37LiveryKind)message.Livery);
     }
 }

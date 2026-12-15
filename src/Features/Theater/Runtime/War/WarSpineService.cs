@@ -77,6 +77,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private int lastStructuralHash;
     // The revision clients hold after the last send: the base of the next delta, and the label on a joiner's snapshot.
     private int sentRevision;
+    private bool baselineReady;
+    private bool opsPending;
+    private WarEffectSnapshot[] prevEffects = Array.Empty<WarEffectSnapshot>();
     private bool remoteSynced;
     private JObject pendingRestore;
     private int nextOpsEffectId = 900000;
@@ -199,6 +202,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         lastTickTime = 0f;
         nextHeartbeat = 0f;
         lastStructuralHash = 0;
+        sentRevision = 0;
+        baselineReady = opsPending = false;
+        prevEffects = Array.Empty<WarEffectSnapshot>();
         remoteSynced = false;
         pendingRestore = null;
         nextOpsEffectId = 900000;
@@ -208,15 +214,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     internal void TeardownReset()
     {
+        if (!ReferenceEquals(Active, this)) return;
         ResetForScene();
         WarState.Unbind();
+        Active = null;
     }
 
-    private void OnDestroy()
-    {
-        TeardownReset();
-        if (ReferenceEquals(Active, this)) Active = null;
-    }
+    private void OnDestroy() => TeardownReset();
 
     internal byte SideOf(FactionHQ hq) => sideMap.SideOf(hq);
 
@@ -226,6 +230,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     internal WarModelSnapshot ExportJoinerSnapshot()
     {
         WarModelSnapshot snap = model.ExportSnapshot();
+        if (!baselineReady)
+        {
+            // The first remote player establishes the baseline after solo play. Later
+            // joiners must never advance the revision used by existing clients.
+            SnapshotBaseline(snap.Effects);
+            lastStructuralHash = ComputeStructuralHash();
+            nextHeartbeat = Time.unscaledTime + SnapshotHeartbeatSeconds;
+        }
         snap.Revision = sentRevision;
         return snap;
     }
@@ -262,6 +274,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer()) return;
         remoteSynced = false;
+        seenFocusMasks.Clear();
+        sideMap.Clear();
         remoteSeats.Clear();
         idleFactories.Clear();
         ImportExtraProducts(null);
@@ -307,7 +321,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() && delta != null && model.HasGraph)
         {
             model.LocalViewerSide = GetLocalSide();
-            model.ApplyDelta(delta);
+            if (!model.ApplyDelta(delta)) return;
             adapters?.NotifyEventTick();
             PostFocusNews();
         }
@@ -407,6 +421,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             ["revision"] = model.Revision, ["gameTime"] = model.GameTime,
             ["zones"] = zones, ["sides"] = sidesArr, ["links"] = linksArr, ["directives"] = directives,
             ["allocations"] = SaveAllocations(),
+            ["idleFactories"] = JArray.FromObject(ExportIdleFactories()),
+            ["pools"] = SavePools(),
             ["extraProducts"] = JArray.FromObject(ExportExtraProducts()),
             ["categoryFocus"] = SaveCategoryAndFocus(),
             ["drawnFronts"] = SaveDrawnFronts(),
@@ -434,7 +450,11 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
         StepUnitSweepSlice(UnitSweepSliceBudget);
         generalTransit.TickActiveHelos();
-        if (now < nextUpdate) return;
+        if (now < nextUpdate)
+        {
+            if (opsPending) PublishChanges(now);
+            return;
+        }
         nextUpdate = now + UpdateIntervalSeconds;
         float dt = lastTickTime > 0f ? Math.Clamp(now - lastTickTime, 0.1f, 5f) : UpdateIntervalSeconds;
         lastTickTime = now;
@@ -508,9 +528,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         ApplyUrbanSiegeEffects();
         UpdateReconAndAssetsIntel();
         SyncBrigadeSteering();
-        SnapshotBaseline(); lastStructuralHash = ComputeStructuralHash();
-        if (net != null) net.BroadcastSnapshot();
-        nextHeartbeat = now + SnapshotHeartbeatSeconds;
+        PublishChanges(now, forceSnapshot: true);
         logger?.LogInfo($"[War] Graph ready: {model.Zones.Count} zones, {model.Links.Count} links, {model.FrontLines.Count} front(s), {model.Brigades.Count} brigade(s), {model.Generals.Count} general(s).");
     }
 
@@ -545,23 +563,30 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     }
 
     /// <summary>Sends clients what changed since the last send: a full snapshot when the structure changed or the heartbeat is due, else a delta.</summary>
-    internal void PublishChanges(float now)
+    internal void PublishChanges(float now, bool forceSnapshot = false)
     {
+        opsPending = false;
+        if (net == null || !net.HasRemotePlayers())
+        {
+            baselineReady = false;
+            return;
+        }
         int structuralHash = ComputeStructuralHash();
         // A steady stream of income deltas must not starve late joiners of a full baseline.
-        if (structuralHash != lastStructuralHash || now >= nextHeartbeat)
+        if (forceSnapshot || !baselineReady || structuralHash != lastStructuralHash || now >= nextHeartbeat)
         {
+            WarModelSnapshot snapshot = model.ExportSnapshot();
             lastStructuralHash = structuralHash;
-            SnapshotBaseline();
+            SnapshotBaseline(snapshot.Effects);
             nextHeartbeat = now + SnapshotHeartbeatSeconds;
-            if (net != null) net.BroadcastSnapshot();
+            net.BroadcastSnapshot(snapshot);
             return;
         }
         WarModelDelta delta = BuildZoneDelta(sentRevision, model.Revision, model.GameTime);
         // Side, contract and brigade changes need not bump the revision, so an unchanged revision alone says nothing.
         if (model.Revision == sentRevision && delta.IsEmpty) return;
-        SnapshotBaseline();
-        if (net != null) net.BroadcastDelta(delta);
+        SnapshotBaseline(delta.EffectsChanged ? delta.Effects : prevEffects);
+        net.BroadcastDelta(delta);
     }
 
     private void SyncBrigadeSteering()
@@ -756,8 +781,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         { prevOwners = new byte[zoneCount]; prevStrengths = new float[zoneCount]; prevSupplies = new float[zoneCount]; prevHolds = new float[zoneCount]; prevCandidates = new byte[zoneCount]; }
     }
 
-    private void SnapshotBaseline()
+    private void SnapshotBaseline(WarEffectSnapshot[] effects)
     {
+        baselineReady = true;
+        prevEffects = effects;
         sentRevision = model.Revision;
         IReadOnlyList<Zone> zones = model.Zones; EnsureZoneBuffers(zones.Count);
         for (int i = 0; i < zones.Count; i++)
@@ -901,6 +928,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
 
         bool assetsChanged = ComputeAssetsIntelHash() != prevAssetsIntelHash;
+        WarEffectSnapshot[] effects = model.ExportEffects(prevEffects);
+        bool effectsChanged = !ReferenceEquals(effects, prevEffects);
 
         bool sidesChanged = ComputeSidesHash() != prevSidesHash, contractsChanged = ComputeContractsHash() != prevContractsHash,
             worldChanged = ComputeWorldEventHash() != prevWorldEventHash, flaresChanged = ComputeFlaresHash() != prevFlaresHash;
@@ -914,6 +943,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             BrigadeDeltas = brigadeDeltaScratch.Count > 0 ? brigadeDeltaScratch.ToArray() : Array.Empty<WarBrigadeDelta>(),
             GeneralDeltas = generalDeltaScratch.Count > 0 ? generalDeltaScratch.ToArray() : Array.Empty<WarGeneralDelta>(),
             OffensiveDeltas = offensiveDeltaScratch.Count > 0 ? offensiveDeltaScratch.ToArray() : Array.Empty<WarOffensiveDelta>(),
+            EffectsChanged = effectsChanged, Effects = effectsChanged ? effects : Array.Empty<WarEffectSnapshot>(),
             FrontsChanged = ownerChanged || frontMetaChanged, Fronts = fronts,
             BrigadesChanged = brigadesChanged, Brigades = fullBrigades,
             GeneralsChanged = generalsChanged, Generals = fullGenerals,
@@ -932,31 +962,36 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             for (int i = 0; i < savedZones.Count; i++)
             {
                 if (!(savedZones[i] is JObject item)) continue;
-                int id = (int?)item["id"] ?? 0;
+                int id = SavedInt(item, "id");
                 if (!model.TryGetZone(id, out Zone z)) continue;
-                byte owner = (byte)((int?)item["owner"] ?? z.Owner);
+                int savedOwner = SavedInt(item, "owner");
+                byte owner = (uint)savedOwner <= byte.MaxValue ? (byte)savedOwner : z.Owner;
                 // BattleSaves restores live bases before calling the theater, possibly after graph creation.
                 if (z.Kind == WarZoneKind.Airbase)
                     owner = zoneAirbases.TryGetValue(id, out Airbase airbase) && airbase != null && !airbase.UnitDestroyed()
                         ? sideMap.SideOf(airbase.CurrentHQ) : z.Owner;
                 if (owner != z.Owner) model.SetZoneOwner(z.Id, owner);
-                model.UpdateZoneMetrics(z.Id, (float?)item["strength"] ?? z.Strength, (float?)item["supply"] ?? z.Supply);
+                model.UpdateZoneMetrics(z.Id,
+                    TryCycleNumber(item["strength"], out float strength) ? strength : z.Strength,
+                    TryCycleNumber(item["supply"], out float supply) ? supply : z.Supply);
             }
         if (obj["sides"] is JArray savedSides)
             for (int i = 0; i < savedSides.Count; i++)
             {
                 if (!(savedSides[i] is JObject s)) continue;
-                byte side = (byte)((int?)s["side"] ?? 0);
-                if (side == 0) continue;
-                float morale = (float?)s["morale"] ?? 50f;
-                int doc = (int?)s["doctrine"] ?? 0;
+                int savedSide = SavedInt(s, "side");
+                if (savedSide <= 0 || savedSide > byte.MaxValue) continue;
+                byte side = (byte)savedSide;
+                float morale = TryCycleNumber(s["morale"], out float savedMorale) ? Math.Clamp(savedMorale, 0f, 100f) : 50f;
+                int doc = SavedInt(s, "doctrine");
                 model.SetMorale(side, morale);
                 WarTheaterRules.SyncMoraleEffect(model, side, morale);
                 if (doc > 0 && doc <= (int)WarDoctrine.ShadowWar) WarTheaterRules.SetDoctrine(model, side, (WarDoctrine)doc);
             }
         if (obj["links"] is JArray savedLinks)
             for (int i = 0; i < savedLinks.Count; i++)
-                if (savedLinks[i] is JObject l) model.UpdateLinkEntrench((int?)l["id"] ?? 0, (float?)l["entrench"] ?? 0f);
+                if (savedLinks[i] is JObject l && TryCycleNumber(l["entrench"], out float entrench))
+                    model.UpdateLinkEntrench(SavedInt(l, "id"), entrench);
         if (obj["directives"] is JArray directives) RestoreDirectives(directives);
         idleFactories.Clear();
         if (obj["idleFactories"] is JArray idle)
@@ -966,6 +1001,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (obj["extraProducts"] is JArray extra) ImportExtraProducts(extra.ToObject<WarExtraProduct[]>());
         if (obj["allocations"] is JArray saved) RestoreAllocations(saved);
         if (obj["categoryFocus"] is JArray catFocus) RestoreCategoryAndFocus(catFocus);
+        if (obj["pools"] is JArray pools) RestorePools(pools);
         if (obj["drawnFronts"] is JArray drawn) RestoreDrawnFronts(drawn);
         if (obj["generals"] is JArray savedGens) RestoreGenerals(savedGens);
     }
@@ -1027,9 +1063,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
         model.MarkGeometryDirty();
     }
-
-    private static int SavedInt(JObject item, string key) =>
-        item[key] is JValue { Type: JTokenType.Integer } value && int.TryParse(value.ToString(), out int parsed) ? parsed : -1;
 
     internal bool TryGetActiveOffensiveTarget(FactionHQ hq, out float x, out float z)
     {
@@ -1747,7 +1780,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             for (byte s = 1; s < MaxTrackedSides; s++) { GeneralSeatState seat = commands.GetOrCreateSeat(s); h = h * 31 + (seat.HasPlayerSeat ? 1 : 0) + (seat.SeatLocked ? 2 : 0) + seat.HolderPlayerId.GetHashCode(); }
             for (int i = 0; i < model.Regiments.Count; i++) { Regiment r = model.Regiments[i]; h = h * 31 + r.Id + r.FrontId * 7 + (int)r.Role * 13 + r.ZoneId + r.UnitIds.Length; }
             for (int i = 0; i < model.Offensives.Count; i++) { Offensive o = model.Offensives[i]; h = h * 31 + o.Id + o.FrontId * 7 + o.PathZoneIds.Length + (o.IsAirAssault ? 1 : 0); }
-            for (int i = 0; i < model.Effects.Count; i++) { Effect e = model.Effects[i]; h = h * 31 + e.Id + e.TargetId * 7 + (int)e.Op * 13 + (int)MathF.Round(e.Factor * 100f); }
             return h;
         }
     }
@@ -1877,9 +1909,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     private void MarkAndBroadcastOpsChange()
     {
-        model.MarkDirty(); lastStructuralHash = ComputeStructuralHash(); SnapshotBaseline();
-        nextHeartbeat = Time.unscaledTime + SnapshotHeartbeatSeconds;
-        if (net != null) net.BroadcastSnapshot();
+        // One operation can spend points and change several effects. Publish the
+        // final state on the next Update without postponing the periodic full sync.
+        model.MarkDirty();
+        opsPending = true;
     }
 
     private byte GetLocalSide() => GameAccess.TryGetLocalFaction(out FactionHQ hq) ? sideMap.SideOf(hq) : (byte)0;
@@ -2317,8 +2350,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             PlayDuringFeedback();
             SyncBrigadeSteering();
-            lastStructuralHash = ComputeStructuralHash(); SnapshotBaseline();
-            if (net != null) net.BroadcastSnapshot();
+            PublishChanges(Time.unscaledTime, forceSnapshot: true);
         }
         if (HudBus.Bound && !string.IsNullOrEmpty(result.CausalSentence))
             HudBus.Notice("theater", result.Accepted ? HudTone.Info : HudTone.Caution, result.CausalSentence, null);

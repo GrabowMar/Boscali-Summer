@@ -168,21 +168,23 @@ internal static class SkylarkExterior
         var slots = new SkylarkMeshKit.Builder();
         for (int side = -1; side <= 1; side += 2)
         {
-            Vector3 upperRear = new Vector3(side * .292f, .413f, -1.23f);
-            Vector3 upperFront = new Vector3(side * .349f, .498f, -.55f);
-            Vector3 lowerFront = new Vector3(side * .506f, .352f, -.60f);
-            Vector3 lowerRear = new Vector3(side * .432f, .293f, -1.27f);
-            covers.Quad(upperRear, upperFront, lowerFront, lowerRear, Vector3.up);
+            // Follow the shoulder inboard of the rear arm. The original, wider
+            // grilles disappeared through the arm root and its reinforcement.
+            Vector3 upperRear = new Vector3(side * .257f, .460f, -1.157f);
+            Vector3 upperFront = new Vector3(side * .280f, .543f, -.642f);
+            Vector3 lowerFront = new Vector3(side * .338f, .493f, -.642f);
+            Vector3 lowerRear = new Vector3(side * .330f, .397f, -1.157f);
+            covers.Slab(upperRear, upperFront, lowerFront, lowerRear, Vector3.down * .016f);
             for (int i = 0; i < 3; i++)
             {
-                float station = .23f + .24f * i;
+                float station = .24f + .29f * i;
                 Vector3 start = Vector3.Lerp(upperRear, upperFront, station);
                 Vector3 end = Vector3.Lerp(lowerRear, lowerFront, station);
                 Vector3 strip = Vector3.Lerp(end, start, .16f);
                 start = Vector3.Lerp(start, end, .17f);
-                Vector3 setback = new Vector3(side * .019f, -.013f, -.038f);
-                Vector3 raise = new Vector3(side * .004f, .005f, 0f);
-                slots.Quad(start + raise, strip + raise, strip + setback + raise, start + setback + raise, Vector3.up);
+                Vector3 setback = new Vector3(0f, -.006f, -.029f);
+                Vector3 raise = Vector3.up * .004f;
+                slots.Slab(start + raise, strip + raise, strip + setback + raise, start + setback + raise, Vector3.down * .008f);
             }
         }
         covers.AttachInAircraftFrame("Fittings_TurbineCovers", aircraft, engine, engine.position, size, SkylarkMeshKit.Graphite, nodes);
@@ -193,32 +195,45 @@ internal static class SkylarkExterior
     {
         if (!nodes.TryGetValue("Fuselage_Engine", out Transform engine)) return;
 
-        Quaternion slope = Quaternion.Euler(-13f, 0f, 0f);
+        // Keep the entire petal on the straight part of the engine spine.
+        Quaternion slope = Quaternion.Euler(-10.2f, 0f, 0f);
         int layer = engine.gameObject.layer;
         foreach (string side in new[] { "L", "R" })
         {
             float sign = side == "L" ? -1f : 1f;
-            Vector3 hingeWorld = engine.position + aircraft.TransformVector(new Vector3(sign * .215f, .468f, -1.20f) * size);
+            Vector3 hingeWorld = engine.position + aircraft.TransformVector(new Vector3(sign * .130f, .482f, -1.20f) * size);
             Transform hinge = SkylarkTemplate.Empty("Airbrake_" + side, engine, hingeWorld);
             hinge.rotation = aircraft.rotation * slope;
             hinge.localScale = Vector3.one * size;
             hinge.gameObject.layer = layer;
 
             SkylarkMeshKit.Part("AirbrakePetal_" + side, hinge, SkylarkMeshKit.Graphite, layer,
-                b => b.BevelBox(new Vector3(0f, -.008f, -.22f), new Vector3(.155f, .016f, .42f), .004f));
+                b => b.BevelBox(new Vector3(0f, -.008f, -.22f), new Vector3(.155f, .016f, .42f), .004f)
+                    .Cylinder(new Vector3(-.015f, -.021f, -.28f), new Vector3(.015f, -.021f, -.28f), .009f, .009f));
             nodes["Airbrake_" + side] = hinge;
 
             SkylarkMeshKit.Part("Fittings_AirbrakeWell_" + side, engine, hinge.localPosition, hinge.localRotation, Vector3.one * size,
-                SkylarkMeshKit.PrimerInterior, layer, b => b.Box(new Vector3(0f, -.024f, -.22f), new Vector3(.145f, .014f, .39f)), castShadows: false);
+                SkylarkMeshKit.PrimerInterior, layer, b => b.BevelBox(new Vector3(0f, -.027f, -.22f), new Vector3(.149f, .020f, .412f), .003f)
+                    .Cylinder(new Vector3(-.068f, -.011f, -.004f), new Vector3(.068f, -.011f, -.004f), .012f, .012f), castShadows: false);
 
             Transform basePin = SkylarkTemplate.Empty("AirbrakeBasePin_" + side, engine,
-                hingeWorld + aircraft.TransformVector(new Vector3(0f, -.035f, -.24f) * size));
+                hinge.TransformPoint(0f, -.036f, -.16f));
             Transform lugPin = SkylarkTemplate.Empty("AirbrakeLugPin_" + side, hinge,
-                hingeWorld + aircraft.TransformVector(new Vector3(0f, -.018f, -.28f) * size));
-            nodes["AirbrakePiston_" + side] = SkylarkMeshKit.Part("AirbrakePiston_" + side, basePin, Vector3.zero, Quaternion.identity,
-                Vector3.one * size, SkylarkMeshKit.Chrome, layer, b => b.Cylinder(Vector3.zero, Vector3.forward * .22f, .012f, .012f, 8), castShadows: false);
+                hinge.TransformPoint(0f, -.021f, -.28f));
+            Transform piston = SkylarkMeshKit.Part("AirbrakePiston_" + side, basePin, Vector3.zero, Quaternion.identity,
+                Vector3.one * size, SkylarkMeshKit.Chrome, layer, b => b.Cylinder(Vector3.zero, Vector3.forward, .007f, .007f, 8), castShadows: false);
+            SeatPiston(piston, lugPin, aircraft.up);
+            nodes["AirbrakePiston_" + side] = piston;
             nodes["AirbrakeLug_" + side] = lugPin;
         }
+    }
+
+    internal static void SeatPiston(Transform piston, Transform lug, Vector3 up)
+    {
+        piston.LookAt(lug.position, up);
+        Vector3 scale = piston.localScale;
+        scale.z = piston.parent.InverseTransformVector(lug.position - piston.position).magnitude;
+        piston.localScale = scale;
     }
 
     private static void FitFlapFairings(Transform aircraft, Dictionary<string, Transform> nodes, float size)
@@ -226,10 +241,21 @@ internal static class SkylarkExterior
         foreach (string side in new[] { "L", "R" })
         {
             if (!nodes.TryGetValue("Wing_" + side, out Transform wing) || !nodes.TryGetValue("Flap_" + side, out Transform flap)) continue;
-            float sign = side == "L" ? -1f : 1f;
-            SkylarkMeshKit.AircraftPart("Fittings_FlapTrack_" + side, aircraft, wing, flap.position, size, SkylarkMeshKit.Ceramic, fairing =>
-                fairing.Box(new Vector3(sign * .16f, -.032f, -.04f), new Vector3(.052f, .048f, .38f))
-                    .Box(new Vector3(-sign * .16f, -.032f, -.04f), new Vector3(.052f, .048f, .38f)));
+            // Split each shoe at the swept hinge. The tapered aft fairing moves
+            // with the flap and the swept nose clears the knuckle at full travel.
+            var fixedShoes = new SkylarkMeshKit.Builder();
+            var movingShoes = new SkylarkMeshKit.Builder();
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float x = i * .16f;
+                float z = (side == "L" ? i : -i) * .023f;
+                fixedShoes.BevelBox(new Vector3(x, -.037f, z + .089f), new Vector3(.046f, .039f, .136f), .007f)
+                    .Cylinder(new Vector3(x - .026f, -.044f, z + .021f), new Vector3(x + .026f, -.044f, z + .021f), .013f, .013f);
+                movingShoes.Slab(new Vector3(x - .021f, -.014f, z - .025f), new Vector3(x - .021f, -.055f, z - .046f),
+                    new Vector3(x - .021f, -.032f, z - .186f), new Vector3(x - .021f, -.013f, z - .186f), Vector3.right * .042f);
+            }
+            fixedShoes.AttachInAircraftFrame("Fittings_FlapTrack_" + side, aircraft, wing, flap.position, size, SkylarkMeshKit.Ceramic);
+            movingShoes.AttachInAircraftFrame("Fittings_FlapShoe_" + side, aircraft, flap, flap.position, size, SkylarkMeshKit.Graphite);
         }
     }
 
@@ -423,7 +449,8 @@ internal static class SkylarkExterior
 // DuctShroud_* joins the duct's native damage list.
 internal static class SkylarkDucts
 {
-    private const int Segments = 60, MidSegments = 30, LodSegments = 20, Facets = 10, HubSegments = 20, HubMidSegments = 14, HubLodSegments = 10, Blades = 7, Stators = 9;
+    internal const int Blades = 7;
+    private const int Segments = 60, MidSegments = 30, LodSegments = 20, Facets = 10, HubSegments = 20, HubMidSegments = 14, HubLodSegments = 10, Stators = 9;
     private const float Throat = 1.075f, ThroatTop = .05f, ThroatEnd = -.03f, Cowl = 1.15f, ChineZ = .04f, LipZ = .12f, LipR = 1.11f, Nose = .03f;
     private const float AftChineZ = -.14f, AftChineR = 1.138f, FacetTop = .07f;
     private const float TeZ = -.27f, TeIn = 1.10f, TeOut = 1.112f, TipRadius = 1.06f, HubRadius = .16f, RotorZ = .02f, PatchUv = .0002f;
@@ -491,23 +518,14 @@ internal static class SkylarkDucts
             nodes["Fittings_DuctSeams_" + suffix] = Seams(outboard).Attach("Fittings_DuctSeams_" + suffix, duct, SkylarkMeshKit.DuctExit, layer, false);
             nodes["Fittings_DuctActuator_" + suffix] = Actuator(outboard).Attach("Fittings_DuctActuator_" + suffix, duct, SkylarkMeshKit.Graphite, layer, false);
 
-            // The blur disc was sized for the prefab blades; grow it to the new tip radius, then swap the blade mesh. The prefab hub
-            // pod (shown with the blur) is emptied: the slim spinner stays visible at every speed.
-            float grow = TipGrowth(duct, rotor);
-            var scaled = new List<Transform>(2);
-            foreach (Transform part in new[] { rotor, nodes["Rotor_" + suffix + "_Blur"] })
-            {
-                bool isChild = false;
-                for (int s = 0; s < scaled.Count; s++)
-                    if (part.IsChildOf(scaled[s])) { isChild = true; break; }
-                if (isChild) continue;
-                part.localScale = Vector3.Scale(part.localScale, new Vector3(grow, grow, 1f));
-                scaled.Add(part);
-            }
+            // Both meshes follow the same swept blade plane, including the tip setback. The old flat
+            // prefab disc sat over 5 cm in front of the tips and left a gap around the smaller spinner.
+            Transform blur = nodes["Rotor_" + suffix + "_Blur"];
+            blur.GetComponent<MeshFilter>().sharedMesh = Into(BlurDisc(), duct, blur);
+            blur.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             rotor.GetComponent<MeshFilter>().sharedMesh = Into(BladeDisc(spin), duct, rotor);
             rotor.GetComponent<Renderer>().sharedMaterials = new[] { SkylarkMeshKit.FanComposite };
-            MeshFilter hub = nodes["Rotor_" + suffix + "_Hub"].GetComponent<MeshFilter>();
-            if (hub != null) hub.sharedMesh = new Mesh { name = "BS_Skylark_RotorHubEmpty", hideFlags = HideFlags.DontUnloadUnusedAsset };
+            nodes["Rotor_" + suffix + "_Hub"].GetComponent<Renderer>().enabled = false;
             Attach("Rotor_" + suffix + "_Spinner", rotor, Into(Spinner(), duct, rotor), new[] { SkylarkMeshKit.SpinnerGrey, SkylarkMeshKit.Graphite }, layer, false);
         }
         Object.Destroy(shroud);
@@ -708,20 +726,29 @@ internal static class SkylarkDucts
         nodes[farName] = Attach(farName, parent, far, materials, layer, false);
     }
 
-    // Radial scale that brings the prefab blade tips to TipRadius in duct space; never shrinks. Mesh bounds work on unreadable
-    // meshes, and a blade disc's bounding box reaches the tip radius along its local x and y axes.
-    private static float TipGrowth(Transform duct, Transform rotor)
+    private const float BladeRoot = .11f;
+    private static float BladePlane(float span) => RotorZ - .04f * span * span;
+
+    private static Mesh BlurDisc()
     {
-        MeshFilter filter = rotor.GetComponent<MeshFilter>();
-        if (filter == null || filter.sharedMesh == null) throw new InvalidOperationException("Skylark " + rotor.name + " has no blade mesh.");
-        Bounds b = filter.sharedMesh.bounds;
-        float tip = 0f;
-        foreach (Vector3 edge in new[] { Vector3.right * b.extents.x, Vector3.left * b.extents.x, Vector3.up * b.extents.y, Vector3.down * b.extents.y })
+        const int strips = 4;
+        var profile = new List<Vector2>();
+        var material = new List<int>();
+        for (int i = 0; i <= 2 * strips + 1; i++)
         {
-            Vector3 p = duct.InverseTransformPoint(rotor.TransformPoint(b.center + edge));
-            tip = Mathf.Max(tip, new Vector2(p.x, p.y).magnitude);
+            bool front = i <= strips;
+            float span = (front ? i : 2 * strips + 1 - i) / (float)strips;
+            profile.Add(new Vector2(Mathf.Lerp(BladeRoot, TipRadius, span), BladePlane(span) + (front ? .002f : -.002f)));
+            material.Add(0);
         }
-        return tip > .01f ? Mathf.Max(1f, TipRadius / tip) : 1f;
+        Mesh mesh = Lathe("BS_Skylark_FanBlur", profile, material, 1, Segments);
+        // The prefab's colour/opacity ramp runs radially along U.
+        Vector3[] vertices = mesh.vertices;
+        var uv = new Vector2[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++)
+            uv[i] = new Vector2(Mathf.InverseLerp(BladeRoot, TipRadius, ((Vector2)vertices[i]).magnitude), .5f);
+        mesh.uv = uv;
+        return mesh;
     }
 
     // Re-expresses a duct-space mesh in another transform's space (the scaled, spinning rotor), normals by inverse transpose.
@@ -747,8 +774,8 @@ internal static class SkylarkDucts
         var vertices = new List<Vector3>();
         var triangles = new List<int>();
         for (int k = 0; k < Blades; k++)
-            Foil(vertices, triangles, 8, k * Mathf.PI * 2f / Blades, spin, true, f => (Mathf.Lerp(.11f, TipRadius, f), -spin * .20f * f * f,
-                RotorZ - .04f * f * f, Mathf.Lerp(.14f, .16f, f) + .055f * Mathf.Sin(Mathf.PI * Mathf.Pow(f, .78f)),
+            Foil(vertices, triangles, 8, k * Mathf.PI * 2f / Blades, spin, true, f => (Mathf.Lerp(BladeRoot, TipRadius, f), -spin * .20f * f * f,
+                BladePlane(f), Mathf.Lerp(.14f, .16f, f) + .055f * Mathf.Sin(Mathf.PI * Mathf.Pow(f, .78f)),
                 Mathf.Lerp(46f, 20f, Mathf.Pow(f, .7f)) * Mathf.Deg2Rad, Mathf.Lerp(.08f, .032f, f), .042f));
         return FoilMesh("BS_Skylark_FanBlades", vertices, triangles);
     }
@@ -870,7 +897,8 @@ internal static class SkylarkDucts
     {
         var builder = new SkylarkMeshKit.Builder();
         float inboard = -outboard;
-        const float pivotZ = -.05f;
+        // Keep the bearing on the trunnion's local X axis so it stays centered as the fans tip upright.
+        const float pivotZ = 0f;
         float cowlIn = SkinRadius(inboard > 0f ? 0f : Mathf.PI, pivotZ);
         float cowlOut = SkinRadius(outboard > 0f ? 0f : Mathf.PI, pivotZ);
 
@@ -938,17 +966,16 @@ internal static class SkylarkDucts
         return AftChineR - (AftChineR - TeOut) * (AftChineZ - z) / (AftChineZ - TeZ);
     }
 
-    // Radial scale of the faceted cowl: a Facets-sided prism (corners on the round cowl, a flat centred on the pivot axis
-    // outboard) at full depth from just ahead of the chine to the aft chine (long flat panels like the fuselage facets),
-    // fading to round at the lip and the trailing edge so both stay clean circles.
+    // At full facet depth the aft flats cut through the stator tips (1.082 m vs 1.089 m).
+    // Keep 20% of the round section for clearance and ease back to round at the lip and exit.
     private static float Facet(float angle, float z)
     {
         float half = Mathf.PI / Facets, local = Mathf.Repeat(angle + half, 2f * half) - half;
         return Mathf.Lerp(1f, Mathf.Cos(half) / Mathf.Cos(local), FacetWeight(z));
     }
 
-    private static float FacetWeight(float z) =>
-        z >= FacetTop ? Mathf.Clamp01((LipZ - z) / (LipZ - FacetTop)) : z <= AftChineZ ? Mathf.Clamp01((z - TeZ) / (AftChineZ - TeZ)) : 1f;
+    private static float FacetWeight(float z) => .8f *
+        (z >= FacetTop ? Mathf.Clamp01((LipZ - z) / (LipZ - FacetTop)) : z <= AftChineZ ? Mathf.Clamp01((z - TeZ) / (AftChineZ - TeZ)) : 1f);
 
     private static float SkinRadius(float angle, float z) => Outer(z) * Facet(angle, z);
 

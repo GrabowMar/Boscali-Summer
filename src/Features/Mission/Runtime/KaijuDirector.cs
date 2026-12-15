@@ -86,20 +86,31 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
             if (brain.Body != null) Destroy(brain.Body.gameObject);
             brain = null;
         }
+        ClearReplica();
+        nextSend = 0f;
+    }
+
+    private void ClearReplica()
+    {
         if (remote != null) Destroy(remote.gameObject);
         remote = null;
         KaijuNet.ClearPendingSpikes();
         lastAction = KaijuNet.Gone;
-        nextSend = 0f;
         lastElapsed = 0f;
     }
 
     private void Update()
     {
-        if (IsActive) KaijuAssets.EnsureRegistered();
+        if (!IsActive)
+        {
+            if (remote != null) ClearReplica();
+            if (brain != null) Dismiss();
+            return;
+        }
+        KaijuAssets.EnsureRegistered();
         KaijuNet.FlushPendingSpikes();
         if (brain == null) return;
-        if (!IsActive || !GameAccess.IsServer() || !MissionManager.IsRunning)
+        if (!GameAccess.IsServer() || !MissionManager.IsRunning)
         {
             Dismiss();
             return;
@@ -164,17 +175,21 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
     {
         if (!IsActive) return "Kaiju is switched off for this mission.";
         if (!GameAccess.IsServer() || !MissionManager.IsRunning) return "Host a running mission first.";
+        if (SummonEye() == null) return "No aircraft or camera to summon in front of.";
         if (KaijuAssets.Body == null) return "The kaiju art bundle is missing from this build.";
         return KaijuAssets.Node == null ? "No game building to clone for weak spots." : null;
     }
 
-    public string Summon()
-    {
-        string why = CannotSummon();
-        if (why != null) return why;
-        Dismiss();
-        Transform eye = GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null ? aircraft.transform
+    // The settings drawer and the anomaly menu must retire the previous encounter identically.
+    public string Summon() => SpookBosses.Spawn(SpookBoss.Kaiju);
+
+    private static Transform SummonEye() =>
+        GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null ? aircraft.transform
             : Camera.main != null ? Camera.main.transform : null;
+
+    internal string SummonReady()
+    {
+        Transform eye = SummonEye();
         if (eye == null) return "No aircraft or camera to summon in front of.";
         Vector3 forward = eye.forward;
         forward.y = 0f;
@@ -209,7 +224,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
 
     internal void OnPeerAuthenticated(Mirage.INetworkPlayer peer)
     {
-        if (brain != null && GameAccess.IsServer()) KaijuNet.SendTo(peer, BuildState());
+        if (IsActive && brain != null && brain.Body != null && GameAccess.IsServer()) KaijuNet.SendTo(peer, BuildState());
     }
 
     private KaijuState BuildState()
@@ -227,16 +242,12 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
 
     public void Receive(KaijuState s)
     {
-        if (!IsActive) return;
         if (s.Action == KaijuNet.Gone)
         {
-            if (remote != null && remote.Gen == s.Gen)
-            {
-                Destroy(remote.gameObject);
-                remote = null;
-            }
+            if (remote != null && remote.Gen == s.Gen) ClearReplica();
             return;
         }
+        if (!IsActive) return;
         var at = new GlobalPosition(s.X, s.Y, s.Z);
         if (remote == null || remote.Gen != s.Gen)
         {

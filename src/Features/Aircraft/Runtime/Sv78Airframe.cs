@@ -1255,19 +1255,8 @@ internal static class Sv78Hangars
 
     internal static void MatchSupply(FactionHQ hq)
     {
-        if (hq == null || Sv78Template.Definition == null || !MissionProfile.AllowsModule(Sv78Template.Subsystem))
-            return;
-        if (hq.restrictedAircraft != null && hq.restrictedAircraft.Contains(Sv78Template.Key))
-            return;
-
-        UnitDefinition refDef = null;
-        if (Encyclopedia.Lookup.TryGetValue(HelipadReferenceKey, out UnitDefinition heloDef) && heloDef != null && hq.GetUnitSupply(heloDef) > 0)
-            refDef = heloDef;
-        else if (Encyclopedia.Lookup.TryGetValue(Sv78Template.DonorKey, out UnitDefinition donorDef) && donorDef != null && hq.GetUnitSupply(donorDef) > 0)
-            refDef = donorDef;
-
-        if (refDef != null && hq.GetUnitSupply(Sv78Template.Definition) <= 0)
-            hq.AddSupplyUnit(Sv78Template.Definition, hq.GetUnitSupply(refDef));
+        if (!MissionProfile.AllowsModule(Sv78Template.Subsystem)) return;
+        AirframeSupply.Match(hq, Sv78Template.Definition, HelipadReferenceKey, Sv78Template.DonorKey);
     }
 }
 

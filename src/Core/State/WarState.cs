@@ -2099,7 +2099,6 @@ internal static class WarState
         resetScene = null;
         UnbindSeatAndOrders();
         UnbindWarOpsHost();
-        UnbindOps();
         UnbindUnifiedLayers();
     }
 
@@ -2112,5 +2111,10 @@ internal static class WarState
         resetScene?.Invoke();
     }
 
-    public static void ClearBindings() => Unbind();
+    public static void ClearBindings()
+    {
+        Unbind();
+        // Support owns its bindings independently of the Theater module.
+        UnbindOps();
+    }
 }

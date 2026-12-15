@@ -385,7 +385,7 @@ internal static partial class MenuGame
             case "weapons/fighters/waveoff": return () => AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.WaveOff);
             case "weapons/cargo/setzone": return SetCargoZone;
             case "weapons/cargo/clearzone": return LandingZoneState.ClearLocal;
-            case "weapons/cargo/map": return () => { OpenMap(); AvConsole.Open("MAP", "TOOLS"); };
+            case "weapons/cargo/map": return () => { OpenMap(); AvConsole.Open("MAP", MfdStrings.Rail.Map); };
             case "mods/reset": return ExternalRadialBridge.ResetExternalMenu;
         }
         if (row.Id.StartsWith("mods/ext/", StringComparison.Ordinal)) return With(a => ExternalRadialBridge.TriggerExternal(index, a));

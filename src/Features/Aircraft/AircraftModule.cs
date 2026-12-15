@@ -56,6 +56,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(AirframesGameVersionPatch),
                 typeof(AirframesHangarAvailabilityPatch),
                 typeof(AirframesSupplyPatch),
+                typeof(LiveryRendererPatch),
 
                 // XF-72 Nightjar
                 typeof(NightjarTaxiSteeringPatch),

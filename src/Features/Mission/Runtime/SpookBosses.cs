@@ -78,7 +78,8 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         creditedGen = -1;
         nextHudPoll = 0f;
         hudHasText = false;
-        hudLine?.Clear();
+        hudLine?.Release();
+        hudLine = null;
         GhostSide.Forget();
         HellSide.Side.Forget();
     }
@@ -86,8 +87,6 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
     private void OnDestroy()
     {
         ResetForScene();
-        hudLine?.Release();
-        hudLine = null;
         if (watched != null) watched.Defeated -= OnKaijuDefeated;
         watched = null;
         FallenAce.Defeated -= OnAceDefeated;
@@ -100,6 +99,9 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
 
     private void Update()
     {
+        if (Settings != null && !Settings.Enabled.Value && GameAccess.IsServer() &&
+            (Active.HasValue || KaijuBodyOut || FallenAce.HasWreck || GigaflyBoss.HasWreck))
+            Shutdown();
         KaijuDirector boss = KaijuDirector.Instance;
         if (boss != watched)
         {
@@ -178,14 +180,22 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
 
     public static string Spawn(SpookBoss boss)
     {
-        if (!MissionProfile.AllowsModule("spooktober") || (Settings != null && !Settings.Enabled.Value)) return "SPOOKTOBER OFF";
+        if (!SpookMenu.Known(boss)) return "UNKNOWN ANOMALY";
+        if (!MissionProfile.AllowsModule("spooktober") || Settings == null || !Settings.Enabled.Value) return "SPOOKTOBER OFF";
         if (!GameAccess.IsServer()) return "HOST ONLY";
+        if (!MissionManager.IsRunning) return "HOST A RUNNING MISSION FIRST";
+        if (HellDimension.Inside) return HellGate.SealedMessage;
         KaijuDirector kaiju = KaijuDirector.Instance;
         string refused = boss == SpookBoss.Kaiju ? (kaiju == null || !kaiju.IsActive ? "KAIJU MODULE OFF" : kaiju.CannotSummon())
             : boss == SpookBoss.HellsArmy ? HellGate.CannotSpawn() : boss == SpookBoss.Gigafly ? GigaflyBoss.CannotSpawn() : FallenAce.CannotSpawn();
         if (refused != null) return refused;
+        if (boss != SpookBoss.Kaiju)
+        {
+            SpookSide side = boss == SpookBoss.HellsArmy ? HellSide.Side : GhostSide.Side;
+            if (!side.NameAvailable()) return side.Key + " FACTION ALREADY IN USE";
+        }
         Dismiss();
-        string line = boss == SpookBoss.Kaiju ? kaiju.Summon() : boss == SpookBoss.HellsArmy ? HellGate.Spawn()
+        string line = boss == SpookBoss.Kaiju ? kaiju.SummonReady() : boss == SpookBoss.HellsArmy ? HellGate.Spawn()
             : boss == SpookBoss.Gigafly ? GigaflyBoss.Spawn() : FallenAce.Spawn(Settings);
 
         if (Active == boss)
@@ -199,14 +209,25 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         return line;
     }
 
+    // Disabling the feature must still restore the player and the native world.
+    internal static void Shutdown()
+    {
+        if (!GameAccess.IsServer()) return;
+        if (HellDimension.Inside) HellGate.Close(false, playFx: false);
+        Dismiss();
+    }
+
     public static string Dismiss()
     {
         if (!GameAccess.IsServer()) return "HOST ONLY";
+        if (HellDimension.Inside) return HellGate.SealedMessage;
         KaijuDirector kaiju = KaijuDirector.Instance;
         string gone = kaiju != null && kaiju.Body != null ? kaiju.Dismiss() : null;
         if (FallenAce.Alive) gone = gone == null ? FallenAce.Dismiss() : gone + " / " + FallenAce.Dismiss();
+        else if (FallenAce.HasWreck) FallenAce.Dismiss();
         if (HellGate.Alive) gone = gone == null ? HellGate.Dismiss() : gone + " / " + HellGate.Dismiss();
         if (GigaflyBoss.Alive) gone = gone == null ? GigaflyBoss.Dismiss() : gone + " / " + GigaflyBoss.Dismiss();
+        else if (GigaflyBoss.HasWreck) GigaflyBoss.Dismiss();
         return gone ?? "NO BOSS";
     }
 }

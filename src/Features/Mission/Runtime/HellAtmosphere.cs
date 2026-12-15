@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Features.Mission.Domain;
 
@@ -16,6 +17,7 @@ internal static class HellAtmosphere
     private static float weight, fogBlend;
 
     private static bool fogOverridden, savedFog;
+    private static int fogScene;
     private static FogMode savedFogMode;
     private static Color savedFogColor, savedAmbientLight;
     private static float savedFogDensity, savedAmbientIntensity;
@@ -40,9 +42,11 @@ internal static class HellAtmosphere
         weight = Mathf.MoveTowards(weight, target, Time.unscaledDeltaTime * 1.25f);
         UpdateRenderSettings(inside);
 
-        if (weight <= .001f && holder == null) return;
-        if (holder == null)
+        // The scene can release the volume object independently of its runtime profile.
+        if (holder == null || volume == null || profile == null)
         {
+            ReleaseVolume();
+            if (weight <= .001f) return;
             Volume native = LevelInfo.i != null ? LevelInfo.i.PostProcessing : null;
             if (native == null) return;
             holder = new GameObject("Hell Volcanic Atmosphere");
@@ -53,24 +57,24 @@ internal static class HellAtmosphere
             profile.hideFlags = HideFlags.DontSave;
 
             SplitToning tone = profile.Add<SplitToning>();
-            tone.shadows.Override(new Color(.42f, .34f, .38f));
-            tone.highlights.Override(new Color(.68f, .44f, .36f));
+            tone.shadows.Override(new Color(.48f, .46f, .52f));
+            tone.highlights.Override(new Color(.61f, .49f, .4f));
             tone.balance.Override(-10f);
 
             ColorAdjustments color = profile.Add<ColorAdjustments>();
-            color.colorFilter.Override(new Color(1.06f, .86f, .78f));
-            color.contrast.Override(12f);
-            color.saturation.Override(8f);
+            color.colorFilter.Override(new Color(1.04f, .96f, .93f));
+            color.contrast.Override(3f);
+            color.saturation.Override(3f);
 
             Vignette vignette = profile.Add<Vignette>();
             vignette.color.Override(new Color(.14f, .012f, .008f, 1f));
-            vignette.intensity.Override(.26f);
+            vignette.intensity.Override(.2f);
             vignette.smoothness.Override(.45f);
 
             Bloom bloom = profile.Add<Bloom>();
-            bloom.intensity.Override(.85f);
+            bloom.intensity.Override(.48f);
             bloom.threshold.Override(.95f);
-            bloom.scatter.Override(.68f);
+            bloom.scatter.Override(.58f);
             bloom.tint.Override(new Color(1f, .68f, .48f, 1f));
 
             volume = holder.AddComponent<Volume>();
@@ -83,6 +87,11 @@ internal static class HellAtmosphere
 
     private static void UpdateRenderSettings(bool inside)
     {
+        if (fogOverridden && fogScene != SceneManager.GetActiveScene().handle)
+        {
+            fogOverridden = false;
+            fogBlend = 0f;
+        }
         fogBlend = Mathf.MoveTowards(fogBlend, inside ? 1f : 0f, Time.unscaledDeltaTime * 1.5f);
         if (fogBlend <= 0.001f)
         {
@@ -91,6 +100,7 @@ internal static class HellAtmosphere
         }
         if (!fogOverridden)
         {
+            fogScene = SceneManager.GetActiveScene().handle;
             savedFog = RenderSettings.fog;
             savedFogMode = RenderSettings.fogMode;
             savedFogColor = RenderSettings.fogColor;
@@ -111,6 +121,7 @@ internal static class HellAtmosphere
     {
         if (!fogOverridden) return;
         fogOverridden = false;
+        if (fogScene != SceneManager.GetActiveScene().handle) return;
         RenderSettings.fog = savedFog;
         RenderSettings.fogMode = savedFogMode;
         RenderSettings.fogColor = savedFogColor;
@@ -122,6 +133,13 @@ internal static class HellAtmosphere
     internal static void Clear()
     {
         RestoreRenderSettings();
+        ReleaseVolume();
+        weight = fogBlend = 0f;
+    }
+
+    private static void ReleaseVolume()
+    {
+        if (volume != null) volume.weight = 0f;
         if (holder != null) Object.Destroy(holder);
         if (profile != null)
         {
@@ -131,6 +149,5 @@ internal static class HellAtmosphere
         holder = null;
         volume = null;
         profile = null;
-        weight = fogBlend = 0f;
     }
 }

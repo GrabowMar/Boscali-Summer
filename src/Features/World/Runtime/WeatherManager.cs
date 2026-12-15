@@ -23,6 +23,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private WeatherNet network;
     private ManualLogSource logger;
 
+    private LevelInfo capturedLevel;
     private UnityEngine.Object capturedMap;
     private float captureWaitSince = -1f;
     private bool captureWaitLogged;
@@ -136,7 +137,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         : RegimeSnapshot.FromConditions(currentConditions);
     public bool IsManualOverride => isManualOverride;
     public float? ForcedRainIntensity => forcedRainIntensity;
-    internal WeatherField Field => fieldReady && field.IsBuilt ? field : null;
+    // The field object survives reloads. A paused scene can reuse only a sample built for its own key.
+    internal WeatherField Field => fieldReady && field.IsBuilt && ReferenceEquals(field.Key, fieldKey) ? field : null;
     internal float LocalRainIntensity => EffectiveRainIntensity();
     internal WeatherPoint LocalWeather => localWeather;
     internal Vector2 FieldPosition => fieldPosition;
@@ -232,6 +234,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         rainExposure = 1f;
         heightAboveGround = 0f;
         sheltered = false;
+        cachedForecast = null;
         lastForecastSampleTime = -999f;
         fieldKey = null;
         fieldReady = false;
@@ -241,6 +244,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         nextLocalSample = 0f;
         fieldPosition = Vector2.zero;
         nextFieldUpdate = 0f;
+        capturedLevel = null;
         capturedMap = null;
         captureWaitSince = -1f;
         captureWaitLogged = false;
@@ -249,13 +253,18 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         warned.Clear();
         WeatherState.StormFlash = Vector4.zero;
         WeatherClimate.Local = null;
+        Shader.SetGlobalFloat(CloudHazeId, 0f);
     }
 
     private void OnDestroy()
     {
         environmentSnapshot = default;
         CloseConsole();
-        if (ReferenceEquals(Live, this)) Live = null;
+        if (ReferenceEquals(Live, this))
+        {
+            Live = null;
+            Shader.SetGlobalFloat(CloudHazeId, 0f);
+        }
         RestoreNativeWeather();
         TeardownRainSystems();
         terrainRain.Reset();
@@ -308,9 +317,10 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     {
         canopyShader.Detach();
         canopyScene.Dispose();
-        canopyWetness = 0f;
-        cloudMoisture = 0f;
-        viewDensity = viewPrecipitation = viewCondensation = 0f;
+        canopyWetness = canopyDryTime = 0f;
+        cloudMoisture = cloudShade = cloudPunch = 0f;
+        wasInCloud = false;
+        viewDensity = viewPrecipitation = viewCondensation = viewSnow = 0f;
         viewTransmission = 1f;
         lightning.Reset();
         lightningSuspended = false;
@@ -352,6 +362,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         baselineWindTurbulence = level.windTurbulence;
         baselineWindSpeed = level.windSpeed;
         baselineCaptured = true;
+        lastForecastSampleTime = -999f;
+        capturedLevel = level;
         capturedMap = level.LoadedMapSettings;
         captureWaitSince = -1f;
         captureWaitLogged = false;
@@ -425,11 +437,15 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private static ulong RollEntropy() => unchecked((ulong)DateTime.UtcNow.Ticks * 0x9E3779B97F4A7C15UL ^
         (ulong)System.Diagnostics.Stopwatch.GetTimestamp() ^ ((ulong)Environment.TickCount << 40));
 
+    // On sceneLoaded the singleton can already be the next level, even when both scenes share the same map asset.
+    private bool OwnsBaseline(LevelInfo level) =>
+        level != null && ReferenceEquals(level, capturedLevel) && ReferenceEquals(level.LoadedMapSettings, capturedMap);
+
     private void RestoreNativeWeather()
     {
         if (!baselineCaptured) return;
         LevelInfo level = LevelInfo.i;
-        if (level != null)
+        if (OwnsBaseline(level))
         {
             level.conditions = baselineConditions;
             level.cloudHeight = baselineCloudHeight;
@@ -463,7 +479,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             return;
         }
 
-        if (!ReferenceEquals(capturedMap, null) && !ReferenceEquals(level.LoadedMapSettings, capturedMap))
+        if (!ReferenceEquals(capturedMap, null) && !OwnsBaseline(level))
         {
             logger?.LogInfo("[Weather] map changed; capturing again.");
             baselineCaptured = false;
@@ -569,7 +585,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     {
         fieldUpdated = false;
         if (!fieldReady || fieldKey == null || Time.unscaledTime < nextFieldUpdate) return;
-        if (GameplayUI.GameIsPaused && field.IsBuilt) return;
+        if (GameplayUI.GameIsPaused && Field != null) return;
         nextFieldUpdate = Time.unscaledTime + 1f;
 
         LevelInfo level = LevelInfo.i;
@@ -603,6 +619,20 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         if (GameAccess.IsServer() && !ownNatives) return;
         lastBroadcastTime = Time.unscaledTime;
         if (network == null || fieldKey == null) return;
+        network.Broadcast(Snapshot(missionTime));
+    }
+
+    internal bool TryGetSnapshot(out WeatherSyncMessage message)
+    {
+        message = default;
+        if (!IsEnabled || !GameAccess.IsServer() || !baselineCaptured || !ownNatives || fieldKey == null ||
+            !MissionTimeSource.TryNow(out float missionTime)) return false;
+        message = Snapshot(missionTime);
+        return true;
+    }
+
+    private WeatherSyncMessage Snapshot(float missionTime)
+    {
         var message = new WeatherSyncMessage
         {
             Protocol = WeatherNet.ProtocolVersion,
@@ -616,15 +646,14 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             FieldManual = isManualOverride,
         };
         WeatherSyncKey.Write(ref message, WeatherKeyWire.FromKey(fieldKey));
-        network.Broadcast(message);
+        return message;
     }
 
     public void ApplyNetworkSync(WeatherSyncMessage message)
     {
         if (GameAccess.IsServer()) return;
-        WeatherKey key = WeatherKeyWire.ToKey(WeatherSyncKey.Read(message), WarnOnce);
         bool haveClock = MissionTimeSource.TryNow(out float localTime);
-        switch (SyncGate.Decide(false, baselineCaptured, key.Dynamic, haveClock, localTime, message.MissionTimeSeconds))
+        switch (SyncGate.Decide(false, baselineCaptured, message.FieldDynamic, haveClock, localTime, message.MissionTimeSeconds))
         {
             case SyncDecision.Buffer:
                 pendingSync.Hold(message);
@@ -634,6 +663,9 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
                 return;
         }
 
+        WeatherKey key = WeatherKeyWire.ToKey(WeatherSyncKey.Read(message), WarnOnce);
+        // After the initial native baseline, unchanged heartbeats must not force another field or forecast build.
+        if (ownNatives && fieldReady && WeatherSyncKey.Repeats(message, fieldKey, key, isManualOverride, forcedRainIntensity)) return;
         if (!ownNatives)
         {
             targetConditions = message.TargetConditions;
@@ -649,7 +681,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         nextFieldUpdate = 0f;
         lastForecastSampleTime = -999f;
         isManualOverride = message.FieldManual;
-        forcedRainIntensity = message.ForcedRain >= 0f ? message.ForcedRain : (float?)null;
+        forcedRainIntensity = WeatherSyncKey.Rain(message);
     }
 
     private void WarnOnce(string text)
@@ -722,13 +754,13 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     private void ApplyNative(LevelInfo level, bool force, bool skybox = true)
     {
+        if (!baselineCaptured || !OwnsBaseline(level)) return;
         WriteNative(level, force, skybox);
         WeatherState.NativeOverride?.Invoke(level);
     }
 
     private void WriteNative(LevelInfo level, bool force, bool skybox)
     {
-        if (!baselineCaptured) return;
         level.conditions = Mathf.Min(NativeWeather.ConditionsCap, currentConditions);
         level.cloudHeight = currentCloudHeight;
         level.windVelocity = currentWind;
@@ -749,8 +781,9 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     internal void ResendSync()
     {
-        if (!GameAccess.IsServer() || fieldKey == null || !MissionTimeSource.TryNow(out float missionTime)) return;
-        BroadcastSync(missionTime);
+        if (network == null || !TryGetSnapshot(out WeatherSyncMessage message)) return;
+        lastBroadcastTime = Time.unscaledTime;
+        network.Broadcast(message);
     }
 
     public void ClearManualOverride()

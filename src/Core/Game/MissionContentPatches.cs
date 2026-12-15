@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
@@ -11,8 +10,7 @@ namespace BoscaliSummer.Core.Game
         internal static readonly Type[] PatchTypes =
         {
             typeof(UnitAllowedPatch), typeof(MountAllowedPatch),
-            typeof(LoadHardpointPatch), typeof(SpawnMountsPatch), typeof(HardpointSpawnMountPatch),
-            typeof(WeaponPaintGuardPatch)
+            typeof(LoadHardpointPatch), typeof(SpawnMountsPatch), typeof(HardpointSpawnMountPatch)
         };
 
         private static bool Blocked(string jsonKey) => MissionProfile.BlocksContent(jsonKey);
@@ -110,32 +108,6 @@ namespace BoscaliSummer.Core.Game
                 PatchGuard.Report("Core.HardpointSpawnMount." + ac + "." + mountKey, __exception);
                 return null;
             }
-        }
-
-        // A mount renderer that is gone or has no material throws in UpdateColorables. That aborts OrganizeWeaponStations,
-        // so the aircraft flies with no selectable weapons and every weapon cycle throws too. Drop such renderers first.
-        [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.UpdateColorables))]
-        private static class WeaponPaintGuardPatch
-        {
-            [HarmonyPrefix]
-            private static void Prefix(Aircraft ___aircraft, List<Renderer> ___colorables, List<Renderer> ___skinnables)
-            {
-                try
-                {
-                    int dropped = Prune(___colorables) + Prune(___skinnables);
-                    if (dropped == 0) return;
-                    string ac = ___aircraft != null && ___aircraft.definition != null ? ___aircraft.definition.jsonKey : "unknown";
-                    ModLog.WarnOnce("Core.WeaponPaintGuard." + ac,
-                        "Dropped " + dropped + " weapon mount renderer(s) that were destroyed or had no material from " + ac + "'s livery paint.");
-                }
-                catch (Exception e)
-                {
-                    PatchGuard.Report("Core.WeaponPaintGuard", e);
-                }
-            }
-
-            private static int Prune(List<Renderer> renderers) =>
-                renderers == null ? 0 : renderers.RemoveAll(r => r == null || r.sharedMaterial == null);
         }
     }
 }

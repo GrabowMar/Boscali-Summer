@@ -141,6 +141,11 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     public void TickWingview(CameraStateManager cam, ref float panView, ref float tiltView,
         float viewDistAdjust, float lookAtTargetLerp)
     {
+        if (!(settings?.ChaseCam.Value ?? true))
+        {
+            wingview.Reset();
+            return;
+        }
         wingview.Tick(cam, ref panView, ref tiltView, viewDistAdjust, lookAtTargetLerp);
     }
 

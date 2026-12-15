@@ -47,9 +47,11 @@ public sealed class AvTabBar : AvPart
         if (index >= 0 && index < tabs.Length) AvTip.Set(tabs[index].Rect, text);
     }
 
+    internal bool IsHidden(int index) => (uint)index < (uint)hidden.Length && hidden[index];
+
     public void Select(int index, bool notify = true)
     {
-        if (index < 0 || index >= tabs.Length) return;
+        if (index < 0 || index >= tabs.Length || hidden[index]) return;
         int from = Selected;
         Selected = index;
         for (int i = 0; i < tabs.Length; i++) tabs[i].Latched = i == index;

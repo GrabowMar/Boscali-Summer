@@ -231,7 +231,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (!visible)
         {
             CommandOverlayState.ProductionVisible = false;
-            bool foldedCommanderAlive = MfdColumnFold.Folded && DynamicMap.mapMaximized && warUp && side != 0;
+            bool foldedCommanderAlive = MfdColumnFold.KeepsCommander && warUp && side != 0;
             if (!foldedCommanderAlive)
             {
                 if (CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(false);

@@ -188,6 +188,8 @@ internal static class ContentPack
             else
                 ModLog.WarnOnce("ContentPack.Entry." + entry.Name, "not a usable missile, ship or weapon mount definition");
         }
+        Plugin.Logger?.LogInfo(Tag + "Loaded " + entries.Count + " of " + manifest.Entries.Count +
+            " manifest entries before adaptation.");
         // Adapt bundled templates before initialization, sorting or assigning shared network indexes.
         try { adapt(entries); }
         catch (Exception error) { ModLog.WarnOnce("ContentPack.Adapt", error); }

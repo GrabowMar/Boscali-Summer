@@ -234,7 +234,7 @@ internal sealed partial class StrMfdPanel
         }
         intelReconSection.SetSummary(scratch.ReconZones.Count == 0
             ? "No sectors tracked"
-            : scratch.ReconZones.Count.ToString(CultureInfo.InvariantCulture) + " sectors");
+            : AvNum.CountLabel(scratch.ReconZones.Count, "sector", "sectors"));
         intelReconZones.Bind(in snap, scratch.ReconZones, now);
 
         scratch.SpottedGenerals.Clear();
@@ -1123,13 +1123,14 @@ internal sealed partial class StrMfdPanel
 
         public void Bind(in WarTheaterAssetsIntelView a, string docLabel, string opsCostFactor)
         {
-            AvText.Set(vals[0], a.NavalPatrols.ToString(CultureInfo.InvariantCulture) + " patrols");
-            AvText.Set(subs[0], a.NavalScreens.ToString(CultureInfo.InvariantCulture) + " screens");
+            AvText.Set(vals[0], AvNum.CountLabel(a.NavalPatrols, "patrol", "patrols"));
+            AvText.Set(subs[0], AvNum.CountLabel(a.NavalScreens, "screen", "screens"));
 
-            AvText.Set(vals[1], a.FriendlyAirSorties.ToString(CultureInfo.InvariantCulture) + " sorties");
+            AvText.Set(vals[1], AvNum.CountLabel(a.FriendlyAirSorties, "sortie", "sorties"));
             AvText.Set(subs[1], a.EnemyAirSpotted.ToString(CultureInfo.InvariantCulture) + " hostile air");
 
-            AvText.Set(vals[2], a.ActiveTrenchLines.ToString(CultureInfo.InvariantCulture) + " trenches · " + a.ActiveUrbanSieges.ToString(CultureInfo.InvariantCulture) + " sieges");
+            AvText.Set(vals[2], AvNum.CountLabel(a.ActiveTrenchLines, "trench", "trenches") + " · " +
+                AvNum.CountLabel(a.ActiveUrbanSieges, "siege", "sieges"));
             AvText.Set(subs[2], docLabel + " · OPS " + opsCostFactor);
         }
 

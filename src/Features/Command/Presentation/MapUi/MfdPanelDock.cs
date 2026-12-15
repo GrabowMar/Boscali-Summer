@@ -149,6 +149,10 @@ internal static class MfdPanelDock
             }
         }
 
+        // A feature can replace its screen without a full scene reset. Release the former
+        // screen and its console here, only when adding a new dock entry.
+        docked.RemoveAll(item => item.Screen == null);
+        consoleSizes.RemoveAll(item => item.Screen == null || item.Console.Root == null);
         docked.Add(new Docked
         {
             Screen = screen,

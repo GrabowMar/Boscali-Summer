@@ -53,11 +53,49 @@ internal sealed class DiagnosticSettings
     }
 }
 
+// Limit memory and log volume even when a patch faults on every rendered frame.
+// Count inside the lock. Never call a BepInEx listener while holding it.
+internal sealed class IssueCounts
+{
+    internal const int Limit = 256;
+    private readonly Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.Ordinal);
+    private long overflow, repeated;
+    private string mostFrequent;
+    private int peak;
+
+    // 0 suppresses the event, -1 announces the capacity limit exactly once.
+    internal int Record(string site)
+    {
+        if (string.IsNullOrEmpty(site)) return 0;
+        lock (counts)
+        {
+            if (!counts.TryGetValue(site, out int n) && counts.Count >= Limit)
+                return ++overflow == 1 ? -1 : 0;
+            if (n != 0) repeated++;
+            if (n == int.MaxValue) return 0;
+            counts[site] = ++n;
+            if (n > peak) { mostFrequent = site; peak = n; }
+            return n;
+        }
+    }
+
+    internal string Drain(string category)
+    {
+        lock (counts)
+        {
+            string summary = repeated == 0 && overflow == 0 ? null :
+                $"[Diagnostics] {category} sites={counts.Count} repeats={repeated} overLimit={overflow} mostFrequent={mostFrequent} count={peak}";
+            counts.Clear();
+            overflow = repeated = peak = 0;
+            mostFrequent = null;
+            return summary;
+        }
+    }
+}
+
 internal static class ModLog
 {
-    private const int MaxWarnKeys = 256;
-    private static readonly HashSet<string> warnedKeys = new HashSet<string>(StringComparer.Ordinal);
-    private static bool warnCapLogged;
+    private static readonly IssueCounts warnings = new IssueCounts();
 
     public static ManualLogSource For(ManualLogSource root, string tag)
     {
@@ -81,37 +119,34 @@ internal static class ModLog
 
     private static bool TryAcquireWarnKey(string key)
     {
-        if (string.IsNullOrEmpty(key)) return false;
-        lock (warnedKeys)
-        {
-            if (warnedKeys.Contains(key)) return false;
-            if (warnedKeys.Count >= MaxWarnKeys)
-            {
-                if (!warnCapLogged)
-                {
-                    warnCapLogged = true;
-                    Plugin.Logger?.LogWarning("[ModLog] WarnOnce key cap (" + MaxWarnKeys + ") reached; further unique warning keys suppressed.");
-                }
-                return false;
-            }
-            return warnedKeys.Add(key);
-        }
+        int count = warnings.Record(key);
+        if (count < 0) Plugin.Logger?.LogWarning($"[ModLog] Warning limit reached ({IssueCounts.Limit} distinct keys).");
+        return count == 1;
+    }
+
+    internal static void EndMission()
+    {
+        string warningSummary = warnings.Drain("warnings");
+        string patchSummary = PatchGuard.Drain();
+        if (warningSummary != null) Plugin.Logger?.LogInfo(warningSummary);
+        if (patchSummary != null) Plugin.Logger?.LogWarning(patchSummary);
     }
 }
 
 internal static class PatchGuard
 {
-    private const int MaxSites = 256;
-    private static readonly HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
+    private static readonly IssueCounts failures = new IssueCounts();
+
+    internal static string Drain() => failures.Drain("patch failures");
 
     public static void Report(string site, Exception error)
     {
-        if (string.IsNullOrEmpty(site)) return;
-        bool first;
-        lock (reported)
-            first = reported.Count < MaxSites && reported.Add(site);
-        if (first)
-            Plugin.Logger?.LogWarning(
-                "[" + site + "] patch body failed; further reports from this site are suppressed: " + error);
+        int count = failures.Record(site);
+        if (count < 0)
+            Plugin.Logger?.LogWarning($"[PatchGuard] Patch failure limit reached ({IssueCounts.Limit} distinct sites).");
+        else if (count == 1)
+            Plugin.Logger?.LogWarning("[" + site + "] patch body failed (first occurrence) " + (error?.ToString() ?? "unknown error"));
+        else if (count == 10 || count == 100 || count == 1000 || count == 10000)
+            Plugin.Logger?.LogWarning($"[{site}] patch body failed {count} times ({error?.GetType().Name ?? "unknown error"})");
     }
 }

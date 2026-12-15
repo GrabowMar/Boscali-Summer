@@ -419,7 +419,8 @@ internal sealed class Kneeboard
         Face(card, new Vector3(-cardX, cardLow, cardZ), new Vector3(cardX, cardLow, cardZ), new Vector3(cardX, cardHigh, cardZ),
             new Vector3(-cardX, cardHigh, cardZ), Vector3.back, mapped: true);
 
-        Box(new Vector3(-.024f, .079f, -.0115f), new Vector3(.024f, .092f, -.007f), 2);
+        Box(new Vector3(-.024f, .0805f, -.0115f), new Vector3(.024f, .092f, -.0055f), 2);
+        Box(new Vector3(-.022f, .0755f, -.0115f), new Vector3(.022f, .0805f, -.009f), 3);
         Box(new Vector3(-.024f, .081f, -.015f), new Vector3(-.019f, .091f, -.011f), 6);
         Box(new Vector3(.019f, .081f, -.015f), new Vector3(.024f, .091f, -.011f), 6);
         Box(new Vector3(-.018f, .089f, -.016f), new Vector3(.018f, .094f, -.0115f), 2);
@@ -447,8 +448,30 @@ internal sealed class Kneeboard
                 new Vector3(Mathf.Sin((a + b) * .5f), -.3f, Mathf.Cos((a + b) * .5f)).normalized, 4);
         }
         Pencil(-.079f, -.076f, .00065f, 6);
-        Box(new Vector3(.066f, -.042f, -.015f), new Vector3(.074f, -.036f, -.011f), 1);
-        Box(new Vector3(.066f, .015f, -.015f), new Vector3(.074f, .021f, -.011f), 1);
+        // A folded elastic loop touches the pencil and returns into the backing on
+        // both sides. Keep the outside edge inside the chamfer around the board.
+        void PencilLoop(float y)
+        {
+            const float inner = .0028f, outer = .0039f, width = .006f;
+            Vector3 end = Vector3.up * width;
+            for (int side = -1; side <= 1; side += 2)
+                Box(new Vector3(.070f + (side < 0 ? -outer : inner), y, -.012f),
+                    new Vector3(.070f + (side < 0 ? -inner : outer), y + width, -.0055f), 1);
+            Vector3 center = new Vector3(.070f, y, -.012f);
+            Vector3 Normal(int i) => new Vector3(Mathf.Cos(i * Mathf.PI / 8), 0, -Mathf.Sin(i * Mathf.PI / 8));
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 a = Normal(i), b = Normal(i + 1), normal = (a + b).normalized;
+                Vector3 p = center + a * outer, q = center + b * outer;
+                Vector3 r = center + a * inner, s = center + b * inner;
+                Face(board, p, q, q + end, p + end, normal, 1);
+                Face(board, r, s, s + end, r + end, -normal, 1);
+                Face(board, p, q, s, r, Vector3.down, 5);
+                Face(board, p + end, q + end, s + end, r + end, Vector3.up, 5);
+            }
+        }
+        PencilLoop(-.042f);
+        PencilLoop(.015f);
         Box(new Vector3(.068f, .030f, -.016f), new Vector3(.070f, .051f, -.014f), 2);
         var built = new Mesh { name = "Boscali.Kneeboard", subMeshCount = 2 };
         built.SetVertices(vertices); built.SetNormals(normals); built.SetUVs(0, uvs);
@@ -531,16 +554,16 @@ internal sealed class Kneeboard
             var text = holder.AddComponent<TextMeshPro>();
             text.font = font;
             text.isOrthographic = true;
-            text.fontSize = 26f;
+            text.fontSize = 28f;
             text.enableAutoSizing = true;
             text.fontSizeMin = 18f;
-            text.fontSizeMax = 26f;
+            text.fontSizeMax = 28f;
             text.fontStyle = FontStyles.Normal;
             text.color = Ink;
             text.enableWordWrapping = false;
             text.richText = false;
             text.alignment = TextAlignmentOptions.TopLeft;
-            const float left = Size * .06f, right = Size * .97f, bottom = Size * .04f, top = Size * .92f;
+            const float left = Size * .055f, right = Size * .955f, bottom = Size * .035f, top = Size * .935f;
             text.rectTransform.sizeDelta = new Vector2(right - left, top - bottom);
             text.text = string.Join("\n", lines);
             var phase = Stopwatch.StartNew();
@@ -550,8 +573,6 @@ internal sealed class Kneeboard
             if (inkShader != null && font.atlasTexture != null)
             {
                 if (cardInk == null) cardInk = new Material(inkShader) { name = "Boscali.KneeboardInk", hideFlags = HideFlags.HideAndDontSave };
-                cardInk.SetTexture(ShaderIds.MainTex, font.atlasTexture);
-                cardInk.SetColor(ShaderIds.Color, Ink);
                 ink = cardInk;
             }
             LastLayoutMs = (float)phase.Elapsed.TotalMilliseconds;
@@ -561,8 +582,14 @@ internal sealed class Kneeboard
             pushed = true;
             GL.LoadPixelMatrix(0f, Size, 0f, Size);
             GL.Clear(true, true, Paper);
-            bool drawn = ink != null && text.mesh != null && ink.SetPass(0);
             Matrix4x4 place = Matrix4x4.Translate(new Vector3((left + right) * .5f, (bottom + top) * .5f, 0f));
+            if (cardInk != null && ink == cardInk)
+            {
+                PrintForm(text.textInfo, place.m03, place.m13);
+                cardInk.SetTexture(ShaderIds.MainTex, font.atlasTexture);
+                cardInk.SetColor(ShaderIds.Color, Ink);
+            }
+            bool drawn = ink != null && text.mesh != null && ink.SetPass(0);
             if (drawn) Graphics.DrawMeshNow(text.mesh, place);
             LastDrawMs = (float)phase.Elapsed.TotalMilliseconds;
             return drawn;
@@ -577,6 +604,45 @@ internal sealed class Kneeboard
             if (pushed) GL.PopMatrix();
             RenderTexture.active = previous;
             if (holder != null) Object.DestroyImmediate(holder);
+        }
+    }
+
+    // Print the rulings into the cached card with the same ink pass as the type.
+    // TMP can change the line height for long names, so follow its actual baselines.
+    private void PrintForm(TMP_TextInfo info, float x, float y)
+    {
+        if (info.lineCount <= KneeboardCard.SectionRow) return;
+        static void Rule(float left, float bottom, float right, float top)
+        {
+            GL.Vertex3(left, bottom, 0); GL.Vertex3(right, bottom, 0);
+            GL.Vertex3(right, top, 0); GL.Vertex3(left, top, 0);
+        }
+
+        cardInk.SetTexture(ShaderIds.MainTex, Texture2D.whiteTexture);
+        float spacing = info.lineInfo[0].baseline - info.lineInfo[1].baseline;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            cardInk.SetVector(ShaderIds.Color, pass == 0
+                ? new Vector4(.44f, .485f, .46f, 1f) : new Vector4(.025f, .068f, .07f, 1f));
+            if (!cardInk.SetPass(0)) continue;
+            GL.Begin(GL.QUADS);
+            for (int i = 0; i < info.lineCount; i++)
+            {
+                TMP_LineInfo line = info.lineInfo[i];
+                float mid = y + line.baseline + spacing * .29f;
+                bool header = i == 0 || i == KneeboardCard.SectionRow;
+                if (pass == 0)
+                {
+                    if (header) Rule(17, mid - spacing * .47f, Size - 17, mid + spacing * .47f);
+                    else Rule(22, mid - spacing * .5f, Size - 22, mid - spacing * .5f + 1.5f);
+                }
+                else if (header)
+                {
+                    Rule(12, mid - spacing * .47f, 21, mid + spacing * .47f);
+                    Rule(x + line.maxAdvance + 10, mid - 1.5f, Size - 26, mid + 1.5f);
+                }
+            }
+            GL.End();
         }
     }
 

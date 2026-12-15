@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Effects.Immersion;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -50,6 +51,9 @@ internal static class GigaflyVisuals
             // Particles, trails and gun flashes stay native.
             if (!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || renderer.GetComponentInParent<Weapon>(true) != null) continue;
             renderer.forceRenderingOff = true;
+            // The Cricket crew and all three landing legs are skinned and have
+            // no MeshFilter. Strip only their visual mesh on the cloned aircraft.
+            if (renderer is SkinnedMeshRenderer skinned) skinned.sharedMesh = null;
             // Removing the cloned filter mesh also survives native LOD toggles; keep the collision shape.
             if (renderer.TryGetComponent(out MeshFilter filter))
             {
@@ -75,6 +79,20 @@ internal static class GigaflyVisuals
         foreach (Collider collider in art.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(collider);
         foreach (Renderer renderer in art.GetComponentsInChildren<Renderer>(true))
             if (renderer.name.EndsWith("_Collider", StringComparison.Ordinal)) renderer.enabled = false;
+        // The eye sits just ahead of the brow. Free look must clear the rider's
+        // head at both LODs, while the torso, reins and fly remain in view.
+        if (nodes.TryGetValue("CamPoint", out Transform eye) &&
+            nodes.TryGetValue("BS_Gigafly_Rider_Head", out Transform head))
+        {
+            var exterior = new List<Renderer>(aircraft.exteriorRenderers ?? Array.Empty<Renderer>());
+            exterior.AddRange(head.GetComponentsInChildren<MeshRenderer>(true));
+            aircraft.exteriorRenderers = exterior.ToArray();
+            // The donor cockpit has an independently interpolated rigidbody.
+            // Keep the eye on the rider instead of copying its position once.
+            aircraft.cockpitViewPoint = eye;
+            if (!eye.TryGetComponent(out CockpitSeatControls seat)) seat = eye.gameObject.AddComponent<CockpitSeatControls>();
+            seat.hasAuthoredBody = true;
+        }
         // The bottle store replaces the static belly bomb.
         foreach (string name in new[] { "BS_Gigafly_Soybomb", "BS_Gigafly_Soybomb_LOD" })
             if (nodes.TryGetValue(name, out Transform bomb)) bomb.gameObject.SetActive(false);
@@ -155,16 +173,18 @@ internal static class GigaflyVisuals
     }
 }
 
-// Rigid FBX, no rig: flap the wing meshes about their hinges and swap to the blur fans at speed.
+// The rigid membranes and their swept blur sectors share the FBX hinge and stroke axis.
 internal sealed class GigaflyWings : MonoBehaviour
 {
     private const float BeatHz = 22f, Sweep = 26f, FlatOut = 40f;
+    private static readonly Vector3 StrokeAxis = new Vector3(0f, .25f, 1f).normalized;
     [SerializeField] private Transform[] wings, hinges;
     [SerializeField] private Vector3[] restPositions;
     [SerializeField] private Quaternion[] restRotations;
     [SerializeField] private Renderer[] slow, blur;
     private Aircraft aircraft;
-    private bool? fast;
+    private MaterialPropertyBlock opacity;
+    private float stroke, phase, lastMix = -1f;
 
     internal static void Install(Transform root, Dictionary<string, Transform> nodes)
     {
@@ -186,7 +206,13 @@ internal sealed class GigaflyWings : MonoBehaviour
             }
         }
         if (wingList.Count == 0) return;
-        foreach (Renderer r in blurList) r.enabled = false;
+        // URP's opaque shadow pass ignores membrane alpha and casts the entire swept volume.
+        foreach (Renderer r in slowList) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        foreach (Renderer r in blurList)
+        {
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.enabled = false;
+        }
         GigaflyWings flap = root.gameObject.AddComponent<GigaflyWings>();
         flap.wings = wingList.ToArray();
         flap.hinges = hingeList.ToArray();
@@ -196,7 +222,24 @@ internal sealed class GigaflyWings : MonoBehaviour
         flap.blur = blurList.ToArray();
     }
 
-    private void Awake() => aircraft = GetComponent<Aircraft>();
+    private void Awake()
+    {
+        aircraft = GetComponent<Aircraft>();
+        opacity = new MaterialPropertyBlock();
+    }
+
+    private void Fade(Renderer[] renderers, float alpha)
+    {
+        foreach (Renderer r in renderers)
+        {
+            if (r == null) continue;
+            r.enabled = alpha > 0f;
+            if (alpha <= 0f) continue;
+            r.GetPropertyBlock(opacity);
+            opacity.SetColor(ShaderIds.BaseColor, new Color(1f, 1f, 1f, alpha));
+            r.SetPropertyBlock(opacity);
+        }
+    }
 
     private void LateUpdate()
     {
@@ -204,21 +247,26 @@ internal sealed class GigaflyWings : MonoBehaviour
         ControlInputs input = aircraft.GetInputs();
         float throttle = input != null ? input.throttle : 0f;
         float drive = aircraft.disabled ? 0f : Mathf.Clamp01(Mathf.Max(throttle, aircraft.speed / FlatOut));
-        bool flatOut = drive > .65f;
-        if (fast != flatOut)
+        float dt = Time.deltaTime;
+        stroke = Mathf.MoveTowards(stroke, drive, Mathf.Min(3f * dt, .06f));
+        float mix = blur.Length == 0 ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.4f, .7f, stroke));
+        if (mix != lastMix)
         {
-            fast = flatOut;
-            foreach (Renderer r in slow) if (r != null) r.enabled = !flatOut;
-            foreach (Renderer r in blur) if (r != null) r.enabled = flatOut;
+            Fade(slow, 1f - mix);
+            Fade(blur, mix);
+            lastMix = mix;
         }
-        float angle = drive * Sweep * Mathf.Sin(Time.time * BeatHz * 2f * Mathf.PI);
+        if (mix >= 1f) return;
+        phase = Mathf.Repeat(phase + Mathf.Min(BeatHz * stroke * dt, .22f), 1f);
+        float angle = stroke * Sweep * Mathf.Sin(phase * 2f * Mathf.PI);
+        Vector3 axis = transform.TransformDirection(StrokeAxis);
         for (int i = 0; i < wings.Length; i++)
         {
             Transform wing = wings[i], hinge = hinges[i];
             if (wing == null || hinge == null) continue;
             wing.SetLocalPositionAndRotation(restPositions[i], restRotations[i]);
             float side = Mathf.Sign(transform.InverseTransformPoint(hinge.position).x);
-            wing.RotateAround(hinge.position, transform.forward, side * angle);
+            wing.RotateAround(hinge.position, axis, side * angle);
         }
     }
 }

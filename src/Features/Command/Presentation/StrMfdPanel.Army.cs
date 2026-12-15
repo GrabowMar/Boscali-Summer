@@ -227,10 +227,10 @@ internal sealed partial class StrMfdPanel
         }
         string bdeSummary = scratch.Brigades.Count == 0
             ? "No deployed brigades — deploy formations in the PRODUCTION tab."
-            : scratch.Brigades.Count.ToString(CultureInfo.InvariantCulture) + " brigades · " +
-              totalAlive.ToString(CultureInfo.InvariantCulture) + " vehicles active" +
-              (microCount > 0 ? " · " + microCount.ToString(CultureInfo.InvariantCulture) + " micro override" : string.Empty) +
-              " — click a row to select & focus on map.";
+            : AvNum.CountLabel(scratch.Brigades.Count, "brigade", "brigades") + " · " +
+              AvNum.CountLabel(totalAlive, "vehicle", "vehicles") + " active" +
+              (microCount > 0 ? " · " + AvNum.CountLabel(microCount, "manual override", "manual overrides") : string.Empty) +
+              " · Select a row to focus the map.";
         armyBrigadeSummary.Set(bdeSummary, microCount > 0 ? AvState.Caution : AvState.Info);
 
         armyBrigadeDeck.Bind(scratch.Brigades, selectedBrigadeId, seated);

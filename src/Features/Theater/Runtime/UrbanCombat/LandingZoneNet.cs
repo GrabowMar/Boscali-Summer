@@ -160,7 +160,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         if (!float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z)) return;
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
-        if (!GameAccess.IsServer() && (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)) return;
+        if (!GameAccess.IsServer() && !NetHub.CanSendToServer(client)) return;
         if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled)
         {
             float y = AirAssaultController.HaloGroundAt(new Vector3(point.x, 0f, point.z));
@@ -201,7 +201,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         }
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
-        if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
+        if (!NetHub.CanSendToServer(client)) return;
         client.Send(new LandingZoneOrder
         {
             Protocol = ProtocolVersion,
@@ -246,7 +246,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         {
             NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
             NetworkClient client = net != null ? net.Client : null;
-            if (GameAccess.IsServer() || (client != null && client.Active && client.IsConnected && client.Player != null && client.Player.IsAuthenticated))
+            if (GameAccess.IsServer() || NetHub.CanSendToServer(client))
             {
                 localFrom = spawned;
                 localBound = true;

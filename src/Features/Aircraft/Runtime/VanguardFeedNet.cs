@@ -300,7 +300,7 @@ internal static class MaldxNet
     {
         if (!MissionProfile.AllowsModule("vanguard") || e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > ModeChanged) return;
         byte clampedMode = (byte)Mathf.Clamp((int)e.Mode, 0, (int)BaitDrfmMode.Heavy);
-        MaldxService.MirrorClientMode(e.Bait, (BaitDrfmMode)clampedMode);
+        MaldxService.MirrorClientMode(e.Bait, (BaitDrfmMode)clampedMode, e.Kind == Down);
         Display(e);
     }
 

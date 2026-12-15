@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.World.Domain;
@@ -27,8 +28,7 @@ internal static class WeatherSeed
 {
     public const int MaxFixed = 16777215;
 
-    public static bool IsFreeFlightName(string name) =>
-        name != null && string.Equals(name.Trim(), "Free Flight", StringComparison.OrdinalIgnoreCase);
+    public static bool IsFreeFlightName(string name) => MissionProfile.IsFreeFlightName(name);
 
     public static uint Resolve(WeatherSeedMode mode, int fixedSeed, ulong entropy, in MissionSeedInputs mission)
     {

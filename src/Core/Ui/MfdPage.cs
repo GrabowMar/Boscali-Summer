@@ -63,7 +63,7 @@ internal abstract class MfdPage
     public virtual bool Enabled => true;
     public virtual bool ForegroundsMapLayer => false;
 
-    public AvConsole Console { get; private set; }
+    public AvConsole Console { get; protected set; }
     protected AvTabBar TabBar { get; private set; }
     public MFDScreen Screen => installer.Screen;
     public Button Bezel => installer.Bezel;
@@ -110,11 +110,16 @@ internal abstract class MfdPage
 
     public void Reset()
     {
-        installer.Reset();
-        Console = null;
-        TabBar = null;
-        nextRefresh = 0f;
-        Clear();
+        // Pages unsubscribe from the live console in Clear, before the installer removes its screen.
+        try { Clear(); }
+        finally
+        {
+            Console?.Unregister();
+            Console = null;
+            TabBar = null;
+            nextRefresh = 0f;
+            installer.Reset();
+        }
     }
 
     internal void HostTick()

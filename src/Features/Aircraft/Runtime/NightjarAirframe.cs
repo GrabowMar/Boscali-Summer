@@ -110,11 +110,7 @@ internal static class NightjarTemplate
     internal static void MatchSupply(FactionHQ hq)
     {
         if (!MissionProfile.AllowsModule("nightjar")) return;
-        AircraftDefinition aircraft = Definition;
-        if (hq == null || aircraft == null || hq.AircraftSupply.ContainsKey(aircraft) ||
-            hq.restrictedAircraft.Contains(aircraft.jsonKey) || hq.restrictedAircraft.Contains(DonorKey)) return;
-        if (Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donor) && hq.GetUnitSupply(donor) > 0)
-            hq.ModifyUnitSupply(aircraft, 1);
+        AirframeSupply.Match(hq, Definition, DonorKey, limit: 1);
     }
 
     private static void AlignWingPylons(Aircraft aircraft)

@@ -159,8 +159,8 @@ internal static class WarEconomyModel
             econ.GdpMillions = Math.Clamp(econ.GdpMillions + drift + growth, 60f, 9999f);
         }
 
-        // Update 4-resource supply & demand balance
-        WarSnapshotView snap = model.ToSnapshotView();
+        // Front text is finalized later in this tick. Building a view here would
+        // cache partial state on the host for the rest of the same revision.
         float yieldMult = 1f + (resShare * 2.0f) + (model.SideStat(side, "resource_yield") - 1f);
         float synthBonusBase = prod.SyntheticCapacity * (0.9f + resShare * 1.5f);
         float activeArmamentScale = MathF.Max(1f, effCapacity * 2.4f);
@@ -178,7 +178,10 @@ internal static class WarEconomyModel
             int demand = Math.Max(1, (int)MathF.Round(demandFloat));
             // Imports cover three quarters of demand, so a lost plant slows production but never stops it.
             int imports = towns + airbases + factories + ports > 0 ? (demand * 3 + 3) / 4 : 0;
-            int baseSupply = imports + WarResources.Supply(in snap, side, kind);
+            WarPlantView plant = WarResources.Plants[r];
+            int baseSupply = imports;
+            if (side != 0 && plant.Standing && model.TryGetZone(plant.ZoneId, out Zone zone) && zone.Owner == side)
+                baseSupply += WarResources.Yield(kind);
             int synthBonus = Math.Max(0, (int)MathF.Round(baseSupply * (yieldMult - 1f) + synthBonusBase));
             int totalSupply = baseSupply + synthBonus;
             float efficiency = Math.Clamp((float)totalSupply / demand, 0.25f, 1.25f);

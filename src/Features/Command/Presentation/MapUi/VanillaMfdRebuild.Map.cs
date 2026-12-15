@@ -109,7 +109,7 @@ internal static partial class VanillaMfdRebuild
 
         protected override (AvIcon Icon, string Label)[] TabItems => new[]
         {
-            (AvIcon.Map2, "Map"),
+            (AvIcon.Map2, MfdStrings.Rail.Map),
             (AvIcon.Runway, "Fields"),
         };
 
@@ -896,10 +896,10 @@ internal static partial class VanillaMfdRebuild
             markReadout.Sync(map);
 
             // Chart Mode & Game Layers
+            modeSection.SetCaption(relief ? SatelliteConsole.Title(SatelliteOverlay.Mode) : MfdStrings.Map.TheaterOverlays);
             if (satelliteLayout != relief)
             {
                 satelliteLayout = relief;
-                modeSection.SetCaption(relief ? MfdStrings.Map.MapViews : MfdStrings.Map.TheaterOverlays);
                 symbols.SetSatellite(relief);
                 layerStats.SetShown(!relief);
                 hover.SetShown(!relief);

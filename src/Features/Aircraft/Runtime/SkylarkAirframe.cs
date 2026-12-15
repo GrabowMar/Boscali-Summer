@@ -686,6 +686,13 @@ internal static class SkylarkGeometry
         {
             Transform duct = nodes["Duct_" + suffix];
             AeroPart owner = duct.GetComponentInParent<AeroPart>(true);
+            // At this point the duct contains only the visible assembly. Let it ease through a
+            // startup pose change while the shroud colliders below still track the exact swivel.
+            int visualCount = duct.childCount;
+            Transform art = new GameObject("DuctArt_" + suffix) { layer = duct.gameObject.layer }.transform;
+            art.SetParent(duct, false);
+            for (int child = 0; child < visualCount; child++) duct.GetChild(0).SetParent(art, false);
+            nodes.Add(art.name, art);
             for (int i = 0; i < 16; i++)
             {
                 float angle = i * Mathf.PI / 8f;
@@ -971,34 +978,19 @@ internal static class SkylarkHangars
 
     internal static void Include(Hangar hangar)
     {
-        if (!MissionProfile.AllowsModule("skylark")) return;
         AircraftDefinition skylark = SkylarkTemplate.Definition;
         if (hangar == null || skylark == null) return;
         var aircraft = hangar.availableAircraft;
         if (aircraft == null) return;
-        bool compatible = false;
-        for (int i = 0; i < aircraft.Length; i++)
-        {
-            if (aircraft[i] == skylark) return;
-            if (IsCompatible(aircraft[i])) compatible = true;
-        }
-        if (!compatible) return;
-        var expanded = new AircraftDefinition[aircraft.Length + 1];
-        Array.Copy(aircraft, expanded, aircraft.Length);
-        expanded[aircraft.Length] = skylark;
-
-        hangar.availableAircraft = expanded;
+        // A host override may disable Skylark after the first query has already added it.
+        bool allowed = MissionProfile.AllowsModule("skylark") && Array.Exists(aircraft, IsCompatible);
+        hangar.availableAircraft = AirframeAvailability.SetListed(aircraft, skylark, allowed);
     }
 
     internal static void MatchSupply(FactionHQ hq)
     {
         if (!MissionProfile.AllowsModule("skylark")) return;
-        AircraftDefinition skylark = SkylarkTemplate.Definition;
-        if (hq == null || skylark == null || Encyclopedia.Lookup == null) return;
-        if (hq.AircraftSupply.ContainsKey(skylark)) return;
-        if (!Encyclopedia.Lookup.TryGetValue(ReferenceKey, out UnitDefinition donor) || donor is not AircraftDefinition reference) return;
-        int count = hq.GetUnitSupply(reference);
-        if (count > 0) hq.ModifyUnitSupply(skylark, count);
+        AirframeSupply.Match(hq, SkylarkTemplate.Definition, ReferenceKey);
     }
 
     private static bool IsCompatible(AircraftDefinition definition) =>

@@ -886,7 +886,7 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
 
     private static readonly List<Bait> Baits = new List<Bait>();
     private static readonly List<Cloud> Clouds = new List<Cloud>();
-    private static readonly Dictionary<uint, BaitDrfmMode> ClientModes = new Dictionary<uint, BaitDrfmMode>();
+    private static readonly BaitClientModes ClientModes = new BaitClientModes();
     private static readonly Dictionary<FactionHQ, BaitExposureLedger> Ledgers = new Dictionary<FactionHQ, BaitExposureLedger>();
     private readonly Dictionary<Missile, float> nextRollAt = new Dictionary<Missile, float>();
     private readonly List<Missile> staleRolls = new List<Missile>();
@@ -899,12 +899,17 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     {
         MaldxChaff.Clear();
         BaitChuteRegistry.Clear();
+        foreach (Bait bait in Baits)
+            if (bait.Missile != null) bait.Missile.onDisableUnit -= OnBaitDisabled;
         Baits.Clear();
         Clouds.Clear();
         ClientModes.Clear();
         nextRollAt.Clear();
         staleRolls.Clear();
         Ledgers.Clear();
+        emitters.Clear();
+        unique.Clear();
+        live.Clear();
         nextScan = nextScreen = 0f;
     }
 
@@ -913,13 +918,11 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
         if (missile == null) return BaitDrfmMode.Passive;
         for (int i = 0; i < Baits.Count; i++)
             if (ReferenceEquals(Baits[i].Missile, missile)) return Baits[i].Mode;
-        return ClientModes.TryGetValue(missile.persistentID.Id, out BaitDrfmMode mode) ? mode : BaitDrfmMode.Fighter;
+        return ClientModes.Read(missile.persistentID.Id);
     }
 
-    internal static void MirrorClientMode(uint baitId, BaitDrfmMode mode)
-    {
-        if (baitId != 0u) ClientModes[baitId] = mode;
-    }
+    internal static void MirrorClientMode(uint baitId, BaitDrfmMode mode, bool retired) =>
+        ClientModes.Apply(baitId, mode, retired, Time.timeSinceLevelLoad);
 
     internal static bool RequestCycleMode(Missile missile)
     {
@@ -1135,7 +1138,7 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
 
     public static void Launched(Missile missile, Unit launcher, BaitDrfmMode mode = BaitDrfmMode.Fighter, int chaffLeft = BaitRules.ChaffBursts, int chutesLeft = BaitRules.ChuteCapacity)
     {
-        if (missile == null || !missile.IsServer) return;
+        if (missile == null || !missile.IsServer || FindBait(missile) != null) return;
         var bait = new Bait { Missile = missile, Launcher = launcher, Mode = mode, ChaffLeft = chaffLeft, ChutesLeft = chutesLeft };
         Baits.Add(bait);
         missile.onDisableUnit += OnBaitDisabled;
@@ -1157,17 +1160,23 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     private static void Down(Bait bait)
     {
         if (!Baits.Remove(bait)) return;
-        if (bait.Missile != null) ClientModes.Remove(bait.Missile.persistentID.Id);
         if (IsPlayer(bait.Launcher))
             MaldxNet.Send(MaldxNet.Down, bait.Missile, bait.Launcher, 0u, bait.Drawn, (byte)bait.Mode, (byte)bait.ChaffLeft, (byte)bait.ChutesLeft);
     }
 
-    private static bool IsPlayer(Unit unit) => unit is Aircraft a && a.Player != null;
+    private static bool IsPlayer(Unit unit) => unit != null && unit is Aircraft a && a.Player != null;
 
     private void Update()
     {
-        if (!GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard")) return;
         float now = Time.timeSinceLevelLoad;
+        if (!GameAccess.IsServer())
+        {
+            // Some AI and short-lived visual sources never send a player Down event.
+            ClientModes.Prune(now, static id => UnitRegistry.TryGetUnit(new PersistentID { Id = id }, out Unit unit) &&
+                unit != null && !unit.disabled);
+            return;
+        }
         bool anyDecoys = Baits.Count > 0 || BaitChuteRegistry.Live.Count > 0;
         if ((anyDecoys || Clouds.Count > 0 || nextRollAt.Count > 0) && now >= nextScreen)
         {
