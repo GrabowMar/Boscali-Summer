@@ -37,6 +37,7 @@ internal sealed class TheaterModule : FeatureModule
     public override ModuleMetadata[] SubSystems => new[]
     {
         new ModuleMetadata("strategic", "Strategic layer: territory, morale, census"),
+        new ModuleMetadata("living-war", "Living war: AI generals, war production, convoys, reinforcements, resource plants, AI OPS"),
         new ModuleMetadata("events", "World events and their modifiers"),
         new ModuleMetadata("trenches", "Dynamic modular trench networks"),
         new ModuleMetadata("theater-ops", "Naval front"),
@@ -170,7 +171,7 @@ internal sealed class TheaterModule : FeatureModule
         WarNet warNet = ctx.AddSceneService<WarNet>(69);
         WarRegimentSteerer warSteerer = ctx.AddSceneService<WarRegimentSteerer>(61);
         WarSpineService warSpine = ctx.AddSceneService<WarSpineService>(60);
-        warSteerer.Configure(warSpine, () => theaterOpsSettings.FrontlineTacticsEnabled.Value);
+        warSteerer.Configure(warSpine, () => theaterOpsSettings.FrontlineTacticsEnabled.Value && WarSpineService.Living);
         warSpine.Configure(warNet, warSteerer, ctx.Logger, eventsSettings);
         warNet.Configure(warSpine);
         ctx.AddSceneService<WarPlantService>(70).Configure(warSpine, ctx.Logger);

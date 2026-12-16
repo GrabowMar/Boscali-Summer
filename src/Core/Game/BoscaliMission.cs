@@ -17,6 +17,13 @@ internal static class BoscaliMission
 
     internal static string PendingMission { get; private set; }
 
+    /// <summary>The mission brings its own rules (a gamemode or a script), so its battlefield is not the ordinary-mission default.</summary>
+    internal static bool OwnRules { get; private set; }
+
+    /// <summary>The default list to save after <paramref name="off"/> was chosen in this mission.</summary>
+    internal static string DefaultAfter(IEnumerable<string> off, string saved) => MissionProfile.Format(OwnRules
+        ? MissionProfile.WithBattlefieldOf(off, MissionProfile.Parse(saved)) : new HashSet<string>(off, StringComparer.Ordinal));
+
     internal static bool FortificationsAllowed
     {
         get
@@ -106,6 +113,7 @@ internal static class BoscaliMission
     {
         settings = null;
         PendingMission = answered = null;
+        OwnRules = false;
     }
 
     private static Dictionary<string, string> Remembered()
@@ -128,6 +136,7 @@ internal static class BoscaliMission
             FactionPeace.Set(ScriptedPeace?.Invoke(mission));
             string[] preset = PresetModulesOff?.Invoke(mission);
             string[] scripted = preset == null ? ScriptedModulesOff?.Invoke(mission) : null;
+            OwnRules = preset != null || scripted != null;
             MissionProfile.SetRequiredDisabled(preset ?? scripted);
             if (settings == null) return;
             if (BattleSaves.IsSave(mission))
@@ -140,7 +149,9 @@ internal static class BoscaliMission
             bool remembered = Remembered().TryGetValue(name, out string list);
             if (preset != null)
             {
-                MissionProfile.SetDisabled(MissionProfile.Parse(remembered ? list : settings.Core.MissionDisabledModules.Value));
+                // A gamemode sets its own battlefield (WarBox runs all of it); from the default it takes only the rest.
+                MissionProfile.SetDisabled(remembered ? MissionProfile.Parse(list) :
+                    MissionProfile.WithBattlefieldOf(MissionProfile.Parse(settings.Core.MissionDisabledModules.Value), null));
                 PendingMission = null;
                 return;
             }
@@ -188,7 +199,7 @@ internal static class BoscaliMission
             map[mission] = list;
             settings.Core.MissionRemembered.Value = JsonConvert.SerializeObject(map);
         }
-        else settings.Core.MissionDisabledModules.Value = list;
+        else settings.Core.MissionDisabledModules.Value = DefaultAfter(optional, settings.Core.MissionDisabledModules.Value);
         if (neverAsk) settings.Core.MissionAskAtStart.Value = false;
         if (settings.File.SaveOnConfigSet) settings.File.Save();
         answered = mission;

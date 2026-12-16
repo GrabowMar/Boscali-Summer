@@ -349,8 +349,12 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         for (int i = 0; i < handlers.Length; i++)
             handlers[i]?.Tick(dt, now);
 
-        if (GrowAiBases(now)) dirty = true;
-        if (StepAiCounterFob(now, gameTime)) dirty = true;
+        // AI commanders belong to the living war; read-only missions leave OPS to the players.
+        if (MissionProfile.AllowsModule("living-war"))
+        {
+            if (GrowAiBases(now)) dirty = true;
+            if (StepAiCounterFob(now, gameTime)) dirty = true;
+        }
         if (RebuildActiveJams(gameTime)) dirty = true;
 
         if (dirty || dirtyFlag)

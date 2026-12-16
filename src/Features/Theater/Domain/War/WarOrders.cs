@@ -278,6 +278,10 @@ internal sealed class WarCommandController
     private readonly Dictionary<byte, GeneralSeatState> seats = new Dictionary<byte, GeneralSeatState>(4);
     public void Reset() => seats.Clear();
 
+    /// <summary>Read-only war (living-war off): nobody takes or is given the seat, so no order runs.</summary>
+    public bool SeatsClosed { get; set; }
+    private const string SeatsClosedReason = "Living war is off: STR only watches this mission";
+
     public GeneralSeatState GetOrCreateSeat(byte side)
     { if (!seats.TryGetValue(side, out GeneralSeatState seat)) { seat = new GeneralSeatState(side); seats[side] = seat; } return seat; }
 
@@ -287,6 +291,7 @@ internal sealed class WarCommandController
     public WarOrderResult TakeSeat(byte side, ulong playerId, string playerName, WarGeneralAi ai, bool isHost = false)
     {
         if (side == 0) return new WarOrderResult(false, "Take a side to claim command seat");
+        if (SeatsClosed) return new WarOrderResult(false, SeatsClosedReason);
         GeneralSeatState seat = GetOrCreateSeat(side);
         if (seat.SeatLocked && !isHost && seat.HolderPlayerId != playerId)
             return new WarOrderResult(false, "Command seat is locked by host");
@@ -344,6 +349,7 @@ internal sealed class WarCommandController
         if (!isHost) return new WarOrderResult(false, "Only host can appoint command seat");
         if (side == 0) return new WarOrderResult(false, "No faction selected");
         GeneralSeatState seat = GetOrCreateSeat(side);
+        if (targetPlayerId != 0UL && SeatsClosed) return new WarOrderResult(false, SeatsClosedReason);
         if (targetPlayerId == 0UL)
         {
             seat.HasPlayerSeat = false; seat.HolderPlayerId = 0UL; seat.HolderName = string.Empty;

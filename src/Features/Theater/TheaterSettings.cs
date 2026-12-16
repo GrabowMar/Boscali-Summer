@@ -98,23 +98,18 @@ internal sealed class TheaterOpsSettings
 {
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<bool> FrontlineTacticsEnabled { get; }
-    public ConfigEntry<bool> AiStaffConvoys { get; }
 
     public TheaterOpsSettings(ModuleContext ctx, Func<bool> rtsOwnsOrders)
     {
         SettingsSection s = ctx.Settings("TheaterOps");
         Enabled = s.Switch("Enabled", true,
-            "Run Living Front: one host-owned staff per faction offers bounded operations and directs nearby autonomous forces. Native production, combat and player orders remain authoritative.");
+            "Run the naval front: AI fleets patrol the sea lanes, screen the coast and support the fight ashore. Needs the NAVAL FRONT mission switch.");
         FrontlineTacticsEnabled = s.HostToggle(1, "FrontlineTacticsEnabled", true,
             "Let the staff steer AI ground vehicles: group them, stage them behind the line and advance them on the pilot's operation. Off: they keep the game's own orders. Vanilla supply and player orders remain authoritative.",
             MfdStrings.Settings.FrontlineTactics,
             "AI ground groups follow the staff's operation: they form up behind the line, then advance. Off: vehicles keep the game's own orders; the staff still plans.",
-            unavailable: () => rtsOwnsOrders() ? "GROUND CONTROL RTS OWNS GROUND ORDERS" : null,
-            tableSection: "THEATER OPS");
-        AiStaffConvoys = s.HostToggle(2, "AiStaffConvoys", false,
-            "Host only. AI-only factions buy one combat convoy from their own pool every 2 minutes while their operation runs, and only when the pool holds at least twice the price. Off (default): AI factions stay at vanilla strength. Factions with a pilot buy waves by finished sorties and ignore this.",
-            MfdStrings.Settings.AiStaffConvoys,
-            "AI-only factions buy one combat convoy from their own pool every 2 minutes while their operation runs, and only when the pool holds at least twice the price. Off (default): AI factions stay at vanilla strength.",
+            unavailable: () => rtsOwnsOrders() ? "GROUND CONTROL RTS OWNS GROUND ORDERS" :
+                MissionProfile.AllowsModule("living-war") ? null : "LIVING WAR IS OFF IN THIS MISSION",
             tableSection: "THEATER OPS");
     }
 }

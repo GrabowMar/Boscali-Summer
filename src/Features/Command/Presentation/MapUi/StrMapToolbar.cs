@@ -485,7 +485,8 @@ internal static class StrMapToolbar
         {
             nextSeatText = seat.SeatLocked && !seat.CanAppointSeat ? "LOCK" : "TAKE";
             seatBtn.Latched = false;
-            seatBtn.Interactable = seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat);
+            // A read-only war (living war off) never gives the seat, as the STR panel's TAKE SEAT says too.
+            seatBtn.Interactable = seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat) && MissionProfile.AllowsModule("living-war");
         }
         else
         {

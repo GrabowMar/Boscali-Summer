@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using Newtonsoft.Json;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Ui;
@@ -19,13 +20,43 @@ internal sealed class CoreSettings
         MissionAskAtStart = config.Bind("Mission", "AskAtStart", true,
             "Ask at the start of each mission which Boscali Summer systems run in it. " +
             "The prompt switches this off when you choose never to be asked.");
-        MissionDisabledModules = config.Bind("Mission", "DisabledModules", "",
-            "Module ids switched off by the last mission-start answer, comma separated. Empty runs everything.");
+        MissionDisabledModules = config.Bind("Mission", "DisabledModules", MissionProfile.VanillaPlusOff,
+            "Module ids switched off by the last mission-start answer, comma separated. Empty runs everything. " +
+            "The default is vanilla+: STR (read only), OPS, weather, sea structures, spawn priority, squads, Vanguard and the Skylark run; " +
+            "the living war and the other mission-changing systems stay off. Gamemodes such as WarBox bring their own.");
         MissionRemembered = config.Bind("Mission", "RememberedMissions", "{}",
             "Answers remembered per mission name (JSON: mission name to switched-off module ids). " +
             "Set to {} to be asked on those missions again.");
+        ConfigEntry<int> revision = config.Bind("Mission", "DefaultsRevision", 0, new ConfigDescription(
+            "Which change of the mission defaults this file has taken. Written by the game; do not edit.", null,
+            new ConfigurationManagerAttributes { Browsable = false }));
+        if (revision.Value < 1)
+        {
+            // Files from before the vanilla+ default ran every system; switch the mission-changing ones off once, keep the player's other choices.
+            var off = new HashSet<string>(MissionProfile.Parse(MissionDisabledModules.Value), StringComparer.Ordinal);
+            off.UnionWith(MissionProfile.Parse(MissionProfile.VanillaPlusOff));
+            MissionDisabledModules.Value = MissionProfile.Format(off);
+            MissionRemembered.Value = WithLivingWarOff(MissionRemembered.Value);
+            revision.Value = 1;
+        }
         MiscMenuKey = config.Bind("Keys", "MiscMenuKey", KeyCode.F7,
             "Toggle the standalone MISC (ARES / EXTRAS) window directly, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
+    }
+
+    // A remembered answer predates the living-war switch and its mission never asks again, so it takes the read-only war.
+    // Only base-game missions are remembered: the prompt never opens for gamemodes such as WarBox.
+    private static string WithLivingWarOff(string remembered)
+    {
+        try
+        {
+            Dictionary<string, string> map = JsonConvert.DeserializeObject<Dictionary<string, string>>(remembered);
+            if (map == null || map.Count == 0) return remembered;
+            var next = new Dictionary<string, string>(map.Count);
+            foreach (KeyValuePair<string, string> kv in map)
+                next[kv.Key] = MissionProfile.Format(new HashSet<string>(MissionProfile.Parse(kv.Value), StringComparer.Ordinal) { "living-war" });
+            return JsonConvert.SerializeObject(next);
+        }
+        catch (JsonException) { return remembered; }
     }
 }
 

@@ -354,6 +354,9 @@ internal sealed partial class StrMfdPanel : MfdPage
                 RenderIntelPage(in snap, side);
                 break;
         }
+        // The pages' own footers point at the seat, which a read-only war never offers.
+        if (currentPage != TabIntel && !MissionProfile.AllowsModule("living-war"))
+            Console.Footer.Set(MfdStrings.Theater.ReadOnlyLivingWarOff, AvState.Inert);
     }
 
     private void RenderInactive(bool warUp)
@@ -379,6 +382,16 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     private void BindSeatBand(WarSeatView seat, bool seated)
     {
+        if (!MissionProfile.AllowsModule("living-war"))
+        {
+            seatBand.Set(MfdStrings.Theater.ReadOnly, AvState.Inert);
+            seatButton.Label = MfdStrings.Theater.TakeSeat;
+            seatButton.SetStyle(AvButtonStyle.Quiet);
+            seatButton.Interactable = false;
+            AvTip.Set(seatButton.Rect, MfdStrings.Theater.LivingWarOffStrWatches);
+            return;
+        }
+
         if (seat.SeatLocked && !seat.HasPlayerSeat)
         {
             seatBand.Set("Seat Locked", AvState.Caution);

@@ -80,7 +80,7 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
         if (Time.time < nextPoll) return;
         nextPoll = Time.time + PollS;
         Scan();
-        if (GameAccess.IsServer()) Host();
+        if (GameAccess.IsServer() && WarSpineService.Living) Host();
     }
 
     private void Scan()

@@ -811,7 +811,6 @@ internal static class MfdStrings
         public const string AvailableJobs = "Available jobs";
         public const string Avionics = "AVIONICS";
         public const string AwaitingFaction = "AWAITING FACTION";
-        public const string BattlefieldOffImmersionOnly = "BATTLEFIELD OFF / IMMERSION ONLY";
         public const string BattlefieldSide = "BATTLEFIELD SIDE";
         public const string Battlespace = "BATTLESPACE";
         public const string BdfPala = "BDF / PALA";
@@ -841,7 +840,7 @@ internal static class MfdStrings
         public const string ExtraSidesForScripts = "Extra sides for scripts";
         public const string ExtraSidesPmcPiratesAndPeaceFor = "Extra sides (PMC, Pirates) and peace for scripted missions.";
         public const string ExtraWeaponsAndGliders = "Extra weapons and gliders";
-        public const string ExtraWeaponsDronesAndGlidersDecoysLasers = "Extra weapons, drones and gliders: decoys, lasers, recon pods and drone wingmen.";
+        public const string ExtraWeaponsDronesAndGlidersDecoysLasers = "Extra weapons, drones and gliders: decoys and chaff, lasers, recon pods and drone wingmen.";
         public const string F1Off = "F1 OFF";
         public const string FactionScore = "Faction score";
         public const string FireDestruction = "FIRE + DESTRUCTION";
@@ -869,7 +868,6 @@ internal static class MfdStrings
         public const string Hud = "HUD";
         public const string HumanPlayersGetHangarSlotsAheadOf = "Human players get hangar slots ahead of the AI.";
         public const string Immersion = "IMMERSION";
-        public const string ImmersionOnly = "IMMERSION ONLY";
         public const string LeadObjective = "Lead objective";
         public const string LeavesTheMissionAlone = "LEAVES THE MISSION ALONE";
         public const string LessArcadeSameRulesForBothSides = "Less arcade, same rules for both sides: fewer contacts on the shared picture, old contacts drift and fade, some missiles fail, armour pops smoke, ships fire decoys, SAM radars go dark.";
@@ -969,6 +967,11 @@ internal static class MfdStrings
         public const string Value0Active = "0 active";
         public const string Value0Open = "0 open";
         public const string Vanguard = "VANGUARD";
+        public const string VanillaPlus = "VANILLA+";
+        public const string VanillaPlusStrAndOpsOnly = "VANILLA+ / NO LIVING WAR";
+        public const string LivingWar = "LIVING WAR";
+        public const string AiGeneralsRunTheWar = "AI generals run the war";
+        public const string AiGeneralsPlanAndSteerTheGroundWar = "AI generals plan offensives and steer ground forces, factories build to their plan, convoys, plants and AI OPS join in. Off: the base game runs the battle and STR only watches it.";
         public const string VoicePacksOnTheRadioNetsTower = "Voice packs on the radio nets: tower, flight, AWACS and ground calls that react to the fight.";
         public const string VoicesOnTheRadioNets = "Voices on the radio nets";
         public const string WaitForAFreshHostReport = "Wait for a fresh host report.";
@@ -1694,7 +1697,6 @@ internal static class MfdStrings
 
         public const string AdCampsPerZone = "AD CAMPS PER ZONE";
         public const string AdaptiveFx = "ADAPTIVE FX";
-        public const string AiStaffConvoys = "AI STAFF CONVOYS";
         public const string AirfieldLights = "AIRFIELD LIGHTS";
         public const string AirfieldTower = "AIRFIELD TOWER";
         public const string AirframeCreaks = "AIRFRAME CREAKS";
@@ -2313,6 +2315,9 @@ internal static class MfdStrings
         public const string Posture = "POSTURE";
         public const string Prev = "‹ PREV";
         public const string Readiness = "Readiness";
+        public const string ReadOnly = "Read only";
+        public const string ReadOnlyLivingWarOff = "Read only · living war is off in this mission";
+        public const string LivingWarOffStrWatches = "Living war is off in this mission: the base game runs the battle and STR only watches it. Turn on LIVING WAR in Mission Control, or play WarBox, to command.";
         public const string Ready = "READY";
         public const string Regiment = "REGIMENT";
         public const string Regiments = "Regiments";

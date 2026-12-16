@@ -39,7 +39,7 @@ internal sealed partial class WarSpineService
     private bool? hasProductionGate;
 
     private bool FactoryOrdersEnabled() =>
-        IsAvailable() && MissionManager.CurrentMission != null && (hasProductionGate ??= WarProductionCyclePatch.Installed()) &&
+        Living && IsAvailable() && MissionManager.CurrentMission != null && (hasProductionGate ??= WarProductionCyclePatch.Installed()) &&
         (!MissionState.TryReadDashboard(out MissionDashboardStatus mode) ||
             (mode.Name != "FUZZBALL" && mode.Name != "HEAVYWEIGHT"));
 
@@ -739,6 +739,7 @@ internal sealed partial class WarSpineService
         var headquarters = FactionRegistry.GetAllHQs();
         if (headquarters == null) return;
         bool productionLive = FactoryOrdersEnabled();
+        bool living = Living;
 
         foreach (FactionHQ hq in headquarters)
         {
@@ -767,7 +768,8 @@ internal sealed partial class WarSpineService
             UpdateCategoryUnitSummaries(hq, prod);
             WarCategoryProduction.RecomputeDerivedMetrics(model, side);
 
-            if (dt > 0f)
+            // Read-only war: the counts above still feed STR, but no cash or units reach the faction.
+            if (dt > 0f && living)
             {
                 float econShare = WarCategoryProduction.ComputeShare(prod, WarProductionCategory.Economy);
                 float cashIn = econ.IncomePerMin * (0.35f + 0.65f * econShare) * (dt / 60f);

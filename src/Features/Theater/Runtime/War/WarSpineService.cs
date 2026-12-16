@@ -103,6 +103,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private int prevAssetsIntelHash;
     private float[] prevLinkEntrench = Array.Empty<float>();
 
+    /// <summary>Off (the vanilla+ default outside WarBox) the war is read-only: the model follows the battle and fills the
+    /// OPS pools, but nothing it plans reaches the game: no steering, production, cash, spawns, AI OPS or command seat.</summary>
+    internal static bool Living => MissionProfile.AllowsModule("living-war");
+
     internal bool HasGraph => model.HasGraph;
     internal static int ActiveGeometryRevision => Active != null ? Active.model.GeometryRevision : WarState.Revision;
     internal WarModel Model => model;
@@ -517,13 +521,15 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (steerer != null) steerer.CollectUnitInputs(sideMap, unitInputs, supplyLogistics.IsConvoyVehicle); else unitInputs.Clear();
         committedUnitInputs.Clear(); committedUnitInputs.AddRange(unitInputs); hasCommittedSweep = true; sweepCursor = 0;
         model.LocalViewerSide = GetLocalSide();
-        generalAi.Tick(model, unitInputs, 0f, applyDomainCombat: false);
+        bool living = Living;
+        commands.SeatsClosed = !living;
+        generalAi.Tick(model, unitInputs, 0f, applyDomainCombat: false, living: living);
         TickFactories(0f);
-        TickBrigadeLifecycle(now);
+        if (living) TickBrigadeLifecycle(now);
         SyncSideMoraleEffects();
         // Faction traits are in force from the first minute, not from the first completed focus.
         foreach (KeyValuePair<byte, WarSideState> kv in model.SideStates) WarFocusTree.SyncFocusEffects(model, kv.Key, kv.Value.Focus.CompletedMask);
-        generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now);
+        if (living) generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now);
         SyncTrenchDirectives();
         ApplyUrbanSiegeEffects();
         UpdateReconAndAssetsIntel();
@@ -544,14 +550,19 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             StepUnitSweepSlice(int.MaxValue);
 
         EvaluateZones(dt, applyCaptureHysteresis: true);
-        supplyLogistics.Tick(model, sideMap, now);
+        bool living = Living;
+        commands.SeatsClosed = !living;
+        if (living) supplyLogistics.Tick(model, sideMap, now);
         IReadOnlyList<WarUnitInput> inputs = steerer != null ? (IReadOnlyList<WarUnitInput>)committedUnitInputs : unitInputs;
         if (steerer == null) unitInputs.Clear();
         SyncEventConfig();
-        generalAi.Tick(model, inputs, dt, applyDomainCombat: false);
+        generalAi.Tick(model, inputs, dt, applyDomainCombat: false, living: living);
         TickFactories(dt);
-        TickBrigadeLifecycle(now);
-        generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now);
+        if (living)
+        {
+            TickBrigadeLifecycle(now);
+            generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now);
+        }
         SyncTrenchDirectives();
         ApplyUrbanSiegeEffects();
         TriggerAirAssaultWaves();
@@ -1897,7 +1908,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     private void EmitOpsContractHost(byte side, int zoneId, string sourceLabel)
     {
-        if (!GameAccess.IsServer() || !model.HasGraph) return;
+        if (!GameAccess.IsServer() || !model.HasGraph || !Living) return;
         WarTheaterRules.EmitOpsContract(model, side, zoneId, sourceLabel);
         string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
         string zoneName = model.TryGetZone(zoneId, out Zone z) && !string.IsNullOrEmpty(z.Name) ? z.Name : "Zone " + zoneId;

@@ -42,7 +42,8 @@ internal static class SettingsMaintenance
         new ConfigDefinition("Loadout", "Liveries"),
         new ConfigDefinition("Hangar", "PlayerPresets"),
         new ConfigDefinition("Hangar", "TuningSetups"),
-        new ConfigDefinition("Squadron", "Emblem")
+        new ConfigDefinition("Squadron", "Emblem"),
+        new ConfigDefinition("Mission", "DefaultsRevision")
     };
 
     public static MaintenanceResult ClearCache(string cacheRoot = null)

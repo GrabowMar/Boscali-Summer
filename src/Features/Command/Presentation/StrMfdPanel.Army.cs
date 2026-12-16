@@ -196,7 +196,9 @@ internal sealed partial class StrMfdPanel
         else
         {
             string fallback = !seated
-                ? "AI General executing standing orders — take Commander Seat above to draw fronts or task brigades."
+                ? MissionProfile.AllowsModule("living-war")
+                    ? "AI General executing standing orders — take Commander Seat above to draw fronts or task brigades."
+                    : MfdStrings.Theater.LivingWarOffStrWatches
                 : hasFront && !string.IsNullOrEmpty(selectedFront.PlanSentence)
                     ? selectedFront.PlanSentence
                     : StrGeneralSeatModel.FindActivePlanSentence(in snap, side);

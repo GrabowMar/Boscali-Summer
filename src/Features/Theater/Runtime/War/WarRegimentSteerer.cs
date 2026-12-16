@@ -231,7 +231,8 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
         float strength = Math.Max(1f, vehicle.CaptureStrength + 1f);
         output.Add(new WarUnitInput(unitId, side, meta.Role, pos.x, pos.z, strength));
-        EnsureSlot(unitId, vehicle);
+        // With steering off a slot only makes SyncBrigades wipe every cache on the next tick.
+        if (SteeringEnabled) EnsureSlot(unitId, vehicle);
     }
 
     private void EnsureSlot(int unitId, GroundVehicle vehicle)

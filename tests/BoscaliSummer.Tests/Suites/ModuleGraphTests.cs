@@ -159,6 +159,20 @@ internal static class ModuleGraphTests
             TestRunner.AssertThrows<ArgumentException>(() => new ModuleMetadata("good-id", "Good", "Bad_Dep"), "invalid dep ctor");
         });
 
+        TestRunner.Run("MissionProfile vanilla+ default keeps its battlefield set, not the living war; gamemodes keep their own", () =>
+        {
+            string[] off = MissionProfile.Parse(MissionProfile.VanillaPlusOff);
+            TestRunner.AssertEqual(MissionProfile.BattlefieldModules.Length - MissionProfile.VanillaPlus.Length, off.Length, "every other battlefield system is off");
+            foreach (string id in new[] { "strategic-command", "support", "weather", "sea", "player-spawn-priority", "squad", "vanguard", "skylark" })
+                TestRunner.Assert(!off.Contains(id), id + " stays on");
+            TestRunner.Assert(off.Contains("living-war") && off.Contains("trenches") && off.Contains("combat"), "the living war and the rest are off");
+
+            var merged = MissionProfile.WithBattlefieldOf(new[] { "radio", "trenches" }, new[] { "weather", "autopilot" });
+            TestRunner.AssertEqual("radio,weather", MissionProfile.Format(merged), "battlefield ids from the second list, the rest from the first");
+            TestRunner.AssertEqual("radio", MissionProfile.Format(MissionProfile.WithBattlefieldOf(new[] { "radio", "trenches" }, null)),
+                "a gamemode takes only the cockpit side of the default");
+        });
+
         TestRunner.Run("MissionProfile.IsCore(\"maps\") & BoscaliMod multi-subsystem SubSystems lifecycle", () =>
         {
             TestRunner.Assert(MissionProfile.IsCore("maps"), "maps is Core in MissionProfile");

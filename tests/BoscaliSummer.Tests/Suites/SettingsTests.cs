@@ -190,6 +190,39 @@ internal static class SettingsTests
             }
         });
 
+        TestRunner.Run("CoreSettings moves an older Mission/DisabledModules to the vanilla+ default once", () =>
+        {
+            string path = TempConfigPath();
+            try
+            {
+                File.WriteAllText(path, "[Mission]\nDisabledModules = radio\nRememberedMissions = {\"Escalation\":\"weather\",\"Free Flight\":\"\"}\n");
+                var registry = new SettingsRegistry(new ConfigFile(path, true));
+                string expected = MissionProfile.Format(
+                    MissionProfile.Parse("radio," + MissionProfile.VanillaPlusOff));
+                TestRunner.AssertEqual(expected, registry.Core.MissionDisabledModules.Value, "old file gains the vanilla+ list, keeps radio off");
+                TestRunner.AssertEqual("{\"Escalation\":\"living-war,weather\",\"Free Flight\":\"living-war\"}",
+                    registry.Core.MissionRemembered.Value, "remembered missions take the read-only war, keep their own choices");
+
+                registry.Core.MissionDisabledModules.Value = "";
+                registry.File.Save();
+                var again = new SettingsRegistry(new ConfigFile(path, true));
+                TestRunner.AssertEqual("", again.Core.MissionDisabledModules.Value, "a choice made after the move is kept");
+
+                string fresh = TempConfigPath();
+                try
+                {
+                    var registryFresh = new SettingsRegistry(new ConfigFile(fresh, true));
+                    TestRunner.AssertEqual(MissionProfile.VanillaPlusOff, registryFresh.Core.MissionDisabledModules.Value,
+                        "a new file starts vanilla+");
+                }
+                finally { CleanupConfig(fresh); }
+            }
+            finally
+            {
+                CleanupConfig(path);
+            }
+        });
+
         TestRunner.Run("SettingsMaintenance.FactoryReset preserves all 7 SavedContent keys while resetting regular settings", () =>
         {
             string path = TempConfigPath();

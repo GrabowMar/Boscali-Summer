@@ -192,7 +192,8 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     {
         Drop();
         owner = aircraft;
-        if (!aircraft.IsServer) return;
+        // The fitted chaff is extra kit, so it rides with the Vanguard switch.
+        if (!aircraft.IsServer || !MissionProfile.AllowsModule("vanguard")) return;
         try
         {
             flares = aircraft.GetComponentsInChildren<FlareEjector>(true);

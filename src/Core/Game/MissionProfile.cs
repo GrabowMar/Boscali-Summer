@@ -9,7 +9,7 @@ namespace BoscaliSummer.Core.Game
         {
             "fire-and-destruction", "urban-combat", "player-spawn-priority", "squad", "progression", "support",
             "theater-ops", "air-survival", "trenches", "events",
-            "weather", "vanguard", "strategic-command", "combat", "sea", "tuning",
+            "weather", "vanguard", "strategic-command", "living-war", "combat", "sea", "tuning",
             "skylark", "gigafly", "kaiju", "spooktober"
         };
 
@@ -27,6 +27,37 @@ namespace BoscaliSummer.Core.Game
             id == "maps";
 
         public static bool IsBattlefield(string id) => Array.IndexOf(BattlefieldModules, id) >= 0;
+
+        /// <summary>The battlefield systems an ordinary mission runs by default (vanilla+): STR, OPS, weather, sea structures,
+        /// spawn priority, squads, Vanguard kit and the Skylark. The living war stays off (read-only STR). WarBox runs them all.</summary>
+        public static readonly string[] VanillaPlus =
+            { "strategic-command", "support", "weather", "sea", "player-spawn-priority", "squad", "vanguard", "skylark" };
+
+        /// <summary>The default switched-off list: every battlefield system but <see cref="VanillaPlus"/>.</summary>
+        public static string VanillaPlusOff
+        {
+            get
+            {
+                var off = new List<string>();
+                foreach (string id in BattlefieldModules)
+                    if (Array.IndexOf(VanillaPlus, id) < 0) off.Add(id);
+                return Format(off);
+            }
+        }
+
+        /// <summary><paramref name="off"/> for everything but the battlefield, whose ids come from <paramref name="battlefieldFrom"/>.
+        /// Keeps a gamemode's own battlefield out of the ordinary-mission default, and the default's out of a gamemode.</summary>
+        public static HashSet<string> WithBattlefieldOf(IEnumerable<string> off, IEnumerable<string> battlefieldFrom)
+        {
+            var merged = new HashSet<string>(StringComparer.Ordinal);
+            if (off != null)
+                foreach (string id in off)
+                    if (!IsBattlefield(id)) merged.Add(id);
+            if (battlefieldFrom != null)
+                foreach (string id in battlefieldFrom)
+                    if (IsBattlefield(id)) merged.Add(id);
+            return merged;
+        }
 
         public static bool HasRemoteBattlefieldOverrides => remoteBattlefieldOverrideActive;
 

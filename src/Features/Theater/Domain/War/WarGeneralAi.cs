@@ -174,28 +174,37 @@ internal sealed class WarGeneralAi
         IReadOnlyList<WarUnitInput> units,
         float dtSeconds,
         bool applyDomainCombat = false,
-        Action<Offensive, Front> requestOpsForPlan = null)
+        Action<Offensive, Front> requestOpsForPlan = null,
+        bool living = true)
     {
         if (model == null || !model.HasGraph) return;
         float dt = float.IsFinite(dtSeconds) && dtSeconds > 0f ? dtSeconds : 0f;
         float nextTime = model.GameTime + dt;
         model.TickEffects(nextTime);
 
+        // Not living (read-only war): the model follows the battle and fills the OPS pools; nobody plans, spends or moves.
         int revBefore = model.Revision;
-        WarTheaterRules.EnsureFrontCommanders(model);
-        WarTheaterRules.TickGeneralTransits(model, dt);
+        if (living)
+        {
+            WarTheaterRules.EnsureFrontCommanders(model);
+            WarTheaterRules.TickGeneralTransits(model, dt);
+        }
         WarReconIntel.DecayRecon(model, dt);
         WarTheaterRules.TickWorldEvents(model);
         WarSupplyLogic.TickSupplyAndPools(model, dt);
         WarTheaterRules.TickTrenches(model, dt);
-        TickFocusAndEconomy(model, dt);
+        if (living) TickFocusAndEconomy(model, dt);
         SyncRegiments(model, units);
-        bool changed = UpdateReadiness(model, dt);
-        changed |= TrySpendReplacements(model);
-        changed |= AdvanceOffensives(model, dt, applyDomainCombat);
-        changed |= ResolveObjectives(model);
-        changed |= RunAiPlanners(model, requestOpsForPlan);
-        WarTheaterRules.TickContracts(model);
+        bool changed = false;
+        if (living)
+        {
+            changed |= UpdateReadiness(model, dt);
+            changed |= TrySpendReplacements(model);
+            changed |= AdvanceOffensives(model, dt, applyDomainCombat);
+            changed |= ResolveObjectives(model);
+            changed |= RunAiPlanners(model, requestOpsForPlan);
+            WarTheaterRules.TickContracts(model);
+        }
         changed |= UpdateFrontSentences(model);
         if (changed && model.Revision == revBefore)
             model.MarkGeometryDirty();

@@ -548,6 +548,45 @@ internal static class WarSpineTests
             TestRunner.Assert(sawExhausted, "attack drains strike readiness into Exhausted phase");
         });
 
+        TestRunner.Run("Read-only war (living-war off): pools still earn, nobody plans, the seat stays closed", () =>
+        {
+            static WarModel Build()
+            {
+                var m = new WarModel();
+                m.SetGraph(
+                    new[]
+                    {
+                        new Zone(1, "B-Factory", WarZoneKind.Factory, 0f, 0f, owner: 1, strength: 0.9f, supply: 1f),
+                        new Zone(2, "P-Town", WarZoneKind.Town, 4000f, 0f, owner: 2, strength: 0.2f, supply: 1f),
+                    },
+                    new[] { new Link(1, 1, 2) });
+                for (int i = 0; i < m.Fronts.Count; i++)
+                    m.Fronts[i].Aggressiveness = WarAggressiveness.Rush;
+                return m;
+            }
+            var units = new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 100f, 0f) };
+
+            WarModel living = Build();
+            new WarGeneralAi().Tick(living, units, dtSeconds: 1f, applyDomainCombat: false);
+            TestRunner.Assert(living.Offensives.Count > 0, "control: the living war plans an offensive here");
+
+            WarModel model = Build();
+            var ai = new WarGeneralAi();
+            ai.Tick(model, units, dtSeconds: 1f, applyDomainCombat: false, living: false);
+            TestRunner.Assert(model.TryGetPool(1, out Pool first), "pool exists");
+            float start = first.Balance;
+            for (int s = 0; s < 40; s++)
+                ai.Tick(model, units, dtSeconds: 1.5f, applyDomainCombat: false, living: false);
+            TestRunner.AssertEqual(0, model.Offensives.Count, "no offensive planned");
+            TestRunner.Assert(model.TryGetPool(1, out Pool after) && after.Balance > start, "the OPS pool keeps earning");
+
+            var cmd = new WarCommandController { SeatsClosed = true };
+            TestRunner.Assert(!cmd.TakeSeat(1, 1001UL, "PlayerOne", ai).Accepted, "the seat cannot be taken");
+            TestRunner.Assert(!cmd.AppointSeat(1, 1001UL, "PlayerOne", true, ai).Accepted, "the host cannot appoint it");
+            TestRunner.Assert(cmd.AppointSeat(1, 0UL, string.Empty, true, ai).Accepted, "returning it to the AI still works");
+            TestRunner.Assert(!cmd.GetOrCreateSeat(1).HasPlayerSeat, "the seat stays with the AI");
+        });
+
         TestRunner.Run("WarOrders seat control, MP authority, 4-verb Before/After feedback & WarGeneralAi honoring", () =>
         {
             var model = new WarModel();

@@ -144,7 +144,9 @@ internal sealed partial class SettingsMfdPanel
                 for (int i = 0; i < shown.Count; i++)
                     if (!MissionProfile.AllowsModule(shown[i].Id)) stagedOff.Add(shown[i].Id);
             }, AvButtonStyle.Quiet, AvIcon.X));
-        AvTip.Set(row.Controls[0].Rect, "Switch the systems now for every player and keep this as the default for the next missions. The panel reloads.");
+        AvTip.Set(row.Controls[0].Rect, BoscaliMission.OwnRules
+            ? "Switch the systems now for every player. This mission has its own rules, so your default for other missions stays. The panel reloads."
+            : "Switch the systems now for every player and keep this as the default for the next missions. The panel reloads.");
 
         void Refresh()
         {
@@ -187,7 +189,7 @@ internal sealed partial class SettingsMfdPanel
         }
         if (registry != null)
         {
-            registry.Core.MissionDisabledModules.Value = MissionProfile.Format(off);
+            registry.Core.MissionDisabledModules.Value = BoscaliMission.DefaultAfter(off, registry.Core.MissionDisabledModules.Value);
             if (registry.File.SaveOnConfigSet) registry.File.Save();
         }
         MissionProfile.SetDisabled(off);
