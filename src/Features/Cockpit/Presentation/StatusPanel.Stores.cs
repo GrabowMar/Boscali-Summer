@@ -16,9 +16,12 @@ internal sealed partial class StatusPanel
     private readonly StoresHeader header = new StoresHeader();
 
     private bool headerFault;
+    private AvPool<RawImage> artPool;
+    private RectTransform artParent;
 
     private void PollStores()
     {
+        StoreIcons.Bake();
         header.Poll(now, CuePriority.Has(allow.Voiced, ScopePage.Threat) ? ((ThreatPage)pages[(int)ScopePage.Threat]).CallMask : (byte)0);
     }
 
@@ -31,6 +34,13 @@ internal sealed partial class StatusPanel
     private void ReportHeaderOnce(Exception e)
     {
         if (failed.Add(CuePriority.PageCount)) PatchGuard.Report("Hud.Scope.StoresHeader", e);
+    }
+
+    private static void TakeArtMaterial(WeaponStatus weaponStatus)
+    {
+        Image image = weaponStatus != null ? weaponStatus.weaponImage : null;
+        Material material = image != null ? image.material : null;
+        StoreIcons.Material = material != null && material != Canvas.GetDefaultCanvasMaterial() ? material : null;
     }
 
     private void PaintStores(in ScopePalette pal, in BoardGeometry geo, bool flashOn)
@@ -57,6 +67,57 @@ internal sealed partial class StatusPanel
         }
         g.End();
         stores.Vector.Commit();
+        PlaceArt(pal);
+    }
+
+    private void PlaceArt(in ScopePalette pal)
+    {
+        EnsureArt();
+        artPool.BeginFrame();
+        for (int i = 0; i < StoresHeader.ArtSlots; i++)
+        {
+            ArtSlot s = header.Art[i];
+            Sprite sprite = s.Mask || s.Icon <= 0 || s.Place.W <= 0f || StoreIcons.Material == null ? null : StoreIcons.Get(s.Icon);
+            Texture texture = s.Mask && s.Place.W > 0f ? StoreIcons.MaskOf(s.Icon) : sprite != null ? sprite.texture : null;
+            if (texture == null) continue;
+            RawImage image = artPool.Rent();
+            if (image == null) break;
+            Rect at = sprite != null ? sprite.rect : new Rect(0f, 0f, texture.width, texture.height);
+            float tw = texture.width, th = texture.height;
+
+            var uv = new Rect((at.x + s.Place.U0 * at.width) / tw, (at.y + (1f - s.Place.V1) * at.height) / th, (s.Place.U1 - s.Place.U0) * at.width / tw, (s.Place.V1 - s.Place.V0) * at.height / th);
+            if (image.texture != texture) image.texture = texture;
+            if (image.uvRect != uv) image.uvRect = uv;
+            if (s.Mask) { if (image.material != null) image.material = null; }
+            else if (image.material != StoreIcons.Material) image.material = StoreIcons.Material;
+            var c = pal.Of(s.Tone, s.Alpha);
+            AvBind.Color(image, new Color(c.R, c.G, c.B, c.A));
+            PlaceOnGrid(image.rectTransform, s.Place.X * unit, s.Place.Y * unit, Whole(s.Place.W * unit), Whole(s.Place.H * unit));
+        }
+        artPool.EndFrame();
+    }
+
+    private void EnsureArt()
+    {
+        if (artPool != null && artParent == stores.Rect) return;
+        artPool?.Clear();
+        artParent = stores.Rect;
+        artPool = new AvPool<RawImage>(() =>
+        {
+            int idx = artPool.PooledCount;
+            var go = new GameObject("Art" + idx, typeof(RectTransform), typeof(RawImage));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(artParent, false);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.SetSiblingIndex(idx);
+            RawImage image = go.GetComponent<RawImage>();
+            image.raycastTarget = false;
+            return image;
+        }, (img, active) => AvBind.Active(img, active), initialCapacity: StoresHeader.ArtSlots, maxCapacity: StoresHeader.ArtSlots);
+        artPool.BeginFrame();
+        for (int i = 0; i < StoresHeader.ArtSlots; i++) artPool.Rent();
+        artPool.BeginFrame();
+        artPool.EndFrame();
     }
 
     public void TickNatives()

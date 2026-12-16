@@ -90,6 +90,7 @@ internal sealed partial class StatusPanel
     {
         WeaponStatus weaponStatus = hud.weaponStatus;
         Build(panelRect, weaponStatus != null ? weaponStatus.nameText : null);
+        TakeArtMaterial(weaponStatus);
 
         corner?.Dispose();
         corner = new NativeCorner();
@@ -315,7 +316,11 @@ internal sealed partial class StatusPanel
         canvasRect = null;
         stores = null; status = airframe = null;
         airframeArtRect = null;
+        artPool?.Clear();
+        artPool = null;
+        artParent = null;
         Array.Clear(pageSurfaces, 0, pageSurfaces.Length);
+        StoreIcons.Clear();
         DestroyShade();
         DestroyBoard();
     }
