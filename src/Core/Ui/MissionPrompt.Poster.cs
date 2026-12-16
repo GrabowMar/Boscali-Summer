@@ -8,7 +8,7 @@ using BoscaliSummer.Core.Effects;
 namespace BoscaliSummer.Core.Ui
 {
     internal enum PosterKind : byte { Picture, Beam, Band, Disc }
-    internal enum PosterMotion : byte { Still, Drift, Fly, Burst, Sweep, Spin }
+    internal enum PosterMotion : byte { Still, Drift, Fly, Sweep, Spin }
 
     // One cutout of a faction's living propaganda poster: what it shows, where its pivot sits (deck pixels from the top-left,
     // y down), how deep it is for parallax (0 the sky .. 1 nearest) and how it moves. A scene draws its pieces in list order.
@@ -24,7 +24,6 @@ namespace BoscaliSummer.Core.Ui
         public Vector2 Travel;                            // drift: px per second; fly: the whole path
         public float Period = 1f, Phase, Hold, Bob, BobPeriod = 4f, Rock, Angle, Swing, Grow, Flicker;
         public float WrapMin = -500f, WrapMax = 2200f;    // a drift wraps between these x
-        public Rect Area;                                 // where bursts appear, deck pixels
         public int Copies = 1;
         public Vector2 Spacing;                           // between copies: a formation, a column, a fan
         public float Turn;                                // degrees between copies
@@ -64,12 +63,6 @@ namespace BoscaliSummer.Core.Ui
             return this;
         }
 
-        public PosterPiece Bursting(float x, float y, float w, float h, float seconds, float hold, float phase = 0f, float grow = .6f)
-        {
-            Motion = PosterMotion.Burst; Area = new Rect(x, y, w, h); Period = seconds; Hold = hold; Phase = phase; Grow = grow;
-            return this;
-        }
-
         public PosterPiece Sweeping(float angle, float swing, float seconds, float phase = 0f)
         {
             Motion = PosterMotion.Sweep; Angle = angle; Swing = swing; Period = seconds; Phase = phase;
@@ -94,8 +87,8 @@ namespace BoscaliSummer.Core.Ui
         // The side a scene is composed for; shown on the other side, it plays mirrored.
         public static bool HomeRight(string factionName) => factionName == "Primeva";
 
-        // Night, navy and gilt: the Lady of the Grove in her wreath and halo over the capital and the patron's carrier, the wall
-        // and its searchlight in front of her, the jets climbing past.
+        // Night, navy and gilt: the Lady of the Grove in her wreath and halo over the capital and the patron's carrier, the jets
+        // climbing past behind her, the wall and its searchlight in front.
         private static PosterPiece[] Boscali()
         {
             Color gilt = new Color(.79f, .64f, .29f);
@@ -109,17 +102,16 @@ namespace BoscaliSummer.Core.Ui
                 PosterPiece.Picture("bdf-skyline", .16f, 452f, 580f, 940f).Pin(.5f, 0f),
                 PosterPiece.Band(.2f, 570f, 330f, new Color(.06f, .11f, .22f), new Color(.02f, .04f, .09f)),
                 PosterPiece.Picture("bdf-carrier", .24f, 200f, 582f, 360f).Pin(.5f, .05f).Drifting(3f, -400f, 1300f).Bobbing(.8f, 7f, .25f),
+                PosterPiece.Picture("bdf-jets", .32f, -250f, 640f, 360f).Tilt(-13f).Flying(1250f, -340f, 6f, 5f),
                 PosterPiece.Picture("bdf-lady", .4f, 470f, 800f, 263f).Pin(.5f, 0f).Bobbing(2f, 6.5f),
                 // The wall's watchtower stands at the border, its searchlight sweeping the capital's sky.
-                PosterPiece.Beam(.6f, 760f, 586f, 720f, 90f, new Color(1f, .96f, .85f, .15f)).Sweeping(20f, 14f, 9f),
+                PosterPiece.Beam(.6f, 760f, 586f, 520f, 80f, new Color(1f, .96f, .85f, .1f)).Sweeping(20f, 14f, 9f),
                 PosterPiece.Picture("bdf-wall", .6f, 760f, 820f, 787f).Pin(.5f, 0f).Formation(2, -787f, 0f),
-                PosterPiece.Picture("fx-flak", .5f, 0f, 0f, 110f).Bursting(600f, 290f, 250f, 110f, 1.4f, 2.6f).Formation(2, 0f, 0f),
-                PosterPiece.Picture("bdf-jets", .9f, -250f, 640f, 360f).Tilt(-13f).Flying(1250f, -340f, 6f, 5f),
             };
         }
 
         // Dawn, terracotta and bone: Our Lady of the Salt before the rising sun over the coast and its palace, the patron's
-        // cranes, a rocket climbing from behind the cliffs, the drone swarm, and the column marching past her feet.
+        // cranes, the drone swarm crossing behind her, and the column marching past her feet.
         private static PosterPiece[] Primeva()
         {
             Color terracotta = new Color(.77f, .33f, .18f);
@@ -129,14 +121,11 @@ namespace BoscaliSummer.Core.Ui
                 PosterPiece.Beam(.05f, 1250f, 510f, 980f, 300f, new Color(1f, .9f, .74f, .1f)).Formation(16, 0f, 0f, 22.5f).Spinning(-1.1f),
                 PosterPiece.Disc(.06f, 1250f, 510f, 230f, terracotta),
                 PosterPiece.Picture("fx-cloud", .1f, 1360f, 450f, 1000f).Tinted(new Color(.96f, .84f, .72f, .75f)).Drifting(-4f, 200f, 2400f),
-                // It rises out of the cliffs and fades under the SITREP rather than climbing through it.
-                PosterPiece.Picture("pala-rocket", .14f, 1590f, 640f, 90f).Pin(.5f, .1f).Flying(0f, -340f, 5f, 7f, .25f),
                 PosterPiece.Picture("pala-coast", .18f, 1460f, 610f, 620f).Pin(.5f, 0f),
                 PosterPiece.Picture("pala-cranes", .2f, 975f, 610f, 290f).Pin(.5f, 0f),
                 PosterPiece.Band(.2f, 600f, 300f, new Color(.14f, .35f, .48f), new Color(.05f, .13f, .2f)),
-                PosterPiece.Picture("fx-burst", .26f, 0f, 0f, 80f).Bursting(940f, 560f, 280f, 40f, .9f, 6f, .4f, .5f),
+                PosterPiece.Picture("pala-drones", .32f, 1920f, 300f, 240f).Flying(-1320f, -60f, 14f, 8f).Bobbing(4f, 2.4f, 1.5f),
                 PosterPiece.Picture("pala-lady", .4f, 1250f, 770f, 336f).Pin(.5f, 0f).Bobbing(2f, 6.5f),
-                PosterPiece.Picture("pala-drones", .5f, 1920f, 300f, 240f).Flying(-1320f, -60f, 14f, 8f).Bobbing(4f, 2.4f, 1.5f),
                 PosterPiece.Picture("pala-column", .62f, 1250f, 850f, 1000f).Pin(.5f, 0f).Bobbing(1.4f, .9f),
             };
         }
@@ -308,17 +297,6 @@ namespace BoscaliSummer.Core.Ui
                     at += p.Travel * u;
                     scale += p.Grow * u;
                     alpha = Mathf.SmoothStep(0f, 1f, u / .06f) * (1f - Mathf.SmoothStep(0f, 1f, (u - .9f) / .1f));
-                    break;
-                }
-                case PosterMotion.Burst:
-                {
-                    float cycle = p.Period + p.Hold, clock = time + (p.Phase + copy / (float)p.Copies) * cycle;
-                    int round = Mathf.FloorToInt(clock / cycle);
-                    float u = (clock - round * cycle) / p.Period;
-                    if (u >= 1f) { alpha = 0f; break; }
-                    at = new Vector2(p.Area.x + p.Area.width * Hash(round, copy * 7 + 1), p.Area.y + p.Area.height * Hash(round, copy * 7 + 2));
-                    scale = .55f + p.Grow * (1f - (1f - u) * (1f - u));
-                    alpha = Mathf.SmoothStep(0f, 1f, u / .08f) * Mathf.Pow(1f - u, 1.5f);
                     break;
                 }
                 case PosterMotion.Sweep:

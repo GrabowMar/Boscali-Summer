@@ -20,7 +20,7 @@ namespace BoscaliSummer.Core.Ui
             internal const float Top = 30f, H = Height - Top - AvGridTokens.Footer;   // the window between its title bar and footer
             private const float W = Width, SeamTop = W * .5f + 70f, SeamBottom = W * .5f - 70f, VsY = 520f, BlockTop = H - 178f;
             private static readonly float Lean = Mathf.Atan2(SeamTop - SeamBottom, H) * Mathf.Rad2Deg;   // the seam's tilt from vertical
-            private static readonly Color Mint = new Color(.48f, .83f, .73f), Amber = new Color(.91f, .66f, .44f);
+            private static readonly Color Mint = new Color(.29f, .8f, .67f), Amber = new Color(.95f, .53f, .3f);   // ink-strong, so the dark motto still reads
             // Text in the posters' warm paper white; marks printed in their near-black ink.
             private static readonly Color Ink = new Color(.95f, .93f, .88f), Label = new Color(.74f, .71f, .64f), Muted = new Color(.66f, .76f, .83f);
             private static readonly Color Paper = new Color(.94f, .91f, .84f), PrintInk = new Color(.06f, .08f, .11f);
@@ -320,7 +320,7 @@ namespace BoscaliSummer.Core.Ui
                     this.poster = poster;
                     TextAlignmentOptions align = right ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft;
                     // text: the 540 px column the side's lines sit in, clear of the seam even when the other side is chosen.
-                    float ring = right ? W - 156f : 24f, column = right ? W - 812f : 172f, text = right ? W - 712f : 172f;
+                    float ring = right ? W - 90f : 90f, column = right ? W - 812f : 172f, text = right ? W - 712f : 172f;
                     // The side's motto on a swallowtail ribbon across the foot of its poster, over its text column.
                     banner = AvLay.Child(deck.stage, "Motto");
                     Centre(banner, right ? W - 462f : 462f, BlockTop - 68f, 560f, 40f);
@@ -330,14 +330,15 @@ namespace BoscaliSummer.Core.Ui
                     motto = AvText.Make(banner, "MottoText", AvTextRole.Headline, "", TextAlignmentOptions.Center);
                     motto.fontSize = 21; motto.color = new Color(.03f, .04f, .06f); motto.characterSpacing = 9f; motto.raycastTarget = false;
                     AvLay.Fill(motto.rectTransform);
-                    // The side's insignia on a printed medallion: a paper rim, a dark face and a thin ring in the side's colour.
+                    // The side's insignia on a printed medallion: a paper rim, a dark face and a thin ring in the side's colour, spanning
+                    // the block from its objective line to the foot of DEPLOY.
                     PosterSeal medal = AvLay.Child(deck.stage, "Medallion").gameObject.AddComponent<PosterSeal>();
                     medal.Rim = Paper; medal.LeftFace = medal.RightFace = PrintInk; medal.Ring = accent; medal.RimWidth = 4f;
                     medal.raycastTarget = false;
-                    Centre(medal.rectTransform, ring + 66f, BlockTop + 66f, 128f, 128f);
+                    Centre(medal.rectTransform, ring, BlockTop + 53f, 140f, 140f);
                     logo = AvLay.Solid(deck.stage, "FactionInsignia", Color.white);
                     logo.preserveAspect = true; logo.raycastTarget = false;
-                    AvLay.Place(logo.rectTransform, ring + 22f, BlockTop + 22f, 88f, 88f);
+                    Centre(logo.rectTransform, ring, BlockTop + 53f, 96f, 96f);
                     objective = deck.Text("", 15, Ink, text, BlockTop - 28f, 540f, 24f, align, AvTextRole.DataSmall);
                     objective.richText = true;
                     name = deck.Text("", 34, Ink, text, BlockTop + 2f, 540f, 44f, align, AvTextRole.Title);
