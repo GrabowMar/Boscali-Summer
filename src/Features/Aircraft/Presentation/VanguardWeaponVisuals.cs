@@ -411,6 +411,11 @@ internal sealed class AegisFins : MonoBehaviour
     private static readonly string[] Names = { "FinA", "FinB", "FinC", "FinD" };
     private Missile missile;
     private AegisHinge[] fins;
+    private ParticleSystem flame;
+    private ParticleSystem trail;
+    private float burnSeconds;
+    private bool finsDone;
+    private bool burnoutDone;
 
     public static void Attach(Missile missile)
     {
@@ -430,24 +435,97 @@ internal sealed class AegisFins : MonoBehaviour
             fins[i] = AegisHinge.Of(fin, axis, angle);
             found++;
         }
-        if (found == 0) return;
         var c = missile.gameObject.AddComponent<AegisFins>();
         c.missile = missile;
-        c.fins = fins;
+        c.fins = found > 0 ? fins : System.Array.Empty<AegisHinge>();
+        c.finsDone = found == 0;
+        c.burnSeconds = missile.motors != null && missile.motors.Length > 0 && missile.motors[0].burnTime > 0f
+            ? missile.motors[0].burnTime : 3.5f;
+        if (!Application.isBatchMode) c.BuildPlume();
+    }
+
+    private void BuildPlume()
+    {
+        if (Datum.origin == null) return;
+        Vector3 tail = new Vector3(0f, 0f, -0.75f);
+        if (GlowFx.Glow != null)
+        {
+            flame = VfxBuild.CreateParticles("AegisFlame", transform, GlowFx.Glow, 24,
+                ParticleSystemSimulationSpace.Local, loop: true, playOnAwake: false, gravity: 0f,
+                emissionEnabled: true, shapeEnabled: false,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.10f, minParticleSize: 0f);
+            flame.transform.localPosition = tail;
+            ParticleSystem.MainModule fm = flame.main;
+            fm.startLifetime = new ParticleSystem.MinMaxCurve(0.04f, 0.08f);
+            fm.startSpeed = new ParticleSystem.MinMaxCurve(-8f, -14f);
+            fm.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+            fm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 0.92f, 0.72f, 1f),
+                new Color(1f, 0.56f, 0.18f, 0.9f));
+            ParticleSystem.EmissionModule fe = flame.emission;
+            fe.rateOverTime = 60f;
+            VeilCloudFx.ConfigureFadeOut(flame, 1f, 0.35f);
+            flame.gameObject.SetActive(true);
+            flame.Play();
+        }
+        if (SmokeFx.Puff != null)
+        {
+            trail = VfxBuild.CreateParticles("AegisTrail", transform, SmokeFx.Puff, 160,
+                ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: -0.02f,
+                emissionEnabled: true, shapeEnabled: false,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.25f, minParticleSize: 0f);
+            trail.transform.localPosition = tail;
+            ParticleSystem.MainModule tm = trail.main;
+            tm.customSimulationSpace = Datum.origin;
+            tm.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.6f);
+            tm.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 2f);
+            tm.startSize = new ParticleSystem.MinMaxCurve(0.75f, 1.4f);
+            tm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            tm.startColor = new Color(0.86f, 0.88f, 0.90f, 0.42f);
+            ParticleSystem.EmissionModule te = trail.emission;
+            te.rateOverTime = 0f;
+            te.rateOverDistance = 0.28f;
+            VeilCloudFx.ConfigureSmokeCurves(trail, 0.55f, 2.8f, peakAlpha: 0.85f);
+            trail.gameObject.SetActive(true);
+            trail.Play();
+        }
+    }
+
+    private void StopPlume()
+    {
+        burnoutDone = true;
+        if (flame != null) flame.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        if (trail != null)
+        {
+            if (Datum.origin != null) trail.transform.SetParent(Datum.origin, true);
+            trail.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            Destroy(trail.gameObject, 4.2f);
+            trail = null;
+        }
     }
 
     private void Update()
     {
         if (missile == null || missile.disabled)
         {
+            StopPlume();
             enabled = false;
             return;
         }
-        float open = AegisSnap.Fins(missile.timeSinceSpawn);
-        for (int i = 0; i < fins.Length; i++) fins[i].Apply(open);
-        if (open < 1f) return;
-        enabled = false;
+        float age = missile.timeSinceSpawn;
+        if (!finsDone)
+        {
+            float open = AegisSnap.Fins(age);
+            for (int i = 0; i < fins.Length; i++) fins[i].Apply(open);
+            if (open >= 1f) finsDone = true;
+        }
+        if (!burnoutDone && age >= burnSeconds) StopPlume();
+        if (finsDone && burnoutDone) enabled = false;
     }
+
+    private void OnDestroy() => StopPlume();
 }
 
 internal sealed class AlexPodRig : MonoBehaviour
@@ -948,8 +1026,7 @@ internal sealed class RemoraVisuals : MonoBehaviour
     private static ParticleSystem FlareParticles(Transform parent)
     {
         if (GlowFx.Glow == null) return null;
-        ParticleSystem particles = VfxBuild.CreateParticles("RemoraFlares", parent,
-            new Material(GlowFx.Glow) { name = "BoscaliSummer.RemoraFlare" }, 96,
+        ParticleSystem particles = VfxBuild.CreateParticles("RemoraFlares", parent, GlowFx.Glow, 96,
             ParticleSystemSimulationSpace.World, loop: false, playOnAwake: false, gravity: 0.35f,
             emissionEnabled: false, shapeEnabled: false,
             culling: ParticleSystemCullingMode.AlwaysSimulate, minParticleSize: 0f);
@@ -1044,6 +1121,7 @@ internal sealed class HawcxVisuals : MonoBehaviour
     private RigJoint flapL, flapR;
     private Renderer[] sheath = System.Array.Empty<Renderer>();
     private MaterialPropertyBlock block;
+    private ParticleSystem boostFlame, boostSmoke;
     private bool separated, glow, terminal, sheathOn, hasAim;
     private float flap;
     private uint targetId;
@@ -1083,14 +1161,77 @@ internal sealed class HawcxVisuals : MonoBehaviour
         foreach (Renderer r in view.sheath) r.enabled = false;
         view.flapL = RigJoint.Of(leftPart, missile.transform.right);
         view.flapR = RigJoint.Of(rightPart, missile.transform.right);
+        if (!Application.isBatchMode) view.BuildBoostPlume();
         if (view.booster == null || view.sheath.Length == 0)
             Debug.Log("[Vanguard] HAWC-X model has no Booster/Sheath rig - separation/glow visuals off");
+    }
+
+    private void BuildBoostPlume()
+    {
+        if (Datum.origin == null) return;
+        Vector3 tail = new Vector3(0f, 0f, -3.2f);
+        if (GlowFx.Glow != null)
+        {
+            boostFlame = VfxBuild.CreateParticles("HawcxBoostFlame", transform, GlowFx.Glow, 32,
+                ParticleSystemSimulationSpace.Local, loop: true, playOnAwake: false, gravity: 0f,
+                emissionEnabled: true, shapeEnabled: false,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.16f, minParticleSize: 0f);
+            boostFlame.transform.localPosition = tail;
+            ParticleSystem.MainModule fm = boostFlame.main;
+            fm.startLifetime = new ParticleSystem.MinMaxCurve(0.06f, 0.12f);
+            fm.startSpeed = new ParticleSystem.MinMaxCurve(-22f, -38f);
+            fm.startSize = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
+            fm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 0.94f, 0.78f, 1f),
+                new Color(1f, 0.56f, 0.16f, 0.92f));
+            ParticleSystem.EmissionModule fe = boostFlame.emission;
+            fe.rateOverTime = 55f;
+            VeilCloudFx.ConfigureFadeOut(boostFlame, 1f, 0.4f);
+            boostFlame.gameObject.SetActive(true);
+            boostFlame.Play();
+        }
+        if (SmokeFx.Puff != null)
+        {
+            boostSmoke = VfxBuild.CreateParticles("HawcxBoostSmoke", transform, SmokeFx.Puff, 200,
+                ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: -0.02f,
+                emissionEnabled: true, shapeEnabled: false,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.36f, minParticleSize: 0f);
+            boostSmoke.transform.localPosition = tail;
+            ParticleSystem.MainModule sm = boostSmoke.main;
+            sm.customSimulationSpace = Datum.origin;
+            sm.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 7.5f);
+            sm.startSpeed = new ParticleSystem.MinMaxCurve(1f, 4f);
+            sm.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.2f);
+            sm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            sm.startColor = new Color(0.84f, 0.85f, 0.87f, 0.48f);
+            ParticleSystem.EmissionModule se = boostSmoke.emission;
+            se.rateOverTime = 0f;
+            se.rateOverDistance = 0.16f;
+            VeilCloudFx.ConfigureSmokeCurves(boostSmoke, 0.6f, 3.0f, peakAlpha: 0.85f);
+            boostSmoke.gameObject.SetActive(true);
+            boostSmoke.Play();
+        }
+    }
+
+    private void StopBoostPlume()
+    {
+        if (boostFlame != null) boostFlame.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        if (boostSmoke != null)
+        {
+            if (Datum.origin != null) boostSmoke.transform.SetParent(Datum.origin, true);
+            boostSmoke.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            Destroy(boostSmoke.gameObject, 8f);
+            boostSmoke = null;
+        }
     }
 
     private void LateUpdate()
     {
         if (missile == null || missile.disabled)
         {
+            StopBoostPlume();
             line?.Release();
             line = null;
             enabled = false;
@@ -1125,6 +1266,7 @@ internal sealed class HawcxVisuals : MonoBehaviour
     private void Separate()
     {
         separated = true;
+        StopBoostPlume();
         if (booster == null) return;
         Vector3 velocity = missile.rb != null ? missile.rb.velocity : missile.transform.forward * missile.speed;
         VfxBuild.DetachDebris(booster, 400f, 0.3f, 0.2f,
@@ -1173,7 +1315,11 @@ internal sealed class HawcxVisuals : MonoBehaviour
         else line?.Set(HudTone.Info, "GLIDE / RETASK", RetaskReach, 0f);
     }
 
-    private void OnDestroy() => line?.Release();
+    private void OnDestroy()
+    {
+        StopBoostPlume();
+        line?.Release();
+    }
 }
 
 internal sealed class KestrelVisuals : MonoBehaviour

@@ -16,10 +16,11 @@ internal static class StationFitTests
             TestRunner.Assert(!StationFit.IsVanguard(null), "null key");
         });
 
-        TestRunner.Run("Folded Manta uses one hardpoint and Remora retains rack spacing", () =>
+        TestRunner.Run("Folded Manta and Remora enforce wide-rack spacing without blocking normal stores", () =>
         {
-            TestRunner.Assert(StationFit.RackSpacingM("VG_Manta_Wing") == 0f, "Manta leaves adjacent hardpoints free");
+            TestRunner.Assert(StationFit.RackSpacingM("VG_Manta_Wing") == 3.0f, "spacing between folded Mantas (2.84 m wide)");
             TestRunner.Assert(StationFit.RackSpacingM("VG_Remora_ARM1_single") == 2.1f, "spacing between Remoras");
+            TestRunner.Assert(StationFit.RackSpacingM("ARM1_single") == 0f, "normal stores remain unblocked");
             TestRunner.Assert(StationFit.RackSpacingM(null) == 0f, "empty station");
         });
 

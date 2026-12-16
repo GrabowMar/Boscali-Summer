@@ -779,12 +779,14 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     private readonly Dictionary<uint, Rig> rigs = new Dictionary<uint, Rig>();
     private readonly Dictionary<uint, float> unbuilt = new Dictionary<uint, float>();
     private readonly List<uint> gone = new List<uint>();
+    private readonly HashSet<Aircraft> reinforcedRamps = new HashSet<Aircraft>();
 
     public void ResetForScene()
     {
         foreach (Rig rig in rigs.Values) rig.Dispose();
         rigs.Clear();
         unbuilt.Clear();
+        reinforcedRamps.Clear();
         holds.Clear();
         Steered.Clear();
     }
@@ -802,13 +804,13 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
         if (Instance == this) Instance = null;
     }
 
-    private static void ReinforceRamps()
+    private void ReinforceRamps()
     {
         foreach (SkywellView v in SkywellBoard.Views.Values)
         {
             if (!v.Active) continue;
             Aircraft tanker = SkywellBoard.Resolve(v.Tanker);
-            if (tanker == null || tanker.disabled || !tanker.LocalSim) continue;
+            if (tanker == null || tanker.disabled || !tanker.LocalSim || !reinforcedRamps.Add(tanker)) continue;
             ReinforceCargoRamps(tanker);
         }
     }

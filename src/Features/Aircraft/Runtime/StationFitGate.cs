@@ -44,8 +44,11 @@ internal static class StationFitGate
         for (int other = 0; other < loadout.weapons.Count && other < wm.hardpointSets.Length; other++)
         {
             WeaponMount adjacent = loadout.weapons[other];
-            if (other != self && adjacent != null && adjacent.jsonKey == selected.jsonKey &&
-                HadrianStore.SetsCloserThan(wm.hardpointSets[self], wm.hardpointSets[other], spacing * spacing)) return true;
+            if (other == self || adjacent == null) continue;
+            float otherSpacing = StationFit.RackSpacingM(adjacent.jsonKey);
+            if (otherSpacing <= 0f) continue;
+            float minGap = 0.5f * (spacing + otherSpacing);
+            if (HadrianStore.SetsCloserThan(wm.hardpointSets[self], wm.hardpointSets[other], minGap * minGap)) return true;
         }
         return false;
     }

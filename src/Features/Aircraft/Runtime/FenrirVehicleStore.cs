@@ -57,10 +57,10 @@ internal static class FenrirVehicleStore
         try
         {
             if (atgmDefinition == null) BuildAtgm(encyclopedia);
-            if (atgmDefinition != null) RuntimeStores.AppendMissile(atgmDefinition);
+            if (atgmDefinition != null) RuntimeStores.AppendMissile(atgmDefinition, encyclopedia);
 
             if (vehicleDefinition == null) BuildFenrir(encyclopedia);
-            if (vehicleDefinition != null) RuntimeStores.AppendVehicle(vehicleDefinition);
+            if (vehicleDefinition != null) RuntimeStores.AppendVehicle(vehicleDefinition, encyclopedia);
 
             EnsureRegistered(false);
         }
@@ -95,18 +95,13 @@ internal static class FenrirVehicleStore
 
     internal static void ApplyLabels(Encyclopedia encyclopedia, WeaponInfo[] allWeaponInfos)
     {
-        Sprite icon = LoadFenrirIcon();
+        Sprite mapIcon = LoadFenrirMapIcon();
         if (vehicleDefinition != null)
         {
             vehicleDefinition.unitName = FenrirName;
             vehicleDefinition.description = FenrirDescription;
             vehicleDefinition.value = VanguardPrices.Vehicle(VanguardKeys.Fenrir);
-            if (icon != null)
-            {
-                vehicleDefinition.mapIcon = icon;
-                vehicleDefinition.friendlyIcon = icon;
-                vehicleDefinition.hostileIcon = icon;
-            }
+            if (mapIcon != null) vehicleDefinition.mapIcon = mapIcon;
         }
         if (atgmDefinition != null)
         {
@@ -276,13 +271,8 @@ internal static class FenrirVehicleStore
         vehicleDefinition.roleIdentity = new RoleIdentity { antiSurface = 0.65f, antiAir = 0.35f, antiRadar = 0.50f };
         vehicleDefinition.unitPrefab = vehiclePrefab;
 
-        Sprite icon = LoadFenrirIcon();
-        if (icon != null)
-        {
-            vehicleDefinition.mapIcon = icon;
-            vehicleDefinition.friendlyIcon = icon;
-            vehicleDefinition.hostileIcon = icon;
-        }
+        Sprite mapIcon = LoadFenrirMapIcon();
+        if (mapIcon != null) vehicleDefinition.mapIcon = mapIcon;
 
         gv.definition = vehicleDefinition;
         ConfigureGroundVehiclePhysics(gv, vehiclePrefab);
@@ -308,8 +298,23 @@ internal static class FenrirVehicleStore
         GameRefs.GroundPathingRefs.GroundVehicleSuspensionTravel?.SetValue(gv, RobodogGaitDomain.SuspensionTravel);
 
         Rigidbody rb = prefab.GetComponent<Rigidbody>();
-        if (rb != null) rb.mass = RobodogGaitDomain.PhysicsMassKg;
+        if (rb != null) rb.mass = RobodogGaitDomain.SpecMassKg;
 
+        // Scale donor UGV1_grenade UnitPart masses (3000 kg total) down to SpecMassKg (340 kg) so
+        // UnitDefinition.CacheMass() / GroundVehicle.GetOrCreateJobField() match the quadruped spring rate.
+        UnitPart[] parts = prefab.GetComponentsInChildren<UnitPart>(true);
+        float totalPartMass = 0f;
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i] != null && parts[i].mass > 0f) totalPartMass += parts[i].mass;
+        if (totalPartMass > 0f)
+        {
+            float scale = RobodogGaitDomain.SpecMassKg / totalPartMass;
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i] != null && parts[i].mass > 0f) parts[i].mass *= scale;
+        }
+
+        // Donor UGV1_grenade has two root BoxColliders: [0] disabled sling collider (toggled by AttachOrDetachSlingHook)
+        // and [1] enabled live chassis hitbox. Keep [0] disabled and keep [1] enabled, sized to Fenrir's upper chassis.
         BoxCollider[] boxes = prefab.GetComponents<BoxCollider>();
         for (int i = 0; i < boxes.Length; i++)
         {
@@ -317,6 +322,13 @@ internal static class FenrirVehicleStore
             {
                 boxes[i].size = new Vector3(RobodogGaitDomain.ChassisWidth, 1.05f, RobodogGaitDomain.ChassisLength);
                 boxes[i].center = new Vector3(0f, 0.25f, 0f);
+                boxes[i].enabled = false;
+            }
+            else if (i == 1)
+            {
+                boxes[i].size = new Vector3(RobodogGaitDomain.ChassisWidth, 0.72f, RobodogGaitDomain.ChassisLength);
+                boxes[i].center = new Vector3(0f, 0.30f, 0f);
+                boxes[i].enabled = true;
             }
             else
             {
@@ -597,11 +609,11 @@ internal static class FenrirVehicleStore
         return null;
     }
 
-    private static Sprite LoadFenrirIcon()
+    private static Sprite LoadFenrirMapIcon()
     {
         if (iconAttempted) return cachedVehicleIcon;
         iconAttempted = true;
-        cachedVehicleIcon = AssetStore.Sprite("BoscaliSummer.Vanguard.Icons.Fenrir_Icon.png", 100f, 1024 * 1024);
+        cachedVehicleIcon = AssetStore.Sprite("BoscaliSummer.Vanguard.Icons.Fenrir_MapIcon.png", 100f, 256 * 1024);
         return cachedVehicleIcon;
     }
 }

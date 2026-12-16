@@ -167,7 +167,12 @@ internal static class CrockettTectonStore
                 m.warhead.airEffect = CloneScaledNukeEffect(nukeMissile.warhead.airEffect, "VG_Crockett_AirFx", cloned);
                 m.warhead.armorEffect = CloneScaledNukeEffect(nukeMissile.warhead.armorEffect, "VG_Crockett_ArmorFx", cloned);
                 m.warhead.terrainEffect = CloneScaledNukeEffect(nukeMissile.warhead.terrainEffect, "VG_Crockett_TerrainFx", cloned);
-                m.warhead.waterSurfaceEffect = CloneScaledNukeEffect(nukeMissile.warhead.waterSurfaceEffect, "VG_Crockett_WaterFx", cloned);
+                GameObject waterSource = nukeMissile.warhead.waterSurfaceEffect;
+                if (waterSource == null)
+                    waterSource = VanguardWarheadFx.FindRootPrefab("WaterSurfaceExplosion_1kt");
+                if (waterSource == null)
+                    waterSource = VanguardWarheadFx.FindRootPrefab("WaterSurfaceExplosion_1000kg");
+                m.warhead.waterSurfaceEffect = CloneScaledNukeEffect(waterSource, "VG_Crockett_WaterFx", cloned);
             }
 
             crockettInfo = UnityEngine.Object.Instantiate(m.GetWeaponInfo());

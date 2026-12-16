@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
@@ -12,11 +14,12 @@ internal sealed class BlackoutVisuals : MonoBehaviour
     private const string Channel = "vg.blackout";
     private static readonly Dictionary<uint, BlackoutVisuals> Active = new Dictionary<uint, BlackoutVisuals>();
     private static Material filamentMaterial;
-    private static Material sparkMaterial;
+    private static Mesh filamentMesh;
 
     private uint id;
     private float expiresAt;
     private ParticleSystem filaments;
+    private ParticleSystem haze;
     private ParticleSystem sparks;
 
     internal static void ResetScene()
@@ -41,7 +44,7 @@ internal sealed class BlackoutVisuals : MonoBehaviour
         var fx = go.AddComponent<BlackoutVisuals>();
         fx.id = id;
         fx.expiresAt = Time.time + remainingS;
-        fx.BuildParticles(radius, remainingS);
+        fx.BuildParticles(radius);
         Active[id] = fx;
 
         AudioClip clip = SfxClips.Get("emp-crack");
@@ -61,62 +64,206 @@ internal sealed class BlackoutVisuals : MonoBehaviour
         }
     }
 
-    private void BuildParticles(float radius, float duration)
+    private void BuildParticles(float radius)
     {
-        if (filamentMaterial == null)
-        {
-            Shader shader = VfxBuild.FindUnlitShader();
-            if (shader != null)
-                filamentMaterial = new Material(shader) { name = "BlackoutFilaments", color = new Color(0.08f, 0.09f, 0.11f, 0.85f) };
-        }
-        if (sparkMaterial == null)
-            sparkMaterial = VfxBuild.CreateAdditiveMaterial(new Color(0.55f, 0.82f, 1f, 0.9f));
+        float scale = Mathf.Clamp(FxBus.Scales.Particles, 0.4f, 1.5f);
 
-        if (filamentMaterial != null)
+        // 1. Tumbling carbon-graphite filament strands (folded thin 3D ribbon mesh, never opaque black billboard squares).
+        if (EnsureFilamentAssets())
         {
-            filaments = VfxBuild.CreateParticles("BlackoutFilaments", transform, filamentMaterial, 220,
-                ParticleSystemSimulationSpace.World, loop: true, playOnAwake: false, gravity: 0.04f,
-                emissionEnabled: true, shapeEnabled: true);
+            int maxFilaments = Mathf.Clamp(Mathf.RoundToInt(220f * scale), 100, 280);
+            filaments = VfxBuild.CreateParticles("BlackoutFilaments", transform, filamentMaterial, maxFilaments,
+                ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: 0.045f,
+                emissionEnabled: true, shapeEnabled: true,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Mesh,
+                minParticleSize: 0f);
             ParticleSystem.MainModule main = filaments.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(6f, 12f);
-            main.startSize = new ParticleSystem.MinMaxCurve(3.5f, 8.5f);
-            main.startColor = new Color(0.08f, 0.09f, 0.12f, 0.8f);
+            main.customSimulationSpace = Datum.origin;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 13f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 14f);
+            main.startSize = new ParticleSystem.MinMaxCurve(2.4f, 5.2f);
+            main.startRotation3D = true;
+            main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.18f, 0.21f, 0.26f, 0.95f),
+                new Color(0.52f, 0.58f, 0.66f, 0.92f));
             ParticleSystem.EmissionModule emission = filaments.emission;
-            emission.rateOverTime = 24f;
+            emission.rateOverTime = Mathf.Max(12f, 26f * scale);
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Min(110, maxFilaments / 2)) });
             ParticleSystem.ShapeModule shape = filaments.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = radius * 0.65f;
+            shape.radius = radius * 0.44f;
+            shape.scale = new Vector3(1f, 0.50f, 1f);
+            ParticleSystem.RotationOverLifetimeModule rot = filaments.rotationOverLifetime;
+            rot.enabled = true;
+            rot.separateAxes = true;
+            rot.x = new ParticleSystem.MinMaxCurve(-2.5f, 2.5f);
+            rot.y = new ParticleSystem.MinMaxCurve(-2.5f, 2.5f);
+            rot.z = new ParticleSystem.MinMaxCurve(-1.8f, 1.8f);
+            ParticleSystem.NoiseModule noise = filaments.noise;
+            noise.enabled = true;
+            noise.quality = ParticleSystemNoiseQuality.Low;
+            noise.strength = 2.8f;
+            noise.frequency = 0.22f;
+            noise.scrollSpeed = 0.25f;
+            VeilCloudFx.ConfigureSmokeCurves(filaments, 0.7f, 1.05f, peakAlpha: 0.96f);
+
+            ParticleSystemRenderer pr = filaments.GetComponent<ParticleSystemRenderer>();
+            pr.mesh = filamentMesh;
+            pr.alignment = ParticleSystemRenderSpace.World;
+            pr.sortMode = ParticleSystemSortMode.Distance;
+            pr.lightProbeUsage = LightProbeUsage.BlendProbes;
             filaments.gameObject.SetActive(true);
             filaments.Play();
         }
 
-        if (sparkMaterial != null)
+        // 2. Dark metallic-charcoal graphite canopy haze so the 350 m hazard volume reads clearly without harsh square edges.
+        Material smokeMat = SmokeFx.Puff;
+        if (smokeMat != null)
         {
-            sparks = VfxBuild.CreateParticles("BlackoutSparks", transform, sparkMaterial, 80,
-                ParticleSystemSimulationSpace.World, loop: true, playOnAwake: false, gravity: 0.02f,
-                emissionEnabled: true, shapeEnabled: true);
-            ParticleSystem.MainModule main = sparks.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.45f);
-            main.startSize = new ParticleSystem.MinMaxCurve(4f, 11f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.45f, 0.85f, 1f, 0.95f), new Color(1f, 0.8f, 0.35f, 0.9f));
-            ParticleSystem.EmissionModule emission = sparks.emission;
-            emission.rateOverTime = 14f;
-            ParticleSystem.ShapeModule shape = sparks.shape;
-            shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = radius * 0.72f;
+            int maxHaze = Mathf.Clamp(Mathf.RoundToInt(84f * scale), 36, 110);
+            haze = VfxBuild.CreateParticles("BlackoutHaze", transform, smokeMat, maxHaze,
+                ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: 0.02f,
+                emissionEnabled: true, shapeEnabled: true,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.78f, minParticleSize: 0f);
+            ParticleSystem.MainModule hm = haze.main;
+            hm.customSimulationSpace = Datum.origin;
+            hm.startLifetime = new ParticleSystem.MinMaxCurve(8f, 13f);
+            hm.startSpeed = new ParticleSystem.MinMaxCurve(3f, 12f);
+            hm.startSize = new ParticleSystem.MinMaxCurve(radius * 0.26f, radius * 0.44f);
+            hm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            hm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.14f, 0.16f, 0.21f, 0.80f),
+                new Color(0.26f, 0.29f, 0.36f, 0.68f));
+            ParticleSystem.EmissionModule he = haze.emission;
+            he.rateOverTime = Mathf.Max(5f, 9f * scale);
+            he.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Min(42, maxHaze / 2)) });
+            ParticleSystem.ShapeModule hs = haze.shape;
+            hs.shapeType = ParticleSystemShapeType.Sphere;
+            hs.radius = radius * 0.40f;
+            hs.scale = new Vector3(1f, 0.45f, 1f);
+            VeilCloudFx.ConfigureSmokeCurves(haze, 0.58f, 1.55f, peakAlpha: 0.94f);
+            haze.gameObject.SetActive(true);
+            haze.Play();
+        }
+
+        // 3. Crisp stretched electric corona discharges + canister airburst flash (soft GlowFx.Glow, zero untextured quads).
+        Material glowMat = GlowFx.Glow;
+        if (glowMat != null)
+        {
+            int maxSparks = Mathf.Clamp(Mathf.RoundToInt(96f * scale), 40, 120);
+            sparks = VfxBuild.CreateParticles("BlackoutSparks", transform, glowMat, maxSparks,
+                ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: 0.05f,
+                emissionEnabled: true, shapeEnabled: true,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Stretch,
+                maxParticleSize: 0.34f, minParticleSize: 0f);
+            ParticleSystem.MainModule sm = sparks.main;
+            sm.customSimulationSpace = Datum.origin;
+            sm.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
+            sm.startSpeed = new ParticleSystem.MinMaxCurve(22f, 54f);
+            sm.startSize = new ParticleSystem.MinMaxCurve(2.2f, 5.2f);
+            sm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.42f, 0.92f, 1f, 1f),
+                new Color(1f, 0.84f, 0.34f, 0.96f));
+            ParticleSystem.EmissionModule se = sparks.emission;
+            se.rateOverTime = Mathf.Max(12f, 28f * scale);
+            se.SetBursts(new[] { new ParticleSystem.Burst(0f, 34) });
+            ParticleSystem.ShapeModule ss = sparks.shape;
+            ss.shapeType = ParticleSystemShapeType.Sphere;
+            ss.radius = radius * 0.46f;
+            ss.scale = new Vector3(1f, 0.50f, 1f);
+            ParticleSystemRenderer sr = sparks.GetComponent<ParticleSystemRenderer>();
+            sr.lengthScale = 6.5f;
+            sr.velocityScale = 0.16f;
+            VeilCloudFx.ConfigureFadeOut(sparks, 1f, 0.25f);
             sparks.gameObject.SetActive(true);
             sparks.Play();
+
+            ParticleSystem pop = VfxBuild.CreateParticles("BlackoutPop", transform, glowMat, 20,
+                ParticleSystemSimulationSpace.Local, loop: false, playOnAwake: false, gravity: 0f,
+                emissionEnabled: true, shapeEnabled: true,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.45f, minParticleSize: 0f);
+            ParticleSystem.MainModule pm = pop.main;
+            pm.duration = 0.5f;
+            pm.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.38f);
+            pm.startSpeed = new ParticleSystem.MinMaxCurve(25f, 70f);
+            pm.startSize = new ParticleSystem.MinMaxCurve(22f, 48f);
+            pm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.65f, 0.92f, 1f, 0.95f),
+                new Color(1f, 0.86f, 0.45f, 0.85f));
+            ParticleSystem.EmissionModule pe = pop.emission;
+            pe.rateOverTime = 0f;
+            pe.SetBursts(new[] { new ParticleSystem.Burst(0f, 16) });
+            ParticleSystem.ShapeModule psShape = pop.shape;
+            psShape.shapeType = ParticleSystemShapeType.Sphere;
+            psShape.radius = 6f;
+            VeilCloudFx.ConfigureFadeOut(pop, 0.8f, 2.2f);
+            pop.gameObject.SetActive(true);
+            pop.Play();
         }
-        _ = duration;
+    }
+
+    private static bool EnsureFilamentAssets()
+    {
+        if (filamentMaterial != null && filamentMesh != null) return true;
+        if (filamentMaterial == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Lit");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = VfxBuild.FindUnlitShader();
+            if (shader == null) return false;
+            filamentMaterial = new Material(shader)
+            {
+                name = "BlackoutFilamentsMat",
+                renderQueue = (int)RenderQueue.Transparent,
+            };
+            Color baseCol = new Color(0.24f, 0.26f, 0.30f, 0.92f);
+            filamentMaterial.color = baseCol;
+            if (filamentMaterial.HasProperty("_BaseColor")) filamentMaterial.SetColor("_BaseColor", baseCol);
+            if (filamentMaterial.HasProperty("_Metallic")) filamentMaterial.SetFloat("_Metallic", 0.68f);
+            if (filamentMaterial.HasProperty("_Smoothness")) filamentMaterial.SetFloat("_Smoothness", 0.62f);
+            if (filamentMaterial.HasProperty("_Surface")) filamentMaterial.SetFloat("_Surface", 1f);
+            if (filamentMaterial.HasProperty("_Blend")) filamentMaterial.SetFloat("_Blend", 0f);
+            if (filamentMaterial.HasProperty("_SrcBlend")) filamentMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (filamentMaterial.HasProperty("_DstBlend")) filamentMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            if (filamentMaterial.HasProperty("_ZWrite")) filamentMaterial.SetFloat("_ZWrite", 0f);
+            if (filamentMaterial.HasProperty("_Cull")) filamentMaterial.SetFloat("_Cull", (float)CullMode.Off);
+            filamentMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            filamentMaterial.SetOverrideTag("RenderType", "Transparent");
+        }
+        if (filamentMesh == null)
+        {
+            // Elongated folded carbon-fiber ribbon cluster (renders as crisp tumbling strands, never square quads).
+            filamentMesh = new Mesh { name = "BlackoutCarbonStrand" };
+            filamentMesh.vertices = new[]
+            {
+                new Vector3(-0.08f, -1.25f, 0f), new Vector3(0f, -1.25f, 0.04f), new Vector3(0.08f, -1.25f, 0f),
+                new Vector3(-0.08f,  1.25f, 0f), new Vector3(0f,  1.25f, 0.04f), new Vector3(0.08f,  1.25f, 0f),
+            };
+            filamentMesh.uv = new[]
+            {
+                Vector2.zero, new Vector2(0.5f, 0f), Vector2.right,
+                Vector2.up, new Vector2(0.5f, 1f), Vector2.one,
+            };
+            filamentMesh.triangles = new[] { 0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5 };
+            filamentMesh.RecalculateNormals();
+            filamentMesh.RecalculateBounds();
+        }
+        return true;
     }
 
     private void Update()
     {
         if (Time.time < expiresAt) return;
         if (filaments != null) filaments.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        if (haze != null) haze.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         if (sparks != null) sparks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         Active.Remove(id);
-        Destroy(gameObject, 3f);
+        Destroy(gameObject, 6f);
         enabled = false;
     }
 

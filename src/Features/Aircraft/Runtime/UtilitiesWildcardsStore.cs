@@ -752,12 +752,13 @@ internal sealed class AlbatrossTankUnit : DetachedPartPod
         }
         SetVisualsVisible(false);
 
-        Vector3 releaseVel = inheritedVelocity - transform.up * 3.5f;
+        Vector3 releaseVel = inheritedVelocity - transform.up * 4.5f;
+        Vector3 releasePos = transform.position - transform.up * 0.55f;
         if (GameAccess.IsServer() && UtilitiesWildcardsStore.DropTankCasing != null && NetworkSceneSingleton<Spawner>.i != null)
         {
             NetworkSceneSingleton<Spawner>.i.SpawnMissile(
                 UtilitiesWildcardsStore.DropTankCasing,
-                transform.position,
+                releasePos,
                 transform.rotation,
                 releaseVel,
                 null,

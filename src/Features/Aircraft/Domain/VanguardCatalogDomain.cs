@@ -74,11 +74,13 @@ internal static class VanguardKeys
     public const string AegisInfo = "WI_VG_Aegis";
     public const string LanceInfo = "WI_VG_Lance";
     public const string SkywellInfo = "WI_VG_Skywell";
+    public const string SkywellGrozaInfo = "WI_VG_Skywell_Groza";
     public const string SkywellMount = "VG_Skywell_Kit";
 
     public const string TorchMount = "VG_Torch";
     public const string SunspearMount = "VG_Sunspear";
     public const string StormcellMount = "VG_Stormcell";
+    public const string StormcellInfo = "WI_VG_Stormcell";
     public const string WatchtowerMount = "VG_Watchtower";
     public const string Manta = "VG_Manta";
     public const string MantaMount = "VG_Manta_Wing";

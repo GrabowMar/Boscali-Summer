@@ -107,9 +107,9 @@ internal static class RuntimeStores
         return null;
     }
 
-    public static void AppendMissile(MissileDefinition definition)
+    public static void AppendMissile(MissileDefinition definition, Encyclopedia target = null)
     {
-        Encyclopedia e = GameAccess.EncyclopediaOrNull;
+        Encyclopedia e = target != null ? target : GameAccess.EncyclopediaOrNull;
         if (e == null || definition == null || e.missiles.Contains(definition)) return;
         definition.CacheMass();
         e.missiles.Add(definition);
@@ -117,9 +117,9 @@ internal static class RuntimeStores
         AppendIndexLookup(e, definition);
     }
 
-    public static void AppendVehicle(VehicleDefinition definition)
+    public static void AppendVehicle(VehicleDefinition definition, Encyclopedia target = null)
     {
-        Encyclopedia e = GameAccess.EncyclopediaOrNull;
+        Encyclopedia e = target != null ? target : GameAccess.EncyclopediaOrNull;
         if (e == null || definition == null || e.vehicles.Contains(definition)) return;
         definition.CacheMass();
         e.vehicles.Add(definition);
@@ -356,8 +356,11 @@ internal static class VanguardLabels
         ["WI_VG_Kestrel"] = new Label("KS-01 Kestrel", "KS-01", "Saker"),
         ["WI_VG_Hamilcar"] = new Label("CG-9 Hamilcar", "CG-9", "Hamilcar"),
         ["WI_VG_Skywell"] = new Label("Skywell Service Kit", "SERVICE KIT", "SkywellKit"),
+        [VanguardKeys.SkywellGrozaInfo] = new Label("Skywell Service Kit", "SERVICE KIT", "SkywellKit"),
         ["WI_VG_Torch"] = new Label("SRB-2 Torch", "SRB-2", "Torch"),
         ["WI_VG_Sunspear"] = new Label("HEL-60 Sunspear", "LASER 60KW", "Sunspear"),
+        [VanguardKeys.StormcellInfo] = new Label("PCU-9 Stormcell", "STORMCELL", "Stormcell",
+            "Ram-air turbine auxiliary power pod. Doubles onboard capacitor capacity (up to +300) and increases recharge rate by 50% to sustain directed-energy weapons, railguns, and jammers."),
     };
 
     private static readonly Regex Count = new Regex(@" x\d+$");
@@ -390,6 +393,7 @@ internal static class VanguardLabels
         Vanguard2EwWiring.ApplyLabels(e, allWeaponInfos);
         Vanguard2OrdnanceWiring.ApplyLabels(e, allWeaponInfos);
         Vanguard2GroundWiring.ApplyLabels(e, allWeaponInfos);
+        VanguardWarheadFx.Apply(e);
     }
 
     private static bool Write(WeaponInfo info)
@@ -985,8 +989,43 @@ internal static class StormcellPod
         RuntimeStores.Add(new StoreRecipe
         {
             Key = VanguardKeys.StormcellMount, Donor = "ECMPod1", Carriers = Carriers,
-            Build = mount => HidePod<StormcellUnit>(mount, "PCU-9 Stormcell", 180f, 0.4f, StoreArt.Stormcell)
+            Build = Build
         });
+
+    private static void Build(WeaponMount mount)
+    {
+        WeaponInfo donorInfo = mount.info;
+        HidePod<StormcellUnit>(mount, "PCU-9 Stormcell", 180f, 0.4f, StoreArt.Stormcell);
+
+        // Give Stormcell a loadout WeaponInfo + icon so AircraftSelectionMenu displays its graphic and specs;
+        // HiddenPodRegisterPatch keeps StormcellUnit out of in-flight weapon stations.
+        WeaponInfo info = donorInfo != null ? UnityEngine.Object.Instantiate(donorInfo) : ScriptableObject.CreateInstance<WeaponInfo>();
+        info.name = VanguardKeys.StormcellInfo;
+        info.weaponPrefab = null;
+        info.weaponName = "PCU-9 Stormcell";
+        info.shortName = "STORMCELL";
+        info.description = "Ram-air turbine auxiliary power pod. Doubles onboard capacitor capacity (up to +300) and increases recharge rate by 50% to sustain directed-energy weapons, railguns, and jammers.";
+        info.effectiveness = default;
+        info.targetRequirements = default;
+        info.pK = 0f;
+        info.fireInterval = 0f;
+        info.muzzleVelocity = 0f;
+        info.maxSpeed = 0f;
+        info.pierceDamage = 0f;
+        info.blastDamage = 0f;
+        info.visibilityWhenFired = 0f;
+        info.costPerRound = 0f;
+        info.massPerRound = 0f;
+        info.energy = true;
+        info.missile = info.bomb = info.glideBomb = info.boresight = info.laserGuided = info.overHorizon = info.nuclear = info.strategic = false;
+        info.gun = info.cargo = info.troops = info.sling = info.useWeaponDoors = false;
+        Sprite icon = AssetStore.Sprite("BoscaliSummer.Vanguard.Icons.Stormcell_Icon.png", 100f, 1024 * 1024);
+        if (icon != null) info.weaponIcon = icon;
+
+        StormcellUnit unit = mount.prefab.GetComponent<StormcellUnit>();
+        if (unit != null) unit.info = info;
+        mount.info = info;
+    }
 
     internal static void HidePod<T>(WeaponMount mount, string name, float massKg, float cost, string art) where T : Weapon
     {
@@ -1430,8 +1469,10 @@ internal static class MantaStore
         GameObject art = StoreArt.Spawn(StoreArt.Manta, parent);
         art.name = "VanguardVisual";
         if (folded) WeaponArticulation.FoldManta(art.transform, parent, 180f);
+        // Donor Remora's upward-folded wings sit ~0.35 m above the pylon root; drop Manta's solid dorsal hull
+        // 0.29 m lower so Skin clears the carrier's wing undersurface while retaining >= 0.25 m runway clearance.
         if (folded && had && StoreArt.Bounds(parent, art.transform, out Bounds now))
-            art.transform.localPosition = new Vector3(before.center.x - now.center.x, before.max.y - now.max.y, before.center.z - now.center.z);
+            art.transform.localPosition = new Vector3(before.center.x - now.center.x, before.max.y - 0.29f - now.max.y, before.center.z - now.center.z);
         if (!folded)
             foreach (Collider c in parent.GetComponentsInChildren<Collider>(true))
                 switch (c)

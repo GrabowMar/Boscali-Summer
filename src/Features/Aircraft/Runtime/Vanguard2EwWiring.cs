@@ -266,6 +266,10 @@ internal static class Vanguard2EwWiring
                     wm.hardpointSets[s].weaponOptions.Remove(mantaMount);
                 PruneLiveAircraft(ad.jsonKey, mantaMount);
             }
+            else if (ad.jsonKey == "BS_Megaplane")
+            {
+                MegaplaneStores.CompletePreset(ad);
+            }
             else if (ad.jsonKey == "FastBomber1" || ad.jsonKey == "Darkreach")
             {
                 EnsureDarkreachManta(ad, wm, mantaMount);

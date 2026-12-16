@@ -31,8 +31,13 @@ internal static class StationFit
 
     public static bool IsVanguard(string jsonKey) => jsonKey != null && jsonKey.StartsWith("VG_", StringComparison.Ordinal);
 
-    /// <summary>Minimum spacing between two identical racks. Zero leaves adjacent hardpoints free.</summary>
-    public static float RackSpacingM(string jsonKey) => jsonKey == "VG_Remora_ARM1_single" ? 2.1f : 0f;
+    /// <summary>Minimum centre-to-centre spacing for wide folded drone racks. Zero leaves adjacent hardpoints free.</summary>
+    public static float RackSpacingM(string jsonKey) => jsonKey switch
+    {
+        "VG_Remora_ARM1_single" => 2.1f,
+        "VG_Manta_Wing" => 3.0f,
+        _ => 0f,
+    };
 
     public static bool MassFits(float storeMass, float heaviestStock) => heaviestStock <= 0f || storeMass <= heaviestStock * MaxMassRatio;
 

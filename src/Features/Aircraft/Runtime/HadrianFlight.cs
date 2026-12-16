@@ -348,6 +348,10 @@ internal sealed class HadrianController
     {
         if (next == HadrianPhase.Done)
         {
+            // Clear Hadrian's colliders before spawning Fenrir so its initial ground raycast never hits the shell.
+            missile.SetTangible(false);
+            foreach (Collider col in missile.GetComponentsInChildren<Collider>(true))
+                if (col != null) col.enabled = false;
             if (SpawnFenrir())
             {
                 phase = HadrianPhase.Done;
@@ -470,11 +474,17 @@ internal sealed class HadrianController
         if (forward.sqrMagnitude < 1e-4f) forward = heading;
         forward.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, forward);
-        Quaternion rotation = Quaternion.LookRotation(forward, Vector3.up);
 
         Vector3 baseGround = restPos.ToLocalPosition();
-        if (!TryResolveSpawnGround(baseGround, forward, right, fenrirDef.spawnOffset.y, out Vector3 spawnPoint))
-            spawnPoint = baseGround + Vector3.up * (fenrirDef.spawnOffset.y + 0.15f);
+        Vector3 spawnNormal = groundNormal.sqrMagnitude > 1e-4f ? groundNormal.normalized : Vector3.up;
+        if (!TryResolveSpawnGround(baseGround, forward, right, fenrirDef.spawnOffset.y, out Vector3 spawnPoint, out Vector3 resolvedNormal))
+            spawnPoint = baseGround + spawnNormal * (fenrirDef.spawnOffset.y + 0.08f);
+        else
+            spawnNormal = resolvedNormal;
+
+        Vector3 along = Vector3.ProjectOnPlane(forward, spawnNormal);
+        if (along.sqrMagnitude < 1e-4f) along = Vector3.ProjectOnPlane(Vector3.forward, spawnNormal);
+        Quaternion rotation = Quaternion.LookRotation(along.normalized, spawnNormal);
 
         bool hold = HoldPosition || (launcher is Aircraft aircraft && aircraft != null && aircraft.Player != null);
         GroundVehicle spawned = spawner.SpawnVehicle(
@@ -490,7 +500,7 @@ internal sealed class HadrianController
         return spawned != null;
     }
 
-    private static bool TryResolveSpawnGround(Vector3 center, Vector3 forward, Vector3 right, float offsetY, out Vector3 spawnPoint)
+    private static bool TryResolveSpawnGround(Vector3 center, Vector3 forward, Vector3 right, float offsetY, out Vector3 spawnPoint, out Vector3 spawnNormal)
     {
         Vector3[] offsets =
         {
@@ -506,11 +516,13 @@ internal sealed class HadrianController
             if (ProbeGround(probe + Vector3.up * 4f, out Vector3 hit, out Vector3 normal) &&
                 HadrianProfile.SlopeAccepted(normal.y))
             {
-                spawnPoint = hit + Vector3.up * (offsetY + 0.08f);
+                spawnNormal = normal.normalized;
+                spawnPoint = hit + spawnNormal * (offsetY + 0.04f);
                 return true;
             }
         }
         spawnPoint = default;
+        spawnNormal = Vector3.up;
         return false;
     }
 
