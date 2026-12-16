@@ -442,6 +442,43 @@ internal static class CloudReducedTests
             TestRunner.AssertNear(0f, br + bg + bb, 1e-5f, "NaN NightCloudDirect recovers cleanly to zero");
         });
 
+        TestRunner.Run("CloudDynamicLightMath prioritizes top-4 lights, scales night/airbase glow, and rejects non-finite inputs", () =>
+        {
+            var slots = new CloudDynamicLight[CloudDynamicLightMath.MaxLights];
+            int count = 0;
+            // Insert 5 lights: 1 weak far light + 4 stronger lights -> weakest must be evicted.
+            CloudDynamicLightMath.TryInsert(slots, ref count, 0f, 1000f, 0f,
+                new CloudDynamicLight { X = 12000f, Y = 500f, Z = 0f, Radius = 600f, R = 0.3f, G = 0.2f, B = 0.1f, FlashWeight = 0f });
+            CloudDynamicLightMath.TryInsert(slots, ref count, 0f, 1000f, 0f,
+                new CloudDynamicLight { X = 400f, Y = 1000f, Z = 0f, Radius = 500f, R = 2.0f, G = 1.0f, B = 0.4f, FlashWeight = 0.2f });
+            CloudDynamicLightMath.TryInsert(slots, ref count, 0f, 1000f, 0f,
+                new CloudDynamicLight { X = 2000f, Y = 800f, Z = 0f, Radius = 2200f, R = 2.8f, G = 1.4f, B = 0.4f, FlashWeight = 1.0f });
+            CloudDynamicLightMath.TryInsert(slots, ref count, 0f, 1000f, 0f,
+                new CloudDynamicLight { X = 8000f, Y = 2500f, Z = 0f, Radius = 18000f, R = 5.5f, G = 3.5f, B = 1.8f, FlashWeight = 1.0f });
+            CloudDynamicLightMath.TryInsert(slots, ref count, 0f, 1000f, 0f,
+                new CloudDynamicLight { X = 600f, Y = 1100f, Z = 0f, Radius = 800f, R = 2.4f, G = 1.2f, B = 0.4f, FlashWeight = 0.3f });
+            TestRunner.AssertEqual(CloudDynamicLightMath.MaxLights, count, "capped cleanly to 4 GPU slots");
+            for (int i = 0; i < count; i++)
+                TestRunner.Assert(slots[i].R > 1.5f, $"weak distant light evicted from slot {i} (R={slots[i].R:F2})");
+
+            // Invalid/non-finite/negative-channel lights are rejected cleanly.
+            float badScore = CloudDynamicLightMath.EvaluateScore(0f, 0f, 0f,
+                new CloudDynamicLight { X = float.NaN, Y = 0f, Z = 0f, Radius = 1000f, R = 5f, G = 5f, B = 5f });
+            TestRunner.AssertNear(0f, badScore, 1e-5f, "NaN dynamic light scores 0");
+            float badCam = CloudDynamicLightMath.EvaluateScore(float.NaN, 0f, 0f,
+                new CloudDynamicLight { X = 0f, Y = 0f, Z = 0f, Radius = 1000f, R = 5f, G = 5f, B = 5f, FlashWeight = float.NaN });
+            TestRunner.AssertNear(0f, badCam, 1e-5f, "NaN camera/FlashWeight scores 0");
+            float negCol = CloudDynamicLightMath.EvaluateScore(0f, 0f, 0f,
+                new CloudDynamicLight { X = 0f, Y = 0f, Z = 0f, Radius = 1000f, R = 5f, G = -1f, B = 5f });
+            TestRunner.AssertNear(0f, negCol, 1e-5f, "negative RGB channel light scores 0");
+
+            // Airbase night skyglow is strictly off by day and peaks at night.
+            TestRunner.AssertNear(0f, CloudDynamicLightMath.AirbaseGlowWeight(0.20f), 1e-5f, "airbase cloud glow off in daytime");
+            TestRunner.AssertNear(1f, CloudDynamicLightMath.AirbaseGlowWeight(-0.15f), 1e-5f, "airbase cloud glow active at night");
+            TestRunner.Assert(CloudDynamicLightMath.NightBoost(-0.20f) > CloudDynamicLightMath.NightBoost(0.30f),
+                "dynamic lights boost cleanly at night");
+        });
+
         TestRunner.EndSuite();
     }
 }

@@ -254,6 +254,72 @@ internal static class OvercastLook
     }
 }
 
+internal struct CloudDynamicLight
+{
+    public float X, Y, Z;
+    public float Radius;
+    public float R, G, B;
+    public float FlashWeight;
+    public float Score;
+}
+
+internal static class CloudDynamicLightMath
+{
+    public const int MaxLights = 4;
+
+    public static float EvaluateScore(float camX, float camY, float camZ, in CloudDynamicLight light)
+    {
+        if (!Scalar.IsFinite(camX) || !Scalar.IsFinite(camY) || !Scalar.IsFinite(camZ) ||
+            !Scalar.IsFinite(light.X) || !Scalar.IsFinite(light.Y) || !Scalar.IsFinite(light.Z) ||
+            !Scalar.IsFinite(light.Radius) || light.Radius < 50f ||
+            !Scalar.IsFinite(light.R) || !Scalar.IsFinite(light.G) || !Scalar.IsFinite(light.B) ||
+            light.R < 0f || light.G < 0f || light.B < 0f)
+            return 0f;
+        float peak = Math.Max(light.R, Math.Max(light.G, light.B));
+        if (peak <= 0.005f) return 0f;
+        float dx = light.X - camX, dy = light.Y - camY, dz = light.Z - camZ;
+        float dist = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        float reach = light.Radius * 2.5f + 12000f;
+        if (!(dist < reach)) return 0f;
+        // Weight by visual angular power (radius * radiance / (distance + radius)) so nearby flares/afterburners
+        // and huge distant nuclear fireballs/blasts compete fairly for the 4 GPU slots.
+        float angular = light.Radius / (dist + light.Radius * 0.65f);
+        float fw = Scalar.IsFinite(light.FlashWeight) ? Scalar.Clamp01(light.FlashWeight) : 0f;
+        return peak * angular * (1f + 0.5f * fw);
+    }
+
+    public static void TryInsert(CloudDynamicLight[] slots, ref int count, float camX, float camY, float camZ, CloudDynamicLight candidate)
+    {
+        if (slots == null || slots.Length == 0) return;
+        candidate.FlashWeight = Scalar.IsFinite(candidate.FlashWeight) ? Scalar.Clamp01(candidate.FlashWeight) : 0f;
+        float score = EvaluateScore(camX, camY, camZ, candidate);
+        if (!(score > 0.002f)) return;
+        candidate.Score = score;
+        int cap = Math.Min(slots.Length, MaxLights);
+        if (count < cap)
+        {
+            slots[count++] = candidate;
+            return;
+        }
+        int worst = 0;
+        float worstScore = slots[0].Score;
+        for (int i = 1; i < cap; i++)
+        {
+            if (slots[i].Score < worstScore) { worstScore = slots[i].Score; worst = i; }
+        }
+        if (score > worstScore) slots[worst] = candidate;
+    }
+
+    public static float NightBoost(float sunHeight)
+    {
+        float night = OvercastLook.Night(sunHeight);
+        return 1f + 0.75f * night;
+    }
+
+    public static float AirbaseGlowWeight(float sunHeight) =>
+        Scalar.IsFinite(sunHeight) ? 1f - WeatherMath.Smoothstep(-0.08f, 0.02f, sunHeight) : 0f;
+}
+
 internal static class AtmosphericSurfaceMath
 {
     internal static float AdvanceWetness(float wetness, float rain, float seconds)

@@ -99,6 +99,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
 
     private readonly ManualLogSource logger;
     private readonly CloudVolumeUniforms uniforms = new CloudVolumeUniforms();
+    private readonly CloudDynamicLights dynamicLights = new CloudDynamicLights();
     private readonly CloudReducedPass pass = new CloudReducedPass();
     private readonly CloudProbePass probePass = new CloudProbePass();
     private readonly CloudCache cache = new CloudCache();
@@ -299,6 +300,9 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             DeltaTime = Time.deltaTime,
         };
         uniforms.Apply(material, field, frame, noise, detailNoise, steerField);
+        float dynFlashDelta = dynamicLights.UpdateAndApply(material, global.AsVector3(), sunHeight, Time.time);
+        if (dynFlashDelta > 0.001f)
+            Shader.SetGlobalFloat(FlashChangeId, Mathf.Max(Shader.GetGlobalFloat(FlashChangeId), dynFlashDelta));
         Light = new CloudLight { Sun = frame.SunDirection.normalized, SunColor = frame.SunColor * 0.75f, Ambient = frame.Ambient,
             Ground = frame.Ground, Fog = frame.Fog, Extinction = frame.Extinction };
         LightFrame = Time.frameCount;
@@ -487,6 +491,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         pass.Dispose();
         cache.Dispose();
         bakedKey = null;
+        dynamicLights.Reset(material);
         if (root != null) UnityEngine.Object.Destroy(root);
         if (material != null) UnityEngine.Object.Destroy(material);
         if (compositeMaterial != null) UnityEngine.Object.Destroy(compositeMaterial);

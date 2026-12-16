@@ -261,8 +261,8 @@ internal sealed class SunDisc
 
 internal sealed class SunShaftsPass : ScriptableRenderPass, IDisposable
 {
-    internal static float Reach = 0.78f, Strength = 0.22f;
-    internal static float GlowRadius = 0.32f;
+    internal static float Reach = 0.80f, Strength = 0.25f;
+    internal static float GlowRadius = 0.36f;
 
     private static readonly int A = Shader.PropertyToID("_BoscaliShaftsA"), B = Shader.PropertyToID("_BoscaliShaftsB");
     private static readonly int SunId = Shader.PropertyToID("_ShaftSun"), ParamsId = Shader.PropertyToID("_ShaftParams");
@@ -302,7 +302,7 @@ internal sealed class SunShaftsPass : ScriptableRenderPass, IDisposable
         float elevation = Mathf.Asin(Mathf.Clamp(toSun.y, -1f, 1f)) * Mathf.Rad2Deg;
         float golden = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-2f, 5f, elevation)) *
             (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(10f, 26f, elevation)));
-        hazeScale = 1f + Mathf.Clamp01(haze) * (0.35f + 0.65f * golden);
+        hazeScale = (1f + Mathf.Clamp01(haze) * (0.35f + 0.65f * golden)) * (1f + 0.30f * golden);
         float altitude = view.transform.GlobalPosition().y;
         SunDiscMath.Transmission(elevation, altitude, out float r, out float g, out float b);
         float overcast = Mathf.InverseLerp(OvercastLook.SunFloor, 1f, RainAtmosphere.CurrentSunScale);

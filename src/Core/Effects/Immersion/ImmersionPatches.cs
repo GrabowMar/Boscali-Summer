@@ -366,11 +366,17 @@ internal static class ExplosionMufflePatch
     {
         try
         {
-            if (CockpitImmersionService.IsCockpitActive && ___audioSource != null)
+            if (___audioSource != null)
             {
-                CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
-                Camera eye = cameraState != null ? cameraState.mainCamera : null;
-                if (eye != null) ExplosionFlash.Report(___audioSource.transform.position, eye.transform.position);
+                Vector3 localPos = ___audioSource.transform.position;
+                Vector3 globalPos = Datum.origin != null ? localPos.ToGlobalPosition().AsVector3() : localPos;
+                WeatherState.ReportBlastFlash(globalPos, Time.time);
+                if (CockpitImmersionService.IsCockpitActive)
+                {
+                    CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+                    Camera eye = cameraState != null ? cameraState.mainCamera : null;
+                    if (eye != null) ExplosionFlash.Report(localPos, eye.transform.position);
+                }
             }
             if (!WorldFx.MuffleArmed || !CockpitImmersionService.IsCockpitActive || ___audioSource == null || ___filter == null) return;
             ___audioSource.bypassEffects = false;

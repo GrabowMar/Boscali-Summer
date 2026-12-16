@@ -183,6 +183,50 @@ internal static class WeatherState
     private static float nuclearFlashYield;
     private static float nuclearFlashAt = -100f;
 
+    public const int MaxBlastFlashes = 4;
+    private struct BlastFlashEntry
+    {
+        public Vector3 GlobalPos;
+        public float Time;
+        public float Radius;
+        public float Intensity;
+    }
+    private static readonly BlastFlashEntry[] blastFlashes = new BlastFlashEntry[MaxBlastFlashes];
+    private static int blastWriteIndex;
+
+    public static void ReportBlastFlash(Vector3 globalPos, float now, float radius = 2200f, float intensity = 1f)
+    {
+        if (!Scalar.IsFinite(globalPos.x) || !Scalar.IsFinite(globalPos.y) || !Scalar.IsFinite(globalPos.z) || !Scalar.IsFinite(now)) return;
+        int slot = blastWriteIndex++ & (MaxBlastFlashes - 1);
+        blastFlashes[slot] = new BlastFlashEntry
+        {
+            GlobalPos = globalPos,
+            Time = now,
+            Radius = Scalar.IsFinite(radius) && radius > 100f ? radius : 2200f,
+            Intensity = Scalar.IsFinite(intensity) && intensity > 0f ? intensity : 1f,
+        };
+    }
+
+    public static int ReadBlastFlashes(float now, Vector4[] positionsAndRadius, float[] gains)
+    {
+        if (positionsAndRadius == null || gains == null) return 0;
+        int limit = positionsAndRadius.Length < gains.Length ? positionsAndRadius.Length : gains.Length;
+        int count = 0;
+        for (int i = 0; i < MaxBlastFlashes && count < limit; i++)
+        {
+            BlastFlashEntry entry = blastFlashes[i];
+            if (entry.Intensity <= 0f || now < entry.Time) continue;
+            float age = now - entry.Time;
+            if (age > 2.2f) continue;
+            float gain = entry.Intensity * (float)System.Math.Exp(-age / 0.42f);
+            if (gain <= 0.02f) continue;
+            positionsAndRadius[count] = new Vector4(entry.GlobalPos.x, entry.GlobalPos.y, entry.GlobalPos.z, entry.Radius);
+            gains[count] = gain;
+            count++;
+        }
+        return count;
+    }
+
     public static void ReportNuclearFlash(Vector3 globalPos, float yieldKt, float now)
     {
         if (yieldKt < NuclearBlastMath.MinYieldKt) return;
@@ -324,6 +368,8 @@ internal static class WeatherState
         nuclearFlashGlobal = Vector3.zero;
         nuclearFlashYield = 0f;
         nuclearFlashAt = -100f;
+        Array.Clear(blastFlashes, 0, blastFlashes.Length);
+        blastWriteIndex = 0;
     }
 
     public static void ClearBindings()
@@ -338,6 +384,8 @@ internal static class WeatherState
         nuclearFlashGlobal = Vector3.zero;
         nuclearFlashYield = 0f;
         nuclearFlashAt = -100f;
+        Array.Clear(blastFlashes, 0, blastFlashes.Length);
+        blastWriteIndex = 0;
         MapClimate.Current = () => null;
         CloudVolume.Unbind();
         Director.Unbind();
