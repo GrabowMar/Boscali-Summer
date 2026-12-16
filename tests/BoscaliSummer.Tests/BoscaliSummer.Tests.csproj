@@ -75,6 +75,7 @@
     <Compile Include="$(RepoSrc)/Core/Math/Deterministic.cs" Link="Core/Math/Deterministic.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/CloudClearance.cs" Link="Core/Math/CloudClearance.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Buildings/BuildingDamagePolicies.cs" Link="Core/Effects/Buildings/BuildingDamagePolicies.cs" />
+    <Compile Include="$(RepoSrc)/Core/Effects/Immersion/MissileThreatRules.cs" Link="Core/Effects/Immersion/MissileThreatRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Chatter/ChatterTypes.cs" Link="Core/Ai/Chatter/ChatterTypes.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/FlightTypes.cs" Link="Core/Ai/Flight/Control/FlightTypes.cs" />
@@ -187,10 +188,23 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/StationFitDomain.cs" Link="Features/Aircraft/Domain/StationFitDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/DroneInventoryDomain.cs" Link="Features/Aircraft/Domain/DroneInventoryDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SkyParams.cs" Link="Features/World/Domain/SkyParams.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SkyLibrary.cs" Link="Features/World/Domain/SkyLibrary.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherAtmosphereModel.cs" Link="Features/World/Domain/WeatherAtmosphereModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherField.cs" Link="Features/World/Domain/WeatherField.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherForecast.cs" Link="Features/World/Domain/WeatherForecast.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/MetOfficeDomain.cs" Link="Features/World/Domain/MetOfficeDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherKey.cs" Link="Features/World/Domain/WeatherKey.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherLattices.cs" Link="Features/World/Domain/WeatherLattices.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherTape.cs" Link="Features/World/Domain/WeatherTape.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherVisualMath.cs" Link="Features/World/Domain/WeatherVisualMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherAudioModel.cs" Link="Features/World/Domain/WeatherAudioModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Visuals/CloudNoise3D.cs" Link="Features/World/Visuals/CloudNoise3D.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapTerrainField.cs" Link="Features/World/Domain/MapTerrainField.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MinHeap.cs" Link="Features/World/Domain/MinHeap.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/TerrainModels.cs" Link="Features/Command/Domain/TerrainModels.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/AudioCullingRules.cs" Link="Features/Cockpit/Domain/AudioCullingRules.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Test Project Sources">

@@ -88,6 +88,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private WeatherVolumeDressing flightClouds;
     private readonly HeatDistortionSorting heatHaze = new HeatDistortionSorting();
     private readonly LightningDirector lightning = new LightningDirector();
+    private readonly float[] oceanCoreX = new float[4], oceanCoreZ = new float[4], oceanCoreRing = new float[4], oceanCoreStrength = new float[4];
     private bool lightningSuspended;
     internal bool LightningSuppressed => lightningSuspended || NuclearAftermath.Active;
     private readonly SkyPhenomena phenomena = new SkyPhenomena();
@@ -102,6 +103,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private float cloudPunch;
     private bool wasInCloud;
     private float heightAboveGround;
+    private float seaAltitudeM;
+    private bool overWater;
     private bool sheltered;
     private FlightEnvironmentSnapshot environmentSnapshot;
     private int environmentGeneration = 1;
@@ -149,6 +152,22 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     internal Texture2D OceanWeatherMap => flightClouds != null ? flightClouds.NearWeatherMap : null;
     internal Texture2D OceanWeatherProfiles => flightClouds != null ? flightClouds.NearWeatherProfiles : null;
     internal float OceanWeatherSpan => flightClouds != null ? flightClouds.NearMapSpan : 0f;
+
+    internal int FillOceanStormCores(float globalX, float globalZ, float range, Vector4[] destGlobal, out float maxStrength)
+    {
+        maxStrength = 0f;
+        WeatherField built = Field;
+        if (!IsEnabled || built == null || destGlobal == null || destGlobal.Length == 0) return 0;
+        int cap = Mathf.Min(destGlobal.Length, oceanCoreX.Length);
+        int count = built.FillNearestStormCores(globalX, globalZ, range, oceanCoreX, oceanCoreZ, oceanCoreRing, oceanCoreStrength, cap);
+        for (int i = 0; i < count; i++)
+        {
+            float s = oceanCoreStrength[i];
+            if (s > maxStrength) maxStrength = s;
+            destGlobal[i] = new Vector4(oceanCoreX[i], oceanCoreZ[i], oceanCoreRing[i], s);
+        }
+        return count;
+    }
 
     public bool IsEnabled => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("weather");
 
@@ -233,6 +252,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         nextShelterCheck = 0f;
         rainExposure = 1f;
         heightAboveGround = 0f;
+        seaAltitudeM = 0f;
+        overWater = false;
         sheltered = false;
         cachedForecast = null;
         lastForecastSampleTime = -999f;

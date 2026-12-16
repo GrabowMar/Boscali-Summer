@@ -382,6 +382,18 @@ internal static class WaspHornetStore
         foreach (Renderer r in template.GetComponentsInChildren<Renderer>(true))
             r.enabled = false;
         template.info = tubeInfo;
+        if (template.deploySound == null)
+        {
+            WeaponMount soundDonor = RuntimeStores.FindMount("AGM1_single");
+            MountedMissile donorTube = soundDonor != null && soundDonor.prefab != null
+                ? soundDonor.prefab.GetComponentInChildren<MountedMissile>(true)
+                : null;
+            if (donorTube != null && donorTube.deploySound != null)
+            {
+                template.deploySound = donorTube.deploySound;
+                template.deployVolume = donorTube.deployVolume > 0f ? donorTube.deployVolume : 0.45f;
+            }
+        }
 
         Vector2 firstOffset = offsetAt(0);
         template.transform.localPosition = new Vector3(firstOffset.x, firstOffset.y, baseLocalPos.z);
@@ -475,7 +487,7 @@ internal sealed class WaspSmartSeeker : MissileSeeker
     private float nextCheckAt;
     private bool tracking;
 
-    public override string GetSeekerType() => "Optical / Laser";
+    public override string GetSeekerType() => "Laser";
 
     public override float GetMinSpeed() => 60f;
 
@@ -486,6 +498,7 @@ internal sealed class WaspSmartSeeker : MissileSeeker
         lastKnownVel = target != null && target.rb != null ? target.rb.velocity : Vector3.zero;
         airTarget = target is Aircraft || target is Missile;
         tracking = target != null && !target.disabled;
+        missile.seekerMode = tracking ? Missile.SeekerMode.activeLock : Missile.SeekerMode.passive;
         missile.Arm();
         if (airTarget && target != null && target.rb != null)
             missile.SetProxyFuse(target.transform, target.rb);

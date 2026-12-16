@@ -79,10 +79,9 @@ internal sealed partial class WeatherManager
             HighAltitudeSky.Clear();
         }
         float skyHeight = renderView != null ? renderView.transform.position.GlobalY() : 0f;
-        float skyHaze = Mathf.Clamp01(Mathf.InverseLerp(80f, 10f, localWeather.VisibilityKm) +
-            atmosHaze * 0.45f * Mathf.Exp(-Mathf.Max(0f, skyHeight) / 2500f));
+        float skyHaze = OvercastLook.SkyHaze(localWeather.VisibilityKm, atmosHaze, skyHeight);
         skyAtmosphere.Tick(LevelInfo.i, renderView, wantClouds && flightClouds != null && flightClouds.Active,
-            skyHaze, atmosphere.LastNightLight);
+            skyHaze, atmosphere.LastNightLight, cloudShade);
 
         LevelInfo terrainLevel = LevelInfo.i;
         if (liveWeather && settings.TerrainRainEnabled.Value)
@@ -197,10 +196,16 @@ internal sealed partial class WeatherManager
             int hits = Physics.RaycastNonAlloc(currentCam.transform.position, Vector3.up, shelterHits,
                 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             sheltered = HasShelter(shelterHits, hits, localAircraft != null ? localAircraft.transform : null, cockpitRoot);
-            heightAboveGround = Mathf.Max(0f, currentCam.transform.position.y - Datum.LocalSeaY);
-            if (Physics.Raycast(currentCam.transform.position, Vector3.down, out RaycastHit groundHit,
-                8000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+            seaAltitudeM = currentCam.transform.position.y - Datum.LocalSeaY;
+            heightAboveGround = Mathf.Max(0f, seaAltitudeM);
+            bool hasGround = Physics.Raycast(currentCam.transform.position, Vector3.down, out RaycastHit groundHit,
+                8000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+            if (hasGround)
                 heightAboveGround = Mathf.Min(heightAboveGround, groundHit.distance);
+
+            LevelInfo currentLevel = LevelInfo.i;
+            bool mapHasOcean = currentLevel != null && currentLevel.ocean != null && currentLevel.ocean.gameObject.activeInHierarchy;
+            overWater = mapHasOcean && (!hasGround || groundHit.point.y <= Datum.LocalSeaY + 1.5f || cameras.followingUnit is Ship);
         }
         rainExposure = Mathf.MoveTowards(rainExposure, sheltered ? 0f : 1f, Time.deltaTime * 2f);
 
@@ -282,9 +287,15 @@ internal sealed partial class WeatherManager
         WeatherState.StormFlash = !settings.ReducedFlashes.Value && bolts ? lightning.FlashA : Vector4.zero;
 
         float cloudMist = RainVisualsEnabled ? cloudMoisture * rainExposure : 0f;
+        float horizontalWindSpeed = new Vector2(currentWind.x, currentWind.z).magnitude;
+        float gustSpeed = Mathf.Max(0f, localWeather.Gust);
+        bool wantWeatherAudio = settings.RainAudioEnabled.Value && !underwaterView &&
+            (incomingRain > 0.015f || (isCockpit && cloudMoisture > 0.02f) ||
+             horizontalWindSpeed + gustSpeed * 0.65f > 3.2f ||
+             (overWater && seaAltitudeM >= -1.5f && seaAltitudeM < 480f));
         bool wantSystems = visualIntensity > 0.02f || canopyWetness > 0.001f || cloudMist > 0.02f ||
             (RainVisualsEnabled && settings.CanopyRainEnabled.Value && glassMoisture > 0.001f) ||
-            (settings.RainAudioEnabled.Value && (incomingRain > 0.02f || (isCockpit && cloudMoisture > 0.02f)));
+            wantWeatherAudio;
         if (rainRoot == null && !wantSystems) return;
         if (rainRoot == null) EnsureRainSystems();
 
@@ -314,9 +325,30 @@ internal sealed partial class WeatherManager
                 settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow);
         }
 
-        if (rainSound != null) rainSound.UpdateAudio(incomingRain * (1f - 0.85f * snow), Mathf.Max(cloudMoisture, cloudPunch), glassMoisture, isCockpit,
-            settings.RainAudioEnabled.Value && !underwaterView, cameras.followingUnit is Aircraft ? ias : 0f,
-            heightAboveGround, rainExposure, snow);
+        if (rainSound != null)
+        {
+            float windRightDot = horizontalWindSpeed > 0.5f
+                ? Vector3.Dot(new Vector3(currentWind.x, 0f, currentWind.z) / horizontalWindSpeed, currentCam.transform.right)
+                : 0f;
+            var ambienceInput = new WeatherAmbienceInput
+            {
+                Rain01 = incomingRain,
+                CloudMoisture01 = Mathf.Max(cloudMoisture, cloudPunch),
+                Snow01 = snow,
+                WindSpeedMps = horizontalWindSpeed,
+                GustMps = gustSpeed,
+                Turbulence01 = Mathf.Clamp01(localWeather.Turbulence),
+                WindRightDot = windRightDot,
+                Cockpit = isCockpit,
+                AirspeedMps = cameras.followingUnit is Aircraft ? ias : 0f,
+                HeightAboveGroundM = heightAboveGround,
+                SeaAltitudeM = seaAltitudeM,
+                OverWater = overWater,
+                Exposure01 = rainExposure,
+                TimeSeconds = Time.unscaledTime,
+            };
+            rainSound.UpdateAudio(in ambienceInput, settings.RainAudioEnabled.Value && !underwaterView);
+        }
 
         Vector3 glassAirflow = currentWind - airVel;
         float speedNorm = Mathf.Clamp01(glassAirflow.magnitude / 250f);

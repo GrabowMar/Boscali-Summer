@@ -171,6 +171,38 @@ internal static class OvercastLook
         b = (b + (lum * 1.5f - b) * pull) * k;
     }
 
+    public static void NightCloudDirect(bool isMoon, ref float r, ref float g, ref float b)
+    {
+        if (!isMoon) return;
+        if (!Scalar.IsFinite(r) || !Scalar.IsFinite(g) || !Scalar.IsFinite(b)) { r = g = b = 0f; return; }
+        const float scale = 0.44f; // sRGB 0.44 (~0.165x linear radiance) so full moonlight sculpts silver crests without glowing like daylight
+        const float pull = 0.78f;
+        float lum = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+        r = Math.Max(0f, (r + (lum * 0.80f - r) * pull) * scale);
+        g = Math.Max(0f, (g + (lum * 0.94f - g) * pull) * scale);
+        b = Math.Max(0f, (b + (lum * 1.15f - b) * pull) * scale);
+    }
+
+    public static void NightCloudFill(float sunHeight, ref float ambR, ref float ambG, ref float ambB,
+        ref float gndR, ref float gndG, ref float gndB)
+    {
+        float night = Night(sunHeight);
+        if (night <= 0f) return;
+        if (!Scalar.IsFinite(ambR) || !Scalar.IsFinite(ambG) || !Scalar.IsFinite(ambB)) ambR = ambG = ambB = 0f;
+        if (!Scalar.IsFinite(gndR) || !Scalar.IsFinite(gndG) || !Scalar.IsFinite(gndB)) gndR = gndG = gndB = 0f;
+        float ambK = 1f - 0.40f * night;
+        float gndK = 1f - 0.58f * night;
+        float pull = 0.65f * night;
+        float aLum = 0.2126f * ambR + 0.7152f * ambG + 0.0722f * ambB;
+        ambR = Math.Max(0f, (ambR + (aLum * 0.74f - ambR) * pull) * ambK);
+        ambG = Math.Max(0f, (ambG + (aLum * 0.92f - ambG) * pull) * ambK);
+        ambB = Math.Max(0f, (ambB + (aLum * 1.24f - ambB) * pull) * ambK);
+        float gLum = 0.2126f * gndR + 0.7152f * gndG + 0.0722f * gndB;
+        gndR = Math.Max(0f, (gndR + (gLum * 0.76f - gndR) * pull) * gndK);
+        gndG = Math.Max(0f, (gndG + (gLum * 0.92f - gndG) * pull) * gndK);
+        gndB = Math.Max(0f, (gndB + (gLum * 1.18f - gndB) * pull) * gndK);
+    }
+
     public static float SunScale(float shade) => 1f - (1f - SunFloor) * Scalar.Clamp01(shade);
 
     public static void Tint(float shade, ref float r, ref float g, ref float b)
@@ -203,13 +235,22 @@ internal static class OvercastLook
         if (!Scalar.IsFinite(amount) || !Scalar.IsFinite(sunHeight) || !Scalar.IsFinite(shade) || !Scalar.IsFinite(altitude) || amount <= 0f) return;
         float golden = GoldenHour(sunHeight);
         if (golden <= 0f) return;
-        float alt = (float)Math.Exp(-Math.Max(0f, altitude) / 2200f);
-        float k = Scalar.Clamp01(amount) * golden * (1f - Scalar.Clamp01(shade) * 0.7f) * alt * 0.42f;
+        float alt = (float)Math.Exp(-Math.Max(0f, altitude) / 5500f);
+        float k = Scalar.Clamp01(amount) * golden * (1f - Scalar.Clamp01(shade) * 0.7f) * alt * 0.48f;
         if (k <= 0f) return;
         float lum = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-        r += (lum * 1.20f - r) * k;
+        r += (lum * 1.24f - r) * k;
         g += (lum * 0.99f - g) * k;
-        b += (lum * 0.81f - b) * k;
+        b += (lum * 0.76f - b) * k;
+    }
+
+    public static float SkyHaze(float visibilityKm, float atmosHaze, float altitude)
+    {
+        float vis = Scalar.IsFinite(visibilityKm) ? visibilityKm : 50f;
+        float visHaze = 1f - WeatherMath.Smoothstep(6f, 48f, vis);
+        float ah = Scalar.IsFinite(atmosHaze) ? Scalar.Clamp01(atmosHaze) : 0f;
+        float h = Scalar.IsFinite(altitude) ? Math.Max(0f, altitude) : 0f;
+        return Scalar.Clamp01(visHaze + ah * 0.42f * (float)Math.Exp(-h / 3500f));
     }
 }
 
@@ -385,8 +426,8 @@ internal static class SeaState
     internal const int SwellCount = 4;
     private const double Gravity = 9.81;
     private const double LongestWave = 320.0, WaveRatio = 0.76;
-    internal const float HeightCap = 4.5f;
-    private const double WindCap = 15.5;
+    internal const float HeightCap = 11.5f;
+    private const double WindCap = 28.0;
     internal const float SwellHeight = 0.7f;
     internal const float CalmFloor = 3.5f;
 
@@ -402,10 +443,18 @@ internal static class SeaState
     }
 
     internal static float SeaWind(float nativeWind, float cover, float rain)
-        => Math.Max(Math.Max(nativeWind, CalmFloor), 5f * Scalar.Clamp01(cover) + 17f * Scalar.Clamp01(rain));
+        => SeaWind(nativeWind, cover, rain, 0f, 0f);
+
+    internal static float SeaWind(float nativeWind, float cover, float rain, float stormCore, float gust)
+    {
+        float stormForce = 5f * Scalar.Clamp01(cover) + 20f * Scalar.Clamp01(rain)
+            + 13f * Scalar.Clamp01(stormCore) + 0.65f * Math.Max(0f, gust);
+        float clampedStorm = Math.Min(35f, stormForce);
+        return Math.Max(Math.Max(nativeWind, CalmFloor), clampedStorm);
+    }
 
     internal static float SeaWindFromConditions(float nativeWind, float conditions)
-        => Math.Max(Math.Max(nativeWind, CalmFloor), 22f * WeatherMath.Smoothstep(0.75f, 1f, conditions));
+        => Math.Max(Math.Max(nativeWind, CalmFloor), 26f * WeatherMath.Smoothstep(0.70f, 1f, conditions));
 
     internal static float Ease(float current, float target, float dt)
     {
@@ -420,7 +469,7 @@ internal static class SeaState
         double grown = u / Math.Pow(1.0 + Math.Pow(u / WindCap, 4), 0.25);
         double peak = 0.877 * Gravity / grown;
         double peakLength = 2.0 * Math.PI * Gravity / (peak * peak);
-        float chop = 1f + 0.8f * Storminess(wind);
+        float chop = 1f + 1.45f * Storminess(wind);
 
         double band = (Math.Sqrt(1.0 / WaveRatio) - Math.Sqrt(WaveRatio)) / 2.0;
         for (int i = 0; i < WaveCount; i++)
@@ -447,9 +496,9 @@ internal static class SeaState
         return (float)(4.0 * Math.Sqrt(sum));
     }
 
-    internal static float Steepness(float wind) => Scalar.Lerp(0.35f, 0.85f, WeatherMath.Smoothstep(6f, 22f, wind));
+    internal static float Steepness(float wind) => Scalar.Lerp(0.35f, 0.95f, WeatherMath.Smoothstep(6f, 24f, wind));
 
-    internal static float Whitecaps(float wind) => (float)Math.Min(0.18, 3.84e-6 * Math.Pow(Math.Max(wind, 0f), 3.41));
+    internal static float Whitecaps(float wind) => (float)Math.Min(0.48, 4.5e-6 * Math.Pow(Math.Max(wind, 0f), 3.45));
 
     internal static float WhitecapSigma(float coverage)
     {
@@ -458,10 +507,10 @@ internal static class SeaState
         return (float)(t - (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1.0 + 1.432788 * t + 0.189269 * t * t + 0.001308 * t * t * t));
     }
 
-    internal static float Streaks(float wind) => WeatherMath.Smoothstep(14f, 22f, wind);
-    internal static float Ripples(float wind) => Scalar.Lerp(0.25f, 1f, WeatherMath.Smoothstep(1f, 12f, wind));
-    internal static float Roughness(float wind) => Scalar.Lerp(0.03f, 0.1f, WeatherMath.Smoothstep(2f, 20f, wind));
-    internal static float Storminess(float wind) => WeatherMath.Smoothstep(9f, 22f, wind);
+    internal static float Streaks(float wind) => WeatherMath.Smoothstep(11f, 22f, wind);
+    internal static float Ripples(float wind) => Scalar.Lerp(0.25f, 1.70f, WeatherMath.Smoothstep(1f, 24f, wind));
+    internal static float Roughness(float wind) => Scalar.Lerp(0.03f, 0.12f, WeatherMath.Smoothstep(2f, 24f, wind));
+    internal static float Storminess(float wind) => WeatherMath.Smoothstep(9f, 24f, wind);
     internal static float SprayCeiling(float radius) => 18f + 1.6f * Math.Max(radius, 0f);
 
     internal static float SprayIntensity(float heightAboveSea, float speed, float radius)
@@ -486,4 +535,56 @@ internal static class SeaState
     internal static float ScatterStrength(float storminess, float cover, float sunElevation)
         => Scalar.Lerp(1.0f, 0.32f, Scalar.Clamp01(cover) * 0.7f + Scalar.Clamp01(storminess) * 0.3f)
             * WeatherMath.Smoothstep(-0.04f, 0.22f, sunElevation);
+
+    internal static float AmbientSeaWind(float nativeWind, float backgroundCover)
+    {
+        float w = Scalar.IsFinite(nativeWind) ? nativeWind : 0f;
+        float bg = Scalar.IsFinite(backgroundCover) ? Scalar.Clamp01(backgroundCover) : 0f;
+        return Math.Max(Math.Max(w, CalmFloor), CalmFloor + 1.5f * bg);
+    }
+
+    internal static float StormPeakWind(float ambientWind, float maxNearbyStormStrength, float localTargetWind)
+    {
+        float amb = Scalar.IsFinite(ambientWind) ? Math.Max(ambientWind, CalmFloor) : CalmFloor;
+        float loc = Scalar.IsFinite(localTargetWind) ? Math.Max(localTargetWind, amb) : amb;
+        float s = Scalar.IsFinite(maxNearbyStormStrength) ? Scalar.Clamp01(maxNearbyStormStrength) : 0f;
+        float coreWind = s > 0.02f ? Scalar.Lerp(amb, 31f, WeatherMath.Smoothstep(0.05f, 0.75f, s)) : amb;
+        return Math.Min(35f, Math.Max(loc, coreWind));
+    }
+
+    internal static float SpatialStormFactor(float cellShape, float rain01, float coreFoot, float outflowArc)
+    {
+        float cell = Scalar.IsFinite(cellShape) ? Scalar.Clamp01(cellShape) : 0f;
+        float rain = Scalar.IsFinite(rain01) ? Scalar.Clamp01(rain01) : 0f;
+        float cf = Scalar.IsFinite(coreFoot) ? Scalar.Clamp01(coreFoot) : 0f;
+        float oa = Scalar.IsFinite(outflowArc) ? Scalar.Clamp01(outflowArc) : 0f;
+        float rainGate = WeatherMath.Smoothstep(0.04f, 0.35f, rain);
+        float rainStorm = rainGate * (0.50f + 0.50f * cell);
+        return Scalar.Clamp01(Math.Max(Math.Max(cf, oa), rainStorm));
+    }
+
+    internal static float NormalizedSteepness(float wind, float[] amplitudes)
+    {
+        float steep = Steepness(wind);
+        float leanSum = 0f;
+        int n = Math.Min(WaveCount, amplitudes.Length);
+        for (int i = 0; i < n; i++)
+            leanSum += steep * (float)(2.0 * Math.PI / Wavelength(i)) * amplitudes[i];
+        return leanSum > 0.98f ? steep * 0.98f / leanSum : steep;
+    }
+
+    internal static float ShipBowSprayIntensity(float speed, float waveHeight, float stormIntensity)
+    {
+        if (!Scalar.IsFinite(speed) || !Scalar.IsFinite(waveHeight) || !Scalar.IsFinite(stormIntensity)) return 0f;
+        float spd = WeatherMath.Smoothstep(2.5f, 11f, speed);
+        float sea = Math.Max(WeatherMath.Smoothstep(1.4f, 4.5f, waveHeight), WeatherMath.Smoothstep(0.2f, 1f, stormIntensity));
+        return Scalar.Clamp01(spd * sea);
+    }
+
+    internal static float MissileSprayIntensity(float heightAboveSea, float speed)
+    {
+        if (!Scalar.IsFinite(heightAboveSea) || !Scalar.IsFinite(speed) || heightAboveSea < 0.2f || heightAboveSea > 28f) return 0f;
+        float low = 1f - Scalar.Clamp01((heightAboveSea - 0.5f) / 27.5f);
+        return Scalar.Clamp01(low * (float)Math.Sqrt(low) * WeatherMath.Smoothstep(60f, 180f, speed));
+    }
 }

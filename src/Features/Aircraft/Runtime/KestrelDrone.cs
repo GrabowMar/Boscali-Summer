@@ -132,12 +132,49 @@ internal sealed class KestrelDrone : MonoBehaviour
         if (m == null) return;
         m.mass = KestrelProfile.Mass;
         m.RCS = KestrelProfile.RadarSize;
+        AudioSource[] rootAudio = null;
         if (m.motors != null)
+        {
             for (int i = 0; i < m.motors.Length; i++)
             {
-                m.motors[i].thrust = KestrelProfile.Thrust;
-                m.motors[i].burnTime = KestrelProfile.HardCap;
+                Missile.Motor motor = m.motors[i];
+                if (motor == null) continue;
+                motor.thrust = KestrelProfile.Thrust;
+                motor.burnTime = KestrelProfile.HardCap;
+                if (motor.fuelMass <= 0f)
+                    motor.fuelMass = KestrelProfile.Mass * 0.25f;
+
+                if (i == 0 && (motor.audioSources == null || motor.audioSources.Length == 0))
+                {
+                    if (rootAudio == null) rootAudio = m.GetComponents<AudioSource>();
+                    if (rootAudio != null && rootAudio.Length > 0)
+                    {
+                        int loopCount = 0;
+                        AudioSource startSrc = null;
+                        for (int a = 0; a < rootAudio.Length; a++)
+                        {
+                            AudioSource src = rootAudio[a];
+                            if (src == null) continue;
+                            if (src.loop) loopCount++;
+                            else if (startSrc == null) startSrc = src;
+                        }
+                        if (loopCount > 0)
+                        {
+                            var loops = new AudioSource[loopCount];
+                            int w = 0;
+                            for (int a = 0; a < rootAudio.Length; a++)
+                            {
+                                AudioSource src = rootAudio[a];
+                                if (src != null && src.loop) loops[w++] = src;
+                            }
+                            motor.audioSources = loops;
+                        }
+                        if (motor.startupSource == null && startSrc != null)
+                            motor.startupSource = startSrc;
+                    }
+                }
             }
+        }
     }
 
     public void TickHost()

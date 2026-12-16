@@ -61,7 +61,7 @@ internal sealed class AtmosphereSky : IClientEffect
     public void ReleaseFx() => Restore();
     public void DescribeFx(IDictionary<string, object> state) => state["fx.atmosphere-sky.active"] = material != null;
 
-    internal void Tick(LevelInfo level, Camera camera, bool enabled, float haze, float nightLight)
+    internal void Tick(LevelInfo level, Camera camera, bool enabled, float haze, float nightLight, float cloudShade = 0f)
     {
         if (!enabled || level == null || camera == null || Application.isBatchMode)
         { Restore(); return; }
@@ -85,11 +85,13 @@ internal sealed class AtmosphereSky : IClientEffect
             material.shader = skyShader;
             material.renderQueue = 1000;
         }
-        Vector3 sun = level.sun != null ? -level.sun.transform.forward : Vector3.up;
+        Vector3 rawSun = level.sun != null ? -level.sun.transform.forward : Vector3.up;
+        Vector3 sun = rawSun.sqrMagnitude > 1e-4f ? rawSun.normalized : Vector3.up;
         Light moon = level.moon;
-        Vector3 moonDirection = moon != null ? -moon.transform.forward : Vector3.down;
+        Vector3 rawMoon = moon != null ? -moon.transform.forward : Vector3.down;
+        Vector3 moonDirection = rawMoon.sqrMagnitude > 1e-4f ? rawMoon.normalized : Vector3.down;
         float moonlight = moon != null && moon.isActiveAndEnabled && moonDirection.y > 0f ? Mathf.Clamp01(moon.intensity * 2f) : 0f;
-        material.SetVector("_SkyView", new Vector4(Mathf.Max(0f, camera.transform.position.GlobalY()), moonlight, nightLight, Mathf.Clamp01(haze)));
+        material.SetVector("_SkyView", new Vector4(Mathf.Max(0f, camera.transform.position.GlobalY()), Mathf.Clamp01(cloudShade), nightLight, Mathf.Clamp01(haze)));
         material.SetVector("_SkySun", new Vector4(sun.x, sun.y, sun.z, 0f));
         material.SetVector("_SkyMoon", new Vector4(moonDirection.x, moonDirection.y, moonDirection.z, moonlight));
         Color fog = RenderSettings.fogColor.linear;

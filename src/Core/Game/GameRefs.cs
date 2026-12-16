@@ -130,8 +130,11 @@ internal static class GameRefs
 
         public static readonly Type ThreatListMissileAlarmType = AccessTools.Inner(typeof(ThreatList), "MissileAlarm");
 
-        public static readonly MethodInfo ThreatListMissileAlarmSetup = Reflect.TryMethod(
-            ThreatListMissileAlarmType, "Setup");
+        public static readonly FieldInfo ThreatListMissileAlarmAlertClip = Reflect.Field(
+            ThreatListMissileAlarmType, "alertClip");
+
+        public static readonly MethodInfo ThreatListOnMissileWarning = Reflect.TryMethod(
+            typeof(ThreatList), "ThreatList_OnMissileWarning");
 
         public static readonly Type NavLightType = AccessTools.Inner(typeof(NavLights), "NavLight");
 
@@ -1057,7 +1060,8 @@ internal static class GameRefs
         Check(NativeCore.IrSeekerIRTarget, "IRSeeker.IRTarget", missing);
         Check(NativeCore.IrSeekerLoseLock, "IRSeeker.LoseLock", missing);
         Check(NativeCore.MissileNetworkTransformApplySnapshot, "MissileNetworkTransform.ApplySnapshot", missing);
-        Check(NativeCore.ThreatListMissileAlarmSetup, "ThreatList.MissileAlarm.Setup", missing);
+        CheckFieldType(NativeCore.ThreatListMissileAlarmAlertClip, typeof(AudioClip), "ThreatList.MissileAlarm.alertClip", missing);
+        Check(NativeCore.ThreatListOnMissileWarning, "ThreatList.ThreatList_OnMissileWarning", missing);
         Check(NativeCore.NavLightToggle, "NavLights.NavLight.Toggle", missing);
         Check(NativeCore.NavLightsList, "NavLights.navLights", missing);
         CheckFieldType(NativeCore.NavLightPart, typeof(UnitPart), "NavLights.NavLight.part", missing);

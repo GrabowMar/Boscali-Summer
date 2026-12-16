@@ -30,6 +30,7 @@ internal static class Program
         MapCodecTests.Run();
         StationFitTests.Run();
         DroneInventoryTests.Run();
+        AudioSystemTests.Run();
         return TestRunner.Summary();
     }
 }

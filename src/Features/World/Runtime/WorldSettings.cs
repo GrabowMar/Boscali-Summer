@@ -151,9 +151,9 @@ internal sealed class WeatherSettings
             SettingsTab.Visuals, "RAIN", requires: rain);
 
         RainAudioEnabled = weather.ClientToggle("RainAudioEnabled", true,
-            "Client-local rain rush and canopy patter through the game's effects mixer. Applies now.",
+            "Client-local weather and environment ambience: rain rush, canopy patter, storm/ramp wind, ocean surf and distance-staged thunder through the game's effects mixer. Applies now.",
             MfdStrings.Settings.RainSound,
-            "Rain, canopy impact and distance-delayed thunder through the game's effects volume. Applies now.",
+            "Rain, canopy patter, storm/ramp wind, ocean surf and distance-delayed thunder through the game's effects volume. Applies now.",
             SettingsTab.Visuals, "RAIN");
 
         RainAtmosphereEnabled = weather.Entry("RainAtmosphereEnabled", true,

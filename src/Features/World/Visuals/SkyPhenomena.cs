@@ -18,6 +18,7 @@ internal sealed class SkyPhenomena
     private float night;
     private uint seed = 1u;
     private int emitted;
+    private Vector3 lastCameraPos;
 
     internal float AuroraLevel { get; private set; }
 
@@ -25,6 +26,7 @@ internal sealed class SkyPhenomena
     {
         if (Application.isBatchMode || camera == null) { Reset(); return; }
         seed = missionSeed;
+        lastCameraPos = camera.transform.position;
 
         night = WeatherMath.Smoothstep(-0.05f, -0.21f, sunUp);
         float moonContrast = Mathf.Lerp(1f, 0.45f, Mathf.Clamp01(moonlight / 0.5f));
@@ -37,7 +39,7 @@ internal sealed class SkyPhenomena
             return;
         }
         if (!Ensure()) return;
-        if (!root.activeSelf) root.SetActive(true);
+        ActivateRoot();
         root.transform.SetPositionAndRotation(camera.transform.position, Quaternion.identity);
 
         float shimmer = 0.92f + 0.08f * Mathf.Sin(realTime * 0.13f) * Mathf.Sin(realTime * 0.31f + 1.3f);
@@ -57,7 +59,9 @@ internal sealed class SkyPhenomena
         bool jet = roll < 0.015f;
         if (!jet && roll > 0.07f) return;
         if (!Ensure()) return;
-        if (!root.activeSelf) root.SetActive(true);
+        ActivateRoot();
+        root.transform.SetPositionAndRotation(lastCameraPos, Quaternion.identity);
+        spriteMaterial.SetFloat(IntensityId, 2.5f * night);
         int count = jet ? 1 : 2 + (int)(WeatherMath.Hash01(strike.Seed, 4, 7) * 4f);
         for (int i = 0; i < count; i++)
         {
@@ -80,6 +84,13 @@ internal sealed class SkyPhenomena
             };
             sprites.Emit(p, 1);
         }
+    }
+
+    private void ActivateRoot()
+    {
+        if (!root.activeSelf) root.SetActive(true);
+        if (aurora != null && !aurora.isPlaying) aurora.Play();
+        if (sprites != null && !sprites.isPlaying) sprites.Play();
     }
 
     private void EmitAurora(int target)
@@ -243,6 +254,8 @@ internal sealed class SkyPhenomena
     {
         AuroraLevel = 0f;
         night = 0f;
+        emitted = 0;
+        lastCameraPos = Vector3.zero;
         if (root != null) Object.Destroy(root);
         if (auroraMaterial != null) Object.Destroy(auroraMaterial);
         if (spriteMaterial != null) Object.Destroy(spriteMaterial);

@@ -52,6 +52,9 @@ internal sealed class WeatherField
     private readonly StormLattice.Neighbourhood stormNear = new StormLattice.Neighbourhood();
     private readonly CumulusLattice.Neighbourhood cumulusNear = new CumulusLattice.Neighbourhood();
     private readonly Superstructure[] superstructures = new Superstructure[Superstructures.MaxCount];
+    private readonly StormCell[] oceanCoreScratch = new StormCell[12];
+    private readonly float[] oceanCoreDist2 = new float[12];
+    private readonly float[] oceanCoreStrength = new float[12];
 
     private SkyParams constantRow;
     private bool tapeIsConstant;
@@ -154,6 +157,75 @@ internal sealed class WeatherField
     {
         Frame.ToTape(x, z, out float qx, out float qz);
         return CumulusLattice.CountActive(Lattice, cumulusCache, qx, qz, range);
+    }
+
+    public int FillNearestStormCores(float globalX, float globalZ, float range,
+        float[] outX, float[] outZ, float[] outRing, float[] outStrength, int maxCount)
+    {
+        if (!IsBuilt || maxCount <= 0 || outX == null || outZ == null || outRing == null || outStrength == null) return 0;
+        int cap = Math.Min(Math.Min(maxCount, oceanCoreScratch.Length),
+            Math.Min(Math.Min(outX.Length, outZ.Length), Math.Min(outRing.Length, outStrength.Length)));
+        if (cap <= 0 || !Scalar.IsFinite(globalX) || !Scalar.IsFinite(globalZ) || !Scalar.IsFinite(range) || range <= 0f) return 0;
+        if (Lattice.ConstantConvective == 0f) return 0;
+
+        Frame.ToTape(globalX, globalZ, out float qx, out float qz);
+        float clampedRange = Math.Min(range, StormLattice.EnumerateHalf * StormLattice.Cell);
+        int rings = Math.Min(StormLattice.EnumerateHalf, (int)Math.Ceiling(clampedRange / StormLattice.Cell) + 1);
+        int cx = LatticeHash.CellOf(qx, StormLattice.Cell), cz = LatticeHash.CellOf(qz, StormLattice.Cell);
+        float r2 = range * range;
+        int found = 0;
+
+        for (int gz = cz - rings; gz <= cz + rings; gz++)
+        for (int gx = cx - rings; gx <= cx + rings; gx++)
+        {
+            int n = StormLattice.Fetch(Lattice, stormCache, gx, gz, out StormCell[] items);
+            for (int i = 0; i < n; i++)
+            {
+                ref readonly StormCell c = ref items[i];
+                if (c.Strength < StormLattice.ActiveStrength) continue;
+                float down = c.DowndraftLevel;
+                if (down <= 0.05f) continue;
+                float strength = Scalar.Clamp01(down * Scalar.Clamp01(c.PeakRain / 80f));
+                if (strength <= 0.02f) continue;
+                float dx = c.X - qx, dz = c.Z - qz;
+                float d2 = dx * dx + dz * dz;
+                if (d2 > r2) continue;
+
+                int at = found;
+                while (at > 0 && StormCoreBefore(c, d2, oceanCoreScratch[at - 1], oceanCoreDist2[at - 1])) at--;
+                if (at >= cap) continue;
+                int last = Math.Min(found, cap - 1);
+                for (int j = last; j > at; j--)
+                {
+                    oceanCoreScratch[j] = oceanCoreScratch[j - 1];
+                    oceanCoreDist2[j] = oceanCoreDist2[j - 1];
+                    oceanCoreStrength[j] = oceanCoreStrength[j - 1];
+                }
+                oceanCoreScratch[at] = c;
+                oceanCoreDist2[at] = d2;
+                oceanCoreStrength[at] = strength;
+                if (found < cap) found++;
+            }
+        }
+
+        for (int i = 0; i < found; i++)
+        {
+            ref readonly StormCell cell = ref oceanCoreScratch[i];
+            Frame.FromTape(cell.X, cell.Z, out float wx, out float wz);
+            outX[i] = wx;
+            outZ[i] = wz;
+            outRing[i] = cell.Radius * (1f + 0.75f * WeatherMath.Smoothstep(0.4f, 1f, cell.Strength));
+            outStrength[i] = oceanCoreStrength[i];
+        }
+        return found;
+    }
+
+    private static bool StormCoreBefore(in StormCell a, float d2a, in StormCell b, float d2b)
+    {
+        if (d2a != d2b) return d2a < d2b;
+        if (a.Gx != b.Gx) return a.Gx < b.Gx;
+        if (a.Gz != b.Gz) return a.Gz < b.Gz;
+        return a.K < b.K;
     }
 
     public WeatherPoint Sample(float x, float z)

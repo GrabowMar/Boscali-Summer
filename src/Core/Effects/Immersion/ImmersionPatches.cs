@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -111,12 +112,18 @@ internal static class SoftTones
     internal static ConfigEntry<bool> Master;
     internal static ConfigEntry<bool> Soft;
     private static readonly Dictionary<AudioClip, AudioClip> softened = new Dictionary<AudioClip, AudioClip>();
+    private static readonly HashSet<AudioClip> exempt = new HashSet<AudioClip>();
 
     internal static bool On => Soft != null && Soft.Value && Master != null && Master.Value;
 
+    internal static void Exempt(AudioClip clip)
+    {
+        if (clip != null) exempt.Add(clip);
+    }
+
     internal static AudioClip Soften(AudioClip clip)
     {
-        if (clip == null) return clip;
+        if (clip == null || exempt.Contains(clip)) return clip;
         if (softened.TryGetValue(clip, out AudioClip soft) && soft != null) return soft;
         soft = clip;
         int channels = clip.channels, samples = clip.samples;
@@ -198,56 +205,58 @@ internal static class RadarToneSwapPatch
     }
 }
 
-[HarmonyPatch]
-internal static class MissileAlarmSoftPatch
+[HarmonyPatch(typeof(ThreatList), nameof(ThreatList.SetAircraft))]
+internal static class ThreatListAlertExemptPatch
 {
-    private sealed class Vanilla
+    private static void Postfix(Array ___alarmTypes)
     {
-        public AudioClip[] Clips;
-        public AudioClip Alert;
-        public AudioClip[] SoftClips;
-        public AudioClip SoftAlert;
-    }
-
-    private static readonly ConditionalWeakTable<object, Vanilla> vanilla = new ConditionalWeakTable<object, Vanilla>();
-
-    private static MethodBase TargetMethod() => GameRefs.NativeCore.ThreatListMissileAlarmSetup;
-
-    private static bool Prepare() => TargetMethod() != null;
-
-    private static void Prefix(object __instance, ref AudioClip[] ___alarmClips, ref AudioClip ___alertClip)
-    {
-        if (__instance == null) return;
+        if (___alarmTypes == null) return;
         try
         {
-            if (!vanilla.TryGetValue(__instance, out Vanilla original))
+            FieldInfo alertField = GameRefs.NativeCore.ThreatListMissileAlarmAlertClip;
+            if (alertField == null) return;
+            for (int i = 0; i < ___alarmTypes.Length; i++)
             {
-                original = new Vanilla { Clips = ___alarmClips, Alert = ___alertClip };
-                vanilla.Add(__instance, original);
+                object alarm = ___alarmTypes.GetValue(i);
+                if (alarm != null && alertField.GetValue(alarm) is AudioClip alert && alert != null)
+                    SoftTones.Exempt(alert);
             }
-            if (original.Clips == null || original.Clips.Length == 0) return;
-            if (!SoftTones.On)
-            {
-                ___alarmClips = original.Clips;
-                ___alertClip = original.Alert;
-                return;
-            }
-            if (original.SoftClips == null)
-            {
-                var clips = new AudioClip[original.Clips.Length];
-                for (int i = 0; i < clips.Length; i++)
-                {
-                    clips[i] = SfxClips.Get(i == 0 ? "missile-alarm-0" : i == 1 ? "missile-alarm-1" : "missile-alarm-2");
-                    if (clips[i] == null) clips[i] = original.Clips[i];
-                }
-                original.SoftClips = clips;
-                AudioClip alert = SfxClips.Get("missile-alert");
-                original.SoftAlert = alert != null ? alert : original.Alert;
-            }
-            ___alarmClips = original.SoftClips;
-            ___alertClip = original.SoftAlert;
         }
-        catch (Exception ex) { PatchGuard.Report("Immersion.MissileAlarmSoft", ex); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.ThreatListAlertExempt", ex); }
+    }
+}
+
+[HarmonyPatch]
+internal static class ThreatListMissileCompatPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.ThreatListOnMissileWarning;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Prefix(MissileWarning.OnMissileWarning e, IDictionary ___alarmLookup)
+    {
+        if (e.missile == null || ___alarmLookup == null || ___alarmLookup.Count == 0) return;
+        try
+        {
+            byte normalized = MissileThreatRules.NormalizeSeekerModeByte((byte)e.missile.seekerMode);
+            if ((byte)e.missile.seekerMode != normalized)
+                e.missile.seekerMode = (Missile.SeekerMode)normalized;
+
+            string seekerType = e.missile.GetSeekerType() ?? string.Empty;
+            if (___alarmLookup.Contains(seekerType)) return;
+
+            string fallbackKey = MissileThreatRules.ResolveFallbackSeekerKey(seekerType);
+            object fallbackAlarm = ___alarmLookup.Contains(fallbackKey) ? ___alarmLookup[fallbackKey] : null;
+            if (fallbackAlarm == null)
+            {
+                foreach (DictionaryEntry entry in ___alarmLookup)
+                {
+                    if (entry.Value != null) { fallbackAlarm = entry.Value; break; }
+                }
+            }
+            if (fallbackAlarm != null)
+                ___alarmLookup[seekerType] = fallbackAlarm;
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.ThreatListMissileCompat", ex); }
     }
 }
 

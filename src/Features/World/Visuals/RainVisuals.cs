@@ -68,14 +68,33 @@ internal sealed class RainAtmosphere : IClientEffect
         equatorColor.Track(RenderSettings.ambientEquatorColor, applied);
         groundColor.Track(RenderSettings.ambientGroundColor, applied);
         Material sky = RenderSettings.skybox;
-        if (sky != skyMaterial) skyMaterial = null;
-        if (sky != null && sky.HasProperty(SkyFogId))
+        bool skyValid = sky != null && sky.HasProperty(SkyFogId);
+        if (sky != skyMaterial || !skyValid)
         {
-            skyFog.Track(sky.GetColor(SkyFogId), applied && skyMaterial != null);
-            if (sky.HasProperty(SkyAmbientId)) skyAmbient.Track(sky.GetFloat(SkyAmbientId), applied && skyMaterial != null);
+            if (applied && skyMaterial != null)
+            {
+                if (skyMaterial.HasProperty(SkyFogId) && SameColor(skyFog.Written, skyMaterial.GetColor(SkyFogId)))
+                    skyMaterial.SetColor(SkyFogId, skyFog.Base);
+                if (skyMaterial.HasProperty(SkyAmbientId) && RainSkyMath.IsOwnWrite(skyAmbient.Written, skyMaterial.GetFloat(SkyAmbientId)))
+                    skyMaterial.SetFloat(SkyAmbientId, skyAmbient.Base);
+            }
+            skyMaterial = null;
+        }
+        if (skyValid)
+        {
+            bool sameSky = skyMaterial != null;
+            skyFog.Track(sky.GetColor(SkyFogId), applied && sameSky);
+            if (sky.HasProperty(SkyAmbientId)) skyAmbient.Track(sky.GetFloat(SkyAmbientId), applied && sameSky);
             skyMaterial = sky;
         }
-        if (sun != null) { sunOwner = sun; sunSlot.Track(sun.intensity, applied); }
+        if (sun != sunOwner)
+        {
+            if (applied && sunOwner != null && RainSkyMath.IsOwnWrite(sunSlot.Written, sunOwner.intensity))
+                sunOwner.intensity = sunSlot.Base;
+            sunOwner = sun;
+            if (sunOwner != null) sunSlot.Track(sunOwner.intensity, false);
+        }
+        else if (sunOwner != null) sunSlot.Track(sunOwner.intensity, applied);
 
         if (fog.Base > 0.02f) { Restore(); return; }
 
@@ -133,7 +152,8 @@ internal sealed class RainAtmosphere : IClientEffect
         if (SameColor(skyColor.Written, RenderSettings.ambientSkyColor)) RenderSettings.ambientSkyColor = skyColor.Base;
         if (SameColor(equatorColor.Written, RenderSettings.ambientEquatorColor)) RenderSettings.ambientEquatorColor = equatorColor.Base;
         if (SameColor(groundColor.Written, RenderSettings.ambientGroundColor)) RenderSettings.ambientGroundColor = groundColor.Base;
-        if (skyMaterial != null && SameColor(skyFog.Written, skyMaterial.GetColor(SkyFogId))) skyMaterial.SetColor(SkyFogId, skyFog.Base);
+        if (skyMaterial != null && skyMaterial.HasProperty(SkyFogId) && SameColor(skyFog.Written, skyMaterial.GetColor(SkyFogId)))
+            skyMaterial.SetColor(SkyFogId, skyFog.Base);
         if (skyMaterial != null && skyMaterial.HasProperty(SkyAmbientId) && RainSkyMath.IsOwnWrite(skyAmbient.Written, skyMaterial.GetFloat(SkyAmbientId)))
             skyMaterial.SetFloat(SkyAmbientId, skyAmbient.Base);
         skyMaterial = null;

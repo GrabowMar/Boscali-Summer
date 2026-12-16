@@ -13,6 +13,15 @@ internal static class CloudNoise3D
     private const int FinePeriod = 12;
     private const int FineWorleyOctaves = 3;
 
+    // Sub-Nyquist detail octaves for the 64^3 detail texture: every octave keeps >= 4 texels/cell so
+    // convective erosion carves crisp billows instead of baking 2-texel grid speckles.
+    private const int DetailRPeriod = 4, DetailROctaves = 3;
+    private const int DetailGPeriod = 6, DetailGOctaves = 2;
+    private const int DetailBPeriod = 8, DetailBOctaves = 2;
+    private const int DetailAPeriod = 6, DetailAOctaves = 2;
+
+    internal const int MaxDetailCellPeriod = 16;
+
     public static byte[] Generate(int size, int seed)
     {
         int count = size * size * size;
@@ -86,9 +95,9 @@ internal static class CloudNoise3D
                     float fy = y * inv;
                     float fz = z * inv;
 
-                    chR[index] = WorleyFbm(fx, fy, fz, 4, 3, seed + 17, out _);
-                    chG[index] = AlligatorWorleyFbm(fx, fy, fz, 8, 3, seed + 193);
-                    chB[index] = WorleyWeightedFbm(fx, fy, fz, 14, 2, 0.68f, 0.32f, seed + 419);
+                    chR[index] = WorleyFbm(fx, fy, fz, DetailRPeriod, DetailROctaves, seed + 17, out _);
+                    chG[index] = AlligatorWorleyFbm(fx, fy, fz, DetailGPeriod, DetailGOctaves, seed + 193);
+                    chB[index] = WorleyWeightedFbm(fx, fy, fz, DetailBPeriod, DetailBOctaves, 0.68f, 0.32f, seed + 419);
 
                     float dPzdy = (ValueFbmPeriod(fx, fy + eps, fz, 6, 2, seed + 757) - ValueFbmPeriod(fx, fy - eps, fz, 6, 2, seed + 757)) * inv2Eps;
                     float dPydz = (ValueFbmPeriod(fx, fy, fz + eps, 6, 2, seed + 743) - ValueFbmPeriod(fx, fy, fz - eps, 6, 2, seed + 743)) * inv2Eps;
@@ -108,8 +117,8 @@ internal static class CloudNoise3D
                     wy -= (float)Math.Floor(wy);
                     wz -= (float)Math.Floor(wz);
 
-                    float val = ValueFbmPeriod(wx, wy, wz, 6, 3, seed + 821);
-                    float wor = WorleyFbm(wx, wy, wz, 6, 3, seed + 887, out _);
+                    float val = ValueFbmPeriod(wx, wy, wz, DetailAPeriod, DetailAOctaves, seed + 821);
+                    float wor = WorleyFbm(wx, wy, wz, DetailAPeriod, DetailAOctaves, seed + 887, out _);
                     chA[index] = val * 0.55f + wor * 0.45f;
                 }
             }

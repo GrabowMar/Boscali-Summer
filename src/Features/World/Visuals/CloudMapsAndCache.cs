@@ -127,7 +127,6 @@ internal sealed class CloudMaps
 internal sealed class CloudCache : IDisposable
 {
     private const int Volumes = 4, Across = 256;
-    private const float CacheTop = 16000f;
     private static readonly int[] Slices = { 96, 80, 64, 48 };
     private static readonly int[] FlightShapeCap = { 6, 3, 2, 1 }, FlightLightCap = { 4, 2, 1, 1 };
     private static readonly int[] WeatherShapeCap = { 16, 14, 12, 10 }, WeatherLightCap = { 10, 8, 8, 6 };
@@ -137,6 +136,7 @@ internal sealed class CloudCache : IDisposable
     private static readonly int[] LightIds = { Shader.PropertyToID("_CloudLight0"), Shader.PropertyToID("_CloudLight1"), Shader.PropertyToID("_CloudLight2"), Shader.PropertyToID("_CloudLight3") };
     private static readonly int SpanId = Shader.PropertyToID("_CloudCacheSpan");
     private static readonly int CentreId = Shader.PropertyToID("_CloudCacheCentre");
+    private static readonly int CacheYId = Shader.PropertyToID("_CloudCacheY");
     private static readonly int BakeId = Shader.PropertyToID("_CacheBake");
 
     private readonly RenderTexture[] shape = new RenderTexture[Volumes], light = new RenderTexture[Volumes];
@@ -148,13 +148,14 @@ internal sealed class CloudCache : IDisposable
     private readonly bool[][] shapeZeroed = new bool[Volumes][], lightZeroed = new bool[Volumes][];
     private CommandBuffer cmd;
     private Vector3 centre, lastBakeCentre, lastSunDir = Vector3.up;
-    private float lastTapeOffset, lastHeroSig;
+    private float lastTapeOffset, lastHeroSig, cacheSpan = CloudCacheAltitude.FullSpan;
     private int lastBlastRev = -1;
     private bool valid;
 
     internal void Invalidate()
     {
         valid = false;
+        cacheSpan = CloudCacheAltitude.FullSpan;
         for (int c = 0; c < Volumes; c++)
         {
             shapeOwed[c] = lightOwed[c] = 0;
@@ -174,8 +175,20 @@ internal sealed class CloudCache : IDisposable
         bool whole = rebuild || !valid || (cameraGlobal - centre).sqrMagnitude > 1200f * 1200f;
         float moved = valid ? (cameraGlobal - lastBakeCentre).magnitude : 0f;
         bool sunTurned = valid && Vector3.Dot(sunDirection, lastSunDir) < 0.99996f;
-        bool weatherChanged = valid && (Mathf.Abs(tapeOffset - lastTapeOffset) > 4f ||
+        bool weatherChanged = valid && (Mathf.Abs(tapeOffset - lastTapeOffset) > 32f ||
             blastRevision != lastBlastRev || Mathf.Abs(heroSignature - lastHeroSig) > 0.012f);
+
+        float minY = heroBounds.y > heroBounds.x ? Mathf.Min(altitudeBounds.x, heroBounds.x) : altitudeBounds.x;
+        float rawMaxY = heroBounds.y > heroBounds.x ? Mathf.Max(altitudeBounds.y, heroBounds.y) : altitudeBounds.y;
+        if (fogActive) { minY = Mathf.Min(minY, -30f); rawMaxY = Mathf.Max(rawMaxY, 360f); }
+        float nextSpan = CloudCacheAltitude.ResolveSpan(cacheSpan, rawMaxY, whole);
+        if (Mathf.Abs(nextSpan - cacheSpan) > 1f)
+        {
+            cacheSpan = nextSpan;
+            whole = true;
+        }
+        minY -= 300f;
+        float maxY = rawMaxY + 300f;
 
         if (whole)
         {
@@ -215,8 +228,8 @@ internal sealed class CloudCache : IDisposable
                 for (int c = 0; c < Volumes; c++)
                 {
                     moveAccum[c] += moved;
-                    float texelHalf = Spans[c] / Across * 0.5f;
-                    if (moveAccum[c] >= texelHalf)
+                    float texelStep = Spans[c] / Across * (c == 0 ? 1.25f : 0.65f);
+                    if (moveAccum[c] >= texelStep)
                     {
                         shapeOwed[c] = Slices[c];
                         lightOwed[c] = light[c].volumeDepth;
@@ -236,14 +249,9 @@ internal sealed class CloudCache : IDisposable
             lastHeroSig = heroSignature;
         }
 
-        float minY = heroBounds.y > heroBounds.x ? Mathf.Min(altitudeBounds.x, heroBounds.x) : altitudeBounds.x;
-        float maxY = heroBounds.y > heroBounds.x ? Mathf.Max(altitudeBounds.y, heroBounds.y) : altitudeBounds.y;
-        if (fogActive) { minY = Mathf.Min(minY, -30f); maxY = Mathf.Max(maxY, 360f); }
-        minY -= 300f;
-        maxY += 300f;
-
         Shader.SetGlobalVector(SpanId, Spans);
         Shader.SetGlobalVector(CentreId, centre);
+        Shader.SetGlobalVector(CacheYId, new Vector4(CloudCacheAltitude.FloorY, cacheSpan, CloudCacheAltitude.Power, 1f / cacheSpan));
         cmd.Clear();
         bool anyRecorded = false;
         for (int c = 0; c < Volumes; c++)
@@ -316,12 +324,9 @@ internal sealed class CloudCache : IDisposable
         if (anyRecorded) Graphics.ExecuteCommandBuffer(cmd);
     }
 
-    private static bool SliceOverlaps(int slice, int depth, float loY, float hiY)
+    private bool SliceOverlaps(int slice, int depth, float loY, float hiY)
     {
-        float v0 = (float)slice / depth;
-        float v1 = (float)(slice + 1) / depth;
-        float sLo = CacheTop * v0 * v0 - 250f;
-        float sHi = CacheTop * v1 * v1 + 250f;
+        CloudCacheAltitude.SliceBounds(slice, depth, CloudCacheAltitude.FloorY, cacheSpan, CloudCacheAltitude.Power, out float sLo, out float sHi);
         return sHi >= loY && sLo <= hiY;
     }
 
@@ -384,6 +389,7 @@ internal sealed class CloudCache : IDisposable
         if (cmd != null) { cmd.Release(); cmd = null; }
         lastBlastRev = -1;
         lastTapeOffset = lastHeroSig = 0f;
+        cacheSpan = CloudCacheAltitude.FullSpan;
         lastSunDir = Vector3.up;
         lastBakeCentre = centre = Vector3.zero;
         valid = false;

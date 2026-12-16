@@ -169,3 +169,52 @@ internal static class CloudRenderPlan
         return hasPlumes ? CloudRenderMode.Full : CloudRenderMode.Hidden;
     }
 }
+
+// Adaptive vertical ceiling for the 3D cloud caches. Three quantized ceilings (6 km / 10 km / 16 km) paired with the
+// exact quadratic v^2 mapping (single hardware sqrt inverse in CacheUvw, zero pow/div/branch) give 2.65x vertical slice
+// density on fair-weather/deck clouds and 1.60x on congestus while keeping 500-1200 m storm bases razor-sharp at 16 km
+// with zero extra VRAM or flight thrashing.
+internal static class CloudCacheAltitude
+{
+    public const float FloorY = -30f;
+    public const float Power = 2f;
+    public const float MaxTopY = 16000f;
+    public const float LowSpan = 6030f;
+    public const float MidSpan = 10030f;
+    public const float FullSpan = 16030f;
+    public const float Headroom = 600f;
+    public const float ExpandMargin = 300f;
+
+    public static float BucketSpan(float maxY)
+    {
+        if (!Scalar.IsFinite(maxY)) return FullSpan;
+        float needed = maxY + Headroom - FloorY;
+        if (needed <= LowSpan) return LowSpan;
+        if (needed <= MidSpan) return MidSpan;
+        return FullSpan;
+    }
+
+    public static float ResolveSpan(float currentSpan, float maxY, bool wholeRebuild)
+    {
+        float wanted = BucketSpan(maxY);
+        if (wholeRebuild || !Scalar.IsFinite(currentSpan) || currentSpan < LowSpan - 1f) return wanted;
+        float safeTop = FloorY + currentSpan - ExpandMargin;
+        if (!Scalar.IsFinite(maxY) || maxY > safeTop) return Math.Max(currentSpan, wanted);
+        return currentSpan;
+    }
+
+    public static float SliceY(float v, float yMin, float ySpan, float power)
+    {
+        float t = Scalar.IsFinite(v) ? Scalar.Clamp01(v) : 0f;
+        return yMin + Math.Max(1f, ySpan) * (float)Math.Pow(t, Math.Max(0.25f, power));
+    }
+
+    public static void SliceBounds(int slice, int depth, float yMin, float ySpan, float power, out float sLo, out float sHi)
+    {
+        int n = Math.Max(1, depth);
+        float v0 = (float)Math.Max(0, slice) / n;
+        float v1 = (float)Math.Min(n, slice + 1) / n;
+        sLo = SliceY(v0, yMin, ySpan, power) - 250f;
+        sHi = SliceY(v1, yMin, ySpan, power) + 250f;
+    }
+}

@@ -257,6 +257,24 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         WeatherLight source = WeatherLighting.ResolveCloud(level);
         Vector3 sunDirection = source.Direction;
         Color sunColor = source.Colour;
+        float sunHeight = level != null && level.sun != null ? -level.sun.transform.forward.y : 1f;
+        if (source.IsMoon)
+        {
+            float sr = sunColor.r, sg = sunColor.g, sb = sunColor.b;
+            OvercastLook.NightCloudDirect(true, ref sr, ref sg, ref sb);
+            sunColor = new Color(sr, sg, sb, sunColor.a);
+        }
+        Color ambient = RenderSettings.ambientSkyColor * RenderSettings.ambientIntensity * 0.45f +
+            RenderSettings.fogColor * 0.30f + sunColor * (Mathf.Clamp01(sunDirection.y) * 0.09f);
+        Color ground = RenderSettings.ambientGroundColor * 0.25f + RenderSettings.fogColor * 0.10f;
+        if (sunHeight < 0f)
+        {
+            float ar = ambient.r, ag = ambient.g, ab = ambient.b;
+            float gr = ground.r, gg = ground.g, gb = ground.b;
+            OvercastLook.NightCloudFill(sunHeight, ref ar, ref ag, ref ab, ref gr, ref gg, ref gb);
+            ambient = new Color(ar, ag, ab, ambient.a);
+            ground = new Color(gr, gg, gb, ground.a);
+        }
         lightDirection = sunDirection;
         RainCurtainsEnabled = rainVisualsEnabled && rainMaximum > 0.02f;
         var frame = new CloudFrame
@@ -268,9 +286,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             PixelHeight = reducedLive && pass.Height > 0 ? pass.Height : camera.pixelHeight,
             SunDirection = sunDirection,
             SunColor = sunColor,
-            Ambient = RenderSettings.ambientSkyColor * RenderSettings.ambientIntensity * 0.45f +
-                RenderSettings.fogColor * 0.30f + sunColor * (Mathf.Clamp01(sunDirection.y) * 0.09f),
-            Ground = RenderSettings.ambientGroundColor * 0.25f + RenderSettings.fogColor * 0.10f,
+            Ambient = ambient,
+            Ground = ground,
             Fog = RenderSettings.fogColor,
             Extinction = RenderSettings.fog ? Mathf.Clamp(RenderSettings.fogDensity, 0.000008f, 0.00055f) : 0.000008f,
             Flash = flash,

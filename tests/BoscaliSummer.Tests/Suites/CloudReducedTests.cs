@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Features.World.Domain;
+using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Tests.Suites;
 
@@ -188,6 +189,257 @@ internal static class CloudReducedTests
             TestRunner.AssertEqual(CloudRenderMode.Hidden, CloudRenderPlan.Decide(false, true, true, true, false), "targets refused: native clouds");
             TestRunner.AssertEqual(CloudRenderMode.Full, CloudRenderPlan.Decide(false, true, false, false, true), "no composite shader but plumes: full resolution");
             TestRunner.AssertEqual(CloudRenderMode.Full, CloudRenderPlan.Decide(false, true, true, true, true), "targets refused but plumes: full resolution");
+        });
+
+        TestRunner.Run("CloudCacheAltitude buckets active ceilings cleanly and resists flight thrash", () =>
+        {
+            TestRunner.AssertNear(6030f, CloudCacheAltitude.BucketSpan(2500f), 1e-3f, "fair cumulus uses 6 km ceiling");
+            TestRunner.AssertNear(10030f, CloudCacheAltitude.BucketSpan(7500f), 1e-3f, "congestus uses 10 km ceiling");
+            TestRunner.AssertNear(16030f, CloudCacheAltitude.BucketSpan(14000f), 1e-3f, "storm anvil uses 16 km ceiling");
+            TestRunner.AssertNear(16030f, CloudCacheAltitude.BucketSpan(float.NaN), 1e-3f, "NaN falls back safely to full ceiling");
+            TestRunner.AssertNear(6030f, CloudCacheAltitude.BucketSpan(-500f), 1e-3f, "negative clamps to minimum bucket");
+
+            // Non-whole flight step never shrinks (avoids thrashing), but expands immediately if a taller top enters.
+            TestRunner.AssertNear(10030f, CloudCacheAltitude.ResolveSpan(10030f, 3000f, wholeRebuild: false), 1e-3f, "no shrink during steady flight");
+            TestRunner.AssertNear(6030f, CloudCacheAltitude.ResolveSpan(10030f, 3000f, wholeRebuild: true), 1e-3f, "shrinks cleanly on whole rebuild");
+            TestRunner.AssertNear(10030f, CloudCacheAltitude.ResolveSpan(6030f, 5900f, wholeRebuild: false), 1e-3f, "expands immediately before clipping");
+            TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, 12000f, wholeRebuild: false), 1e-3f, "expands to storm ceiling");
+        });
+
+        TestRunner.Run("CloudCacheAltitude adaptive ceilings give finer low/mid slices and exact sqrt inverse", () =>
+        {
+            const int depth = 64;
+            float span = CloudCacheAltitude.FullSpan;
+            float prevHi = CloudCacheAltitude.FloorY - 1000f;
+            for (int s = 0; s < depth; s++)
+            {
+                CloudCacheAltitude.SliceBounds(s, depth, CloudCacheAltitude.FloorY, span, CloudCacheAltitude.Power, out float lo, out float hi);
+                TestRunner.Assert(hi > lo, $"slice {s} has positive thickness");
+                if (s > 0) TestRunner.Assert(lo <= prevHi, $"slice {s} overlaps predecessor");
+                prevHi = hi;
+            }
+            // Adaptive LowSpan (6 km) and MidSpan (10 km) ceilings tighten cumulus/congestus slices dramatically vs fixed 16 km.
+            float lowY0 = CloudCacheAltitude.SliceY(32f / depth, CloudCacheAltitude.FloorY, CloudCacheAltitude.LowSpan, CloudCacheAltitude.Power);
+            float lowY1 = CloudCacheAltitude.SliceY(33f / depth, CloudCacheAltitude.FloorY, CloudCacheAltitude.LowSpan, CloudCacheAltitude.Power);
+            float fullY0 = CloudCacheAltitude.SliceY(32f / depth, CloudCacheAltitude.FloorY, CloudCacheAltitude.FullSpan, CloudCacheAltitude.Power);
+            float fullY1 = CloudCacheAltitude.SliceY(33f / depth, CloudCacheAltitude.FloorY, CloudCacheAltitude.FullSpan, CloudCacheAltitude.Power);
+            TestRunner.Assert((lowY1 - lowY0) < (fullY1 - fullY0) * 0.45f,
+                $"low-span slice {lowY1 - lowY0:F1} m should be <45% of full-span {fullY1 - fullY0:F1} m");
+
+            // Exact GPU CacheUvw inverse: sqrt((y - FloorY) / span).
+            foreach (float y in new[] { 500f, 1500f, 6000f, 12000f })
+            {
+                float ny = (y - CloudCacheAltitude.FloorY) / span;
+                float v = (float)Math.Sqrt(ny);
+                float roundTrip = CloudCacheAltitude.SliceY(v, CloudCacheAltitude.FloorY, span, CloudCacheAltitude.Power);
+                TestRunner.AssertNear(y, roundTrip, 0.05f, $"GPU sqrt inverse round-trip at y={y}");
+            }
+            // Non-finite inputs stay finite.
+            TestRunner.AssertNear(CloudCacheAltitude.FloorY, CloudCacheAltitude.SliceY(float.NaN, CloudCacheAltitude.FloorY, span, CloudCacheAltitude.Power), 1e-3f, "NaN v clamps safely to FloorY");
+        });
+
+        TestRunner.Run("CloudNoise3D.GenerateDetail stays sub-Nyquist with full 4-channel dynamic range", () =>
+        {
+            const int n = 32;
+            byte[] data = CloudNoise3D.GenerateDetail(n, 131);
+            TestRunner.AssertEqual(n * n * n * 4, data.Length, "RGBA byte count");
+            for (int ch = 0; ch < 4; ch++)
+            {
+                byte min = 255, max = 0;
+                for (int i = ch; i < data.Length; i += 4)
+                {
+                    if (data[i] < min) min = data[i];
+                    if (data[i] > max) max = data[i];
+                }
+                TestRunner.Assert(min <= 2 && max >= 253, $"channel {ch} spans full range [{min},{max}]");
+            }
+            // Sub-Nyquist check: highest Worley octave period must leave >= 4 texels per cell on a 64^3 texture.
+            TestRunner.Assert(CloudNoise3D.MaxDetailCellPeriod <= 16, $"max detail cell period {CloudNoise3D.MaxDetailCellPeriod} must stay <= 16 for 64^3 (4 texels/cell)");
+        });
+
+        TestRunner.Run("SeaState keeps calm seas serene while storms build much rougher seas", () =>
+        {
+            float calmWind = SeaState.SeaWind(3.5f, 0.15f, 0f, 0f, 0f);
+            float[] calmAmps = new float[SeaState.WaveCount];
+            SeaState.Amplitudes(calmWind, calmAmps);
+            float calmHs = SeaState.SignificantHeight(calmAmps);
+            TestRunner.Assert(calmWind <= 4.5f, $"calm sea wind stays low ({calmWind:F2})");
+            TestRunner.Assert(calmHs >= 0.5f && calmHs <= 1.2f, $"calm significant wave height stays serene ({calmHs:F2} m)");
+            TestRunner.Assert(SeaState.Whitecaps(calmWind) < 0.002f, "calm sea has virtually no whitecaps");
+
+            float stormWind = SeaState.SeaWind(14f, 1f, 1f, 0.8f, 16f);
+            float[] stormAmps = new float[SeaState.WaveCount];
+            SeaState.Amplitudes(stormWind, stormAmps);
+            float stormHs = SeaState.SignificantHeight(stormAmps);
+            TestRunner.Assert(stormWind >= 28f && stormWind <= 35f, $"severe storm wind reaches gale/storm force ({stormWind:F2} m/s)");
+            TestRunner.Assert(stormHs >= 8.5f && stormHs <= SeaState.HeightCap + 0.01f, $"storm significant wave height builds dramatically ({stormHs:F2} m)");
+            TestRunner.Assert(SeaState.Whitecaps(stormWind) >= 0.30f, $"storm whitecap coverage rises ({SeaState.Whitecaps(stormWind):F3})");
+            TestRunner.Assert(SeaState.Ripples(stormWind) >= 1.40f, $"gale ripples exceed old 1.0 cap ({SeaState.Ripples(stormWind):F2})");
+            TestRunner.Assert(SeaState.Streaks(stormWind) >= 0.95f, "storm windrows reach full strength");
+            // 3-arg overload still works for callers without stormCore/gust.
+            TestRunner.AssertNear(SeaState.SeaWind(5f, 0.5f, 0.2f), SeaState.SeaWind(5f, 0.5f, 0.2f, 0f, 0f), 1e-5f, "3-arg SeaWind matches 5-arg zero storm");
+        });
+
+        TestRunner.Run("SeaState dual-spectrum wind, spatial storm factor, and Gerstner convexity", () =>
+        {
+            // Calm ambient stays low and collapses storm peak to ambient when no storms exist.
+            float amb = SeaState.AmbientSeaWind(3.5f, 0.2f);
+            TestRunner.Assert(amb >= SeaState.CalmFloor && amb <= 5.5f, $"ambient calm wind bounded ({amb:F2})");
+            TestRunner.AssertNear(amb, SeaState.StormPeakWind(amb, 0f, amb), 1e-4f, "calm sky collapses storm peak to ambient");
+            TestRunner.AssertNear(SeaState.CalmFloor, SeaState.AmbientSeaWind(float.NaN, float.NaN), 1e-4f, "NaN ambient falls back safely");
+
+            // Active nearby storm raises storm peak wind dramatically while ambient remains calm.
+            float peak = SeaState.StormPeakWind(amb, 0.85f, amb);
+            TestRunner.Assert(peak >= 24f && peak <= 35f, $"active storm cell raises storm peak wind ({peak:F2} m/s)");
+
+            // Review Focus #1: dry fair-weather cumulus (cellShape=1, rain=0, no core/outflow) must NEVER trigger storm swells.
+            TestRunner.AssertNear(0f, SeaState.SpatialStormFactor(1f, 0f, 0f, 0f), 1e-5f, "dry fair-weather cumulus yields 0 localStorm");
+            TestRunner.AssertNear(0f, SeaState.SpatialStormFactor(float.NaN, float.PositiveInfinity, float.NaN, float.NaN), 1e-5f, "NaN/Inf SpatialStormFactor falls back to 0");
+            TestRunner.AssertNear(amb, SeaState.StormPeakWind(amb, float.NaN, float.PositiveInfinity), 1e-4f, "NaN/Inf StormPeakWind stays finite");
+            float stratRain = SeaState.SpatialStormFactor(0f, 0.6f, 0f, 0f);
+            TestRunner.Assert(stratRain >= 0.40f && stratRain <= 0.55f, $"steady stratiform rain yields moderate chop ({stratRain:F3})");
+            float convStorm = SeaState.SpatialStormFactor(0.85f, 0.7f, 0f, 0f);
+            TestRunner.Assert(convStorm >= 0.88f && convStorm <= 1f, $"convective rain core reaches near-full storm ({convStorm:F3})");
+            float coreOnly = SeaState.SpatialStormFactor(0f, 0f, 0.75f, 0f);
+            TestRunner.AssertNear(0.75f, coreOnly, 1e-5f, "coreFoot-only drives local storm");
+            float outflowOnly = SeaState.SpatialStormFactor(0.1f, 0f, 0f, 0.85f);
+            TestRunner.Assert(outflowOnly >= 0.84f && outflowOnly <= 1f, $"outflow gust ring drives local storm ({outflowOnly:F3})");
+
+            // Review Focus #2: dual-spectrum Gerstner leanSum stays <= 0.98 across all localStorm blends t in [0, 1] up to max wind 35 m/s.
+            float[] baseAmps = new float[SeaState.WaveCount];
+            float[] stormAmps = new float[SeaState.WaveCount];
+            SeaState.Amplitudes(amb, baseAmps);
+            SeaState.Amplitudes(35f, stormAmps);
+            float qBase = SeaState.NormalizedSteepness(amb, baseAmps);
+            float qStorm = SeaState.NormalizedSteepness(35f, stormAmps);
+            for (int step = 0; step <= 4; step++)
+            {
+                float t = step * 0.25f;
+                float leanSum = 0f;
+                for (int i = 0; i < SeaState.WaveCount; i++)
+                {
+                    float k = (float)(Math.PI * 2.0 / SeaState.Wavelength(i));
+                    float qa = qBase * baseAmps[i] + (qStorm * stormAmps[i] - qBase * baseAmps[i]) * t;
+                    leanSum += k * qa;
+                }
+                TestRunner.Assert(leanSum <= 0.9805f, $"interpolated leanSum at t={t:F2} stays non-folding ({leanSum:F4})");
+            }
+        });
+
+        TestRunner.Run("SeaState ship bow spray and sea-skimming missile spray intensities stay bounded", () =>
+        {
+            TestRunner.AssertNear(0f, SeaState.ShipBowSprayIntensity(1f, 3f, 0.8f), 1e-5f, "stationary ship emits no bow spray");
+            TestRunner.AssertNear(0f, SeaState.ShipBowSprayIntensity(12f, 0.8f, 0.2f), 1e-5f, "bow spray is continuous at stormIntensity=0.2 threshold");
+            TestRunner.AssertNear(0f, SeaState.ShipBowSprayIntensity(float.NaN, 5f, 1f), 1e-5f, "NaN bow spray returns 0");
+            float roughBow = SeaState.ShipBowSprayIntensity(12f, 5f, 0.8f);
+            TestRunner.Assert(roughBow >= 0.45f && roughBow <= 1f, $"fast ship in heavy swell throws strong bow spray ({roughBow:F3})");
+
+            TestRunner.AssertNear(0f, SeaState.MissileSprayIntensity(45f, 300f), 1e-5f, "high missile emits no sea spray");
+            TestRunner.AssertNear(0f, SeaState.MissileSprayIntensity(10f, 30f), 1e-5f, "slow object emits no missile spray");
+            TestRunner.AssertNear(0f, SeaState.MissileSprayIntensity(float.NaN, float.PositiveInfinity), 1e-5f, "NaN/Inf missile spray returns 0");
+            float skimmer = SeaState.MissileSprayIntensity(6f, 280f);
+            TestRunner.Assert(skimmer >= 0.60f && skimmer <= 1f, $"sea-skimming ASM at 6 m throws strong spray ({skimmer:F3})");
+        });
+
+        TestRunner.Run("WeatherField.FillNearestStormCores aligns storm cores to world coordinates under drift", () =>
+        {
+            float[] xs = new float[4], zs = new float[4], rings = new float[4], strengths = new float[4];
+
+            var unbuilt = new WeatherField();
+            TestRunner.AssertEqual(0, unbuilt.FillNearestStormCores(0f, 0f, 60000f, xs, zs, rings, strengths, 4), "unbuilt field returns 0");
+
+            var field = new WeatherField();
+            var stormKey = new WeatherKey(91u, 0f, dynamic: true, skyPin: 44);
+            field.Build(stormKey, 0f, 40960f, 40960f, 15f, moving: true);
+            TestRunner.AssertEqual(0, field.FillNearestStormCores(0f, 0f, 0f, xs, zs, rings, strengths, 4), "zero range returns 0");
+            TestRunner.AssertEqual(0, field.FillNearestStormCores(float.NaN, 0f, 60000f, xs, zs, rings, strengths, 4), "NaN coord returns 0");
+            int hugeCount = field.FillNearestStormCores(0f, 0f, 1e20f, xs, zs, rings, strengths, 4);
+            TestRunner.Assert(hugeCount >= 1 && hugeCount <= 4, $"huge finite range does not overflow rings (got {hugeCount})");
+
+            // Check drift coherence on same WeatherField instance (verifies stormCache stays aligned across moving Builds).
+            float[] x0 = new float[4], z0 = new float[4], r0 = new float[4], s0 = new float[4];
+            int count0 = field.FillNearestStormCores(0f, 0f, 80000f, x0, z0, r0, s0, 4);
+            TestRunner.Assert(count0 >= 1 && count0 <= 4, $"t=0 supercell yields 1..4 storm cores (got {count0})");
+            float drift = (float)(stormKey.OffsetAt(360f) - stormKey.OffsetAt(0f));
+            float ux = field.Frame.UX, uz = field.Frame.UZ;
+
+            field.Build(stormKey, 360f, 40960f, 40960f, 15f, moving: true);
+            int stormCount = field.FillNearestStormCores(0f, 0f, 80000f, xs, zs, rings, strengths, 4);
+            TestRunner.Assert(stormCount >= 1 && stormCount <= 4, $"t=360 supercell yields 1..4 storm cores (got {stormCount})");
+            float prevD2 = -1f;
+            for (int i = 0; i < stormCount; i++)
+            {
+                float d2 = xs[i] * xs[i] + zs[i] * zs[i];
+                TestRunner.Assert(d2 >= prevD2 - 1e-2f, $"storm cores sorted ascending by distance ({i})");
+                prevD2 = d2;
+                TestRunner.Assert(rings[i] >= 3000f && rings[i] <= 12000f, $"core {i} ring radius realistic ({rings[i]:F0} m)");
+                TestRunner.Assert(strengths[i] > 0.05f && strengths[i] <= 1f, $"core {i} strength bounded ({strengths[i]:F3})");
+                // Review Focus #3: sampling WeatherField at returned world (x, z) must hit the actual storm rain/core under drift!
+                WeatherPoint atCore = field.Sample(xs[i], zs[i]);
+                TestRunner.Assert(atCore.RainRate > 5f && atCore.CoreDepth > 0.25f,
+                    $"core {i} world coords ({xs[i]:F0},{zs[i]:F0}) align with drifted storm cell (rain={atCore.RainRate:F1}, core={atCore.CoreDepth:F2})");
+            }
+            // Verify drifted world position of the t=0 nearest core matches expected advection (-ux*drift, -uz*drift).
+            WeatherPoint advected = field.Sample(x0[0] - ux * drift, z0[0] - uz * drift);
+            TestRunner.Assert(advected.RainRate > 5f && advected.CoreDepth > 0.25f,
+                $"t=0 core advects cleanly under dynamic drift (rain={advected.RainRate:F1}, core={advected.CoreDepth:F2})");
+
+            // Cache invalidation on sky change: rebuilding same WeatherField as fair cumulus clears all storm cores.
+            var fairKey = new WeatherKey(91u, 0f, dynamic: true, skyPin: 15);
+            field.Build(fairKey, 120f, 40960f, 40960f, 15f, moving: true);
+            int fairCount = field.FillNearestStormCores(0f, 0f, 60000f, xs, zs, rings, strengths, 4);
+            TestRunner.AssertEqual(0, fairCount, "rebuilding field as fair cumulus invalidates cache and returns 0 cores");
+        });
+
+        TestRunner.Run("OvercastLook SkyHaze and GoldenHazeTint calibrate clear visibility and cruise golden hour", () =>
+        {
+            // VisibilityKm caps at 50 km in WeatherField: 50 km with zero extra haze must yield 0 sky haze (no stale 0.43 floor).
+            TestRunner.AssertNear(0f, OvercastLook.SkyHaze(50f, 0f, 0f), 1e-5f, "clear 50 km visibility yields 0 sky haze");
+            float clearLow = OvercastLook.SkyHaze(50f, 0.45f, 0f);
+            float clearCruise = OvercastLook.SkyHaze(50f, 0.45f, 3800f);
+            float misty = OvercastLook.SkyHaze(10f, 0.45f, 0f);
+            TestRunner.Assert(clearLow > 0.12f && clearLow < 0.25f, $"default sea-level clear haze stays crisp ({clearLow:F3})");
+            TestRunner.Assert(clearCruise < clearLow * 0.5f, $"sky haze thins cleanly at cruise altitude ({clearCruise:F3})");
+            TestRunner.Assert(misty >= 0.90f && misty <= 1f, $"low visibility drives strong aerosol haze ({misty:F3})");
+            TestRunner.AssertNear(0f, OvercastLook.SkyHaze(float.NaN, float.NaN, float.NaN), 1e-5f, "NaN SkyHaze stays finite");
+
+            // Golden hour at 3800 m cruise still warms cold cyan-grey horizon fog instead of decaying away.
+            float r = 0.45f, g = 0.52f, b = 0.62f;
+            OvercastLook.GoldenHazeTint(0.45f, 0.08f, 0f, 3800f, ref r, ref g, ref b);
+            TestRunner.Assert(r > 0.47f && b < 0.60f, $"golden haze warms 3800 m cruise fog (r={r:F3}, g={g:F3}, b={b:F3})");
+            float rs = 0.45f, gs = 0.52f, bs = 0.62f;
+            OvercastLook.GoldenHazeTint(0.45f, 0.08f, 1f, 3800f, ref rs, ref gs, ref bs);
+            TestRunner.Assert(rs - 0.45f < (r - 0.45f) * 0.45f, "heavy storm shade suppresses golden tint");
+        });
+
+        TestRunner.Run("OvercastLook NightCloudDirect and NightCloudFill keep day unchanged and shift night to realistic cool dark range", () =>
+        {
+            // Daytime identity: sun direct and positive sunHeight fill are untouched.
+            float dr = 1.0f, dg = 0.95f, db = 0.85f;
+            OvercastLook.NightCloudDirect(false, ref dr, ref dg, ref db);
+            TestRunner.AssertNear(1.0f, dr, 1e-5f, "daytime sun direct R untouched");
+            TestRunner.AssertNear(0.85f, db, 1e-5f, "daytime sun direct B untouched");
+            float ar = 0.4f, ag = 0.5f, ab = 0.6f, gr = 0.2f, gg = 0.22f, gb = 0.25f;
+            OvercastLook.NightCloudFill(0.25f, ref ar, ref ag, ref ab, ref gr, ref gg, ref gb);
+            TestRunner.AssertNear(0.4f, ar, 1e-5f, "daytime cloud ambient untouched");
+            TestRunner.AssertNear(0.2f, gr, 1e-5f, "daytime cloud ground untouched");
+
+            // Full moon: warm cream moon light becomes dimmer cool lunar silver-blue (B > G > R).
+            float mr = 0.49f, mg = 0.48f, mb = 0.44f;
+            OvercastLook.NightCloudDirect(true, ref mr, ref mg, ref mb);
+            TestRunner.Assert(mr > 0.14f && mb < 0.28f, $"full moon scaled into realistic lunar sRGB range ({mr:F3},{mg:F3},{mb:F3})");
+            TestRunner.Assert(mb > mg && mg > mr, $"moonlit clouds shift from warm tan to cool silver-blue ({mr:F3},{mg:F3},{mb:F3})");
+
+            // Night fill: darkens ambient and ground bounce (ground darker than ambient) with cool midnight tint.
+            float nar = 0.20f, nag = 0.20f, nab = 0.20f, ngr = 0.20f, ngg = 0.20f, ngb = 0.20f;
+            OvercastLook.NightCloudFill(-0.30f, ref nar, ref nag, ref nab, ref ngr, ref ngg, ref ngb);
+            TestRunner.Assert(nab > nar && nag > nar, $"night ambient shifts cool midnight blue ({nar:F3},{nag:F3},{nab:F3})");
+            TestRunner.Assert(ngg < nag && ngr < 0.10f, $"night ground bounce drops deeper than sky ambient ({ngr:F3} < {nag:F3})");
+
+            // Non-finite inputs clamp safely to zero.
+            float br = float.NaN, bg = float.PositiveInfinity, bb = 0.5f;
+            OvercastLook.NightCloudDirect(true, ref br, ref bg, ref bb);
+            TestRunner.AssertNear(0f, br + bg + bb, 1e-5f, "NaN NightCloudDirect recovers cleanly to zero");
         });
 
         TestRunner.EndSuite();

@@ -75,7 +75,6 @@ internal static class AudioSourcePlayGuardPatch
     private static IEnumerable<MethodBase> TargetMethods()
     {
         if (GameRefs.NativeCore.AudioSourcePlay != null) yield return GameRefs.NativeCore.AudioSourcePlay;
-        if (GameRefs.NativeCore.AudioSourcePlayDelayed != null) yield return GameRefs.NativeCore.AudioSourcePlayDelayed;
         if (GameRefs.NativeCore.AudioSourcePlayOneShot != null) yield return GameRefs.NativeCore.AudioSourcePlayOneShot;
     }
 

@@ -152,9 +152,9 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, Sound, null, master);
 
         SoftTonesEnabled = s.ClientToggle("SoftTonesEnabled", true,
-            "Reworked cockpit cues: modern missile lock / track / launch alarms and stall horn, a soft bell and tick for radar warnings, and rounder, quieter interface clicks and RPM/VRS warnings.",
+            "Reworked cockpit cues: modern stall horn, a soft bell and tick for radar warnings, and rounder, quieter interface clicks and RPM/VRS warnings. Native and custom missile alarms are left untouched.",
             MfdStrings.Settings.CockpitAlarms,
-            "Modern missile lock, track and launch alarms and stall horn; soft radar bell and tick; rounder clicks and RPM/VRS warnings. Alarm changes apply from the next aircraft.",
+            "Modern stall horn; soft radar bell and tick; rounder clicks and RPM/VRS warnings. Missile alarms stay native or custom.",
             SettingsTab.Visuals, Sound, null, master);
         SoftTones.Master = Enabled;
         SoftTones.Soft = SoftTonesEnabled;

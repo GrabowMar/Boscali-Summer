@@ -80,7 +80,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         try
         {
             AudioConfiguration cfg = AudioSettings.GetConfiguration();
-            if (cfg.numVirtualVoices < 2048)
+            if (cfg.numRealVoices > 1 && cfg.numVirtualVoices < 2048)
             {
                 int prev = cfg.numVirtualVoices;
                 cfg.numVirtualVoices = 2048;
@@ -375,11 +375,10 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     {
         private const int ChecksPerFrame = 24;
         private const int MaxTrackedUnits = 1024;
-        private const float GroundCullDist = 1500f;
-        private const float GroundWakeDist = 1250f;
-        private const float AirCullDist = 2500f;
-        private const float AirWakeDist = 2100f;
-        private const float SpatialGuardDistSq = 1500f * 1500f;
+        private const float GroundCullDist = AudioCullingRules.GroundCullDistM;
+        private const float GroundWakeDist = AudioCullingRules.GroundWakeDistM;
+        private const float AirCullDist = AudioCullingRules.AirCullDistM;
+        private const float AirWakeDist = AudioCullingRules.AirWakeDistM;
 
         private sealed class Entry
         {
@@ -440,22 +439,26 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         public bool ShouldAllowPlay(AudioSource src)
         {
             if (src == null || !src.enabled) return false;
-            if (GameManager.gameState == GameState.Encyclopedia || GameManager.gameState == GameState.Editor)
+            bool exemptState = GameManager.gameState == GameState.Encyclopedia || GameManager.gameState == GameState.Editor;
+            float spatialBlend = src.spatialBlend;
+            bool isLoop = src.loop;
+            if (exemptState || spatialBlend < 0.25f || isLoop)
                 return true;
-            if (src.spatialBlend < 0.25f) return true;
 
             RefreshCamera();
-            if (!hasCam)
-                return !src.loop;
+            float distSq = hasCam ? (src.transform.position - camPos).sqrMagnitude : 0f;
+            AudioPlayDecision decision = AudioCullingRules.EvaluateSpatialPlay(
+                enabled: true,
+                exemptGameState: false,
+                spatialBlend: spatialBlend,
+                hasCamera: hasCam,
+                isLoop: false,
+                distSq: distSq,
+                maxDistance: src.maxDistance);
 
-            Vector3 delta = src.transform.position - camPos;
-            float distSq = delta.sqrMagnitude;
-            if (distSq <= SpatialGuardDistSq) return true;
-
-            // Allow long-range non-looping one-shots (e.g. explosions) within their maxDistance; block distant loops.
-            if (src.loop) return false;
-            float maxDist = src.maxDistance;
-            return maxDist > 0f && distSq <= maxDist * maxDist * 1.15f;
+            if (decision == AudioPlayDecision.Allow) return true;
+            if (decision == AudioPlayDecision.Block) return false;
+            return src.GetComponentInParent<Missile>() != null;
         }
 
         public void OnUnitAwake(Unit unit)
