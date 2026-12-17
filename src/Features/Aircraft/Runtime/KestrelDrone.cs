@@ -482,6 +482,13 @@ internal sealed class KestrelDrone : MonoBehaviour
         }, excludeLocalPlayer: true);
     }
 
+    // Wasps the airframe's bays fired while a pilot flew the Saker as one.
+    internal void SpendTo(int left)
+    {
+        ammoLeft = Mathf.Clamp(left, 0, ammoLeft);
+        Publish();
+    }
+
     public void Receive(KestrelState state)
     {
         if (missile.IsServer || state.Phase > (byte)KestrelPhase.Depart) return;

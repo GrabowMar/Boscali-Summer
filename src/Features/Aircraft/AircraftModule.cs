@@ -174,6 +174,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(DronePilotActionsPatch),
                 typeof(DronePilotSteeringPatch),
                 typeof(DronePrefabRegistrationPatch),
+                typeof(DroneParkedMissilePatch),
+                typeof(DroneAirframeEjectPatch),
 
                 // Countermeasure pods & runtime stores
                 typeof(AegisRegisterPatch),
@@ -390,6 +392,7 @@ internal sealed class AircraftModule : FeatureModule
             AircraftCapabilityState.Kr37.Unbind();
             Kr37Template.Reset();
             Kr37Net.ResetStatic();
+            DroneAirframeTemplate.Reset();
             GroundTemplates.Reset();
         });
 
@@ -461,6 +464,7 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddSceneService<DronePilot>(60).Configure(net, droneControls);
         ctx.AddSceneService<DroneFlightView>(60);
         ctx.AddSceneService<DroneFlightHud>(60).Configure(droneControls);
+        ctx.AddSceneService<DroneAirframeService>(60);
         DroneLinkService drones = ctx.AddSceneService<DroneLinkService>(60);
         drones.Configure(net);
 

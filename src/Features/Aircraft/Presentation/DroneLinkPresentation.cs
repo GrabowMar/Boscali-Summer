@@ -379,8 +379,9 @@ internal sealed class DroneFlightView : MonoBehaviour, ISceneService
         Missile drone = pilot != null ? pilot.Current : null;
         CameraStateManager scene = SceneSingleton<CameraStateManager>.i;
         Camera source = scene != null ? scene.mainCamera : null;
+        // A drone flying as its airframe uses the game's own cockpit camera and HUD instead.
         if (Application.isBatchMode || drone == null || drone.disabled || source == null ||
-            DynamicMap.mapMaximized || GameplayUI.GameIsPaused)
+            DynamicMap.mapMaximized || GameplayUI.GameIsPaused || DroneAirframeView.Frame != null)
         {
             End();
             return;

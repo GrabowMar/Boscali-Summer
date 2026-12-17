@@ -1,3 +1,5 @@
+using System;
+
 namespace BoscaliSummer.Features.Airframes.Domain;
 
 internal static partial class RemoraArcher
@@ -30,6 +32,16 @@ internal static class DroneRounds
     }
 
     public static bool HoldForResult(bool roundInFlight, float sinceRound, float lookSeconds) => roundInFlight && sinceRound < lookSeconds;
+
+    // A drone flying as an airframe carries its rounds in the airframe's bays: as many as fit, or a share of them
+    // when the bays hold fewer than the drone (the Manta's 8 in 6). Rounded up, so a last round still flies.
+    public static int ToAirframe(int left, int rounds, int bays) =>
+        bays <= 0 || rounds <= 0 ? 0 : bays >= rounds ? Math.Min(left, bays) : (left * bays + rounds - 1) / rounds;
+
+    // Back to the drone's own count, never more than it had when the airframe took over.
+    public static int FromAirframe(int baysLeft, int rounds, int bays, int leftAtSwap) =>
+        bays <= 0 || rounds <= 0 ? leftAtSwap
+            : Math.Min(leftAtSwap, bays >= rounds ? baysLeft : (baysLeft * rounds + bays - 1) / bays);
 
     private static int BitCount(int value)
     {

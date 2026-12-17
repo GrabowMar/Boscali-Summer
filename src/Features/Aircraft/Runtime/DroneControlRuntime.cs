@@ -134,7 +134,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     internal void NextTarget()
     {
         if (!CanTarget) return;
-        VanguardFlight.PilotTargets(Current, quarry, Current.transform.forward, lockCandidates);
+        VanguardFlight.PilotTargets(Current, quarry, Axis, lockCandidates);
         int count = lockCandidates.Count, at = lockCandidates.IndexOf(Lock);
         if (held == null) held = count == 0 ? null : lockCandidates[at == 0 && count > 1 ? 1 : 0];
         else held = at + 1 < count ? lockCandidates[at + 1] : null;
@@ -144,7 +144,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     private void RefreshLock()
     {
         nextLock = Time.unscaledTime + 0.2f;
-        Vector3 axis = Current.transform.forward;
+        Vector3 axis = Axis;
         VanguardFlight.PilotTargets(Current, quarry, axis, lockCandidates);
         if (held != null && !lockCandidates.Contains(held)) held = null;
         GlobalPosition point = default;
@@ -158,6 +158,9 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         Lock = known && (held != null || ahead) ? pick : null;
         LockPoint = point;
     }
+
+    // Weapons aim along the airframe while the drone flies as one.
+    private Vector3 Axis => DroneAirframeView.Frame != null ? DroneAirframeView.Frame.transform.forward : Current.transform.forward;
 
     internal int Ammunition()
     {
@@ -174,6 +177,15 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         return Active != null && DroneRoster.TryGet(missile, out DroneRoster.Entry entry)
             && Active.samples.TryGetValue(missile, out sample) && sample.Lease == entry.Lease
             && Time.unscaledTime - sample.ReceivedAt <= InputFreshness;
+    }
+
+    // A client's stick for its drone flying as an airframe on the host.
+    internal static bool LinkInput(Missile missile, out Vector3 axes, out float throttle)
+    {
+        bool fresh = TrySample(missile, out Sample sample);
+        axes = sample.Axes;
+        throttle = sample.Throttle;
+        return fresh;
     }
 
     internal static bool ApplySteering(Missile missile, ref Vector3 deflections, ref Vector3 localAngularVelocity)
@@ -240,7 +252,20 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
             return;
         }
 
+        // A Remora, Manta or Saker in the link flies as its airframe, with the game's own HUD and status display.
+        Aircraft frame = DroneAirframe.FrameOf(Current);
+        if (frame != DroneAirframeView.Frame)
+        {
+            if (frame != null) DroneAirframeView.Attach(frame, home);
+            else DroneAirframeView.Detach();
+        }
         if (input.ReturnPressed && RequestReturn()) return;
+        // The host simulates the airframe, so its own pilot flies it on the game's controls; clients send theirs.
+        if (frame != null && frame.LocalSim)
+        {
+            if (now >= nextSend) nextSend = now + SendInterval;
+            return;
+        }
         DronePilotInput.Frame controls = input.Tick(ThirdPerson);
         if (controls.ToggleView) SwitchView();
         if (controls.CycleWeapon) CycleWeapon();
@@ -341,6 +366,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
             inputs.brake = homeBrake;
             inputs.pitch = inputs.roll = inputs.yaw = 0f;
         }
+        DroneAirframeView.Detach();
         DroneFlightView view = DroneFlightView.Active;
         if (view != null && !ReferenceEquals(aircraft, null)) view.HandBack(aircraft);
     }

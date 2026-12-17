@@ -387,7 +387,8 @@ internal sealed partial class VanguardFlight
 
     public void SlowCheck()
     {
-        if (missile.disabled) return;
+        // Parked inside its airframe: no lifetime, speed or tangibility checks until it flies again.
+        if (missile.disabled || DroneAirframe.Parked(missile)) return;
         missile.UpdateRadarAlt();
         if (role == VanguardRole.Screen) return;
         if (role is VanguardRole.Blackout or VanguardRole.BaitChute)

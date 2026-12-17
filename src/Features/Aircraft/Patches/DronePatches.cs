@@ -63,6 +63,7 @@ internal static class DronePrefabRegistrationPatch
         if (__exception is not SpawnObjectException || prefabHash == 0) return __exception;
         try
         {
+            if (DroneAirframeTemplate.TryRegisterPrefab(__instance, prefabHash, out __result)) return null;
             Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
             if (encyclopedia == null) return __exception;
             foreach (MissileDefinition drone in encyclopedia.missiles)
@@ -78,5 +79,32 @@ internal static class DronePrefabRegistrationPatch
         }
         catch (Exception error) { PatchGuard.Report("Vanguard.DronePrefabRegistration", error); }
         return __exception;
+    }
+}
+
+// A drone flying as its airframe rides parked inside it: no thrust, steering or collision checks of its own.
+[HarmonyPatch]
+internal static class DroneParkedMissilePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileFixedUpdate;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(Missile __instance) => !DroneAirframe.Parked(__instance);
+}
+
+// Nobody is aboard a drone airframe: Eject hands the drone back to its own flight instead.
+[HarmonyPatch(typeof(Aircraft), nameof(Aircraft.StartEjectionSequence))]
+internal static class DroneAirframeEjectPatch
+{
+    private static bool Prefix(Aircraft __instance)
+    {
+        if (!DroneAirframe.Is(__instance)) return true;
+        try
+        {
+            DronePilot station = DronePilot.Active;
+            if (station != null && DroneAirframeView.Frame == __instance) station.RequestReturn();
+        }
+        catch (Exception error) { PatchGuard.Report(nameof(DroneAirframeEjectPatch), error); }
+        return false;
     }
 }
