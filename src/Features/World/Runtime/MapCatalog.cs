@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using NuclearOption.Effects;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.World.Domain;
 using Object = UnityEngine.Object;
@@ -44,6 +47,9 @@ internal sealed class MapEntry
     public Texture2D HeightTexture;
     public float[] Nodes;
     public Material GroundMaterial;
+    /// <summary>The dressed ground layers by game-0.34 terrain property name, whether or not the donor's shader has them.</summary>
+    public readonly Dictionary<string, Texture> GroundTextures = new Dictionary<string, Texture>(StringComparer.Ordinal);
+    public float GroundDetailScale;
     public double ColliderMs;
     public long ColliderWorkingSetMiB;
 }
@@ -98,28 +104,84 @@ internal static class MapCatalog
         return null;
     }
 
-    // shortcut: game 0.35 loads maps as scenes (MapDetails.RootScene) and ours are built prefabs, so a listed one would fail
-    // to load; append entry.Details to loader.Maps again once the map loader is ported (plans/game-0.35-port Phase 5.1).
-    public static void EnsureListed(MapLoader loader) { }
+    // Game 0.35 loads a map as a root scene (GameWorld, the same for every map) plus an additive scene. Ours list with the
+    // default map's root and a made-up additive path, which MapScenePatch hands to LoadScene instead of Unity.
+    internal const string ScenePrefix = "BoscaliSummer/Maps/";
+    private static int scenes;
 
-    // shortcut: nothing calls this on game 0.35 (it ran from MapSettingsManager.EnableMap, now gone) and the template is no
-    // longer registered anywhere; the Phase 5.1 loader port must call it and put entry.Template in the loaded scene.
-    public static void EnsureEnabled(string mapName)
+    public static void EnsureListed(MapLoader loader)
     {
-        MapEntry entry = Find(mapName);
-        if (entry == null || entry.BuildFailed) return;
-        if (entry.Template == null)
+        if (loader == null || loader.Maps == null || loader.DefaultMap == null || string.IsNullOrEmpty(loader.DefaultMap.RootScene)) return;
+        foreach (MapEntry entry in All)
         {
-            CloseOthers(entry);
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            entry.Template = Load(entry) ? MapBuilder.Build(entry, MapGround.VanillaMaps()) : null;
-            Log?.LogInfo("[Maps] " + entry.Manifest.displayName + " opened and built in " + clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
-                " s; working set " + WorkingSetMiB() + " MiB.");
+            entry.Details.RootScene = loader.DefaultMap.RootScene;
+            entry.Details.AdditiveScene = ScenePrefix + entry.Manifest.prefabName;
+            if (Array.IndexOf(loader.Maps, entry.Details) < 0)
+                loader.Maps = loader.Maps.Concat(new[] { entry.Details }).ToArray();
         }
-        if (entry.Template == null)
+    }
+
+    /// <summary>Our additive "scene": the map is built once into a template, then each load gets a live copy in a new scene,
+    /// which MapLoader parents under the origin like the game's own additive maps.</summary>
+    internal static async UniTask<(bool, Scene)> LoadScene(string scenePath, IProgress<float> progress)
+    {
+        MapEntry entry = Find(scenePath.Substring(ScenePrefix.Length));
+        try
         {
-            entry.BuildFailed = true;
-            Unload(entry);
+            if (entry == null || entry.BuildFailed) throw new InvalidOperationException(entry == null ? "it is not listed" : "its build failed earlier");
+            if (entry.Template == null)
+            {
+                CloseOthers(entry);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                if (Load(entry)) entry.Template = await BuildWithDonor(entry, progress);
+                Log?.LogInfo("[Maps] " + entry.Manifest.displayName + " opened and built in " + clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
+                    " s; working set " + WorkingSetMiB() + " MiB.");
+                if (entry.Template == null)
+                {
+                    entry.BuildFailed = true;
+                    Unload(entry);
+                    throw new InvalidOperationException("it could not be built");
+                }
+            }
+            Scene scene = SceneManager.CreateScene("BoscaliSummer " + entry.Manifest.id + " " + ++scenes);
+            GameObject live = Object.Instantiate(entry.Template.gameObject);
+            live.name = entry.Manifest.prefabName;
+            SceneManager.MoveGameObjectToScene(live, scene);
+            live.SetActive(true);
+            return (true, scene);
+        }
+        catch (Exception error)
+        {
+            Plugin.Logger?.LogError("[Maps] " + scenePath + " cannot be loaded: " + error.Message);
+            return (false, default);
+        }
+    }
+
+    // Game 0.35 keeps no map prefabs, so the airbases, buildings, road looks, grass and trees we copy come from the default
+    // map's additive scene, loaded beside ours only while the template is built and then unloaded.
+    private static async UniTask<MapSettings> BuildWithDonor(MapEntry entry, IProgress<float> progress)
+    {
+        MapLoader loader = MapLoader.i;
+        string donorPath = loader != null && loader.DefaultMap != null ? loader.DefaultMap.AdditiveScene : null;
+        if (string.IsNullOrEmpty(donorPath)) throw new InvalidOperationException("the game names no default map to borrow from");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await SceneManager.LoadSceneAsync(donorPath, LoadSceneMode.Additive).ToUniTask(progress);
+        Scene donor = SceneManager.GetSceneByPath(donorPath);
+        try
+        {
+            MapSettings[] vanilla = donor.IsValid() ? donor.GetRootGameObjects().Select(r => r.GetComponent<MapSettings>()).Where(m => m != null).ToArray() : Array.Empty<MapSettings>();
+            Log?.LogInfo("[Maps] Borrowing from " + (vanilla.Length > 0 ? vanilla[0].name : "nothing") + " (" + donorPath + ", loaded in " +
+                clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s).");
+            return MapBuilder.Build(entry, vanilla);
+        }
+        finally
+        {
+            if (donor.IsValid())
+            {
+                TerrainHeightMap.ClearBeforeMapUnload();
+                await SceneManager.UnloadSceneAsync(donor).ToUniTask();
+            }
+            UnitRegistry.Clear();  // the donor's buildings registered their unique names on Awake
         }
     }
 
@@ -181,6 +243,7 @@ internal static class MapCatalog
         entry.HeightTexture = null;
         entry.Nodes = null;
         entry.GroundMaterial = null;
+        entry.GroundTextures.Clear();
         MapForestCache.Remove(entry.Bundle);
         if (entry.Bundle != null) entry.Bundle.Unload(true);
         entry.Bundle = null;

@@ -530,7 +530,7 @@ public class Autopilot
 
 public sealed class AutopilotPlane : Autopilot { }
 
-public sealed class RigidbodyStub { public Vector3 velocity; }
+public sealed class RigidbodyStub { public Vector3 velocity; public Vector3 linearVelocity { get => velocity; set => velocity = value; } }
 
 public sealed class Aircraft : Unit
 {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mirage;
+using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using RoadPathfinding;
@@ -49,8 +50,10 @@ internal static class MapBuilder
             NetworkIdentity towns = MapTowns.Begin(root.transform, vanilla);
             if (towns != null) identities.Add(towns);
             int strips = identities.Count(i => i != null && i.GetComponent<Airbase>() != null);
-            // shortcut: game 0.35 dropped NetworkMap (MapLoader spawns the scene's network objects itself), so these airbases and
-            // towns are not networked; the Phase 5.1 loader port must hand them to MapLoader.
+            // Copies of the donor scene's objects keep its scene ids: clear them all, or Mirage spawns our copies as the
+            // donor's (and a duplicated id breaks a client's scene-object table). MapNetworkObjects spawns the listed ones.
+            foreach (NetworkIdentity identity in root.GetComponentsInChildren<NetworkIdentity>(true)) identity.ClearSceneId();
+            root.AddComponent<MapNetworkObjects>().Objects = identities.Where(i => i != null).ToArray();
             int lakes = Water(root.transform.Find("Water"));
             MapHorizon.Attach(root.transform);
             MapVault.Attach(root.transform);
@@ -59,6 +62,7 @@ internal static class MapBuilder
             MapSharedTextures.BindPlotMaterials(root.transform, entry);
             int scenery = MapScenery.Place(root.transform, entry);
             int buildings = MapTowns.End();
+            MapGround.CarrySystems(root.transform, vanilla);
             Plugin.Logger?.LogInfo("[Maps] Built " + manifest.displayName + ": " + chunks + " terrain tiles, " + strips +
                 " airstrips, " + (settings.SeaLanes != null ? settings.SeaLanes.RoadNetwork.roads.Count : 0) + " sea lane legs, " + scenery + " scenery items, " + buildings + " of them the game's buildings" +
                 (lakes > 0 ? ", " + lakes + " lakes" : ""));
@@ -208,7 +212,7 @@ internal static class MapBuilder
         long before = MapCatalog.WorkingSetMiB();
         entry.Owned.Add(MapTerrainCollider.Build(root, entry.Field, info.holes, ground, out entry.ColliderMs));
         entry.ColliderWorkingSetMiB = MapCatalog.WorkingSetMiB() - before;
-        Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " collides on one TerrainCollider of " + entry.Field.ColliderSide + "² vertices, built in " +
+        Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " collides on one TerrainCollider of " + entry.Field.ColliderSide + "² vertices (" + entry.Field.ColliderCell.ToString(System.Globalization.CultureInfo.InvariantCulture) + " m cells), built in " +
             entry.ColliderMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms (height " +
             heightMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms, nodes " +
             nodesMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms, working set +" + entry.ColliderWorkingSetMiB + " MiB).");
@@ -317,5 +321,44 @@ internal static class MapBuilder
         Vector3 along = runway.End.position - runway.Start.position;
         along.y = 0f;
         return along.magnitude;
+    }
+}
+
+/// <summary>The map's airbases and towns on the network, as game 0.34's NetworkMap did: the server spawns each under a fixed
+/// prefab hash, a client hands its own copy back when that spawn arrives. Every peer builds the same map, in the same order.</summary>
+internal sealed class MapNetworkObjects : MonoBehaviour
+{
+    private const int MapPrefix = 77;
+    public NetworkIdentity[] Objects = Array.Empty<NetworkIdentity>();
+    private ClientObjectManager registered;
+
+    private static int Hash(int index) => (MapPrefix << 24) | (index & 0xFFFFFF);
+
+    internal void Spawn()
+    {
+        NetworkManagerNuclearOption net = NetworkManagerNuclearOption.i;
+        if (net == null) return;
+        if (net.Server.Active)
+        {
+            for (int i = 0; i < Objects.Length; i++)
+                if (Objects[i] != null && !Objects[i].IsSpawned) net.ServerObjectManager.Spawn(Objects[i], Hash(i));
+        }
+        else if (net.Client.Active && registered == null)
+        {
+            registered = net.ClientObjectManager;
+            for (int i = 0; i < Objects.Length; i++)
+            {
+                NetworkIdentity mine = Objects[i];
+                registered.UnregisterSpawnHandler(Hash(i));
+                registered.RegisterSpawnHandler(Hash(i), (SpawnHandlerDelegate)(_ => mine), _ => { });
+            }
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (registered == null) return;
+        for (int i = 0; i < Objects.Length; i++) registered.UnregisterSpawnHandler(Hash(i));
+        registered = null;
     }
 }

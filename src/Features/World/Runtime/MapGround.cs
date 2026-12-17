@@ -43,13 +43,19 @@ internal static class MapGround
         MapManifest manifest = entry.Manifest;
         Material donor = DonorMaterial(vanilla);
         var colour = entry.Bundle.LoadAsset<Texture2D>("macro");
-        if (donor == null || colour == null)
+        Shader lit = donor == null ? Shader.Find("Universal Render Pipeline/Lit") : null;
+        if ((donor == null && lit == null) || colour == null)
         {
             Plugin.Logger?.LogWarning("[Maps] " + manifest.displayName + " keeps its plain ground: " +
-                (donor == null ? "no vanilla terrain material was found." : "the bundle has no whole-map colour."));
+                (colour != null ? "no vanilla terrain material was found." : "the bundle has no whole-map colour."));
             return false;
         }
-        var material = new Material(donor) { name = "BoscaliMapTerrain", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        // Without a donor the GPU terrain still gets every layer through entry.GroundTextures; only the mesh fallback looks plain.
+        if (donor == null) Plugin.Logger?.LogWarning("[Maps] No vanilla terrain material was found; " + manifest.displayName + "'s fallback ground mesh stays plain.");
+        var material = (donor != null ? new Material(donor) : new Material(lit));
+        material.name = "BoscaliMapTerrain";
+        material.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        entry.GroundTextures.Clear();
         entry.Owned.Add(material);
         entry.GroundMaterial = material;
         if (!listed)
@@ -69,7 +75,7 @@ internal static class MapGround
             }
             Plugin.Logger?.LogInfo("[Maps] Terrain material scalars: " + string.Join(", ", scalars) + "; keywords: " + string.Join(",", donor.shaderKeywords) + ".");
         }
-        if (Has(material, "_macro_basecolor")) material.SetTexture("_macro_basecolor", colour);
+        Put(material, entry, "_macro_basecolor", colour);
         // The stock pairs are calibrated for the terrain graph's linear Overlay blend.
         // Keep them on the clone and load a bundled pair only when the game lacks one.
         int nativePairs = 0;
@@ -77,15 +83,22 @@ internal static class MapGround
         foreach (var slot in SkinSlots)
         {
             bool ready = slot.Value.albedo.All(HasTile) && slot.Value.normal.All(HasTile);
-            if (ready) nativePairs++;
+            if (ready)
+            {
+                nativePairs++;
+                foreach (string id in slot.Value.albedo.Concat(slot.Value.normal)) entry.GroundTextures[Sample + id + SampleEnd] = material.GetTexture(Sample + id + SampleEnd);
+            }
             else if (manifest.skins != null && manifest.skins.TryGetValue(slot.Key, out string name))
                 ready = Skin(material, entry, slot.Key, name);
+            // Game 0.35's terrain shader has none of 0.34's tiles: a slot the map does not skin takes the shared skin of its name.
+            else if (donor == null || !material.HasProperty(Sample + slot.Value.albedo[0] + SampleEnd))
+                ready = Skin(material, entry, slot.Key, slot.Key.ToLowerInvariant());
             if (slot.Key == "fields") hasFieldSkin = ready;
         }
         bool HasTile(string id)
         {
             string property = Sample + id + SampleEnd;
-            return Has(material, property) && material.GetTexture(property) is Texture2D tile && tile.width > 2 && tile.height > 2;
+            return material.HasProperty(property) && material.GetTexture(property) is Texture2D tile && tile.width > 2 && tile.height > 2;
         }
         // The donor's field direction map is specific to its own landscape.
         if (hasFieldSkin && Has(material, Sample + FieldsAngle + SampleEnd))
@@ -94,11 +107,11 @@ internal static class MapGround
 
         foreach ((string texture, string property, int fallback) in Layers)
         {
-            if (!Has(material, property)) continue;
             var layer = property != FieldCover || hasFieldSkin ? entry.Bundle.LoadAsset<Texture2D>(texture) : null;
-            material.SetTexture(property, layer != null ? layer : fallback == 2 ? Texture2D.normalTexture : fallback == 1 ? Texture2D.whiteTexture : Texture2D.blackTexture);
+            Put(material, entry, property, layer != null ? layer : fallback == 2 ? Texture2D.normalTexture : fallback == 1 ? Texture2D.whiteTexture : Texture2D.blackTexture);
         }
-        if (manifest.detailScale > 0f && Has(material, "_detail_scale"))
+        entry.GroundDetailScale = manifest.detailScale > 0f ? manifest.detailScale : material.HasProperty("_detail_scale") ? material.GetVector("_detail_scale").x : 0f;
+        if (manifest.detailScale > 0f && material.HasProperty("_detail_scale"))
         {
             Vector4 scale = material.GetVector("_detail_scale");
             scale.x = scale.y = manifest.detailScale;
@@ -141,13 +154,22 @@ internal static class MapGround
             Plugin.Logger?.LogWarning("[Maps] " + entry.Manifest.displayName + " has no skin_" + name + "_b for the " + slot + " ground slot.");
             return false;
         }
-        foreach (string id in ids.albedo)
-            if (Has(material, Sample + id + SampleEnd)) material.SetTexture(Sample + id + SampleEnd, albedo);
-        foreach (string id in ids.normal)
-            if (Has(material, Sample + id + SampleEnd)) material.SetTexture(Sample + id + SampleEnd, normal != null ? normal : Texture2D.normalTexture);
+        foreach (string id in ids.albedo) Put(material, entry, Sample + id + SampleEnd, albedo);
+        foreach (string id in ids.normal) Put(material, entry, Sample + id + SampleEnd, normal != null ? normal : Texture2D.normalTexture);
 
         return true;
     }
+
+    // Every ground layer goes into entry.GroundTextures, which the GPU terrain reads; the donor's material gets the ones its shader has.
+    private static void Put(Material material, MapEntry entry, string property, Texture texture)
+    {
+        entry.GroundTextures[property] = texture;
+        if (material.HasProperty(property)) material.SetTexture(property, texture);
+    }
+
+    internal static Texture GroundTexture(MapEntry entry, Material ground, string property) =>
+        entry != null && entry.GroundTextures.TryGetValue(property, out Texture texture) ? texture
+        : ground != null && ground.HasProperty(property) ? ground.GetTexture(property) : null;
 
     private static void SetBreakup(Material material, string property, float value)
     {
@@ -182,9 +204,37 @@ internal static class MapGround
 
     internal static bool IsOurs(MapSettings map) => MapCatalog.All.Any(e => e.Template == map || e.Live == map);
 
-    // shortcut: game 0.35 keeps no list of map prefabs (maps are scenes), so donors are the vanilla maps loaded right now,
-    // usually none; the Phase 5.1 loader port must supply real donors.
+    // Game 0.35 keeps no map prefabs: this finds only a vanilla map loaded right now. Our maps carry their systems from the
+    // build's donor (CarrySystems), so Attach needs it only for a map built without them.
     internal static MapSettings[] VanillaMaps() => Resources.FindObjectsOfTypeAll<MapSettings>().Where(m => !IsOurs(m)).ToArray();
+
+    internal const string SystemsName = "BoscaliMapSystems";
+
+    /// <summary>Copies the donor's height map, grass, tree and blast systems under an inactive holder in the template; Attach
+    /// wires the live map's copy.</summary>
+    internal static void CarrySystems(Transform root, MapSettings[] vanilla)
+    {
+        MapSettings donor = vanilla.FirstOrDefault(p => p.GetComponentInChildren<DetailRenderer>(true) != null);
+        if (donor != null) Carry(root, donor);
+    }
+
+    private static GameObject Carry(Transform root, MapSettings donor)
+    {
+        var hosts = new List<GameObject>();
+        foreach (Component part in donor.GetComponentsInChildren<TerrainHeightMap>(true).Cast<Component>()
+            .Concat(donor.GetComponentsInChildren<DetailRenderer>(true)).Concat(donor.GetComponentsInChildren<BlastManager>(true))
+            .Concat(donor.GetComponentsInChildren<ShaderGlobalManager>(true)))
+            if (!hosts.Contains(part.gameObject)) hosts.Add(part.gameObject);
+        hosts.RemoveAll(h => hosts.Any(other => other != h && h.transform.IsChildOf(other.transform)));
+        if (hosts.Remove(donor.gameObject))
+            Plugin.Logger?.LogWarning("[Maps] " + donor.name + " keeps a grass or tree system on its root; that one is not copied.");
+
+        var holder = new GameObject(SystemsName);
+        holder.SetActive(false);
+        holder.transform.SetParent(root, false);
+        foreach (GameObject host in hosts) Object.Instantiate(host, holder.transform).name = host.name;
+        return holder;
+    }
 
     public static void Attach(MapSettings instance)
     {
@@ -200,26 +250,22 @@ internal static class MapGround
         MapCatalog.CloseOthers(entry);
         MapScenery.AttachInstances(entry, instance.transform);
         if (entry.Field != null) MapTerrain.AttachLive(entry, instance.transform);
-        if (instance.GetComponentInChildren<TerrainHeightMap>(true) != null) return;
+        Transform carried = instance.transform.Find(SystemsName);
+        if (carried == null && instance.GetComponentInChildren<TerrainHeightMap>(true) != null) return;
         MapManifest manifest = entry.Manifest;
-        MapSettings donor = VanillaMaps().FirstOrDefault(p => p.GetComponentInChildren<DetailRenderer>(true) != null);
-        if (donor == null)
+        GameObject holder;
+        if (carried != null) holder = carried.gameObject;
+        else
         {
-            Plugin.Logger?.LogWarning("[Maps] No shipped map to copy grass and trees from; " + manifest.displayName + " stays bare.");
-            return;
+            MapSettings donor = VanillaMaps().FirstOrDefault(p => p.GetComponentInChildren<DetailRenderer>(true) != null);
+            if (donor == null)
+            {
+                Plugin.Logger?.LogWarning("[Maps] No shipped map to copy grass and trees from; " + manifest.displayName + " stays bare.");
+                return;
+            }
+            holder = Carry(instance.transform, donor);
         }
-        var hosts = new List<GameObject>();
-        foreach (Component part in donor.GetComponentsInChildren<TerrainHeightMap>(true).Cast<Component>()
-            .Concat(donor.GetComponentsInChildren<DetailRenderer>(true)).Concat(donor.GetComponentsInChildren<BlastManager>(true))
-            .Concat(donor.GetComponentsInChildren<ShaderGlobalManager>(true)))
-            if (!hosts.Contains(part.gameObject)) hosts.Add(part.gameObject);
-        hosts.RemoveAll(h => hosts.Any(other => other != h && h.transform.IsChildOf(other.transform)));
-
-        var holder = new GameObject("BoscaliMapSystems");
-        holder.SetActive(false);
-        holder.transform.SetParent(instance.transform, false);
-        List<GameObject> copies = hosts.Select(h => Object.Instantiate(h, holder.transform)).ToList();
-        for (int i = 0; i < copies.Count; i++) copies[i].name = hosts[i].name;
+        List<GameObject> copies = holder.transform.Cast<Transform>().Select(t => t.gameObject).ToList();
 
         var heights = holder.GetComponentInChildren<TerrainHeightMap>(true);
         var detail = holder.GetComponentInChildren<DetailRenderer>(true);

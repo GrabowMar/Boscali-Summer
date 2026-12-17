@@ -69,11 +69,19 @@ public sealed class TerrainField
     /// sunk) keeps it.</summary>
     public float Seat(float x, float y, float z) => Math.Abs(y - Nearest(x, z)) <= Math.Max(.06f, Span / 65535f * 1.5f) ? Height(x, z) : y;
 
-    /// <summary>The TerrainCollider's heightmap side: one vertex per texel centre plus a replicated last row and column.</summary>
-    public int ColliderSide => Res + 1;
+    /// <summary>Texels per collider cell. Unity heightmaps stop at 4097 vertices, so a bake finer than 4096 texels a side
+    /// collides on every second (or fourth) texel centre.</summary>
+    // shortcut: one TerrainCollider at a texel stride (20 m cells under the 8192 x 10 m bakes); tile 2x2 colliders if ground units visibly float or sink.
+    public int ColliderStep => Math.Max(1, (Res + 4095) / 4096);
+
+    /// <summary>The collider's cell size in metres.</summary>
+    public float ColliderCell => Cell * ColliderStep;
+
+    /// <summary>The TerrainCollider's heightmap side: one vertex per collided texel centre plus a replicated last row and column.</summary>
+    public int ColliderSide => (Res + ColliderStep - 1) / ColliderStep + 1;
 
     /// <summary>Rows <paramref name="row0"/> .. +<paramref name="rows"/> of the collider's normalised heights ([z, x], 0..1 over
-    /// floor .. floor + span): sample (min(i, res-1), min(j, res-1)), so the pad repeats the edge.</summary>
+    /// floor .. floor + span): sample (min(i·step, res-1), min(j·step, res-1)), so the pad repeats the edge.</summary>
     public float[,] ColliderRows(int row0, int rows)
     {
         int side = ColliderSide;
@@ -86,12 +94,12 @@ public sealed class TerrainField
     /// <summary>Fills a caller-owned <paramref name="band"/> buffer with collider rows to avoid per-band allocations.</summary>
     public void FillColliderRows(int row0, int rows, float[,] band)
     {
-        int side = ColliderSide;
+        int side = ColliderSide, step = ColliderStep;
         rows = Math.Min(rows, side - row0);
         for (int r = 0; r < rows; r++)
         {
-            int j = Math.Min(row0 + r, Res - 1) * Res;
-            for (int i = 0; i < side; i++) band[r, i] = Samples[j + Math.Min(i, Res - 1)] / 65535f;
+            int j = Math.Min((row0 + r) * step, Res - 1) * Res;
+            for (int i = 0; i < side; i++) band[r, i] = Samples[j + Math.Min(i * step, Res - 1)] / 65535f;
         }
     }
 
@@ -103,18 +111,20 @@ public sealed class TerrainField
     public List<(int i0, int j0, bool[,] surface)> HoleCells(float[] holes)
     {
         var found = new List<(int, int, bool[,])>();
+        float cell = ColliderCell;
+        int last = ColliderSide - 2;
         for (int h = 0; holes != null && h + 4 < holes.Length; h += 5)
         {
             float cx = holes[h], cz = holes[h + 1], hx = holes[h + 2], hz = holes[h + 3], yaw = holes[h + 4] * (float)Math.PI / 180f;
             float cos = (float)Math.Cos(yaw), sin = (float)Math.Sin(yaw), reach = (float)Math.Sqrt(hx * hx + hz * hz);
-            int i0 = Math.Max(0, (int)Math.Floor((cx - reach - Origin) / Cell) - 1), i1 = Math.Min(Res - 1, (int)Math.Ceiling((cx + reach - Origin) / Cell) + 1);
-            int j0 = Math.Max(0, (int)Math.Floor((cz - reach - Origin) / Cell) - 1), j1 = Math.Min(Res - 1, (int)Math.Ceiling((cz + reach - Origin) / Cell) + 1);
+            int i0 = Math.Max(0, (int)Math.Floor((cx - reach - Origin) / cell) - 1), i1 = Math.Min(last, (int)Math.Ceiling((cx + reach - Origin) / cell) + 1);
+            int j0 = Math.Max(0, (int)Math.Floor((cz - reach - Origin) / cell) - 1), j1 = Math.Min(last, (int)Math.Ceiling((cz + reach - Origin) / cell) + 1);
             if (i1 < i0 || j1 < j0) continue;
             var surface = new bool[j1 - j0 + 1, i1 - i0 + 1];
             for (int j = j0; j <= j1; j++)
                 for (int i = i0; i <= i1; i++)
                 {
-                    float dx = Origin + (i + .5f) * Cell - cx, dz = Origin + (j + .5f) * Cell - cz;
+                    float dx = Origin + (i + .5f) * cell - cx, dz = Origin + (j + .5f) * cell - cz;
                     float u = dx * cos - dz * sin, v = dx * sin + dz * cos;   // into the box's frame (yaw clockwise from north)
                     surface[j - j0, i - i0] = !(Math.Abs(u) <= hx && Math.Abs(v) <= hz);
                 }

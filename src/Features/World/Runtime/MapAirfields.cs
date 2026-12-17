@@ -170,13 +170,9 @@ internal static class MapAirfields
         // Use the same fine grain and normals as the surrounding terrain. Only the local clone changes.
         Material ground = entry.GroundMaterial;
         var skin = MapGround.SkinSlots["sand"];
-        Texture Tile(string id)
-        {
-            string key = MapGround.Sample + id + MapGround.SampleEnd;
-            return ground.HasProperty(key) ? ground.GetTexture(key) : null;
-        }
+        Texture Tile(string id) => MapGround.GroundTexture(entry, ground, MapGround.Sample + id + MapGround.SampleEnd);
         Texture detail = Tile(skin.albedo[0]), normal = Tile(skin.normal[0]);
-        Texture macro = ground.HasProperty("_macro_basecolor") ? ground.GetTexture("_macro_basecolor") : null;
+        Texture macro = MapGround.GroundTexture(entry, ground, "_macro_basecolor");
         if (detail == null || normal == null || macro == null) return null;
 
         bool ice = strip.surface == "ice";

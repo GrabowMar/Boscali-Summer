@@ -18,7 +18,7 @@ internal static class MapTerrainCollider
     {
         Stopwatch clock = Stopwatch.StartNew();
         var data = new TerrainData { name = "BoscaliTerrainCollider", heightmapResolution = field.ColliderSide };
-        data.size = new Vector3(field.Res * field.Cell, field.Span, field.Res * field.Cell);
+        data.size = new Vector3((field.ColliderSide - 1) * field.ColliderCell, field.Span, (field.ColliderSide - 1) * field.ColliderCell);
         bool hasHoles = holes != null && holes.Length >= 5;
         if (hasHoles) data.enableHolesTextureCompression = false;
         var band = new float[Math.Min(Band, field.ColliderSide), field.ColliderSide];

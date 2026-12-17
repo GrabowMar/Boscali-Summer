@@ -276,7 +276,7 @@ internal sealed class MapTerrain : MonoBehaviour
         if (ground == null) throw new InvalidOperationException("the fallback chunks carry no dressed ground material");
         Texture Copy(string from, string to, Texture fallback)
         {
-            Texture texture = ground.HasProperty(from) ? ground.GetTexture(from) : null;
+            Texture texture = MapGround.GroundTexture(ownerEntry, ground, from);
             material.SetTexture(to, texture != null ? texture : fallback);
             return texture;
         }
@@ -318,7 +318,8 @@ internal sealed class MapTerrain : MonoBehaviour
             Copy(MapGround.Sample + slot.Value.albedo[0] + MapGround.SampleEnd, name, Texture2D.grayTexture);
             Copy(MapGround.Sample + slot.Value.normal[0] + MapGround.SampleEnd, name + "N", Texture2D.normalTexture);
         }
-        if (ground.HasProperty("_detail_scale")) material.SetFloat("_BS_DetailScale", ground.GetVector("_detail_scale").x);
+        if (ownerEntry != null && ownerEntry.GroundDetailScale > 0f) material.SetFloat("_BS_DetailScale", ownerEntry.GroundDetailScale);
+        else if (ground.HasProperty("_detail_scale")) material.SetFloat("_BS_DetailScale", ground.GetVector("_detail_scale").x);
         float[] holes = info.holes ?? new float[0];
         var boxes = new Vector4[16];
         int count = Math.Min(8, holes.Length / 5);

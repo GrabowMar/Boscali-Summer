@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.BuildScripts;
 using NuclearOption.Effects;
@@ -10,6 +11,7 @@ using NuclearOption.MissionEditorScripts;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
 
@@ -53,10 +55,32 @@ internal static class MapGridPatch
 [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
 internal static class MapGroundPatch
 {
+    // Our map's airbases and towns go on the network before the map settings apply, as game 0.34's MapSettingsManager did.
+    private static void Prefix(MapSettings mapSettings)
+    {
+        try
+        {
+            if (mapSettings != null && mapSettings.TryGetComponent(out MapNetworkObjects network)) network.Spawn();
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.Network", e); }
+    }
+
     private static void Postfix(MapSettings mapSettings)
     {
         try { MapGround.Attach(mapSettings); }
         catch (Exception e) { PatchGuard.Report("Maps.Ground", e); }
+    }
+}
+
+// Our maps' additive scene paths are not scenes: LoadScene builds the map and hands MapLoader a scene holding it.
+[HarmonyPatch(typeof(MapLoader), nameof(MapLoader.TryLoadScene))]
+internal static class MapScenePatch
+{
+    private static bool Prefix(string scenePath, IProgress<float> progress, ref UniTask<(bool, Scene)> __result)
+    {
+        if (scenePath == null || !scenePath.StartsWith(MapCatalog.ScenePrefix, StringComparison.Ordinal)) return true;
+        __result = MapCatalog.LoadScene(scenePath, progress);
+        return false;
     }
 }
 
