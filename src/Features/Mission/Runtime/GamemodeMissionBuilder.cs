@@ -26,7 +26,7 @@ internal static class GamemodeMissionBuilder
     internal static readonly string[] FuzzballAircraft =
         { "COIN", "trainer", "VTOLTrainer1", "BS_Skylark", "CAS1", "SmallFighter1", "Fighter1", "Multirole1" };
     internal static readonly string[] HeavyweightAircraft =
-        { "COIN", "trainer", "VTOLTrainer1", "BS_Skylark", "CAS1", "SmallFighter1", "Fighter1", "Multirole1", "QuadVTOL1", "UtilityHelo1" };
+        { "COIN", "trainer", "VTOLTrainer1", "BS_Skylark", "CAS1", "SmallFighter1", "Fighter1", "Multirole1", "QuadVTOL1", "UtilityHelo1", "CargoJet1" };
 
     internal static string Title(GameModeKind mode) => mode switch
     {

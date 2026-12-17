@@ -70,6 +70,8 @@ internal static class WarBrigadeCatalog
         "SAMTurret1",
         "Truck2-TBM",
         "Truck2-TBM-N",
+        "HLT-TBM",
+        "HLT-TBM-N",
     };
 
     public static readonly string[] BdfCommandTruckKeys = { "HLT-FC", "HLT-L", "LCV45" };
