@@ -641,7 +641,7 @@ internal sealed partial class WarSpineService
         float anchorX = centerX;
         float anchorZ = centerZ;
         if (level != null && level.roadNetwork != null &&
-            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(centerX, 0f, centerZ), out GlobalPosition roadPt, out _))
+            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(centerX, 0f, centerZ), out GlobalPosition roadPt, out _, out _))
         {
             float rdx = roadPt.x - centerX;
             float rdz = roadPt.z - centerZ;
@@ -853,7 +853,7 @@ internal sealed partial class WarSpineService
             if (all[i] is not Building building || building == null || building.NetworkHQ == null) continue;
             // Resource plants reuse stock factory halls but build nothing.
             if (WarPlantService.IsPlant(building) || !building.TryGetComponent(out Factory factory) || factory == null) continue;
-            if (factory.factoryType != Factory.FactoryType.AircraftAndVehicles) continue;
+            if (factory.factoryType == Factory.FactoryType.Nukes) continue;
 
             byte side = sideMap.SideOf(building.NetworkHQ);
             if (side == 0) continue;
@@ -977,8 +977,8 @@ internal sealed partial class WarSpineService
     internal bool AllowFactoryDelivery(Factory factory)
     {
         if (!GameAccess.IsServer() || !FactoryOrdersEnabled()) return true;
-        // Unified category production owns AircraftAndVehicles replenishment so native per-factory timers do not double-produce.
-        if (factory != null && factory.factoryType == Factory.FactoryType.AircraftAndVehicles)
+        // Unified category production owns unit replenishment (every type but Nukes) so native per-factory timers do not double-produce.
+        if (factory != null && factory.factoryType != Factory.FactoryType.Nukes)
             return false;
         return true;
     }
@@ -991,7 +991,7 @@ internal sealed partial class WarSpineService
 [HarmonyPatch]
 internal static class WarProductionCyclePatch
 {
-    private static MethodBase TargetMethod() => GameRefs.NativeCore.FactoryProduceUnit;
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.FactoryProduce;
     private static bool Prepare() => TargetMethod() != null;
 
     // Fail closed on allocation if the native scheduler cannot be gated on this game build.

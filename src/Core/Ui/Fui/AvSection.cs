@@ -38,10 +38,10 @@ public sealed class AvSection : AvPart
     {
         float inner = Mathf.Max(1f, width - 26f), titleW = AvText.Width(title);
         captionW = AvText.Width(caption);
-        title.enableWordWrapping = titleW > inner || title.text.Contains('\n');
-        titleH = title.enableWordWrapping ? Mathf.Max(Line, AvText.Height(title, inner) + 4f) : Line;
+        title.textWrappingMode = titleW > inner || title.text.Contains('\n') ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+        titleH = title.textWrappingMode == TextWrappingModes.Normal ? Mathf.Max(Line, AvText.Height(title, inner) + 4f) : Line;
         twoLines = caption.text.Length > 0 && (titleH > Line || caption.text.Contains('\n') || 26f + titleW + 16f + captionW > width);
-        caption.enableWordWrapping = twoLines;
+        caption.textWrappingMode = twoLines ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         captionH = twoLines ? Mathf.Max(Line, AvText.Height(caption, inner) + 4f) : Line;
         return TopPad + titleH + (twoLines ? captionH : 0f);
     }
@@ -54,7 +54,7 @@ public sealed class AvSection : AvPart
         float titleW = slot.W - 24f - (!twoLines && caption.text.Length > 0 ? captionW + 14f : 0f);
         AvLay.Place(title.rectTransform, 24f, TopPad, Mathf.Max(0f, titleW), titleH);
         title.alignment = titleH > Line ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineLeft;
-        caption.enableWordWrapping = twoLines;
+        caption.textWrappingMode = twoLines ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         AvLay.Place(caption.rectTransform, twoLines ? 24f : slot.W - captionW - 2f, twoLines ? TopPad + titleH : TopPad,
             twoLines ? Mathf.Max(0f, slot.W - 24f) : captionW, twoLines ? captionH : Line);
         caption.alignment = twoLines ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineRight;

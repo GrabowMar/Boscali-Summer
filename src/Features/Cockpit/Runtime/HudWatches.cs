@@ -527,7 +527,7 @@ internal sealed class ThreatWatch
         if (aircraft == null) return t;
         float now = Time.unscaledTime;
         Vector3 ownPos = aircraft.transform.position;
-        Vector3 ownVelocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        Vector3 ownVelocity = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
 
         int count = 0;
         Prune(now);
@@ -576,7 +576,7 @@ internal sealed class ThreatWatch
         if (aircraft == null || aircraft != subscribed) return;
         Prune(now);
         Transform own = aircraft.transform;
-        Vector3 ownVelocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        Vector3 ownVelocity = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
         for (int i = 0; i < tracks.Count && missileCount < missiles.Length; i++)
         {
             Inbound k = tracks[i];
@@ -584,7 +584,7 @@ internal sealed class ThreatWatch
             if (m == null || m.disabled) continue;
             Vector3 rel = m.transform.position - own.position;
             float range = rel.magnitude, bearing = Bearing(own, rel);
-            Vector3 velocity = m.rb != null ? m.rb.velocity : Vector3.zero;
+            Vector3 velocity = m.rb != null ? m.rb.linearVelocity : Vector3.zero;
             float closure = range > 1f ? -Vector3.Dot(velocity - ownVelocity, rel / range) : float.NaN;
             float tti = Tti(range, closure, velocity.magnitude);
             if (!k.Defeated) k.Side = ThreatMath.BeamSide(bearing, k.Side);
@@ -660,7 +660,7 @@ internal sealed class ThreatWatch
         Vector3 rel = m.transform.position - ownPos;
         float range = rel.magnitude;
 
-        float closure = range > 1f && m.rb != null ? -Vector3.Dot(m.rb.velocity - ownVelocity, rel / range) : float.NaN;
+        float closure = range > 1f && m.rb != null ? -Vector3.Dot(m.rb.linearVelocity - ownVelocity, rel / range) : float.NaN;
         string seeker;
         try { seeker = m.GetSeekerType() ?? ""; }
         catch (Exception ex) { ModLog.WarnOnce("Hud.ThreatWatch.MissileSeeker", ex); seeker = ""; }

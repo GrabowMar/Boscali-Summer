@@ -284,7 +284,7 @@ internal sealed partial class AresHost
         if (unit.rb != null)
         {
             unit.rb.position = root.position;
-            unit.rb.velocity = Vector3.zero;
+            unit.rb.linearVelocity = Vector3.zero;
         }
         return true;
     }

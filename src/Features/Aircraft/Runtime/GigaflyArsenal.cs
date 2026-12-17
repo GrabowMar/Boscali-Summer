@@ -69,9 +69,9 @@ internal static class GigaflyArsenal
             Set("SOY BOTTLES", bottles, Anchor("Hardpoint_Soybomb")),
         };
 
-        var fit = new List<WeaponMount> { ak, laser, bottles };
-        parameters.loadouts = new List<Loadout> { new Loadout { weapons = new List<WeaponMount>(fit) }, new Loadout { weapons = new List<WeaponMount>(fit) } };
-        parameters.StandardLoadouts = new[] { new StandardLoadout { Name = "FULL GIGA", FuelRatio = 1f, loadout = new Loadout { weapons = new List<WeaponMount>(fit) } } };
+        var fit = new List<WeaponMount> { ak, laser, bottles }.ConvertAll(Loadout.Mount.FromWeaponMountSafe);
+        parameters.DefaultPlayerLoadout = new Loadout(new List<Loadout.Mount>(fit));
+        parameters.StandardLoadouts = new[] { new StandardLoadout { Name = "FULL GIGA", FuelRatio = 1f, loadout = new Loadout(new List<Loadout.Mount>(fit)) } };
 
         InstallPower(aircraft);
         GigaflyRack rack = aircraft.gameObject.AddComponent<GigaflyRack>();

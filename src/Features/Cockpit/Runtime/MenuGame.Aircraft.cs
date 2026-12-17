@@ -165,7 +165,7 @@ internal static partial class MenuGame
             for (int i = 0; i < hsets.Length; i++)
             {
                 HardpointSet hs = hsets[i];
-                if (hs != null && IsExternalStore(hs.weaponMount)) extCount++;
+                if (hs != null && IsExternalStore(hs.mount.WeaponMount)) extCount++;
             }
             if (extCount > 0)
             {
@@ -225,10 +225,11 @@ internal static partial class MenuGame
             bool chaffStop = chaff != null && chaff.Fitted;
             if (stations != null && stations.Count + (chaffStop ? 1 : 0) > 1)
             {
-                w.CountermeasureIndex = cm.activeIndex;
-                bool last = cm.activeIndex >= stations.Count - 1;
+                int index = cm.activeIndex.GetValueOrDefault();   // set whenever GetActiveCountermeasure found one
+                w.CountermeasureIndex = index;
+                bool last = index >= stations.Count - 1;
                 w.NextCountermeasure = chaffStop && !chaff.Selected && last ? "CHAFF"
-                    : MenuText.Upper(StationName(stations[last ? 0 : cm.activeIndex + 1]), 20);
+                    : MenuText.Upper(StationName(stations[last ? 0 : index + 1]), 20);
             }
             FlareEjector[] ejectors = FlaresOf(a);
             w.HasFlares = ejectors.Length > 0;
@@ -430,9 +431,9 @@ internal static partial class MenuGame
         for (int i = 0; i < hsets.Length; i++)
         {
             HardpointSet hs = hsets[i];
-            if (hs == null || !IsExternalStore(hs.weaponMount)) continue;
+            if (hs == null || !IsExternalStore(hs.mount.WeaponMount)) continue;
             hs.RemoveMounts();
-            if (a.loadout?.weapons != null && i < a.loadout.weapons.Count) a.loadout.weapons[i] = null;
+            if (a.loadout != null && i < a.loadout.mounts.Count) a.loadout.mounts[i] = NuclearOption.SavedMission.Loadout.Mount.Empty;
             removed = true;
         }
         if (removed && a.weaponStations != null && a.weaponStations.Count > 0) a.SetActiveStation(0);

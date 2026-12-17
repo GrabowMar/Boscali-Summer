@@ -486,10 +486,10 @@ internal sealed class TorchFx : MonoBehaviour
         foreach (Renderer casing in casings) casing.enabled = false;
         Rigidbody body = drop.AddComponent<Rigidbody>();
         body.mass = TorchProfile.EmptyKg * .5f;
-        body.drag = .3f;
-        body.angularDrag = .05f;
+        body.linearDamping = .3f;
+        body.angularDamping = .05f;
         Vector3 inherited = craft.rb != null ? craft.rb.GetPointVelocity(transform.position) : Vector3.zero;
-        body.velocity = inherited + (transform.position - craft.transform.position).normalized * 4f + Vector3.down * 2f;
+        body.linearVelocity = inherited + (transform.position - craft.transform.position).normalized * 4f + Vector3.down * 2f;
         body.angularVelocity = Random.insideUnitSphere * 2f;
         Destroy(drop, TorchProfile.CasingLife);
     }

@@ -43,7 +43,7 @@ internal sealed partial class WeatherManager
         Vector2 at = AircraftPosition();
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         Aircraft aircraft = cameras != null ? cameras.followingUnit as Aircraft : null;
-        Vector3 v = aircraft != null && aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        Vector3 v = aircraft != null && aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
         float groundSpeed = new Vector2(v.x, v.z).magnitude;
         briefing = EnvBriefings.Build(f.TapeSource, f.Frame, f.Sample(at.x, at.y), at.x, at.y, groundSpeed, f.Moving && f.Key.Dynamic);
         return true;

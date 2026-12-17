@@ -191,9 +191,7 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
         Ship ship = go.GetComponent<Ship>();
         ship.NetworkHQ = hq;
         ship.NetworkUniqueName = NamePrefix + (int)kind + ":" + serial++ + ":" + Guid.NewGuid().ToString("N").Substring(0, 6);
-        ship.NetworkstartPosition = local.ToGlobalPosition();
-        ship.NetworkstartRotation = rotation;
-        ship.NetworkunitName = SeaLayouts.Of(kind).UnitName;
+        // Game 0.35+: Mirage spawn values carry position and rotation; unitName comes from the template's definition.
         ship.skill = hq != null ? hq.surfaceSkillMultiplier : 1f;
         ship.SetHoldPosition(true);
         if (ship.TryGetComponent(out Airbase airbase)) airbase.SetupAttachedAirbase(ship);

@@ -26,7 +26,7 @@ internal sealed class ShipDecoys
             if (m == null || !book.TryGet(m, out MissileBook.Entry e) || e.DecoyStage >= 2 || !Triggers.DecoyEligible(e.Kind)) continue;
             if (!m.targetID.IsValid || !UnitRegistry.TryGetUnit(m.targetID, out Unit u) || !(u is Ship ship) || ship.disabled) continue;
             Vector3 toShip = ship.transform.position - m.transform.position;
-            if (m.rb != null && Vector3.Dot(m.rb.velocity, toShip) <= 0f) continue;
+            if (m.rb != null && Vector3.Dot(m.rb.linearVelocity, toShip) <= 0f) continue;
             float d2 = toShip.sqrMagnitude;
             int stage = d2 < NearMetres * NearMetres ? 2 : d2 < FarMetres * FarMetres ? 1 : 0;
             if (stage <= e.DecoyStage) continue;

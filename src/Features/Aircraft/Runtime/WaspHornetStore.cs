@@ -495,7 +495,7 @@ internal sealed class WaspSmartSeeker : MissileSeeker
     {
         targetUnit = target;
         lastKnownPos = target != null && !target.disabled ? target.GlobalPosition() : aimpoint;
-        lastKnownVel = target != null && target.rb != null ? target.rb.velocity : Vector3.zero;
+        lastKnownVel = target != null && target.rb != null ? target.rb.linearVelocity : Vector3.zero;
         airTarget = target is Aircraft || target is Missile;
         tracking = target != null && !target.disabled;
         missile.seekerMode = tracking ? Missile.SeekerMode.activeLock : Missile.SeekerMode.passive;
@@ -519,7 +519,7 @@ internal sealed class WaspSmartSeeker : MissileSeeker
 
         if (age >= WaspProfile.LifetimeS || (age > 4.5f && missile.speed < 50f))
         {
-            missile.Detonate(missile.rb != null ? missile.rb.velocity : missile.transform.forward, false, false);
+            missile.Detonate(missile.rb != null ? missile.rb.linearVelocity : missile.transform.forward, false, false);
             return;
         }
 
@@ -532,7 +532,7 @@ internal sealed class WaspSmartSeeker : MissileSeeker
 
             if (airTarget && missile.IsArmed() && range <= WaspProfile.AirProxyRadiusM)
             {
-                missile.Detonate(missile.rb != null ? missile.rb.velocity : toTarget, false, false);
+                missile.Detonate(missile.rb != null ? missile.rb.linearVelocity : toTarget, false, false);
                 return;
             }
 
@@ -542,7 +542,7 @@ internal sealed class WaspSmartSeeker : MissileSeeker
                 bool lased = missile.NetworkHQ != null && missile.NetworkHQ.IsTargetLased(targetUnit);
                 bool obscuredBySmoke = VeilCloudRegistry.HasActive && VeilCloudRegistry.IsObscured(selfPos, targetPos);
                 float offBoresight = range > 1f ? Vector3.Angle(missile.transform.forward, toTarget) : 0f;
-                Vector3 tVel = targetUnit.rb != null ? targetUnit.rb.velocity : Vector3.zero;
+                Vector3 tVel = targetUnit.rb != null ? targetUnit.rb.linearVelocity : Vector3.zero;
                 bool canTrack = WaspProfile.CanTrack(range, offBoresight, tVel.magnitude, lased, obscuredBySmoke);
                 if (canTrack)
                 {
@@ -562,7 +562,7 @@ internal sealed class WaspSmartSeeker : MissileSeeker
             if (tracking)
             {
                 lastKnownPos = targetUnit.GlobalPosition();
-                lastKnownVel = targetUnit.rb != null ? targetUnit.rb.velocity : Vector3.zero;
+                lastKnownVel = targetUnit.rb != null ? targetUnit.rb.linearVelocity : Vector3.zero;
                 missile.SetAimpoint(lastKnownPos, lastKnownVel);
                 return;
             }
@@ -598,8 +598,8 @@ internal sealed class BallisticRocketSeeker : MissileSeeker
                 missile.transform.up,
                 disk.x,
                 disk.y);
-            float speed = Mathf.Max(missile.rb.velocity.magnitude, 20f);
-            missile.rb.velocity = dir * speed;
+            float speed = Mathf.Max(missile.rb.linearVelocity.magnitude, 20f);
+            missile.rb.linearVelocity = dir * speed;
             missile.transform.rotation = Quaternion.LookRotation(dir, missile.transform.up);
         }
         missile.SetAimpoint(missile.GlobalPosition() + missile.transform.forward * 100000f, Vector3.zero);
@@ -618,6 +618,6 @@ internal sealed class BallisticRocketSeeker : MissileSeeker
             missile.SetTangible(true);
 
         if (age >= LifetimeS)
-            missile.Detonate(missile.rb != null ? missile.rb.velocity : Vector3.down, false, false);
+            missile.Detonate(missile.rb != null ? missile.rb.linearVelocity : Vector3.down, false, false);
     }
 }

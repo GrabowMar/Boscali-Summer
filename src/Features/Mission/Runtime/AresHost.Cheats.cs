@@ -141,7 +141,7 @@ internal sealed partial class AresHost
         FactionHQ hq = me.NetworkHQ;
         if (hq == null) return Say("Could not switch aircraft without a faction.");
         Rigidbody body = me.CockpitRB();
-        Vector3 position = me.transform.position, velocity = body != null ? body.velocity : me.transform.forward * 150f;
+        Vector3 position = me.transform.position, velocity = body != null ? body.linearVelocity : me.transform.forward * 150f;
         Quaternion rotation = me.transform.rotation;
 
         // The game parents the camera rig to the cockpit or orbit target. Release it before despawning the airframe.

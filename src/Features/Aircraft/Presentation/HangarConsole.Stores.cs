@@ -77,10 +77,10 @@ internal sealed partial class HangarConsole
                 match = n;
             }
             if (match < 0) return "Station " + (i + 1) + " selection unavailable here";
-            target.weapons.Add(options[match].Item2);
+            target.mounts.Add(Loadout.Mount.FromWeaponMountSafe(options[match].Item2));
         }
         for (int i = 0; i < controls.Count; i++)
-            if (target.weapons[i] != null && controls[i].hardpointSet.BlockedByOtherHardpoint(target))
+            if (target.mounts[i].WeaponMount != null && controls[i].hardpointSet.BlockedByOtherHardpoint(target))
                 return "Station " + (i + 1) + " conflicts with another selection";
         return null;
     }
@@ -120,11 +120,12 @@ internal sealed partial class HangarConsole
     private void WriteSelection(HangarPreset setup, Loadout target, int paint)
     {
         bool changed = false;
-        for (int i = 0; i < target.weapons.Count; i++)
+        for (int i = 0; i < target.mounts.Count; i++)
         {
             WeaponSelector control = selector.weaponSelectors[i];
-            if (control.GetValue() == target.weapons[i]) continue;
-            control.SetValue(target.weapons[i]);
+            WeaponMount mount = target.mounts[i].WeaponMount;
+            if (control.GetValue() == mount) continue;
+            control.SetValue(mount);
             changed = true;
         }
         if (groza != null && Variant() != setup.Variant)

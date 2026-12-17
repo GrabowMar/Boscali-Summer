@@ -275,6 +275,13 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
                         load.Payloads.TryGetValue(cargo.definition, out int count);
                         load.Payloads[cargo.definition] = count + 1;
                     }
+                    else if (weapon is UnitCargo hold && hold.GetAmmoTotal() > 0)
+                        foreach (UnitDefinition carried in hold.GetCargoDefinitions())
+                            if (carried != null && carried.unitPrefab != null && carried.unitPrefab.GetComponent<Container>() != null)
+                            {
+                                load.Payloads.TryGetValue(carried, out int count);
+                                load.Payloads[carried] = count + 1;
+                            }
 
             if (load.Payloads.Count > 0) loads[aircraft] = load;
             else loads.Remove(aircraft);
@@ -307,7 +314,7 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             if (cargo == null || cargo.disabled || item.Pilot == null || Team(item.Pilot.HQ) != item.Team ||
                 Team(cargo.NetworkHQ) != item.Team || item.Leg != match.Leg)
             { match.DiscardCargo(now, item.Manifest); deliveries.RemoveAt(i); continue; }
-            bool settled = !cargo.IsSlung() && cargo.rb != null && cargo.rb.velocity.sqrMagnitude < 1f &&
+            bool settled = !cargo.IsSlung() && cargo.rb != null && cargo.rb.linearVelocity.sqrMagnitude < 1f &&
                 Near(cargo, item.Destination, 800f) && Physics.Raycast(cargo.transform.position + Vector3.up,
                     Vector3.down, 6f, (int)PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
             item.Settled = settled ? (item.Settled < 0 ? now : item.Settled) : -1f;

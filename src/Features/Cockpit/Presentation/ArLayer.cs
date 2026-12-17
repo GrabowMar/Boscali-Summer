@@ -181,7 +181,7 @@ internal sealed class ArLayer
             {
                 waypointLeg = ap.Nav.Index + 1;
                 if (!float.IsFinite(waypoint.Altitude)) waypoint.Altitude = origin.y;
-                Vector3 v = own.rb != null ? own.rb.velocity : Vector3.zero;
+                Vector3 v = own.rb != null ? own.rb.linearVelocity : Vector3.zero;
                 waypointSeconds = WaypointCue.Seconds(waypointRange, (dx * v.x + dz * v.z) / waypointRange);
                 int n = WaypointCue.Format(buf, waypointLeg, waypointRange, units, waypointSeconds);
                 if (waypointLength != n || !buf.AsSpan(0, n).SequenceEqual(waypointText.AsSpan(0, n)))
@@ -802,7 +802,7 @@ internal sealed class ArLayer
                 Missile m = own[i];
                 if (m == null || m.disabled) continue;
                 Vector3 pos = m.transform.position;
-                Vector3 velocity = m.rb != null ? m.rb.velocity : Vector3.zero;
+                Vector3 velocity = m.rb != null ? m.rb.linearVelocity : Vector3.zero;
                 if (Project(pos, out float mx, out float my) && Project(pos + velocity * 0.2f, out float ax, out float ay))
                     AvStrokes.Chevron(b, mx, my, 9f, Mathf.Atan2(ay - my, ax - mx) * Mathf.Rad2Deg, Standard, ink);
                 Unit target = m.target;
@@ -813,7 +813,7 @@ internal sealed class ArLayer
 
                     bool boxed = Anchor(target, out float tx, out float ty, out float half, out Vector3 to);
                     float range = Vector3.Distance(pos, to);
-                    Vector3 targetVelocity = target.rb != null ? target.rb.velocity : Vector3.zero;
+                    Vector3 targetVelocity = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
                     float closure = range > 1f ? Vector3.Dot(velocity - targetVelocity, (to - pos) / range) : 0f;
                     Rgba near = Ramp(ink, target, Vector3.Distance(view.Eye, to));
                     if (first && boxed && closure > 5f)

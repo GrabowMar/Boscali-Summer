@@ -100,9 +100,9 @@ public static class AvLabelPool
         var tmp = go.GetComponent<TextMeshProUGUI>();
         tmp.font = font;
         tmp.fontSize = 100f;
-        tmp.enableWordWrapping = false;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.richText = false;
-        tmp.enableKerning = false;
+        tmp.fontFeatures.Remove(UnityEngine.TextCore.OTL_FeatureTag.kern);
         const string Sample = "MMMMMMMMMMMMMMMMMMMM";
         float normal = tmp.GetPreferredValues(Sample, 0f, 0f).x / Sample.Length;
         tmp.fontStyle = FontStyles.Bold;

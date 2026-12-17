@@ -22,14 +22,13 @@ internal static class MapTowns
     private static int lastPick = -1;
     private static Vector3 lastAt;
 
-    public static NetworkIdentity Begin(Transform root, MapSettingsManager manager)
+    public static NetworkIdentity Begin(Transform root, MapSettings[] vanilla)
     {
         set = null;
         low.Clear();
         mid.Clear();
         lastPick = -1;
-        MapBuildingSet[] donors = manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab))
-            .SelectMany(m => m.Prefab.GetComponentsInChildren<MapBuildingSet>(true)).ToArray();
+        MapBuildingSet[] donors = vanilla.SelectMany(m => m.GetComponentsInChildren<MapBuildingSet>(true)).ToArray();
         var seen = new HashSet<string>();
         int all = 0;
         foreach (MapBuilding building in donors.SelectMany(d => d.GetComponentsInChildren<MapBuilding>(true)).OrderBy(b => b.name, StringComparer.Ordinal))
@@ -90,22 +89,22 @@ internal static class MapTowns
         return combined;
     }
 
-    public static int DressRoads(Transform roads, MapSettingsManager manager) =>
-        Dress(roads, manager, new Dictionary<string, string>
+    public static int DressRoads(Transform roads, MapSettings[] vanilla) =>
+        Dress(roads, vanilla, new Dictionary<string, string>
         {
             { "paved", "road_2lane" }, { "street", "asphalt" }, { "service", "asphalt" }, { "junction", "asphalt" }, { "dirt", "road_dirt" },
         }, false);
 
-    public static int DressPlots(Transform plots, MapSettingsManager manager) =>
-        Dress(plots, manager, new Dictionary<string, string> { { "plotsuburb", "blocks_suburbs" }, { "plotblock", "blocks_city1" } }, true);
+    public static int DressPlots(Transform plots, MapSettings[] vanilla) =>
+        Dress(plots, vanilla, new Dictionary<string, string> { { "plotsuburb", "blocks_suburbs" }, { "plotblock", "blocks_city1" } }, true);
 
-    internal static Dictionary<string, Material> BorrowMaterials(MapSettingsManager manager, IEnumerable<string> names)
+    internal static Dictionary<string, Material> BorrowMaterials(MapSettings[] vanilla, IEnumerable<string> names)
     {
         var wanted = new HashSet<string>(names, StringComparer.Ordinal);
         var found = new Dictionary<string, Material>(StringComparer.Ordinal);
-        if (manager == null) return found;
+        if (vanilla == null) return found;
         var slots = new List<Material>();
-        foreach (Renderer part in manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab)).SelectMany(m => m.Prefab.GetComponentsInChildren<MeshRenderer>(true)))
+        foreach (Renderer part in vanilla.SelectMany(m => m.GetComponentsInChildren<MeshRenderer>(true)))
         {
             // Native airfields can share one mesh between the runway and the adjoining asphalt.
             part.GetSharedMaterials(slots);
@@ -119,10 +118,10 @@ internal static class MapTowns
         return found;
     }
 
-    private static int Dress(Transform roads, MapSettingsManager manager, Dictionary<string, string> looks, bool hideOthers)
+    private static int Dress(Transform roads, MapSettings[] vanilla, Dictionary<string, string> looks, bool hideOthers)
     {
         if (roads == null) return 0;
-        Dictionary<string, Material> found = BorrowMaterials(manager, looks.Values);
+        Dictionary<string, Material> found = BorrowMaterials(vanilla, looks.Values);
         int dressed = 0;
         foreach (MeshRenderer road in roads.GetComponentsInChildren<MeshRenderer>(true))
             if (looks.TryGetValue(road.name.Split('_')[0], out string wanted) && found.TryGetValue(wanted, out Material material))

@@ -490,7 +490,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
         }
         if (VerticalSpeedNeedle != null && aircraft.rb != null)
         {
-            float verticalSpeed = Mathf.Clamp(aircraft.rb.velocity.y, -100f, 100f);
+            float verticalSpeed = Mathf.Clamp(aircraft.rb.linearVelocity.y, -100f, 100f);
             VerticalSpeedNeedle.localRotation = Quaternion.AngleAxis(-1.35f * verticalSpeed, verticalAxis);
         }
         if (!telemetryBound)

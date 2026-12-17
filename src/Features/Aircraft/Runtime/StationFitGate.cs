@@ -31,19 +31,19 @@ internal static class StationFitGate
 
     internal static bool Blocks(HardpointSet set, Loadout loadout)
     {
-        if (set == null || loadout == null || loadout.weapons == null) return false;
+        if (set == null || loadout == null || loadout.mounts == null) return false;
         if (!CarriesSpacedRack(loadout)) return false;
         if (!HadrianStore.TryResolveOwner(set, out AircraftDefinition aircraft, out int self) || aircraft == null || aircraft.unitPrefab == null)
             return false;
         WeaponManager wm = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
-        if (wm == null || wm.hardpointSets == null || self < 0 || self >= wm.hardpointSets.Length || self >= loadout.weapons.Count) return false;
-        WeaponMount selected = loadout.weapons[self];
+        if (wm == null || wm.hardpointSets == null || self < 0 || self >= wm.hardpointSets.Length || self >= loadout.mounts.Count) return false;
+        WeaponMount selected = loadout.mounts[self].WeaponMount;
         if (selected == null) return false;
         float spacing = StationFit.RackSpacingM(selected.jsonKey);
         if (spacing <= 0f) return false;
-        for (int other = 0; other < loadout.weapons.Count && other < wm.hardpointSets.Length; other++)
+        for (int other = 0; other < loadout.mounts.Count && other < wm.hardpointSets.Length; other++)
         {
-            WeaponMount adjacent = loadout.weapons[other];
+            WeaponMount adjacent = loadout.mounts[other].WeaponMount;
             if (other == self || adjacent == null) continue;
             float otherSpacing = StationFit.RackSpacingM(adjacent.jsonKey);
             if (otherSpacing <= 0f) continue;
@@ -56,18 +56,19 @@ internal static class StationFitGate
     // The AI picker draws each station on its own and never asks the blockers: drop a Vanguard pick a blocker refuses.
     internal static void DropBlocked(HardpointSet[] sets, Loadout loadout)
     {
-        if (sets == null || loadout == null || loadout.weapons == null) return;
-        for (int i = 0; i < sets.Length && i < loadout.weapons.Count; i++)
+        if (sets == null || loadout == null || loadout.mounts == null) return;
+        for (int i = 0; i < sets.Length && i < loadout.mounts.Count; i++)
         {
-            WeaponMount pick = loadout.weapons[i];
+            WeaponMount pick = loadout.mounts[i].WeaponMount;
             if (pick != null && sets[i] != null && StationFit.IsVanguard(pick.jsonKey) && sets[i].BlockedByOtherHardpoint(loadout))
-                loadout.weapons[i] = null;
+                loadout.mounts[i] = Loadout.Mount.Empty;
         }
     }
 
     private static bool CarriesSpacedRack(Loadout loadout)
     {
-        foreach (WeaponMount m in loadout.weapons) if (m != null && StationFit.RackSpacingM(m.jsonKey) > 0f) return true;
+        foreach (Loadout.Mount mount in loadout.mounts)
+            if (mount.WeaponMount != null && StationFit.RackSpacingM(mount.WeaponMount.jsonKey) > 0f) return true;
         return false;
     }
 

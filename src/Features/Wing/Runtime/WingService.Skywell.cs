@@ -111,10 +111,10 @@ internal sealed partial class WingService
             if (CanSupply(m) && !m.Brain.Threat.Present && Flying(Player) && Player.rb != null && !frame.LeaderLost &&
                 !PlannerOf(ElementOf(m)).Active && !Escorting)
             {
-                Vec3 course = Player.rb.velocity.ToVec3().Horizontal.Normalized;
+                Vec3 course = Player.rb.linearVelocity.ToVec3().Horizontal.Normalized;
                 Vec3 lead = Player.GlobalPosition().ToVec3();
                 Vec3 targetSlot = SkywellRendezvous.Depart(m.Last.Pos, lead, course, frame.Slots[m.Brain.Slot].Ref.Pos, m.SkywellLane);
-                if (Skywell.FlyTender(m.Aircraft, targetSlot.ToLocal(), Player.rb.velocity))
+                if (Skywell.FlyTender(m.Aircraft, targetSlot.ToLocal(), Player.rb.linearVelocity))
                 {
                     Trigger(m.Aircraft, false);
                     return true;
@@ -129,7 +129,7 @@ internal sealed partial class WingService
             return false;
         }
 
-        Vec3 velocity = Player.rb.velocity.ToVec3();
+        Vec3 velocity = Player.rb.linearVelocity.ToVec3();
         Vec3 track = velocity.Horizontal.Normalized;
         if (track.SqrLength < 0.5f) track = Player.transform.forward.ToVec3().Horizontal.Normalized;
         Vec3 target = SkywellRendezvous.Station(m.Last.Pos, Player.GlobalPosition().ToVec3(), track, serviceOffset, passLane);

@@ -83,7 +83,7 @@ internal static class BaitChuteRegistry
                 : Vector3.zero;
             Vector3 desired = new Vector3(wind.x + sway, -BaitRules.ChuteSinkSpeed, wind.z - sway * 0.6f);
             float blend = 1f - Mathf.Exp(-Time.fixedDeltaTime * 3.5f);
-            missile.rb.velocity = Vector3.Lerp(missile.rb.velocity, desired, blend);
+            missile.rb.linearVelocity = Vector3.Lerp(missile.rb.linearVelocity, desired, blend);
             missile.rb.angularVelocity = Vector3.zero;
             missile.rb.MoveRotation(Quaternion.LookRotation(Vector3.forward, Vector3.up));
         }

@@ -164,7 +164,7 @@ internal static class MegaplaneStores
             (InboardAft, new[] { "AGM_heavy_triple", "bomb_500_glide_single", "AGM_heavy_single" }), (Outboard, new[] { "AAM4_double", Scythe }),
             (OutboardAft, new[] { GunPod, "RocketPod1_single" }), (DroneBaySlot, new[] { "AGM_heavy_single" }),
             (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft));
-        parameters.loadouts = new List<Loadout> { Copy(invasion), invasion };
+        parameters.DefaultPlayerLoadout = invasion;
         parameters.StandardLoadouts = new[]
         {
             new StandardLoadout { Name = "CARGO GROZA", loadout = Copy(invasion), FuelRatio = 1f },
@@ -183,10 +183,11 @@ internal static class MegaplaneStores
         }
         Summary = sb.ToString();
         sb.Clear();
-        for (int i = 0; i < invasion.weapons.Count; i++)
+        for (int i = 0; i < invasion.mounts.Count; i++)
         {
             if (i > 0) sb.Append(" / ");
-            sb.Append(invasion.weapons[i] != null ? invasion.weapons[i].jsonKey : "-");
+            WeaponMount fitted = invasion.mounts[i].WeaponMount;
+            sb.Append(fitted != null ? fitted.jsonKey : "-");
         }
         Debug.Log("[Megaplane] stores: " + Summary + "; fit " + sb);
     }
@@ -352,19 +353,20 @@ internal static class MegaplaneStores
     private static Loadout Fit(WeaponManager manager, params (int Set, string[] Keys)[] rows)
     {
         HardpointSet[] sets = manager.hardpointSets;
-        var preset = new Loadout { weapons = new List<WeaponMount>(new WeaponMount[sets.Length]) };
+        var preset = new Loadout(new List<Loadout.Mount>(new Loadout.Mount[sets.Length]));
         foreach ((int set, string[] keys) in rows)
         {
             if (set >= sets.Length) continue;
-            preset.weapons[set] = Find(sets[set], keys);
-            if (keys.Length > 0 && keys[0] == Manta && (preset.weapons[set] == null || preset.weapons[set].jsonKey != Manta)) wantsManta.Add((preset, set));
+            WeaponMount found = Find(sets[set], keys);
+            preset.mounts[set] = Loadout.Mount.FromWeaponMountSafe(found);
+            if (keys.Length > 0 && keys[0] == Manta && (found == null || found.jsonKey != Manta)) wantsManta.Add((preset, set));
         }
         return preset;
     }
 
     private static Loadout Copy(Loadout preset)
     {
-        var copy = new Loadout { weapons = new List<WeaponMount>(preset.weapons) };
+        Loadout copy = preset.Clone();
         int count = wantsManta.Count;
         for (int i = 0; i < count; i++)
             if (wantsManta[i].Preset == preset) wantsManta.Add((copy, wantsManta[i].Set));
@@ -384,7 +386,7 @@ internal static class MegaplaneStores
                 live.hardpointSets[set].weaponOptions.Insert(1, manta);
         }
         foreach ((Loadout preset, int set) in wantsManta)
-            if (set < preset.weapons.Count && template.Length > set && template[set].hardpoints.Count > 0) preset.weapons[set] = manta;
+            if (set < preset.mounts.Count && template.Length > set && template[set].hardpoints.Count > 0) preset.mounts[set] = Loadout.Mount.FromWeaponMountSafe(manta);
     }
 
     // One of the authored presets that this airbase and faction can arm, or null. Vanilla AI picks a random
@@ -399,11 +401,11 @@ internal static class MegaplaneStores
         for (int pIdx = 0; pIdx < parameters.StandardLoadouts.Length; pIdx++)
         {
             StandardLoadout p = parameters.StandardLoadouts[pIdx];
-            if (p == null || p.disabled || p.loadout == null || p.loadout.weapons.Count > sets.Length) continue;
+            if (p == null || p.disabled || p.loadout == null || p.loadout.mounts.Count > sets.Length) continue;
             bool ok = true;
-            for (int i = 0; i < p.loadout.weapons.Count; i++)
+            for (int i = 0; i < p.loadout.mounts.Count; i++)
             {
-                WeaponMount m = p.loadout.weapons[i];
+                WeaponMount m = p.loadout.mounts[i].WeaponMount;
                 if (m == null) continue;
                 if (!sets[i].weaponOptions.Contains(m) || !WeaponChecker.MountAllowedHQ(m, hq) ||
                     (airbase != null && !WeaponChecker.MountAllowedAirbase(m, airbase)))
@@ -414,19 +416,21 @@ internal static class MegaplaneStores
             }
             if (ok) legal.Add(p);
         }
-        return legal.Count == 0 ? null : new Loadout { weapons = new List<WeaponMount>(legal[UnityEngine.Random.Range(0, legal.Count)].loadout.weapons) };
+        return legal.Count == 0 ? null : legal[UnityEngine.Random.Range(0, legal.Count)].loadout.Clone();
     }
 
     internal static Loadout UpgradeLoadout(Loadout loadout, int slots)
     {
         if (loadout == null || slots != SlotCount) return loadout;
-        List<WeaponMount> selection = UpgradeSelection(loadout.weapons, w => w != null ? w.jsonKey : null, w => w);
-        return ReferenceEquals(selection, loadout.weapons) ? loadout : new Loadout { weapons = selection };
+        List<Loadout.Mount> selection = UpgradeSelection(loadout.mounts, m => m.WeaponMount != null ? m.WeaponMount.jsonKey : null,
+            Loadout.Mount.FromWeaponMountSafe);
+        return ReferenceEquals(selection, loadout.mounts) ? loadout : new Loadout(selection);
     }
 
-    internal static List<SavedLoadout.SelectedMount> UpgradeSaved(List<SavedLoadout.SelectedMount> selection, int slots) => slots == SlotCount
-        ? UpgradeSelection(selection, w => w.Key, w => new SavedLoadout.SelectedMount { Key = w.jsonKey }) : selection;
+    internal static List<SavedMount> UpgradeSaved(List<SavedMount> selection, int slots) => slots == SlotCount
+        ? UpgradeSelection(selection, w => w is SavedWeaponMount saved ? saved.Key : null, SavedMount.FromWeaponMount) : selection;
 
+    // wrap(null) is the empty row (Loadout.Mount.Empty, SavedMount.Empty); kept entries are copied as they are, cargo loads included.
     private static List<T> UpgradeSelection<T>(List<T> selection, Func<T, string> key, Func<WeaponMount, T> wrap)
     {
         if (selection == null || selection.Count <= CargoSlot || selection.Count > SlotCount) return selection;
@@ -437,8 +441,8 @@ internal static class MegaplaneStores
         bool replaceDrone = wingRemora != null && selection.Count > DroneBaySlot && key(selection[DroneBaySlot]) == Remora;
         if (selection.Count == SlotCount && !misplacedTender && !replaceTender && !replaceDrone) return selection;
         var upgraded = new List<T>(selection);
-        while (upgraded.Count < SlotCount) upgraded.Add(default);
-        if (misplacedTender) upgraded[CargoSlot] = default;
+        while (upgraded.Count < SlotCount) upgraded.Add(wrap(null));
+        if (misplacedTender) upgraded[CargoSlot] = wrap(null);
         if (replaceTender) upgraded[TenderSlot] = wrap(grozaTender);
         if (replaceDrone) upgraded[DroneBaySlot] = wrap(wingRemora);
         return upgraded;
@@ -520,6 +524,8 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         if (door != null && Open < .98f) door.OpenDoor(MegaplaneStores.DoorSeconds + 3f);
     }
 
+    // shortcut: the hold (Build's cargo list, FitCargo, ReserveCargoRail, ReleaseCargoOnDestruction) still works on MountedUnit, but
+    // 0.35 vehicles ride in UnitCargo and MountedUnit only launches aircraft; port the hold to UnitCargo in the cargo-hold phase.
     internal void FitCargo()
     {
         if (manager == null) return;
@@ -806,7 +812,7 @@ internal sealed class MegaplaneOutfit : MonoBehaviour
         {
             List<Hardpoint> hardpoints = rows[i].hardpoints;
             for (int j = 0; j < hardpoints.Count; j++)
-                if (hardpoints[j].transform == anchor && hardpoints[j].GetMount() != null) return true;
+                if (hardpoints[j].transform == anchor && hardpoints[j].GetMount().MountType != MountType.Empty) return true;
         }
         return false;
     }

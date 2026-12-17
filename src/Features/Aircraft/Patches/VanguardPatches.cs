@@ -98,7 +98,7 @@ internal static class DroneWreckPatch
         {
             if (armed || __instance == null || __instance.definition == null || __instance.rb == null ||
                 !VanguardKeys.IsSteerable(VanguardKeys.RoleOf(__instance.definition.jsonKey))) return;
-            Vector3 at = __instance.transform.position, velocity = __instance.rb.velocity;
+            Vector3 at = __instance.transform.position, velocity = __instance.rb.linearVelocity;
             // Wreck first: it detaches the art that falls as debris, which Disappear would otherwise hide.
             try { if (!GameManager.IsHeadless) Wreck(__instance, at, velocity, hitArmor, hitTerrain, normal); }
             finally

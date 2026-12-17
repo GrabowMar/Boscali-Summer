@@ -576,16 +576,16 @@ internal sealed class SpaceAsatRocket : MonoBehaviour
             float t = Mathf.Clamp01((float)((Time.fixedTimeAsDouble - fixedLiftOffAt) / flightSeconds));
             Vector3 target = origin.ToLocalPosition() + Vector3.up * (ClimbHeight * t * t * (2f - t)) + heading * (Downrange * t * t * t);
             body.angularVelocity = Vector3.zero;
-            if (t <= 0f) { body.velocity = Vector3.zero; body.Move(target, Vertical); }
+            if (t <= 0f) { body.linearVelocity = Vector3.zero; body.Move(target, Vertical); }
             else
             {
                 Vector3 vel = (target - body.position) / Time.fixedDeltaTime;
-                body.velocity = vel;
+                body.linearVelocity = vel;
                 if (vel.sqrMagnitude > 1f) body.MoveRotation(Quaternion.LookRotation(vel, heading));
             }
             rocket.CheckRadarAlt();
         }
-        rocket.speed = body.velocity.magnitude;
+        rocket.speed = body.linearVelocity.magnitude;
         if (rocket.speed <= 5f) return;
         if (exhaustHeat == null) { exhaustHeat = new IRSource(transform, 4f, flare: false); rocket.AddIRSource(exhaustHeat); }
         if (plume != null && !plume.activeSelf)
@@ -600,7 +600,7 @@ internal sealed class SpaceAsatRocket : MonoBehaviour
 
     internal static void KeepRemoteUpright(Missile rocket)
     {
-        if (!Is(rocket) || rocket.IsServer || rocket.rb == null || rocket.rb.velocity.sqrMagnitude > 1f) return;
+        if (!Is(rocket) || rocket.IsServer || rocket.rb == null || rocket.rb.linearVelocity.sqrMagnitude > 1f) return;
         rocket.transform.rotation = Vertical; rocket.rb.MoveRotation(Vertical);
     }
 

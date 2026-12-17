@@ -475,7 +475,6 @@ internal static class SkylarkTemplate
             nozzle.thrustProportion = i < 2 ? .2403f : .2597f;
             nozzle.pitchThrust = i < 2 ? -.16f : .16f;
             nozzle.rollThrust = i % 2 == 0 ? .16f : -.16f;
-            nozzle.thrustMaxVolume = .42f;
             nozzle.vectorTransforms = Array.Empty<Transform>();
             nozzle.afterburners = Array.Empty<JetNozzle.Afterburner>();
             nozzles[i] = nozzle;
@@ -492,6 +491,8 @@ internal static class SkylarkTemplate
             };
         }
         system.nozzles = nozzles;
+        // The game's flight roar (Aircraft.UpdateAudio) averages these nozzles; the donor's are destroyed below.
+        aircraft.nozzles = nozzles;
         foreach (JetNozzle old in oldNozzles) Object.DestroyImmediate(old);
         system.swivelTransforms = swivels;
         system.swivelLimit = 90f;
@@ -849,7 +850,7 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
                 if (part != null && seen.Add(part))
                 {
                     unique.Add(part);
-                    part.onParentDetached += Detached;
+                    part.OnDetach += Detached;
                 }
             }
         }
@@ -896,8 +897,8 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
         while (part != null)
         {
             UnitPart.AttachInfo attachment = part.attachInfo;
-            if (attachment == null || attachment.detachedFromParentPart) return part;
-            UnitPart parent = attachment.parentPart;
+            if (!attachment.Valid || attachment.Broken) return part;
+            UnitPart parent = attachment.ParentPart;
             if (parent == null) return part;
             part = parent;
         }
@@ -909,7 +910,7 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
         if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
         if (uniqueOwners != null)
             for (int i = 0; i < uniqueOwners.Length; i++)
-                if (uniqueOwners[i] != null) uniqueOwners[i].onParentDetached -= Detached;
+                if (uniqueOwners[i] != null) uniqueOwners[i].OnDetach -= Detached;
     }
 }
 

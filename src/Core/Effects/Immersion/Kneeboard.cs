@@ -560,7 +560,7 @@ internal sealed class Kneeboard
             text.fontSizeMax = 28f;
             text.fontStyle = FontStyles.Normal;
             text.color = Ink;
-            text.enableWordWrapping = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
             text.richText = false;
             text.alignment = TextAlignmentOptions.TopLeft;
             const float left = Size * .055f, right = Size * .955f, bottom = Size * .035f, top = Size * .935f;

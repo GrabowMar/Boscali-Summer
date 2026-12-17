@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
+using NuclearOption.SavedMission;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
@@ -39,9 +40,9 @@ namespace BoscaliSummer.Core.Game
         private static class LoadHardpointPatch
         {
             [HarmonyPrefix]
-            private static void Prefix(ref WeaponMount weaponMount)
+            private static void Prefix(ref Loadout.Mount mount)
             {
-                if (weaponMount != null && Blocked(weaponMount.jsonKey)) weaponMount = null;
+                if (mount.WeaponMount != null && Blocked(mount.WeaponMount.jsonKey)) mount = Loadout.Mount.Empty;
             }
         }
 
@@ -49,9 +50,9 @@ namespace BoscaliSummer.Core.Game
         private static class SpawnMountsPatch
         {
             [HarmonyPrefix]
-            private static bool Prefix(HardpointSet __instance, WeaponMount weaponMount)
+            private static bool Prefix(HardpointSet __instance, Loadout.Mount mount)
             {
-                if (weaponMount != null && !Blocked(weaponMount.jsonKey)) return true;
+                if (mount.WeaponMount != null && !Blocked(mount.WeaponMount.jsonKey)) return true;
                 if (__instance != null) __instance.RemoveMounts();
                 return false;
             }

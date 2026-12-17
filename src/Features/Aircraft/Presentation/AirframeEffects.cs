@@ -50,7 +50,7 @@ internal static class AirframeEffects
 
     /// <summary>
     /// Plays a part's joint tear sound on separation. The game plays PartJoint.breakSound only for tensor joints
-    /// (AeroPart.Part_OnTensorBreak), and rebuilt airframes have none. Call from onPartDetached, which fires on every peer.
+    /// (AeroPart.Part_OnTensorBreak), and rebuilt airframes have none. Call from OnDetach once attachInfo.Broken, which fires on every peer.
     /// </summary>
     internal static void PlayBreakSound(UnitPart part, AudioClip clip)
     {
@@ -119,13 +119,17 @@ internal sealed class AirframeBreakSound : MonoBehaviour
     private void Awake()
     {
         part = GetComponent<UnitPart>();
-        if (part != null) part.onPartDetached += Play;
+        if (part != null) part.OnDetach += Play;
     }
 
-    private void Play(UnitPart _) => AirframeEffects.PlayBreakSound(part, clip);
+    // OnDetach also fires when a part further up breaks; only this joint's own break tears.
+    private void Play(UnitPart _)
+    {
+        if (part.attachInfo.Broken) AirframeEffects.PlayBreakSound(part, clip);
+    }
 
     private void OnDestroy()
     {
-        if (part != null) part.onPartDetached -= Play;
+        if (part != null) part.OnDetach -= Play;
     }
 }

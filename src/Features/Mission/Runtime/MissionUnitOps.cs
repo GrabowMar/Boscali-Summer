@@ -79,8 +79,6 @@ internal static class MissionUnitOps
             aircraft.NetworkHQ = hq;
             aircraft.NetworkUniqueName = uniqueName;
             aircraft.NetworkspawningHangar = null;
-            aircraft.NetworkstartPosition = at.ToGlobalPosition();
-            aircraft.NetworkstartRotation = facing;
             aircraft.NetworkstartingVelocity = velocity;
             aircraft.Networkloadout = loadout;
             aircraft.NetworkfuelLevel = 1f;
@@ -88,7 +86,8 @@ internal static class MissionUnitOps
             aircraft.bravery = 1f;
             aircraft.SetLiveryKey(default);
             aircraft.NetworkplayerRef = PlayerRef.Invalid;
-            aircraft.NetworkunitName = unitName;
+            // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
+            aircraft.unitName = unitName;
             spawner.ServerObjectManager.Spawn(aircraft.Identity);
             return aircraft;
         }

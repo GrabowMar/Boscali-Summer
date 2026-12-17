@@ -15,13 +15,13 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch(typeof(AeroPart), "AeroPart_OnInitialize")]
     internal static class MegaplaneAeroInitializePatch
     {
-        private static void Prefix(AeroPart __instance, ref Vector3 ___collisionSize, ref Vector3 ___centerOfLift)
+        private static void Prefix(AeroPart __instance, ref Vector3 ___collisionExtents, ref Vector3 ___centerOfLift)
         {
             if (!MegaplaneTemplate.Is(__instance.parentUnit)) return;
             var bounds = new Bounds(__instance.transform.position, Vector3.one * .02f);
             foreach (MegaplaneHitbox h in __instance.parentUnit.GetComponentsInChildren<MegaplaneHitbox>(true))
                 if (h.Owner == __instance) bounds.Encapsulate(h.GetComponent<Collider>().bounds);
-            ___collisionSize = Vector3.Max(bounds.extents, Vector3.one * .01f);
+            ___collisionExtents = Vector3.Max(bounds.extents, Vector3.one * .01f);
             ___centerOfLift = Vector3.zero;
         }
     }
@@ -146,7 +146,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             {
                 Aircraft aircraft = weaponManager.GetComponentInParent<Aircraft>(true);
                 if (!MegaplaneTemplate.Is(aircraft)) return true;
-                List<SavedLoadout.SelectedMount> normalized = MegaplaneStores.UpgradeSaved(__instance.Selected, weaponManager.hardpointSets.Length);
+                List<SavedMount> normalized = MegaplaneStores.UpgradeSaved(__instance.Selected, weaponManager.hardpointSets.Length);
                 if (ReferenceEquals(normalized, __instance.Selected)) return true;
                 __result = new SavedLoadout { Selected = normalized }.CreateLoadout(weaponManager);
                 return false;
@@ -356,7 +356,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                     int index = (next + step) % count;
                     if (!(__instance.Weapons[index] is MissileLauncher launcher) || launcher == null ||
                         !MegaplaneSiloBattery.CanUse(aircraft, target, __instance, launcher)) continue;
-                    launcher.Fire(aircraft, target, aircraft.rb.velocity, __instance, aimpoint);
+                    launcher.Fire(aircraft, target, aircraft.rb.linearVelocity, __instance, aimpoint);
                     if (MegaplaneAutoAim.AutoFiringTurret == null)
                         MegaplaneTargetCycle.OnStoreLaunched(aircraft, __instance);
                     break;

@@ -442,8 +442,9 @@ internal sealed class DronePilotInput
             Fire = fireHeld && fireArmed,
             CycleWeapon = cycle,
             // A tap, as the game selects targets, so a button held for something else never steps the target.
+            // shortcut: 0.35 removed PlayerSettings.clickDelay, so the tap window is its old 0.25 s default; read the game's setting again if one returns.
             NextTarget = Pressed(settings.NextTarget.Value) ||
-                (game != null && game.GetButtonTimedPressUp("Select", 0f, PlayerSettings.clickDelay)),
+                (game != null && game.GetButtonTimedPressUp("Select", 0f, .25f)),
             ToggleView = Pressed(settings.View.Value) || ButtonDown(mapped, "Switch View"),
             LookDelta = orbit,
             Center = Pressed(settings.Center.Value) || ButtonDown(mapped, "Center"),

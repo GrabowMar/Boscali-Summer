@@ -154,12 +154,12 @@ internal sealed class ScopeText
         TextMeshProUGUI label = go.GetComponent<TextMeshProUGUI>();
         label.font = font;
         if (material != null) label.fontSharedMaterial = material;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Overflow;
         label.richText = false;
         label.raycastTarget = false;
         label.enableAutoSizing = false;
-        label.enableKerning = false;
+        label.fontFeatures.Remove(UnityEngine.TextCore.OTL_FeatureTag.kern);
         label.isTextObjectScaleStatic = true;
         return label;
     }

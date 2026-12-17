@@ -38,10 +38,10 @@ internal static class MapGround
     private static readonly HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
     private static bool listed;
 
-    public static bool Dress(Transform terrain, MapEntry entry, MapSettingsManager manager)
+    public static bool Dress(Transform terrain, MapEntry entry, MapSettings[] vanilla)
     {
         MapManifest manifest = entry.Manifest;
-        Material donor = DonorMaterial(manager);
+        Material donor = DonorMaterial(vanilla);
         var colour = entry.Bundle.LoadAsset<Texture2D>("macro");
         if (donor == null || colour == null)
         {
@@ -165,43 +165,44 @@ internal static class MapGround
         return false;
     }
 
-    private static Material DonorMaterial(MapSettingsManager manager)
+    private static Material DonorMaterial(MapSettings[] vanilla)
     {
         PhysicsMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
-        foreach (MapSettingsManager.Map map in manager.Maps)
+        foreach (MapSettings map in vanilla)
         {
-            if (map == null || map.Prefab == null || IsOurs(map.Prefab)) continue;
-            foreach (MeshCollider collider in map.Prefab.GetComponentsInChildren<MeshCollider>(true))
+            foreach (MeshCollider collider in map.GetComponentsInChildren<MeshCollider>(true))
             {
                 if (collider.sharedMaterial != ground || !collider.TryGetComponent(out MeshRenderer renderer) || renderer.sharedMaterial == null) continue;
-                if (!listed) Plugin.Logger?.LogInfo("[Maps] The ground is borrowed from the game's " + map.Prefab.name + ".");
+                if (!listed) Plugin.Logger?.LogInfo("[Maps] The ground is borrowed from the game's " + map.name + ".");
                 return renderer.sharedMaterial;
             }
         }
         return null;
     }
 
-    internal static bool IsOurs(MapSettings prefab) => MapCatalog.All.Any(e => e.Template == prefab);
+    internal static bool IsOurs(MapSettings map) => MapCatalog.All.Any(e => e.Template == map || e.Live == map);
+
+    // shortcut: game 0.35 keeps no list of map prefabs (maps are scenes), so donors are the vanilla maps loaded right now,
+    // usually none; the Phase 5.1 loader port must supply real donors.
+    internal static MapSettings[] VanillaMaps() => Resources.FindObjectsOfTypeAll<MapSettings>().Where(m => !IsOurs(m)).ToArray();
 
     public static void Attach(MapSettings instance)
     {
         if (instance == null) return;
         MapEntry entry = MapCatalog.All.FirstOrDefault(e => instance.name == e.Manifest.prefabName ||
             instance.name.StartsWith(e.Manifest.prefabName + "(", StringComparison.Ordinal));
-        MapSettingsManager manager = SceneSingleton<MapSettingsManager>.i;
         if (entry == null)
         {
-            MapCatalog.CloseOthers(null, manager);
+            MapCatalog.CloseOthers(null);
             return;
         }
         entry.Live = instance;
-        MapCatalog.CloseOthers(entry, manager);
+        MapCatalog.CloseOthers(entry);
         MapScenery.AttachInstances(entry, instance.transform);
         if (entry.Field != null) MapTerrain.AttachLive(entry, instance.transform);
         if (instance.GetComponentInChildren<TerrainHeightMap>(true) != null) return;
         MapManifest manifest = entry.Manifest;
-        MapSettings donor = manager == null ? null : manager.Maps.Where(m => m != null && m.Prefab != null && !IsOurs(m.Prefab))
-            .Select(m => m.Prefab).FirstOrDefault(p => p.GetComponentInChildren<DetailRenderer>(true) != null);
+        MapSettings donor = VanillaMaps().FirstOrDefault(p => p.GetComponentInChildren<DetailRenderer>(true) != null);
         if (donor == null)
         {
             Plugin.Logger?.LogWarning("[Maps] No shipped map to copy grass and trees from; " + manifest.displayName + " stays bare.");

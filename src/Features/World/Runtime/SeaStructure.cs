@@ -42,6 +42,7 @@ internal sealed class SeaStructure : MonoBehaviour
     private SeaFire fire;
     private MaterialPropertyBlock block;
     private bool exploded, seeded;
+    private GlobalPosition start;
     private int chunks;
     private float windowAt = -1f;
     private int windowBalls;
@@ -106,17 +107,20 @@ internal sealed class SeaStructure : MonoBehaviour
     {
         if (Ship == null || health == null) return;
 
+        start = transform.GlobalPosition();
         if (GameManager.gameState != GameState.Encyclopedia)
         {
-            Vector3 local = Ship.startPosition.ToLocalPosition();
+            // Game 0.35+: the spawn message already placed us (Mirage spawn values); only pin to sea level.
+            Vector3 local = transform.position;
             local.y = Datum.LocalSeaY;
-            transform.SetPositionAndRotation(local, Ship.startRotation);
+            Quaternion rotation = transform.rotation;
+            transform.SetPositionAndRotation(local, rotation);
             Rigidbody body = Ship.rb;
             if (body != null)
             {
                 if (!GameAccess.IsServer()) body.isKinematic = true;
                 body.position = local;
-                body.rotation = Ship.startRotation;
+                body.rotation = rotation;
             }
             if (TryGetComponent(out Airbase airbase) && airbase.SavedAirbase != null)
             {
@@ -146,7 +150,7 @@ internal sealed class SeaStructure : MonoBehaviour
         if (seeded) return;
         seeded = true;
 
-        int at = Mathf.RoundToInt(Ship.startPosition.x) * 31 + Mathf.RoundToInt(Ship.startPosition.z);
+        int at = Mathf.RoundToInt(start.x) * 31 + Mathf.RoundToInt(start.z);
         foreach (View view in views) if (view != null) view.Seed = at + view.Plan.Section * 7919 + view.Plan.Parent;
     }
 

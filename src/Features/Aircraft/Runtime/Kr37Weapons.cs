@@ -268,7 +268,9 @@ internal static class Kr37Krd9Store
         if (ir != null)
         {
             ir.topSpeed = Kr37Domain.Krd9DashSpeedMs;
-            ir.flareRejection = 0.85f;
+            // 0.35 split rejection into a base plus a late ramp; keep the KRD-9's flat 0.85.
+            ir.flareRejectionBase = 0.85f;
+            ir.flareRejectionExtra = 0f;
             ir.tangibleDelay = 0.45f;
         }
 
@@ -775,25 +777,24 @@ internal static class Kr37Weapons
         WeaponMount krd9Mount = Kr37Krd9Store.DorsalMount;
         int externalStart = (hasGun ? 1 : 0) + (hasDorsal ? 1 : 0);
 
-        var loadouts = new List<Loadout>(Presets.Length);
         var std = new StandardLoadout[Presets.Length];
         for (int p = 0; p < Presets.Length; p++)
         {
             var spec = Presets[p];
-            var weapons = new List<WeaponMount>(sets.Count);
-            if (hasGun) weapons.Add(gunMount);
-            if (hasDorsal) weapons.Add(krd9Mount);
+            var weapons = new List<Loadout.Mount>(sets.Count);
+            if (hasGun) weapons.Add(Loadout.Mount.FromWeaponMountSafe(gunMount));
+            if (hasDorsal) weapons.Add(Loadout.Mount.FromWeaponMountSafe(krd9Mount));
             for (int s = externalStart; s < sets.Count; s++)
             {
                 int extIdx = s - externalStart;
                 string key = extIdx < spec.Stores.Length ? spec.Stores[extIdx] : null;
-                weapons.Add(findMount(key));
+                weapons.Add(Loadout.Mount.FromWeaponMountSafe(findMount(key)));
             }
-            var lo = new Loadout { weapons = weapons };
-            loadouts.Add(lo);
+            var lo = new Loadout(weapons);
             std[p] = new StandardLoadout { Name = spec.Name, loadout = lo, FuelRatio = spec.Fuel };
         }
-        parameters.loadouts = loadouts;
+        // GRAD stays the default player fit (it was loadouts[1] before 0.35).
+        parameters.DefaultPlayerLoadout = std[1].loadout;
         parameters.StandardLoadouts = std;
     }
 

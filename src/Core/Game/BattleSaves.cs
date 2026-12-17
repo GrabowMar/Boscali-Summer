@@ -114,11 +114,7 @@ namespace BoscaliSummer.Core.Game
                     {
                         var a = new SavedAircraft(name) { playerControlled = plane.Player != null, liveryKey = plane.LiveryKey };
                         if (plane.Networkloadout != null)
-                            a.savedLoadout = new SavedLoadout
-                            {
-                                Selected = plane.Networkloadout.weapons
-                                    .Select(w => new SavedLoadout.SelectedMount { Key = w != null ? w.jsonKey : "" }).ToList()
-                            };
+                            a.savedLoadout = new SavedLoadout { Selected = plane.Networkloadout.mounts.Select(SavedMount.FromMount).ToList() };
                         saved = a;
                         list = aircraft;
                     }
@@ -149,7 +145,7 @@ namespace BoscaliSummer.Core.Game
                     if (pair.Value != null)
                         bases[pair.Key] = pair.Value.CurrentHQ != null ? pair.Value.CurrentHQ.faction.factionName : "";
                 var dead = new JArray();
-                foreach (KeyValuePair<string, Unit> pair in UnitRegistry.customIDLookup)
+                foreach (KeyValuePair<string, Unit> pair in UnitRegistry.uniqueNameLookup)
                     if (!pair.Key.StartsWith(Unit.BUILTIN_UNIT_PREFIX, StringComparison.Ordinal)) continue;
                     else if (pair.Value == null || pair.Value.disabled) dead.Add(pair.Key);
                     else alive[pair.Key] = pair.Value;
@@ -217,7 +213,7 @@ namespace BoscaliSummer.Core.Game
                 string name = live[i].UniqueName;
                 if (string.IsNullOrEmpty(name)) continue;
                 names.Add(name);
-                if (!UnitRegistry.customIDLookup.TryGetValue(name, out Unit unit)) continue;
+                if (!UnitRegistry.TryGetUnit(name, out Unit unit, includeDestroyed: true)) continue;
                 if (unit != null && !unit.disabled)
                 {
                     seen.Add(unit);
@@ -257,7 +253,7 @@ namespace BoscaliSummer.Core.Game
             if (unit is Aircraft plane)
             {
                 saved["fuel"] = plane.GetFuelLevel();
-                saved["startingSpeed"] = plane.rb != null ? plane.rb.velocity.magnitude : 0f;
+                saved["startingSpeed"] = plane.rb != null ? plane.rb.linearVelocity.magnitude : 0f;
             }
         }
 
@@ -296,15 +292,15 @@ namespace BoscaliSummer.Core.Game
         /// <summary>Wears a freshly spawned unit down to what the save recorded. False when the unit is not on the field (yet).</summary>
         private static bool Wear(string name, JObject status)
         {
-            if (!UnitRegistry.customIDLookup.TryGetValue(name, out Unit unit) || unit == null || unit.disabled) return false;
+            if (!UnitRegistry.TryGetUnit(name, out Unit unit) || unit == null || unit.disabled) return false;
             if (status["hp"] is JObject hp)
                 foreach (KeyValuePair<string, JToken> pair in hp)
                 {
-                    if (!int.TryParse(pair.Key, out int i) || i < 0 || i >= unit.damageables.Count || i > byte.MaxValue ||
+                    if (!int.TryParse(pair.Key, out int i) || i < 0 || i >= unit.damageables.Count || i >= byte.MaxValue ||
                         !(unit.damageables[i].Damageable is UnitPart part) || part == null) continue;
                     float loss = part.hitPoints - (float)pair.Value;
                     // The game's own damage message, already netted of armour: no kill credit, and the smoke and scars follow.
-                    if (loss > 0.5f) unit.Damage((byte)i, new DamageInfo(0f, 0f, 0f, loss));
+                    if (loss > 0.5f) unit.Damage(new DamageableIndex(i), new DamageInfo(0f, 0f, 0f, loss));
                 }
             if (status["ammo"] is JArray ammo && unit.weaponStations != null)
                 for (int s = 0; s < ammo.Count && s < unit.weaponStations.Count; s++)
@@ -452,7 +448,7 @@ namespace BoscaliSummer.Core.Game
                 int down = 0;
                 if (state["dead"] is JArray dead)
                     foreach (JToken name in dead)
-                        if (UnitRegistry.customIDLookup.TryGetValue((string)name, out Unit unit) && unit != null && !unit.disabled)
+                        if (UnitRegistry.TryGetUnit((string)name, out Unit unit) && unit != null && !unit.disabled)
                         {
                             unit.DisableUnit();
                             down++;

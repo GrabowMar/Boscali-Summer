@@ -77,7 +77,7 @@ internal static class AircraftReadout
     {
         UnitPart cockpit = aircraft != null ? aircraft.cockpit : null;
         if (cockpit == null || cockpit.rb == null || aircraft.speed <= FlightLoad.AoaMinSpeed) return float.NaN;
-        Vector3 v = cockpit.transform.InverseTransformDirection(cockpit.rb.velocity);
+        Vector3 v = cockpit.transform.InverseTransformDirection(cockpit.rb.linearVelocity);
         return FlightLoad.AngleOfAttackDeg(v.y, v.z);
     }
 

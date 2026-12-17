@@ -243,7 +243,7 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
         text.fontSize = 14f;
         text.isOrthographic = true;
         text.alignment = TextAlignmentOptions.Center;
-        text.enableWordWrapping = false;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
         text.color = Ink;
         text.text = string.Empty;
         text.renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -266,7 +266,7 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
             Write(0, Mathf.RoundToInt(aircraft.speed * 3.6f));
             Write(1, Mathf.RoundToInt(aircraft.transform.eulerAngles.y) % 360);
             Write(2, Mathf.RoundToInt(aircraft.GlobalPosition().y));
-            Write(3, Mathf.RoundToInt(aircraft.rb.velocity.y * 10f));
+            Write(3, Mathf.RoundToInt(aircraft.rb.linearVelocity.y * 10f));
             UpdatePodHealth();
         }
         else if (powered)
@@ -385,7 +385,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
             if (auxiliary != null) pages = new Surface(auxiliary, "Groza flight pages", PageSize, 3, 2, 2 * LampHeight);
         }
         Vector3 up = aircraft.transform.InverseTransformDirection(Vector3.up);
-        Vector3 velocity = aircraft.rb.velocity;
+        Vector3 velocity = aircraft.rb.linearVelocity;
         int speed = Mathf.RoundToInt(aircraft.speed * 3.6f);
         int altitude = Mathf.RoundToInt(aircraft.GlobalPosition().y);
         int agl = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));

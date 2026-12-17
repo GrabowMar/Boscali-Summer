@@ -262,7 +262,7 @@ internal static class VanillaHudStyle
             if (manager == null && !cockpitSearched)
             {
                 cockpitSearched = true;
-                manager = UnityEngine.Object.FindObjectOfType<ObjectiveOverlayManager>();
+                manager = UnityEngine.Object.FindFirstObjectByType<ObjectiveOverlayManager>();
             }
             ObjectiveOverlay prefab = manager != null ? manager.overlayPrefab : null;
             if (prefab == null) return false;

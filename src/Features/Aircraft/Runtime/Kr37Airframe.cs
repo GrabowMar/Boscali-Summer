@@ -346,7 +346,7 @@ internal static class Kr37Template
             part.airflowChanneling = 0f;
             part.structuralThreshold = part == rootAero ? 0f : spec.Critical ? 10f : IsControlSurface(spec.Name) ? 28f : 18f;
             part.integrityThreshold = -50f;
-            part.collisionSize = Vector3.one * 0.35f;
+            part.collisionExtents = Vector3.one * 0.35f;
 
             ApplyAeroStats(spec.Name, part);
             ApplyDurability(spec, part, rootAero);
@@ -613,7 +613,7 @@ internal static class Kr37Template
             MeshCollider mc = colliders[i];
             if (mc != null && mc.enabled) bounds.Encapsulate(mc.bounds);
         }
-        part.collisionSize = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
+        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
     }
 
     private static void InstallFuelTanks(Dictionary<string, AeroPart> parts, FuelTank coreTank, FuelTank wingTank, FuelTank boomTank, Aircraft aircraft)

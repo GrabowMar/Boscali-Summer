@@ -191,7 +191,7 @@ internal sealed class NightjarHitShapes : MonoBehaviour
         if (unique.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
         mesh.SetVertices(unique);
         mesh.SetTriangles(triangles, 0);
-        Physics.BakeMesh(mesh.GetInstanceID(), true);
+        Physics.BakeMesh(mesh.GetEntityId(), true, MeshColliderCookingOptions.CookForFasterSimulation | MeshColliderCookingOptions.EnableMeshCleaning | MeshColliderCookingOptions.WeldColocatedVertices | MeshColliderCookingOptions.UseFastMidphase);
         return mesh;
     }
 

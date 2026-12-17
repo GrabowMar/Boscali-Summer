@@ -343,7 +343,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
                 if (!HudLooks.Default || !clusterReady || !cluster.FlightShown) return;
                 // Default's bank pointer and slip ball track every frame; the digits stay on the 10 Hz read.
                 Transform t = ownAircraft.transform;
-                Vector3 lv = ownAircraft.rb != null ? t.InverseTransformDirection(ownAircraft.rb.velocity) : Vector3.zero;
+                Vector3 lv = ownAircraft.rb != null ? t.InverseTransformDirection(ownAircraft.rb.linearVelocity) : Vector3.zero;
                 cluster.Steer(Attitude.Bank(t.right.y, t.up.y), Attitude.Slip(lv.x, lv.z));
             }
             return;
@@ -501,7 +501,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             Rigidbody rb = ownAircraft.rb;
             float speed = ownAircraft.speed;
             Transform t = ownAircraft.transform;
-            Vector3 velocity = rb != null ? rb.velocity : Vector3.zero;
+            Vector3 velocity = rb != null ? rb.linearVelocity : Vector3.zero;
             float altitude = t.position.GlobalY();
             float heading = t.eulerAngles.y;
             float soundSpeed = LevelInfo.GetSpeedOfSound(altitude);

@@ -957,7 +957,7 @@ internal sealed class PlaneDossier
         planeDamage.Refresh(aircraft);
         RefreshPlaneTune(aircraft);
 
-        Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero, airVelocity = velocity - aircraft.GetWindVelocity();
+        Vector3 velocity = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero, airVelocity = velocity - aircraft.GetWindVelocity();
         planeFlightTop.Set(0, aircraft.rb != null ? UnitConverter.SpeedReading(airVelocity.magnitude) : "—", state: AvState.Inert);
         planeFlightTop.Set(1, aircraft.rb != null ? UnitConverter.SpeedReading(new Vector2(velocity.x, velocity.z).magnitude) : "—", state: AvState.Inert);
         planeFlightTop.Set(2, UnitConverter.AltitudeReading((float)aircraft.transform.GlobalPosition().y), state: AvState.Inert);

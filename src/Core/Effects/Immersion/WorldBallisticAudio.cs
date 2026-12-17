@@ -128,7 +128,7 @@ internal sealed class MissileBoom
             Missile m = kv.Key;
             if (m == null || m.rb == null || heard.Contains(m)) continue;
             Vector3 at = m.transform.position;
-            bool now = InsideCone(listener - at, m.rb.velocity, LevelInfo.GetSpeedOfSound(at.GlobalY()));
+            bool now = InsideCone(listener - at, m.rb.linearVelocity, LevelInfo.GetSpeedOfSound(at.GlobalY()));
             if (now && !kv.Value && Time.unscaledTime - lastBoom > .2f && Play(listener, at, host))
             {
                 heard.Add(m);

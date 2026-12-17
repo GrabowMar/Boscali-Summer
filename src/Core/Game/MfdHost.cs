@@ -137,7 +137,7 @@ internal static class MfdBezel
             label.fontSize = model.fontSize;
         }
         label.enableAutoSizing = true;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
         label.alignment = TextAlignmentOptions.Center;
     }
 
@@ -271,7 +271,7 @@ internal static class MfdScreenHost
             label.fontSizeMin = siblingLabel.enableAutoSizing ? siblingLabel.fontSizeMin : siblingLabel.fontSize;
             label.fontSizeMax = siblingLabel.enableAutoSizing ? siblingLabel.fontSizeMax : siblingLabel.fontSize;
             label.enableAutoSizing = true;
-            label.enableWordWrapping = false;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
             label.fontStyle = siblingLabel.fontStyle;
             label.color = siblingLabel.color;
         }
@@ -354,7 +354,7 @@ internal sealed class MfdPanelInstaller
             if (map != null) canvas = map.maximizedMapCanvas;
         }
         VirtualMFD mfd = canvas != null ? canvas.GetComponentInChildren<VirtualMFD>(true) : null;
-        if (mfd == null) mfd = UnityEngine.Object.FindObjectOfType<VirtualMFD>(true);
+        if (mfd == null) mfd = UnityEngine.Object.FindFirstObjectByType<VirtualMFD>(FindObjectsInactive.Include);
         return sharedMfd = mfd;
     }
 

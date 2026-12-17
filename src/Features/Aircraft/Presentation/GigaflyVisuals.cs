@@ -160,9 +160,12 @@ internal static class GigaflyVisuals
         foreach (TurbineEngine turbine in aircraft.GetComponentsInChildren<TurbineEngine>(true))
             if (turbine.TryGetComponent(out AudioSource source)) source.clip = buzz;
         foreach (Turbojet jet in aircraft.GetComponentsInChildren<Turbojet>(true))
-            if (jet.turbineAudio != null) jet.turbineAudio.clip = buzz;
-        foreach (JetNozzle nozzle in aircraft.GetComponentsInChildren<JetNozzle>(true))
-            if (nozzle.thrustAudio != null) nozzle.thrustAudio.clip = buzz;
+        {
+            jet.interiorSpoolSound = jet.exteriorSpoolSound = buzz;
+            if (jet.turbineSpoolAudio != null) jet.turbineSpoolAudio.clip = buzz;
+        }
+        // shortcut: 0.35 plays jet roar from the aircraft's own exhaust sources, not per nozzle, so that roar is not buzzed;
+        // fine for the turboprop COIN donor, buzz Aircraft.exhaustAir* too if the Gigafly ever moves to a jet donor.
     }
 
     internal static void Release()

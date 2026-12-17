@@ -24,7 +24,6 @@ internal sealed class MultiplayerModule : FeatureModule
     {
         typeof(CommsMapControlsPatch),
         typeof(PlayerSpawnPriorityPatch),
-        typeof(StationaryVehiclePosePatch),
         typeof(LateJoinVehicleRegistryPatch),
     };
 

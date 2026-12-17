@@ -775,7 +775,7 @@ internal sealed class FenrirScoutService : MonoBehaviour, ISceneService
         Vector3 launchDir = (dir + Vector3.up * 0.28f).normalized;
         Vector3 launchPos = dog.transform.position + Vector3.up * 1.55f + dir * 0.45f;
         Quaternion launchRot = Quaternion.LookRotation(launchDir, Vector3.up);
-        Vector3 initVel = (dog.rb != null ? dog.rb.velocity : Vector3.zero) + launchDir * 24f;
+        Vector3 initVel = (dog.rb != null ? dog.rb.linearVelocity : Vector3.zero) + launchDir * 24f;
 
         Missile launched = spawner.SpawnMissile(FenrirVehicleStore.AtgmDefinition, launchPos, launchRot, initVel, target, dog);
         if (launched == null) return;

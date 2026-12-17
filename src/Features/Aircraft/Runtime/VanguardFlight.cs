@@ -442,7 +442,7 @@ internal sealed partial class VanguardFlight
     {
         velocity = Vector3.zero;
         if (target == null || target.disabled) return fallbackAim;
-        velocity = target.rb != null ? target.rb.velocity : Vector3.zero;
+        velocity = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
         if (missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(target, out GlobalPosition known))
             return known;
         return target.GlobalPosition();
@@ -490,7 +490,7 @@ internal sealed partial class VanguardFlight
         }
     }
 
-    private void Detonate() => missile.Detonate(missile.rb.velocity, false, false);
+    private void Detonate() => missile.Detonate(missile.rb.linearVelocity, false, false);
 
     // A steered drone is flown into things on purpose: it goes off on contact instead of stopping dead or bouncing, until handed back.
     private void CrashFuse(bool on)

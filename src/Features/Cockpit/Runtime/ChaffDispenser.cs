@@ -71,7 +71,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     {
         if (ejector == null || owner == null || manager != owner.countermeasureManager) return false;
         if (Selected) { Selected = false; return false; }
-        if (!(AircraftReadout.Stations(manager) is ICollection stations) || !ChaffRules.NextIsChaff(manager.activeIndex, stations.Count)) return false;
+        if (!(AircraftReadout.Stations(manager) is ICollection stations) || !ChaffRules.NextIsChaff(manager.activeIndex ?? byte.MaxValue, stations.Count)) return false;
         if (owner.countermeasureTrigger) owner.Countermeasures(false, manager.activeIndex);
         Selected = true;
         ShowSelected();
@@ -142,7 +142,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 
         CountermeasureManager manager = aircraft.countermeasureManager;
         if (Selected) ShowSelected();
-        else if (manager != null && manager.activeIndex != byte.MaxValue) manager.UpdateHUD();
+        else if (manager != null && manager.activeIndex.HasValue) manager.UpdateHUD();
     }
 
     private bool KeyPressed()
@@ -155,7 +155,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     {
         MissileWarning warning = aircraft.GetMissileWarningSystem();
         List<Missile> known = warning != null ? warning.knownMissiles : null;
-        Vector3 track = aircraft.rb != null ? aircraft.rb.velocity.normalized : aircraft.transform.forward;
+        Vector3 track = aircraft.rb != null ? aircraft.rb.linearVelocity.normalized : aircraft.transform.forward;
         for (int i = 0; known != null && i < known.Count; i++)
         {
             Missile m = known[i];

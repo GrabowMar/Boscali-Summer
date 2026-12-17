@@ -175,7 +175,7 @@ internal static class WingLoadoutCatalog
     }
 
     private static readonly Dictionary<AircraftDefinition, Profile> profiles = new Dictionary<AircraftDefinition, Profile>();
-    private static readonly Loadout scratchLoadout = new Loadout { weapons = new List<WeaponMount>() };
+    private static readonly Loadout scratchLoadout = new Loadout(new List<Loadout.Mount>());
     private static readonly bool StationIsComponent = typeof(Component).IsAssignableFrom(typeof(WeaponStation));
     private static readonly List<WeaponStation> stationScratch = new List<WeaponStation>();
     private static readonly Dictionary<Type, MemberInfo[]> memberCache = new Dictionary<Type, MemberInfo[]>();
@@ -236,8 +236,8 @@ internal static class WingLoadoutCatalog
     public static void KeysOf(Loadout loadout, List<string> into)
     {
         into.Clear();
-        if (loadout?.weapons == null) return;
-        foreach (WeaponMount m in loadout.weapons) into.Add(StoreKey(m));
+        if (loadout == null) return;
+        foreach (Loadout.Mount m in loadout.mounts) into.Add(StoreKey(m.WeaponMount));
     }
 
     public static StoreOption StoreOn(AircraftDefinition definition, int index, string key)
@@ -272,36 +272,38 @@ internal static class WingLoadoutCatalog
     {
         Profile profile = ProfileOf(definition);
         if (profile?.Sets == null || profile.Sets.Length == 0) return null;
-        var weapons = new List<WeaponMount>(profile.Sets.Length);
+        var mounts = new List<Loadout.Mount>(profile.Sets.Length);
         bool anyUnknown = false;
         for (int i = 0; i < profile.Sets.Length; i++)
         {
             string key = keys != null && i < keys.Count ? keys[i] : null;
-            if (string.IsNullOrEmpty(key)) { weapons.Add(null); continue; }
+            if (string.IsNullOrEmpty(key)) { mounts.Add(Loadout.Mount.Empty); continue; }
             MountInfo pick = Lookup(profile, i, key);
             if (pick == null) anyUnknown = true;
-            weapons.Add(pick?.Mount);
+            // shortcut: a template holds store keys only, so a cargo store launches with an empty hold (0.35 CargoLoad);
+            // keep the carried units in the template if wingmen should fly loaded cargo.
+            mounts.Add(Loadout.Mount.FromWeaponMountSafe(pick?.Mount));
         }
-        int blocked = ClearBlockedMounts(definition, profile, weapons);
+        int blocked = ClearBlockedMounts(definition, profile, mounts);
         if (anyUnknown)
             WingLog.Verbose("[Loadout] the saved loadout for " + SafeName(definition) + " names stores this build does not have; those pylons launch empty.");
         if (blocked > 0)
             WingLog.Logger?.LogWarning("[Loadout] removed " + blocked + " blocked " + (blocked == 1 ? "store" : "stores") + " from " + SafeName(definition) + " before spawning.");
-        return new Loadout { weapons = weapons };
+        return new Loadout(mounts);
     }
 
-    private static int ClearBlockedMounts(AircraftDefinition definition, Profile profile, List<WeaponMount> weapons)
+    private static int ClearBlockedMounts(AircraftDefinition definition, Profile profile, List<Loadout.Mount> mounts)
     {
-        if (profile?.Sets == null || weapons == null) return 0;
-        var loadout = new Loadout { weapons = weapons };
+        if (profile?.Sets == null || mounts == null) return 0;
+        var loadout = new Loadout(mounts);
         int removed = 0;
         bool changed;
         do
         {
             changed = false;
-            for (int i = 0; i < profile.Sets.Length && i < weapons.Count; i++)
+            for (int i = 0; i < profile.Sets.Length && i < mounts.Count; i++)
             {
-                if (weapons[i] == null) continue;
+                if (mounts[i].MountType == MountType.Empty) continue;
                 HardpointSet set = profile.Sets[i];
                 if (set == null) continue;
                 bool blocked;
@@ -312,7 +314,7 @@ internal static class WingLoadoutCatalog
                     Fail("validating " + SafeName(definition) + " pylon " + (i + 1) + " failed: " + e.Message);
                 }
                 if (!blocked) continue;
-                weapons[i] = null; removed++; changed = true;
+                mounts[i] = Loadout.Mount.Empty; removed++; changed = true;
             }
         }
         while (changed);
@@ -323,11 +325,11 @@ internal static class WingLoadoutCatalog
     {
         Profile profile = ProfileOf(definition);
         if (profile?.Sets == null || profile.Sets.Length == 0) return null;
-        scratchLoadout.weapons.Clear();
+        scratchLoadout.mounts.Clear();
         for (int i = 0; i < profile.Sets.Length; i++)
         {
             string key = keys != null && i < keys.Count ? keys[i] : null;
-            scratchLoadout.weapons.Add(string.IsNullOrEmpty(key) ? null : Lookup(profile, i, key)?.Mount);
+            scratchLoadout.mounts.Add(Loadout.Mount.FromWeaponMountSafe(string.IsNullOrEmpty(key) ? null : Lookup(profile, i, key)?.Mount));
         }
         return scratchLoadout;
     }
@@ -336,13 +338,13 @@ internal static class WingLoadoutCatalog
     {
         Aircraft template = definition != null && definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Aircraft>() : null;
         WeaponManager manager = template != null ? template.weaponManager : null;
-        if (loadout?.weapons == null || manager == null || manager.hardpointSets == null) return 0;
+        if (loadout == null || manager == null || manager.hardpointSets == null) return 0;
         GameManager.GetLocalPlayer(out Player player);
         int warheads = field != null ? field.GetWarheads() : int.MaxValue;
         int stripped = 0;
-        for (int i = 0; i < loadout.weapons.Count && i < manager.hardpointSets.Length; i++)
+        for (int i = 0; i < loadout.mounts.Count && i < manager.hardpointSets.Length; i++)
         {
-            WeaponMount mount = loadout.weapons[i];
+            WeaponMount mount = loadout.mounts[i].WeaponMount;
             HardpointSet set = manager.hardpointSets[i];
             if (mount == null || set == null) continue;
             int need = mount.info != null && mount.info.nuclear ? (set.hardpoints != null ? set.hardpoints.Count : 0) * mount.ammo : 0;
@@ -353,7 +355,7 @@ internal static class WingLoadoutCatalog
                 warheads -= need;
                 continue;
             }
-            loadout.weapons[i] = null;
+            loadout.mounts[i] = Loadout.Mount.Empty;
             stripped++;
         }
         if (stripped > 0)
@@ -374,32 +376,28 @@ internal static class WingLoadoutCatalog
         if (definition == null) return null;
         if (GameManager.aircraftCustomization != null &&
             GameManager.aircraftCustomization.TryGetValue(definition, out AircraftCustomization custom) &&
-            custom?.loadout?.weapons != null && custom.loadout.weapons.Count > 0)
+            custom?.loadout != null && custom.loadout.mounts.Count > 0)
             return CloneLoadout(custom.loadout);
         return CloneLoadout(GameStartLoadout(definition));
     }
 
     private static Loadout GuardNativeFallback(AircraftDefinition definition, Loadout loadout) =>
-        loadout?.weapons != null && loadout.weapons.Count > 0 ? loadout : EmptyStations(definition) ?? loadout;
+        loadout != null && loadout.mounts.Count > 0 ? loadout : EmptyStations(definition) ?? loadout;
 
     private static Loadout EmptyStations(AircraftDefinition definition)
     {
         int count = PylonCount(definition);
         if (count <= 0) return null;
-        var weapons = new List<WeaponMount>(count);
-        for (int i = 0; i < count; i++) weapons.Add(null);
-        return new Loadout { weapons = weapons };
+        var mounts = new List<Loadout.Mount>(count);
+        for (int i = 0; i < count; i++) mounts.Add(Loadout.Mount.Empty);
+        return new Loadout(mounts);
     }
 
-    private static Loadout GameStartLoadout(AircraftDefinition definition)
-    {
-        if (definition == null) return null;
-        List<Loadout> loadouts = definition.aircraftParameters != null ? definition.aircraftParameters.loadouts : null;
-        return loadouts == null || loadouts.Count == 0 ? null : loadouts[loadouts.Count > 1 ? 1 : 0];
-    }
+    // 0.34 spawned players with loadouts[1]; 0.35 names that loadout DefaultPlayerLoadout.
+    private static Loadout GameStartLoadout(AircraftDefinition definition) =>
+        definition != null && definition.aircraftParameters != null ? definition.aircraftParameters.DefaultPlayerLoadout : null;
 
-    private static Loadout CloneLoadout(Loadout source) =>
-        source?.weapons == null ? null : new Loadout { weapons = new List<WeaponMount>(source.weapons) };
+    private static Loadout CloneLoadout(Loadout source) => source?.Clone();
 
     private static Profile ProfileOf(AircraftDefinition definition)
     {

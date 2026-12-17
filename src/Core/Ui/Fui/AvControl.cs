@@ -263,7 +263,7 @@ public sealed class AvControl : MonoBehaviour
 
     public void SetLabelRole(AvTextRole role)
     {
-        bool wrap = text.enableWordWrapping;
+        bool wrap = text.textWrappingMode == TextWrappingModes.Normal;
         AvType.Apply(text, role);
         menuSkin?.Match(text);
         AvText.Fit(text, wrap);

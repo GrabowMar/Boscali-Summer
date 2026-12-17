@@ -676,7 +676,7 @@ internal static class WingSearchAndRescue
     public static void Forget(PersistentID id) => survivors.Remove(id);
 
     internal static WingPilot PilotOf(PilotDismounted native) =>
-        native != null && native.pilotNumber == 0 &&
+        native != null && native.pilotNumber.IsPrimary &&
         survivors.TryGetValue(native.parentUnit, out Survivor survivor) && survivor.Native == native ? survivor.Pilot : null;
 
     internal static void CollectDowned(List<Unit> into)
@@ -688,7 +688,7 @@ internal static class WingSearchAndRescue
 
     internal static void Track(PilotDismounted native)
     {
-        if (native == null || !native.IsServer || native.pilotNumber != 0) return;
+        if (native == null || !native.IsServer || !native.pilotNumber.IsPrimary) return;
         if (survivors.TryGetValue(native.parentUnit, out Survivor pending))
         {
             if (pending.Native != null || pending.Pilot.Lost) return;
@@ -752,7 +752,7 @@ internal static class WingSearchAndRescue
 
     internal static void Observe(PilotDismounted native)
     {
-        if (native == null || !native.IsServer || native.pilotNumber != 0) return;
+        if (native == null || !native.IsServer || !native.pilotNumber.IsPrimary) return;
         if (native.animationState == PilotDismounted.PilotState.dead)
             Settle(native.parentUnit, PilotRecoveryStatus.None, true, "KIA after ejection");
         else if (native.unitState == Unit.UnitState.Returned)
@@ -767,7 +767,7 @@ internal static class WingSearchAndRescue
 
     internal static void Captured(PilotDismounted native, Unit captor)
     {
-        if (ReferenceEquals(native, null) || !native.IsServer || captor == null || native.pilotNumber != 0) return;
+        if (ReferenceEquals(native, null) || !native.IsServer || captor == null || !native.pilotNumber.IsPrimary) return;
         if (native.animationState == PilotDismounted.PilotState.dead) return;
         bool friendly = native.NetworkHQ != null && captor.NetworkHQ == native.NetworkHQ;
         if (friendly && survivors.TryGetValue(native.parentUnit, out Survivor survivor)) AwardRescueBounty(survivor);
@@ -1010,8 +1010,8 @@ internal static class WingSurvivalPerks
             string seeker = missile.GetSeekerType();
             bool radar = seeker == "ARH" || seeker == "SARH";
             Vector3 direction = aircraft.GlobalPosition() - missile.GlobalPosition();
-            bool beaming = aircraft.rb != null && aircraft.rb.velocity.sqrMagnitude > 900f &&
-                Math.Abs(Vector3.Dot(aircraft.rb.velocity.normalized, direction.normalized)) < 0.258819f;
+            bool beaming = aircraft.rb != null && aircraft.rb.linearVelocity.sqrMagnitude > 900f &&
+                Math.Abs(Vector3.Dot(aircraft.rb.linearVelocity.normalized, direction.normalized)) < 0.258819f;
             float chance = PilotPerks.MissileErrorChance(Has(aircraft, PilotPerk.Ghost),
                 radar && beaming && Has(aircraft, PilotPerk.NotchExpert));
             if (chance > 0f && Random.value < chance)
@@ -1585,7 +1585,7 @@ internal static class WingTakeover
         try
         {
             Loadout loadout = CloneLoadout(target.Networkloadout);
-            Vector3 velocity = target.rb != null ? target.rb.velocity : Vector3.zero;
+            Vector3 velocity = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
             Vector3 angularVelocity = target.rb != null ? target.rb.angularVelocity : Vector3.zero;
             replacement = spawner.SpawnAircraft(
                 player: player, prefab: target.definition.unitPrefab, loadout: loadout, fuelLevel: target.GetFuelLevel(),
@@ -1621,8 +1621,7 @@ internal static class WingTakeover
         return false;
     }
 
-    private static Loadout CloneLoadout(Loadout source) =>
-        source == null ? null : new Loadout { weapons = source.weapons != null ? new List<WeaponMount>(source.weapons) : new List<WeaponMount>() };
+    private static Loadout CloneLoadout(Loadout source) => source?.Clone();
 
     private static bool IsCandidate(WingMember member) =>
         member != null && TakeoverRules.IsCandidate(

@@ -73,7 +73,7 @@ internal static class WingSquad
         Aircraft template = definition != null && definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Aircraft>() : null;
         if (template == null) return Array.Empty<Aircraft>();
         Loadout loadout = InterceptLoadout(definition);
-        if (loadout?.weapons == null || loadout.weapons.Count == 0) return Array.Empty<Aircraft>();
+        if (loadout == null || loadout.mounts.Count == 0) return Array.Empty<Aircraft>();
 
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         var map = level != null ? level.LoadedMapSettings : null;
@@ -105,7 +105,7 @@ internal static class WingSquad
                 position.y = Mathf.Max(position.y, Datum.LocalSeaY + 1200f);
                 Aircraft aircraft = spawner.SpawnAircraft(
                     player: null, prefab: definition.unitPrefab,
-                    loadout: new Loadout { weapons = new List<WeaponMount>(loadout.weapons) },
+                    loadout: loadout.Clone(),
                     fuelLevel: 1f, livery: default, globalPosition: position.ToGlobalPosition(),
                     rotation: Quaternion.LookRotation(forward, Vector3.up),
                     startingVel: forward * speed, spawningHangar: null, HQ: enemyHq,
@@ -216,7 +216,7 @@ internal static class WingSquad
 
     internal static void OnSurvivorCapture(PilotDismounted native, Unit capturingUnit)
     {
-        if (MissionProfile.AllowsModule("squad") && native != null && native.IsServer && native.pilotNumber == 0 && capturingUnit != null &&
+        if (MissionProfile.AllowsModule("squad") && native != null && native.IsServer && native.pilotNumber.IsPrimary && capturingUnit != null &&
             survivors.TryGetValue(native.parentUnit, out Survivor record) && record.Outcome != 3)
         {
             record.Native = native;
@@ -227,7 +227,7 @@ internal static class WingSquad
 
     private static void ObserveSurvivor(PilotDismounted native)
     {
-        if (native == null || !native.IsServer || native.pilotNumber != 0 ||
+        if (native == null || !native.IsServer || !native.pilotNumber.IsPrimary ||
             !survivors.TryGetValue(native.parentUnit, out Survivor record) || record.Outcome >= 2) return;
         record.Native = native;
         if (native.animationState == PilotDismounted.PilotState.dead) record.Outcome = 3;
@@ -255,12 +255,12 @@ internal static class WingSquad
             if (station == null || station.Cargo || station.Ammo <= 0 || station.WeaponInfo == null ||
                 station.WeaponInfo.nuclear ||
                 (station.WeaponInfo.energy && (power != null ? power.GetCharge() : 0f) < 0.6f)) continue;
-            float value = CombatAI.AnalyzeTarget(station, aircraft, tracking, 0f, -1f, 100f).opportunity;
+            float value = CombatAI.AnalyzeTarget(station, aircraft, tracking, out _, 0f, -1f, 100f).opportunity;
             if (value <= opportunity) continue;
             opportunity = value; best = station;
         }
         if (best == null) return false;
-        result = new CombatAI.TargetSearchResults(target, best, opportunity, result.outOfAmmo);
+        result = new CombatAI.TargetSearchResults(target, best, opportunity, result.outOfAmmo, result.waitingForAlliedAttacks);
         return true;
     }
 

@@ -99,10 +99,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     {
         early.Clear();
         collecting = true;
-        MissionManager.onObjectiveStarted -= ObjectiveStarted;
-        MissionManager.onObjectiveComplete -= ObjectiveDone;
-        MissionManager.onObjectiveStarted += ObjectiveStarted;
-        MissionManager.onObjectiveComplete += ObjectiveDone;
+        MissionManager.onObjectiveStarted.RemoveListener(this);
+        MissionManager.onObjectiveComplete.RemoveListener(this);
+        MissionManager.onObjectiveStarted.AddListener(this, ObjectiveStarted);
+        MissionManager.onObjectiveComplete.AddListener(this, ObjectiveDone);
     }
 
     private void ObjectiveStarted(Objective objective) => Heard(TriggerKind.Started, objective);
@@ -499,18 +499,18 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
             own.DisableUnit();
             return false;
         }
-        Vector3 relative = missile.rb.velocity - own.rb.velocity;
+        Vector3 relative = missile.rb.linearVelocity - own.rb.linearVelocity;
         Vector3 aside = Vector3.Cross(relative, own.transform.right);
         if (aside.sqrMagnitude < 1f) aside = own.transform.up;
         aside.Normalize();
         spared = missile;
-        sparedVelocity = own.rb.velocity + (relative.normalized + 0.25f * aside).normalized * Mathf.Max(relative.magnitude, 250f);
+        sparedVelocity = own.rb.linearVelocity + (relative.normalized + 0.25f * aside).normalized * Mathf.Max(relative.magnitude, 250f);
         sparedUntil = Time.time + LuckHoldSeconds;
         missile.SetTarget(null);
         missile.SetTangible(false);
         missile.transform.position = own.transform.position + aside * 14f;
         missile.rb.position = missile.transform.position;
-        missile.rb.velocity = sparedVelocity;
+        missile.rb.linearVelocity = sparedVelocity;
         string left = runner.LuckLeft == 0 ? "LUCK IS OUT. THE NEXT ONE KILLS" : "NEAR MISS. LUCK LEFT: " + runner.LuckLeft;
         if (HudBus.Bound) HudBus.Notice("luck", runner.LuckLeft == 0 ? HudTone.Warning : HudTone.Caution, left);
         else view.Hint(left, 6f);
@@ -522,7 +522,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     {
         // The game stops a missile whose impact did not detonate; keep the spared one moving until it is clear.
         if (spared == null || Time.time >= sparedUntil) { spared = null; return; }
-        if (spared.rb != null) spared.rb.velocity = sparedVelocity;
+        if (spared.rb != null) spared.rb.linearVelocity = sparedVelocity;
     }
 
     private void Watch(float now)
@@ -864,8 +864,8 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     {
         if (ReferenceEquals(Active, this)) Active = null;
         MissionProfile.Preparing -= Listen;
-        MissionManager.onObjectiveStarted -= ObjectiveStarted;
-        MissionManager.onObjectiveComplete -= ObjectiveDone;
+        MissionManager.onObjectiveStarted.RemoveListener(this);
+        MissionManager.onObjectiveComplete.RemoveListener(this);
         Unbind();
         scriptOf = null;
         library = null;

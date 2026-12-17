@@ -157,15 +157,17 @@ internal static class SoftTones
 internal static class RadarToneCapturePatch
 {
     internal static AudioClip VanillaNew;
-    internal static AudioClip VanillaExisting;
+    // Game 0.35 split the old existing-contact tone in three; Targeted stays vanilla so the new lock cue is kept.
+    internal static AudioClip VanillaDetected, VanillaNotDetected;
 
     private static MethodBase TargetMethod() => GameRefs.NativeCore.RadarWarningStart;
     private static bool Prepare() => TargetMethod() != null;
 
-    private static void Postfix(AudioClip ___radarWarningNew, AudioClip ___radarWarningExisting)
+    private static void Postfix(AudioClip ___radarWarningNew, AudioClip ___radarWarningDetected, AudioClip ___radarWarningNotDetected)
     {
         VanillaNew = ___radarWarningNew;
-        VanillaExisting = ___radarWarningExisting;
+        VanillaDetected = ___radarWarningDetected;
+        VanillaNotDetected = ___radarWarningNotDetected;
     }
 }
 
@@ -192,7 +194,7 @@ internal static class RadarToneSwapPatch
                 AudioClip soft = SfxClips.Get("radar-new");
                 if (soft != null) audioClip = soft;
             }
-            else if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaExisting))
+            else if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaDetected) || ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaNotDetected))
             {
                 if (now - lastSweep < SweepGap) return false;
                 lastSweep = now;

@@ -703,7 +703,7 @@ internal static class SkywellBoard
     }
 
     private static Vector3 ReferenceVelocity(Aircraft aircraft, bool exterior) =>
-        exterior && aircraft.rb != null ? aircraft.rb.velocity : Velocity(aircraft);
+        exterior && aircraft.rb != null ? aircraft.rb.linearVelocity : Velocity(aircraft);
 
     private struct Track
     {
@@ -717,7 +717,7 @@ internal static class SkywellBoard
 
     public static Vector3 Velocity(Aircraft a)
     {
-        if (a.rb != null && !a.remoteSim) return a.rb.velocity;
+        if (a.rb != null && !a.remoteSim) return a.rb.linearVelocity;
         float now = UnityEngine.Time.timeSinceLevelLoad;
         GlobalPosition p = a.GlobalPosition();
         if (tracks.TryGetValue(a, out Track t))
@@ -725,12 +725,12 @@ internal static class SkywellBoard
             float dt = now - t.Time;
             if (dt < VelocityBaseline && dt >= 0f) return t.Vel;
             if (dt < 2f && dt > 0f) t.Vel = Vector3.Lerp(t.Vel, (p - t.Pos) / dt, 0.7f);
-            else t.Vel = a.rb != null ? a.rb.velocity : Vector3.zero;
+            else t.Vel = a.rb != null ? a.rb.linearVelocity : Vector3.zero;
         }
         else
         {
             if (tracks.Count > 64) tracks.Clear();
-            t.Vel = a.rb != null ? a.rb.velocity : Vector3.zero;
+            t.Vel = a.rb != null ? a.rb.linearVelocity : Vector3.zero;
         }
         t.Pos = p;
         t.Time = now;
@@ -1168,11 +1168,11 @@ internal sealed partial class SkywellService
     private static bool HostileInbound(Unit host, Aircraft tanker)
     {
         ThreatScan.Inbound(host, inbound);
-        Vector3 hostVelocity = host.rb != null ? host.rb.velocity : Vector3.zero;
+        Vector3 hostVelocity = host.rb != null ? host.rb.linearVelocity : Vector3.zero;
         foreach (Missile m in inbound)
         {
             if (m.NetworkHQ == tanker.NetworkHQ) continue;
-            Vector3 velocity = m.rb != null ? m.rb.velocity : m.transform.forward * m.speed;
+            Vector3 velocity = m.rb != null ? m.rb.linearVelocity : m.transform.forward * m.speed;
             if (PitPlan.TimeToImpact(host.transform.position, hostVelocity, m.transform.position, velocity) < PitPlan.HotBreakTti) return true;
         }
         return false;

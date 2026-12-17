@@ -85,12 +85,12 @@ internal static class AegisCountermeasureRemovalPatch
         if (!(countermeasure is AegisCountermeasure) && !(countermeasure is AlexCountermeasure)) return;
         try
         {
-            if (!(AircraftReadout.Stations(__instance) is IList stations) || __instance.activeIndex == byte.MaxValue) return;
-            bool selectionRemoved = __instance.activeIndex >= stations.Count;
+            if (!(AircraftReadout.Stations(__instance) is IList stations) || !(__instance.activeIndex is byte active)) return;
+            bool selectionRemoved = active >= stations.Count;
             if (selectionRemoved)
-                __instance.activeIndex = stations.Count > 0 ? (byte)0 : byte.MaxValue;
-            if (selectionRemoved || AircraftReadout.StationName(stations[__instance.activeIndex]) == AegisIntercept.DisplayName ||
-                AircraftReadout.StationName(stations[__instance.activeIndex]) == AlexScreenProfile.DisplayName)
+                __instance.activeIndex = stations.Count > 0 ? (byte)0 : null;
+            if (selectionRemoved || AircraftReadout.StationName(stations[active]) == AegisIntercept.DisplayName ||
+                AircraftReadout.StationName(stations[active]) == AlexScreenProfile.DisplayName)
                 AegisCombatHudPatch.RefreshSelection(__instance, requirePod: false);
         }
         catch (Exception error)
@@ -127,7 +127,7 @@ internal static class AegisIndicatorPatch
     {
         try
         {
-            if (__instance == null || !PlayerSettings.hudWeapons || ___counterImage == null || ___counterName == null || ___counterAmmo == null) return true;
+            if (__instance == null || PlayerSettings.hudWeapons != 1 || ___counterImage == null || ___counterName == null || ___counterAmmo == null) return true;
             Countermeasure active = AircraftReadout.ActiveCountermeasure(___aircraft);
             bool powered = active is ICountermeasureActivity;
             if (!powered && !(active is AegisCountermeasure) && !(active is AlexCountermeasure))
@@ -183,8 +183,8 @@ internal static class AegisCombatHudPatch
 
         Countermeasure active = AircraftReadout.ActiveCountermeasure(aircraft);
         if (active == null) return;
-        if (AircraftReadout.Stations(manager) is IList stations && manager.activeIndex < stations.Count &&
-            AircraftReadout.StationName(stations[manager.activeIndex]) != active.displayName)
+        if (AircraftReadout.Stations(manager) is IList stations && manager.activeIndex is byte index && index < stations.Count &&
+            AircraftReadout.StationName(stations[index]) != active.displayName)
             active.UpdateHUD();
         else manager.UpdateHUD();
     }

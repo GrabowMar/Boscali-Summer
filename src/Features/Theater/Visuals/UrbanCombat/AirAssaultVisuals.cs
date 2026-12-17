@@ -271,7 +271,7 @@ internal static class AirAssaultVisuals
             acForward = ac.forward;
             acRight = ac.right;
             Vector3 acUp = ac.up;
-            acVelocity = aircraft.rb != null ? aircraft.rb.velocity : acForward * 60f;
+            acVelocity = aircraft.rb != null ? aircraft.rb.linearVelocity : acForward * 60f;
 
             if (cargoRamp != null)
             {

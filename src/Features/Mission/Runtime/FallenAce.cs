@@ -395,20 +395,15 @@ internal static class FallenAce
 
     private static Loadout GunOnly(AircraftDefinition definition)
     {
-        List<Loadout> presets = definition.aircraftParameters != null ? definition.aircraftParameters.loadouts : null;
-        if (presets == null || presets.Count == 0) return null;
-        for (int p = presets.Count > 1 ? 1 : 0; p >= 0; p--)
-        {
-            Loadout preset = presets[p];
-            if (preset == null || preset.weapons == null) continue;
-            var weapons = new List<WeaponMount>(preset.weapons);
-            bool gun = false;
-            for (int i = 0; i < weapons.Count; i++)
-                if (weapons[i] == null || weapons[i].info == null || !weapons[i].info.gun) weapons[i] = null;
-                else gun = true;
-            if (gun) return new Loadout { weapons = weapons };
-        }
-        return null;
+        // shortcut: 0.35 has no loadouts[0] to fall back on, so only DefaultPlayerLoadout (0.34's loadouts[1]) is tried; scan StandardLoadouts if an airframe's default lacks its gun.
+        Loadout preset = definition.aircraftParameters != null ? definition.aircraftParameters.DefaultPlayerLoadout : null;
+        if (preset == null) return null;
+        var mounts = new List<Loadout.Mount>(preset.mounts);
+        bool gun = false;
+        for (int i = 0; i < mounts.Count; i++)
+            if (mounts[i].WeaponMount == null || mounts[i].WeaponMount.info == null || !mounts[i].WeaponMount.info.gun) mounts[i] = Loadout.Mount.Empty;
+            else gun = true;
+        return gun ? new Loadout(mounts) : null;
     }
 
     private static void Despawn(Aircraft ace)
@@ -471,7 +466,7 @@ internal static class FallenAce
         bodyPoses.Clear();
         foreach (Rigidbody rb in bodies)
             bodyPoses.Add((to + turn * (rb.position - from), turn * rb.rotation,
-                flightVelocity ?? turn * rb.velocity, flightVelocity.HasValue ? Vector3.zero : turn * rb.angularVelocity));
+                flightVelocity ?? turn * rb.linearVelocity, flightVelocity.HasValue ? Vector3.zero : turn * rb.angularVelocity));
         root.SetPositionAndRotation(to, turn * root.rotation);
         for (int i = 0; i < bodies.Count; i++)
         {
@@ -479,7 +474,7 @@ internal static class FallenAce
             var pose = bodyPoses[i];
             rb.position = pose.Position;
             rb.rotation = pose.Rotation;
-            rb.velocity = pose.Velocity;
+            rb.linearVelocity = pose.Velocity;
             rb.angularVelocity = pose.Spin;
             rb.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
         }
@@ -523,7 +518,7 @@ internal static class FallenAce
         impact *= k;
         float total = pierce + blast + fire + impact;
         if (total > 0f) LastHitAt = Time.time;
-        if (pilot.pilotNumber != 0) return true;
+        if (!pilot.pilotNumber.IsPrimary) return true;
         return !(hitPoints - total < 0f) || !Lethal("a killing wound");
     }
 
@@ -594,7 +589,7 @@ internal static class FallenAce
         if (Rules == null) return;
         if (Rules.Mood == AceMood.Stalk)
         {
-            result = new CombatAI.TargetSearchResults(null, null, 0f, result.outOfAmmo);
+            result = new CombatAI.TargetSearchResults(null, null, 0f, result.outOfAmmo, false);
             return;
         }
         Unit target = Target;
@@ -605,7 +600,7 @@ internal static class FallenAce
         foreach (WeaponStation station in stations)
         {
             if (station == null || station.Cargo || station.Ammo <= 0 || station.WeaponInfo == null) continue;
-            float value = CombatAI.AnalyzeTarget(station, ace, track, 0f, -1f, 100f).opportunity;
+            float value = CombatAI.AnalyzeTarget(station, ace, track, out _, 0f, -1f, 100f).opportunity;
             if (value <= opportunity) continue;
             opportunity = value;
             best = station;
@@ -613,7 +608,7 @@ internal static class FallenAce
         if (best != null)
         {
             if (Rules.Mood == AceMood.Strike) opportunity = Mathf.Max(opportunity * 2.5f, 10f);
-            result = new CombatAI.TargetSearchResults(target, best, opportunity, result.outOfAmmo);
+            result = new CombatAI.TargetSearchResults(target, best, opportunity, result.outOfAmmo, false);
         }
     }
 

@@ -59,8 +59,8 @@ namespace BoscaliSummer.Core.Game
             selected = active = false;
             NightVision nv = NightVision.i;
             if (nv == null) return false;
-            selected = nv.nightVisSelected;
-            active = nv.nightVisActive;
+            // 0.35 dropped the selected/active pair: the goggle volume's enabled flag is the one state.
+            selected = active = nv.postProcessing != null && nv.postProcessing.enabled;
             return true;
         }
 
@@ -68,12 +68,10 @@ namespace BoscaliSummer.Core.Game
         {
             NightVision nv = NightVision.i;
             if (nv == null) return false;
-            nv.nightVisSelected = on;
             UnityEngine.Rendering.Volume volume = nv.postProcessing;
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            if (volume != null && level != null && level.PostProcessing != null && nv.nightVisActive != on)
+            if (volume != null && level != null && level.PostProcessing != null && volume.enabled != on)
             {
-                nv.nightVisActive = on;
                 volume.enabled = on;
                 level.PostProcessing.enabled = !on;
             }

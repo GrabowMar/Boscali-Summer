@@ -244,7 +244,7 @@ internal static class MegaplaneBayTemplate
                     return "BAY UNAVAILABLE";
                 if (carrier.gearState != LandingGear.GearState.LockedRetracted) return "RAISE LANDING GEAR";
                 if (carrier.radarAlt < 200f) return "CLIMB ABOVE 200 M AGL";
-                Vector3 velocity = carrier.rb.velocity;
+                Vector3 velocity = carrier.rb.linearVelocity;
                 float forward = Vector3.Dot(velocity, transform.forward);
                 if (!(forward >= 85f && forward <= 185f)) return "HOLD 85–185 M/S";
                 bool steady = Mathf.Abs(velocity.y) < 9f &&
@@ -267,7 +267,7 @@ internal static class MegaplaneBayTemplate
 
             Vector3 center = UsePredictedDeck ? DeckPosition + DeckRotation * deck.centerOfMass : deck.worldCenterOfMass;
             Vector3 offset = Vector3.ClampMagnitude(point - center, 400f);
-            Vector3 velocity = UsePredictedDeck ? predictedDeckVelocity + positionCorrection : deck.velocity;
+            Vector3 velocity = UsePredictedDeck ? predictedDeckVelocity + positionCorrection : deck.linearVelocity;
             return velocity + Vector3.Cross(UsePredictedDeck ? predictedTurnRate : DeckTurnRate, offset);
         }
 
@@ -285,14 +285,14 @@ internal static class MegaplaneBayTemplate
             {
                 predictedDeckPosition = reportedPosition;
                 predictedDeckRotation = deck.rotation;
-                predictedDeckVelocity = deck.velocity;
+                predictedDeckVelocity = deck.linearVelocity;
                 positionCorrection = predictedTurnRate = Vector3.zero;
                 predictedDeckReady = true;
                 return;
             }
 
             float dt = Time.fixedDeltaTime;
-            predictedDeckVelocity = Vector3.Lerp(predictedDeckVelocity, deck.velocity, 1f - Mathf.Exp(-8f * dt));
+            predictedDeckVelocity = Vector3.Lerp(predictedDeckVelocity, deck.linearVelocity, 1f - Mathf.Exp(-8f * dt));
             GlobalPosition next = predictedDeckPosition + predictedDeckVelocity * dt;
             Vector3 correction = Vector3.ClampMagnitude((reportedPosition - next) * 1.6f, 11f);
             positionCorrection = Vector3.Lerp(positionCorrection, correction, 1f - Mathf.Exp(-4f * dt));
@@ -707,11 +707,11 @@ internal static class MegaplaneBayTemplate
 
         private static float ScoreLoadoutForKit(Loadout loadout, MegaplaneFighterKit kit, FactionHQ hq)
         {
-            if (loadout == null || loadout.weapons == null) return -1000f;
+            if (loadout == null || loadout.mounts == null) return -1000f;
             float score = 0f;
-            for (int i = 0; i < loadout.weapons.Count; i++)
+            for (int i = 0; i < loadout.mounts.Count; i++)
             {
-                WeaponMount m = loadout.weapons[i];
+                WeaponMount m = loadout.mounts[i].WeaponMount;
                 if (m == null || m.info == null) continue;
                 if (hq != null && !WeaponChecker.MountAllowedHQ(m, hq)) return -1000f;
                 if (m.info.nuclear) score -= 50f;
@@ -729,7 +729,7 @@ internal static class MegaplaneBayTemplate
             Aircraft template = def.unitPrefab.GetComponent<Aircraft>();
             if (template == null || template.weaponManager == null || template.weaponManager.hardpointSets == null) return null;
             HardpointSet[] sets = template.weaponManager.hardpointSets;
-            var result = new Loadout { weapons = new List<WeaponMount>(sets.Length) };
+            var result = new Loadout(new List<Loadout.Mount>(sets.Length));
             for (int i = 0; i < sets.Length; i++)
             {
                 WeaponMount pick = null;
@@ -755,7 +755,7 @@ internal static class MegaplaneBayTemplate
                     }
                     if (nonNullCount == 1) pick = sole;
                 }
-                result.weapons.Add(pick);
+                result.mounts.Add(Loadout.Mount.FromWeaponMountSafe(pick));
             }
             return result;
         }
@@ -861,7 +861,7 @@ internal static class MegaplaneBayTemplate
 
             Quaternion deckRotation = bay.DeckRotation;
             Vector3 actual = bay.DeckLocal(body.position);
-            float relativeSpeedSquared = (body.velocity - bay.DeckVelocity(body.position)).sqrMagnitude;
+            float relativeSpeedSquared = (body.linearVelocity - bay.DeckVelocity(body.position)).sqrMagnitude;
             Vector3 hook = deck.InverseTransformPoint(bay.HookPoint(slot));
             if (launch)
             {
@@ -1013,9 +1013,9 @@ internal static class MegaplaneBayTemplate
 
             if (hasDriveSample)
                 velocityDisturbance = Vector3.Lerp(velocityDisturbance,
-                    Vector3.ClampMagnitude(body.velocity - lastDriveVelocity, 4f), Mathf.Clamp01(dt * 12f));
+                    Vector3.ClampMagnitude(body.linearVelocity - lastDriveVelocity, 4f), Mathf.Clamp01(dt * 12f));
             hasDriveSample = true;
-            lastDriveVelocity = body.velocity = worldVelocity - velocityDisturbance;
+            lastDriveVelocity = body.linearVelocity = worldVelocity - velocityDisturbance;
             body.angularVelocity = Vector3.zero;
             if (!alignWithDeck && worldVelocity.sqrMagnitude > 1f)
             {
@@ -1053,7 +1053,7 @@ internal static class MegaplaneBayTemplate
             guiding = true;
             wasComplex = !self.simplePhysics;
             if (wasComplex) self.SetSimplePhysics();
-            relativeVelocity = Quaternion.Inverse(bay.DeckRotation) * (body.velocity - bay.DeckVelocity(body.position));
+            relativeVelocity = Quaternion.Inverse(bay.DeckRotation) * (body.linearVelocity - bay.DeckVelocity(body.position));
             return true;
         }
 

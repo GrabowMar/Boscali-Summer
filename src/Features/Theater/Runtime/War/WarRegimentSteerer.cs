@@ -1031,7 +1031,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         anchorZ = targetZ + backZ * standoffM;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         if (level != null && level.roadNetwork != null &&
-            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(anchorX, 0f, anchorZ), out GlobalPosition roadPt, out _))
+            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(anchorX, 0f, anchorZ), out GlobalPosition roadPt, out _, out _))
         {
             float rdx = roadPt.x - anchorX;
             float rdz = roadPt.z - anchorZ;

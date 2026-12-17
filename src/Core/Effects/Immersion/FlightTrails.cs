@@ -232,7 +232,7 @@ internal sealed class DustWake
         int count = Mathf.Min((int)owed, 24);
         carry[id] = owed - (int)owed;
         if (count <= 0) return;
-        Vector3 velocity = plane.rb.velocity;
+        Vector3 velocity = plane.rb.linearVelocity;
         Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
         Vector3 right = Vector3.Cross(Vector3.up, flat.sqrMagnitude > 1f ? flat.normalized : plane.transform.forward);
         float groundY = at.y - agl;
@@ -385,7 +385,7 @@ internal sealed class RunwaySurfaceFx
                 int id = plane.GetInstanceID();
                 bool known = tracked.TryGetValue(id, out TrackState st);
                 bool onGround = agl <= 1.25f;
-                float vy = plane.rb.velocity.y;
+                float vy = plane.rb.linearVelocity.y;
                 if (known && onGround && !st.Grounded)
                 {
                     float puff = RunwaySurfaceMath.TouchdownIntensity(st.LastVy, plane.speed);
@@ -430,7 +430,7 @@ internal sealed class RunwaySurfaceFx
     {
         if (!Ensure()) return;
         if (!root.activeSelf) root.SetActive(true);
-        Vector3 vel = plane.rb.velocity;
+        Vector3 vel = plane.rb.linearVelocity;
         Vector3 flat = new Vector3(vel.x, 0f, vel.z);
         Vector3 fwd = flat.sqrMagnitude > 1f ? flat.normalized : plane.transform.forward;
         Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
@@ -462,7 +462,7 @@ internal sealed class RunwaySurfaceFx
     {
         if (!Ensure()) return;
         if (!root.activeSelf) root.SetActive(true);
-        Vector3 vel = plane.rb.velocity;
+        Vector3 vel = plane.rb.linearVelocity;
         Vector3 flat = new Vector3(vel.x, 0f, vel.z);
         Vector3 fwd = flat.sqrMagnitude > 1f ? flat.normalized : plane.transform.forward;
         Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;

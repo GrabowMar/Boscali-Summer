@@ -197,14 +197,14 @@ internal static partial class MfdTerrainRelief
         Mesh mesh = MakeTile(tx, tz);
         meshes.Add(mesh);
 
-        int meshId = mesh.GetInstanceID();
+        EntityId meshId = mesh.GetEntityId();
         var tile = new GameObject("Terrain", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
         tile.layer = TerrainLayer;
         tile.transform.SetParent(sceneRoot.transform, false);
         tile.GetComponent<MeshFilter>().sharedMesh = mesh;
         tile.GetComponent<MeshRenderer>().sharedMaterial = groundMaterial;
         pendingBakes.Add(new PendingBake {
-            Bake = Task.Run(() => Physics.BakeMesh(meshId, false)),
+            Bake = Task.Run(() => Physics.BakeMesh(meshId, false, MeshColliderCookingOptions.CookForFasterSimulation | MeshColliderCookingOptions.EnableMeshCleaning | MeshColliderCookingOptions.WeldColocatedVertices | MeshColliderCookingOptions.UseFastMidphase)),
             Collider = tile.GetComponent<MeshCollider>(), Mesh = mesh });
 
         if (!fieldInGround) controlRenderers.Add(AddFieldTile(mesh, "Control", controlMaterial, 0f));

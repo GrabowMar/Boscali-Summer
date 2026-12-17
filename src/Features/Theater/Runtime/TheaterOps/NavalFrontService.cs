@@ -104,7 +104,7 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         RoadPathfinding.RoadNetwork seaLanes = level == null ? null : level.seaLanes;
         if (seaLanes == null || !seaLanes.TryGetNearestPoint(requested,
-                out GlobalPosition snapped, out _) ||
+                out GlobalPosition snapped, out _, out _) ||
             !float.IsFinite(snapped.x) || !float.IsFinite(snapped.z) ||
             FastMath.Distance(requested, snapped) > MaximumSeaLaneOffset ||
             !NavalTask.WithinAssignment(task.Position.x, task.Position.z, snapped.x, snapped.z) ||

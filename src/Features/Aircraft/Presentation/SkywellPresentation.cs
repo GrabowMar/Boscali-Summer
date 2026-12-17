@@ -1412,7 +1412,7 @@ internal sealed partial class SkywellVisuals
             rx.SetFlightAssist(true);
         }
         float dt = Time.fixedDeltaTime;
-        Vector3 vel = rb.velocity;
+        Vector3 vel = rb.linearVelocity;
         if (st.Primed) st.Acc = Vector3.Lerp(st.Acc, (vel - st.LastVel) / dt, 0.2f);
         st.LastVel = vel;
         st.Primed = true;

@@ -15,7 +15,7 @@ internal static class MapAirfields
 {
     private const float PavingHeight = .30f; // the bake's PaveUp and mapgen.civil.PAVE_UP
 
-    internal static void Build(MapManifest map, int index, Transform pad, Airbase donor, List<NetworkIdentity> identities, MapSettingsManager manager = null)
+    internal static void Build(MapManifest map, int index, Transform pad, Airbase donor, List<NetworkIdentity> identities, MapSettings[] vanilla = null)
     {
         MapManifest.Strip strip = map.strips[index];
         var root = Object.Instantiate(donor.gameObject, pad);
@@ -49,7 +49,7 @@ internal static class MapAirfields
                 if (collider.transform == surfacePad && tarmac != null) collider.sharedMaterial = tarmac;
                 else if (ground != null) collider.sharedMaterial = ground;
             }
-        DressPaving(pad, map, strip, manager);
+        DressPaving(pad, map, strip, vanilla);
 
         var airbase = root.GetComponent<Airbase>();
         var saved = new SavedAirbase
@@ -129,14 +129,14 @@ internal static class MapAirfields
         return tarmac;
     }
 
-    private static void DressPaving(Transform pad, MapManifest map, MapManifest.Strip strip, MapSettingsManager manager)
+    private static void DressPaving(Transform pad, MapManifest map, MapManifest.Strip strip, MapSettings[] vanilla)
     {
-        if (manager == null) return;
+        if (vanilla == null) return;
         if (!string.IsNullOrEmpty(strip.donor) && strip.donor != "none") return;
         Material pavement, runway;
         if (strip.surface == "asphalt")
         {
-            var borrowed = MapTowns.BorrowMaterials(manager, new[] { "asphalt", "runway1" });
+            var borrowed = MapTowns.BorrowMaterials(vanilla, new[] { "asphalt", "runway1" });
             borrowed.TryGetValue("asphalt", out pavement);
             borrowed.TryGetValue("runway1", out runway);
         }

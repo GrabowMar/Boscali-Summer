@@ -253,7 +253,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         if (targetSwivel == 0f && aircraft.speed < MaxSwivelAirspeed && !aircraft.IsLanded())
         {
             float forwardSpeed = aircraft.LocalSim && aircraft.rb != null
-                ? Vector3.Dot(aircraft.rb.velocity, Vector3.ProjectOnPlane(aircraft.transform.forward, Vector3.up).normalized)
+                ? Vector3.Dot(aircraft.rb.linearVelocity, Vector3.ProjectOnPlane(aircraft.transform.forward, Vector3.up).normalized)
                 : aircraft.speed;
             transitioningForward = forwardSpeed < ForwardTransitionEndSpeed &&
                 (transitioningForward || swivelPos > 0.6f);
@@ -562,10 +562,10 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     // A puffer riding off on a lost radome, boom or wingtip must not push the aircraft.
     private bool RcsLost(int idx) => rcsOwners != null && idx < rcsOwners.Length && Lost(rcsOwners[idx]);
 
-    // The local sim flags its own joint break first; IsDetached waits for RpcBreakPart, which a dedicated server never runs itself.
-    // shortcut: a dedicated server still misses a break further up (an inner wing under a tip puffer), walk attachInfo.parentPart if a server hover sim shows it.
-    private static bool Lost(AeroPart part) =>
-        part != null && (part.IsDetached() || (part.attachInfo != null && part.attachInfo.detachedFromParentPart));
+    // IsDetached also covers a break further up, but waits for RpcBreakPart, which a dedicated server never runs itself.
+    // shortcut: 0.35 no longer flags the local joint break before that RPC, so an owning client sees a lost puffer one round
+    // trip late and a dedicated server never; check the part's joint here if a hover sim shows a lost puffer still pushing.
+    private static bool Lost(AeroPart part) => part != null && part.IsDetached();
 
     internal static void EnforceHoverAfterburnerLockout(Turbojet jet)
     {
@@ -629,7 +629,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         for (int c = protoJet.transform.childCount - 1; c >= 0; c--)
         {
             Transform child = protoJet.transform.GetChild(c);
-            if (child != null && child.GetComponentInChildren<AudioSource>(true) == null)
+            // 0.35 moved the nozzle roar to the aircraft, so a nozzle child may carry no AudioSource any more.
+            if (child != null && child.GetComponentInChildren<AudioSource>(true) == null && child.GetComponentInChildren<JetNozzle>(true) == null)
                 Object.DestroyImmediate(child.gameObject);
         }
 
@@ -645,6 +646,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
         JetNozzle nozL = BindNozzle(protoJet, engPartL, nozTfL, FindNodeOrNull(nodes, "BS_KR37_Afterburner_L"), protoNozzle);
         JetNozzle nozR = BindNozzle(jetR, engPartR, nozTfR, FindNodeOrNull(nodes, "BS_KR37_Afterburner_R"), protoNozzle);
+        // The game's flight roar (Aircraft.UpdateAudio) averages these nozzles; point it at the refit pair, not the donor's.
+        aircraft.nozzles = new[] { nozL, nozR };
 
         ConfigureTurbojet(protoJet, aircraft, engPartL, ResolveAeroPart(nodes, "BS_KR37_Nacelle_L", aircraft), nozL, nozTfL);
         ConfigureTurbojet(jetR, aircraft, engPartR, ResolveAeroPart(nodes, "BS_KR37_Nacelle_R", aircraft), nozR, nozTfR);

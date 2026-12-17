@@ -92,11 +92,11 @@ internal static class RoadPathfindPatch
         return true;
     }
 
-    /// <summary>The game's node choice: the nearer end of the nearest road, else the nearest node; range is how close the road comes.</summary>
+    /// <summary>The game's node choice: the nearer end of the road under the position, else the nearest node; range is how close the road comes.</summary>
     private static bool Nearest(RoadNetwork network, GlobalPosition position, out Node node, out float range)
     {
         range = float.MaxValue;
-        if (network.TryGetNearestRoad(position, out Road road))
+        if (network.TryGetRoadOn(position, out Road road))  // game 0.35 swapped TryGetNearestRoad for TryGetRoadOn here
         {
             if (road.startNode == null || road.endNode == null)
             {

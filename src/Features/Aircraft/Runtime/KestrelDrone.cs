@@ -250,7 +250,7 @@ internal sealed class KestrelDrone : MonoBehaviour
         GlobalPosition here = missile.GlobalPosition();
         missile.UpdateRadarAlt();
         // Crashes instead of vanishing: DroneWreckPatch drops the airframe as debris or kicks up dirt (yield 0, so no blast).
-        if (GlaiveProfile.Crashing(missile.radarAlt, age)) { Release(); missile.Detonate(missile.rb.velocity, false, true); return; }
+        if (GlaiveProfile.Crashing(missile.radarAlt, age)) { Release(); missile.Detonate(missile.rb.linearVelocity, false, true); return; }
         Designate();
         if (GroundHostile(objectiveUnit) && missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(objectiveUnit, out GlobalPosition seen))
             objective = seen;
@@ -403,7 +403,7 @@ internal sealed class KestrelDrone : MonoBehaviour
         Quaternion launchRot = toTarget.sqrMagnitude > 1f
             ? Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(toTarget, t.up), 35f)
             : t.rotation;
-        Vector3 inheritedVel = missile.rb != null ? missile.rb.velocity : t.forward * KestrelProfile.CruiseSpeed;
+        Vector3 inheritedVel = missile.rb != null ? missile.rb.linearVelocity : t.forward * KestrelProfile.CruiseSpeed;
         Unit owner = missile.owner != null && !missile.owner.disabled ? missile.owner : missile;
 
         Missile shot = spawner.SpawnMissile(roundDef, launchPos, launchRot, inheritedVel, strikeTarget, owner);

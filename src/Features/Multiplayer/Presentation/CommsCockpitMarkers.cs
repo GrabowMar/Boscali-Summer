@@ -369,7 +369,7 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
             if (font != null) label.font = font;
             if (fontMaterial != null) label.fontSharedMaterial = fontMaterial;
             label.alignment = TextAlignmentOptions.Top;
-            label.enableWordWrapping = false;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
             label.richText = false;
             label.raycastTarget = false;
             go.SetActive(false);

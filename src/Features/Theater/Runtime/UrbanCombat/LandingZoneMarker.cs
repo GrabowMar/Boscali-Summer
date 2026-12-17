@@ -33,7 +33,7 @@ internal sealed class LandingZoneMarker
         label.rectTransform.pivot = new Vector2(.5f, 1f);
         label.rectTransform.sizeDelta = new Vector2(hud ? 240f : 80f, 25f);
         label.rectTransform.anchoredPosition = new Vector2(0f, -19f);
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
         label.richText = false;
         label.raycastTarget = false;
         label.fontSize = hud ? 16f : 13f;

@@ -89,7 +89,7 @@ internal sealed class Vapour
         if (!sheetRoot.activeSelf) sheetRoot.SetActive(true);
         float half = a.definition != null && a.definition.width > 2f ? a.definition.width * .5f : a.maxRadius * .8f;
         Transform t = a.transform, datum = Datum.origin;
-        Vector3 vel = a.rb.velocity * .84f;
+        Vector3 vel = a.rb.linearVelocity * .84f;
         var tint = new Color(light, light, Mathf.Min(1f, light * 1.03f), .18f * Mathf.Clamp01(strength * 1.6f));
         int count = strength > .5f ? 4 : 2;
         for (int n = 0; n < count; n++)

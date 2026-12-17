@@ -23,7 +23,8 @@ internal static class PmcPatches
     private static bool AtPeace(FactionHQ a, FactionHQ b) =>
         a != null && b != null && a != b && a.faction != null && b.faction != null && FactionPeace.Between(a.faction.factionName, b.faction.factionName);
 
-    [HarmonyPatch(typeof(ServerObjectManager), "SpawnSceneObjects")]
+    // 0.35's Mirage added a filtered overload; the parameterless one still runs last on every map load.
+    [HarmonyPatch(typeof(ServerObjectManager), "SpawnSceneObjects", new Type[0])]
     internal static class SpawnSceneObjectsPatch
     {
         [HarmonyPostfix]
@@ -198,7 +199,7 @@ internal static class PmcPatches
         }
 
         [HarmonyPrefix]
-        private static bool Before(Rearmer __instance) => __instance == null || __instance.Unit == null || ExtraSides.Of(__instance.Unit.NetworkHQ) == null;
+        private static bool Before(Rearmer __instance) => __instance == null || __instance.attachedUnit == null || ExtraSides.Of(__instance.attachedUnit.NetworkHQ) == null;
     }
 
     [HarmonyPatch(typeof(MissionStatsTracker), "MunitionCost")]

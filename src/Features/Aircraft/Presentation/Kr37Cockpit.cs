@@ -752,7 +752,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             int fuel = Mathf.RoundToInt(Mathf.Clamp01(aircraft.GetFuelLevel()) * 100f);
             // Keep the units and percent signs stationary as values change.
             // At triple-digit vertical speeds the tenths would cross into FUEL.
-            float rate = aircraft.rb != null ? aircraft.rb.velocity.y : 0f;
+            float rate = aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f;
             string climb = aircraft.rb == null ? "---" : rate.ToString(
                 Mathf.Abs(rate) < 99.95f ? "+0.0;-0.0;0.0" : "+0;-0;0", System.Globalization.CultureInfo.InvariantCulture);
             centerReadout.text = $"NOZZLE {noz,2}°<pos=57%>{abState}\nLIFT <pos=31%>{lift}<pos=57%>WING {wing}" +
@@ -794,7 +794,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         tmp.lineSpacing = 8f;
         tmp.isOrthographic = true;
         tmp.alignment = TextAlignmentOptions.Left;
-        tmp.enableWordWrapping = false;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.color = color;
         tmp.text = string.Empty;
         tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;

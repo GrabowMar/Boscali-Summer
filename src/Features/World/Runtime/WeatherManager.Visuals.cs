@@ -187,7 +187,7 @@ internal sealed partial class WeatherManager
         Camera glassCamera = cameras.cockpitCamRender != null && cameras.cockpitCamRender.enabled
             ? cameras.cockpitCamRender : currentCam;
 
-        Vector3 airVel = localAircraft != null && localAircraft.rb != null ? localAircraft.rb.velocity : Vector3.zero;
+        Vector3 airVel = localAircraft != null && localAircraft.rb != null ? localAircraft.rb.linearVelocity : Vector3.zero;
         float ias = localAircraft != null ? localAircraft.speed : airVel.magnitude;
 
         if (Time.unscaledTime >= nextShelterCheck)

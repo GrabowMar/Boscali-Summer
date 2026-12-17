@@ -62,8 +62,20 @@ internal sealed class WmcPanel : MfdPage, IWingService
     public WmcContext Context => context;
     public WmcMapOverlay Overlay => overlay;
 
-    public void Activate() { Reset(); DynamicMap.onMapChanged -= overlay.Dirty; DynamicMap.onMapChanged += overlay.Dirty; }
-    public void Deactivate() { DynamicMap.onMapChanged -= overlay.Dirty; Reset(); }
+    public void Activate()
+    {
+        Reset();
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null) { map.onMapChanged -= overlay.Dirty; map.onMapChanged += overlay.Dirty; }
+    }
+
+    public void Deactivate()
+    {
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null) map.onMapChanged -= overlay.Dirty;
+        Reset();
+    }
+
     public void FixedTick(float dt) { }
 
     public void Tick(float dt)

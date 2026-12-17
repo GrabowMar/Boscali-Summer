@@ -292,11 +292,12 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         string uniqueName = AsatUniquePrefix + ctx.Side + ":" + Guid.NewGuid().ToString("N");
         Missile rocket = spawner.SpawnSavedMissile(
             asatDonorDef.unitPrefab, launchOrigin, Quaternion.LookRotation(Vector3.up, Vector3.forward),
-            ctx.OwnerHq, string.Empty, string.Empty, Vector3.zero, uniqueName);
+            ctx.OwnerHq, string.Empty, string.Empty, 0f, uniqueName);
         if (rocket == null || rocket.rb == null) { if (rocket != null) SpaceAsatRocket.Remove(rocket); return false; }
 
-        rocket.NetworkunitName = "ASAT interceptor";
-        rocket.rb.useGravity = false; rocket.rb.drag = 0f;
+        // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
+        rocket.unitName = "ASAT interceptor";
+        rocket.rb.useGravity = false; rocket.rb.linearDamping = 0f;
         SpaceAsatRocket.Attach(rocket, launchOrigin, AsatLiftOffDelayS, AsatAscentDurationS);
 
         FactionHQ enemyHq = ops.FindHqForSide(enemySide);

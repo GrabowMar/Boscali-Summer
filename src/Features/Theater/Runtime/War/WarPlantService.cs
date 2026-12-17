@@ -237,11 +237,12 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
         Building b = spawner.SpawnBuilding(def.unitPrefab, pivot, Quaternion.identity, hq, null,
             Prefix + k + ":" + zoneId + ":" + (++serial), false, null);
         if (b == null) return false;
-        b.NetworkunitName = WarResources.PlantName((WarResource)k);
+        // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
+        b.unitName = WarResources.PlantName((WarResource)k);
         placed[k] = true;
         zoneOf[k] = zoneId;
         pivotOf[k] = pivot;
-        log?.LogInfo("[War] " + b.NetworkunitName + " stands in zone " + zoneId + ".");
+        log?.LogInfo("[War] " + b.unitName + " stands in zone " + zoneId + ".");
         return true;
     }
 

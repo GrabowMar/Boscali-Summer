@@ -55,7 +55,8 @@ internal sealed class MegaplaneFx : MonoBehaviour
             centre[part] = sum / points.Length;
             partList.Add(part);
             part.onApplyDamage += e => Hurt(part);
-            part.onPartDetached += u => Broke(part);
+            // OnDetach also fires when a part further up breaks; only the piece's own break spawns its effects.
+            part.OnDetach += u => { if (part.attachInfo.Broken) Broke(part); };
         }
         foreach (Transform t in GetComponentsInChildren<Transform>(true))
         {
@@ -97,7 +98,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
         {
             if (!trails.TryGetValue(part, out var trail)) trails[part] = trail = new GameObject[Stages.Length];
             Vector3[] sites = skin[part];
-            if (!wound.TryGetValue(part, out Vector3 location)) wound[part] = location = sites[(part.id * 13 + 1) % sites.Length];
+            if (!wound.TryGetValue(part, out Vector3 location)) wound[part] = location = sites[(part.id.Index * 13 + 1) % sites.Length];
             Vector3 hit = part.transform.TransformPoint(location);
             for (int i = had; i < now; i++) trail[i] = Spawn(i == 0 ? smoke : fire, part, i == 0 ? .80f : i == 1 ? .80f : .55f, hit);
             for (int i = now; i < had; i++)
@@ -142,7 +143,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
         wound.Remove(part);
     }
 
-    // Same recipe as AeroPart.Part_OnTensorBreak; DetachPart skips the joint break, so the Groza never played it.
+    // Same recipe as AeroPart.Part_OnTensorBreak; BreakPart skips the joint break, so the Groza never played it.
     private void Snap(AeroPart part)
     {
         if (snap == null || Application.isBatchMode || aircraft.displayDetail < 1f) return;
@@ -224,7 +225,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
         }
     }
 
-    // Server only, outside the detach callback so the damage it deals cannot re-enter DetachPart.
+    // Server only, outside the detach callback so the damage it deals cannot re-enter BreakPart.
     private void Blast(Vector3 at)
     {
         for (int i = 0; i < partList.Count; i++)
@@ -971,11 +972,15 @@ internal sealed class MegaplaneForebodyPanel : MonoBehaviour
     private void Awake()
     {
         part = GetComponent<AeroPart>();
-        part.onPartDetached += OnDetach;
+        part.OnDetach += OnDetach;
         enabled = false;
     }
 
-    private void OnDetach(UnitPart _) => enabled = true;
+    // OnDetach also fires when a part further up breaks; only the panel's own release lets it fly free.
+    private void OnDetach(UnitPart _)
+    {
+        if (part.attachInfo.Broken) enabled = true;
+    }
 
     internal Vector3 ReleaseVelocity(Vector3 inherited)
     {
@@ -989,8 +994,8 @@ internal sealed class MegaplaneForebodyPanel : MonoBehaviour
         {
             body = GetComponent<Rigidbody>();
             if (body == null) return;
-            body.drag = .045f;
-            body.angularDrag = .17f;
+            body.linearDamping = .045f;
+            body.angularDamping = .17f;
             if (!GameManager.IsHeadless) FoldReleasedSkin();
         }
         if (body.isKinematic || body.IsSleeping()) return;
@@ -1049,7 +1054,7 @@ internal sealed class MegaplaneForebodyPanel : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (part != null) part.onPartDetached -= OnDetach;
+        if (part != null) part.OnDetach -= OnDetach;
         foreach (Mesh mesh in foldedMeshes) Destroy(mesh);
     }
 }

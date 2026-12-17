@@ -171,6 +171,6 @@ internal static class MissileWaterImpactPatch
 
     private static void SetWaterVelocity(Rigidbody body, Vector3 velocity)
     {
-        if (!body.isKinematic) body.velocity = velocity;
+        if (!body.isKinematic) body.linearVelocity = velocity;
     }
 }

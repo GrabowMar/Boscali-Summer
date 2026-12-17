@@ -193,7 +193,7 @@ internal sealed class RadarJammerPulser
         if (Time.timeSinceLevelLoad < nextPulse) return false;
         nextPulse = Time.timeSinceLevelLoad + PulseSeconds;
 
-        byte previous = manager.activeIndex;
+        byte? previous = manager.activeIndex;
         try
         {
             manager.activeIndex = (byte)index;

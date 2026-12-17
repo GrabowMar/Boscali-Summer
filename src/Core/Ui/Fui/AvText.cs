@@ -14,7 +14,7 @@ public static class AvText
         var t = go.AddComponent<TextMeshProUGUI>();
         AvType.Apply(t, role);
         t.alignment = align;
-        t.enableWordWrapping = wrap;
+        t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
         t.isTextObjectScaleStatic = true;
         t.text = text ?? "";
@@ -27,7 +27,7 @@ public static class AvText
         t.fontSizeMax = t.fontSize;
         t.fontSizeMin = AvTypeScale.Floor;
         t.enableAutoSizing = true;
-        t.enableWordWrapping = wrap;
+        t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
     }
 
     public static void Size(TMP_Text t, float size)
@@ -57,7 +57,7 @@ public static class AvText
         public float W = -1f, Size, Spacing, Value;
         public TMP_FontAsset Font;
         public FontStyles Style;
-        public bool Wrap;
+        public TextWrappingModes Wrap;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> heights =
@@ -78,13 +78,13 @@ public static class AvText
         TMP_FontAsset font = t.font;
         if (!table.TryGetValue(t, out Measured m)) { m = new Measured(); table.Add(t, m); }
         if (m.W == box && m.Size == t.fontSize && m.Spacing == t.characterSpacing &&
-            m.Wrap == t.enableWordWrapping && m.Style == t.fontStyle &&
+            m.Wrap == t.textWrappingMode && m.Style == t.fontStyle &&
             ReferenceEquals(m.Font, font) && (ReferenceEquals(m.Text, text) || m.Text == text)) return m.Value;
         Vector2 pref = t.GetPreferredValues(text, box, 0f);
         float measured = Mathf.Ceil(wantWidth ? pref.x : pref.y);
         if (!t.isActiveAndEnabled || t.font == null) return measured;
         m.Text = text; m.W = box; m.Size = t.fontSize; m.Spacing = t.characterSpacing;
-        m.Wrap = t.enableWordWrapping; m.Style = t.fontStyle; m.Font = t.font;
+        m.Wrap = t.textWrappingMode; m.Style = t.fontStyle; m.Font = t.font;
         m.Value = measured;
         return measured;
     }

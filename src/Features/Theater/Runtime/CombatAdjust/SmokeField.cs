@@ -46,7 +46,7 @@ internal sealed class SmokeField
             if (!Triggers.SmokeEligible(e.Kind, armoured, Charges - Used(vid))) { e.SmokeJudged = true; continue; }
             Vector3 toVehicle = vehicle.transform.position - m.transform.position;
             if (toVehicle.sqrMagnitude > TriggerRange * TriggerRange) continue;
-            if (m.rb != null && Vector3.Dot(m.rb.velocity, toVehicle) <= 0f) continue;
+            if (m.rb != null && Vector3.Dot(m.rb.linearVelocity, toVehicle) <= 0f) continue;
             e.SmokeJudged = true;
             uint mid = MissileBook.Id(m);
             if (Triggers.Reacts(mid, vid, ReactChance))

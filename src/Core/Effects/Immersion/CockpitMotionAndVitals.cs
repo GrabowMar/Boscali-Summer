@@ -73,7 +73,7 @@ internal sealed class CockpitShake
         active = cockpit && extra && aircraft != null;
         strength = shakeStrength;
         if (!cockpit || aircraft == null || aircraft.rb == null) { Release(); return; }
-        lastVerticalSpeed = aircraft.rb.velocity.y;
+        lastVerticalSpeed = aircraft.rb.linearVelocity.y;
         primed = true;
         if (!extra) events.ClearExtra();
         LandingGear.GearState gear = aircraft.gearState;
@@ -111,7 +111,7 @@ internal sealed class CockpitShake
         if (subscribed != null) subscribed.OnTouchdown += OnTouchdown;
         events.Reset();
         primed = false;
-        lastVerticalSpeed = aircraft != null && aircraft.rb != null ? aircraft.rb.velocity.y : 0f;
+        lastVerticalSpeed = aircraft != null && aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f;
     }
 
     private void OnTouchdown()
@@ -164,7 +164,7 @@ internal sealed class HeadMotion
             rateDeg = Vector3.zero;
         }
 
-        Vector3 velocity = rb.velocity;
+        Vector3 velocity = rb.linearVelocity;
         GlobalPosition global = rb.transform.GlobalPosition();
         Vector3 position = new Vector3(global.x, global.y, global.z);
         if (!primed)

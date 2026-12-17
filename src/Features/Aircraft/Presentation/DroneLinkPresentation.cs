@@ -616,7 +616,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             ? mount.position + body.forward * 800f
             : body.position + body.forward * 800f;
         Project(sight, camera, aim);
-        Vector3 velocity = drone.rb != null ? drone.rb.velocity : Vector3.zero;
+        Vector3 velocity = drone.rb != null ? drone.rb.linearVelocity : Vector3.zero;
         if (velocity.sqrMagnitude > 1f) Project(pathMark, camera, body.position + velocity.normalized * 800f);
         else SetActive(pathMark.gameObject, false);
         Unit locked = pilot.Lock != null && !pilot.Lock.disabled ? pilot.Lock : null;
@@ -628,7 +628,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         // The gun's lead: put the sight in it to hit. Rounds inherit the drone's velocity, so only the closing velocity counts.
         if (pilot.Weapon == DroneWeapon.Gun && mount != null && locked != null && pilot.LockReady)
             Project(leadMark, camera, mount.position + RemoraArcher.Lead(locked.transform.position - mount.position,
-                (locked.rb != null ? locked.rb.velocity : Vector3.zero) - velocity, pilot.MuzzleSpeed, Physics.gravity));
+                (locked.rb != null ? locked.rb.linearVelocity : Vector3.zero) - velocity, pilot.MuzzleSpeed, Physics.gravity));
         else SetActive(leadMark.gameObject, false);
 
         bool horizon = !pilot.ThirdPerson;
@@ -667,7 +667,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         AvBind.Color(target, lockColor);
 
         bool metric = VanillaHudStyle.Metric;
-        Vector3 velocity = drone.rb != null ? drone.rb.velocity : Vector3.zero;
+        Vector3 velocity = drone.rb != null ? drone.rb.linearVelocity : Vector3.zero;
         float speedMs = drone.LocalSim ? drone.speed : velocity.magnitude;
         bool unitsChanged = shownMetric != metric;
         shownMetric = metric;
@@ -764,7 +764,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
     private static float SecondsToTarget(Vector3 from, Vector3 velocity, Unit target)
     {
         Vector3 to = target.transform.position - from;
-        Vector3 closing = velocity - (target.rb != null ? target.rb.velocity : Vector3.zero);
+        Vector3 closing = velocity - (target.rb != null ? target.rb.linearVelocity : Vector3.zero);
         float t = Vector3.Dot(to, closing) / Mathf.Max(closing.sqrMagnitude, 1f), reach = target.maxRadius + 10f;
         return t > 0f && (to - closing * t).sqrMagnitude <= reach * reach ? t : float.PositiveInfinity;
     }

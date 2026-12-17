@@ -239,39 +239,12 @@ internal static class HellTerritory
         }
     }
 
-    private static HashSet<FactionHQ> DepotOwners()
-    {
-        var owners = new HashSet<FactionHQ>();
-        foreach (FactionHQ hq in FactionRegistry.GetAllHQs()) if (hq != null) owners.Add(hq);
-        if (HellSide.Side.HQ != null) owners.Add(HellSide.Side.HQ);
-        if (GhostSide.Side.HQ != null) owners.Add(GhostSide.Side.HQ);
-        for (int i = 0; i < Active.Count; i++)
-        {
-            Zone zone = Active[i];
-            if (zone.Original != null) owners.Add(zone.Original);
-            if (zone.Base == null || zone.Base.buildings == null) continue;
-            foreach (Building building in zone.Base.buildings)
-                if (building != null && building is VehicleDepot && building.NetworkHQ != null) owners.Add(building.NetworkHQ);
-        }
-        return owners;
-    }
-
+    // Building.HQChanged re-files a depot only on a host, so re-file each depot under its building's owner here.
     private static void ReconcileDepots(Zone zone)
     {
         if (zone.Base == null || zone.Base.buildings == null) return;
-        bool hasDepot = false;
-        foreach (Building building in zone.Base.buildings) if (building is VehicleDepot) { hasDepot = true; break; }
-        if (!hasDepot) return;
-
-        var lists = new List<List<(VehicleDepot depot, float distance)>>();
-        foreach (FactionHQ hq in DepotOwners())
-            if (hq != null && hq.depotSorted != null) lists.Add(hq.depotSorted);
         foreach (Building building in zone.Base.buildings)
-        {
-            if (!(building is VehicleDepot depot) || depot == null) continue;
-            for (int i = 0; i < lists.Count; i++) lists[i].RemoveAll(entry => entry.depot == depot);
-            if (depot.NetworkHQ != null) depot.NetworkHQ.AddDepot(depot);
-        }
+            if (building != null && building.TryGetComponent(out VehicleDepot depot)) depot.ChangeFactionHq(building.NetworkHQ);
     }
 
     private static void DressStructures()

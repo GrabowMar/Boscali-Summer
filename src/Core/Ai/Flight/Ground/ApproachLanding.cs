@@ -559,7 +559,7 @@ internal sealed class LandingSession
         else glideslopeCorrection = Vector3.zero;
 
         Vector3 toTouchdown = touchdown - aircraft.GlobalPosition();
-        float closing = Vector3.Dot(aircraft.rb.velocity - runwayUsage.Runway.GetVelocity(), toTouchdown.normalized);
+        float closing = Vector3.Dot(aircraft.rb.linearVelocity - runwayUsage.Runway.GetVelocity(), toTouchdown.normalized);
         touchdownTime = closing <= 0.01f ? 30f : Mathf.Min(distance / closing, 30f);
 
         GlobalPosition aim = runwayUsage.GetNearestGlideslopePoint(
@@ -567,7 +567,7 @@ internal sealed class LandingSession
             aircraft.definition.spawnOffset.y, touchdownTime) - glideslopeCorrection;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         Vector3 wind = level != null ? level.GetWind(aircraft.GlobalPosition()) : Vector3.zero;
-        float forwardAirspeed = Vector3.Dot(aircraft.transform.forward, aircraft.rb.velocity - wind);
+        float forwardAirspeed = Vector3.Dot(aircraft.transform.forward, aircraft.rb.linearVelocity - wind);
         ControlInputs inputs = aircraft.GetInputs();
         bool flare = touchdownTime < 5f;
         hudTarget = adjustedLandingSpeed + 5f;

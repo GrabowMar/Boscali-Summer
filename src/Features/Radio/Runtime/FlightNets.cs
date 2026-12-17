@@ -265,7 +265,7 @@ internal sealed class FlightNets
         }
         if (nearest == null) return;
 
-        Vec3 vel = nearest.rb != null ? Pure(nearest.rb.velocity) : Vec3.Zero;
+        Vec3 vel = nearest.rb != null ? Pure(nearest.rb.linearVelocity) : Vec3.Zero;
         string bra = Bra.Format(from, nearestAt, vel, PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial);
         // Same key as WingChatter's wing.bandit call, so the director never queues both for one contact.
         if (!chatter.Raise("awacs.bandit", Skywatch, BanditKey(nearest.persistentID.Id),
@@ -318,7 +318,7 @@ internal sealed class FlightNets
         bool changed = groups.Count != pictureGroups;
         pictureGroups = groups.Count;
         if (nearest == null || !changed) return;
-        Vec3 vel = nearest.rb != null ? Pure(nearest.rb.velocity) : Vec3.Zero;
+        Vec3 vel = nearest.rb != null ? Pure(nearest.rb.linearVelocity) : Vec3.Zero;
         string bra = Bra.Format(from, nearestAt, vel, PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial);
         if (groups.Count == 1) chatter.Raise("awacs.picture1", Skywatch, null, ("bra", bra), ("type", TypeOf(nearest)));
         else chatter.Raise("awacs.picturemany", Skywatch, null, ("n", groups.Count.ToString(CultureInfo.InvariantCulture)), ("bra", bra));

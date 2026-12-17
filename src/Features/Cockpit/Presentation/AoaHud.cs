@@ -187,7 +187,7 @@ internal sealed class AoaHud
             return;
         }
 
-        Vector3 vel = rb.velocity;
+        Vector3 vel = rb.linearVelocity;
         if (vel.sqrMagnitude <= AoaHudMath.TetherMinSpeedMps * AoaHudMath.TetherMinSpeedMps)
         {
             HideTether();

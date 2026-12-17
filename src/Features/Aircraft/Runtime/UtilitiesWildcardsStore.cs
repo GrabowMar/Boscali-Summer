@@ -1056,7 +1056,7 @@ internal static class VeilRuntime
     {
         if (missile == null || missile.disabled || !Active.TryGetValue(missile, out State s) || s.Deployed) return;
         missile.UpdateRadarAlt();
-        float vy = missile.rb != null ? missile.rb.velocity.y : 0f;
+        float vy = missile.rb != null ? missile.rb.linearVelocity.y : 0f;
         float dist = FastMath.Distance(missile.GlobalPosition(), s.Aimpoint);
         if (VeilProfile.ShouldDeploy(missile.timeSinceSpawn, missile.radarAlt, vy, dist))
             Deploy(missile, s);
@@ -1132,7 +1132,7 @@ internal static class TempestRuntime
             if (s.Target != null && !s.Target.disabled) s.Aimpoint = s.Target.GlobalPosition();
             missile.SetAimpoint(s.Aimpoint, Vector3.zero);
             missile.UpdateRadarAlt();
-            float vy = missile.rb != null ? missile.rb.velocity.y : 0f;
+            float vy = missile.rb != null ? missile.rb.linearVelocity.y : 0f;
             if (TempestProfile.ShouldDisperse(missile.timeSinceSpawn, missile.radarAlt, vy))
                 BeginDisperse(missile, s);
             return;
@@ -1158,7 +1158,7 @@ internal static class TempestRuntime
         missile.impactFuse = false;
         if (missile.rb != null)
         {
-            missile.rb.velocity *= 0.15f;
+            missile.rb.linearVelocity *= 0.15f;
             missile.rb.useGravity = false;
         }
         if (GameAccess.IsServer())
@@ -1262,9 +1262,9 @@ internal sealed class ViperCarrierService : MonoBehaviour, ISceneService
 
     internal static bool Blocks(HardpointSet set, Loadout loadout)
     {
-        if (set == null || loadout == null || loadout.weapons == null) return false;
+        if (set == null || loadout == null || loadout.mounts == null) return false;
         WeaponMount viper = RuntimeStores.Mount(VanguardKeys.ViperMount);
-        if (viper == null || !loadout.weapons.Contains(viper)) return false;
+        if (viper == null || !loadout.mounts.Exists(m => m.WeaponMount == viper)) return false;
         if (Encyclopedia.Lookup != null &&
             Encyclopedia.Lookup.TryGetValue(ViperProfile.ExcludedAircraft, out UnitDefinition def) &&
             def is AircraftDefinition ad && ad.unitPrefab != null)
@@ -1350,7 +1350,7 @@ internal static class SkywebRuntime
         if (missile.rb != null)
         {
             Vector3 desired = new Vector3(0f, -SkywebProfile.SinkSpeedMs, 0f);
-            Vector3 accel = (desired - missile.rb.velocity) * 3.5f;
+            Vector3 accel = (desired - missile.rb.linearVelocity) * 3.5f;
             if (missile.rb.useGravity) accel -= Physics.gravity;
             missile.rb.AddForce(accel, ForceMode.Acceleration);
         }

@@ -152,7 +152,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
             Transform above = part.transform.parent;
             AeroPart holder = above != null ? above.GetComponentInParent<AeroPart>(true) : null;
             if (holder != null && holder.gameObject != gameObject) mount[part] = holder;
-            part.onPartDetached += Separate;
+            part.OnDetach += Separate;
             part.onApplyDamage += e => dirty.Add(part);
         }
         // Lift, pitch and yaw come from the Groza's own surfaces: each hitbox mesh's planform, at its span station.
@@ -213,7 +213,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         if (Time.fixedTime - groundStep > 2.5f * Time.fixedDeltaTime) groundTime = 0f;
         Vector3 origin = rb.position - Datum.originPosition;
         Quaternion rotation = rb.rotation;
-        incoming = rb.velocity;
+        incoming = rb.linearVelocity;
         incomingSpin = rb.angularVelocity;
         bool continuous = sweepValid && (origin - lastOrigin).sqrMagnitude < 6400f;
         if (continuous && (origin.y < 235f || aircraft.radarAlt < 230f))
@@ -328,7 +328,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         broken.Add(part);
         if (fx == null) fx = GetComponent<MegaplaneFx>();
         if (fx != null) fx.Breaking(part);
-        aircraft.DetachPart(part.id, v, pos - aircraft.transform.position);
+        aircraft.BreakPart(part.id, v, pos - aircraft.transform.position);
         LoseMounts();
     }
 
@@ -364,7 +364,8 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
 
     private void Separate(UnitPart part)
     {
-        if (Restoring) return;
+        // OnDetach also fires when a part further up breaks; only the piece's own break separates it.
+        if (Restoring || !part.attachInfo.Broken) return;
         Collider[] piece = part.GetComponentsInChildren<Collider>(true);
         var set = new HashSet<Collider>(piece);
         foreach (Collider hull in aircraft.GetComponentsInChildren<Collider>(true))
@@ -379,7 +380,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         {
             Vector3 at = transform.InverseTransformPoint(part.transform.position);
             float side = Mathf.Clamp(at.x / 120f, -1f, 1f);
-            float share = Mathf.Clamp(part.CalcMassWithChildren() / totalMass, 0f, .25f) * Mathf.Clamp01(aircraft.rb.velocity.magnitude / 95f);
+            float share = Mathf.Clamp(part.CalcMassWithChildren() / totalMass, 0f, .25f) * Mathf.Clamp01(aircraft.rb.linearVelocity.magnitude / 95f);
             aircraft.rb.AddRelativeTorque(share * new Vector3(.25f * Mathf.Sign(-at.z), .2f * side, -side), ForceMode.VelocityChange);
         }
     }
@@ -440,7 +441,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         float rightUp = transform.right.y;
         float g = 1f / Mathf.Sqrt(Mathf.Max(1f - rightUp * rightUp, .05f));
         g += Mathf.Abs(transform.InverseTransformDirection(aircraft.rb.angularVelocity).x) * .8f;
-        float q = aircraft.rb.velocity.sqrMagnitude / (CornerSpeed * CornerSpeed);
+        float q = aircraft.rb.linearVelocity.sqrMagnitude / (CornerSpeed * CornerSpeed);
         float wreck = Mathf.Min(1f + wreckTime * WreckLoad, WreckMax);
         // A few sections per check, weakest first, so a breakup unzips instead of exploding in one frame.
         // Fragments go one per check, so a failing section ripples apart over a few seconds.
@@ -518,9 +519,9 @@ internal sealed class MegaplaneDebris : MonoBehaviour
     {
         if (body == null)
         {
-            if (!TryGetComponent(out body)) return; // AeroPart.Detach adds it right after onPartDetached
+            if (!TryGetComponent(out body)) return; // AeroPart.Break adds it right after OnDetach
             born = Time.time;
-            body.drag = 0f;
+            body.linearDamping = 0f;
             Measure();
         }
         if (Host != null && Time.time - born < JoinWindow && Join()) return;
@@ -646,12 +647,13 @@ internal sealed partial class MegaplaneDamage
         {
             AeroPart p = i < 0 ? rootPart : parts[i];
             if (p == null) continue;
-            if (p.id >= aircraft.damageables.Count || aircraft.damageables[p.id].Damageable != (IDamageable)p || roster.ContainsKey(p.id))
+            // The wire keeps the 0.34 byte ids, which are the DamageableIndex.Index values.
+            if (!p.id.InRange(aircraft.damageables.Count) || aircraft.damageables[p.id.Index].Damageable != (IDamageable)p || roster.ContainsKey((byte)p.id.Index))
             {
                 Debug.LogError("[Megaplane] Native damage IDs do not fit the Groza part table.");
                 return;
             }
-            roster.Add(p.id, p);
+            roster.Add((byte)p.id.Index, p);
         }
         damageRoster = roster;
         layout = 2166136261u;

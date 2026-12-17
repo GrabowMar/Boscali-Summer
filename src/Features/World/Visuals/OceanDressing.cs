@@ -477,7 +477,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         {
             Ship ship = calmShips[i];
             if (ship == null || ship.rb == null || ship.disabled) continue;
-            Vector3 velocity = ship.rb.velocity;
+            Vector3 velocity = ship.rb.linearVelocity;
             Vector2 heading = new Vector2(velocity.x, velocity.z);
             float speed = heading.magnitude;
             float strength = SeaState.ShipWakeIntensity(speed);
@@ -501,7 +501,8 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         if (!Scalar.IsFinite(irr.r) || !Scalar.IsFinite(irr.g) || !Scalar.IsFinite(irr.b))
             irr = RenderSettings.ambientSkyColor.linear;
         skyIrradiance[0] = new Color(Mathf.Max(0f, irr.r), Mathf.Max(0f, irr.g), Mathf.Max(0f, irr.b), 1f);
-        ReflectionProbe probe = level.reflectionProbe;
+        NuclearOption.ReflectionProbeManager probes = NuclearOption.ReflectionProbeManager.i;  // game 0.35+: the sky probe moved off LevelInfo
+        ReflectionProbe probe = probes != null ? probes.probe : null;
         Texture sky = probe == null ? null : probe.realtimeTexture != null ? probe.realtimeTexture : probe.texture;
         if (sky == null) return;
         water.SetTexture(SkyId, sky);

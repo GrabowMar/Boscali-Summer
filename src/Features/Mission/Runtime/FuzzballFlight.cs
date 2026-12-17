@@ -145,8 +145,9 @@ internal static class FuzzballFlight
                     !standard.AllowedByHQ(prefab.weaponManager, hq)) continue;
                 float score = 0f;
                 bool suitable = true;
-                foreach (WeaponMount mount in standard.loadout.weapons)
+                foreach (Loadout.Mount slot in standard.loadout.mounts)
                 {
+                    WeaponMount mount = slot.WeaponMount;
                     WeaponInfo info = mount != null ? mount.info : null;
                     if (info == null) continue;
                     if (info.nuclear || info.cargo || info.troops) { suitable = false; break; }

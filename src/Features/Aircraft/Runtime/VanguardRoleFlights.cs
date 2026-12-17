@@ -130,7 +130,7 @@ internal sealed partial class VanguardFlight
     private void InitHamilcar()
     {
         hamilcarHeading = bearing;
-        hamilcarReleaseSpeed = missile.rb.velocity.magnitude;
+        hamilcarReleaseSpeed = missile.rb.linearVelocity.magnitude;
 
         Transform payload = missile.transform.Find("Payload");
         hamilcarSeat = payload != null ? payload.localPosition.z : 0f;
@@ -272,7 +272,7 @@ internal sealed partial class VanguardFlight
             hamilcarDry = HamilcarGround(here, out hamilcarGround, out hamilcarNormal);
             hamilcarAgl = here.y - hamilcarGround.y;
 
-            HamilcarGround(here + hamilcarHeading * (rb.velocity.magnitude * HamilcarAheadSeconds) + Vector3.up * 1000f, out Vector3 ahead, out _);
+            HamilcarGround(here + hamilcarHeading * (rb.linearVelocity.magnitude * HamilcarAheadSeconds) + Vector3.up * 1000f, out Vector3 ahead, out _);
             hamilcarAheadAgl = here.y - ahead.y;
         }
         float slide = HamilcarProfile.PhaseSpeed(HamilcarPhase.Slide, hamilcarSlid);
@@ -280,7 +280,7 @@ internal sealed partial class VanguardFlight
         if (next == HamilcarPhase.Slide && hamilcarPhase == HamilcarPhase.Flare && !hamilcarDry) next = HamilcarPhase.Lost;
 
         if (next == hamilcarPhase && (hamilcarPhase == HamilcarPhase.Final || hamilcarPhase == HamilcarPhase.Flare) && hamilcarDry &&
-            hamilcarAgl <= HamilcarProfile.FlareHeight && rb.velocity.sqrMagnitude < 1f)
+            hamilcarAgl <= HamilcarProfile.FlareHeight && rb.linearVelocity.sqrMagnitude < 1f)
         {
             HamilcarEnter(HamilcarPhase.Slide, here);
             next = HamilcarPhase.Unload;
@@ -358,7 +358,7 @@ internal sealed partial class VanguardFlight
             : -HamilcarProfile.SinkLimit(Mathf.Min(height, hamilcarAgl) - floor));
         Vector3 velocity = hamilcarHeading * speed + Vector3.up * climb;
 
-        Vector3 accel = (velocity - rb.velocity) / dt;
+        Vector3 accel = (velocity - rb.linearVelocity) / dt;
         float lift = Mathf.Clamp(accel.y, -HamilcarLift, HamilcarLift);
         accel.y = 0f;
         HamilcarPush(rb, Vector3.ClampMagnitude(accel, Mathf.Sqrt(HamilcarProfile.MaxAccel * HamilcarProfile.MaxAccel - lift * lift)) + Vector3.up * lift);
@@ -370,7 +370,7 @@ internal sealed partial class VanguardFlight
     {
         hamilcarSlid += speed * dt;
         Vector3 along = Vector3.ProjectOnPlane(hamilcarHeading, hamilcarNormal).normalized;
-        rb.velocity = along * speed + Vector3.up * ((hamilcarGround.y + HamilcarProfile.RestHeight - here.y) / dt);
+        rb.linearVelocity = along * speed + Vector3.up * ((hamilcarGround.y + HamilcarProfile.RestHeight - here.y) / dt);
         rb.angularVelocity = Vector3.zero;
         rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(along, hamilcarNormal), HamilcarLevelRate * dt));
         HamilcarPush(rb, Vector3.zero);
@@ -379,7 +379,7 @@ internal sealed partial class VanguardFlight
     private void HamilcarPin(Rigidbody rb)
     {
         Vector3 rest = hamilcarRest.ToLocalPosition();
-        rb.velocity = Vector3.zero;
+        rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         rb.MovePosition(rest);
         rb.MoveRotation(hamilcarRestRot);
@@ -589,7 +589,7 @@ internal sealed partial class VanguardFlight
             lostFor = 0f;
             searchFor = -1f;
             Vector3 lead = flatTo.magnitude > WaterRun.StopLeadRange && target.rb != null
-                ? flatTo + new Vector3(target.rb.velocity.x, 0f, target.rb.velocity.z) * (flatTo.magnitude / WaterRun.Speed)
+                ? flatTo + new Vector3(target.rb.linearVelocity.x, 0f, target.rb.linearVelocity.z) * (flatTo.magnitude / WaterRun.Speed)
                 : flatTo;
             swimHeading = lead.normalized;
             return;
@@ -628,16 +628,16 @@ internal sealed partial class VanguardFlight
         {
             if (y > 0f) return false;
             underwater = true;
-            Vector3 v0 = new Vector3(rb.velocity.x, 0f, rb.velocity.z);
+            Vector3 v0 = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
             swimHeading = v0.sqrMagnitude > 1f ? v0.normalized : missile.transform.forward;
             if (sleeper || !WaterRun.Accepts(HostileHull(target))) Sleep();
             else OrcaNet.Report(launcher, OrcaCall.Running, target, 0f);
         }
         if (asleep)
         {
-            Vector3 hold = OrcaSleeper.Settle(new Vector3(rb.velocity.x, 0f, rb.velocity.z), dt);
-            hold.y = rb.velocity.y + (WaterRun.VerticalAccel(y, rb.velocity.y, restDepth) - Physics.gravity.y) * dt;
-            rb.velocity = hold;
+            Vector3 hold = OrcaSleeper.Settle(new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z), dt);
+            hold.y = rb.linearVelocity.y + (WaterRun.VerticalAccel(y, rb.linearVelocity.y, restDepth) - Physics.gravity.y) * dt;
+            rb.linearVelocity = hold;
             rb.angularVelocity = Vector3.zero;
             rb.MoveRotation(Quaternion.LookRotation(swimHeading));
             return true;
@@ -653,7 +653,7 @@ internal sealed partial class VanguardFlight
                 return true;
             }
         }
-        if (Physics.Linecast(here, here + 1.1f * dt * rb.velocity, out RaycastHit hit,
+        if (Physics.Linecast(here, here + 1.1f * dt * rb.linearVelocity, out RaycastHit hit,
             (int)PhysicsLayers.ShipsMask | (int)PhysicsLayers.StaticsMask))
         {
             bool hull = ((1 << hit.collider.gameObject.layer) & (int)PhysicsLayers.ShipsMask) != 0;
@@ -661,10 +661,10 @@ internal sealed partial class VanguardFlight
             missile.Detonate(hit.normal, hull, !hull);
             return true;
         }
-        Vector3 v = swimHeading * WaterRun.RunSpeed(new Vector2(rb.velocity.x, rb.velocity.z).magnitude, dt);
+        Vector3 v = swimHeading * WaterRun.RunSpeed(new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude, dt);
 
-        v.y = rb.velocity.y + (WaterRun.VerticalAccel(y, rb.velocity.y, runDepth) - Physics.gravity.y) * dt;
-        rb.velocity = v;
+        v.y = rb.linearVelocity.y + (WaterRun.VerticalAccel(y, rb.linearVelocity.y, runDepth) - Physics.gravity.y) * dt;
+        rb.linearVelocity = v;
         rb.angularVelocity = Vector3.zero;
         rb.MoveRotation(Quaternion.LookRotation(new Vector3(v.x, v.y * 0.2f, v.z)));
         return true;
@@ -810,7 +810,7 @@ internal sealed partial class VanguardFlight
         baitLastChuteAt = now;
         chuteAt = pos;
         Vector3 spawnPos = missile.transform.position - Vector3.up * 1.2f;
-        Vector3 vel = missile.rb != null ? missile.rb.velocity * 0.35f + Vector3.down * 4f : Vector3.down * 4f;
+        Vector3 vel = missile.rb != null ? missile.rb.linearVelocity * 0.35f + Vector3.down * 4f : Vector3.down * 4f;
         Unit owner = launcher != null && !launcher.disabled ? launcher : missile;
         spawner.SpawnMissile(chuteDef, spawnPos, Quaternion.LookRotation(Vector3.forward, Vector3.up), vel, null, owner);
         MaldxService.UpdateTelemetry(missile, baitMode, baitCharge, baitChaffLeft, baitChutesLeft, notifyMode: false);
@@ -1046,7 +1046,7 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
             Vector3 toBait = decoy.GlobalPosition() - from;
             float dist = toBait.magnitude;
             if (dist <= 1f) continue;
-            float closing = Vector3.Dot(threat.rb.velocity - decoy.rb.velocity, toBait / dist);
+            float closing = Vector3.Dot(threat.rb.linearVelocity - decoy.rb.linearVelocity, toBait / dist);
             if (!BaitRules.CanSeduce(toAircraft, toBait, forward, closing, decoy.RCS, targetRcs, isChute: false, out float chance)) continue;
             if (chance <= bestChance) continue;
             if (Physics.Linecast(threat.transform.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
@@ -1066,7 +1066,7 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
             Vector3 toChute = decoy.GlobalPosition() - from;
             float dist = toChute.magnitude;
             if (dist <= 1f) continue;
-            float closing = Vector3.Dot(threat.rb.velocity - decoy.rb.velocity, toChute / dist);
+            float closing = Vector3.Dot(threat.rb.linearVelocity - decoy.rb.linearVelocity, toChute / dist);
             if (!BaitRules.CanSeduce(toAircraft, toChute, forward, closing, decoy.RCS, targetRcs, isChute: true, out float chance)) continue;
             if (chance <= bestChance) continue;
             if (Physics.Linecast(threat.transform.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
@@ -1385,7 +1385,7 @@ internal sealed class AlexScreen : MonoBehaviour
         if (cartridge.rb != null)
         {
             var settle = new Vector3(0f, cartridge.radarAlt < 1f ? 3f : -7f, 0f);
-            cartridge.rb.velocity = Vector3.Lerp(cartridge.rb.velocity, settle, 1f - Mathf.Exp(-Time.fixedDeltaTime * 2.8f));
+            cartridge.rb.linearVelocity = Vector3.Lerp(cartridge.rb.linearVelocity, settle, 1f - Mathf.Exp(-Time.fixedDeltaTime * 2.8f));
             cartridge.rb.angularVelocity = Vector3.zero;
         }
         if (age < nextScan) return;
@@ -1468,7 +1468,7 @@ internal sealed class AlexCountermeasure : Countermeasure, ICountermeasureCapaci
         if (!cells.Contains(cell)) cells.Add(cell);
         if (aircraft != null) return;
         mount = hardpoint;
-        if (mount.part != null) mount.part.onPartDetached += OnDetached;
+        if (mount.part != null) mount.part.OnDetach += OnDetached;
         displayName = AlexScreenProfile.DisplayName;
         displayImage = cell.info != null ? cell.info.weaponIcon : null;
         ammo = MaxAmmo = GetComponentsInChildren<MountedMissile>(true).Length;
@@ -1554,11 +1554,15 @@ internal sealed class AlexCountermeasure : Countermeasure, ICountermeasureCapaci
             aircraft.countermeasureManager.UpdateHUD();
     }
 
-    private void OnDetached(UnitPart _) => Destroy(this);
+    // OnDetach also fires when a part further up breaks; only the mount part's own break drops the pod.
+    private void OnDetached(UnitPart part)
+    {
+        if (part.attachInfo.Broken) Destroy(this);
+    }
 
     public override void OnDestroy()
     {
-        if (mount != null && mount.part != null) mount.part.onPartDetached -= OnDetached;
+        if (mount != null && mount.part != null) mount.part.OnDetach -= OnDetached;
         if (aircraft != null) AlexService.Remove(aircraft, this);
         base.OnDestroy();
     }

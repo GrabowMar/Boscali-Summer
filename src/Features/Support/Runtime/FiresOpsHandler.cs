@@ -246,7 +246,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
 
         Missile m = Spawner.i.SpawnSavedMissile(
             ballisticDef.unitPrefab, muzzle.ToGlobalPosition(), Quaternion.LookRotation(velocity.normalized), ownerHq,
-            string.Empty, string.Empty, velocity, uniqueName);
+            string.Empty, string.Empty, velocity.magnitude, uniqueName);
         if (m == null) return;
         if (targetUnit != null && !targetUnit.disabled) m.SetTarget(targetUnit);
         if (m.seeker is InertialSeekerShell iss) { iss.useDatalink = false; iss.useLaser = false; iss.knownPos = impactGlobal; if (targetUnit != null) iss.targetUnit = targetUnit; }
@@ -420,7 +420,7 @@ internal sealed class FiresGuidedRound : MonoBehaviour
         if (isAirburst && t > 0.5f && pos.y <= burstYLocal) { missile.Detonate(Vector3.down, false, false); return; }
         Vector3 vel = ArcVelocity(from, to, t, flightS, apexM);
         body.position = pos;
-        body.velocity = vel;
+        body.linearVelocity = vel;
         if (vel.sqrMagnitude > 1f) body.MoveRotation(Quaternion.LookRotation(vel));
     }
 }

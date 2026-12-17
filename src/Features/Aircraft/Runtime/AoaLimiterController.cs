@@ -200,7 +200,7 @@ internal sealed class AoaLimiterController : MonoBehaviour, ISceneService
             return;
 
         AircraftTuning.TryGetFbwStock(fbw, out float stockAlpha, out float _, out float stockMaxPitch);
-        Vector3 bodyVel = Quaternion.Inverse(aircraft.transform.rotation) * aircraft.rb.velocity;
+        Vector3 bodyVel = Quaternion.Inverse(aircraft.transform.rotation) * aircraft.rb.linearVelocity;
         float alphaDeg = AoaLimiterDomain.SignedAlphaDeg(bodyVel.y, bodyVel.z);
         float betaDeg = AoaLimiterDomain.SignedBetaDeg(bodyVel.x, bodyVel.y, bodyVel.z);
         bool airborne = IsAirborne(aircraft);
@@ -257,7 +257,7 @@ internal sealed class AoaLimiterController : MonoBehaviour, ISceneService
         // 1. Realistic post-stall induced/separation drag deceleration opposing velocity vector.
         if (sol.InducedDragDecelMps2 > 0.01f && aircraft.rb != null)
         {
-            Vector3 vel = aircraft.rb.velocity;
+            Vector3 vel = aircraft.rb.linearVelocity;
             float sqr = vel.sqrMagnitude;
             if (sqr > 1f)
             {

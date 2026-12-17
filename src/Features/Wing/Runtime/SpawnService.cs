@@ -178,7 +178,7 @@ internal sealed class SpawnService : IWingService
         if (n <= 0) { WingToast.Show("Wing is full"); return 0; }
 
         Vec3 lp = leader.GlobalPosition().ToVec3();
-        Vec3 lv = leader.CockpitRB().velocity.ToVec3();
+        Vec3 lv = leader.CockpitRB().linearVelocity.ToVec3();
         Vec3 v0 = rotary ? AirStart.RotaryVelocity(lv, RotaryCruise(template)) : AirStart.Velocity(lv, LoadedMinimum(definition, template));
         Quaternion rotation = Quaternion.LookRotation((rotary ? AirStart.Heading(lv) : AirStart.Direction(v0)).ToUnity());
         LiveryKey livery = definition == leader.definition ? leader.NetworkLiveryKey : default;
@@ -393,7 +393,7 @@ internal sealed class SpawnService : IWingService
             int sample = FieldBounds.SampleOf(traffic.Field, i);
             if (sample < 0) continue;
             GameObject before = h.spawnedObject;
-            var accepted = h.TrySpawnAircraft(null, definition, livery, loadout, fuel);
+            var accepted = h.TrySpawnAircraft(null, definition, livery, loadout, null, fuel);
             if (!accepted.Allowed) continue;
             used.Add(h);
             Transform t = h.GetSpawnTransform();
@@ -439,7 +439,7 @@ internal sealed class SpawnService : IWingService
         Transform t = carrier.transform;
         Rigidbody rb = carrier.GetComponentInParent<Rigidbody>();
         Vec3 bow = t.forward.ToVec3().Horizontal;
-        Vec3 track = (bow.SqrLength > 1e-4f ? bow.Normalized : Vec3.Forward) * Math.Max(rb != null ? rb.velocity.magnitude : 0f, 2f);
+        Vec3 track = (bow.SqrLength > 1e-4f ? bow.Normalized : Vec3.Forward) * Math.Max(rb != null ? rb.linearVelocity.magnitude : 0f, 2f);
         Vec3 at = t.GlobalPosition().ToVec3();
         Vec3 v0 = AirStart.Velocity(track, LoadedMinimum(definition, template));
         Vec3 probe = AirStart.ForSlot(wing.Selection.Current, slot, at, track, 0f);

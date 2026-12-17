@@ -156,7 +156,7 @@ internal sealed partial class WingService
                 float maxRange = PerkRange(m, w, a, u, to);
                 if (!StandingFire.InEnvelope(distance, req.minRange, maxRange, u.radarAlt, req.minAltitude, req.maxAltitude, off, m.Perks.Boresight(req.minAlignment), a.speed, req.minOwnerSpeed)) continue;
                 if (StandingFire.Saturated(committed, t.missileAttacks, w.WeaponInfo.CalcAttacksNeeded(u))) continue;
-                OpportunityThreat ot = CombatAI.AnalyzeTarget(w, a, t, 0f, distance, maxRange / Mathf.Max(req.maxRange, 1f));
+                OpportunityThreat ot = CombatAI.AnalyzeTarget(w, a, t, out _, 0f, distance, maxRange / Mathf.Max(req.maxRange, 1f));
                 if (ot.opportunity <= 0f) continue;
                 int capacity = TargetSpread.Capacity(w.WeaponInfo.CalcAttacksNeeded(u));
                 float score = mode == StandingMode.Cover
@@ -202,7 +202,7 @@ internal sealed partial class WingService
                 TargetRequirements req = w.WeaponInfo.targetRequirements;
                 float maxRange = PerkRange(m, w, a, target, to);
                 if (!StandingFire.InEnvelope(distance, req.minRange, maxRange, target.radarAlt, req.minAltitude, req.maxAltitude, off, m.Perks.Boresight(req.minAlignment), a.speed, req.minOwnerSpeed)) continue;
-                if (CombatAI.AnalyzeTarget(w, a, t, 0f, distance, maxRange / Mathf.Max(req.maxRange, 1f)).opportunity <= 0f) continue;
+                if (CombatAI.AnalyzeTarget(w, a, t, out _, 0f, distance, maxRange / Mathf.Max(req.maxRange, 1f)).opportunity <= 0f) continue;
                 if (!w.WeaponInfo.overHorizon && !target.LineOfSight(a.transform.position - Vector3.up * a.definition.spawnOffset.y, 1000f)) continue;
                 inEnvelope = true;
                 bool launched = FireAt(m, w, target, out bool attempted);
@@ -224,8 +224,8 @@ internal sealed partial class WingService
     private static float PerkRange(WingMember m, WeaponStation w, Aircraft a, Unit target, Vector3 to)
     {
         TargetRequirements req = w.WeaponInfo.targetRequirements;
-        Vec3 targetVel = target.rb != null ? target.rb.velocity.ToVec3() : Vec3.Zero;
-        Vec3 ownVel = a.rb != null ? a.rb.velocity.ToVec3() : Vec3.Zero;
+        Vec3 targetVel = target.rb != null ? target.rb.linearVelocity.ToVec3() : Vec3.Zero;
+        Vec3 ownVel = a.rb != null ? a.rb.linearVelocity.ToVec3() : Vec3.Zero;
         WingTacticsMath.ClosingAndAspect(to.ToVec3(), ownVel, targetVel, out float closing, out float aspect);
         bool radar = target is Aircraft && req.minIR <= 0f;
         return m.Perks.MaxRange(req.maxRange, radar, a.GlobalPosition().y, closing, aspect);
@@ -323,7 +323,8 @@ internal sealed partial class WingService
     {
         if (result.target == null) return;
         WingMember m = MemberOf(a);
-        if (m != null && !AllowsTarget(m, result.target)) result = new CombatAI.TargetSearchResults(null, null, 0f, result.outOfAmmo);
+        if (m != null && !AllowsTarget(m, result.target))
+            result = new CombatAI.TargetSearchResults(null, null, 0f, result.outOfAmmo, result.waitingForAlliedAttacks);
     }
 
     public void Rechoose(Func<WingMember, bool> who)
@@ -397,7 +398,7 @@ internal sealed partial class WingService
         float now = Time.timeSinceLevelLoad;
         if (now - ai.lastFiredTime <= NativeFireGap || ai.currentWeaponInfo == null) return;
         if (!(ai.currentTarget is Aircraft target) || target == null || !Team(ai, target, false)) return;
-        Vec3 vel = target.rb != null ? target.rb.velocity.ToVec3() : Vec3.Zero;
+        Vec3 vel = target.rb != null ? target.rb.linearVelocity.ToVec3() : Vec3.Zero;
         float aspect = AirTactics.AspectDeg(ai.targetVector.ToVec3(), vel);
         if (ai.targetDist <= AirTactics.ShotRange(ai.currentWeaponInfo.targetRequirements.maxRange, aspect)) return;
         ai.lastFiredTime = now - NativeFireGap + HoldRecheck;
@@ -408,7 +409,7 @@ internal sealed partial class WingService
         if (ai.attackMode != AIPilotCombatModes.AttackMode.FlyingToTarget || ai.currentTargetTracking == null) return;
         if (!(ai.currentTarget is Aircraft target) || target == null || !Team(ai, target, true)) return;
         Aircraft a = ai.aircraft;
-        Vec3 vel = target.rb != null ? target.rb.velocity.ToVec3() : Vec3.Zero;
+        Vec3 vel = target.rb != null ? target.rb.linearVelocity.ToVec3() : Vec3.Zero;
         GlobalPosition own = a.GlobalPosition();
         bool paired = false;
         float otherAspect = float.MaxValue;
@@ -438,8 +439,8 @@ internal sealed partial class WingService
         Aircraft a = ai.aircraft;
         if (x == null || x.rb == null || a.rb == null) return;
         GlobalPosition own = a.GlobalPosition();
-        Vec3 los = (own - x.GlobalPosition()).ToVec3(), vel = a.rb.velocity.ToVec3();
-        if (!AirTactics.BreakNow(los, x.rb.velocity.ToVec3() - vel) || !Team(ai, ai.currentTarget, false)) return;
+        Vec3 los = (own - x.GlobalPosition()).ToVec3(), vel = a.rb.linearVelocity.ToVec3();
+        if (!AirTactics.BreakNow(los, x.rb.linearVelocity.ToVec3() - vel) || !Team(ai, ai.currentTarget, false)) return;
         evadeDestination = own + ((AirTactics.Beam(los, vel) + Vec3.Up * AirTactics.BreakClimb) * AirTactics.BreakDistance).ToUnity();
         ai.aimEffort = 1f;
     }

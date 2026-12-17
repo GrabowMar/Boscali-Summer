@@ -708,7 +708,7 @@ internal sealed class WarGeneralTransitService
         // Prefer road network points near the zone first.
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         if (level != null && level.roadNetwork != null &&
-            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(centerX, 0f, centerZ), out GlobalPosition roadPt, out _))
+            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(centerX, 0f, centerZ), out GlobalPosition roadPt, out _, out _))
         {
             float rdx = roadPt.x - centerX;
             float rdz = roadPt.z - centerZ;

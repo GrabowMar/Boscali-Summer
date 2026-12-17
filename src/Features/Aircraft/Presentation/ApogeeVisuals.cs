@@ -35,7 +35,7 @@ internal sealed class ApogeeVisuals : MonoBehaviour
         if (!UnitRegistry.TryGetUnit(missile.ownerID, out Unit owner) || !GameManager.GetLocalAircraft(out Aircraft me) || me != owner) return;
         view.mine = true;
         GlobalPosition at = missile.GlobalPosition();
-        Vector3 velocity = owner.rb != null ? owner.rb.velocity : missile.transform.forward * missile.speed;
+        Vector3 velocity = owner.rb != null ? owner.rb.linearVelocity : missile.transform.forward * missile.speed;
         view.shortfall = ApogeeRules.Verdict(at.y, velocity, LevelInfo.GetSpeedOfSound(at.y));
         if (view.shortfall == null || !HudBus.Bound) return;
         VanguardHudFeeds.DeclareChannel(Channel, "ASAT-79");
@@ -57,7 +57,7 @@ internal sealed class ApogeeVisuals : MonoBehaviour
         if (mine) Hud(age, missile.GlobalPosition().y);
     }
 
-    private Vector3 Velocity() => missile.rb != null ? missile.rb.velocity : missile.transform.forward * missile.speed;
+    private Vector3 Velocity() => missile.rb != null ? missile.rb.linearVelocity : missile.transform.forward * missile.speed;
 
     private void Stage()
     {

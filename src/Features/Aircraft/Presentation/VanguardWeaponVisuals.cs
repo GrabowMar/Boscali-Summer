@@ -188,9 +188,9 @@ internal static class VfxBuild
                 if (r.name.EndsWith("_LOD1") || r.name.EndsWith("_LOD2")) r.enabled = false;
         var body = part.gameObject.AddComponent<Rigidbody>();
         body.mass = mass;
-        body.drag = drag;
-        body.angularDrag = angularDrag;
-        body.velocity = velocity;
+        body.linearDamping = drag;
+        body.angularDamping = angularDrag;
+        body.linearVelocity = velocity;
         body.angularVelocity = angularVelocity;
         UnityEngine.Object.Destroy(part.gameObject, lifetime);
     }
@@ -905,7 +905,7 @@ internal sealed class RemoraVisuals : MonoBehaviour
         for (int i = 0; i < 18; i++)
         {
             Vector3 velocity = -t.forward * UnityEngine.Random.Range(6f, 16f) + t.right * UnityEngine.Random.Range(-4f, 4f) + t.up * UnityEngine.Random.Range(-3f, 0f)
-                + (missile.rb != null ? missile.rb.velocity : Vector3.zero);
+                + (missile.rb != null ? missile.rb.linearVelocity : Vector3.zero);
             flares.Emit(new ParticleSystem.EmitParams
             {
                 position = t.position,
@@ -1122,7 +1122,7 @@ internal sealed class HawcxVisuals : MonoBehaviour
         separated = true;
         StopBoostPlume();
         if (booster == null) return;
-        Vector3 velocity = missile.rb != null ? missile.rb.velocity : missile.transform.forward * missile.speed;
+        Vector3 velocity = missile.rb != null ? missile.rb.linearVelocity : missile.transform.forward * missile.speed;
         VfxBuild.DetachDebris(booster, 400f, 0.3f, 0.2f,
             velocity * 0.97f - missile.transform.forward * 4f,
             missile.transform.right * 0.6f, BoosterLife, checkLodGroup: true);
@@ -1562,7 +1562,7 @@ internal sealed class HamilcarVisuals : MonoBehaviour
 
     private void UpdateFx(HamilcarPose pose, float phaseAge)
     {
-        float curSpeed = flight != null && missile.rb != null ? missile.rb.velocity.magnitude : speed;
+        float curSpeed = flight != null && missile.rb != null ? missile.rb.linearVelocity.magnitude : speed;
         bool emitTrails = pose.Fold < 0.05f && phase <= HamilcarPhase.Flare && curSpeed > 45f;
         if (trailL != null && trailL.emitting != emitTrails) trailL.emitting = emitTrails;
         if (trailR != null && trailR.emitting != emitTrails) trailR.emitting = emitTrails;

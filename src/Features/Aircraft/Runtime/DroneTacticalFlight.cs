@@ -178,7 +178,7 @@ internal sealed partial class VanguardFlight
 
     private void FlyDroneStation(GlobalPosition pos, GlobalPosition station, Vector3 forward)
     {
-        Vector3 leadVel = launcher.rb != null ? launcher.rb.velocity : launcher.transform.forward * 200f;
+        Vector3 leadVel = launcher.rb != null ? launcher.rb.linearVelocity : launcher.transform.forward * 200f;
         float along = Vector3.Dot(station - pos, forward);
         missile.SetThrottle(Mathf.Clamp(0.55f + along / 300f, 0f, RemoraArcher.Boost));
         missile.SetAimpoint(station + leadVel * 1.5f, leadVel);
@@ -228,7 +228,7 @@ internal sealed partial class VanguardFlight
     {
         recovering = missile.speed < (recovering ? RemoraArcher.RecoveredSpeed : RemoraArcher.RecoverSpeed);
         if (!recovering) return false;
-        Vector3 track = Vector3.ProjectOnPlane(missile.rb.velocity.sqrMagnitude > 1f ? missile.rb.velocity : missile.transform.forward, Vector3.up).normalized;
+        Vector3 track = Vector3.ProjectOnPlane(missile.rb.linearVelocity.sqrMagnitude > 1f ? missile.rb.linearVelocity : missile.transform.forward, Vector3.up).normalized;
         missile.SetThrottle(RemoraArcher.Boost);
         missile.SetAimpoint(pos + track * 2000f + Vector3.down * (missile.radarAlt > 400f ? 300f : 0f), Vector3.zero);
         return true;
@@ -407,7 +407,7 @@ internal sealed partial class VanguardFlight
             : t.rotation;
 
         if (manta) OpenMantaBay(now);
-        Missile shot = spawner.SpawnMissile(def, from, launchRot, missile.rb.velocity, target, missile);
+        Missile shot = spawner.SpawnMissile(def, from, launchRot, missile.rb.linearVelocity, target, missile);
         if (shot == null) return;
         archerFired |= 1 << round;
         archerLastShot = now;
@@ -445,7 +445,7 @@ internal sealed partial class VanguardFlight
 
     private GlobalPosition GunLead(GlobalPosition aim, Vector3 targetVel, GlobalPosition pos)
     {
-        float speed = (gun != null ? gun.info.muzzleVelocity : 1100f) + (missile.rb != null ? missile.rb.velocity.magnitude : 0f);
+        float speed = (gun != null ? gun.info.muzzleVelocity : 1100f) + (missile.rb != null ? missile.rb.linearVelocity.magnitude : 0f);
         return aim + targetVel * (FastMath.Distance(aim, pos) / Mathf.Max(speed, 1f));
     }
 
@@ -483,7 +483,7 @@ internal sealed partial class VanguardFlight
             flash.Play();
         }
         if (bullets == null) bullets = BulletSim.Create(shooter, gun, null);
-        bullets.AddBullet(aim, shooter.rb.velocity + aim.forward * gun.info.muzzleVelocity, RemoraArcher.GunSpread, 3f, true, .6f,
+        bullets.AddBullet(aim, shooter.rb.linearVelocity + aim.forward * gun.info.muzzleVelocity, RemoraArcher.GunSpread, 3f, true, .6f,
             new Color(1f, .55f, .2f), 0f, target);
     }
 
@@ -546,7 +546,7 @@ internal sealed partial class VanguardFlight
         Vector3 to = missile.GlobalPosition() - threat.GlobalPosition();
         range = to.magnitude;
         if (range <= 0.01f || threat.rb == null) return 0f;
-        return Vector3.Dot(threat.rb.velocity - (missile.rb != null ? missile.rb.velocity : Vector3.zero), to / range);
+        return Vector3.Dot(threat.rb.linearVelocity - (missile.rb != null ? missile.rb.linearVelocity : Vector3.zero), to / range);
     }
 
     private bool JamThreat(Unit host, float now)
@@ -596,8 +596,8 @@ internal sealed partial class VanguardFlight
         if (archerPhase != RemoraPhase.Ram || target == null || target.disabled || !TacticalPlanIsCurrent()) return;
         Vector3 to = target.GlobalPosition() - missile.GlobalPosition();
         float dist = to.magnitude;
-        Vector3 targetVel = target.rb != null ? target.rb.velocity : Vector3.zero;
-        Vector3 rel = missile.rb.velocity - targetVel;
+        Vector3 targetVel = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
+        Vector3 rel = missile.rb.linearVelocity - targetVel;
         float closing = dist > 0.01f ? Vector3.Dot(rel, to / dist) : 0f;
 
         ramHoming = dist < RemoraArcher.RamHoming && closing > 1f;

@@ -77,7 +77,7 @@ internal sealed class CargoFeed
         Vector3 nose = aircraft.transform.forward;
         Vector2 heading = new Vector2(nose.x, nose.z);
         cache.BearingDeg = heading.sqrMagnitude > 1e-4f && cache.DistanceM > 1f ? -Vector2.SignedAngle(heading, toZone) : 0f;
-        Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        Vector3 velocity = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
         Vector2 ground = new Vector2(velocity.x, velocity.z);
         cache.GroundMps = ground.magnitude;
         cache.ClosingMps = cache.DistanceM > 1f ? Vector2.Dot(ground, toZone / cache.DistanceM) : 0f;
@@ -137,7 +137,7 @@ internal sealed class MissileFeedCamera
         Vector3 los = target.transform.position - riding.transform.position;
         rangeM = los.magnitude;
         if (rangeM <= 1f) return;
-        Vector3 own = riding.rb != null ? riding.rb.velocity : Vector3.zero, theirs = target.rb != null ? target.rb.velocity : Vector3.zero;
+        Vector3 own = riding.rb != null ? riding.rb.linearVelocity : Vector3.zero, theirs = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
         closureMps = -Vector3.Dot(theirs - own, los / rangeM);
         ttiS = BoscaliSummer.Features.Cockpit.Domain.Scope.ShotMath.TimeToGo(rangeM, closureMps);
     }
@@ -435,7 +435,7 @@ internal sealed class MissileView
             Transform t = m.transform;
             cam.cameraPivot.SetPositionAndRotation(t.position + t.forward * (m.maxRadius + 0.5f), t.rotation);
             cam.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            cam.cameraVelocity = m.rb != null ? m.rb.velocity : Vector3.zero;
+            cam.cameraVelocity = m.rb != null ? m.rb.linearVelocity : Vector3.zero;
         }
     }
 }
@@ -676,7 +676,7 @@ internal sealed class ShotScopeFeed
     private ShotMissile ShotOf(ShotRec rec, Missile m, GlobalPosition og, in PlanFrame frame, float now, ref float needM)
     {
         GlobalPosition g = m.transform.position.ToGlobalPosition();
-        Vector3 velocity = m.rb != null ? m.rb.velocity : Vector3.zero;
+        Vector3 velocity = m.rb != null ? m.rb.linearVelocity : Vector3.zero;
         Unit target = ShotBook.TargetOf(m);
         bool hasAim = false;
         GPos aim = default;
@@ -688,7 +688,7 @@ internal sealed class ShotScopeFeed
             hasAim = true;
             Vector3 los = target.transform.position - m.transform.position;
             range = los.magnitude;
-            Vector3 tv = target.rb != null ? target.rb.velocity : Vector3.zero;
+            Vector3 tv = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
             closure = range > 1f ? -Vector3.Dot(tv - velocity, los / range) : float.NaN;
 
             tti = rec.Bomb ? ShotMath.FallTime(g.y - tg.y, velocity.y) : ShotMath.TimeToGo(range, closure);
@@ -728,7 +728,7 @@ internal sealed class ShotScopeFeed
             if (targetIds[i] == id) { if (hot) targets[i].Hot = true; return i; }
         if (targetCount >= MaxTargets) return -1;
         GlobalPosition g = u.transform.position.ToGlobalPosition();
-        Vector3 v = u.rb != null ? u.rb.velocity : Vector3.zero;
+        Vector3 v = u.rb != null ? u.rb.linearVelocity : Vector3.zero;
         targetIds[targetCount] = id;
         targets[targetCount] = new ShotTarget { Id = id, Name = NameOf(u, id), Air = u is Aircraft || u is Missile, Hot = hot, Pos = new GPos(g.x, g.y, g.z), VelX = v.x, VelZ = v.z };
         return targetCount++;

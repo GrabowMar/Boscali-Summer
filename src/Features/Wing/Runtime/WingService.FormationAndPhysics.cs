@@ -355,7 +355,7 @@ internal sealed partial class WingService
     {
         Aircraft p = Player;
         if (!Flying(p) || IsMember(p)) return default;
-        return new AnchorSample { Pos = p.GlobalPosition().ToVec3(), Vel = p.rb != null ? p.rb.velocity.ToVec3() : Vec3.Zero, Present = true };
+        return new AnchorSample { Pos = p.GlobalPosition().ToVec3(), Vel = p.rb != null ? p.rb.linearVelocity.ToVec3() : Vec3.Zero, Present = true };
     }
 
     private WingSnapshot Snapshot(int element)
@@ -384,7 +384,7 @@ internal sealed partial class WingService
         if (Alive(u))
         {
             s.AnchorPresent = true; s.AnchorPos = u.GlobalPosition().ToVec3();
-            s.AnchorVel = u.rb != null ? u.rb.velocity.ToVec3() : Vec3.Zero;
+            s.AnchorVel = u.rb != null ? u.rb.linearVelocity.ToVec3() : Vec3.Zero;
             Transform t = u.transform; s.AnchorFwd = t.forward.ToVec3();
             s.AnchorBankDeg = u is Aircraft ? Vector3.SignedAngle(Vector3.Cross(Vector3.up, t.forward), t.right, t.forward) : 0f;
             s.AnchorAirborne = u is Aircraft a && a.radarAlt > AnchorAirborneHeight;

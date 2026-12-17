@@ -639,7 +639,7 @@ internal sealed partial class WingService : IWingService
         Rigidbody rb = u.rb;
         return new AnchorSample
         {
-            Pos = u.GlobalPosition().ToVec3(), Vel = rb != null ? rb.velocity.ToVec3() : Vec3.Zero, Present = true,
+            Pos = u.GlobalPosition().ToVec3(), Vel = rb != null ? rb.linearVelocity.ToVec3() : Vec3.Zero, Present = true,
             Kind = AnchorKind.Ground, Fwd = u.transform.forward.ToVec3(),
         };
     }

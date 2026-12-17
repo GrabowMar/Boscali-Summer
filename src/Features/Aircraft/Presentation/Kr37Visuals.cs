@@ -482,7 +482,7 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
         damage.indices = new byte[renderers.Length];
         RebuildOwnedMaterials();
         part.onApplyDamage += OnDamage;
-        part.onPartDetached += OnSeparation;
+        part.OnDetach += OnSeparation;
         enabled = false;
     }
 
@@ -547,6 +547,8 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
 
     private void OnSeparation(UnitPart detached)
     {
+        // OnDetach also fires when a part further up breaks; only this section's own break scars it.
+        if (!part.attachInfo.Broken) return;
         if (!exposed) ApplyFinish();
         enabled = false;
     }
@@ -573,7 +575,7 @@ internal sealed class Kr37PartMaterials : MonoBehaviour
         if (part != null)
         {
             part.onApplyDamage -= OnDamage;
-            part.onPartDetached -= OnSeparation;
+            part.OnDetach -= OnSeparation;
         }
         ReleaseOwned();
     }

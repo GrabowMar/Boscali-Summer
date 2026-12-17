@@ -78,7 +78,7 @@ internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
         float height = Mathf.Max(0f, fromTouch.y - a.definition.spawnOffset.y);
         Airbase.Runway rw = use.Runway;
 
-        Vector3 vel = a.rb != null ? a.rb.velocity : Vector3.zero;
+        Vector3 vel = a.rb != null ? a.rb.linearVelocity : Vector3.zero;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         Vector3 wind = level != null ? level.GetWind(me) : Vector3.zero;
         float ground = Mathf.Sqrt(vel.x * vel.x + vel.z * vel.z);
@@ -154,7 +154,7 @@ internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
         if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
         fwd.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, fwd);
-        Vector3 vel = a.rb != null ? a.rb.velocity : Vector3.zero;
+        Vector3 vel = a.rb != null ? a.rb.linearVelocity : Vector3.zero;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         Vector3 wind = level != null ? level.GetWind(me) : Vector3.zero;
         d.Autoland = true;

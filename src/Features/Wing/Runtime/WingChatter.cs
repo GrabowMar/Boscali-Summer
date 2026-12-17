@@ -296,7 +296,7 @@ internal sealed class WingChatter : IWingService
             WingMember speaker = NearestFlying(wing, tracked[at]);
             if (speaker == null) continue;
             Vec3 from = wing.Player != null ? wing.Player.GlobalPosition().ToVec3() : speaker.Last.Pos;
-            Vec3 vel = u.rb != null ? u.rb.velocity.ToVec3() : Vec3.Zero;
+            Vec3 vel = u.rb != null ? u.rb.linearVelocity.ToVec3() : Vec3.Zero;
             string bra = Bra.Format(from, tracked[at], vel, PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial);
             string type = u.definition != null ? u.definition.unitName : u.unitName;
             if (!Raise(speaker, evt, key, ("bra", bra), ("type", string.IsNullOrEmpty(type) ? "unknown" : type))) continue;
@@ -382,7 +382,7 @@ internal sealed class WingChatter : IWingService
             return;
         }
         if (director.ExchangeRunning || now < nextExchange || director.Density == ChatterDensity.Minimal) return;
-        bool flying = wing.Player != null && !wing.Player.disabled && wing.Player.rb != null && wing.Player.rb.velocity.sqrMagnitude > 1225f;
+        bool flying = wing.Player != null && !wing.Player.disabled && wing.Player.rb != null && wing.Player.rb.linearVelocity.sqrMagnitude > 1225f;
         if (!flying || director.Busy(now) || director.Pending > 0 || now - director.LastUrgent < QuietAfterUrgent) return;
         nextExchange = now + (director.StartExchange(now, free) ? UnityEngine.Random.Range(OpsMinSeconds, OpsMaxSeconds) : OpsRetrySeconds);
     }

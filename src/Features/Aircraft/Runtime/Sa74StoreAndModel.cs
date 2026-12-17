@@ -143,10 +143,10 @@ internal static class Sa74Store
 
     public static void Sanitize(Aircraft aircraft)
     {
-        if (aircraft == null || aircraft.loadout == null || aircraft.loadout.weapons == null) return;
-        List<WeaponMount> weapons = aircraft.loadout.weapons;
+        if (aircraft == null || aircraft.loadout == null || aircraft.loadout.mounts == null) return;
+        List<Loadout.Mount> weapons = aircraft.loadout.mounts;
         for (int i = 0; i < weapons.Count; i++)
-            if (Is(weapons[i])) weapons[i] = null;
+            if (Is(weapons[i].WeaponMount)) weapons[i] = Loadout.Mount.Empty;
 
         if (aircraft.weaponManager != null && aircraft.weaponManager.hardpointSets != null)
         {

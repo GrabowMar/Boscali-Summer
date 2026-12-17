@@ -166,19 +166,19 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     {
         if (!seeded && aircraft != null) Seed();
         if (engine != null) engine.OnEngineDisable += OnEngineDisable;
-        if (jetNozzleL != null && jetNozzleL.part != null) jetNozzleL.part.onParentDetached += OnNacelleDetached;
-        if (jetNozzleR != null && jetNozzleR.part != null) jetNozzleR.part.onParentDetached += OnNacelleDetached;
+        if (jetNozzleL != null && jetNozzleL.part != null) jetNozzleL.part.OnDetach += OnNacelleDetached;
+        if (jetNozzleR != null && jetNozzleR.part != null) jetNozzleR.part.OnDetach += OnNacelleDetached;
     }
 
     private void OnDestroy()
     {
         if (engine != null) engine.OnEngineDisable -= OnEngineDisable;
-        if (jetNozzleL != null && jetNozzleL.part != null) jetNozzleL.part.onParentDetached -= OnNacelleDetached;
-        if (jetNozzleR != null && jetNozzleR.part != null) jetNozzleR.part.onParentDetached -= OnNacelleDetached;
+        if (jetNozzleL != null && jetNozzleL.part != null) jetNozzleL.part.OnDetach -= OnNacelleDetached;
+        if (jetNozzleR != null && jetNozzleR.part != null) jetNozzleR.part.OnDetach -= OnNacelleDetached;
     }
 
     // Runs on every peer and also after the aircraft is disabled, when FixedUpdate no longer sets the shares:
-    // the falling nacelle must not keep thrusting, roaring or glowing to IR seekers.
+    // the falling nacelle must not keep thrusting or glowing to IR seekers (its roar is the aircraft's own sound now).
     private void OnNacelleDetached(UnitPart nacelle)
     {
         if (nozzles == null) return;
@@ -188,7 +188,6 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             nozzle.thrustProportion = 0f;
             nozzle.pitchThrust = 0f;
             nozzle.rollThrust = 0f;
-            if (nozzle.thrustAudio != null) nozzle.thrustAudio.Stop();
             if (aircraft != null && nozzle.irSource != null) aircraft.RemoveIRSource(nozzle.irSource);
         }
     }
@@ -296,7 +295,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             float pitch = Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
             // Inverse dynamic-pressure trim curve, about 8° at 100 m/s and level at 200 m/s.
             float trim = Mathf.Clamp(110000f / (speed * speed) - 2.8f, 0f, 11f);
-            float rateCommand = aircraft.rb.velocity.y * 0.035f + (pitch - trim) * 0.045f;
+            float rateCommand = aircraft.rb.linearVelocity.y * 0.035f + (pitch - trim) * 0.045f;
             inputs.pitch = Mathf.Clamp(rateCommand, -0.45f, 0.45f) * Mathf.InverseLerp(155f, 105f, speed);
         }
     }
@@ -310,7 +309,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         // Measure horizontal travel along the hover heading even when cyclic pitches the
         // nose down. In cruise, keep the full forward component through climbs and dives.
         if (aircraft.rb == null) return aircraft.speed;
-        Vector3 velocity = aircraft.rb.velocity - SurfaceVelocity(aircraft.radarAlt);
+        Vector3 velocity = aircraft.rb.linearVelocity - SurfaceVelocity(aircraft.radarAlt);
         Vector3 axis = transform.forward;
         if (stopFold.Phase == Sv78StopFoldPhase.VtolHover || stopFold.Phase == Sv78StopFoldPhase.TiltTransition)
             axis = Vector3.ProjectOnPlane(axis, Vector3.up).normalized;
@@ -395,7 +394,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
                 if (!hasCom) compositeComWorld = body.worldCenterOfMass;
                 if (manual)
                 {
-                    Vector3 relVel = body.velocity - SurfaceVelocity(aircraft.radarAlt);
+                    Vector3 relVel = body.linearVelocity - SurfaceVelocity(aircraft.radarAlt);
                     ApplyHoverFlight(body, compositeComWorld, relVel, aircraft.radarAlt, quietHover);
                 }
                 else
@@ -415,7 +414,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
                 if (aircraft.IsAutoHoverEnabled())
                 {
                     StabilizeUncommandedHover(body, compositeComWorld);
-                    if (aircraft.radarAlt < 45f && body.velocity.y < -4f && inputs != null)
+                    if (aircraft.radarAlt < 45f && body.linearVelocity.y < -4f && inputs != null)
                         inputs.throttle = Mathf.Max(inputs.throttle, 0.75f);
                 }
                 else
@@ -433,7 +432,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
                 aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition && inputs != null && Mathf.Abs(stick.z) < 0.12f)
             {
                 Rigidbody body = aircraft.rb != null ? aircraft.rb : aircraft.CockpitRB();
-                float vy = body != null ? body.velocity.y : 0f;
+                float vy = body != null ? body.linearVelocity.y : 0f;
                 float tfrPitch = Sv78StealthSuiteState.ComputeTfrPitchCommand(
                     aircraft.radarAlt, stealth.TerrainAheadClearanceM, vy);
                 inputs.pitch = Mathf.Lerp(inputs.pitch, tfrPitch, 0.65f);
@@ -536,7 +535,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         Vector3 desiredUp = Vector3.up;
         if (aircraft.IsAutoHoverEnabled() && aircraft.radarAlt > 1.5f)
         {
-            Vector3 planarVel = Vector3.ProjectOnPlane(body.velocity, Vector3.up);
+            Vector3 planarVel = Vector3.ProjectOnPlane(body.linearVelocity, Vector3.up);
             float planarSpeed = planarVel.magnitude;
             if (planarSpeed > 4f)
             {
@@ -573,7 +572,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             // Cyclic remains effective at low dynamic pressure. Carry a little incidence as
             // the wing takes the load, then fade out and let native flight controls take over.
             float incidence = 7f * Mathf.InverseLerp(22f, 58f, forwardSpeed);
-            pitchDeg = Mathf.Clamp(incidence - stick.z * 11f - body.velocity.y * 0.4f, -12f, 16f);
+            pitchDeg = Mathf.Clamp(incidence - stick.z * 11f - body.linearVelocity.y * 0.4f, -12f, 16f);
         }
         Vector3 safeUp = Vector3.Cross((heading + Vector3.up * Mathf.Tan(pitchDeg * Mathf.Deg2Rad)).normalized, right).normalized;
         if (manual)
@@ -634,7 +633,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         lastHoverStep = Time.fixedTime;
 
         GlobalPosition position = body.position.ToGlobalPosition();
-        Vector3 surfaceVelocity = body.velocity - relativeVelocity;
+        Vector3 surfaceVelocity = body.linearVelocity - relativeVelocity;
         Vector3 up = transform.up;
         Vector3 heading = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         if (heading.sqrMagnitude < 0.001f) heading = Vector3.Cross(transform.right, Vector3.up);

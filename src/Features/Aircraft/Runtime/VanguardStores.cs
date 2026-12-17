@@ -1095,14 +1095,14 @@ internal abstract class DetachedPartPod : Weapon
         base.AttachToHardpoint(aircraft, hardpoint, weaponMount);
         carrier = aircraft;
         mountedPart = hardpoint.part;
-        if (mountedPart != null) mountedPart.onPartDetached += HandleDetached;
+        if (mountedPart != null) mountedPart.OnDetach += HandleDetached;
     }
 
     public override float GetMass() => 0f;
 
     protected void DetachListener()
     {
-        if (mountedPart != null) mountedPart.onPartDetached -= HandleDetached;
+        if (mountedPart != null) mountedPart.OnDetach -= HandleDetached;
         mountedPart = null;
     }
 

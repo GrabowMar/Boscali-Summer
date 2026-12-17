@@ -134,9 +134,9 @@ internal static class HadrianStore
     /// </summary>
     internal static bool Blocks(HardpointSet set, Loadout loadout)
     {
-        if (set == null || loadout == null || loadout.weapons == null) return false;
+        if (set == null || loadout == null || loadout.mounts == null) return false;
         WeaponMount twin = RuntimeStores.Mount(VanguardKeys.HadrianTwin);
-        if (twin == null || !loadout.weapons.Contains(twin)) return false;
+        if (twin == null || !loadout.mounts.Exists(m => m.WeaponMount == twin)) return false;
 
         if (!TryResolveOwner(set, out AircraftDefinition aircraft, out int thisIndex) ||
             aircraft == null || aircraft.unitPrefab == null)
@@ -147,9 +147,9 @@ internal static class HadrianStore
 
         float minSq = TwinClearanceM * TwinClearanceM;
         HardpointSet thisPrefabSet = wm.hardpointSets[thisIndex];
-        for (int other = 0; other < loadout.weapons.Count && other < wm.hardpointSets.Length; other++)
+        for (int other = 0; other < loadout.mounts.Count && other < wm.hardpointSets.Length; other++)
         {
-            if (other == thisIndex || loadout.weapons[other] != twin) continue;
+            if (other == thisIndex || loadout.mounts[other].WeaponMount != twin) continue;
             if (SetsCloserThan(thisPrefabSet, wm.hardpointSets[other], minSq)) return true;
         }
         return false;

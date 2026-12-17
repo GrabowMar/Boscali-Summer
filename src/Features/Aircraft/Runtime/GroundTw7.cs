@@ -157,7 +157,7 @@ internal sealed class GroundTw7Gait : MonoBehaviour
         if (!body.isKinematic) // parked (networkStationary): nothing moves
         {
             Transform root = vehicle.transform;
-            speed = Vector3.Dot(body.velocity, root.forward);
+            speed = Vector3.Dot(body.linearVelocity, root.forward);
             yawRate = Vector3.Dot(body.angularVelocity, root.up);
         }
         // shortcut: starting and stopping resize the stride in place, so the feet slide home over about 0.3 s; add a

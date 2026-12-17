@@ -310,7 +310,7 @@ internal static class MegaplanePresets
             if (presets == null || index < 0 || index >= presets.Length || presets[index] == null || presets[index].loadout == null)
                 return;
 
-            List<WeaponMount> targetWeapons = presets[index].loadout.weapons;
+            var targetWeapons = presets[index].loadout.mounts;
             if (targetWeapons == null) return;
 
             applying = true;
@@ -321,7 +321,7 @@ internal static class MegaplanePresets
                 {
                     WeaponSelector control = weaponSelectors[i];
                     if (control == null) continue;
-                    WeaponMount desired = targetWeapons[i];
+                    WeaponMount desired = targetWeapons[i].WeaponMount;
                     control.SetValue(desired);
                     // If an airbase restricts a preset's primary store, leave whatever the control accepted or clear it.
                     if (desired != null && control.GetValue() != desired)

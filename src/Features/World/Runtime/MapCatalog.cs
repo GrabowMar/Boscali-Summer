@@ -98,42 +98,36 @@ internal static class MapCatalog
         return null;
     }
 
-    public static void EnsureListed(MapLoader loader)
-    {
-        if (loader == null || loader.Maps == null) return;
-        foreach (MapEntry entry in All)
-            if (Array.IndexOf(loader.Maps, entry.Details) < 0)
-                loader.Maps = loader.Maps.Concat(new[] { entry.Details }).ToArray();
-    }
+    // shortcut: game 0.35 loads maps as scenes (MapDetails.RootScene) and ours are built prefabs, so a listed one would fail
+    // to load; append entry.Details to loader.Maps again once the map loader is ported (plans/game-0.35-port Phase 5.1).
+    public static void EnsureListed(MapLoader loader) { }
 
-    public static void EnsureEnabled(MapSettingsManager manager, string mapName)
+    // shortcut: nothing calls this on game 0.35 (it ran from MapSettingsManager.EnableMap, now gone) and the template is no
+    // longer registered anywhere; the Phase 5.1 loader port must call it and put entry.Template in the loaded scene.
+    public static void EnsureEnabled(string mapName)
     {
         MapEntry entry = Find(mapName);
-        if (entry == null || manager == null || manager.Maps == null || entry.BuildFailed) return;
-        if (manager.Maps.Any(m => m != null && m.Details == entry.Details && m.Prefab != null)) return;
+        if (entry == null || entry.BuildFailed) return;
         if (entry.Template == null)
         {
-            CloseOthers(entry, manager);
+            CloseOthers(entry);
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            entry.Template = Load(entry) ? MapBuilder.Build(entry, manager) : null;
+            entry.Template = Load(entry) ? MapBuilder.Build(entry, MapGround.VanillaMaps()) : null;
             Log?.LogInfo("[Maps] " + entry.Manifest.displayName + " opened and built in " + clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
                 " s; working set " + WorkingSetMiB() + " MiB.");
         }
         if (entry.Template == null)
         {
             entry.BuildFailed = true;
-            Unload(entry, manager);
-            return;
+            Unload(entry);
         }
-        manager.Maps = manager.Maps.Where(m => m == null || m.Details != entry.Details)
-            .Concat(new[] { new MapSettingsManager.Map { Details = entry.Details, Prefab = entry.Template } }).ToArray();
     }
 
-    public static void CloseOthers(MapEntry keep, MapSettingsManager manager)
+    public static void CloseOthers(MapEntry keep)
     {
         if (entries == null) return;
         foreach (MapEntry other in entries)
-            if (other != keep && other.Live == null) Unload(other, manager);
+            if (other != keep && other.Live == null) Unload(other);
     }
 
     public static void CloseUnusedIfNotPlaying()
@@ -145,7 +139,7 @@ internal static class MapCatalog
         CloseUnused();
     }
 
-    public static void CloseUnused() => CloseOthers(null, SceneSingleton<MapSettingsManager>.i);
+    public static void CloseUnused() => CloseOthers(null);
 
     // The bundle is opened in place inside its .bsa container (path + offset): no copy, and never LoadFromStream, which
     // reads lazily from Unity's native threads with one shared position and corrupted D3D12 texture uploads (2026-11-28/29
@@ -172,13 +166,11 @@ internal static class MapCatalog
         return true;
     }
 
-    private static void Unload(MapEntry entry, MapSettingsManager manager)
+    private static void Unload(MapEntry entry)
     {
         if (entry.Bundle == null && entry.Template == null && entry.Owned.Count == 0 &&
             entry.SceneryInstances.Count == 0 && entry.Field == null && entry.HeightTexture == null && entry.Nodes == null) return;
         if (entry.Details != null) entry.Details.MapImage = entry.Card;
-        if (manager != null && manager.Maps != null && manager.Maps.Any(m => m != null && m.Details == entry.Details))
-            manager.Maps = manager.Maps.Where(m => m == null || m.Details != entry.Details).ToArray();
         if (entry.Template != null) Object.Destroy(entry.Template.gameObject);
         entry.Template = null;
         foreach (Object made in entry.Owned)
@@ -236,7 +228,7 @@ internal static class MapCatalog
         var details = ScriptableObject.CreateInstance<MapDetails>();
         details.name = manifest.prefabName;
         details.hideFlags = HideFlags.DontUnloadUnusedAsset;
-        details.PrefabName = manifest.prefabName;
+        details.JsonKey = MapKey.GameWorldPrefab(manifest.prefabName);  // missions name our maps by prefab
         details.WorkshopTag = manifest.workshopTag;
         details.MapName = manifest.displayName;
         details.TagColor = tag;

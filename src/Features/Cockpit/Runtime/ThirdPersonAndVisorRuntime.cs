@@ -163,11 +163,11 @@ internal static class ThirdPersonHudCenter
         Image velocityVector = hud.velocityVector;
         Rigidbody rb = aircraft.CockpitRB();
         if (velocityVector == null || rb == null) return;
-        bool show = rb.velocity.magnitude > 10f;
+        bool show = rb.linearVelocity.magnitude > 10f;
         if (velocityVector.gameObject.activeSelf != show) velocityVector.gameObject.SetActive(show);
         if (!show) return;
-        Vector3 velocityScreen = camera.WorldToScreenPoint(cockpit.position + rb.velocity * 1000f);
-        if (Vector3.Dot(cam.transform.forward, rb.velocity) > 0f) velocityScreen.z = 0f;
+        Vector3 velocityScreen = camera.WorldToScreenPoint(cockpit.position + rb.linearVelocity * 1000f);
+        if (Vector3.Dot(cam.transform.forward, rb.linearVelocity) > 0f) velocityScreen.z = 0f;
         velocityVector.transform.position = velocityScreen;
     }
 
@@ -470,7 +470,7 @@ internal sealed class WingviewCameraState
         Rigidbody rb = cam.followingRB;
         bool hasVelocity = rb != null;
         Vec3 noseDir = FromUnity(nose.forward);
-        Vec3 velocity = hasVelocity ? FromUnity(rb.velocity) : Vec3.Zero;
+        Vec3 velocity = hasVelocity ? FromUnity(rb.linearVelocity) : Vec3.Zero;
         Vec3 dir = WingviewMath.BlendDirection(noseDir, velocity, hasVelocity);
 
         float yawDeg = nose.eulerAngles.y;

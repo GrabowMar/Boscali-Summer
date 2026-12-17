@@ -188,7 +188,7 @@ internal sealed class CockpitWarnings
         var input = new WarningInput
         {
             RadarAltM = aircraft.radarAlt,
-            ClimbMps = aircraft.rb.velocity.y,
+            ClimbMps = aircraft.rb.linearVelocity.y,
             G = pilot != null ? pilot.gForce : 1f,
             Fuel01 = aircraft.GetFuelLevel(),
             GearDown = aircraft.gearDeployed,

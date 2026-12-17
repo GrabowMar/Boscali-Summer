@@ -28,7 +28,6 @@ internal sealed class WorldModule : FeatureModule
     public override Type[] PatchTypes => new[]
     {
         typeof(MapLoaderListPatch),
-        typeof(MapEnablePatch),
         typeof(NewMissionTilesPatch),
         typeof(MapLaunchPatch),
         typeof(MapGroundPatch),
@@ -38,7 +37,6 @@ internal sealed class WorldModule : FeatureModule
         typeof(MapTaxiTiltPatch),
         typeof(MapTaxiRunwayExitPatch),
         typeof(MapGridPatch),
-        typeof(MapLoadTimePatch),
         typeof(MapTerrainHeightBakePatch),
         typeof(MapScatterLoadPatch),
         typeof(RoadPathfindPatch),
@@ -130,7 +128,7 @@ internal sealed class WorldModule : FeatureModule
             MapScenery.Configure(null);
             MapCatalog.Log = null;
             MapForestCache.Clear();
-            MapCatalog.CloseOthers(null, null);
+            MapCatalog.CloseOthers(null);
             MapKitCatalog.Close();
         });
     }

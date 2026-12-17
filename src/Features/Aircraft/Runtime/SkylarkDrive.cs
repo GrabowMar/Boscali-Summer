@@ -43,10 +43,9 @@ internal sealed class SkylarkDrive : MonoBehaviour
     private Turbofan engine;
     private JetNozzle[] nozzles;
     private DuctedThrustSystem propulsion;
-    private AudioSource turbine;
     private SkylarkMast mast;
-    private float[] irMin, irMax, fanVolume, fanPitch, fanLoad;
-    private float fuelMin, fuelMax, turbineVolume, thrust, loss, sinking, nextSlow, born, appliedFanCap = 1f;
+    private float[] irMin, irMax;
+    private float fuelMin, fuelMax, turbineVolume, flightVolume, thrust, loss, sinking, nextSlow, born, appliedFanCap = 1f;
     private int warned, gunAmmo = -1;
     private float nextGun;
     private bool heavyTold, dryTold, engineTold;
@@ -95,21 +94,17 @@ internal sealed class SkylarkDrive : MonoBehaviour
         engine = GetComponentInChildren<Turbofan>();
         propulsion = GetComponent<DuctedThrustSystem>();
         nozzles = propulsion.nozzles;
-        turbine = engine.turbineAudio;
-        turbineVolume = turbine != null ? turbine.volume : 0f;
+        turbineVolume = engine.turbineAudioVolume;
+        flightVolume = aircraft.flightSoundVolume;
         fuelMin = engine.fuelConsumptionMin;
         fuelMax = engine.fuelConsumptionMax;
         loss = engine.parasiticThrustLoss;
         thrust = engine.staticThrust;
-        irMin = new float[nozzles.Length]; irMax = new float[nozzles.Length]; fanVolume = new float[nozzles.Length];
-        fanPitch = new float[nozzles.Length]; fanLoad = new float[nozzles.Length];
+        irMin = new float[nozzles.Length]; irMax = new float[nozzles.Length];
         for (int i = 0; i < nozzles.Length; i++)
         {
             irMin[i] = nozzles[i].IRMin;
             irMax[i] = nozzles[i].IRMax;
-            fanVolume[i] = nozzles[i].thrustMaxVolume;
-            fanPitch[i] = nozzles[i].thrustAudio != null ? nozzles[i].thrustAudio.pitch : 1f;
-            fanLoad[i] = 1f;
         }
         var list = new List<SkylarkHinge>();
         var partList = new List<UnitPart>();
@@ -148,7 +143,7 @@ internal sealed class SkylarkDrive : MonoBehaviour
         bool noTurbine = Dry || engineLost;
         if (Mode == DriveMode.Ev && running && !noTurbine && GameAccess.IsServer())
         {
-            bool limit = Electric && inputs.throttle > .95f && aircraft.speed < 30f && aircraft.rb.velocity.y < LimitSink;
+            bool limit = Electric && inputs.throttle > .95f && aircraft.speed < 30f && aircraft.rb.linearVelocity.y < LimitSink;
             sinking = limit ? sinking + Time.deltaTime : 0f;
 
             if (Charge <= Floor || sinking > LimitSeconds)
@@ -169,31 +164,6 @@ internal sealed class SkylarkDrive : MonoBehaviour
         Charge = Mathf.Clamp01(Charge + rate * Time.deltaTime);
         if (GameAccess.IsServer() && Time.time >= nextGun) CountShots();
         if (local) Warn();
-        FanSound(demand);
-    }
-
-    // Each fan sounds its own share of the thrust: a hard move pitches the loaded fans up and the unloaded ones down, and in
-    // the hover the whole note follows power. Fades out with the nozzle angle, so PLANE cruise sounds as before.
-    private void FanSound(float demand)
-    {
-        float hover = Mathf.Clamp01(Mathf.Sin(propulsion.angle * Mathf.Deg2Rad));
-        float power = Mathf.Lerp(1f, Mathf.Lerp(.8f, 1.25f, demand), hover);
-        float follow = 1f - Mathf.Exp(-14f * Time.deltaTime);
-        for (int i = 0; i < nozzles.Length; i++)
-        {
-            JetNozzle nozzle = nozzles[i];
-            if (nozzle == null || nozzle.thrustAudio == null) continue;
-            if (damage != null && (damage.IsFanDetached(i) || damage.FanHealth(i) <= 0f))
-            {
-                nozzle.thrustMaxVolume = 0f;
-                if (nozzle.thrustAudio.isPlaying) nozzle.thrustAudio.Stop();
-                continue;
-            }
-            float load = nozzle.thrustProportion > 0f ? Mathf.Clamp(nozzle.priority / nozzle.thrustProportion, .4f, 1.7f) : 1f;
-            fanLoad[i] = Mathf.Lerp(fanLoad[i], Mathf.Lerp(1f, load, hover), follow);
-            nozzle.thrustMaxVolume = fanVolume[i] * (Electric ? FanNoise : 1f) * Mathf.Lerp(.7f, 1.4f, Mathf.InverseLerp(.4f, 1.7f, fanLoad[i]));
-            nozzle.thrustAudio.pitch = fanPitch[i] * power * (1f + .3f * (fanLoad[i] - 1f));
-        }
     }
 
     private void CountShots()
@@ -288,7 +258,11 @@ internal sealed class SkylarkDrive : MonoBehaviour
         float baseRatio = electric ? EvThrust * EvThrust : boost ? 1f + BoostGain : 1f;
         engine.staticThrust = electric ? thrust * EvThrust : thrust;
         engine.parasiticThrustLoss = loss + thrust * (electric ? EvThrust : 1f) - thrust * baseRatio * fanCap;
-        if (turbine != null) turbine.volume = turbineVolume * (electric ? TurbineNoise : 1f);
+        // The turbofan rescales its spool loop from turbineAudioVolume every frame.
+        engine.turbineAudioVolume = turbineVolume * (electric ? TurbineNoise : 1f);
+        // shortcut: 0.35 has one flight roar per aircraft instead of a loop per fan, so the fans' load pitch and the dead-fan
+        // cut-out are gone and EV only quiets that roar; give each fan its own AudioSource if the per-fan note is missed.
+        aircraft.flightSoundVolume = flightVolume * (electric ? FanNoise : 1f);
     }
 
     private void OnDestroy()
@@ -618,8 +592,8 @@ internal sealed class SkylarkDamage : MonoBehaviour
                 partMaterials[i] = part.GetComponent<SkylarkPartMaterials>();
                 part.onApplyDamage += _ => OnPartDamaged(part);
                 AudioClip tear = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
-                part.onPartDetached += _ => { AirframeEffects.PlayBreakSound(part, tear); OnPartDetached(); };
-                part.onParentDetached += _ => OnPartDetached();
+                // OnDetach also fires when a part further up breaks; only the part's own break tears.
+                part.OnDetach += _ => { if (part.attachInfo.Broken) AirframeEffects.PlayBreakSound(part, tear); OnPartDetached(); };
             }
         }
     }
@@ -642,7 +616,7 @@ internal sealed class SkylarkDamage : MonoBehaviour
     {
         visualsDirty = true;
         // Client-owned Skylarks break off the stock way on their owner (CheckAttachment); forcing it here would race that and
-        // send a second RpcBreakPart, which re-runs Detach on the host.
+        // send a second RpcBreakPart, which re-runs Break on the host.
         if (aircraft == null || !aircraft.IsServer || !aircraft.LocalSim || part == null || part.IsDetached() || part.gameObject == aircraft.gameObject) return;
         if (detachedSent.Contains(part)) return;
         // Critical cockpit stays attached until disintegrated so ejection / fatal descent remains intact.
@@ -655,11 +629,11 @@ internal sealed class SkylarkDamage : MonoBehaviour
         detachedSent.Add(part);
         // Stock adds a part's streamlining to its parent only in CheckAttachment, which this forced detach skips.
         UnitPart.AttachInfo attachment = part.attachInfo;
-        if (part.streamlining > 0f && attachment != null && !attachment.detachedFromParentPart && attachment.parentPart != null)
-            attachment.parentPart.ModifyDrag(part.streamlining);
+        if (part.streamlining > 0f && attachment.Valid && !attachment.Broken && attachment.ParentPart != null)
+            attachment.ParentPart.ModifyDrag(part.streamlining);
         Vector3 velocity = part.rb != null ? part.rb.GetPointVelocity(part.transform.position)
             : aircraft.rb != null ? aircraft.rb.GetPointVelocity(part.transform.position) : Vector3.zero;
-        aircraft.DetachPart(part.id, velocity, part.transform.position - aircraft.transform.position);
+        aircraft.BreakPart(part.id, velocity, part.transform.position - aircraft.transform.position);
     }
 
     private void OnPartDetached()
@@ -704,7 +678,6 @@ internal sealed class SkylarkDamage : MonoBehaviour
                     nozzles[i].thrustProportion = 0f;
                     nozzles[i].pitchThrust = 0f;
                     nozzles[i].rollThrust = 0f;
-                    if (nozzles[i].thrustAudio != null && nozzles[i].thrustAudio.isPlaying) nozzles[i].thrustAudio.Stop();
                     if (!failedNozzles[i])
                     {
                         failedNozzles[i] = true;

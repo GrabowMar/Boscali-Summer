@@ -21,8 +21,6 @@ using Mission = NuclearOption.SavedMission.Mission;
 internal static class MapLoaderListPatch
 {
     [HarmonyPrefix]
-    [HarmonyPatch(nameof(MapLoader.CanLoad))]
-    [HarmonyPatch(nameof(MapLoader.TryGetMapName))]
     [HarmonyPatch(nameof(MapLoader.TryResolveKey))]
     private static void Prefix(MapLoader __instance) => EnsureListed(__instance);
 
@@ -30,16 +28,6 @@ internal static class MapLoaderListPatch
     {
         try { MapCatalog.EnsureListed(loader); }
         catch (Exception e) { PatchGuard.Report("Maps.List", e); }
-    }
-}
-
-[HarmonyPatch(typeof(MapSettingsManager), nameof(MapSettingsManager.EnableMap))]
-internal static class MapEnablePatch
-{
-    private static void Prefix(MapSettingsManager __instance, string mapName)
-    {
-        try { MapCatalog.EnsureEnabled(__instance, mapName); }
-        catch (Exception e) { PatchGuard.Report("Maps.Enable", e); }
     }
 }
 
@@ -62,19 +50,6 @@ internal static class MapGridPatch
     }
 }
 
-[HarmonyPatch(typeof(MapSettingsManager), nameof(MapSettingsManager.LoadMap))]
-internal static class MapLoadTimePatch
-{
-    private static void Prefix(out System.Diagnostics.Stopwatch __state) => __state = System.Diagnostics.Stopwatch.StartNew();
-
-    private static void Postfix(System.Diagnostics.Stopwatch __state, MapSettings __result)
-    {
-        if (__result == null || __state == null) return;
-        MapCatalog.Log?.LogInfo("[Maps] " + __result.name + " put in the scene in " + __state.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
-            " s; working set " + MapCatalog.WorkingSetMiB() + " MiB.");
-    }
-}
-
 [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
 internal static class MapGroundPatch
 {
@@ -88,11 +63,11 @@ internal static class MapGroundPatch
 [HarmonyPatch(typeof(MissionEditorNewMenuV2), "Awake")]
 internal static class NewMissionTilesPatch
 {
-    private static void Prefix(MapLoader ___mapLoader, ref NewMissionMapButton[] ___mapButtons, NewMissionMapButton ___mapButtonPrefab, RectTransform ___mapListParent)
+    private static void Prefix(ref NewMissionMapButton[] ___mapButtons, NewMissionMapButton ___mapButtonPrefab, RectTransform ___mapListParent)
     {
         try
         {
-            MapLoader loader = ___mapLoader;
+            MapLoader loader = MapLoader.i;  // game 0.35 dropped the menu's mapLoader field
             NewMissionMapButton[] buttons = ___mapButtons;
             MapCatalog.EnsureListed(loader);
             if (loader == null || buttons == null || buttons.Length == 0) return;
@@ -102,7 +77,7 @@ internal static class NewMissionTilesPatch
             for (int i = tiles.Count; i < loader.Maps.Length; i++)
             {
                 NewMissionMapButton tile = UnityEngine.Object.Instantiate(source, parent);
-                tile.name = "MapTile_" + loader.Maps[i].PrefabName;
+                tile.name = "MapTile_" + loader.Maps[i].JsonKey.Path;
                 tile.SetMap(loader.Maps[i]);
                 tiles.Add(tile);
             }
@@ -184,9 +159,7 @@ internal static class MapAirfieldGroundPatch
         if (building == null || MapCatalog.Loaded() == null) return;
         Hangar[] hangars = building.GetComponentsInChildren<Hangar>(true);
         if (hangars.Length == 0) return;
-        // A client instantiates at the server's local (floating-origin) position; Building.OnStartClient snaps it to
-        // startPosition, but its listener may fire after the Hangar's. Do the same snap first so we probe the right column.
-        building.transform.position = building.startPosition.ToLocalPosition();
+        // Game 0.35+: Mirage spawn values place the building before OnStartClient, so no startPosition snap is needed.
         Physics.SyncTransforms();
         float lifted = 0f;
         foreach (Hangar hangar in hangars) lifted = Mathf.Max(lifted, Lift(hangar, building.transform));

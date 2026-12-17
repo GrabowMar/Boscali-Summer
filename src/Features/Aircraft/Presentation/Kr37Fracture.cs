@@ -31,11 +31,13 @@ internal sealed class Kr37Fracture : MonoBehaviour
     private void Awake()
     {
         part = GetComponent<UnitPart>();
-        if (part != null) part.onPartDetached += Open;
+        if (part != null) part.OnDetach += Open;
     }
 
     private void Open(UnitPart detached)
     {
+        // OnDetach also fires when a part further up breaks; only this joint's own break opens the seam.
+        if (!part.attachInfo.Broken) return;
         SetOpen(true);
         if (breakSound == null || part.parentUnit == null || part.parentUnit.displayDetail < 1f || SoundManager.i == null) return;
         // Same source settings as AeroPart.Part_OnTensorBreak.
@@ -62,6 +64,6 @@ internal sealed class Kr37Fracture : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (part != null) part.onPartDetached -= Open;
+        if (part != null) part.OnDetach -= Open;
     }
 }

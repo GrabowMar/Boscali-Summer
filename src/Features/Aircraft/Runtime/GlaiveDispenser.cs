@@ -210,8 +210,8 @@ internal sealed class GlaiveMini : MissileSeeker
         Vector3 toward = goal - missile.GlobalPosition();
         if (age < .65f) toward = fan - Vector3.up * .6f;
         if (toward.sqrMagnitude < .001f) return;
-        Vector3 direction = Vector3.RotateTowards(missile.rb.velocity.normalized, toward.normalized, 2.8f * Time.fixedDeltaTime, 1f);
-        missile.rb.velocity = direction * (age < .65f ? 50f : 78f);
+        Vector3 direction = Vector3.RotateTowards(missile.rb.linearVelocity.normalized, toward.normalized, 2.8f * Time.fixedDeltaTime, 1f);
+        missile.rb.linearVelocity = direction * (age < .65f ? 50f : 78f);
         missile.rb.MoveRotation(Quaternion.LookRotation(direction));
         missile.SetAimpoint(goal, Vector3.zero);
     }

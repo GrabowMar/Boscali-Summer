@@ -207,9 +207,9 @@ internal sealed class SeaChunk : MonoBehaviour
         go.AddComponent<MeshRenderer>().sharedMaterial = material;
         Rigidbody body = go.AddComponent<Rigidbody>();
         body.mass = Mathf.Clamp(mass, 20f, 4000f);
-        body.drag = 0.05f;
-        body.angularDrag = 0.4f;
-        body.velocity = velocity;
+        body.linearDamping = 0.05f;
+        body.angularDamping = 0.4f;
+        body.linearVelocity = velocity;
         body.angularVelocity = Random.insideUnitSphere * 1.2f;
         var chunk = go.AddComponent<SeaChunk>();
         chunk.mesh = mesh;

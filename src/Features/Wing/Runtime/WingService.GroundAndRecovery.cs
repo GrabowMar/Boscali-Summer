@@ -182,7 +182,7 @@ internal sealed partial class WingService
         var s = new AircraftState
         {
             Pos = a.GlobalPosition().ToVec3(), Fwd = t.forward.ToVec3(), Up = t.up.ToVec3(), Right = t.right.ToVec3(),
-            Vel = rb != null ? rb.velocity.ToVec3() : Vec3.Zero, RadarAlt = a.radarAlt,
+            Vel = rb != null ? rb.linearVelocity.ToVec3() : Vec3.Zero, RadarAlt = a.radarAlt,
         };
         m.Recovery.Landed(field, s, missionTime, GroundSink(m));
         m.Ground = m.Recovery.Ground;
@@ -593,7 +593,7 @@ internal sealed partial class WingService
         }
         Rigidbody rb = a.rb; Pilot p = AircraftReadout.PrimaryPilot(a); ControlInputs i = a.GetInputs();
         return $"engines {n} power {thrust:0} of {max:0} rpm {rpm:0.00}; body kinematic {(rb != null && rb.isKinematic)} sleeping {(rb != null && rb.IsSleeping())} " +
-               $"v {(rb != null ? rb.velocity.magnitude : -1f):0.00} m/s mass {(rb != null ? rb.mass : -1f):0}; state {(p != null ? p.GetCurrentState() : "none")}; " +
+               $"v {(rb != null ? rb.linearVelocity.magnitude : -1f):0.00} m/s mass {(rb != null ? rb.mass : -1f):0}; state {(p != null ? p.GetCurrentState() : "none")}; " +
                $"inputs {i} etype {etype} fuel {fuel:0}/{cap:0} tanks {tanks} ign {a.Ignition} thr {thrustN:0}/{maxN:0}N gears {gears}({gearsOff} off)";
     }
 

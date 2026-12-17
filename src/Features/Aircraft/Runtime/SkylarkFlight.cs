@@ -218,7 +218,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
             CommandAngle(90f);
             return;
         }
-        Vector3 relativeVelocity = body.velocity - SurfaceVelocity(altitude);
+        Vector3 relativeVelocity = body.linearVelocity - SurfaceVelocity(altitude);
         if (aircraft.IsAutoHoverEnabled() || !aircraft.LocalSim || commandSource == null || aircraft.pilots[0].currentState != commandSource)
         {
             collectiveTrim = 0f;
@@ -244,7 +244,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         // Any frame spent outside drone flight (plane, fans held, auto hover, engine off) drops the holds.
         if (Time.fixedTime - lastDroneStep > dt * 1.5f || !airborne) holdingPlanar = holdingAltitude = false;
         lastDroneStep = Time.fixedTime;
-        Vector3 surfaceVelocity = body.velocity - relativeVelocity;
+        Vector3 surfaceVelocity = body.linearVelocity - relativeVelocity;
         Vector3 up = transform.up;
         Vector3 heading = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         if (heading.sqrMagnitude < .001f) heading = Vector3.Cross(transform.right, Vector3.up);
@@ -498,7 +498,7 @@ internal sealed class SkylarkAerodynamics : MonoBehaviour
         Bounds bounds = new Bounds(part.transform.position, Vector3.one * .02f);
         for (int i = 0; i < skins.Length; i++)
             if (skinOwners[i] == part && skins[i] != null && skins[i].enabled) bounds.Encapsulate(skins[i].bounds);
-        part.collisionSize = Vector3.Max(bounds.extents, Vector3.one * .01f);
+        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * .01f);
     }
 }
 

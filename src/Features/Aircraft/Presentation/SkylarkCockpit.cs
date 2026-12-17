@@ -420,7 +420,7 @@ internal static class SkylarkCockpit
         tmp.fontSize = fontSize;
         tmp.isOrthographic = true;
         tmp.alignment = TextAlignmentOptions.Center;
-        tmp.enableWordWrapping = false;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.color = color;
         tmp.text = textValue;
         tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -1475,7 +1475,7 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         // Show tenths on approach. At cruising heights and rates whole units keep even long values inside the glass.
         Rigidbody body = aircraft.CockpitRB();
         int height = Quantize(Mathf.Max(0f, aircraft.radarAlt));
-        int climb = body != null ? Quantize(body.velocity.y) : int.MinValue;
+        int climb = body != null ? Quantize(body.linearVelocity.y) : int.MinValue;
         if (dark || heightShown != height) Write(1, "AGL M", Reading(height, false), Standby);
         if (dark || climbShown != climb) Write(2, "VERT M/S", body != null ? Reading(climb, true) : "---", Normal);
 
@@ -1722,7 +1722,7 @@ internal sealed class SkylarkTacticalVector : MonoBehaviour
         motion.fontSize = label.fontSize * 1.45f;
         motion.color = label.color;
         motion.alignment = TextAlignmentOptions.TopLeft;
-        motion.enableWordWrapping = false;
+        motion.textWrappingMode = TextWrappingModes.NoWrap;
         motion.raycastTarget = false;
         motion.text = string.Empty;
     }
@@ -1765,7 +1765,7 @@ internal sealed class SkylarkTacticalVector : MonoBehaviour
             first = int.MinValue;
             return;
         }
-        Vector3 velocity = body.velocity;
+        Vector3 velocity = body.linearVelocity;
         if (mode == VectorMode.Drone)
         {
             // Match the drone controller on moving decks. Bank and vertical speed must not register as drift.

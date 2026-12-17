@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
@@ -198,8 +197,7 @@ internal static class GigaflyBoss
     private static Loadout Preset(AircraftDefinition definition)
     {
         MissionUnitOps.DefaultLoadout(definition, out Loadout loadout, out _);
-        List<Loadout> presets = definition.aircraftParameters != null ? definition.aircraftParameters.loadouts : null;
-        return loadout ?? (presets != null && presets.Count > 0 ? presets[0] : null);
+        return loadout ?? (definition.aircraftParameters != null ? definition.aircraftParameters.DefaultPlayerLoadout : null);
     }
 
     internal static void Taunt(string key, string text)

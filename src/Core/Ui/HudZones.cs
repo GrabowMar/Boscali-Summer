@@ -108,7 +108,7 @@ internal static class HudText
         text.fontSharedMaterial = material;
         if (fontSize > 0f) text.fontSize = fontSize;
         text.alignment = alignment;
-        text.enableWordWrapping = false;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
         if (overflow != TextOverflowModes.Overflow) text.overflowMode = overflow;
         text.raycastTarget = false;
         return text;

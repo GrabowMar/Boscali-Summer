@@ -144,7 +144,7 @@ internal sealed partial class AresHost
     {
         if (!GameAccess.IsServer()) return false;
         Missile missile = spawner.SpawnSavedMissile(definition.unitPrefab, from.ToGlobalPosition(), Quaternion.LookRotation(velocity.normalized), hq,
-            string.Empty, string.Empty, velocity, "ARES:strike:" + salt);
+            string.Empty, string.Empty, velocity.magnitude, "ARES:strike:" + salt);
         if (missile == null) return false;
         missile.transform.position = from;
         if (missile.rb != null) missile.rb.position = from;

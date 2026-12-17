@@ -1,3 +1,4 @@
+#pragma warning disable CS0618, CS0672 // shortcut: URP compatibility-mode pass (Execute + camera target handles); port to RecordRenderGraph in Phase 4 of plans/game-0.35-port, then drop this line.
 using System;
 using System.Collections.Generic;
 using UnityEngine;

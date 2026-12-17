@@ -45,20 +45,20 @@ internal static class SkylarkWeapons
         Loadout carried = aircraft.loadout;
         AircraftDefinition definition = aircraft.definition;
         StandardLoadout[] standard = definition != null && definition.aircraftParameters != null ? definition.aircraftParameters.StandardLoadouts : null;
-        if (carried?.weapons == null || standard == null) return null;
+        if (carried?.mounts == null || standard == null) return null;
         for (int i = 0; i < standard.Length; i++)
         {
             StandardLoadout s = standard[i];
-            if (s.loadout == carried || WeaponsEqual(s.loadout != null ? s.loadout.weapons : null, carried.weapons)) return s.Name;
+            if (s.loadout == carried || WeaponsEqual(s.loadout != null ? s.loadout.mounts : null, carried.mounts)) return s.Name;
         }
         return null;
     }
 
-    private static bool WeaponsEqual(List<WeaponMount> a, List<WeaponMount> b)
+    private static bool WeaponsEqual(List<Loadout.Mount> a, List<Loadout.Mount> b)
     {
         if (a == null || b == null || a.Count != b.Count) return false;
         for (int i = 0; i < a.Count; i++)
-            if (a[i] != b[i]) return false;
+            if (a[i].WeaponMount != b[i].WeaponMount) return false;
         return true;
     }
 
@@ -117,22 +117,21 @@ internal static class SkylarkWeapons
             };
         }
         aircraft.weaponManager.hardpointSets = sets;
-        var loadouts = new List<Loadout>(Loadouts.Length);
         var standardLoadouts = new StandardLoadout[Loadouts.Length];
         for (int k = 0; k < Loadouts.Length; k++)
         {
             var l = Loadouts[k];
-            var weapons = new List<WeaponMount>(present.Length);
+            var fit = new List<Loadout.Mount>(present.Length);
             for (int n = 0; n < present.Length; n++)
             {
                 int i = present[n];
-                weapons.Add(i == 0 ? TurretMount : l.Stores[i] == null ? null : Find(l.Stores[i]));
+                fit.Add(Loadout.Mount.FromWeaponMountSafe(i == 0 ? TurretMount : l.Stores[i] == null ? null : Find(l.Stores[i])));
             }
-            var loadout = new Loadout { weapons = weapons };
-            loadouts.Add(loadout);
+            var loadout = new Loadout(fit);
             standardLoadouts[k] = new StandardLoadout { Name = l.Name, loadout = loadout, FuelRatio = l.Fuel };
         }
-        parameters.loadouts = loadouts;
+        // CAS stays the default player fit (it was loadouts[1] before 0.35).
+        parameters.DefaultPlayerLoadout = standardLoadouts[1].loadout;
         parameters.StandardLoadouts = standardLoadouts;
     }
 

@@ -268,7 +268,7 @@ internal sealed class MegaplaneAirframeSeams : MonoBehaviour
             Join("Wing_Outer" + s, true, "Wing_Tip" + s, false);
             Join("Wing_Root" + s, null, "Boom" + s, true);
         }
-        foreach (AeroPart owner in owners) owner.onPartDetached += OnDetach;
+        foreach (AeroPart owner in owners) owner.OnDetach += OnDetach;
 
         void Join(string a, bool? foreA, string b, bool? foreB)
         {
@@ -311,7 +311,7 @@ internal sealed class MegaplaneAirframeSeams : MonoBehaviour
     private void OnDestroy()
     {
         foreach (AeroPart owner in owners)
-            if (owner != null) owner.onPartDetached -= OnDetach;
+            if (owner != null) owner.OnDetach -= OnDetach;
     }
 }
 

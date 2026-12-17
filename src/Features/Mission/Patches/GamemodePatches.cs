@@ -18,7 +18,7 @@ internal static class GamemodePatches
         typeof(GamemodeScorePatch), typeof(HeavyweightQueuedSpawnPatch),
         typeof(FuzzballAircraftListPatch), typeof(FuzzballCanSpawnPatch), typeof(FuzzballHangarsPatch),
         typeof(FuzzballDefinitionPatch), typeof(FuzzballSavedSpawnPatch),
-        typeof(FuzzballCargoPatch), typeof(FuzzballTroopsPatch), typeof(FuzzballDepotPatch),
+        typeof(FuzzballCargoPatch), typeof(FuzzballUnitCargoPatch), typeof(FuzzballTroopsPatch), typeof(FuzzballDepotPatch),
         typeof(FuzzballPilotPatch), typeof(FuzzballSceneReadyPatch), typeof(CompetitiveFactoryPatch)
     };
 }
@@ -188,6 +188,17 @@ internal static class FuzzballCargoPatch
     }
 }
 
+// 0.35 carries ground vehicles and containers in UnitCargo; MountedUnit only rail-launches aircraft.
+[HarmonyPatch(typeof(UnitCargo), nameof(UnitCargo.Fire))]
+internal static class FuzzballUnitCargoPatch
+{
+    private static bool Prefix()
+    {
+        try { return !FuzzballFlight.Active; }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballUnitCargo", e); return true; }
+    }
+}
+
 [HarmonyPatch(typeof(MountedTroops), nameof(MountedTroops.Fire))]
 internal static class FuzzballTroopsPatch
 {
@@ -216,14 +227,14 @@ internal static class FuzzballDepotPatch
 [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.SpawnEjectingPilot))]
 internal static class FuzzballPilotPatch
 {
-    private static bool Prefix(Aircraft __instance, int pilotNumber)
+    private static bool Prefix(Aircraft __instance, PilotIndex pilotNumber)
     {
         try
         {
             if (!FuzzballFlight.Active) return true;
             if (__instance != null && __instance.IsServer && __instance.pilots != null &&
-                pilotNumber >= 0 && pilotNumber < __instance.pilots.Length)
-                __instance.pilots[pilotNumber].ejected = true;
+                pilotNumber.InRange(__instance.pilots.Length))
+                __instance.pilots[pilotNumber.Index].ejected = true;
             return false;
         }
         catch (Exception e) { PatchGuard.Report("Mission.FuzzballPilot", e); return true; }
@@ -243,16 +254,8 @@ internal static class FuzzballSceneReadyPatch
 [HarmonyPatch]
 internal static class CompetitiveFactoryPatch
 {
-    private static bool Prepare() =>
-        GameRefs.NativeCore.FactoryProduceUnit != null || GameRefs.NativeCore.FactoryProduceWarhead != null;
-
-    private static IEnumerable<MethodBase> TargetMethods()
-    {
-        if (GameRefs.NativeCore.FactoryProduceUnit != null)
-            yield return GameRefs.NativeCore.FactoryProduceUnit;
-        if (GameRefs.NativeCore.FactoryProduceWarhead != null)
-            yield return GameRefs.NativeCore.FactoryProduceWarhead;
-    }
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.FactoryProduce;
+    private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix()
     {

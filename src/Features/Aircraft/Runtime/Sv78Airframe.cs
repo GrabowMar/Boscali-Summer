@@ -783,6 +783,8 @@ internal static class Sv78Template
                 if (fanNozzleL != null) nozzleList.Add(fanNozzleL);
                 if (fanNozzleR != null) nozzleList.Add(fanNozzleR);
                 if (nozzleList.Count > 0) duct.nozzles = nozzleList.ToArray();
+                // The game's flight roar (Aircraft.UpdateAudio) averages these nozzles; the donor's are destroyed below.
+                aircraft.nozzles = duct.nozzles;
 
                 for (int i = 0; i < existing.Length; i++)
                 {
@@ -1141,7 +1143,7 @@ internal static class Sv78Template
             // Own colliders only: on a remote peer the child parts are still nested under this one.
             if (mc != null && mc.enabled && mc.GetComponentInParent<AeroPart>(true) == part) bounds.Encapsulate(mc.bounds);
         }
-        part.collisionSize = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
+        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
         if (part.rb != null && part.LiftNormal != null)
         {
             Vector3 center = part.rb.transform.TransformPoint(part.rb.centerOfMass);

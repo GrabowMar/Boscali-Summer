@@ -152,7 +152,7 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         float scale = Settings.CountermeasureScale.Value;
         if (scale <= 1f) return;
         MissileSeeker seeker = MissileBook.SeekerOf(missile);
-        if (seeker is IRSeeker ir) ir.flareRejection /= scale;
+        if (seeker is IRSeeker ir) { ir.flareRejectionBase /= scale; ir.flareRejectionExtra /= scale; }
         else if (seeker is ARHSeeker arh) arh.jamTolerance /= scale;
         else if (seeker is SARHSeeker sarh) sarh.jamTolerance /= scale;
     }

@@ -282,7 +282,8 @@ internal static class HellDimension
                 Vector3.zero, HellSide.Side.HQ, "HELL:RIFT-ANCHOR:" + (i + 1), 1f, true, null);
             if (anchor == null) throw new InvalidOperationException("Anchor " + i + " failed to spawn");
             anchors.Add(anchor);
-            anchor.NetworkunitName = "RIFT ANCHOR " + (i + 1);
+            // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
+            anchor.unitName = "RIFT ANCHOR " + (i + 1);
             if (anchor is GroundVehicle vehicle) vehicle.SetHoldPosition(true);
             HellArmy.Enlist(anchor);
             beacons.Add(BuildAnchorCrown(at, i));
@@ -674,7 +675,7 @@ internal static class HellDimension
         Transform attitude = aircraft.cockpit != null && aircraft.cockpit.xform != null ? aircraft.cockpit.xform : aircraft.transform;
         AircraftParameters parameters = aircraft.GetAircraftParameters();
         float maximum = parameters != null && parameters.maxSpeed > 0f ? Mathf.Clamp(parameters.maxSpeed * .8f, 60f, 300f) : 300f;
-        float speed = Mathf.Clamp(aircraft.rb != null ? aircraft.rb.velocity.magnitude : 0f, Mathf.Min(180f, maximum), maximum);
+        float speed = Mathf.Clamp(aircraft.rb != null ? aircraft.rb.linearVelocity.magnitude : 0f, Mathf.Min(180f, maximum), maximum);
         FallenAce.Relocate(aircraft, at, heading * Quaternion.Inverse(attitude.rotation), heading * Vector3.forward * speed);
         Physics.SyncTransforms();
     }

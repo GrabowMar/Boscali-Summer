@@ -179,7 +179,7 @@ internal sealed class WingScopeFeed : IWingService
             {
                 Vec3 mpos = missile.GlobalPosition().ToVec3();
                 Relative(mpos - at, fwd, right, out row.ThreatX, out row.ThreatY);
-                Vec3 closeV = (missile.rb != null ? missile.rb.velocity.ToVec3() : Vec3.Zero) - (m.Aircraft.rb != null ? m.Aircraft.rb.velocity.ToVec3() : Vec3.Zero);
+                Vec3 closeV = (missile.rb != null ? missile.rb.linearVelocity.ToVec3() : Vec3.Zero) - (m.Aircraft.rb != null ? m.Aircraft.rb.linearVelocity.ToVec3() : Vec3.Zero);
                 float range = (pos - mpos).Length, closing = Vec3.Dot(closeV, (pos - mpos).Normalized);
                 row.ThreatTtiS = closing > 1f ? Mathf.Min(99f, range / closing) : 99f;
                 if (!ReferenceEquals(seekerFor[i], m.ThreatSeekerType)) { seekerFor[i] = m.ThreatSeekerType; seekerNames[i] = string.IsNullOrEmpty(m.ThreatSeekerType) ? "MSL" : m.ThreatSeekerType.ToUpperInvariant(); }

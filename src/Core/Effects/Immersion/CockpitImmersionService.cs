@@ -242,7 +242,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         float soundSpeed = ImmersionMath.SpeedOfSound(altitude);
         cachedMach = soundSpeed > 1f ? airspeed / soundSpeed : 0f;
         float slip01 = aircraft != null && aircraft.rb != null
-            ? Mathf.Clamp(Vector3.Dot(aircraft.rb.velocity, aircraft.transform.right) / Mathf.Max(airspeed, 15f) * 3f, -1f, 1f) : 0f;
+            ? Mathf.Clamp(Vector3.Dot(aircraft.rb.linearVelocity, aircraft.transform.right) / Mathf.Max(airspeed, 15f) * 3f, -1f, 1f) : 0f;
 
         PilotVitalsSample sample = cockpit ? vitals.Read(aircraft) : default;
         PilotCue cues = cockpit ? physiology.Step(sample, dt) : PilotCue.None;

@@ -398,7 +398,7 @@ internal sealed class CrockettAirburst : MonoBehaviour
     {
         if (missile == null || missile.disabled || !missile.LocalSim || !missile.IsArmed()) return;
         missile.UpdateRadarAlt();
-        float vy = missile.rb != null ? missile.rb.velocity.y : 0f;
+        float vy = missile.rb != null ? missile.rb.linearVelocity.y : 0f;
         bool hasTarget = missile.target != null && !missile.target.disabled;
         float horizDist = float.MaxValue;
         if (hasTarget)
@@ -474,7 +474,7 @@ internal static class TectonRuntime
         if (s.BoosterLit && Time.time <= s.BoosterEndAt && missile.rb != null)
         {
             float maxSpeed = TectonProfile.ImpactMach * Mathf.Max(295f, LevelInfo.GetSpeedOfSound(missile.GlobalPosition().y));
-            if (missile.rb.velocity.magnitude < maxSpeed)
+            if (missile.rb.linearVelocity.magnitude < maxSpeed)
             {
                 float accel = TectonProfile.BoosterThrustN / Mathf.Max(100f, TectonProfile.MassKg);
                 missile.rb.AddForce(missile.transform.forward * accel, ForceMode.Acceleration);
@@ -507,7 +507,7 @@ internal static class TectonRuntime
         // Water impact falls through to standard water handling.
         if (missile.transform.position.y < Datum.LocalSeaY) return false;
 
-        Vector3 vel = missile.rb.velocity;
+        Vector3 vel = missile.rb.linearVelocity;
         float stepDist = vel.magnitude * Time.fixedDeltaTime * 1.15f;
         if (stepDist < 0.05f) return false;
 
@@ -517,7 +517,7 @@ internal static class TectonRuntime
 
         // Ignore dynamic rigidbodies moving with the bomb (launcher wing/pylon safety).
         Rigidbody hitRb = hit.collider.attachedRigidbody;
-        if (hitRb != null && !hitRb.isKinematic && FastMath.InRange(hitRb.velocity, vel, 100f))
+        if (hitRb != null && !hitRb.isKinematic && FastMath.InRange(hitRb.linearVelocity, vel, 100f))
             return true;
 
         if (hit.point.y < Datum.LocalSeaY) return false;
@@ -535,7 +535,7 @@ internal static class TectonRuntime
         missile.impactFuse = false;
         missile.transform.position = hit.point;
         missile.rb.MovePosition(hit.point);
-        missile.rb.velocity = s.BurrowDir * Mathf.Clamp(vel.magnitude * 0.25f, 18f, 45f);
+        missile.rb.linearVelocity = s.BurrowDir * Mathf.Clamp(vel.magnitude * 0.25f, 18f, 45f);
 
         if (GameAccess.IsServer())
             TectonNet.BroadcastImpact(TectonNet.StageBurrow, hit.point.ToGlobalPosition(), s.EntryNormal, TectonProfile.FuseDelayS);
@@ -548,7 +548,7 @@ internal static class TectonRuntime
         Missile m = s.Missile;
         if (s.BurrowRemainingM > 0f && m.rb != null)
         {
-            float advance = Mathf.Min(s.BurrowRemainingM, Mathf.Max(14f, m.rb.velocity.magnitude) * Time.fixedDeltaTime);
+            float advance = Mathf.Min(s.BurrowRemainingM, Mathf.Max(14f, m.rb.linearVelocity.magnitude) * Time.fixedDeltaTime);
             s.BurrowRemainingM -= advance;
             Vector3 nextPos = m.transform.position + s.BurrowDir * advance;
             // Also punch any secondary interior structure layer encountered while burrowing.
@@ -558,7 +558,7 @@ internal static class TectonRuntime
             m.rb.MovePosition(nextPos);
             if (s.BurrowRemainingM <= 0f)
             {
-                m.rb.velocity = Vector3.zero;
+                m.rb.linearVelocity = Vector3.zero;
                 m.rb.isKinematic = true;
             }
         }

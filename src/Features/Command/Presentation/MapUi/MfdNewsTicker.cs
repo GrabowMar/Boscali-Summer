@@ -322,7 +322,7 @@ internal static class MfdNewsTicker
         AvText.Fit(labelA, false);
         labelA.raycastTarget = false;
         MfdChromeLay.Place(labelA.rectTransform, new Rect(0f, 0f, 4000f, size.y));
-        labelA.enableWordWrapping = false;
+        labelA.textWrappingMode = TextWrappingModes.NoWrap;
         labelA.overflowMode = TextOverflowModes.Overflow;
         FadeAtClip(labelA);
 
@@ -337,7 +337,7 @@ internal static class MfdNewsTicker
         AvText.Fit(labelB, false);
         labelB.raycastTarget = false;
         MfdChromeLay.Place(labelB.rectTransform, new Rect(0f, 0f, 4000f, size.y));
-        labelB.enableWordWrapping = false;
+        labelB.textWrappingMode = TextWrappingModes.NoWrap;
         labelB.overflowMode = TextOverflowModes.Overflow;
         FadeAtClip(labelB);
 

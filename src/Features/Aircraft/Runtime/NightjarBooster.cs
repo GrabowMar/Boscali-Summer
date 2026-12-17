@@ -101,7 +101,7 @@ internal static class NightjarBooster
     {
         // Some game builds leave the Ifrit's standard presets empty. Compose these fits from
         // the actual native bay options, preserving the aircraft's clean external planform.
-        var patrol = new Loadout { weapons = new List<WeaponMount>(new WeaponMount[native.Length + 1]) };
+        var patrol = new Loadout(new List<Loadout.Mount>(new Loadout.Mount[native.Length + 1]));
         for (int i = 0; i < native.Length; i++)
         {
             var row = native[i];
@@ -130,25 +130,26 @@ internal static class NightjarBooster
                         (w.info.targetRequirements.maxRange == best.info.targetRequirements.maxRange && w.ammo > best.ammo))
                         best = w;
                 }
-                patrol.weapons[i] = best;
+                patrol.mounts[i] = Loadout.Mount.FromWeaponMountSafe(best);
             }
-            if (patrol.weapons[i] == null)
+            if (patrol.mounts[i].MountType == MountType.Empty)
             {
                 for (int wIdx = 0; wIdx < row.weaponOptions.Count; wIdx++)
                 {
                     WeaponMount w = row.weaponOptions[wIdx];
-                    if (w != null && w.GunAmmo) { patrol.weapons[i] = w; break; }
+                    if (w != null && w.GunAmmo) { patrol.mounts[i] = Loadout.Mount.FromWeaponMountSafe(w); break; }
                 }
             }
         }
-        var climb = new Loadout { weapons = new List<WeaponMount>(patrol.weapons) };
-        climb.weapons[native.Length] = mount;
+        var climb = new Loadout(new List<Loadout.Mount>(patrol.mounts));
+        climb.mounts[native.Length] = Loadout.Mount.FromWeaponMountSafe(mount);
         parameters.StandardLoadouts = new[]
         {
             new StandardLoadout { Name = "Air patrol", FuelRatio = .8f, loadout = patrol },
             new StandardLoadout { Name = "Stratospheric intercept", FuelRatio = .9f, loadout = climb }
         };
-        parameters.loadouts = new List<Loadout> { patrol, climb };
+        // 0.34 read loadouts[1] as the player default.
+        parameters.DefaultPlayerLoadout = climb;
     }
 
     internal static void Register(Encyclopedia encyclopedia)
@@ -169,7 +170,7 @@ internal static class NightjarBooster
     {
         if (aircraft == null || aircraft.weaponManager == null) return false;
         foreach (HardpointSet slot in aircraft.weaponManager.hardpointSets)
-            if (slot.weaponMount != null && slot.weaponMount.jsonKey == Key && slot.hardpoints.Count > 0)
+            if (slot.mount.WeaponMount != null && slot.mount.WeaponMount.jsonKey == Key && slot.hardpoints.Count > 0)
             {
                 UnitPart part = slot.hardpoints[0].part;
                 return part != null && !part.IsDetached();
@@ -264,7 +265,7 @@ internal sealed class NightjarRocket : Weapon
         // between short bursts unless the server actually reported a different count.
         if (!aircraft.IsServer && weaponStation.Ammo != ammo)
             SetCharge(Mathf.Clamp(weaponStation.Ammo, 0, Endurance));
-        if (aircraft.disabled || SecondsRemaining <= 0f || !IsAttached() || hardpoint.GetMount() != mount)
+        if (aircraft.disabled || SecondsRemaining <= 0f || !IsAttached() || hardpoint.GetMount().WeaponMount != mount)
         {
             if (Burning) SetThrottle(0f);
             return;
@@ -277,7 +278,7 @@ internal sealed class NightjarRocket : Weapon
         SetThrottle(consumed / dt);
         if (aircraft.LocalSim && aircraft.rb != null && Burning)
         {
-            float speed = aircraft.rb.velocity.magnitude;
+            float speed = aircraft.rb.linearVelocity.magnitude;
             float acceleration = 33f * (1f - Mathf.InverseLerp(1800f, 2300f, speed));
             aircraft.rb.AddForce(aircraft.transform.forward * (acceleration * throttle * aircraft.GetMass()));
         }

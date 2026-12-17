@@ -85,7 +85,7 @@ internal static class AirMissileFlarePatch
                 float distance = relative.magnitude;
                 if (distance <= 0f) continue;
                 float closing = -Vector3.Dot(relative / distance,
-                    missile.rb.velocity - aircraft.rb.velocity);
+                    missile.rb.linearVelocity - aircraft.rb.linearVelocity);
                 if (!AirFlarePolicy.ShouldPop(distance, closing,
                     aircraft.countermeasureManager.GetFlareAmmoProportion(),
                     aircraft.countermeasureTrigger, now - state.LastFlare)) continue;

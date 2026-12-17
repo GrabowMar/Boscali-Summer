@@ -206,7 +206,7 @@ internal sealed partial class WingService
             Vec3 at = t.GetPosition().ToVec3();
             float d = (at - from).SqrLength;
             if (d >= best) continue;
-            best = d; pos = at; vel = enemy.rb != null ? enemy.rb.velocity.ToVec3() : Vec3.Zero;
+            best = d; pos = at; vel = enemy.rb != null ? enemy.rb.linearVelocity.ToVec3() : Vec3.Zero;
             type = enemy.unitName; unit = enemy;
         }
         return type != null;
@@ -301,7 +301,7 @@ internal sealed partial class WingService
         return new MissileThreat
         {
             Present = true, Id = m.ThreatSerial, Pos = missile.GlobalPosition().ToVec3(), Seeker = m.ThreatSeeker,
-            Vel = missile.rb != null ? missile.rb.velocity.ToVec3() : Vec3.Zero,
+            Vel = missile.rb != null ? missile.rb.linearVelocity.ToVec3() : Vec3.Zero,
         };
     }
 
@@ -335,7 +335,7 @@ internal sealed partial class WingService
     private static void Trigger(Aircraft a, bool on)
     {
         if (a.countermeasureManager == null || a.countermeasureTrigger == on) return;
-        if (on && a.countermeasureManager.activeIndex == byte.MaxValue) return;
+        if (on && !a.countermeasureManager.activeIndex.HasValue) return;
         a.Countermeasures(on, a.countermeasureManager.activeIndex);
     }
 
@@ -421,7 +421,7 @@ internal sealed partial class WingService
             {
                 WeaponStation w = stations[s];
                 if (!UsableBy(self, doctrine, w)) continue;
-                OpportunityThreat ot = CombatAI.AnalyzeTarget(w, a, tracking, 0f, range, 100f);
+                OpportunityThreat ot = CombatAI.AnalyzeTarget(w, a, tracking, out _, 0f, range, 100f);
                 if (ot.opportunity <= 0f) continue;
                 int capacity = u is Missile ? 1 : TargetSpread.Capacity(w.WeaponInfo.CalcAttacksNeeded(u));
                 float score = bonus * TargetSpread.Score(ot.opportunity, ot.threat, range, w.WeaponInfo.targetRequirements.maxRange, committed, players, capacity);
@@ -431,7 +431,7 @@ internal sealed partial class WingService
         }
         for (int i = 0; i < others; i++) othersTargets[i] = null;
         if (best == null || (ReferenceEquals(best, result.target) && ReferenceEquals(bestStation, result.chosenWeaponStation))) return;
-        result = new CombatAI.TargetSearchResults(best, bestStation, result.opportunity, result.outOfAmmo);
+        result = new CombatAI.TargetSearchResults(best, bestStation, result.opportunity, result.outOfAmmo, result.waitingForAlliedAttacks);
     }
 
     public int Ecm(Func<WingMember, bool> who, out bool started)
@@ -681,7 +681,7 @@ internal sealed partial class WingService
         WingDoctrine d = DoctrineFor(m);
         if (!WeaponsFilter.AllowsTarget(d.Weapons, IsAir(t))) return false;
         foreach (WeaponStation w in a.weaponStations)
-            if (UsableBy(m, d, w) && CombatAI.AnalyzeTarget(w, a, tracking, 0f, -1f, 100f).opportunity > 0f) return true;
+            if (UsableBy(m, d, w) && CombatAI.AnalyzeTarget(w, a, tracking, out _, 0f, -1f, 100f).opportunity > 0f) return true;
         return false;
     }
 

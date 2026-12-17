@@ -639,7 +639,7 @@ internal sealed class MegaplaneCruisePallet : MonoBehaviour
         interior = owner.Interior;
         anchorPart = GetComponentInParent<AeroPart>(true);
         rackPart = owner.GetComponentInParent<AeroPart>(true);
-        anchorPart.onPartDetached += Separate;
+        anchorPart.OnDetach += Separate;
         BayDoor[] ownDoors = { owner };
         foreach (MountedMissile round in GetComponentsInChildren<MountedMissile>(true)) round.bayDoors = ownDoors;
         models = GetComponentsInChildren<MeshRenderer>(true);
@@ -731,7 +731,7 @@ internal sealed class MegaplaneCruisePallet : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (anchorPart != null) anchorPart.onPartDetached -= Separate;
+        if (anchorPart != null) anchorPart.OnDetach -= Separate;
         UpdateInterior(models, false);
     }
 
@@ -739,7 +739,8 @@ internal sealed class MegaplaneCruisePallet : MonoBehaviour
     // aft rack keeps only the graphics of rounds still in its shoes; the game owns all live weapons.
     private void Separate(UnitPart part)
     {
-        if (exposed) return;
+        // OnDetach also fires when a part further up breaks; only the anchor section's own break splits the pallet.
+        if (exposed || !part.attachInfo.Broken) return;
         exposed = true;
         if (rackPart == anchorPart || door == null || GameManager.IsHeadless) return;
         Transform wreck = new GameObject("CruisePalletWreck").transform;

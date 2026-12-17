@@ -212,7 +212,7 @@ internal sealed partial class VanguardFlight
 
     private void InitAsat()
     {
-        Vector3 velocity = launcher != null && launcher.rb != null ? launcher.rb.velocity : missile.transform.forward * missile.speed;
+        Vector3 velocity = launcher != null && launcher.rb != null ? launcher.rb.linearVelocity : missile.transform.forward * missile.speed;
         asatShortfall = ApogeeRules.Verdict(launchPos.y, velocity, LevelInfo.GetSpeedOfSound(launchPos.y));
         asatLaunchDirection = velocity.sqrMagnitude > 1f ? velocity.normalized : missile.transform.forward;
         asatClimb = ApogeeRules.ClimbDirection(bearing);

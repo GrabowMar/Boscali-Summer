@@ -1150,12 +1150,12 @@ internal sealed class Sv78Animator : MonoBehaviour
             if (aircraft.weaponManager != null && aircraft.weaponManager.hardpointSets != null)
             {
                 for (int i = 0; i < aircraft.weaponManager.hardpointSets.Length && code == 0; i++)
-                    CheckMount(aircraft.weaponManager.hardpointSets[i]?.weaponMount);
+                    CheckMount(aircraft.weaponManager.hardpointSets[i]?.mount.WeaponMount);
             }
-            if (code == 0 && aircraft.loadout != null && aircraft.loadout.weapons != null)
+            if (code == 0 && aircraft.loadout != null && aircraft.loadout.mounts != null)
             {
-                for (int i = 0; i < aircraft.loadout.weapons.Count && code == 0; i++)
-                    CheckMount(aircraft.loadout.weapons[i]);
+                for (int i = 0; i < aircraft.loadout.mounts.Count && code == 0; i++)
+                    CheckMount(aircraft.loadout.mounts[i].WeaponMount);
             }
         }
 

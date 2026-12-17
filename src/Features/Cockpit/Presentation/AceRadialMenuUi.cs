@@ -97,7 +97,7 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
             if (!StillValid()) controller.Cancel();
             else
             {
-                if (!input.OpenHeld(key, radial) || now - pressedAt >= PlayerSettings.clickDelay) AceRadialInputGuard.TakeKeyboard();
+                if (!input.OpenHeld(key, radial) || now - pressedAt >= PlayerSettings.pressDelay) AceRadialInputGuard.TakeKeyboard();
                 controller.Step(input.Sample(key, radial, true, now));
                 RunCommands(now);
             }

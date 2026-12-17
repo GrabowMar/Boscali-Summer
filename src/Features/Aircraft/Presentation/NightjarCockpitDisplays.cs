@@ -311,7 +311,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         RadarAltitudeMetres = Mathf.Max(0f, aircraft.radarAlt);
         float soundSpeed = LevelInfo.GetSpeedOfSound(AltitudeMetres);
         Mach = soundSpeed > .01f ? aircraft.speed / soundSpeed : 0f;
-        VerticalSpeed = aircraft.rb.velocity.y;
+        VerticalSpeed = aircraft.rb.linearVelocity.y;
         PackFitted = NightjarBooster.IsFitted(aircraft);
         NightjarRocket rocket = PackFitted ? MountedPack() : null;
         ReserveSeconds = rocket != null ? rocket.SecondsRemaining : 0f;

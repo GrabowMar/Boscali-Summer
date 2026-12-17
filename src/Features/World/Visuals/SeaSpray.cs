@@ -63,7 +63,7 @@ internal sealed class SeaSpray
                 if ((at - eye).sqrMagnitude > Reach * Reach) continue;
                 if (plane.radarAlt < height - 3f) continue;
                 float radius = plane.maxRadius, speed = plane.speed;
-                Vector3 velocity = plane.rb.velocity;
+                Vector3 velocity = plane.rb.linearVelocity;
                 Vector2 flat = new Vector2(velocity.x, velocity.z);
                 float wash = SeaState.WashIntensity(height, radius);
                 if (wash > 0.01f) AddWash(plane, at, flat, radius, height, speed, wash);
@@ -259,7 +259,7 @@ internal sealed class SeaSpray
             if (ship == null || ship.rb == null || ship.disabled) continue;
             Vector3 pos = ship.transform.position;
             if ((pos - eye).sqrMagnitude > BowReach * BowReach) continue;
-            Vector3 vel = ship.rb.velocity;
+            Vector3 vel = ship.rb.linearVelocity;
             Vector2 flat = new Vector2(vel.x, vel.z);
             float speed = flat.magnitude;
             float bow = SeaState.ShipBowSprayIntensity(speed, waveHeight, stormIntensity);
@@ -320,7 +320,7 @@ internal sealed class SeaSpray
             if (height < 0.2f || height > 28f || m.radarAlt < height - 3f) continue;
             if ((at - eye).sqrMagnitude > MissileReach * MissileReach) continue;
 
-            Vector3 vel = m.rb.velocity;
+            Vector3 vel = m.rb.linearVelocity;
             Vector2 flat = new Vector2(vel.x, vel.z);
             float speed = flat.magnitude;
             float spray = SeaState.MissileSprayIntensity(height, speed);

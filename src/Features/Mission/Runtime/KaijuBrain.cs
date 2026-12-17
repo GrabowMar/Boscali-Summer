@@ -292,14 +292,13 @@ internal sealed class KaijuBrain
         GlobalPosition at = Body.SpotWorld(i).ToGlobalPosition();
         GameObject go = UnityEngine.Object.Instantiate(KaijuAssets.Node);
         // Spawn far above terrain during OnStartServer so Building.CheckBuildingsBelow never binds to buildings below;
-        // Building.OnStartClient immediately resets position to NetworkstartPosition (at).
+        // KaijuBody then pins the node to its spot (Body.Attach below, ScanNodes on clients).
         go.transform.SetPositionAndRotation(at.ToLocalPosition() + Vector3.up * 5000f, Quaternion.identity);
         Building node = go.GetComponent<Building>();
         node.NetworkHQ = hq;
         node.NetworkUniqueName = KaijuBody.NodePrefix + gen + ":" + i;
-        node.NetworkstartPosition = at;
-        node.NetworkstartRotation = Quaternion.identity;
-        node.NetworkunitName = "KAIJU " + spot.Name;
+        // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
+        node.unitName = "KAIJU " + spot.Name;
         spawner.ServerObjectManager.Spawn(go.GetComponent<Mirage.NetworkIdentity>());
 
         float k = settings.Toughness.Value * (spot.Kind == Weakspot.Heart ? 3f : 1f);

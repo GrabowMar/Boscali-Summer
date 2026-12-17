@@ -121,7 +121,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         foreach (Transform g in liftGlows) if (g != null && g.gameObject.activeSelf != glow) g.gameObject.SetActive(glow);
 
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
-        ForwardSpeed = Vector3.Dot(rb.velocity, forward);
+        ForwardSpeed = Vector3.Dot(rb.linearVelocity, forward);
         ControlInputs input = aircraft.GetInputs();
         float speedWindow = Mathf.InverseLerp(30f, 45f, ForwardSpeed) * Mathf.InverseLerp(107f, 78f, ForwardSpeed);
         float demand = !aircraft.disabled && aircraft.NetworkgearDeployed
@@ -146,7 +146,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float dt = Time.fixedDeltaTime;
         float wingL = damage != null ? damage.LiftL : 1f, wingR = damage != null ? damage.LiftR : 1f;
         float pitchAuth = damage != null ? damage.PitchAuthority : 1f, yawAuth = damage != null ? damage.YawAuthority : 1f;
-        Vector3 v = rb.velocity;
+        Vector3 v = rb.linearVelocity;
         float flatSpeed = Mathf.Max(new Vector2(v.x, v.z).magnitude, 30f);
         // Native aircraft keep flying until they hit the ground; an untrimmable hull falls the same way a dead one does.
         if (aircraft.disabled || damage != null && damage.Crippled) { Crash(dt, wingL, wingR, flatSpeed); return; }
@@ -226,7 +226,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
     {
         crash += dt;
         float support = Mathf.Clamp01(1f - crash / CrashFade) * .85f;
-        Vector3 v = rb.velocity;
+        Vector3 v = rb.linearVelocity;
         rb.AddForce(-Physics.gravity * support + Vector3.up * (v.y < 0f ? v.y * v.y * SinkDrag : 0f), ForceMode.Acceleration);
         // The more lopsided the wreck, the harder it rolls into the dead wing and the steeper it noses over;
         // the attitude hold slackens as it goes, so a long fall ends tumbling rather than gliding.
@@ -421,7 +421,7 @@ internal sealed class MegaplaneDefence : MonoBehaviour
 
         int tracked = 0;
         Vector3 at = aircraft.transform.position;
-        Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        Vector3 velocity = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
         List<Missile> missiles = ThreatScan.ActiveMissiles();
         for (int i = 0; i < missiles.Count; i++)
         {
@@ -449,7 +449,7 @@ internal sealed class MegaplaneDefence : MonoBehaviour
             (target.transform.position - at).sqrMagnitude <= EscortRange * EscortRange)
             return true;
 
-        Vector3 missileVelocity = missile.rb != null ? missile.rb.velocity : missile.startingVelocity;
+        Vector3 missileVelocity = missile.rb != null ? missile.rb.linearVelocity : missile.startingVelocity;
         Vector3 relativeVelocity = missileVelocity - velocity;
         float speedSquared = relativeVelocity.sqrMagnitude;
         float closing = -Vector3.Dot(offset, relativeVelocity);

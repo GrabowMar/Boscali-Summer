@@ -45,7 +45,7 @@ internal sealed class AegisCountermeasure : Countermeasure, ICountermeasureCapac
         if (aircraft != null || carrier == null) return;
 
         mount = hardpoint;
-        if (mount.part != null) mount.part.onPartDetached += OnHardpointDetached;
+        if (mount.part != null) mount.part.OnDetach += OnHardpointDetached;
         displayName = AegisIntercept.DisplayName;
         displayImage = cell.info != null ? cell.info.weaponIcon : null;
         ammo = MaxAmmo = GetComponentsInChildren<MountedMissile>(true).Length;
@@ -155,7 +155,7 @@ internal sealed class AegisCountermeasure : Countermeasure, ICountermeasureCapac
 
     public override void OnDestroy()
     {
-        if (mount?.part != null) mount.part.onPartDetached -= OnHardpointDetached;
+        if (mount?.part != null) mount.part.OnDetach -= OnHardpointDetached;
         if (aircraft != null) AegisTrigger.UnregisterPod(aircraft, this);
         base.OnDestroy();
     }
@@ -284,7 +284,7 @@ internal static class AegisTrigger
     {
         CandidateMissiles.Clear();
         GlobalPosition hostPos = aircraft.GlobalPosition();
-        Vector3 hostVel = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        Vector3 hostVel = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
         List<Unit> units = UnitRegistry.allUnits;
         int count = 0;
 
@@ -294,7 +294,7 @@ internal static class AegisTrigger
             if (m.definition != null && VanguardKeys.RoleOf(m.definition.jsonKey) == VanguardRole.Interceptor) continue;
 
             if (count >= candidateBuf.Length) Array.Resize(ref candidateBuf, candidateBuf.Length * 2);
-            Vector3 mVel = m.rb != null ? m.rb.velocity : Vector3.zero;
+            Vector3 mVel = m.rb != null ? m.rb.linearVelocity : Vector3.zero;
             candidateBuf[count] = new AegisThreat
             {
                 RelativePosition = m.GlobalPosition() - hostPos,
@@ -360,9 +360,9 @@ internal sealed partial class VanguardFlight
             return;
         }
         GlobalPosition tPos = target.GlobalPosition();
-        Vector3 tVel = target.rb != null ? target.rb.velocity : Vector3.zero;
+        Vector3 tVel = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
         Vector3 rel = tPos - pos;
-        float closing = Mathf.Max(100f, -Vector3.Dot(tVel - missile.rb.velocity, rel.normalized));
+        float closing = Mathf.Max(100f, -Vector3.Dot(tVel - missile.rb.linearVelocity, rel.normalized));
         float tgo = Mathf.Clamp(rel.magnitude / closing, 0f, 4f);
         missile.SetAimpoint(tPos + tVel * tgo, tVel);
     }
@@ -371,7 +371,7 @@ internal sealed partial class VanguardFlight
     {
         if (target == null || target.disabled) return;
         Rigidbody rb = missile.rb;
-        Vector3 tVel = target.rb != null ? target.rb.velocity : Vector3.zero;
+        Vector3 tVel = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
         Vector3 to = target.GlobalPosition() + tVel * 0.5f - missile.GlobalPosition();
         if (to.sqrMagnitude < 1f) return;
         Quaternion want = Quaternion.LookRotation(to.normalized, Vector3.up);
@@ -385,7 +385,7 @@ internal sealed partial class VanguardFlight
         Vector3 relative = target.GlobalPosition() - missile.GlobalPosition();
         if (missile.IsServer && missile.timeSinceSpawn >= AegisEnvelope.ArmSeconds && hasInterceptSample)
         {
-            Vector3 closing = (target.rb != null ? target.rb.velocity : Vector3.zero) - missile.rb.velocity;
+            Vector3 closing = (target.rb != null ? target.rb.linearVelocity : Vector3.zero) - missile.rb.linearVelocity;
             if (target is Missile threat && AegisEnvelope.Contact(previousInterceptRelative, relative, AegisEnvelope.ProximityRadius))
             {
                 float damage = Mathf.Max(AegisSnap.Damage(missile.pierceDamage, closing.magnitude, 1f), AegisIntercept.MinKillDamage);

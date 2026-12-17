@@ -592,7 +592,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     private void DeployHalo(Aircraft aircraft, MountedTroops troops, WeaponStation station, int aboard, Unit target, GlobalPosition aimpoint)
     {
         int dropCount = TroopDeploymentMath.ComputeDropSize(aboard, Mathf.Clamp(urban.TroopsPerDeploy.Value, 2, HaloGlidePlan.MaxJumpers));
-        Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : aircraft.transform.forward * 60f;
+        Vector3 velocity = aircraft.rb != null ? aircraft.rb.linearVelocity : aircraft.transform.forward * 60f;
 
         Vector3 exit = ComputeCargoDropExitPosition(aircraft, dropCount) + velocity * HaloRampSeconds;
 
@@ -830,7 +830,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     public bool CanExfil(Aircraft aircraft)
     {
         if (aircraft == null || aircraft.disabled || aircraft.rb == null) return false;
-        if (!IsIbisAircraft(aircraft) || aircraft.rb.velocity.magnitude >= ExfilMaxSpeed || Bench(aircraft) == null)
+        if (!IsIbisAircraft(aircraft) || aircraft.rb.linearVelocity.magnitude >= ExfilMaxSpeed || Bench(aircraft) == null)
             return false;
         Vector3 origin = aircraft.transform.position;
         if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, FastRopePlan.RappelMaxHeight + 10f,

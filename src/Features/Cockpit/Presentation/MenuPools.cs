@@ -190,7 +190,7 @@ internal sealed class MenuTextPool : IMenuMetrics
         {
             probe = NewLabel("Probe");
             probe.gameObject.SetActive(false);
-            probe.enableWordWrapping = false;
+            probe.textWrappingMode = TextWrappingModes.NoWrap;
         }
         probe.font = Face(Strong(font));
         probe.fontSize = MenuFonts.Size(font);
@@ -287,7 +287,7 @@ internal sealed class MenuTextPool : IMenuMetrics
         rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.zero; rt.pivot = Vector2.zero;
         var label = go.GetComponent<TextMeshProUGUI>();
         label.font = Face(false);
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Ellipsis;
         label.richText = false;
         label.raycastTarget = false;

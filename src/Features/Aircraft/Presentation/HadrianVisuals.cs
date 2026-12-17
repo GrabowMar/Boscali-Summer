@@ -276,7 +276,7 @@ internal sealed class HadrianVisuals : MonoBehaviour
     {
         wingKitDetached = true;
         if (wingKit == null || Application.isBatchMode || Datum.origin == null) return;
-        Vector3 vel = missile.rb != null ? missile.rb.velocity : body.forward * HadrianProfile.SeparateSpeed;
+        Vector3 vel = missile.rb != null ? missile.rb.linearVelocity : body.forward * HadrianProfile.SeparateSpeed;
         VfxBuild.DetachDebris(
             wingKit,
             mass: 35f,

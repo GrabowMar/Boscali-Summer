@@ -224,9 +224,8 @@ internal static class GameRefs
             typeof(Spawner), nameof(Spawner.SpawnUnit),
             new[] { typeof(UnitDefinition), typeof(Vector3), typeof(Quaternion), typeof(Vector3), typeof(Unit), typeof(NuclearOption.Networking.Player) });
 
-        public static readonly MethodInfo FactoryProduceUnit = Reflect.TryMethod(typeof(Factory), "ProduceUnit");
-
-        public static readonly MethodInfo FactoryProduceWarhead = Reflect.TryMethod(typeof(Factory), "ProduceWarhead");
+        // Game 0.35: one Produce tick (every second) makes units and warheads; 0.34 had ProduceUnit and ProduceWarhead.
+        public static readonly MethodInfo FactoryProduce = Reflect.TryMethod(typeof(Factory), "Produce");
 
         public static readonly MethodInfo MountedTroopsFire = Reflect.TryMethod(
             typeof(MountedTroops), nameof(MountedTroops.Fire));
@@ -557,8 +556,6 @@ internal static class GameRefs
         public static readonly FieldInfo TurbojetThrustVectoringMaxAirspeed = Reflect.Field(typeof(Turbojet), "thrustVectoringMaxAirspeed");
         public static readonly FieldInfo TurbojetMinDensity = Reflect.Field(typeof(Turbojet), "minDensity");
         public static readonly FieldInfo TurbojetSplitThrustFactor = Reflect.Field(typeof(Turbojet), "splitThrustFactor");
-        public static readonly FieldInfo TurbojetTurbineAudio = Reflect.Field(typeof(Turbojet), "turbineAudio");
-        public static readonly FieldInfo TurbojetTurbineMaxPitch = Reflect.Field(typeof(Turbojet), "turbineMaxPitch");
         public static readonly FieldInfo TurbojetMinRPM = Reflect.Field(typeof(Turbojet), "minRPM");
         public static readonly FieldInfo TurbojetMaxRPM = Reflect.Field(typeof(Turbojet), "maxRPM");
         public static readonly FieldInfo TurbojetSpoolRate = Reflect.Field(typeof(Turbojet), "spoolRate");
@@ -746,7 +743,7 @@ internal static class GameRefs
             typeof(Vector3), nameof(Vector3.zero));
 
         public static readonly MethodInfo RigidbodyVelocitySetter = AccessTools.PropertySetter(
-            typeof(Rigidbody), nameof(Rigidbody.velocity));
+            typeof(Rigidbody), nameof(Rigidbody.linearVelocity));
 
         public static readonly MethodInfo RepairerSearchForRepair = Reflect.TryMethod(
             typeof(Repairer), "SearchForRepair", Type.EmptyTypes);
@@ -765,7 +762,7 @@ internal static class GameRefs
 
         public static readonly MethodInfo CombatAiAnalyzeTarget = Reflect.TryMethod(
             typeof(CombatAI), nameof(CombatAI.AnalyzeTarget),
-            new[] { typeof(WeaponStation), typeof(Unit), typeof(TrackingInfo), typeof(float), typeof(float), typeof(float) });
+            new[] { typeof(WeaponStation), typeof(Unit), typeof(TrackingInfo), typeof(bool).MakeByRefType(), typeof(float), typeof(float), typeof(float) });
 
         public static readonly MethodInfo CaptureUpdate = Reflect.TryMethod(
             typeof(Capture), "Update", Type.EmptyTypes);
@@ -991,8 +988,7 @@ internal static class GameRefs
         Check(NativeCore.DamageEffectsBlastFrag, "DamageEffects.BlastFrag", missing);
         Check(NativeCore.BlastManagerAddBlast, "BlastManager.AddBlast", missing);
         Check(NativeCore.SpawnerSpawnUnit, "Spawner.SpawnUnit", missing);
-        Check(NativeCore.FactoryProduceUnit, "Factory.ProduceUnit", missing);
-        Check(NativeCore.FactoryProduceWarhead, "Factory.ProduceWarhead", missing);
+        Check(NativeCore.FactoryProduce, "Factory.Produce", missing);
         Check(NativeCore.MountedTroopsFire, "MountedTroops.Fire", missing);
         Check(NativeCore.RearmerOnInitialize, "Rearmer.Rearmer_OnInitialize", missing);
         Check(NativeCore.RearmerOnUnitDisabled, "Rearmer.Rearmer_OnUnitDisabled", missing);
@@ -1146,8 +1142,6 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.TurbojetThrustVectoringMaxAirspeed, typeof(float), "Turbojet.thrustVectoringMaxAirspeed", missing);
         CheckFieldType(AircraftRefs.TurbojetMinDensity, typeof(float), "Turbojet.minDensity", missing);
         CheckFieldType(AircraftRefs.TurbojetSplitThrustFactor, typeof(float), "Turbojet.splitThrustFactor", missing);
-        CheckFieldType(AircraftRefs.TurbojetTurbineAudio, typeof(AudioSource), "Turbojet.turbineAudio", missing);
-        CheckFieldType(AircraftRefs.TurbojetTurbineMaxPitch, typeof(float), "Turbojet.turbineMaxPitch", missing);
         CheckFieldType(AircraftRefs.TurbojetMinRPM, typeof(float), "Turbojet.minRPM", missing);
         CheckFieldType(AircraftRefs.TurbojetMaxRPM, typeof(float), "Turbojet.maxRPM", missing);
         CheckFieldType(AircraftRefs.TurbojetSpoolRate, typeof(float), "Turbojet.spoolRate", missing);
@@ -1252,7 +1246,7 @@ internal static class GameRefs
         Check(TheaterAndAiRefs.Vector3UpGetter, "Vector3.get_up", missing);
         Check(TheaterAndAiRefs.UnitRbGetter, "Unit.get_rb", missing);
         Check(TheaterAndAiRefs.Vector3ZeroGetter, "Vector3.get_zero", missing);
-        Check(TheaterAndAiRefs.RigidbodyVelocitySetter, "Rigidbody.set_velocity", missing);
+        Check(TheaterAndAiRefs.RigidbodyVelocitySetter, "Rigidbody.set_linearVelocity", missing);
         Check(TheaterAndAiRefs.RepairerSearchForRepair, "Repairer.SearchForRepair", missing);
         Check(TheaterAndAiRefs.TurretSetTargetFromController, "Turret.SetTargetFromController", missing);
         Check(TheaterAndAiRefs.TurretOnCompleteScan, "Turret.Turret_OnCompleteScan", missing);

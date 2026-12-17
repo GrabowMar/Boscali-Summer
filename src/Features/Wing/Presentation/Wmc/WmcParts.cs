@@ -213,7 +213,7 @@ internal sealed class WmcNameField : AvPart
         if (multiline)
         {
             input.lineType = TMP_InputField.LineType.MultiLineNewline;
-            foreach (TMP_Text t in inner.Rect.GetComponentsInChildren<TMP_Text>(true)) { t.enableWordWrapping = true; t.alignment = TextAlignmentOptions.TopLeft; }
+            foreach (TMP_Text t in inner.Rect.GetComponentsInChildren<TMP_Text>(true)) { t.textWrappingMode = TextWrappingModes.Normal; t.alignment = TextAlignmentOptions.TopLeft; }
         }
         input.onEndEdit.AddListener(OnEndEdit);
         input.onSelect.AddListener(_ => OnFocus());

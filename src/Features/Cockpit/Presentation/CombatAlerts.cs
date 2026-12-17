@@ -149,7 +149,7 @@ internal sealed class CombatAlerts
             inputs.Seeker = c.Seeker;
             inputs.MissileTtiS = c.TtiS;
         }
-        float radarAlt = aircraft.radarAlt, climb = aircraft.rb != null ? aircraft.rb.velocity.y : 0f;
+        float radarAlt = aircraft.radarAlt, climb = aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f;
         inputs.PullUp = AlertBoard.PullUp(HudCues.Terrain(radarAlt, climb), climb, aircraft.gearState == LandingGear.GearState.LockedExtended);
         inputs.GroundS = climb < 0f ? radarAlt / -climb : float.NaN;
         inputs.Fire = (frame.Damage.Flags & DamageFlags.Fire) != 0;
@@ -380,11 +380,11 @@ internal sealed class CombatAlerts
         b.Clear();
         ringPool.BeginFrame();
         float rx = ThreatRing.WidthShare * w, ry = ThreatRing.HeightShare * h;
-        Vector3 ownPos = aircraft.transform.position, ownVelocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        Vector3 ownPos = aircraft.transform.position, ownVelocity = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
         int n = threats.LiveMissiles(missiles, numbers), used = 0, taken = 0, placed = 0;
         for (int i = 0; i < n; i++)
         {
-            Vector3 rel = missiles[i].transform.position - ownPos, velocity = missiles[i].rb != null ? missiles[i].rb.velocity : Vector3.zero;
+            Vector3 rel = missiles[i].transform.position - ownPos, velocity = missiles[i].rb != null ? missiles[i].rb.linearVelocity : Vector3.zero;
             float range = rel.magnitude;
             ttis[i] = ThreatWatch.Tti(range, range > 1f ? -Vector3.Dot(velocity - ownVelocity, rel / range) : float.NaN, velocity.magnitude);
         }

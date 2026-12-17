@@ -270,7 +270,7 @@ internal sealed class WmcMapInput
         if (n > 0) { speed = v / n; return sum * (1f / n); }
         Aircraft player = w.Player;
         if (player == null) return Vec3.Zero;
-        speed = player.rb != null ? player.rb.velocity.magnitude : 0f;
+        speed = player.rb != null ? player.rb.linearVelocity.magnitude : 0f;
         return player.GlobalPosition().ToVec3();
     }
 
@@ -622,7 +622,7 @@ internal sealed class WmcMapOverlay
         t.color = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
         t.isTextObjectScaleStatic = false;
         t.raycastTarget = false;
-        t.enableWordWrapping = false;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
         RectTransform rt = t.rectTransform;
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);

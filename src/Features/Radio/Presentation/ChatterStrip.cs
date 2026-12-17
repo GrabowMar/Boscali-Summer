@@ -84,7 +84,7 @@ internal sealed class ChatterStrip
         for (int i = 0; i < Rows; i++)
         {
             TextMeshProUGUI text = Label("Row" + i, LeftHudStack.BodySize);
-            text.enableWordWrapping = true;
+            text.textWrappingMode = TextWrappingModes.Normal;
             text.overflowMode = TextOverflowModes.Overflow;
             rows[i].Text = text;
         }
@@ -206,7 +206,7 @@ internal sealed class ChatterStrip
         text.characterSpacing = HudType.Tracking(HudType.StepOf(size));
         text.fontSize = size;
         text.fontStyle = FontStyles.Normal;
-        text.enableKerning = false;
+        text.fontFeatures.Remove(UnityEngine.TextCore.OTL_FeatureTag.kern);
         text.richText = true;
         return text;
     }

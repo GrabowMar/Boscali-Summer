@@ -323,7 +323,6 @@ internal static class Sv78TransportStores
         aircraft.weaponManager.hardpointSets = sets.ToArray();
 
         // Standard combat & special-operations loadouts (Preset 0 = SOF ASSAULT armed with gun + AGMs + AAMs + 8 SOF!)
-        var loadouts = new List<Loadout>(6);
         var standards = new List<StandardLoadout>(6);
 
         void AddPreset(string name, float fuel, WeaponMount gun, string inbKey, string midKey, WeaponMount cabin)
@@ -344,8 +343,7 @@ internal static class Sv78TransportStores
             }
             if (hpCabin != null) list.Add(cabin);
 
-            var lo = new Loadout { weapons = list };
-            loadouts.Add(lo);
+            var lo = new Loadout(list.ConvertAll(Loadout.Mount.FromWeaponMountSafe));
             standards.Add(new StandardLoadout { Name = name, loadout = lo, FuelRatio = fuel });
         }
 
@@ -359,7 +357,8 @@ internal static class Sv78TransportStores
             AddPreset("STEALTH CARGO", 1.00f, chinGunMount, null, "AAM1_single", supplyMount);
         AddPreset("CLEAN STEALTH", 1.00f, chinGunMount, null, null, defaultTroops);
 
-        parameters.loadouts = loadouts;
+        // GUNSHIP / CAS stays the default player fit (it was loadouts[1] before 0.35).
+        parameters.DefaultPlayerLoadout = standards[1].loadout;
         parameters.StandardLoadouts = standards.ToArray();
     }
 

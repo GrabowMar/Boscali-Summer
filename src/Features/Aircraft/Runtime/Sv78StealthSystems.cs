@@ -39,9 +39,8 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
     private JetNozzle[] engineNozzles = Array.Empty<JetNozzle>();
     private float[] baseIrMin = Array.Empty<float>();
     private float[] baseIrMax = Array.Empty<float>();
-    private float[] baseThrustVolume = Array.Empty<float>();
-    private AudioSource turbineAudio;
-    private float baseTurbineVolume;
+    private Turbofan turbofan;
+    private float baseTurbineVolume, baseFlightVolume;
     private float appliedRcsDelta;
     private float nextLzScanTime;
     private float nextGhostJamPulse;
@@ -93,20 +92,15 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         if (duct != null && duct.nozzles != null) engineNozzles = duct.nozzles;
         baseIrMin = new float[engineNozzles.Length];
         baseIrMax = new float[engineNozzles.Length];
-        baseThrustVolume = new float[engineNozzles.Length];
         for (int i = 0; i < engineNozzles.Length; i++)
         {
             if (engineNozzles[i] == null) continue;
             baseIrMin[i] = engineNozzles[i].IRMin;
             baseIrMax[i] = engineNozzles[i].IRMax;
-            baseThrustVolume[i] = engineNozzles[i].thrustMaxVolume;
         }
-        Turbofan engine = GetComponentInChildren<Turbofan>(true);
-        if (engine != null && engine.turbineAudio != null)
-        {
-            turbineAudio = engine.turbineAudio;
-            baseTurbineVolume = turbineAudio.volume;
-        }
+        if (aircraft != null) baseFlightVolume = aircraft.flightSoundVolume;
+        turbofan = GetComponentInChildren<Turbofan>(true);
+        if (turbofan != null) baseTurbineVolume = turbofan.turbineAudioVolume;
     }
 
     private void OnDestroy()
@@ -215,8 +209,9 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         }
     }
 
-    // AURA-1 IR shelf and Q-Rotor scale the inputs JetNozzle.Thrust reads (IR range, peak volume) instead of its outputs,
-    // so suppression holds whatever order the scripts run in and tracks throttle. Flares are never touched.
+    // AURA-1 IR shelf and Q-Rotor scale the inputs the game reads (JetNozzle IR range, the aircraft's flight sound volume,
+    // the turbofan's spool volume) instead of its outputs, so suppression holds whatever order the scripts run in and
+    // tracks throttle. Flares are never touched.
     private void ApplyLiveIrAndAudio()
     {
         float irScale = state.CurrentIrScale;
@@ -227,10 +222,11 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
             if (nozzle == null) continue;
             nozzle.IRMin = baseIrMin[i] * irScale;
             nozzle.IRMax = baseIrMax[i] * irScale;
-            nozzle.thrustMaxVolume = baseThrustVolume[i] * volScale;
         }
-        // Turbofan only sets pitch on its turbine loop, so its volume is ours to scale.
-        if (turbineAudio != null) turbineAudio.volume = baseTurbineVolume * volScale;
+        // shortcut: Aircraft.UpdateAudio leaves its low-exhaust and distant layers out of flightSoundVolume, so Q-Rotor no
+        // longer silences the whole roar; scale those sources after UpdateAudio if Q-Rotor sounds too loud from afar.
+        aircraft.flightSoundVolume = baseFlightVolume * volScale;
+        if (turbofan != null) turbofan.turbineAudioVolume = baseTurbineVolume * volScale;
     }
 
     private Missile FindNearestIrThreat(out float bestDist)

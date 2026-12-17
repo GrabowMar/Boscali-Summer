@@ -17,12 +17,12 @@ internal static class MapBuilder
     private const int MapPrefix = 77;
     private static GameObject holder;
 
-    public static MapSettings Build(MapEntry entry, MapSettingsManager manager)
+    public static MapSettings Build(MapEntry entry, MapSettings[] vanilla)
     {
         MapManifest manifest = entry.Manifest;
         try
         {
-            MapSettings donor = manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab)).Select(m => m.Prefab).FirstOrDefault();
+            MapSettings donor = vanilla.FirstOrDefault();
             var asset = entry.Bundle.LoadAsset<GameObject>("MapRoot");
             if (donor == null || asset == null)
             {
@@ -44,20 +44,18 @@ internal static class MapBuilder
             Fill(settings, entry, donor);
             if (entry.Manifest.terrain != null) GpuTerrain(root.transform, entry);
             int chunks = MarkTerrain(root.transform.Find("Terrain"), entry.Manifest.terrain != null);
-            MapGround.Dress(root.transform.Find("Terrain"), entry, manager);
-            List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, manager);
-            NetworkIdentity towns = MapTowns.Begin(root.transform, manager);
+            MapGround.Dress(root.transform.Find("Terrain"), entry, vanilla);
+            List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, vanilla);
+            NetworkIdentity towns = MapTowns.Begin(root.transform, vanilla);
             if (towns != null) identities.Add(towns);
             int strips = identities.Count(i => i != null && i.GetComponent<Airbase>() != null);
-            var network = root.AddComponent<NetworkMap>();
-            network.MapPrefix = MapPrefix;
-            network.NetworkObjects = identities.ToArray();
-            settings.NetworkMap = network;
+            // shortcut: game 0.35 dropped NetworkMap (MapLoader spawns the scene's network objects itself), so these airbases and
+            // towns are not networked; the Phase 5.1 loader port must hand them to MapLoader.
             int lakes = Water(root.transform.Find("Water"));
             MapHorizon.Attach(root.transform);
             MapVault.Attach(root.transform);
-            MapTowns.DressRoads(root.transform.Find("Roads"), manager);
-            MapTowns.DressPlots(root.transform.Find("Plots"), manager);
+            MapTowns.DressRoads(root.transform.Find("Roads"), vanilla);
+            MapTowns.DressPlots(root.transform.Find("Plots"), vanilla);
             MapSharedTextures.BindPlotMaterials(root.transform, entry);
             int scenery = MapScenery.Place(root.transform, entry);
             int buildings = MapTowns.End();
@@ -229,12 +227,10 @@ internal static class MapBuilder
         return terrain.childCount;
     }
 
-    private static List<NetworkIdentity> BuildAirbases(Transform airfields, MapEntry entry, MapSettingsManager manager)
+    private static List<NetworkIdentity> BuildAirbases(Transform airfields, MapEntry entry, MapSettings[] vanilla)
     {
         MapManifest manifest = entry.Manifest;
         var identities = new List<NetworkIdentity>();
-        MapSettings[] vanilla = manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab))
-            .Select(m => m.Prefab).ToArray();
         Building[] fieldBuildings = vanilla.SelectMany(m => m.GetComponentsInChildren<Building>(true)).Where(b => b.MapAirbase != null).ToArray();
         Airbase[] donors = vanilla.SelectMany(m => m.GetComponentsInChildren<Airbase>(true))
             .Where(a => a.attachedUnit == null && a.runways != null && a.runways.Length > 0 && a.runways[0].Start != null && a.runways[0].End != null)
@@ -256,7 +252,7 @@ internal static class MapBuilder
             if (donor == null) donor = donors.OrderBy(a => Mathf.Abs(RunwaySpan(a.runways[0]) - strip.length)).First();
             if (strip.HasAirfieldPlan)
             {
-                MapAirfields.Build(manifest, n, pad, donor, identities, manager);
+                MapAirfields.Build(manifest, n, pad, donor, identities, vanilla);
                 continue;
             }
             foreach (Renderer baked in pad.GetComponentsInChildren<Renderer>(true)) baked.enabled = false;

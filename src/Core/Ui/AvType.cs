@@ -16,7 +16,7 @@ public static class AvType
         get
         {
             if (vanilla != null) return vanilla;
-            MFDScreen screen = Object.FindObjectOfType<MFDScreen>();
+            MFDScreen screen = Object.FindFirstObjectByType<MFDScreen>();
             if (screen != null && screen.label != null) vanilla = screen.label.font;
             if (vanilla == null) vanilla = TMP_Settings.defaultFontAsset;
             return vanilla;
@@ -101,7 +101,7 @@ public static class AvIcons
         go.transform.SetParent(parent, false);
         var t = go.AddComponent<TextMeshProUGUI>();
         t.alignment = TextAlignmentOptions.Center;
-        t.enableWordWrapping = false;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
         t.color = color;
         t.raycastTarget = false;

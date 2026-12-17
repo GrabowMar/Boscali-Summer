@@ -126,7 +126,7 @@ internal sealed class HoverHold : MonoBehaviour
             return;
         }
         Rigidbody rb = aircraft.rb;
-        Vector3 push = (hold.ToLocalPosition() - rb.position) * Stiffness - rb.velocity * Damping;
+        Vector3 push = (hold.ToLocalPosition() - rb.position) * Stiffness - rb.linearVelocity * Damping;
         rb.AddForce(Vector3.ClampMagnitude(push, MaxAcceleration), ForceMode.Acceleration);
     }
 }

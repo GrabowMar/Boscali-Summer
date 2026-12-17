@@ -63,7 +63,7 @@ internal sealed class HadrianController
         launcher = missile.owner;
         seed = unchecked((uint)missile.GetInstanceID()) % 997 / 997f;
         heading = bearing;
-        releaseSpeed = missile.rb != null ? missile.rb.velocity.magnitude : HadrianProfile.GlideSpeed;
+        releaseSpeed = missile.rb != null ? missile.rb.linearVelocity.magnitude : HadrianProfile.GlideSpeed;
 
         aim = landingZone ?? launchPos + bearing * HadrianProfile.Reach(Mathf.Max(0f, launchPos.y));
         if (!landingZone.HasValue) aim.y = 0f;
@@ -307,11 +307,11 @@ internal sealed class HadrianController
             nextProbe = age + PlanInterval;
             dry = ProbeGround(here, out groundPoint, out groundNormal);
             agl = here.y - groundPoint.y;
-            ProbeGround(here + heading * (rb.velocity.magnitude * AheadSeconds) + Vector3.up * 600f, out Vector3 ahead, out _);
+            ProbeGround(here + heading * (rb.linearVelocity.magnitude * AheadSeconds) + Vector3.up * 600f, out Vector3 ahead, out _);
             aheadAgl = here.y - ahead.y;
         }
 
-        float flatSpeed = new Vector2(rb.velocity.x, rb.velocity.z).magnitude;
+        float flatSpeed = new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude;
         HadrianPhase next = HadrianProfile.Next(phase, age, distToDrop, agl, flatSpeed, age - phaseAt, !noLz);
 
         // Low-altitude release edge case: if already on dry ground during Separate, proceed straight to Touchdown.
@@ -414,7 +414,7 @@ internal sealed class HadrianController
         climb = Mathf.Max(climb, -HadrianProfile.SinkLimit(Mathf.Min(height, agl) - floor));
 
         Vector3 desiredVel = heading * speed + Vector3.up * climb;
-        Vector3 accel = (desiredVel - rb.velocity) / dt;
+        Vector3 accel = (desiredVel - rb.linearVelocity) / dt;
         float lift = Mathf.Clamp(accel.y, -LiftLimit, LiftLimit);
         accel.y = 0f;
         float maxHoriz = Mathf.Sqrt(Mathf.Max(0f, HadrianProfile.MaxAccel * HadrianProfile.MaxAccel - lift * lift));
@@ -435,7 +435,7 @@ internal sealed class HadrianController
         // Smooth vertical braking to 6.5 m/s descent under cruciform tactical parachute.
         float targetSink = agl < 4f ? Mathf.Lerp(2.5f, HadrianProfile.ChuteSinkSpeed, agl / 4f) : HadrianProfile.ChuteSinkSpeed;
         Vector3 desiredVel = horizVel + Vector3.down * targetSink;
-        Vector3 accel = Vector3.ClampMagnitude((desiredVel - rb.velocity) / dt, HadrianProfile.MaxAccel);
+        Vector3 accel = Vector3.ClampMagnitude((desiredVel - rb.linearVelocity) / dt, HadrianProfile.MaxAccel);
         Push(rb, accel);
 
         // Keep Fenrir level and facing into the drop heading with subtle parachute sway.
@@ -449,7 +449,7 @@ internal sealed class HadrianController
     private void PinOnGround(Rigidbody rb)
     {
         Vector3 rest = restPos.ToLocalPosition();
-        rb.velocity = Vector3.zero;
+        rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         rb.MovePosition(rest);
         rb.MoveRotation(restRot);
@@ -526,5 +526,5 @@ internal sealed class HadrianController
         return false;
     }
 
-    private void Detonate() => missile.Detonate(missile.rb != null ? missile.rb.velocity : Vector3.zero, false, false);
+    private void Detonate() => missile.Detonate(missile.rb != null ? missile.rb.linearVelocity : Vector3.zero, false, false);
 }

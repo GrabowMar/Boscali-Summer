@@ -194,19 +194,9 @@ internal sealed class VanillaSoundtrackCatalog
 
         var clips = new List<AudioClip>();
         var clipIds = new HashSet<int>();
+        // shortcut: 0.35 removed MapSettingsManager and loads each map as its own scene, so only the loaded map's faction
+        // music is listed; add the other maps' tracks again if the game exposes them without loading their scenes.
         AddMapTracks(map, factions, clips, clipIds);
-
-        try
-        {
-            MapSettingsManager manager = MapSettingsManager.i;
-            MapSettingsManager.Map[] maps = manager != null ? manager.Maps : null;
-            for (int i = 0; maps != null && i < maps.Length && clips.Count < MaximumClips; i++)
-                AddMapTracks(maps[i] != null ? maps[i].Prefab : null, factions, clips, clipIds);
-        }
-        catch (Exception ex)
-        {
-            ModLog.WarnOnce("RadioLibrary.OtherMapTracks", ex);
-        }
 
         // Use music references only. The game's loaded audio also contains effects and speech.
         MusicManager music = SoundManager.i != null ? SoundManager.i.Music : null;

@@ -362,7 +362,7 @@ internal static class FactionPoliticsUi
                 laneTiers[n.Lane] = Mathf.Max(laneTiers[n.Lane], n.Tier + 1);
                 if (n.Status == WarFocusStatus.Completed) tierDone[n.Lane * MaxTiers + n.Tier] = true;
 
-                c.Title.enableWordWrapping = !fork;
+                c.Title.textWrappingMode = fork ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
                 AvText.Set(c.Title, n.Title);
                 bool active = n.Status == WarFocusStatus.Active;
                 AvLay.Show(c.Clock, active);

@@ -606,7 +606,7 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         Vector3 forward = body.forward;
         float heading = Mathf.Repeat(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 360f);
         var flight = new Vector4(aircraft.speed * 3.6f, Mathf.Max(0f, aircraft.radarAlt),
-            aircraft.rb != null ? aircraft.rb.velocity.y : 0f, heading);
+            aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f, heading);
         var attitude = new Vector4(up.x, up.y, up.z, 1f);
         var conversion = drive == null ? Vector4.zero :
             new Vector4(drive.TiltDeg, drive.RotorRpmRatio * 100f, drive.FoldDeg * (100f / 90f),
@@ -969,7 +969,7 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
 
         // Resolve speed over ground along the heading, not the tilted body.
         // A vertical descent while pitched or banked must show zero drift.
-        Vector3 velocity = aircraft.rb.velocity;
+        Vector3 velocity = aircraft.rb.linearVelocity;
         Vector3 forward = Vector3.ProjectOnPlane(aircraft.transform.forward, Vector3.up);
         if (forward.sqrMagnitude < .0001f)
             forward = Vector3.Cross(aircraft.transform.right, Vector3.up);
@@ -1023,7 +1023,7 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
         tmp.isOrthographic = true;
         tmp.richText = true;
         tmp.alignment = TextAlignmentOptions.Left;
-        tmp.enableWordWrapping = false;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.color = color;
         tmp.text = string.Empty;
         tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
