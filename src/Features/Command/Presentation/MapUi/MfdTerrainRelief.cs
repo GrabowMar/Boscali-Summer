@@ -273,7 +273,10 @@ internal static partial class MfdTerrainRelief
 
     private static void DropIfMapChanged(DynamicMap map, Sprite shown)
     {
-        if ((ready || unavailable) && (!ReferenceEquals(owner, map) || !ReferenceEquals(sprite, shown))) Reset();
+        // Game 0.35 shows GameWorld's map UI (same DynamicMap and sprite) before the map scene's MapSettings load.
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        MapSettings settings = level != null ? level.LoadedMapSettings : null;
+        if ((ready || unavailable) && (!ReferenceEquals(owner, map) || !ReferenceEquals(sprite, shown) || !ReferenceEquals(source, settings))) Reset();
     }
 
     private static void PlaceCamera()

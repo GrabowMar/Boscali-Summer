@@ -229,7 +229,8 @@ internal sealed class TerrainRainDressing : IClientEffect
             for (int i = 0; i < slots.Count && i < 16 && i < filter.sharedMesh.subMeshCount; i++)
             {
                 Material source = slots[i];
-                if (source == null || source.shader == null || source.shader.name != "Shader Graphs/TerrainShader") continue;
+                // Game 0.35 maps use TerrainShader2; the mod's own map bundles keep TerrainShader.
+                if (source == null || source.shader == null || !source.shader.name.StartsWith("Shader Graphs/TerrainShader", System.StringComparison.Ordinal)) continue;
                 surfaces.Add(new Surface { Renderer = renderer, Mesh = filter.sharedMesh, Slot = i, Indices = filter.sharedMesh.GetIndexCount(i) });
                 if (surfaces.Count == 256) { pending.Clear(); return; }
             }
@@ -257,6 +258,9 @@ internal sealed class TerrainSnow
         internal RenderTexture Baked; internal bool Cover;
     }
 
+    // shortcut: game 0.35's vanilla terrain (TerrainShader2) has none of these whole-map textures (it tiles _tile_basecolor and
+    // the splats per chunk, and snows natively from _snowmask, _snow_level and _snow_patchiness), so snow only bakes on the mod's
+    // own maps; drive those native inputs when snow on vanilla maps is wanted.
     private static readonly string[] Maps = { "_macro_basecolor", "_splat_grass", "_splat_fields", "_splat_lush" };
     private const int Grid = 256, RaysPerFrame = 512;
     private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
