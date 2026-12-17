@@ -1121,6 +1121,14 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             dispatchByUnit[instId] = state;
         }
 
+        // Game 0.35: a hold the player orders from the map wins over the regiment's moves until the player lifts it.
+        if (gv.GetHoldOrderedByPlayer())
+        {
+            state.PendingVehicle = null;
+            state.Holding = true;
+            return true;
+        }
+
         if (holdWhenSettled && distSq <= settleRadiusM * settleRadiusM)
         {
             state.PendingVehicle = null;

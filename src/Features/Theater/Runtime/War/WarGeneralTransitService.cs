@@ -324,6 +324,8 @@ internal sealed class WarGeneralTransitService
             return;
         }
 
+        // Game 0.35: a hold the player orders from the map stops the general's truck until the player lifts it.
+        if (gv.GetHoldOrderedByPlayer()) return;
         if (gv.GetHoldPosition()) gv.SetHoldPosition(false);
         if (gv.persistentID.IsValid)
             GroundControlBridge.SetManagedSupport(gv.persistentID, true);

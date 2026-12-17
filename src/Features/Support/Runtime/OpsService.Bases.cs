@@ -42,6 +42,8 @@ internal sealed partial class OpsService
         public int Leg;
         public OpsTruckProgress Progress;
         public float DueAt, EtaGameTime;
+        // When a hold the player ordered from the map began (0 when none): its deadline waits with it.
+        public float HeldAt;
         /// <summary>Game time the truck sets off while it waits its turn (see <see cref="TakeDepartSlot"/>), 0 once it drives.</summary>
         public float StartAt;
         public bool Corrected;
@@ -689,6 +691,13 @@ internal sealed partial class OpsService
     private bool StepTruck(ServerBase b, BaseModule m, BaseTruck t)
     {
         if (t.Parked || t.Route.Length == 0) return false;
+        // Game 0.35: a hold the player orders from the map parks the truck where it is until the player lifts it.
+        if (t.Unit != null && t.Unit.GetHoldOrderedByPlayer())
+        {
+            if (t.HeldAt <= 0f) t.HeldAt = WarState.GameTime;
+            return false;
+        }
+        if (t.HeldAt > 0f) { t.DueAt += WarState.GameTime - t.HeldAt; t.EtaGameTime += WarState.GameTime - t.HeldAt; t.HeldAt = 0f; }
         if (t.StartAt > 0f)
         {
             if (WarState.GameTime < t.StartAt) return false;

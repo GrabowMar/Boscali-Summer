@@ -135,7 +135,9 @@ internal sealed class WarSupplyLogistics
             if (c.SnappedWaypointIndex != targetIdx && TrySnap(tx, tz, out GlobalPosition snapped))
             {
                 c.SnappedWaypointIndex = targetIdx; c.SnappedDest = snapped;
-                for (int v = 0; v < c.Vehicles.Count; v++) if (c.Vehicles[v].UnitCommand != null) c.Vehicles[v].UnitCommand.SetDestination(snapped, false);
+                // Game 0.35: trucks the player holds from the map stay put.
+                for (int v = 0; v < c.Vehicles.Count; v++)
+                    if (c.Vehicles[v].UnitCommand != null && !c.Vehicles[v].GetHoldOrderedByPlayer()) c.Vehicles[v].UnitCommand.SetDestination(snapped, false);
             }
         }
     }
