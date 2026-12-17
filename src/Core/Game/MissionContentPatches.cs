@@ -102,11 +102,11 @@ namespace BoscaliSummer.Core.Game
             }
 
             [HarmonyFinalizer]
-            private static Exception Finalizer(Exception __exception, Aircraft aircraft, WeaponMount weaponMount)
+            private static Exception Finalizer(Exception __exception, Aircraft aircraft, Loadout.Mount mount)
             {
                 if (__exception == null) return null;
                 string ac = aircraft != null && aircraft.definition != null ? aircraft.definition.jsonKey : "unknown";
-                string mountKey = weaponMount != null ? weaponMount.jsonKey : "null";
+                string mountKey = mount.WeaponMount != null ? mount.WeaponMount.jsonKey : "null";
                 PatchGuard.Report("Core.HardpointSpawnMount." + ac + "." + mountKey, __exception);
                 return null;
             }

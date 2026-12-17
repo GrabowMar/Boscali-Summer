@@ -127,14 +127,14 @@ public static class AvBundle
 
     private static void RegisterUiBundle(AssetBundle uiBundle, Action<string> log)
     {
+        Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
         foreach (TMP_FontAsset f in uiBundle.LoadAllAssets<TMP_FontAsset>())
-            if (f != null) Fonts[f.name] = f;
+            if (f != null && Usable(f, sdf, log)) Fonts[f.name] = f;
         foreach (Shader s in uiBundle.LoadAllAssets<Shader>())
             if (s != null && s.isSupported) Shaders[s.name] = s;
             else if (s != null) log?.Invoke("UI shader unsupported on this GPU: " + s.name);
         noise = uiBundle.LoadAsset<Texture2D>("noise64");
 
-        Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
         if (sdf != null)
             foreach (TMP_FontAsset f in Fonts.Values)
                 if (f.material != null) f.material.shader = sdf;
@@ -160,11 +160,34 @@ public static class AvBundle
         Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
         foreach (TMP_FontAsset f in icons.LoadAllAssets<TMP_FontAsset>())
         {
-            if (f == null) continue;
+            if (f == null || !Usable(f, sdf, log)) continue;
             if (sdf != null && f.material != null) f.material.shader = sdf;
             Fonts[f.name] = f;
         }
         log?.Invoke("avionics-icons.bundle loaded");
+    }
+
+    // Game 0.35 (Unity 6) loads the 2022.3 bundles' font assets without their material. Rebuild it the way
+    // TMP_FontAsset.CreateFontAsset does; a font with no atlas either stays out, so callers use the vanilla face.
+    // shortcut: runtime repair for the 2022.3-built avionics bundles; drop it once Phase 3 of plans/game-0.35-port rebuilds them in Unity 6.
+    private static bool Usable(TMP_FontAsset f, Shader sdf, Action<string> log)
+    {
+        Texture2D atlas = f.atlasTextures != null && f.atlasTextures.Length > 0 ? f.atlasTextures[0] : null;
+        if (f.material == null && atlas != null && sdf != null)
+        {
+            var m = new Material(sdf) { name = f.name + " Material" };
+            m.SetTexture(ShaderUtilities.ID_MainTex, atlas);
+            m.SetFloat(ShaderUtilities.ID_TextureWidth, f.atlasWidth);
+            m.SetFloat(ShaderUtilities.ID_TextureHeight, f.atlasHeight);
+            m.SetFloat(ShaderUtilities.ID_GradientScale, f.atlasPadding + 1);
+            m.SetFloat(ShaderUtilities.ID_WeightNormal, f.normalStyle);
+            m.SetFloat(ShaderUtilities.ID_WeightBold, f.boldStyle);
+            f.material = m;
+            log?.Invoke("font material rebuilt for this game build: " + f.name);
+        }
+        if (f.material != null) return true;
+        log?.Invoke("font unusable on this game build (no atlas), vanilla face used instead: " + f.name);
+        return false;
     }
 
     public static TMP_FontAsset Font(string assetName) =>

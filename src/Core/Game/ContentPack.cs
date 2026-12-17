@@ -252,6 +252,15 @@ internal static class ContentPack
         return true;
     }
 
+    // Game 0.35 renamed its hit effects to cannonHit_<calibre>_<surface>; packs built against 0.34 still name the old ones.
+    // shortcut: alias table for 0.34-built packs; drop it once Phase 3 of plans/game-0.35-port re-points the pack prefabs.
+    private static readonly Dictionary<string, string> Renamed035 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["groundHit_20mm"] = "cannonHit_20mm_dirt",
+        ["cannonHit_50mm_dusty"] = "cannonHit_50mm_dirt",
+        ["ShellSplash_1kg"] = "cannonHit_50mm_water",
+    };
+
     private static int ApplyFixups(out int total)
     {
         total = 0;
@@ -266,7 +275,8 @@ internal static class ContentPack
             if (type == null) continue;
             if (!game.TryGetValue(type, out Dictionary<string, Object> byName)) game[type] = byName = Scan(type);
             string name = fixup.Game.Name.Length > 0 ? fixup.Game.Name : fixup.Game.Locator;
-            if (!byName.TryGetValue(name, out sources[i]))
+            if (!byName.TryGetValue(name, out sources[i]) &&
+                !(Renamed035.TryGetValue(name, out string renamed) && byName.TryGetValue(renamed, out sources[i])))
                 ModLog.WarnOnce("ContentPack.Game." + type.Name + "." + name, "game asset not found; " + fixup.Targets.Count + " references stay empty");
         }
 
@@ -299,6 +309,9 @@ internal static class ContentPack
         try
         {
             type = GameRefs.ContentRefs.TypeByName(name);
+            // Unity 6 renamed PhysicMaterial; 2022.3-built packs still name the old type, whose stub never has instances.
+            // shortcut: rename map for 2022.3-built packs; drop it once Phase 3 of plans/game-0.35-port rebuilds them in Unity 6.
+            if (type?.FullName == "UnityEngine.PhysicMaterial") type = typeof(PhysicsMaterial);
         }
         catch (Exception error)
         {
