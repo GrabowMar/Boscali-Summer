@@ -341,6 +341,12 @@ internal static class AtmosphericSurfaceMath
 
     // Global altitude where WeatherClimate.Snow reaches half (0.5 C) under the 6.5 C/km lapse rate.
     internal static float SnowLine(float seaLevelC) => (seaLevelC - 0.5f) / 0.0065f;
+
+    // Game 0.35 TerrainShader2's _snow_level for a snow line (m above sea) and fresh cover: its snow edge sits near
+    // 2400 m * (1 - level). Old snow shows from 500 m above the line and fresh snow fills down to it, as in the bake.
+    // shortcut: 2400 m is Heartland's mask scale (Ignus's mask is blank); re-measure with the kit's port035-snow-native when another map gets one.
+    internal static float NativeSnowLevel(float cover, float line) =>
+        Scalar.Clamp01(1f - (line + 500f * (1f - Scalar.Clamp01(cover))) / 2400f);
     internal static float GroundDrawRange(float cameraAltitude) => Math.Min(26000f, 3500f + 2f * Math.Max(0f, cameraAltitude));
 }
 

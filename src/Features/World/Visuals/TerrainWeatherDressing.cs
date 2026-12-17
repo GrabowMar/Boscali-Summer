@@ -258,9 +258,8 @@ internal sealed class TerrainSnow
         internal RenderTexture Baked; internal bool Cover;
     }
 
-    // shortcut: game 0.35's vanilla terrain (TerrainShader2) has none of these whole-map textures (it tiles _tile_basecolor and
-    // the splats per chunk, and snows natively from _snowmask, _snow_level and _snow_patchiness), so snow only bakes on the mod's
-    // own maps; drive those native inputs when snow on vanilla maps is wanted.
+    // The mod's own maps bake snow into these whole-map textures. Game 0.35's TerrainShader2 has none of them; it snows from
+    // its own _snowmask, so Tick drives that shader's _snow_level instead.
     private static readonly string[] Maps = { "_macro_basecolor", "_splat_grass", "_splat_fields", "_splat_lush" };
     private const int Grid = 256, RaysPerFrame = 512;
     private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
@@ -269,9 +268,12 @@ internal sealed class TerrainSnow
     private static readonly int RockMaskId = Shader.PropertyToID("_SnowRockMask");
     private static readonly int SizeId = Shader.PropertyToID("_SnowSize");
     private static readonly int SnowId = Shader.PropertyToID("_Snow");
+    private static readonly int SnowLevelId = Shader.PropertyToID("_snow_level");
+    private static readonly int SnowMaskId = Shader.PropertyToID("_snowmask");
 
     private readonly List<Ground> grounds = new List<Ground>();
     private readonly HashSet<Material> seen = new HashSet<Material>();
+    private readonly Dictionary<Material, float> native = new Dictionary<Material, float>();
     private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
     private readonly float[] heights = new float[Grid * Grid];
     private Texture2D heightTexture;
@@ -286,7 +288,14 @@ internal sealed class TerrainSnow
     {
         Vector2 frame = TheaterFrame.Resolve();
         if (frame != span) { Release(); span = frame; }
-        foreach (Material material in materials) Adopt(material);
+        float level = AtmosphericSurfaceMath.NativeSnowLevel(cover, line);
+        foreach (Material material in materials)
+        {
+            Adopt(material);
+            if (material == null || !material.HasProperty(SnowMaskId) || !material.HasProperty(SnowLevelId)) continue;
+            if (!native.ContainsKey(material)) native[material] = material.GetFloat(SnowLevelId);
+            if (Mathf.Abs(material.GetFloat(SnowLevelId) - level) > 0.001f) material.SetFloat(SnowLevelId, level);
+        }
         if (grounds.Count == 0 || !SampleHeights()) return;
 
         bool none = cover <= 0.001f && line - width > highest;
@@ -424,6 +433,9 @@ internal sealed class TerrainSnow
     internal void Release()
     {
         Restore();
+        foreach (KeyValuePair<Material, float> pair in native)
+            if (pair.Key != null) pair.Key.SetFloat(SnowLevelId, pair.Value);
+        native.Clear();
         grounds.Clear(); seen.Clear();
         if (commands != null)
         {
