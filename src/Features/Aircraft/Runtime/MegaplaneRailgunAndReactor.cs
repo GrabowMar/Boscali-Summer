@@ -611,9 +611,9 @@ internal sealed class MegaplaneCruiseDoor : BayDoor
 
     public override void OpenDoor(float duration) => base.OpenDoor(Mathf.Max(duration, openTimer));
 
-    public override void Update()
+    public override void FixedUpdate()  // game 0.35+: BayDoor animates in FixedUpdate
     {
-        base.Update();
+        base.FixedUpdate();
         float angle = Mathf.SmoothStep(0f, 100f, openAmount);
         if (port != null) port.localRotation = portRest * Quaternion.AngleAxis(-angle, Vector3.forward);
         if (starboard != null) starboard.localRotation = starboardRest * Quaternion.AngleAxis(angle, Vector3.forward);

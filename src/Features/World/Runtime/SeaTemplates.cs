@@ -202,7 +202,7 @@ internal static class SeaTemplates
 
         foreach (WaterEffect wake in go.GetComponentsInChildren<WaterEffect>(true)) wake.gameObject.SetActive(false);
 
-        PhysicMaterial surface = null;
+        PhysicsMaterial surface = null;
         foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
             if (c.sharedMaterial != null) { surface = c.sharedMaterial; break; }
         foreach (Transform t in kept) t.SetParent(root, true);
@@ -377,7 +377,7 @@ internal static class SeaTemplates
         part.armorProperties = armor;
     }
 
-    private static void PointVolume(GameObject go, Vector3 centre, Vector3 size, PhysicMaterial surface)
+    private static void PointVolume(GameObject go, Vector3 centre, Vector3 size, PhysicsMaterial surface)
     {
         BoxCollider box = go.AddComponent<BoxCollider>();
         box.center = centre;
@@ -423,7 +423,7 @@ internal static class SeaTemplates
         return false;
     }
 
-    private static void Box(GameObject on, Vector3 centre, Vector3 size, PhysicMaterial surface)
+    private static void Box(GameObject on, Vector3 centre, Vector3 size, PhysicsMaterial surface)
     {
         BoxCollider box = on.AddComponent<BoxCollider>();
         box.center = centre;

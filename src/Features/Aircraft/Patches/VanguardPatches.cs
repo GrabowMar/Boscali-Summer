@@ -155,7 +155,7 @@ internal static class SkywellLaunchPatch
     }
 }
 
-[HarmonyPatch(typeof(MountedCargo), nameof(MountedCargo.Fire))]
+[HarmonyPatch(typeof(MountedUnit), nameof(MountedUnit.Fire))]
 internal static class SkywellFirePatch
 {
     private static bool Prefix(Unit owner, WeaponStation weaponStation)

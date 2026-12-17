@@ -59,7 +59,7 @@ internal static class NightjarHitShapePatches
 }
 
 // A shot-off piece takes its art hull's mass properties; the rest re-freeze without it.
-[HarmonyPatch(typeof(AeroPart), nameof(AeroPart.Detach))]
+[HarmonyPatch(typeof(AeroPart), nameof(AeroPart.Break))]
 internal static class NightjarDetachPatch
 {
     [HarmonyPostfix]

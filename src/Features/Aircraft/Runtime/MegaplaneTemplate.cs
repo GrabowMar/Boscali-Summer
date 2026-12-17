@@ -543,7 +543,7 @@ internal sealed class MegaplaneHitbox : MonoBehaviour, IDamageable
     {
         if (Group.AcceptShockwave(origin)) Owner.TakeShockwave(origin, overpressure, blastPower);
     }
-    public void Detach(Vector3 velocity, Vector3 relativePos) => Owner.Detach(velocity, relativePos);
+    public void Break(Vector3 velocity, Vector3 relativePos) => Owner.Break(velocity, relativePos);
     public ArmorProperties GetArmorProperties() => Owner.GetArmorProperties();
     public Unit GetUnit() => Owner.GetUnit();
     public float GetMass() => Owner.GetMass();

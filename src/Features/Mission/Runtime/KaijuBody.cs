@@ -1031,7 +1031,7 @@ internal sealed class KaijuHeartHide : MonoBehaviour, IDamageable
     }
 
     public void TakeShockwave(Vector3 origin, float overpressure, float blastPower) { }
-    public void Detach(Vector3 velocity, Vector3 relativePos) { }
+    public void Break(Vector3 velocity, Vector3 relativePos) { }
     public ArmorProperties GetArmorProperties() => Heart != null ? Heart.GetArmorProperties() : null;
     public Unit GetUnit() => Heart != null ? Heart.GetUnit() : null;
     public float GetMass() => Heart != null ? Heart.GetMass() : 0f;

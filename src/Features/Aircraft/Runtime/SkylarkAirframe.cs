@@ -941,9 +941,9 @@ internal sealed class SkylarkHitbox : MonoBehaviour, IDamageable
     {
         if (Owner != null && (Group == null || Group.AcceptShockwave(origin))) Owner.TakeShockwave(origin, overpressure, blastPower);
     }
-    public void Detach(Vector3 velocity, Vector3 relativePos)
+    public void Break(Vector3 velocity, Vector3 relativePos)
     {
-        if (Owner != null) Owner.Detach(velocity, relativePos);
+        if (Owner != null) Owner.Break(velocity, relativePos);
     }
     public ArmorProperties GetArmorProperties() => Owner != null ? Owner.GetArmorProperties() : default;
     public Unit GetUnit() => Owner != null ? Owner.GetUnit() : null;

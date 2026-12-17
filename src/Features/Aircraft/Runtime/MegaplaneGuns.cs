@@ -639,9 +639,9 @@ internal sealed class MegaplaneWingCell : BayDoor
 
     public override void OpenDoor(float duration) => base.OpenDoor(Mathf.Max(openTimer, duration));
 
-    public override void Update()
+    public override void FixedUpdate()  // game 0.35+: BayDoor animates in FixedUpdate
     {
-        base.Update();
+        base.FixedUpdate();
         float angle = Mathf.SmoothStep(0f, 104f, openAmount);
         port.localRotation = Quaternion.AngleAxis(-angle, Vector3.forward);
         starboard.localRotation = Quaternion.AngleAxis(angle, Vector3.forward);

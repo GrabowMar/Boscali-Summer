@@ -205,7 +205,7 @@ internal static class MapBuilder
         entry.HeightTexture = texture;
         entry.Owned.Add(texture);
         entry.Nodes = floats;
-        PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+        PhysicsMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
         if (ground == null) throw new InvalidOperationException("the game's terrain physics material was not found");
         long before = MapCatalog.WorkingSetMiB();
         entry.Owned.Add(MapTerrainCollider.Build(root, entry.Field, info.holes, ground, out entry.ColliderMs));
@@ -219,7 +219,7 @@ internal static class MapBuilder
     private static int MarkTerrain(Transform terrain, bool allowEmpty)
     {
         if (terrain == null || (!allowEmpty && terrain.childCount == 0)) throw new InvalidOperationException("the bundle has no Terrain chunks");
-        PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+        PhysicsMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
         if (ground == null) throw new InvalidOperationException("the game's terrain physics material was not found");
         foreach (Transform chunk in terrain)
         {

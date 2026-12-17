@@ -87,10 +87,10 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         // Fire calls RailLaunch once, after checking fired and the hardpoint's
         // attached part. Repeated fire and detached stores never reserve a slot.
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedCargoRailLaunch;
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedUnitRailLaunch;
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Prefix(MountedCargo __instance, Unit owner, out float? __state)
+        private static void Prefix(MountedUnit __instance, Unit owner, out float? __state)
         {
             __state = null;
             if (owner is not Aircraft aircraft || !MegaplaneTemplate.Is(aircraft)) return;
@@ -103,7 +103,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             catch (Exception e) { PatchGuard.Report("Megaplane.CargoRail", e); }
         }
 
-        private static void Postfix(MountedCargo __instance, float? __state)
+        private static void Postfix(MountedUnit __instance, float? __state)
         {
             if (__state.HasValue && __instance != null) __instance.railDelay = __state.Value;
         }
@@ -808,10 +808,10 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneCargoRearmPatch
     {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedCargoRearm;
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedUnitRearm;
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Postfix(MountedCargo __instance)
+        private static void Postfix(MountedUnit __instance)
         {
             if (__instance == null || !(__instance.attachedUnit is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft)) return;
             try

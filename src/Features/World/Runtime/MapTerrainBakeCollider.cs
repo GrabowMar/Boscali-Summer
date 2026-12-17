@@ -14,7 +14,7 @@ internal static class MapTerrainCollider
     internal const string Name = "TerrainCollider";
     private const int Band = 256;
 
-    public static TerrainData Build(Transform root, TerrainField field, float[] holes, PhysicMaterial ground, out double ms)
+    public static TerrainData Build(Transform root, TerrainField field, float[] holes, PhysicsMaterial ground, out double ms)
     {
         Stopwatch clock = Stopwatch.StartNew();
         var data = new TerrainData { name = "BoscaliTerrainCollider", heightmapResolution = field.ColliderSide };

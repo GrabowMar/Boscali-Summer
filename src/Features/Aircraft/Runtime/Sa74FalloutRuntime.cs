@@ -844,7 +844,7 @@ internal sealed class Sa74FalloutTerrain
         if (collider is TerrainCollider || (GameAssets.i != null && GameAssets.i.terrainMaterial != null &&
             collider.sharedMaterial == GameAssets.i.terrainMaterial)) return true;
         if (heightMap != null && heightMap.terrainPhysicMaterials != null)
-            foreach (PhysicMaterial material in heightMap.terrainPhysicMaterials)
+            foreach (PhysicsMaterial material in heightMap.terrainPhysicMaterials)
                 if (material != null && material == collider.sharedMaterial) return true;
         return false;
     }
@@ -911,10 +911,10 @@ internal sealed class Sa74FalloutTerrain
     private void ExcavateMeshes(Vector3 center, float radius, float yieldKt, float burstHeightM, uint seed)
     {
         TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
-        var physicMaterials = new HashSet<PhysicMaterial>();
+        var physicMaterials = new HashSet<PhysicsMaterial>();
         if (GameAssets.i != null && GameAssets.i.terrainMaterial != null) physicMaterials.Add(GameAssets.i.terrainMaterial);
         if (heightMap != null && heightMap.terrainPhysicMaterials != null)
-            foreach (PhysicMaterial material in heightMap.terrainPhysicMaterials) if (material != null) physicMaterials.Add(material);
+            foreach (PhysicsMaterial material in heightMap.terrainPhysicMaterials) if (material != null) physicMaterials.Add(material);
         var originals = new Dictionary<(Mesh, Matrix4x4), Mesh>();
         var terrainObjects = new HashSet<GameObject>();
         int vertexBudget = 1000000;

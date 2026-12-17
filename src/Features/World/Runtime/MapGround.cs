@@ -167,7 +167,7 @@ internal static class MapGround
 
     private static Material DonorMaterial(MapSettingsManager manager)
     {
-        PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+        PhysicsMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
         foreach (MapSettingsManager.Map map in manager.Maps)
         {
             if (map == null || map.Prefab == null || IsOurs(map.Prefab)) continue;

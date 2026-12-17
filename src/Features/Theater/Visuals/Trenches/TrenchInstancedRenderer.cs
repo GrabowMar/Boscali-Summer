@@ -49,7 +49,7 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
     private readonly List<LineVisual> lines = new List<LineVisual>(InitialLineCapacity);
     private readonly Dictionary<int, LineVisual> lineLookup = new Dictionary<int, LineVisual>(InitialLineCapacity);
 
-    private PhysicMaterial blastPass;
+    private PhysicsMaterial blastPass;
     private Vector3 lastOrigin;
     private bool hasOrigin;
     private float cachedNearDist = 600f;
@@ -499,7 +499,7 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
         bool isServer = NetworkSceneSingleton<Spawner>.i != null && NetworkSceneSingleton<Spawner>.i.IsServer;
         if (!isServer || visual.Line == null || visual.SegmentCount == 0 || Datum.origin == null) return;
 
-        if (blastPass == null) blastPass = new PhysicMaterial("TrenchParapet");
+        if (blastPass == null) blastPass = new PhysicsMaterial("TrenchParapet");
 
         visual.ColliderRoot = new GameObject("TrenchColliders_" + visual.Id);
         visual.ColliderRoot.transform.SetParent(Datum.origin, false);

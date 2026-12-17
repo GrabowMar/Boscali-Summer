@@ -178,7 +178,7 @@ internal static class FuzzballSavedSpawnPatch
     }
 }
 
-[HarmonyPatch(typeof(MountedCargo), nameof(MountedCargo.Fire))]
+[HarmonyPatch(typeof(MountedUnit), nameof(MountedUnit.Fire))]
 internal static class FuzzballCargoPatch
 {
     private static bool Prefix()

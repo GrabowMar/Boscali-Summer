@@ -270,10 +270,10 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             };
             foreach (WeaponStation station in aircraft.weaponStations)
                 foreach (Weapon weapon in station.Weapons)
-                    if (weapon is MountedCargo cargo && cargo.GetAmmoTotal() > 0 && cargo.cargo != null && cargo.cargo.unitPrefab != null && cargo.cargo.unitPrefab.GetComponent<Container>() != null)
+                    if (weapon is MountedUnit cargo && cargo.GetAmmoTotal() > 0 && cargo.definition != null && cargo.definition.unitPrefab != null && cargo.definition.unitPrefab.GetComponent<Container>() != null)
                     {
-                        load.Payloads.TryGetValue(cargo.cargo, out int count);
-                        load.Payloads[cargo.cargo] = count + 1;
+                        load.Payloads.TryGetValue(cargo.definition, out int count);
+                        load.Payloads[cargo.definition] = count + 1;
                     }
 
             if (load.Payloads.Count > 0) loads[aircraft] = load;

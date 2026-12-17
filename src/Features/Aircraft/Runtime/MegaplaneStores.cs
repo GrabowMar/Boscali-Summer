@@ -100,7 +100,7 @@ internal static class MegaplaneStores
         {
             WeaponMount m = e.weaponMounts[i];
             if (m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
-                m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null)
+                m.prefab.GetComponentInChildren<MountedUnit>(true) is MountedUnit c && c.definition != null)
                 cargo.Add(m);
         }
         cargo.Sort((a, b) => string.Compare(a.mountName ?? a.jsonKey, b.mountName ?? b.jsonKey, StringComparison.OrdinalIgnoreCase));
@@ -536,13 +536,13 @@ internal sealed class MegaplaneRamp : MonoBehaviour
             GameObject mount = point.spawnedPrefab;
             MegaplaneLod.FitCargoBerth(berth, mount);
             if (mount == null) continue;
-            foreach (MountedCargo cargo in mount.GetComponentsInChildren<MountedCargo>(true))
+            foreach (MountedUnit cargo in mount.GetComponentsInChildren<MountedUnit>(true))
             {
                 if (cargo.fired) continue;
-                // This hold uses a sequenced BayDoor. MountedCargo's native
+                // This hold uses a sequenced BayDoor. MountedUnit's native
                 // wait-until-open only applies to the Tarantula's CargoRamp.
                 cargo.railDelay = Mathf.Max(cargo.railDelay, MegaplaneStores.DoorSeconds + .15f);
-                cargo.railDirection = MountedCargo.RailDirection.Backward;
+                cargo.railDirection = MountedUnit.RailDirection.Backward;
                 cargo.railVector = Vector3.back;
                 float lowest = float.PositiveInfinity;
                 foreach (Renderer renderer in cargo.GetComponentsInChildren<Renderer>())
@@ -563,16 +563,16 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         }
     }
 
-    internal void ReserveCargoRail(MountedCargo cargo)
+    internal void ReserveCargoRail(MountedUnit cargo)
     {
-        if (door == null || cargo.cargoDoor != door) return;
+        if (door == null || cargo.hardpoint == null || cargo.hardpoint.GetCargoDoor() != door) return;
         Vector3 forward = cargo.transform.forward;
         Vector3 railVelocity = cargo.transform.parent.TransformVector(cargo.railVector * cargo.railSpeed);
         float speed = -Vector3.Dot(railVelocity, forward);
         if (speed <= 0f) return;
         // Wait only for the remaining door travel instead of a full cycle when the ramp is already open.
         float remainingDoor = Open >= .98f ? .15f : Mathf.Max(.2f, (1f - Open) * MegaplaneStores.DoorSeconds + .25f);
-        float vehicleLength = cargo.cargo != null ? Mathf.Max(cargo.cargo.length, 4f) : 6f;
+        float vehicleLength = cargo.definition != null ? Mathf.Max(cargo.definition.length, 4f) : 6f;
         float distance = Mathf.Max(0f, Vector3.Dot(cargo.transform.position - door.transform.position, forward)) + vehicleLength * .75f;
         float start = Mathf.Max(Time.time + remainingDoor, aisleFreeAt);
         cargo.railDelay = Mathf.Max(.05f, start - Time.time);
@@ -581,13 +581,13 @@ internal sealed class MegaplaneRamp : MonoBehaviour
     }
 
     // Courier CargoRelease: Groza's cargo berths sit on core fuselage parts that do not detach on destruction,
-    // so native MountedCargo keeps vehicles trapped in the wreck unless released explicitly when disabled.
+    // so native MountedUnit keeps vehicles trapped in the wreck unless released explicitly when disabled.
     internal static void ReleaseCargoOnDestruction(Aircraft carrier)
     {
         if (carrier == null || carrier.unitState == Unit.UnitState.Returned ||
-            GameRefs.AircraftRefs.MountedCargoOnPartDetached == null) return;
-        var seen = new HashSet<MountedCargo>();
-        foreach (MountedCargo item in carrier.GetComponentsInChildren<MountedCargo>(true))
+            GameRefs.AircraftRefs.MountedUnitOnPartDetached == null) return;
+        var seen = new HashSet<MountedUnit>();
+        foreach (MountedUnit item in carrier.GetComponentsInChildren<MountedUnit>(true))
             if (item != null) seen.Add(item);
         if (carrier.partLookup != null)
         {
@@ -595,16 +595,16 @@ internal sealed class MegaplaneRamp : MonoBehaviour
             {
                 UnitPart part = carrier.partLookup[i];
                 if (part == null) continue;
-                foreach (MountedCargo item in part.GetComponentsInChildren<MountedCargo>(true))
+                foreach (MountedUnit item in part.GetComponentsInChildren<MountedUnit>(true))
                     if (item != null) seen.Add(item);
             }
         }
-        foreach (MountedCargo item in seen)
+        foreach (MountedUnit item in seen)
         {
             if (item == null || !item.gameObject.activeSelf || item.fired || item.detached) continue;
             UnitPart host = item.attachedPart;
             if (host == null || host.rb == null) continue;
-            GameRefs.AircraftRefs.MountedCargoOnPartDetached.Invoke(item, new object[] { host });
+            GameRefs.AircraftRefs.MountedUnitOnPartDetached.Invoke(item, new object[] { host });
         }
     }
 

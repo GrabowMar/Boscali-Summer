@@ -29,7 +29,7 @@ internal static class MapAirfields
             Object.DestroyImmediate(root.transform.GetChild(i).gameObject);
         foreach (Renderer renderer in root.GetComponents<Renderer>()) renderer.enabled = false;
         foreach (Collider collider in root.GetComponents<Collider>()) collider.enabled = false;
-        PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+        PhysicsMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
         Transform surfacePad = pad.Find("surface");
         if (surfacePad != null && surfacePad.TryGetComponent(out MeshCollider meshCol) && meshCol.sharedMesh != null)
         {
@@ -41,7 +41,7 @@ internal static class MapAirfields
         }
         // LandingGear treats any collider whose material is not the terrain's as tarmac (no dust, no sinking, taxi
         // and brake grip), so the paved slab gets its own material while everything else keeps the ground's.
-        PhysicMaterial tarmac = Tarmac(ground);
+        PhysicsMaterial tarmac = Tarmac(ground);
         foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true))
             if (collider.enabled)
             {
@@ -114,13 +114,13 @@ internal static class MapAirfields
             $"{airbase.taxiNetwork.roads.Count} taxi legs, {airbase.runways[0].exitPoints.Length} exits, {pens} aircraft buildings.");
     }
 
-    private static PhysicMaterial tarmac;
+    private static PhysicsMaterial tarmac;
 
-    private static PhysicMaterial Tarmac(PhysicMaterial ground)
+    private static PhysicsMaterial Tarmac(PhysicsMaterial ground)
     {
         if (tarmac != null) return tarmac;
         if (ground == null) return null;
-        tarmac = new PhysicMaterial("bs_tarmac")
+        tarmac = new PhysicsMaterial("bs_tarmac")
         {
             dynamicFriction = ground.dynamicFriction, staticFriction = ground.staticFriction, bounciness = ground.bounciness,
             frictionCombine = ground.frictionCombine, bounceCombine = ground.bounceCombine,

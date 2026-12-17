@@ -431,14 +431,14 @@ internal static class GameRefs
         public static readonly MethodInfo MountedMissileRailLaunch = Reflect.TryMethod(
             typeof(MountedMissile), "RailLaunch", new[] { typeof(Unit), typeof(Unit) });
 
-        public static readonly MethodInfo MountedCargoRailLaunch = AccessTools.DeclaredMethod(
-            typeof(MountedCargo), "RailLaunch", new[] { typeof(Unit), typeof(Unit) });
+        public static readonly MethodInfo MountedUnitRailLaunch = AccessTools.DeclaredMethod(
+            typeof(MountedUnit), "RailLaunch", new[] { typeof(Unit), typeof(Unit) });
 
-        public static readonly MethodInfo MountedCargoOnPartDetached = Reflect.TryMethod(
-            typeof(MountedCargo), "MountedCargo_OnPartDetached");
+        public static readonly MethodInfo MountedUnitOnPartDetached = Reflect.TryMethod(
+            typeof(MountedUnit), "MountedCargo_OnPartDetached");
 
-        public static readonly MethodInfo MountedCargoRearm = Reflect.TryMethod(
-            typeof(MountedCargo), nameof(MountedCargo.Rearm));
+        public static readonly MethodInfo MountedUnitRearm = Reflect.TryMethod(
+            typeof(MountedUnit), nameof(MountedUnit.Rearm), new[] { typeof(int), typeof(WeaponStation) });
 
         public static readonly MethodInfo GunFire = Reflect.TryMethod(typeof(Gun), nameof(Gun.Fire));
 
@@ -1055,9 +1055,9 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.MountedMissileRailVector, typeof(Vector3), "MountedMissile.railVector", missing);
         Check(AircraftRefs.MountedMissileRemoveFromHardpoint, "MountedMissile.RemoveFromHardpoint", missing);
         CheckReturnType(AircraftRefs.MountedMissileRailLaunch, typeof(UniTask), "MountedMissile.RailLaunch", missing);
-        Check(AircraftRefs.MountedCargoRailLaunch, "MountedCargo.RailLaunch", missing);
-        Check(AircraftRefs.MountedCargoOnPartDetached, "MountedCargo.MountedCargo_OnPartDetached", missing);
-        Check(AircraftRefs.MountedCargoRearm, "MountedCargo.Rearm", missing);
+        Check(AircraftRefs.MountedUnitRailLaunch, "MountedUnit.RailLaunch", missing);
+        Check(AircraftRefs.MountedUnitOnPartDetached, "MountedUnit.MountedCargo_OnPartDetached", missing);
+        Check(AircraftRefs.MountedUnitRearm, "MountedUnit.Rearm", missing);
         Check(AircraftRefs.GunFire, "Gun.Fire", missing);
         Check(AircraftRefs.GunSpawnBullet, "Gun.SpawnBullet", missing);
         Check(AircraftRefs.GunFixedUpdate, "Gun.FixedUpdate", missing);

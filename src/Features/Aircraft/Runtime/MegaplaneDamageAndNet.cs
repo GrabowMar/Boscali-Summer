@@ -724,7 +724,7 @@ internal sealed partial class MegaplaneDamage
                 if (!change.Detached || part.IsDetached()) continue;
 
                 part.fragmented = true;
-                part.Detach(aircraft.rb.GetPointVelocity(part.transform.position), part.transform.position - transform.position);
+                part.Break(aircraft.rb.GetPointVelocity(part.transform.position), part.transform.position - transform.position);
                 part.gameObject.SetActive(false);
             }
             initializedFromHost = true;

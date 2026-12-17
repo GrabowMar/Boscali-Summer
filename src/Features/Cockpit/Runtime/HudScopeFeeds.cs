@@ -425,6 +425,9 @@ internal sealed class MissileView
 
         public override void FixedUpdateState(CameraStateManager cam) { }
 
+        // Game 0.35+: the Switch View key calls this; the missile view ignored it before 0.35 too.
+        public override void ChangeState(CameraStateManager cam) { }
+
         private void SnapPose(CameraStateManager cam)
         {
             Missile m = owner.current;

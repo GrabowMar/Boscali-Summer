@@ -1080,7 +1080,7 @@ internal static class LanceServer
         for (int i = 0; i < count; i++)
         {
             RaycastHit hit = Buffer[i];
-            PhysicMaterial material = hit.collider.sharedMaterial;
+            PhysicsMaterial material = hit.collider.sharedMaterial;
             if (material == GameAssets.i.terrainMaterial || material == GameAssets.i.WaterMaterial || hit.point.y < Datum.LocalSeaY)
             {
                 end = hit.point;
