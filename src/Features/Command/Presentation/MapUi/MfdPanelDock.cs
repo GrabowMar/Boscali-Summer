@@ -519,6 +519,16 @@ internal static class MfdPanelDock
         AvConsoleLook.SetDockedInRail(false);
         MfdFieldLog.Hide();
 
+        if (park)
+        {
+            // Pages stay docked while the map is closed: sending every page home on close and docking it again on
+            // open reparented whole page trees (~30 ms per close, 80-130 ms frames after each open).
+            VanillaMfdRebuild.Restore();
+            AvBind.Active(dock, false);
+            if (glass != null) glass.gameObject.SetActive(false);
+            return;
+        }
+
         int slotCount = slots.Count;
         for (int i = 0; i < slotCount; i++)
         {
@@ -538,14 +548,6 @@ internal static class MfdPanelDock
         docked.Clear();
         MfdPresentation.Restore();
 
-        if (park)
-        {
-            for (int i = 0; i < slots.Count; i++)
-                AvBind.Active(slots[i], false);
-            AvBind.Active(dock, false);
-            if (glass != null) glass.gameObject.SetActive(false);
-            return;
-        }
         if (glass != null) Object.Destroy(glass.gameObject);
         glass = null;
 
@@ -560,6 +562,12 @@ internal static class MfdPanelDock
             Object.Destroy(dock.gameObject);
         }
         dock = null;
+    }
+
+    // An open map that does not show the console hands parked pages back to the stock bezel.
+    public static void ReleaseParked()
+    {
+        if (docked.Count > 0) Restore(park: false);
     }
 
     public static void Reset()

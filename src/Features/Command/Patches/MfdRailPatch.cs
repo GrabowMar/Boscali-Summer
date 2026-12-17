@@ -196,7 +196,11 @@ internal static class MfdRailPatch
             ? MfdPanelDock.VisibleWidth(MfdSinglePanelPatch.ActiveScreen)
             : AvTokens.PanelWidth;
         currentPanelWidth = initialWidth;
-        if (!MfdLayout.TryResolve(canvas, out MfdLayout.Columns columns, initialWidth)) return;
+        if (!MfdLayout.TryResolve(canvas, out MfdLayout.Columns columns, initialWidth))
+        {
+            MfdPanelDock.ReleaseParked();
+            return;
+        }
 
         VirtualMFD mfd = MfdPanelInstaller.ResolveMfd(canvas);
         if (mfd == null) return;
@@ -209,6 +213,7 @@ internal static class MfdRailPatch
             Plugin.Logger.LogWarning(
                 "Expanded map kept the stock bezel: " + activeButtons +
                 " page keys do not fit the top bar at this canvas width.");
+            MfdPanelDock.ReleaseParked();
             return;
         }
 
@@ -487,6 +492,7 @@ internal static class MfdRailPatch
         if (!applied)
         {
             MfdMapDeck.Restore(park: onMinimize);
+            if (!onMinimize) MfdPanelDock.ReleaseParked();
             return;
         }
 
