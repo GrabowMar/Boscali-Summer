@@ -68,11 +68,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
 
     // Vanilla's camera cone lives under the opaque relief image, so it is redrawn here from the live camera pose.
     private const float ConeLength = 58f;
-    private static readonly Color32 ConeFill = new Color32(241, 220, 170, 46);
-    private static readonly Color32 ConeEdge = new Color32(241, 220, 170, 230);
-    private static readonly Color32 ConeCasing = new Color32(12, 24, 28, 150);
-    private bool coneOn;
-    private Vector2 coneApex, coneLeft, coneRight;
+    private SatelliteCone cone;
     private int coneKey;
 
     private void UpdateCone()
@@ -105,9 +101,18 @@ internal sealed partial class SatelliteInk : MaskableGraphic
             key = key * 31 + Mathf.RoundToInt(left.y * 4f);
             key = key * 31 + Mathf.RoundToInt(right.x * 4f);
             key = key * 31 + Mathf.RoundToInt(right.y * 4f);
+            key = key * 31 + Mathf.RoundToInt(pixel * 100f);
         }
-        coneOn = on; coneApex = apex; coneLeft = left; coneRight = right;
-        if (key != coneKey) { coneKey = key; SetVerticesDirty(); }
+        if (key == coneKey) return;
+        coneKey = key;
+        if (cone == null)
+        {
+            RectTransform host = AvLay.Child(rectTransform, "NOAvionics.SatelliteCone");
+            AvLay.Fill(host);
+            cone = host.gameObject.AddComponent<SatelliteCone>();
+            cone.raycastTarget = false;
+        }
+        cone.Set(on, apex, left, right, pixel);
     }
 
     private bool ConeEdgeDirection(GlobalPosition at, float angle, Vector2 apex, out Vector2 direction)
@@ -1070,11 +1075,33 @@ internal sealed partial class SatelliteInk : MaskableGraphic
             SatelliteOverlay.Line(vh, s.A, s.B, s.Width + pixel * 1.65f, new Color32(12, 24, 28, halo));
             SatelliteOverlay.Line(vh, s.A, s.B, s.Width, s.Ink);
         }
-        if (!coneOn) return;
-        SatelliteOverlay.Tri(vh, coneApex, coneLeft, coneRight, ConeFill);
-        SatelliteOverlay.Line(vh, coneApex, coneLeft, pixel * 3.2f, ConeCasing);
-        SatelliteOverlay.Line(vh, coneApex, coneRight, pixel * 3.2f, ConeCasing);
-        SatelliteOverlay.Line(vh, coneApex, coneLeft, pixel * 1.4f, ConeEdge);
-        SatelliteOverlay.Line(vh, coneApex, coneRight, pixel * 1.4f, ConeEdge);
+    }
+}
+
+// The camera cone is its own small mesh: it follows the camera every frame and used to re-mesh the whole ink layer.
+internal sealed class SatelliteCone : MaskableGraphic
+{
+    private static readonly Color32 ConeFill = new Color32(241, 220, 170, 46);
+    private static readonly Color32 ConeEdge = new Color32(241, 220, 170, 230);
+    private static readonly Color32 ConeCasing = new Color32(12, 24, 28, 150);
+    private bool on;
+    private Vector2 apex, left, right;
+    private float pixel;
+
+    internal void Set(bool show, Vector2 a, Vector2 l, Vector2 r, float px)
+    {
+        on = show; apex = a; left = l; right = r; pixel = px;
+        SetVerticesDirty();
+    }
+
+    protected override void OnPopulateMesh(VertexHelper vh)
+    {
+        vh.Clear();
+        if (!on) return;
+        SatelliteOverlay.Tri(vh, apex, left, right, ConeFill);
+        SatelliteOverlay.Line(vh, apex, left, pixel * 3.2f, ConeCasing);
+        SatelliteOverlay.Line(vh, apex, right, pixel * 3.2f, ConeCasing);
+        SatelliteOverlay.Line(vh, apex, left, pixel * 1.4f, ConeEdge);
+        SatelliteOverlay.Line(vh, apex, right, pixel * 1.4f, ConeEdge);
     }
 }
