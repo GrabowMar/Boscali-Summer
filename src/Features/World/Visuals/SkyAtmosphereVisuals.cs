@@ -1,10 +1,11 @@
-#pragma warning disable CS0618, CS0672 // shortcut: URP compatibility-mode pass (Execute + camera target handles); port to RecordRenderGraph in Phase 4 of plans/game-0.35-port, then drop this line.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.World.Domain;
 
@@ -260,7 +261,7 @@ internal sealed class SunDisc
     }
 }
 
-internal sealed class SunShaftsPass : ScriptableRenderPass, IDisposable
+internal sealed class SunShaftsPass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     internal static float Reach = 0.80f, Strength = 0.25f;
     internal static float GlowRadius = 0.36f;
@@ -275,6 +276,9 @@ internal sealed class SunShaftsPass : ScriptableRenderPass, IDisposable
     private Color tint;
     private float fallbackTransmission = 1f, hazeScale = 1f;
     private bool active, hooked, shaderMissing;
+    private RenderTextureDescriptor shaftFrame;
+    private Vector4 shaftSun;
+    private float shaftStrength;
 
     internal SunShaftsPass()
     {
@@ -321,45 +325,46 @@ internal sealed class SunShaftsPass : ScriptableRenderPass, IDisposable
         data.scriptableRenderer.EnqueuePass(this);
     }
 
-    public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+    public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
     {
-        if (!active || material == null || renderingData.cameraData.camera != camera || tint.maxColorComponent < 0.001f) return;
-        Vector4 clip = renderingData.cameraData.GetProjectionMatrix() * camera.worldToCameraMatrix *
+        UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+        if (!active || material == null || cameraData.camera != camera || tint.maxColorComponent < 0.001f) return;
+        Vector4 clip = cameraData.GetProjectionMatrix() * camera.worldToCameraMatrix *
             new Vector4(toSun.x, toSun.y, toSun.z, 0f);
         if (clip.w <= 1e-4f) return;
         float u = clip.x / clip.w * 0.5f + 0.5f, v = clip.y / clip.w * 0.5f + 0.5f;
         float strength = Strength * hazeScale * SunDiscMath.ScreenFade(u, v);
         if (strength <= 0f) return;
 
-        RenderTextureDescriptor frame = renderingData.cameraData.cameraTargetDescriptor;
+        RenderTextureDescriptor frame = cameraData.cameraTargetDescriptor;
         float aspect = frame.width / (float)frame.height;
         frame.width = Mathf.Max(1, frame.width / 4);
         frame.height = Mathf.Max(1, frame.height / 4);
         frame.depthBufferBits = 0;
         frame.msaaSamples = 1;
+        shaftFrame = frame;
+        shaftSun = new Vector4(u, v, aspect, GlowRadius);
+        shaftStrength = strength;
+        UnsafeFxPass.Record(renderGraph, frameData, "Boscali Sun Shafts", this);
+    }
 
-        CommandBuffer cmd = CommandBufferPool.Get("Boscali Sun Shafts");
-        try
-        {
-            ScriptableRenderer renderer = renderingData.cameraData.renderer;
-            cmd.GetTemporaryRT(A, frame, FilterMode.Bilinear);
-            cmd.GetTemporaryRT(B, frame, FilterMode.Bilinear);
-            cmd.SetGlobalVector(SunId, new Vector4(u, v, aspect, GlowRadius));
-            cmd.SetGlobalColor(TintId, tint);
-            cmd.SetGlobalVector(ParamsId, new Vector4(1f, fallbackTransmission, Reach, strength));
-            cmd.Blit(Texture2D.blackTexture, A, material, 0);
-            cmd.Blit(A, B, material, 1);
+    void ICommandBufferPass.Draw(CommandBuffer cmd, RTHandle color, RTHandle depth)
+    {
+        cmd.GetTemporaryRT(A, shaftFrame, FilterMode.Bilinear);
+        cmd.GetTemporaryRT(B, shaftFrame, FilterMode.Bilinear);
+        cmd.SetGlobalVector(SunId, shaftSun);
+        cmd.SetGlobalColor(TintId, tint);
+        cmd.SetGlobalVector(ParamsId, new Vector4(1f, fallbackTransmission, Reach, shaftStrength));
+        cmd.Blit(Texture2D.blackTexture, A, material, 0);
+        cmd.Blit(A, B, material, 1);
 
-            cmd.SetGlobalVector(ParamsId, new Vector4(1f, fallbackTransmission, Reach * 0.25f, strength));
-            cmd.Blit(B, A, material, 1);
-            cmd.Blit(A, renderer.cameraColorTargetHandle, material, 2);
+        cmd.SetGlobalVector(ParamsId, new Vector4(1f, fallbackTransmission, Reach * 0.25f, shaftStrength));
+        cmd.Blit(B, A, material, 1);
+        cmd.Blit(A, color, material, 2);
 
-            cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
-            cmd.ReleaseTemporaryRT(A);
-            cmd.ReleaseTemporaryRT(B);
-            context.ExecuteCommandBuffer(cmd);
-        }
-        finally { CommandBufferPool.Release(cmd); }
+        cmd.SetRenderTarget(color, depth);
+        cmd.ReleaseTemporaryRT(A);
+        cmd.ReleaseTemporaryRT(B);
     }
 
     public void Dispose()

@@ -1,8 +1,8 @@
-#pragma warning disable CS0618, CS0672 // shortcut: URP compatibility-mode pass (Execute + camera target handles); port to RecordRenderGraph in Phase 4 of plans/game-0.35-port, then drop this line.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
@@ -409,7 +409,7 @@ internal sealed class CanopyDropletSim
     }
 }
 
-internal sealed class CanopySceneCopy : ScriptableRenderPass, IDisposable
+internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     private RenderTexture target;
     private Camera camera;
@@ -417,7 +417,7 @@ internal sealed class CanopySceneCopy : ScriptableRenderPass, IDisposable
     private int executedFrame = -1;
     private float parkedAt = -1f;
 
-    internal CanopySceneCopy() { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques; }
+    internal CanopySceneCopy() { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques; requiresIntermediateTexture = true; }
     internal RenderTexture Texture => target;
     internal bool Ready(Camera glass) => glass == camera && target != null && executedFrame >= Time.frameCount - 1;
 
@@ -439,22 +439,21 @@ internal sealed class CanopySceneCopy : ScriptableRenderPass, IDisposable
         data.scriptableRenderer.EnqueuePass(this);
     }
 
-    public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+    public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
     {
-        if (renderingData.cameraData.camera != camera) return;
-        RenderTextureDescriptor screen = renderingData.cameraData.cameraTargetDescriptor;
+        UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+        if (cameraData.camera != camera) return;
+        RenderTextureDescriptor screen = cameraData.cameraTargetDescriptor;
         if (!Ensure(Mathf.Max(1, screen.width / 2), Mathf.Max(1, screen.height / 2))) return;
-        CommandBuffer cmd = CommandBufferPool.Get("Boscali Canopy Scene");
-        try
-        {
-            ScriptableRenderer renderer = renderingData.cameraData.renderer;
-            cmd.Blit(renderer.cameraColorTargetHandle, target);
-            cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
-            context.ExecuteCommandBuffer(cmd);
-            executedFrame = Time.frameCount;
-            parkedAt = -1f;
-        }
-        finally { CommandBufferPool.Release(cmd); }
+        UnsafeFxPass.Record(renderGraph, frameData, "Boscali Canopy Scene", this);
+    }
+
+    void ICommandBufferPass.Draw(CommandBuffer cmd, RTHandle color, RTHandle depth)
+    {
+        cmd.Blit(color, target);
+        cmd.SetRenderTarget(color, depth);
+        executedFrame = Time.frameCount;
+        parkedAt = -1f;
     }
 
     private bool Ensure(int width, int height)

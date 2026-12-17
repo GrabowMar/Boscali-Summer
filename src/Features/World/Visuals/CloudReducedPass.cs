@@ -1,8 +1,9 @@
-#pragma warning disable CS0618, CS0672 // shortcut: URP compatibility-mode pass (Execute + camera target handles); port to RecordRenderGraph in Phase 4 of plans/game-0.35-port, then drop this line.
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
@@ -12,7 +13,7 @@ namespace BoscaliSummer.Features.World.Visuals;
 // water, cloud and smoke keep their order. The same camera hook also runs in full resolution, where it only keeps the cube to
 // the main camera and gives the march its view. Nothing here decides anything by whether a frame happened to render: a window
 // that stops drawing must not flip the clouds to the native layer and back.
-internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
+internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     // Applies the march's view uniforms for the camera about to draw (into the command buffer, or straight into the globals
     // when it is null) and returns where that camera stands in global metres.
@@ -34,6 +35,8 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
     private bool reduced, temporal, hooked, suspended;
     private int failures, startsWithoutDrawing, historyFrames, historyFrame = -1;
     private float failedUntil;
+    private RenderTextureDescriptor screenTarget;
+    private Matrix4x4 projectionNow;
 
     internal CloudReducedPass()
     {
@@ -136,11 +139,19 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
         data.scriptableRenderer.EnqueuePass(this);
     }
 
-    public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+    public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
     {
-        if (!reduced || march == null || composite == null || renderingData.cameraData.camera != camera) return;
+        UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+        if (!reduced || march == null || composite == null || cameraData.camera != camera) return;
         if (WeatherState.IsCameraExcluded(camera)) return;
-        RenderTextureDescriptor screen = renderingData.cameraData.cameraTargetDescriptor;
+        screenTarget = cameraData.cameraTargetDescriptor;
+        projectionNow = cameraData.GetProjectionMatrix();
+        UnsafeFxPass.Record(renderGraph, frameData, "Boscali Clouds", this);
+    }
+
+    void ICommandBufferPass.Draw(CommandBuffer cmd, RTHandle color, RTHandle depth)
+    {
+        RenderTextureDescriptor screen = screenTarget;
         // A set the composite is reading that no longer suits (a size the plan changes, the blend switched on without a
         // history) is not replaced in the frame it is shown: the cloud came out blank for that frame. This frame draws with the
         // set it has and clears Ready, so the next frame's cube shows the full-resolution march while the new set is built and
@@ -158,39 +169,32 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
         }
         failures = 0;
 
-        CommandBuffer cmd = CommandBufferPool.Get("Boscali Clouds");
-        try
+        cmd.DisableScissorRect();
+        Matrix4x4 view = camera.worldToCameraMatrix, projection = projectionNow;
+        Vector3 global = applyView != null ? applyView(camera, view, projection, cmd) : Vector3.zero;
+        CloudHistoryReason reason = tracker.Step(camera, global, view, projection, targets.Generation, temporal,
+            Time.frameCount, out Matrix4x4 previousViewProjection, out Vector3 delta);
+        if (historyFrame != Time.frameCount)
         {
-            cmd.DisableScissorRect();
-            Matrix4x4 view = camera.worldToCameraMatrix, projection = renderingData.cameraData.GetProjectionMatrix();
-            Vector3 global = applyView != null ? applyView(camera, view, projection, cmd) : Vector3.zero;
-            CloudHistoryReason reason = tracker.Step(camera, global, view, projection, targets.Generation, temporal,
-                Time.frameCount, out Matrix4x4 previousViewProjection, out Vector3 delta);
-            if (historyFrame != Time.frameCount)
-            {
-                historyFrames = reason == CloudHistoryReason.Reusable ? historyFrames + 1 : 0;
-                historyFrame = Time.frameCount;
-            }
-            var inputs = new CloudResolveInputs
-            {
-                Temporal = temporal,
-                HistoryUsable = reason == CloudHistoryReason.Reusable,
-                HistoryFrames = historyFrames,
-                PreviousViewProjection = previousViewProjection,
-                CameraDelta = delta,
-                JitterPhase = targets.NextJitter(temporal),
-            };
-            targets.Record(cmd, march, marchPass, composite, resolvePass, inputs);
-
-            ScriptableRenderer renderer = renderingData.cameraData.renderer;
-            cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
-            cmd.SetViewport(new Rect(0f, 0f, screen.width, screen.height));
-            context.ExecuteCommandBuffer(cmd);
-            Ready = !rebuildNext;
-            startsWithoutDrawing = 0;
-            resolvedCamera = camera;
+            historyFrames = reason == CloudHistoryReason.Reusable ? historyFrames + 1 : 0;
+            historyFrame = Time.frameCount;
         }
-        finally { CommandBufferPool.Release(cmd); }
+        var inputs = new CloudResolveInputs
+        {
+            Temporal = temporal,
+            HistoryUsable = reason == CloudHistoryReason.Reusable,
+            HistoryFrames = historyFrames,
+            PreviousViewProjection = previousViewProjection,
+            CameraDelta = delta,
+            JitterPhase = targets.NextJitter(temporal),
+        };
+        targets.Record(cmd, march, marchPass, composite, resolvePass, inputs);
+
+        cmd.SetRenderTarget(color, depth);
+        cmd.SetViewport(new Rect(0f, 0f, screen.width, screen.height));
+        Ready = !rebuildNext;
+        startsWithoutDrawing = 0;
+        resolvedCamera = camera;
     }
 
     public void Dispose()

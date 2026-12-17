@@ -1,14 +1,15 @@
-#pragma warning disable CS0618, CS0672 // shortcut: URP compatibility-mode pass (Execute + camera target handles); port to RecordRenderGraph in Phase 4 of plans/game-0.35-port, then drop this line.
 using System;
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.PostFx;
 
-internal sealed class NvgPass : ScriptableRenderPass, IDisposable
+internal sealed class NvgPass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     internal struct HotRenderer { public Renderer Renderer; public int Submeshes; public float Heat, Size; }
 
@@ -19,6 +20,7 @@ internal sealed class NvgPass : ScriptableRenderPass, IDisposable
     private Material phosphor, heat;
     private Camera camera;
     private RenderTexture meter;
+    private RenderTextureDescriptor cameraTarget;
     private bool hooked, pending;
     private int meterGeneration;
     private float nextMeter;
@@ -34,7 +36,7 @@ internal sealed class NvgPass : ScriptableRenderPass, IDisposable
     internal bool Metered { get; private set; }
     internal int ExecutedFrame { get; private set; } = -1;
 
-    internal NvgPass() { renderPassEvent = RenderPassEvent.AfterRenderingTransparents; }
+    internal NvgPass() { renderPassEvent = RenderPassEvent.AfterRenderingTransparents; requiresIntermediateTexture = true; }
 
     internal void Bind(Camera target, Material phosphorMaterial, Material heatMaterial)
     {
@@ -56,76 +58,76 @@ internal sealed class NvgPass : ScriptableRenderPass, IDisposable
         data.scriptableRenderer.EnqueuePass(this);
     }
 
-    public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+    public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
     {
-        if (phosphor == null || renderingData.cameraData.camera != camera) return;
-        RenderTextureDescriptor frame = renderingData.cameraData.cameraTargetDescriptor;
+        UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+        if (phosphor == null || cameraData.camera != camera) return;
+        cameraTarget = cameraData.cameraTargetDescriptor;
+        UnsafeFxPass.Record(renderGraph, frameData, "Boscali Night Vision", this);
+    }
+
+    void ICommandBufferPass.Draw(CommandBuffer cmd, RTHandle color, RTHandle depth)
+    {
+        RenderTextureDescriptor frame = cameraTarget;
         frame.depthBufferBits = 0;
         frame.msaaSamples = 1;
         frame.useMipMap = true;
         frame.autoGenerateMips = false;
         bool meterNow = !pending && Time.unscaledTime >= nextMeter && EnsureMeter();
 
-        CommandBuffer cmd = CommandBufferPool.Get("Boscali Night Vision");
-        try
+        cmd.GetTemporaryRT(ShaderIds.BoscaliNvgFrame, frame, FilterMode.Bilinear);
+        cmd.Blit(color, ShaderIds.BoscaliNvgFrame);
+        cmd.GenerateMips(ShaderIds.BoscaliNvgFrame);
+        cmd.SetGlobalColor(ShaderIds.NvgTint, Tint);
+        cmd.SetGlobalVector(ShaderIds.NvgResponse, new Vector4(Exposure, 0f, 0f, 0f));
+        cmd.SetGlobalVector(ShaderIds.NvgNoise, new Vector4(Noise.x, Noise.y, (Time.frameCount & 63) * 7.31f,
+            Mathf.Max(0f, Mathf.Round(Mathf.Log(frame.width / (float)MeterSize, 2f)))));
+        if (meterNow)
         {
-            ScriptableRenderer renderer = renderingData.cameraData.renderer;
-            cmd.GetTemporaryRT(ShaderIds.BoscaliNvgFrame, frame, FilterMode.Bilinear);
-            cmd.Blit(renderer.cameraColorTargetHandle, ShaderIds.BoscaliNvgFrame);
-            cmd.GenerateMips(ShaderIds.BoscaliNvgFrame);
-            cmd.SetGlobalColor(ShaderIds.NvgTint, Tint);
-            cmd.SetGlobalVector(ShaderIds.NvgResponse, new Vector4(Exposure, 0f, 0f, 0f));
-            cmd.SetGlobalVector(ShaderIds.NvgNoise, new Vector4(Noise.x, Noise.y, (Time.frameCount & 63) * 7.31f,
-                Mathf.Max(0f, Mathf.Round(Mathf.Log(frame.width / (float)MeterSize, 2f)))));
-            if (meterNow)
-            {
-                cmd.Blit(ShaderIds.BoscaliNvgFrame, meter, phosphor, 1);
-                int generation = meterGeneration;
-                cmd.RequestAsyncReadback(meter, request => OnMeter(request, generation));
-                pending = true;
-                nextMeter = Time.unscaledTime + MeterInterval;
-            }
-            int draws = 0;
-            bool drawHeat = DrawHeat && heat != null;
-            RenderTextureDescriptor mask = renderingData.cameraData.cameraTargetDescriptor;
-            if (drawHeat)
-            {
-                mask.depthBufferBits = 0;
-                if (renderer.cameraDepthTargetHandle.rt != null)
-                    mask.msaaSamples = renderer.cameraDepthTargetHandle.rt.antiAliasing;
-                mask.colorFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8)
-                    ? RenderTextureFormat.R8 : RenderTextureFormat.ARGB32;
-                mask.sRGB = false;
-                mask.useMipMap = mask.autoGenerateMips = false;
-                mask.bindMS = false;
-                if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(mask) != mask.msaaSamples)
-                    mask.colorFormat = RenderTextureFormat.ARGB32;
-                drawHeat = SystemInfo.GetRenderTextureSupportedMSAASampleCount(mask) == mask.msaaSamples;
-            }
-            if (drawHeat)
-            {
-                cmd.GetTemporaryRT(ShaderIds.BoscaliNvgHeatMask, mask, FilterMode.Bilinear);
-                cmd.SetRenderTarget(new RenderTargetIdentifier(ShaderIds.BoscaliNvgHeatMask), renderer.cameraDepthTargetHandle);
-                cmd.ClearRenderTarget(false, true, Color.clear);
-                for (int i = 0; i < Hot.Count && draws < MaxDraws; i++)
-                {
-                    HotRenderer hot = Hot[i];
-                    if (hot.Renderer == null || !hot.Renderer.enabled || !hot.Renderer.isVisible) continue;
-                    cmd.SetGlobalFloat(ShaderIds.NvgHeat, hot.Heat);
-                    for (int s = 0; s < hot.Submeshes && draws < MaxDraws; s++, draws++) cmd.DrawRenderer(hot.Renderer, heat, s, 0);
-                }
-            }
-            else cmd.SetGlobalTexture(ShaderIds.BoscaliNvgHeatMask, Texture2D.blackTexture);
-            cmd.SetGlobalColor(ShaderIds.NvgHeatColor, drawHeat ? HeatColor : Color.clear);
-            cmd.Blit(ShaderIds.BoscaliNvgFrame, renderer.cameraColorTargetHandle, phosphor, 0);
-
-            cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
-            if (drawHeat) cmd.ReleaseTemporaryRT(ShaderIds.BoscaliNvgHeatMask);
-            cmd.ReleaseTemporaryRT(ShaderIds.BoscaliNvgFrame);
-            context.ExecuteCommandBuffer(cmd);
-            ExecutedFrame = Time.frameCount;
+            cmd.Blit(ShaderIds.BoscaliNvgFrame, meter, phosphor, 1);
+            int generation = meterGeneration;
+            cmd.RequestAsyncReadback(meter, request => OnMeter(request, generation));
+            pending = true;
+            nextMeter = Time.unscaledTime + MeterInterval;
         }
-        finally { CommandBufferPool.Release(cmd); }
+        int draws = 0;
+        bool drawHeat = DrawHeat && heat != null;
+        RenderTextureDescriptor mask = cameraTarget;
+        if (drawHeat)
+        {
+            mask.depthBufferBits = 0;
+            if (depth.rt != null)
+                mask.msaaSamples = depth.rt.antiAliasing;
+            mask.colorFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8)
+                ? RenderTextureFormat.R8 : RenderTextureFormat.ARGB32;
+            mask.sRGB = false;
+            mask.useMipMap = mask.autoGenerateMips = false;
+            mask.bindMS = false;
+            if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(mask) != mask.msaaSamples)
+                mask.colorFormat = RenderTextureFormat.ARGB32;
+            drawHeat = SystemInfo.GetRenderTextureSupportedMSAASampleCount(mask) == mask.msaaSamples;
+        }
+        if (drawHeat)
+        {
+            cmd.GetTemporaryRT(ShaderIds.BoscaliNvgHeatMask, mask, FilterMode.Bilinear);
+            cmd.SetRenderTarget(new RenderTargetIdentifier(ShaderIds.BoscaliNvgHeatMask), depth);
+            cmd.ClearRenderTarget(false, true, Color.clear);
+            for (int i = 0; i < Hot.Count && draws < MaxDraws; i++)
+            {
+                HotRenderer hot = Hot[i];
+                if (hot.Renderer == null || !hot.Renderer.enabled || !hot.Renderer.isVisible) continue;
+                cmd.SetGlobalFloat(ShaderIds.NvgHeat, hot.Heat);
+                for (int s = 0; s < hot.Submeshes && draws < MaxDraws; s++, draws++) cmd.DrawRenderer(hot.Renderer, heat, s, 0);
+            }
+        }
+        else cmd.SetGlobalTexture(ShaderIds.BoscaliNvgHeatMask, Texture2D.blackTexture);
+        cmd.SetGlobalColor(ShaderIds.NvgHeatColor, drawHeat ? HeatColor : Color.clear);
+        cmd.Blit(ShaderIds.BoscaliNvgFrame, color, phosphor, 0);
+
+        cmd.SetRenderTarget(color, depth);
+        if (drawHeat) cmd.ReleaseTemporaryRT(ShaderIds.BoscaliNvgHeatMask);
+        cmd.ReleaseTemporaryRT(ShaderIds.BoscaliNvgFrame);
+        ExecutedFrame = Time.frameCount;
     }
 
     private void OnMeter(AsyncGPUReadbackRequest request, int generation)

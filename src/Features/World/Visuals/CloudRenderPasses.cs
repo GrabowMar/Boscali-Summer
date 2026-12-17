@@ -1,13 +1,13 @@
-#pragma warning disable CS0618, CS0672 // shortcut: URP compatibility-mode pass (Execute + camera target handles); port to RecordRenderGraph in Phase 4 of plans/game-0.35-port, then drop this line.
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
-internal sealed class CloudProbePass : ScriptableRenderPass, IDisposable
+internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     private static readonly int SizeId = Shader.PropertyToID("_CloudProbeSize");
     private static readonly int FrustumId = Shader.PropertyToID("_CloudFrustum");
@@ -19,6 +19,9 @@ internal sealed class CloudProbePass : ScriptableRenderPass, IDisposable
     private Material source, probe;
     private readonly MaterialPropertyBlock probeBlock = new MaterialPropertyBlock();
     private int passIndex = -1, copiedFrame = -1;
+    private Camera drawing;
+    private Matrix4x4 projection;
+    private RenderTextureDescriptor face;
     private bool hooked;
 
     private static bool Wanted(Camera camera) => !WeatherState.IsCameraExcluded(camera) &&
@@ -54,10 +57,18 @@ internal sealed class CloudProbePass : ScriptableRenderPass, IDisposable
         renderer?.EnqueuePass(this);
     }
 
-    public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+    public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
     {
-        Camera camera = renderingData.cameraData.camera;
-        if (source == null || probe == null || passIndex < 0 || !Wanted(camera)) return;
+        UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+        if (source == null || probe == null || passIndex < 0 || !Wanted(cameraData.camera)) return;
+        drawing = cameraData.camera;
+        projection = cameraData.GetProjectionMatrix();
+        face = cameraData.cameraTargetDescriptor;
+        UnsafeFxPass.Record(renderGraph, frameData, "Boscali Cloud Probe", this);
+    }
+
+    void ICommandBufferPass.Draw(CommandBuffer cmd, RTHandle color, RTHandle depth)
+    {
         if (copiedFrame != Time.frameCount)
         {
             copiedFrame = Time.frameCount;
@@ -65,19 +76,13 @@ internal sealed class CloudProbePass : ScriptableRenderPass, IDisposable
             probe.SetFloat(StepsId, source.GetFloat(StepsId) * 0.5f);
             probe.SetFloat(FarStepsId, source.GetFloat(FarStepsId) * 0.5f);
         }
-        RenderTextureDescriptor face = renderingData.cameraData.cameraTargetDescriptor;
-        Matrix4x4 inverseView = camera.worldToCameraMatrix.inverse;
+        Matrix4x4 inverseView = drawing.worldToCameraMatrix.inverse;
         probeBlock.SetVector(SizeId, new Vector4(face.width, face.height, 1f / face.width, 1f / face.height));
         probeBlock.SetVector(ForwardId, inverseView.MultiplyVector(Vector3.back).normalized);
-        CommandBuffer cmd = CommandBufferPool.Get("Boscali Cloud Probe");
-        try
-        {
-            cmd.SetGlobalMatrix(FrustumId, VolumeFrustum.Rays(inverseView, renderingData.cameraData.GetProjectionMatrix().inverse));
-            cmd.SetGlobalVector(CameraPosId, inverseView.GetColumn(3));
-            cmd.DrawProcedural(Matrix4x4.identity, probe, passIndex, MeshTopology.Triangles, 3, 1, probeBlock);
-            context.ExecuteCommandBuffer(cmd);
-        }
-        finally { CommandBufferPool.Release(cmd); }
+        cmd.SetRenderTarget(color, depth);
+        cmd.SetGlobalMatrix(FrustumId, VolumeFrustum.Rays(inverseView, projection.inverse));
+        cmd.SetGlobalVector(CameraPosId, inverseView.GetColumn(3));
+        cmd.DrawProcedural(Matrix4x4.identity, probe, passIndex, MeshTopology.Triangles, 3, 1, probeBlock);
     }
 
     public void Dispose()
