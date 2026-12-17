@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -746,6 +747,8 @@ internal static class HellDimension
     {
         if (concealedClouds.Count > 0) return;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        WeatherState.NativeCloudsHeld = true;
+        if (level != null) level.SetCloudRenderingMode(false);
         CloudLayer layer = level != null ? level.cloudLayer : null;
         if (layer == null) return;
 
@@ -773,6 +776,7 @@ internal static class HellDimension
 
     private static void RestoreNativeClouds()
     {
+        WeatherState.NativeCloudsHeld = false;
         foreach (KeyValuePair<Renderer, bool> pair in concealedClouds)
             if (pair.Key != null) pair.Key.forceRenderingOff = pair.Value;
         concealedClouds.Clear();

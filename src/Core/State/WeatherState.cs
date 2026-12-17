@@ -167,6 +167,8 @@ internal static class WeatherState
     private static readonly List<Predicate<Camera>> cameraExclusions = new List<Predicate<Camera>>();
 
     public static Action<LevelInfo> NativeOverride;
+    // Set while a mode hides the game's own clouds (Hell); the weather manager then keeps 0.35's volumetric clouds off too.
+    public static bool NativeCloudsHeld;
     public static Func<bool> ReducedFlashes;
     public static Vector4 StormFlash;
 

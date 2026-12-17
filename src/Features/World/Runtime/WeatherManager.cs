@@ -276,8 +276,12 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         Shader.SetGlobalFloat(CloudHazeId, 0f);
     }
 
+    private bool VanillaCloudsWanted() =>
+        !IsEnabled && !WeatherState.NativeCloudsHeld && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
+
     private void OnDestroy()
     {
+        if (LevelInfo.i != null && PlayerSettings.graphics != null) LevelInfo.i.SetCloudRenderingMode(PlayerSettings.graphics.VolumetricClouds);
         environmentSnapshot = default;
         CloseConsole();
         if (ReferenceEquals(Live, this))

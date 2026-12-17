@@ -16,6 +16,9 @@ internal sealed partial class WeatherManager
 
     private void LateUpdate()
     {
+        // The mod's clouds are the only clouds: 0.35's volumetric clouds and morning fog stay off while the mod's weather runs,
+        // and the player's own graphics setting comes back when it doesn't. Local only, and a no-op when unchanged.
+        if (LevelInfo.i != null) LevelInfo.i.SetCloudRenderingMode(VanillaCloudsWanted());
         bool hasMissionClock = MissionTimeSource.TryNow(out float weatherTime);
         bool liveWeather = !Application.isBatchMode && LevelInfo.i != null && IsEnabled && hasMissionClock;
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
