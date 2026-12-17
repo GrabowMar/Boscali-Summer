@@ -67,6 +67,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     private readonly Dictionary<Type, Binding> bindings = new Dictionary<Type, Binding>();
     private readonly HashSet<Type> serializers = new HashSet<Type>();
     private NetworkServer subscribedServer;
+    private NetworkClient subscribedClient;
     private MessageHandler currentServerHandler;
     private MessageHandler currentClientHandler;
     // Handlers detached by ResetForScene: Poll re-registers on the same object without telling listeners.
@@ -321,6 +322,21 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
                 else NotifyStateChanged(ClientStateChanged, nextClient != null);
             }
         }
+
+        // Connect() makes a new MessageHandler: bind it there, before a message the server sends at authentication arrives.
+        if (!ReferenceEquals(subscribedClient, client))
+        {
+            if (subscribedClient != null) subscribedClient.Started.RemoveListener(OnClientStarted);
+            subscribedClient = client;
+            if (client != null) client.Started.AddListener(OnClientStarted);
+        }
+    }
+
+    // Runs inside Mirage's Connect(): a throw here would abort the join.
+    private void OnClientStarted()
+    {
+        try { Poll(); }
+        catch (Exception ex) { ModLog.WarnOnce("NetHub.ClientStarted", ex); }
     }
 
     private void OnServerAuthenticated(INetworkPlayer player)
@@ -354,6 +370,8 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             catch (Exception ex) { ModLog.WarnOnce("NetHub.RemoveAuthListenerDetach", ex); }
             subscribedServer = null;
         }
+        if (subscribedClient != null) subscribedClient.Started.RemoveListener(OnClientStarted);
+        subscribedClient = null;
         bool hadServer = currentServerHandler != null;
         bool hadClient = currentClientHandler != null;
         currentServerHandler = null;
