@@ -9,7 +9,8 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Patches;
 
-[HarmonyPatch(typeof(CommandLineArgParser), nameof(CommandLineArgParser.LoadMission))]
+// Game 0.35's auto-host calls TryLoadMission directly, and LoadMission goes through it.
+[HarmonyPatch(typeof(CommandLineArgParser), nameof(CommandLineArgParser.TryLoadMission))]
 internal static class MissionLaunchPatch
 {
     private const string ScenarioScheme = "scenario:";
@@ -19,16 +20,17 @@ internal static class MissionLaunchPatch
     internal static Func<string, NuclearOption.SavedMission.Mission> GamemodeResolve;
 
     [HarmonyPrefix]
-    private static bool Prefix(string missionName, ref NuclearOption.SavedMission.Mission __result)
+    private static bool Prefix(string missionName, ref NuclearOption.SavedMission.Mission mission, ref bool __result)
     {
         if (missionName == null) return true;
         if (ScenarioResolve != null && missionName.StartsWith(ScenarioScheme, StringComparison.OrdinalIgnoreCase))
         {
             try
             {
-                NuclearOption.SavedMission.Mission mission = ScenarioResolve(missionName.Substring(ScenarioScheme.Length));
-                if (mission == null) return true;
-                __result = mission;
+                NuclearOption.SavedMission.Mission resolved = ScenarioResolve(missionName.Substring(ScenarioScheme.Length));
+                if (resolved == null) return true;
+                mission = resolved;
+                __result = true;
                 return false;
             }
             catch (Exception e)
@@ -45,9 +47,10 @@ internal static class MissionLaunchPatch
             if (GamemodeMissionBuilder.FromId(id) == GameModeKind.None) return true;
             try
             {
-                NuclearOption.SavedMission.Mission mission = GamemodeResolve(id);
-                if (mission == null) return true;
-                __result = mission;
+                NuclearOption.SavedMission.Mission resolved = GamemodeResolve(id);
+                if (resolved == null) return true;
+                mission = resolved;
+                __result = true;
                 return false;
             }
             catch (Exception e)

@@ -102,20 +102,22 @@ internal static class MapForeignAirbasePatch
     }
 }
 
-[HarmonyPatch(typeof(CommandLineArgParser), nameof(CommandLineArgParser.LoadMission))]
+// Game 0.35's auto-host calls TryLoadMission directly, and LoadMission goes through it.
+[HarmonyPatch(typeof(CommandLineArgParser), nameof(CommandLineArgParser.TryLoadMission))]
 internal static class MapLaunchPatch
 {
     internal static Func<string, Mission> Resolve;
 
     [HarmonyAfter("com.marci.boscalisummer.module.mission", "com.marci.boscalisummer.module.scenario", "com.marci.boscalisummer.module.gamemodes")]
-    private static bool Prefix(string missionName, ref Mission __result)
+    private static bool Prefix(string missionName, ref Mission mission, ref bool __result)
     {
         if (Resolve == null || string.IsNullOrEmpty(missionName)) return true;
         try
         {
-            Mission mission = Resolve(missionName);
-            if (mission == null) return true;
-            __result = mission;
+            Mission resolved = Resolve(missionName);
+            if (resolved == null) return true;
+            mission = resolved;
+            __result = true;
             return false;
         }
         catch (Exception e)
