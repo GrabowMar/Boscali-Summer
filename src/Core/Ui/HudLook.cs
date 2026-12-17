@@ -1,31 +1,18 @@
 namespace BoscaliSummer.Core.Ui;
 
-/// <summary>The player's HUD style: the cyan visor HUD with the full board (Default), or the game's own HUD with plated additions (Vanilla+).</summary>
-internal enum HudLook : byte { Default, VanillaPlus }
-
-/// <summary>The live HUD style. Settings set it once a frame; token caches compare Version to rebuild after a switch.</summary>
+/// <summary>The HUD look. Since the game 0.35 port there is one: the mod's visor HUD around the game's own centre (Vanilla+ was removed).</summary>
 internal static class HudLooks
 {
-    public static HudLook Current { get; private set; }
+    // shortcut: the old Vanilla+ branches still test Default (always true); collapse them file by file when next touched.
+    public static bool Default => true;
 
-    // Starts at 1 so caches that start at 0 build for the starting look.
-    public static int Version { get; private set; } = 1;
+    // Token caches compare this to rebuild after a look change; there is one look now.
+    public const int Version = 1;
 
-    public static bool Default => Current == HudLook.Default;
+    // Style-following buffers read the glow before the board applies it, so the first reader sets it here.
+    static HudLooks() => Apply();
 
-    // Style-following buffers read the glow before the first Set, so the starting look sets it here.
-    static HudLooks() => ApplyGlow();
-
-    public static void Set(HudLook look)
-    {
-        if ((uint)look > (uint)HudLook.VanillaPlus) look = HudLook.Default;
-        if (look == Current) return;
-        Current = look;
-        Version++;
-        ApplyGlow();
-    }
-
-    private static void ApplyGlow()
+    public static void Apply()
     {
         Pure.AvQuadBuffer.StyleGlow = HudGlow.Stroke;
         Pure.AvQuadBuffer.StyleGlowAlpha = HudGlow.Alpha;

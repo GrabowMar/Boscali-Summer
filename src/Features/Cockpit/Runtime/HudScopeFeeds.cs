@@ -844,7 +844,7 @@ internal sealed class StoresFeed
     internal static bool Salvo(WeaponInfo info) => !info.gun && !info.sling && info.fireInterval != 0f;
 
     internal static bool InRange(bool safe, int targets, CombatHUD combat) =>
-        !safe && targets > 0 && combat != null && combat.weaponState is HUDMissileState ms && ms.allRequirementsMet;
+        !safe && targets > 0 && combat != null && combat.weaponState is NuclearOption.PhysicalHUD.PhysicalHUDMissileState ms && ms.allRequirementsMet;
 
     private string NameOf(int index, WeaponStation s, WeaponInfo info)
     {

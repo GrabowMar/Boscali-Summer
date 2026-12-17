@@ -111,7 +111,6 @@ internal sealed class HudSettings
     public ConfigEntry<HudSpan> Span { get; }
     public ConfigEntry<float> Scale { get; }
     public ConfigEntry<BoardDeclutter> Declutter { get; }
-    public ConfigEntry<HudLook> Style { get; }
     public ConfigEntry<float> Shade { get; }
     public ConfigEntry<BoardScopeMode> ScopeMode { get; }
     public ConfigEntry<bool> ShowStores { get; }
@@ -151,9 +150,6 @@ internal sealed class HudSettings
             new AcceptableValueRange<float>(BoardOptions.ScaleMin, BoardOptions.ScaleMax));
         Declutter = tac.Entry("Declutter", BoardDeclutter.Full,
             "HUD and HMD declutter level: Full, Lean (Combat), or Minimal (Clean).");
-        Style = tac.Entry("Style", HudLook.Default,
-            "HUD style: Default (the cyan visor HUD with the full Tac Board bar) or VanillaPlus (the game's own HUD with plated additions). " +
-            "Changeable in flight from VIEW > HUD STYLE.");
         Shade = tac.Entry("Shade", d.Shade,
             "Soft extra shade behind the left column (0 off to 1; default 0). Vanilla+ text plates are always on; the Default style has none.",
             new AcceptableValueRange<float>(0f, 1f));
@@ -209,7 +205,7 @@ internal sealed class HudSettings
 
         allEntries = new ConfigEntryBase[]
         {
-            Enabled, Layout, Scale, Declutter, Style, Shade, ScopeMode, ShowStores,
+            Enabled, Layout, Scale, Declutter, Shade, ScopeMode, ShowStores,
             PageMissileCam, TargetCam, ChaseCam,
             ShowLamps, ShowGauges, ShowTicker, ShowSystems, Sway, Corners, CentreAlerts,
             ArMissiles, ArBeacons, HudFx,
@@ -223,7 +219,6 @@ internal sealed class HudSettings
         into.Layout = Layout.Value;
         into.Scale = Scale.Value;
         into.Declutter = Declutter.Value;
-        into.Style = Style.Value;
         into.Shade = Shade.Value;
         into.ScopeMode = ScopeMode.Value;
         into.ShowStores = ShowStores.Value;
@@ -259,8 +254,6 @@ internal sealed class HudSettings
         SetScale = v => Scale.Value = v,
         GetDeclutter = () => Declutter.Value,
         SetDeclutter = v => Declutter.Value = v,
-        GetStyle = () => Style.Value,
-        SetStyle = v => Style.Value = v,
         GetShade = () => Shade.Value,
         SetShade = v => Shade.Value = v,
         GetScopeMode = () => ScopeMode.Value,

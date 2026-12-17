@@ -222,6 +222,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         catch (Exception e) { aoa?.Fail(); PatchGuard.Report("Hud.Aoa.Frame", e); }
 
         panel?.TickNatives();
+        PhysicalHudEdges.Tick(options.Enabled, options.ArBeacons, options.ArMissiles);
 
         float swayX = 0f, swayY = 0f;
         if (panel != null && !DynamicMap.mapMaximized)
@@ -268,7 +269,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         settings?.Snapshot(ref options);
         options.Declutter = TacBoardState.Declutter;
         options.Sanitize();
-        HudLooks.Set(options.Style);
+        HudLooks.Apply();
         if (panel != null) panel.Options = options;
         BoscaliSummer.Core.Effects.Fx.VisorSound.Level = options.VisorSound;
         HudSprites.Backdrop = ScopeLayout.CloudAlpha * options.Shade;
@@ -653,6 +654,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
     private void StandDownHud()
     {
+        PhysicalHudEdges.Restore();
         nativeLabels.Release();
         nextRead = 0f;
         missileFeed.Release();
@@ -709,6 +711,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     }
     private void OnDestroy()
     {
+        PhysicalHudEdges.Restore();
         ResetForScene();
         ThirdPersonHudCenter.Uninstall();
         HudLayer.Paint -= OnLayerPaint;

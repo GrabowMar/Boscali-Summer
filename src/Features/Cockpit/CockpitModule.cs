@@ -52,6 +52,7 @@ internal sealed class CockpitModule : FeatureModule
         typeof(UnitAudioSpawnCullPatch),
         typeof(UnitAudioInitWakePatch),
         typeof(GunAimAssistPatch),
+        typeof(AirbaseOverlayHidePatch),
     };
 
     public override void Install(ModuleContext ctx)

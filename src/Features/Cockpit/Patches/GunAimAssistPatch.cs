@@ -3,6 +3,7 @@ using System.Reflection;
 using BepInEx.Configuration;
 using HarmonyLib;
 using NuclearOption.MissionEditorScripts;
+using NuclearOption.PhysicalHUD;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Game;
 
@@ -60,11 +61,9 @@ internal static class GunAimAssistPatch
         if (CockpitState.Autopilot.Engaged || CockpitState.Autopilot.LandingEngaged) return;
 
         CombatHUD hud = SceneSingleton<CombatHUD>.i;
-        if (hud == null || hud.aircraft != aircraft || hud.weaponState is not HUDBoresightState sight || sight == null ||
-            sight.boresight == null || !sight.boresight.isActiveAndEnabled ||
-            sight.projectedPosition == null || !sight.projectedPosition.isActiveAndEnabled) return;
-        Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
-        if (!screen.Contains(sight.boresight.transform.position) || !screen.Contains(sight.projectedPosition.transform.position)) return;
+        // Only while the game's gun sight shows its lead: the crosshair and the lead pip both drawn and on screen.
+        if (hud == null || hud.aircraft != aircraft || hud.weaponState is not PhysicalHUDBoresightState sight || sight == null ||
+            !Shown(sight.boresightCrosshair) || !Shown(sight.projectedPip)) return;
 
         WeaponStation station = hud.GetWeaponStation();
         if (station == null || aircraft.weaponManager == null || aircraft.weaponManager.currentWeaponStation != station ||
@@ -93,6 +92,8 @@ internal static class GunAimAssistPatch
         inputs.pitch = Mathf.Clamp(inputs.pitch + bias.x, -1f, 1f);
         inputs.yaw = Mathf.Clamp(inputs.yaw + bias.y, -1f, 1f);
     }
+
+    private static bool Shown(MeshRenderer mark) => mark != null && mark.enabled && mark.isVisible;
 
     private static Vector2 StickBias(Vector2 error, float stick)
     {

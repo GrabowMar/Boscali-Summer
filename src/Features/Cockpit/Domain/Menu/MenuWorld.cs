@@ -237,7 +237,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public int BoardScope;
         public int BoardDeclutter;
-        public int BoardStyle;
         public bool  MissileCamOn = true;
         public bool MarkpointAvailable, MarkpointActive;
         public string MarkpointLabel = "MK1";

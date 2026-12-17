@@ -8,7 +8,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public static readonly string[] BoardScopes = { "ON", "OFF" };
         public static readonly string[] Declutters = { "FULL", "COMBAT", "CLEAN" };
-        public static readonly string[] Styles = { "DEFAULT", "VANILLA+" };
         public static readonly string[] CockpitLightModes = { "OFF", "AUTO", "ON" };
         public static readonly string[] Ghosts = { "OFF", "FAINT", "CLEAR" };
         public static readonly float[] GhostSteps = { 0f, 0.35f, 0.8f };
@@ -813,12 +812,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 declutter.Pill = Declutters[dec];
                 if (!w.BoardOn) declutter.Blocked = "TAC BOARD OFF";
                 c.Rows.Add(b.Reg(declutter));
-
-                int look = Clamp(w.BoardStyle, Styles);
-                MenuRow style = MenuRow.Cycle("hud/style", "hud", "HUD STYLE", "HUD STYLE: ", Styles, look, "HUD STYLE: ");
-                style.Group = optGrp;
-                style.Pill = Styles[look];
-                c.Rows.Add(b.Reg(style));
 
                 c.Rows.Add(b.Reg(In(optGrp, MenuRow.Toggle("hud/board", "hud", w.BoardOn,
                     F("SHOW TAC BOARD", "TAC BOARD: OFF", "RESTORE AR VISOR BOARD", "TAC BOARD ON"),

@@ -12,6 +12,15 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Patches;
 
+[HarmonyPatch(typeof(NuclearOption.PhysicalHUD.PhysicalAirbaseOverlay), "LateUpdate")]
+internal static class AirbaseOverlayHidePatch
+{
+    private static void Postfix(NuclearOption.PhysicalHUD.PhysicalAirbaseOverlay __instance)
+    {
+        if (PhysicalHudEdges.HideAirbase) __instance.Hide();
+    }
+}
+
 internal static class CueFeed
 {
     public static readonly CueLog Log = new CueLog();

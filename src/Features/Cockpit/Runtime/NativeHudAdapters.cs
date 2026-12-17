@@ -7,6 +7,7 @@ using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Presentation.Scope;
 using BoscaliSummer.Features.Cockpit.Presentation;
+using NuclearOption.PhysicalHUD;
 using TMPro;
 using UnityEngine.UI;
 using UnityEngine;
@@ -535,6 +536,48 @@ internal sealed class NativeFlightNumberHider
         gate.Reset();
         capacityWarned = false;
         active = false;
+    }
+}
+
+// Game 0.35 draws its own helmet actions text and AR overlays (objectives, airbases, inbound missiles) on the glass.
+// While the board's cue log and the AR layer's beacons and missile cues are on, only the mod's draw, so nothing shows twice.
+internal static class PhysicalHudEdges
+{
+    private static PhysicalHUDRoot root;
+    private static GameObject objectives, threats;
+
+    // Read by the airbase overlay's postfix: its LateUpdate also sends the taxi and landing clearances, so only its drawing goes.
+    public static bool HideAirbase { get; private set; }
+
+    public static void Tick(bool cues, bool beacons, bool missiles)
+    {
+        HideAirbase = beacons;
+        PhysicalHUDRoot now = SceneSingleton<PhysicalHUDRoot>.i;
+        if (now == null) return;
+        if (!ReferenceEquals(now, root)) Find(now);
+        if (now.aircraftActions != null) Show(now.aircraftActions.gameObject, !cues);
+        if (objectives != null) Show(objectives, !beacons);
+        if (threats != null) Show(threats, !missiles);
+    }
+
+    public static void Restore() => Tick(false, false, false);
+
+    private static void Find(PhysicalHUDRoot hud)
+    {
+        root = hud;
+        objectives = threats = null;
+        if (hud.overlays == null) return;
+        foreach (GameObject overlay in hud.overlays)
+        {
+            if (overlay == null) continue;
+            if (overlay.GetComponentInChildren<PhysicalObjectiveOverlay>(true) != null) objectives = overlay;
+            else if (overlay.GetComponentInChildren<PhysicalThreatDisplayOverlay>(true) != null) threats = overlay;
+        }
+    }
+
+    private static void Show(GameObject go, bool on)
+    {
+        if (go.activeSelf != on) go.SetActive(on);
     }
 }
 
