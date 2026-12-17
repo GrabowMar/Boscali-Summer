@@ -83,6 +83,10 @@ internal sealed class MapUiManager : MonoBehaviour, ISceneService
         mapWasMaximized = false;
     }
 
+    private void OnEnable() => ConsoleWorldCull.Enable(true);
+
+    private void OnDisable() => ConsoleWorldCull.Enable(false);
+
     private void OnApplicationFocus(bool focused)
     {
         if (focused || !SelectionArea.Tracking) return;
