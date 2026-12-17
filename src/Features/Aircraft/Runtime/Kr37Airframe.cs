@@ -174,6 +174,11 @@ internal static class Kr37Template
         def.value = Kr37Domain.ValueCredits;
         def.armorTier = Kr37Domain.ArmorTier;
         def.spawnOffset = new Vector3(0f, Kr37Domain.SpawnOffsetY, 0f);
+        // In-game size (kit aircraft/kr37/art/PARTS.md): maxRadius comes from these, and game 0.35 logs every AI lift force
+        // beyond 1.4 x maxRadius; the FS-20's clone left it at 7 m against a 16 m tail.
+        def.length = 32.04f;
+        def.width = 22.82f;
+        def.height = 6.95f;
         def.unitPrefab = prefab;
 
         if (def.aircraftInfo != null)
