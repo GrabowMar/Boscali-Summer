@@ -165,6 +165,7 @@ internal static partial class VanillaMfdRebuild
         private readonly List<SelectableState> externalSelectables = new List<SelectableState>();
         private readonly Transform ownView;
         private readonly bool wasAircraftOnly;
+        private Canvas hiddenCanvas;
 
         public readonly MFDScreen Screen;
         public GameObject View;
@@ -195,6 +196,7 @@ internal static partial class VanillaMfdRebuild
             originalGroup.alpha = 0f;
             originalGroup.interactable = false;
             originalGroup.blocksRaycasts = false;
+            IsolateHidden();
 
             rootImage = screen.GetComponent<Image>();
             if (rootImage != null)
@@ -224,6 +226,7 @@ internal static partial class VanillaMfdRebuild
                 originalGroup.interactable = false;
                 originalGroup.blocksRaycasts = false;
             }
+            IsolateHidden();
             if (rootImage != null)
             {
                 rootImage.color = Color.clear;
@@ -267,6 +270,9 @@ internal static partial class VanillaMfdRebuild
                 for (int i = 0; i < layoutDrivers.Count; i++) layoutDrivers[i].Restore();
                 for (int i = 0; i < externalGraphics.Count; i++) externalGraphics[i].Restore();
                 for (int i = 0; i < externalSelectables.Count; i++) externalSelectables[i].Restore();
+                // Immediate: a Reapply in the same frame must not find the dying canvas and skip isolation.
+                if (hiddenCanvas != null) UnityEngine.Object.DestroyImmediate(hiddenCanvas);
+                hiddenCanvas = null;
 
                 if (originalGroup != null)
                 {
@@ -296,6 +302,15 @@ internal static partial class VanillaMfdRebuild
             if (keepView && View != null) { View.SetActive(false); return; }
             if (View != null) UnityEngine.Object.Destroy(View);
             View = null;
+        }
+
+        // The hidden original stays active so its scripts keep the data fresh. Its own sorting canvas takes its
+        // graphics out of the dock's RectMask2D (~340 culled per frame) and keeps their rebuilds off the console canvas.
+        private void IsolateHidden()
+        {
+            if (originalDisplay == null || hiddenCanvas != null || originalDisplay.GetComponent<Canvas>() != null) return;
+            hiddenCanvas = originalDisplay.AddComponent<Canvas>();
+            hiddenCanvas.overrideSorting = true;
         }
 
         private void CaptureAndDisable(Behaviour[] drivers)

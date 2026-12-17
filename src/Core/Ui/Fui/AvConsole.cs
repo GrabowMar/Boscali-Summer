@@ -52,7 +52,10 @@ public sealed class AvConsole
     private readonly string id;
 
     private static readonly List<AvConsole> all = new List<AvConsole>(16);
+    private static readonly List<MaskableGraphic> clipBuffer = new List<MaskableGraphic>(256);
     private bool parked, unparked;
+    private readonly RectMask2D pageMask;
+    private bool hiddenUnclipped;
     private int lookRevision = -1;
     private int motionRevision = -1;
 
@@ -96,6 +99,7 @@ public sealed class AvConsole
         bodyRect = AvLay.Child(Root, "Body");
         scrollView = new AvScrollView(bodyRect, false);
         viewport = scrollView.Viewport;
+        pageMask = viewport.GetComponent<RectMask2D>();
 
         pageRects = new RectTransform[PageCount];
         pageCanvases = new Canvas[PageCount];
@@ -117,6 +121,8 @@ public sealed class AvConsole
         Ticker.Add(-1, AvTickRate.Slow, Footer.Tick);
         Ticker.Add(-1, AvTickRate.Slow, RefreshLook);
         Ticker.Add(-1, AvTickRate.Fast, Unpark);
+        Ticker.Add(-1, AvTickRate.Fast, UnclipHidden);
+        Ticker.Shown += () => hiddenUnclipped = false;
         if (Application.isPlaying && PageCount > 1) all.Add(this);
         Restyle();
         Ticker.Register(new AvRestyleHook(Restyle));
@@ -287,9 +293,14 @@ public sealed class AvConsole
         for (int i = 0; i < PageCount; i++)
         {
             bool on = i == index;
-            if (pageCanvases[i].enabled != on) pageCanvases[i].enabled = on;
+            if (pageCanvases[i].enabled != on)
+            {
+                pageCanvases[i].enabled = on;
+                if (on) Reclip(i);
+            }
             if (pageRaycasters[i] != null && pageRaycasters[i].enabled != on) pageRaycasters[i].enabled = on;
         }
+        hiddenUnclipped = false;
         scrollView.Scroll.content = pageRects[index];
         Ticker.ActivePage = index;
         if (tabs != null && tabs.Selected != index) tabs.Select(index, false);
@@ -433,6 +444,32 @@ public sealed class AvConsole
         }
     }
 
+    // A hidden page's canvas is disabled, so its graphics need no clipping, yet registered with the viewport's
+    // RectMask2D they are culled every frame. UGUI registers them again on enable, so this re-runs after a show.
+    private void UnclipHidden()
+    {
+        if (hiddenUnclipped || CurrentPage < 0) return;
+        hiddenUnclipped = true;
+        for (int i = 0; i < PageCount; i++)
+            if (i != CurrentPage && !pageCanvases[i].enabled) Unclip(i);
+    }
+
+    private void Unclip(int page)
+    {
+        if (pageMask == null) return;
+        pageRects[page].GetComponentsInChildren(clipBuffer);
+        for (int g = 0; g < clipBuffer.Count; g++) pageMask.RemoveClippable(clipBuffer[g]);
+        clipBuffer.Clear();
+    }
+
+    // Puts a shown page's graphics back under their masks now, so it is clipped on its first frame.
+    private void Reclip(int page)
+    {
+        pageRects[page].GetComponentsInChildren(clipBuffer);
+        for (int g = 0; g < clipBuffer.Count; g++) clipBuffer[g].RecalculateClipping();
+        clipBuffer.Clear();
+    }
+
     private void Unpark()
     {
         if (unparked) return;
@@ -445,6 +482,7 @@ public sealed class AvConsole
         {
             if (pageRects[i].gameObject.activeSelf) continue;
             pageRects[i].gameObject.SetActive(true);
+            hiddenUnclipped = false;
             return;
         }
         parked = false;
