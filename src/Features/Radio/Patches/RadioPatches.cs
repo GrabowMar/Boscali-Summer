@@ -42,6 +42,24 @@ internal static class VanillaCrossFadeMusicPatch
     }
 }
 
+// 0.35's dynamic music fades out whenever MusicManager reports music playing; while a station or the deck holds the game's
+// music it reports so, and the layers come back by themselves once the hold ends.
+[HarmonyPatch(typeof(MusicManager), nameof(MusicManager.IsPlaying))]
+internal static class VanillaIsPlayingPatch
+{
+    private static void Postfix(ref bool __result)
+    {
+        if (!__result && RadioManager.HoldsVanilla) __result = true;
+    }
+}
+
+// 0.35's map music zones don't start under a station; one already playing was sent out when the hold began.
+[HarmonyPatch(typeof(MusicArea), "Update")]
+internal static class MusicAreaHoldPatch
+{
+    private static bool Prefix(MusicArea __instance) => !RadioManager.HoldsVanilla || __instance.playing;
+}
+
 [HarmonyPatch(typeof(MusicManager), nameof(MusicManager.QueueMusicClip))]
 internal static class VanillaQueueMusicPatch
 {

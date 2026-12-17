@@ -21,6 +21,8 @@ internal sealed class RadioModule : FeatureModule
         typeof(VanillaPlayMusicPatch),
         typeof(VanillaCrossFadeMusicPatch),
         typeof(VanillaQueueMusicPatch),
+        typeof(VanillaIsPlayingPatch),
+        typeof(MusicAreaHoldPatch),
         typeof(ChatterKillPatch),
         typeof(ChatterShipPatch),
         typeof(ChatterNoticePatch),

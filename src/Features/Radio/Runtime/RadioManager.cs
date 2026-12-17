@@ -41,7 +41,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private ManualLogSource log;
     private RadioLibrary localLibrary;
     private RadioStation[] stations = Array.Empty<RadioStation>();
-    private VanillaSoundtrackCatalog soundtrackCatalog;
     private string libraryPath;
     private RadioProgram receiver, deck;
     private string status = "Choose a station", programText = string.Empty;
@@ -53,12 +52,11 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private int deckLastClipGen = -1, deckCrossfadeClipGen = -1, deckLastErrorRev, deckCrossfadeFailures;
     private float nextDeckAdvanceAt, retryReceiverAt;
     private int receiverErrorRevision, failedTracks;
-    private bool waitingForSoundtrack, pauseRequested;
+    private bool gameMusicTuned, pauseRequested;
     private bool configured, vanillaHeld;
     private AudioClip interruptedVanillaClip, deferredVanillaClip;
-    private float interruptedVanillaTime, deferredVanillaPriority, nextVanillaSweep, nextSoundtrackProbe;
+    private float interruptedVanillaTime, deferredVanillaPriority, nextVanillaSweep;
     private bool interruptedVanillaLoop, deferredVanillaRepeat, deferredVanillaCrossfade;
-    private int soundtrackMisses;
     private float nextProgramRefresh;
     private AudioSource aftermathStatic;
     private int aftermathRevision;
@@ -78,14 +76,16 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public int StationRevision => stationRevision;
     public string Status => RadioAftermath.Active ? "SA-74N · SIGNAL LOST" : status;
     public string CurrentProgram => RadioAftermath.Active ? "COMMUNICATIONS BLACKOUT" : programText;
-    public bool IsEngaged => receiver != null && receiver.Engaged;
+    public bool IsEngaged => gameMusicTuned || (receiver != null && receiver.Engaged);
+    // The radio or deck is holding the game's music; 0.35's dynamic layers and map zones read this through the music patches.
+    internal static bool HoldsVanilla => Active != null && Active.vanillaHeld;
     public bool IsPaused => receiver != null && receiver.IsPaused;
     public RadioDial TunedDial => tunedDial;
     public float VolumeLevel => settings?.Volume.Value ?? 1f;
     public float Progress => receiver?.Progress ?? 0f;
     public string CurrentChannelName => CurrentChannel()?.Name ?? "NO STATION";
     public string CurrentChannelCode => CurrentChannel()?.Code ?? "--";
-    public string CurrentTrackTitle => RadioAftermath.Active ? "STATIC / NO BROADCAST" : CurrentTrack()?.Title ?? "NO TRACK";
+    public string CurrentTrackTitle => RadioAftermath.Active ? "STATIC / NO BROADCAST" : gameMusicTuned ? "GAME MUSIC" : CurrentTrack()?.Title ?? "NO TRACK";
     public Color CurrentChannelColor => GetChannelColor(selectedChannel);
     public bool IsPlaylistStation => BuiltInStationRules.IsPlaylist(CurrentStationId);
     public int StationTrackCount => CurrentChannel()?.Tracks.Length ?? 0;
@@ -117,8 +117,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             case BuiltInStationRules.AgrapolId: return "BDF · Republic music / ads / news";
             case BuiltInStationRules.MarisId: return "State broadcast · music / ads / news";
             case BuiltInStationRules.BaseId: return "Mercenary group station · open to every faction";
-            case BuiltInStationRules.BasegameId: return count == 0 ? "Waiting for the game soundtrack"
-                : "Nuclear Option soundtrack · " + count + (count == 1 ? " track" : " tracks");
+            case BuiltInStationRules.BasegameId: return "Nuclear Option soundtrack · follows the fight";
             case BuiltInStationRules.CustomId: return count == 0 ? "Music > Open folder > Add songs > Rescan"
                 : "Imported music · " + count + (count == 1 ? " track" : " tracks");
             default: return "Local music · " + count + (count == 1 ? " track" : " tracks");
@@ -274,9 +273,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
         interruptedVanillaClip = deferredVanillaClip = null;
         vanillaHeld = false;
-        soundtrackCatalog = null;
-        soundtrackMisses = 0;
-        nextSoundtrackProbe = nextVanillaSweep = 0f;
+        nextVanillaSweep = 0f;
         if (!configured || GameManager.IsHeadless || !MissionProfile.AllowsModule("radio"))
         {
             RadioState.UnbindRemote();
@@ -304,12 +301,11 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         UpdateAftermathTrack(blackout);
         if (settings.Enabled.Value && !blackout)
         {
-            ProbeSoundtrack();
             ProgramTick();
             AdvanceReceiverIfDue();
             AdvanceDeckIfDue();
         }
-        else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged || waitingForSoundtrack || retryReceiverAt > 0f)) StopAll();
+        else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged || gameMusicTuned || retryReceiverAt > 0f)) StopAll();
         receiver.SetVolume(Volume);
         deck.SetVolume(Volume);
         UpdateAftermathStatic();
@@ -335,7 +331,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         cursors.Clear();
         localLibrary = null;
         stations = Array.Empty<RadioStation>();
-        soundtrackCatalog = null;
         settings = null;
         log = null;
         if (ReferenceEquals(Active, this))
@@ -467,7 +462,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         for (int i = 0; i < ChannelCount; i++)
         {
             index = BuiltInStationRules.Step(index, ChannelCount, direction);
-            if (stations[index].Tracks.Length == 0) continue;
+            if (stations[index].Tracks.Length == 0 && stations[index].Id != BuiltInStationRules.BasegameId) continue;
             SelectChannel(index);
             return;
         }
@@ -661,20 +656,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         }
     }
 
-    private void ProbeSoundtrack()
-    {
-        if (soundtrackCatalog != null || Time.unscaledTime < nextSoundtrackProbe) return;
-        nextSoundtrackProbe = Time.unscaledTime + (soundtrackMisses < 5 ? 1f : 10f);
-        if (!VanillaSoundtrackCatalog.TryCreate(out VanillaSoundtrackCatalog catalog)) { soundtrackMisses++; return; }
-        soundtrackMisses = 0;
-        soundtrackCatalog = catalog;
-        BuildStations();
-        if (waitingForSoundtrack && CurrentStationId == BuiltInStationRules.BasegameId)
-            PlayOnTune();
-        log?.LogInfo("Radio soundtrack adapter: " + catalog.All.Length +
-            " installed vanilla clip(s) available.");
-    }
-
     private void BuildStations()
     {
         var result = new List<RadioStation>(RadioLibrary.MaximumChannels);
@@ -697,9 +678,8 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         AddBroadcast(BuiltInStationRules.AgrapolId, "BDF", BuiltInStationRules.RepublicName);
         AddBroadcast(BuiltInStationRules.MarisId, "PS", BuiltInStationRules.StateName);
         AddBroadcast(BuiltInStationRules.BaseId, "BB", BuiltInStationRules.BaseName);
-        AddPreset(BuiltInStationRules.BasegameId, "BG", BuiltInStationRules.BasegameName, null,
-            soundtrackCatalog == null ? Array.Empty<RadioStationTrack>()
-                : Array.ConvertAll(soundtrackCatalog.All, RadioStationTrack.Vanilla));
+        // No tracks: tuning it hands the music back to the game (see PlayCurrent).
+        AddPreset(BuiltInStationRules.BasegameId, "BG", BuiltInStationRules.BasegameName, null, Array.Empty<RadioStationTrack>());
 
         // Reserve dedicated broadcast replacements for their station. The rest of the
         // library plays in scan order, including files directly in the Music folder.
@@ -757,10 +737,19 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private void PlayCurrent(float startTime = 0f, bool paused = false)
     {
         if (RadioAftermath.Active) { PlayStaticReceiver(); return; }
+        if (CurrentStationId == BuiltInStationRules.BasegameId)
+        {
+            // The game's own music takes over: 0.35's dynamic layers, map zones and stingers play as in the base game.
+            deck.Stop();
+            gameMusicTuned = true;
+            hold.ReleaseReceiver();
+            status = "Game music";
+            SyncVanillaHold();
+            return;
+        }
         RadioStationTrack track = CurrentTrack();
         if (track == null)
         {
-            waitingForSoundtrack = CurrentStationId == BuiltInStationRules.BasegameId;
             status = IsPlaylistStation ? GetChannelSubtitle(selectedChannel) : "No playable track on this station";
             hold.ReleaseReceiver();
             SyncVanillaHold();
@@ -771,8 +760,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         receiver.SetCrossfade(segmentTrack == null ? settings.CrossfadeSeconds.Value : 0.06f);
         string path = track.BroadcastFile != null ? RadioBroadcastSegments.Unpack(track.BroadcastFile) : track.LocalPath;
         receiverErrorRevision = receiver.ErrorRevision;
-        bool started = path != null ? receiver.PlayFile(path, track.Extension, track.Title, startTime, paused)
-            : track.VanillaClip != null && receiver.PlayClip(track.VanillaClip, false, startTime, paused);
+        bool started = path != null && receiver.PlayFile(path, track.Extension, track.Title, startTime, paused);
         if (!started) { ReceiverTrackFailed(); return; }
         hold.EngageReceiver();
         status = (segmentTrack == null ? "Music · " : "On air · ") + track.Title;
@@ -781,7 +769,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private void ResetReceiverAdvance()
     {
-        waitingForSoundtrack = false;
+        gameMusicTuned = false;
         pauseRequested = false;
         failedTracks = 0;
         retryReceiverAt = 0f;
@@ -1019,6 +1007,9 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             }
             if (current != null) current.Stop();
             if (fade != current && fade != null) fade.Stop();
+            // 0.35: the dynamic layers fade out (the hold reads as playing music to them), and a map music zone already playing leaves.
+            if (music != null && music.dynamicMusic != null) music.dynamicMusic.FadeOut(2f);
+            if (music != null && music.musicArea != null) music.musicArea.ForceExit();
         }
         catch (Exception e)
         {

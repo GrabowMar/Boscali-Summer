@@ -247,27 +247,20 @@ internal sealed class RadioStationTrack
     public string LocalPath { get; }
     public string BroadcastFile { get; }
     public string Extension { get; }
-    public AudioClip VanillaClip { get; }
 
-    private RadioStationTrack(string title, string localPath, string extension, AudioClip vanillaClip, string broadcastFile = null)
+    private RadioStationTrack(string title, string localPath, string extension, string broadcastFile = null)
     {
         Title = title;
         LocalPath = localPath;
         Extension = extension;
-        VanillaClip = vanillaClip;
         BroadcastFile = broadcastFile;
     }
 
     public static RadioStationTrack Broadcast(string title, string file) =>
-        new RadioStationTrack(title, null, string.IsNullOrEmpty(file) ? ".mp3" : System.IO.Path.GetExtension(file), null, file);
+        new RadioStationTrack(title, null, string.IsNullOrEmpty(file) ? ".mp3" : System.IO.Path.GetExtension(file), file);
 
     public static RadioStationTrack Local(RadioTrack track) =>
-        new RadioStationTrack(track.Title, track.Path, track.Extension, null);
-
-    public static RadioStationTrack Vanilla(AudioClip clip) =>
-        new RadioStationTrack(
-            clip == null || string.IsNullOrWhiteSpace(clip.name) ? "Original soundtrack" : clip.name,
-            null, null, clip);
+        new RadioStationTrack(track.Title, track.Path, track.Extension);
 }
 
 internal sealed class RadioStation
