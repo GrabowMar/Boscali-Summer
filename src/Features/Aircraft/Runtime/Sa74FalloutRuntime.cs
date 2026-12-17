@@ -17,7 +17,6 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 [DefaultExecutionOrder(2000)]
 internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 {
-    internal const float YieldKilotons = 74000f;
     internal const float DefaultYieldKilotons = 74000f;
     internal const float CraterRadius = 3200f;
     internal const int MaxSites = 16;
@@ -94,8 +93,6 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             return Sa74BlastShape.Radius(span.x, span.y);
         }
     }
-
-    internal static float FrontRadius(float age) => Sa74BlastShape.FrontRadius(age, DefaultYieldKilotons, ShockRadius);
     internal static float FrontRadius(float age, float yieldKt) => Sa74BlastShape.FrontRadius(age, yieldKt, ShockRadius);
 
     internal static void Detonate(Vector3 position, Unit source, float yieldKt = DefaultYieldKilotons, float burstHeightM = 0f)
@@ -275,7 +272,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             if (renderer.name == "BaseCloud") renderer.gameObject.SetActive(false);
         }
 
-        blast.AddComponent<Sa74BlastTag>().SiteId = site.Id;
+        blast.AddComponent<Sa74BlastTag>();
         Shockwave shockwave = blast.GetComponentInChildren<Shockwave>(true);
         blast.AddComponent<Sa74NativeGroundLifetime>().Initialize(shockwave, site.Id);
         if (shockwave == null) shockwave = blast.AddComponent<Shockwave>();
@@ -707,7 +704,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private void OnDestroy() { Clear(); if (Instance == this) Instance = null; }
 }
 
-internal sealed class Sa74BlastTag : MonoBehaviour { internal uint SiteId; }
+internal sealed class Sa74BlastTag : MonoBehaviour { }
 
 internal sealed class Sa74NativeFlare : MonoBehaviour
 {
@@ -840,12 +837,6 @@ internal sealed class Sa74FalloutTerrain
     {
         SampleSurface(center, out groundY, out isWater);
         return true;
-    }
-
-    internal static float GroundClearance(Vector3 center)
-    {
-        SampleSurface(center, out float surfaceY, out _);
-        return Mathf.Max(0f, center.y - surfaceY);
     }
 
     private static bool IsGround(Collider collider, TerrainHeightMap heightMap)

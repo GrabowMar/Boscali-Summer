@@ -59,8 +59,6 @@ internal static class TrenchKitAssets
     private static bool loadAttempted;
     private static bool loaded;
 
-    public static bool Ready => loaded;
-
     public static void ResetForScene()
     {
         Array.Clear(meshes, 0, meshes.Length);

@@ -104,8 +104,6 @@ internal static class SpookAssets
         return infectionShared;
     }
 
-    internal static Vector2 GroundUv(GlobalPosition at) => new Vector2(at.x, at.z);
-
     internal static void Release()
     {
         SpookAudio.Release();

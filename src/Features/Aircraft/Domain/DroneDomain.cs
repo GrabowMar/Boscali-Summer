@@ -42,7 +42,6 @@ internal static class DroneLink
         switch (role)
         {
             case VanguardRole.Decoy: return "BAIT";
-            case VanguardRole.Jammer: return "SHADOW";
             case VanguardRole.Blackout: return "EMP";
             case VanguardRole.BaitChute: return "DECOY";
             case VanguardRole.Drone: return "ARCHER";
@@ -260,8 +259,6 @@ internal static class KestrelProfile
         return OnStation[seconds] ??= "SAKER ON STATION " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
     }
 
-    public static string HudDetail(int spotted, string lased) => HudDetail(spotted, lased, -1);
-
     public static string HudDetail(int spotted, string lased, int ammo)
     {
         string head = ammo >= 0
@@ -309,7 +306,6 @@ internal static partial class RemoraArcher
     public const float RamFuseMin = 6f;
     public const float RamFuseMax = 12f;
     public const float RamHoming = 2500f;
-    public const float HitRadius = 40f;
     public const float ElevonLimit = 35f;
     public const float LaunchTurn = 30f;
     public const int FlareBursts = 8;
@@ -365,16 +361,6 @@ internal static partial class RemoraArcher
     public static bool ShouldJam(bool radarSeeker, float range, float closing, int burstsLeft, float sinceJam) =>
         radarSeeker && burstsLeft > 0 && range <= JamRange && closing >= FlareClosing && sinceJam >= JamInterval;
 
-    public static string Status(int ready, int capacity, RemoraPhase worst)
-    {
-        switch (worst)
-        {
-            case RemoraPhase.Ram: return "REMORA RAMMING — INBOUND";
-            case RemoraPhase.Engage: return "ARCHER ENGAGING " + ready + "/" + capacity;
-            default: return ready > 0 ? "ARCHER " + ready + "/" + capacity + " READY" : "REMORA WINCHESTER";
-        }
-    }
-
     public static void Elevons(float bankDeg, float rollRateDeg, out float left, out float right)
     {
         float pull = Mathf.Min(Mathf.Abs(bankDeg) * 0.22f, 14f);
@@ -407,7 +393,6 @@ internal static class MantaRules
     public const float BayOpenSeconds = 3.5f;
     public const float GLimit = 7.5f;
     public const float TurnRate = 22f;
-    public const float CruiseSpeed = 265f;
     public const float BlastYield = 150f;
     public const float PierceDamage = 750f;
     public const float Lifetime = 1200f;
@@ -423,7 +408,6 @@ internal static class MantaRules
     public const float FireInterval = 1.5f;
     public const float LookSeconds = 10f;
     public const float ShooterRange = 22000f;
-    public const float AreaRange = 6000f;
     public const float AiLeash = 28000f;
     public const int FlareBursts = 12;
 
@@ -474,18 +458,9 @@ internal static class MantaRules
         return RemoraPhase.Engage;
     }
 
-    public static bool CanFire(float range, float offNoseDeg, float sinceShot, int left, bool tracked) =>
-        CanFire(range, offNoseDeg, sinceShot, left, tracked, FireRange);
-
     public static bool CanFire(float range, float offNoseDeg, float sinceShot, int left, bool tracked, float maxRange) =>
         tracked && left > 0 && range <= maxRange && offNoseDeg <= FireCone && sinceShot >= FireInterval;
 
     public static bool Seduces(string seekerType, float decoyRange, float roll) =>
         SeductionRule.IsRadarSeeker(seekerType) && decoyRange <= SeductionRange && roll < SeductionChance;
-
-    public static string Status(int ready, int capacity, RemoraPhase worst)
-    {
-        if (worst == RemoraPhase.Engage) return "MANTA STRIKING " + ready + "/" + capacity;
-        return ready > 0 ? "MANTA STEALTH " + ready + "/" + capacity : "MANTA RECON — WINCHESTER";
-    }
 }

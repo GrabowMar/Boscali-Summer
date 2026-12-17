@@ -34,7 +34,6 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
     private const float SyncRetrySeconds = 5f;
     private const float SyncGapSeconds = CommsAuthority.SyncGapSeconds + 0.5f;
     private const float SilentHostSeconds = 8f;
-    private const float HighlightSeconds = 3.5f;
     private const float SoundGapSeconds = 0.35f;
     private const float FollowSeconds = 0.1f;
 
@@ -713,13 +712,6 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
         CommsChannel channel = Channel;
         Channel = CommsChannel.Team;
         return channel;
-    }
-
-    public void Highlight(float x, float z)
-    {
-        HighlightX = x;
-        HighlightZ = z;
-        HighlightUntil = Time.unscaledTime + HighlightSeconds;
     }
 
     public void ClearMeasure() => HasMeasure = false;

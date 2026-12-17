@@ -661,20 +661,8 @@ internal static class GameRefs
         public static readonly FieldInfo LauncherLaunchTransforms = Reflect.Field(typeof(MissileLauncher), "launchTransforms");
         public static readonly FieldInfo LauncherEjectionVelocity = Reflect.Field(typeof(MissileLauncher), "ejectionVelocity");
 
-        private const BindingFlags DeclaredFields =
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-
         public static object NewDeployablePart() =>
             DeployablePartType == null ? null : Activator.CreateInstance(DeployablePartType, true);
-
-        public static object NewRotator(Transform transform, Vector3 axis)
-        {
-            if (RotatorType == null || RotatorTransform == null || RotatorAxis == null) return null;
-            object rotator = Activator.CreateInstance(RotatorType, true);
-            RotatorTransform.SetValue(rotator, transform);
-            RotatorAxis.SetValue(rotator, axis);
-            return rotator;
-        }
 
         // Returns a new array of the field's element type (null entries dropped) for arrays of private nested types.
         public static Array ToArray(FieldInfo arrayField, List<object> items)
@@ -687,97 +675,6 @@ internal static class GameRefs
             for (int i = 0, at = 0; i < items.Count; i++) if (items[i] != null) array.SetValue(items[i], at++);
             return array;
         }
-
-        // Rewrites every serialized UnityEngine.Object reference a game component holds (its fields, arrays, List<T> and
-        // [Serializable] plain classes such as WeaponStation, two levels down). map returns the replacement; a null
-        // replacement clears a field and is removed from arrays and lists. Returns how many references changed.
-        public static int RemapSerializedReferences(object target, Func<UnityEngine.Object, UnityEngine.Object> map) =>
-            target == null || map == null ? 0 : Remap(target, map, 0);
-
-        private static int Remap(object target, Func<UnityEngine.Object, UnityEngine.Object> map, int depth)
-        {
-            int changed = 0;
-            for (Type type = target.GetType(); type != null && type.Assembly == typeof(Unit).Assembly; type = type.BaseType)
-            {
-                foreach (FieldInfo field in type.GetFields(DeclaredFields))
-                {
-                    if (field.IsInitOnly || field.IsDefined(typeof(NonSerializedAttribute), false)) continue;
-                    if (!field.IsPublic && !field.IsDefined(typeof(SerializeField), false)) continue;
-                    Type fieldType = field.FieldType;
-                    object value = field.GetValue(target);
-                    if (value == null) continue;
-                    if (typeof(UnityEngine.Object).IsAssignableFrom(fieldType))
-                    {
-                        UnityEngine.Object current = (UnityEngine.Object)value;
-                        UnityEngine.Object next = Mapped(current, fieldType, map);
-                        if (!ReferenceEquals(next, current)) { field.SetValue(target, next); changed++; }
-                    }
-                    else if (fieldType.IsArray)
-                    {
-                        Array array = (Array)value;
-                        Type element = fieldType.GetElementType();
-                        if (typeof(UnityEngine.Object).IsAssignableFrom(element))
-                        {
-                            var kept = new List<object>(array.Length);
-                            int before = changed;
-                            for (int i = 0; i < array.Length; i++)
-                            {
-                                var current = array.GetValue(i) as UnityEngine.Object;
-                                UnityEngine.Object next = current == null ? null : Mapped(current, element, map);
-                                if (!ReferenceEquals(next, current)) changed++;
-                                if (next != null) kept.Add(next);
-                            }
-                            if (changed != before) field.SetValue(target, ToArray(field, kept));
-                        }
-                        else if (depth < 2 && IsPlainSerializable(element))
-                        {
-                            for (int i = 0; i < array.Length; i++)
-                            {
-                                object item = array.GetValue(i);
-                                if (item != null) changed += Remap(item, map, depth + 1);
-                            }
-                        }
-                    }
-                    else if (fieldType.IsGenericType && fieldType.GetGenericTypeDefinition() == typeof(List<>))
-                    {
-                        var list = (System.Collections.IList)value;
-                        Type element = fieldType.GetGenericArguments()[0];
-                        if (typeof(UnityEngine.Object).IsAssignableFrom(element))
-                        {
-                            for (int i = list.Count - 1; i >= 0; i--)
-                            {
-                                var current = list[i] as UnityEngine.Object;
-                                UnityEngine.Object next = current == null ? null : Mapped(current, element, map);
-                                if (ReferenceEquals(next, current)) continue;
-                                changed++;
-                                if (next == null) list.RemoveAt(i);
-                                else list[i] = next;
-                            }
-                        }
-                        else if (depth < 2 && IsPlainSerializable(element))
-                        {
-                            for (int i = 0; i < list.Count; i++)
-                                if (list[i] != null) changed += Remap(list[i], map, depth + 1);
-                        }
-                    }
-                    else if (depth < 2 && IsPlainSerializable(fieldType))
-                    {
-                        changed += Remap(value, map, depth + 1);
-                    }
-                }
-            }
-            return changed;
-        }
-
-        private static UnityEngine.Object Mapped(UnityEngine.Object current, Type expected, Func<UnityEngine.Object, UnityEngine.Object> map)
-        {
-            UnityEngine.Object next = map(current);
-            return next != null && expected.IsInstanceOfType(next) ? next : null;
-        }
-
-        private static bool IsPlainSerializable(Type type) =>
-            type.IsClass && type != typeof(string) && !typeof(UnityEngine.Object).IsAssignableFrom(type) &&
-            type.IsDefined(typeof(SerializableAttribute), false);
     }
 
     internal static class TheaterAndAiRefs

@@ -446,7 +446,6 @@ internal static class GroundControlBridge
 
     internal static bool HasAnyControl => units.Count > 0;
     internal static bool HasManagedSupport => managedSupport.Count > 0;
-    internal static int TrackedUnitCount => units.Count;
 
     internal static void SetUnitControl(
         PersistentID id,
@@ -482,22 +481,6 @@ internal static class GroundControlBridge
         else managedSupport.Remove(id);
     }
 
-    internal static void SetStance(PersistentID id, WarBrigadeStance stance)
-    {
-        if (!id.IsValid) return;
-        GroundUnitControlEntry entry = GetOrDefault(id);
-        entry.Stance = stance;
-        units[id] = entry;
-    }
-
-    internal static void SetFocusTarget(PersistentID id, PersistentID focusTargetId)
-    {
-        if (!id.IsValid) return;
-        GroundUnitControlEntry entry = GetOrDefault(id);
-        entry.FocusTargetId = focusTargetId;
-        units[id] = entry;
-    }
-
     internal static void SetManagedSupport(PersistentID id, bool isManaged)
     {
         if (!id.IsValid) return;
@@ -506,14 +489,6 @@ internal static class GroundControlBridge
         units[id] = entry;
         if (isManaged) managedSupport.Add(id);
         else managedSupport.Remove(id);
-    }
-
-    internal static void SetDamageWeightMult(PersistentID id, float damageWeightMult)
-    {
-        if (!id.IsValid) return;
-        GroundUnitControlEntry entry = GetOrDefault(id);
-        entry.DamageWeightMult = NormalizeWeight(damageWeightMult);
-        units[id] = entry;
     }
 
     internal static void SetDirectDest(PersistentID id, GlobalPosition globalDest) =>
@@ -592,16 +567,6 @@ internal static class GroundControlBridge
 
     internal static bool IsManagedSupport(PersistentID id) =>
         id.IsValid && managedSupport.Count > 0 && managedSupport.Contains(id);
-
-    internal static WarBrigadeStance GetStance(PersistentID id) =>
-        id.IsValid && units.Count > 0 && units.TryGetValue(id, out GroundUnitControlEntry entry)
-            ? entry.Stance
-            : WarBrigadeStance.Balanced;
-
-    internal static PersistentID GetFocusTarget(PersistentID id) =>
-        id.IsValid && units.Count > 0 && units.TryGetValue(id, out GroundUnitControlEntry entry)
-            ? entry.FocusTargetId
-            : PersistentID.None;
 
     internal static float DefensiveCapFor(Unit targetCandidate, float weaponMaxRange)
     {

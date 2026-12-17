@@ -391,7 +391,7 @@ internal static class Sa74DomainTests
             TestRunner.Assert(!WeatherState.CloudVolume.IsActive, "IsActive false when unbound");
 
             bool flag = false;
-            WeatherState.CloudVolume.Bind(null, null, null, () => flag);
+            WeatherState.CloudVolume.BindActive(() => flag);
             TestRunner.Assert(!WeatherState.CloudVolume.IsActive, "IsActive reflects false predicate");
             flag = true;
             TestRunner.Assert(WeatherState.CloudVolume.IsActive, "IsActive reflects true predicate");

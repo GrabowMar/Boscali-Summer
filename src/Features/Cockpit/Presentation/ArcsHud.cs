@@ -24,8 +24,6 @@ internal sealed class ArcsHud
     }
 
     private RectTransform canvasRoot, measureRoot, root;
-
-    internal Transform Root => root;
     private readonly Side left = new Side(), right = new Side();
     private readonly NativeFlightArcs natives = new NativeFlightArcs();
     private readonly char[] scratch = new char[24];

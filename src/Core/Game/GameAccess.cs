@@ -11,14 +11,7 @@ namespace BoscaliSummer.Core.Game
         public static bool MapBuildingSetBuildingsAvailable => true;
         public static bool MfdAvailable => true;
         public static bool MusicSourcesAvailable => true;
-        public static bool HqSensorsAvailable => true;
         public static bool AiPilotCombatAvailable => true;
-        public static bool AiHeloCombatAvailable => true;
-        public static bool CockpitRenderersAvailable => true;
-        public static bool NightVisionAvailable => true;
-
-        // Kept as a no-op: feature modules still call it.
-        public static void Initialise() { }
 
         public static float GetMapBuildingHitPoints(MapBuilding building) => building != null ? building.hitPoints : 100f;
 

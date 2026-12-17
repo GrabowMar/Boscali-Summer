@@ -238,7 +238,6 @@ internal enum TapeTone : byte { Warning, Caution, Hi }
 internal struct TapeFrame
 {
     public float CentreX, TickY, PxPerDeg, HalfRangeDeg;
-    public bool Valid => PxPerDeg > 0.01f && HalfRangeDeg > 1f;
 }
 
 internal struct TapeMark
@@ -278,7 +277,7 @@ internal static class TapeBearings
 
 internal static class TapeLayout
 {
-    public const int MaxMarks = 6, MaxSpikes = 3;
+    public const int MaxMarks = 6;
 
     public const float TriGap = 3f, TriDepth = 7f, TriHalf = 4f, ChevronOut = 12f, ChevronSize = 7f;
 
@@ -386,17 +385,6 @@ internal sealed class TapeMarkSet
             s = s * 31 + (int)Math.Round(c.LabelDx);
         }
         return s;
-    }
-}
-
-internal static class TapeLabels
-{
-    private static readonly string[] Missiles = new string[10];
-
-    public static string Missile(int number)
-    {
-        int n = Math.Max(0, Math.Min(9, number));
-        return Missiles[n] ??= "M" + n;
     }
 }
 

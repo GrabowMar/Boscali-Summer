@@ -30,8 +30,6 @@ public sealed class AvButtonGrid : AvPart
         this.minColumnWidth = Mathf.Max(0f, minColumnWidth);
         Rect = AvLay.Child(parent, "ButtonGrid");
     }
-
-    public int Count => items.Count;
     public AvControl this[int index] => items[index].Control;
 
     public AvControl Add(AvControl.Spec spec, int span = 1, string cssClass = "control")

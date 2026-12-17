@@ -70,10 +70,6 @@ internal static class LoadoutWords
         return sb.Length == 0 ? "ALL FITTED" : sb.ToString();
     }
 
-    public static string EmptyHereAlert(int n) =>
-        n <= 0 ? null : n == 1 ? "1 STATION LAUNCHES EMPTY HERE · clear it or fit another store"
-        : WmcText.N(n) + " STATIONS LAUNCH EMPTY HERE · clear them or fit other stores";
-
     public static string Livery(string label) => WmcText.Cut(label, LiveryChars);
 
     private static void Part(StringBuilder sb, int n, string one, string many)
@@ -93,11 +89,8 @@ internal static class SquadronWords
     public const string ClientWhy = "THE HOST KEEPS THE SQUADRON ROSTER";
     public const string Empty = "NO PILOTS · RECRUIT below, or requisition on WMC SUPPLY";
     public const string StudioTip = "Open this pilot in STUDIO: save them for every mission, edit the look and bio.";
-    public const string PerksTitle = "PERKS";
-    public const string RowTip = "Open this pilot's dossier (WMC SUPPLY's pilot card picks who flies next).";
     public const string RecruitTip = "Recruit a pilot into the squadron (free). A new pilot starts at 0 XP.";
     public const string AirTip = "Send the nearest helicopter able to pick this pilot up (free; the rescue pays a bounty).";
-    public const string ReleaseTip = "Hand this aircraft to the game's AI (press twice): the pilot reads FREE, the jet flies on.";
 
     public static string LocalTip(string cost) =>
         "Search for this pilot locally (press twice): " + cost + ", back in 5:00. Not refunded if the pilot is lost meanwhile.";
@@ -182,7 +175,6 @@ internal static class SquadronWords
 
     public static string Persona(string persona) => "RADIO · " + WmcText.Cut((persona ?? "STANDARD").ToUpperInvariant(), 24);
     public static string ReleaseLabel(bool asking) => asking ? "RELEASE?" : "RELEASE";
-    public static string ReleaseWhy(PilotStatus s, bool client) => client ? ClientWhy : s == PilotStatus.Flying ? null : "Only a flying pilot can be released";
 
     public static string ReleaseAsk(string callsign, int number) =>
         "Release #" + WmcText.N(number) + " " + callsign + " to the game's AI? The pilot reads FREE; the jet flies on. Press RELEASE again";
@@ -305,7 +297,6 @@ internal enum DraftState : byte { New, Saved, Edited, NotSaved }
 
 internal static class StudioWords
 {
-    public const string IdentityTitle = "IDENTITY", BioTitle = "BIO";
     public const string NotSaved = "NOT SAVED · SAVE keeps this pilot for every mission";
     public const string ClientRecord = "THE HOST KEEPS THIS MISSION'S ROSTER · your saved pilots are this machine's";
     public const string UnsavedAsk = "UNSAVED EDITS · press again to drop them";
@@ -348,8 +339,6 @@ internal static class StudioWords
     }
 
     public static string RecruitLabel(bool onRoster, bool asking) => !onRoster ? "RECRUIT" : asking ? "DISCHARGE?" : "DISCHARGE";
-    public const string RecruitTip = "Add this saved pilot to this mission now, a ROOKIE with 0 XP.";
-    public const string DischargeTip = "Take this pilot off this mission's roster (press twice). A saved pilot stays saved.";
 
     public static string Hair(int h) => h <= 0 ? "BALD" : WmcText.N(h) + "/" + WmcText.N(PilotPortraitGenerator.HairCount - 1);
     public static string Face(int f) => WmcText.N(f + 1) + "/" + WmcText.N(PilotPortraitGenerator.FacesPerBody);
@@ -370,7 +359,6 @@ internal static class StudioWords
 internal static class SupplyWords
 {
     public const int CodeChars = 12, NameChars = 20;
-    public const string PilotTitle = "PILOT & CREW", AirframeTitle = "AIRFRAME", FitTitle = "FIT & FUEL", BaseTitle = "LAUNCH BASE";
     public const string NotFlyingTiles = "NOT FLYING · take off to see what your faction offers.";
     public const string NoneOffered = "NO AIRFRAME OFFERED · your faction's supply lists none here (Squadron/SandboxFreeCalls lists every one).";
     public const string NotFlyingBases = "Not flying: take off to see the fields in reach.";

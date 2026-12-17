@@ -325,54 +325,11 @@ internal readonly struct PlanFrame
     }
 }
 
-internal sealed class RangeScale
-{
-    public static readonly float[] Steps = { 5f, 10f, 20f, 40f, 80f, 160f, 320f };
-    public const float Margin = 1.1f, ShrinkAfterS = 1.5f, SlideS = 1f;
-
-    private int step = -1, want = -1;
-    private float from, at, shrinkSince;
-
-    public float Km { get; private set; } = 40f;
-
-    public static int StepFor(float needKm)
-    {
-        for (int i = 0; i < Steps.Length; i++) if (needKm * Margin <= Steps[i]) return i;
-        return Steps.Length - 1;
-    }
-
-    public void Update(float needKm, float now)
-    {
-        int target = StepFor(float.IsNaN(needKm) ? 0f : needKm);
-        if (step < 0) { step = want = target; Km = Steps[step]; return; }
-        if (target > step) Switch(target, now);
-        else if (target < step)
-        {
-            if (want != target) { want = target; shrinkSince = now; }
-            if (now - shrinkSince >= ShrinkAfterS) Switch(target, now);
-        }
-        else want = step;
-        float u = Math.Min(1f, Math.Max(0f, (now - at) / SlideS)), e = u * u * (3f - 2f * u);
-        Km = from + (Steps[step] - from) * e;
-    }
-
-    private void Switch(int target, float now)
-    {
-        from = Km;
-        at = now;
-        step = want = target;
-    }
-
-    public void Reset() { step = want = -1; Km = 40f; }
-}
-
 internal static class ShotMath
 {
     public const float TerminalRangeM = 2500f;
 
     public const float BoostMaxS = 4f;
-
-    public const float GhostS = 1.6f;
 
     public const float ResultS = 4.2f;
     public const float Gravity = 9.81f;
@@ -408,20 +365,6 @@ internal static class ShotMath
     {
         if (heightM <= 0f) return 0f;
         return (climbMps + (float)Math.Sqrt(climbMps * climbMps + 2f * Gravity * heightM)) / Gravity;
-    }
-
-    private static readonly float[] RingCandidates = { 1f, 2.5f, 5f, 10f, 20f, 40f, 80f, 160f, 320f };
-
-    public static int RingValues(float scaleKm, float unitsPerKm, float maxRadius, float[] into)
-    {
-        int n = 0;
-        foreach (float v in RingCandidates)
-        {
-            if (v < scaleKm / 8f - 0.001f || v * unitsPerKm >= maxRadius || n >= into.Length) continue;
-            if ((v == 1f && scaleKm > 5f) || (v == 2.5f && scaleKm > 10f)) continue;
-            into[n++] = v;
-        }
-        return n;
     }
 
     public static int Lead(ShotMissile[] shots, int count)

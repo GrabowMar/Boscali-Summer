@@ -463,20 +463,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         }
     }
 
-    private static float ComputeMomentumShare(IReadOnlyList<WarZoneView> zones, byte friendlySide)
-    {
-        float friendly = 0f, hostile = 0f;
-        for (int i = 0; i < zones.Count; i++)
-        {
-            WarZoneView z = zones[i];
-            if (z.Owner == 0) continue;
-            float w = (z.Kind == WarZoneKind.Airbase ? 1.8f : 1.0f) * (0.45f + 0.55f * Mathf.Clamp01(z.Strength));
-            if (z.Owner == friendlySide) friendly += w; else hostile += w;
-        }
-        float sum = friendly + hostile;
-        return sum > 0.01f ? Mathf.Clamp(friendly / sum, 0.05f, 0.95f) : 0.5f;
-    }
-
     private void DrawLinks(AvQuadBuffer buf, IReadOnlyList<WarZoneView> zones, IReadOnlyList<WarLinkView> links, bool projected, float factor, float px, byte localSide)
     {
         float minStepSq = (3.5f * px) * (3.5f * px);
@@ -562,7 +548,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             return;
         }
 
-        DrawLegacyFrontChords(buf, sideFronts, zones, links, fronts, preview, projected, factor, px, localSide);
+        DrawFallbackFrontChords(buf, sideFronts, zones, links, fronts, preview, projected, factor, px, localSide);
     }
 
     private void BuildCachedWorldTraces()
@@ -726,22 +712,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         }
         if (w < maxDst) dst[w++] = loop ? dst[to] : src[from + n - 1];
         return w - to;
-    }
-
-    private int ProjectTracePoints(Vector2[] pts, int srcCount, bool projected, float factor, float minStepSq)
-    {
-        int count = 0;
-        for (int i = 0; i < srcCount && count < MaxPolylinePoints; i++)
-        {
-            if (!TryProject(projected, factor, pts[i].x, pts[i].y, out float x, out float y)) continue;
-            if (count > 0 && i < srcCount - 1)
-            {
-                float dx = x - polyX[count - 1], dy = y - polyY[count - 1];
-                if (dx * dx + dy * dy < minStepSq) continue;
-            }
-            polyX[count] = x; polyY[count++] = y;
-        }
-        return count;
     }
 
     private void ResolveTraceStyle(
@@ -962,7 +932,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return s == SectorControl.Friendly ? 1 : s == SectorControl.Hostile ? -1 : 0;
     }
 
-    private void DrawLegacyFrontChords(
+    private void DrawFallbackFrontChords(
         AvQuadBuffer buf, IReadOnlyList<WarFrontView> sideFronts, IReadOnlyList<WarZoneView> zones,
         IReadOnlyList<WarLinkView> links, IReadOnlyList<WarFrontLineView> fronts,
         in WarOrderPreview preview, bool projected, float factor, float px, byte localSide)
@@ -1770,27 +1740,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             else AvStrokes.Line(buf, cx - 3.2f * px, cy - 1.9f * px, cx + 3.2f * px, cy + 1.9f * px, 1.1f * px, FrontCoreColor);
             DrawProgressBar(buf, cx, cy - halfH - 2.8f * px, halfW * 2f, barH, reg.Readiness, reg.Readiness >= 0.55f ? ReadyGoodColor : reg.Readiness >= 0.25f ? BuildUpBarColor : ReadyLowColor, px);
         }
-    }
-
-    private static string PickPlanSentence(WarSnapshotView snapshot, byte localSide, out byte planSide)
-    {
-        planSide = localSide != 0 ? localSide : (byte)1;
-        IReadOnlyList<WarFrontView> fronts = snapshot.Fronts;
-        if (fronts.Count == 0) return string.Empty;
-        int activeFrontId = 0;
-        for (int o = 0; o < snapshot.Offensives.Count; o++) if (snapshot.Offensives[o].Side == planSide && snapshot.Offensives[o].Phase != WarOffensivePhase.Cooldown) { activeFrontId = snapshot.Offensives[o].FrontId; break; }
-        string best = string.Empty; int bestWeight = -1;
-        string active = null;
-        for (int f = 0; f < fronts.Count; f++)
-        {
-            WarFrontView front = fronts[f];
-            if (front.Side != planSide || string.IsNullOrWhiteSpace(front.PlanSentence)) continue;
-            if (front.Directive.Priority == WarPriority.Main) return "MAIN · " + front.PlanSentence;
-            if (front.Id == activeFrontId) active = front.PlanSentence;
-            int w = front.RegimentCount * 16 + front.LinkCount;
-            if (w > bestWeight) { bestWeight = w; best = front.PlanSentence; }
-        }
-        return active ?? best;
     }
 
     private static void DrawFilledArrowHead(AvQuadBuffer buf, float tipX, float tipY, float dirX, float dirY, float headLen, float headHalfW, Rgba fill, Rgba casing, float px)

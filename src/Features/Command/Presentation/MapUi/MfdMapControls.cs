@@ -29,7 +29,6 @@ internal static class MfdMapControls
     internal const float RowHeight = 28f, RowPitch = 32f;
 
     private const float Inset = 12f;
-    private const float LayersHeight = 36f;
     private const float SelectHeight = 36f;
     private const float IconBtnW = 28f;
     private const float IconBtnH = 26f;
@@ -86,10 +85,8 @@ internal static class MfdMapControls
     internal static RectTransform Root => root;
     internal static RectTransform SelectionSlot { get; private set; }
     internal static RectTransform ViewSlot { get; private set; }
-    internal static bool Folded { get; private set; }
     internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
     internal static Rect MapArea { get; private set; }
-    internal static float LayersWidth => 0f;
     internal static float SelectionWidth => selectRoot != null ? selectRoot.sizeDelta.x : 180f;
 
     private static Canvas mapCanvas;
@@ -127,11 +124,6 @@ internal static class MfdMapControls
         ReliefMapHud.SyncLayout(mapCanvas, layout.Map);
         TopMapLegend.Sync(mapCanvas, layout.Map, false);
     }
-
-    private static float LayersTop(float mapW, float layerW) =>
-        mapW - Inset * 2f >= layerW + 370f ? Inset : Inset + LayersHeight + 6f;
-
-    internal static float Height(float canvasHeight) => 0f;
 
     internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
@@ -758,18 +750,6 @@ internal static class MfdMapControls
     {
         nextRead = 0f;
         lastTrackCount = -1;
-    }
-
-    internal static void SetFolded(bool folded)
-    {
-        Folded = folded;
-    }
-
-    internal static void Open()
-    {
-        SetFolded(false);
-        if (root == null && MfdRailPatch.IsApplied) MfdRailPatch.ReLayoutNow();
-        RequestRefresh();
     }
 
     private static void Restyle()

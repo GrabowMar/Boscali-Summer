@@ -525,14 +525,12 @@ internal struct EventLogPlan
 
     public readonly bool Present => Rows > 0;
     public readonly float RowY(int i) => FirstRowY + EventLogLayout.Pitch * i;
-
-    public readonly float SpineBottom => RowY(Rows - 1) + EventLogLayout.Pitch * 0.5f;
 }
 
 internal static class EventLogLayout
 {
     public const float Advance = 7.8f, LineAdvance = 9.1f;
-    public const float Pitch = 20f, Margin = 12f, TopGap = 12f, MinWidth = 280f, WidthStep = 40f, RowOffset = 8f, Indent = 12f, LeanIndent = 12f, RightPad = 8f, SpineTick = 4f;
+    public const float Pitch = 20f, Margin = 12f, TopGap = 12f, MinWidth = 280f, WidthStep = 40f, RowOffset = 8f, Indent = 12f, LeanIndent = 12f, RightPad = 8f;
     public const int StampChars = 6, ClassChars = 5;
 
     public static int LineChars(float maxWidth, bool furniture = true)

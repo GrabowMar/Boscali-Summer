@@ -60,7 +60,6 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
                 () => KneeboardGallery != null ? KneeboardGallery.Selected : 0,
                 v => { if (KneeboardGallery != null) KneeboardGallery.Selected = v; },
                 i => KneeboardGallery != null ? KneeboardGallery.Name(i) : null,
-                i => KneeboardGallery != null ? KneeboardGallery.Card(i) : null,
                 i => KneeboardGallery != null ? KneeboardGallery.Preview(i) : null);
         }
         if (CockpitPilot.Live != null) CockpitPilot.Live.Configure(settings, KneeboardGallery);

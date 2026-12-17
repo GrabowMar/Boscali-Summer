@@ -28,13 +28,6 @@ internal static class MfdChromeLay
         return frame;
     }
 
-    public static AvFrame Glass(RectTransform parent, string name, float radius = MfdLayout.CardRadius) =>
-        AvGlass.Glaze(AvFrame.Add(parent, name, default), radius);
-
-    public static AvFrame Glaze(AvFrame frame, float radius = MfdLayout.CardRadius) => AvGlass.Glaze(frame, radius);
-
-    public static void PaintGlass(AvFrame frame, bool solid = false) => AvGlass.Paint(frame, solid);
-
     public static AvFrame SmokedGlass(RectTransform parent, string name, float radius = MfdLayout.CardRadius)
     {
         AvFrame frame = AvFrame.Add(parent, name, default);

@@ -22,7 +22,6 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
 
     private sealed class Task
     {
-        internal string Key;
         internal GlobalPosition Position;
         internal NavalRole Role;
         internal float Until;
@@ -51,9 +50,9 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
         NavalFrontChooseTargetPatch.Reset();
     }
 
-    internal void SetObjective(FactionHQ hq, string key, GlobalPosition position, NavalRole role)
+    internal void SetObjective(FactionHQ hq, GlobalPosition position, NavalRole role)
     {
-        if (!Enabled || hq == null || hq.faction == null || string.IsNullOrEmpty(key) ||
+        if (!Enabled || hq == null || hq.faction == null ||
             !float.IsFinite(position.x) || !float.IsFinite(position.z)) return;
         if (!tasks.TryGetValue(hq, out Task task))
         {
@@ -69,17 +68,9 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
             task = new Task();
             tasks.Add(hq, task);
         }
-        task.Key = key;
         task.Position = position;
         task.Role = role;
         task.Until = Time.timeSinceLevelLoad + TaskSeconds;
-    }
-
-    internal void ClearObjective(FactionHQ hq, string key = null)
-    {
-        if (hq != null && tasks.TryGetValue(hq, out Task task) &&
-            (key == null || string.Equals(task.Key, key, StringComparison.Ordinal)))
-            tasks.Remove(hq);
     }
 
     internal bool TryRoute(Ship ship, bool commanded, bool holding, bool inCombat,

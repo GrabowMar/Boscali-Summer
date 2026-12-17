@@ -46,8 +46,6 @@ internal sealed class WmcTactical : IWmcPage
     private readonly ConfirmGate dismissGate = new ConfirmGate(), queueGate = new ConfirmGate();
     private readonly StringBuilder lineText = new StringBuilder(96);
     private int elementMask, elementCount;
-
-    public WmcWingTable Table => table;
     public string Hint => last != null && last.Client ? "Orders are host only for now."
         : last == null || last.Count == 0 ? ""
         : "Orders apply to the selected scope.";
@@ -526,7 +524,7 @@ internal sealed class WmcTactical : IWmcPage
 
 internal sealed class WmcArmedAlert : AvPart
 {
-    private const float Pad = 10f, IconSize = 18f, BtnH = 26f, HereW = 50f, CancelW = 58f;
+    private const float  IconSize = 18f, BtnH = 26f, HereW = 50f, CancelW = 58f;
     private readonly AvFrame frame;
     private readonly TMP_Text icon, title, sub;
     public readonly AvControl Here, Cancel;
@@ -660,10 +658,7 @@ internal sealed class WmcWingTable : AvPart
         seats.Rect.gameObject.SetActive(false);
         Apply(); Restyle();
     }
-
-    public AvControl SupplyButton => seats.Supply;
     public uint IdAt(int r) => r >= 0 && r < rows.Length ? rows[r].Id : 0u;
-    public bool Collapsed => collapsed;
 
     public void SetMode(bool collapsibleTable, bool isCollapsed)
     {
@@ -1303,16 +1298,6 @@ internal sealed class WmcScopeBar : AvPart
             AvBind.Place(chip.Rect, x, (height - ButtonH) * 0.5f, w, ButtonH);
             chip.Label = label;
             x += w + ChipGap;
-        }
-    }
-
-    public static int Count(WmcContext c)
-    {
-        switch (c.Scope.Kind)
-        {
-            case ScopeKind.Members: return c.Scope.Members?.Length ?? 0;
-            case ScopeKind.Element: int n = 0; for (int i = 0; i < c.Count; i++) if (c.Rows[i].Element == c.Scope.Element) n++; return n;
-            default: return c.Count;
         }
     }
 }

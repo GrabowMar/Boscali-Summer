@@ -253,8 +253,7 @@ internal static class HiddenPodRegisterPatch
 {
     private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)
     {
-        bool hideWatchtower = weapon is WatchtowerUnit && !Vanguard2OrdnanceWiring.ReplaceLegacyWatchtower;
-        if (!(weapon is StormcellUnit) && !hideWatchtower) return true;
+        if (!(weapon is StormcellUnit)) return true;
         try
         {
             if (___aircraft != null && hardpoint != null) weapon.AttachToHardpoint(___aircraft, hardpoint, weaponMount);

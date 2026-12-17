@@ -384,11 +384,6 @@ internal sealed class BuildingFxRig
         system.Emit(emit, 1);
     }
 
-    internal void Clear()
-    {
-        foreach (ParticleSystem system in systems) if (system != null) system.Clear(false);
-    }
-
     internal void Reset()
     {
         if (root != null) Object.Destroy(root);

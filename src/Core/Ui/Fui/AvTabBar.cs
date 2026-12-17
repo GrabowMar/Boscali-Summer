@@ -157,8 +157,6 @@ public sealed class AvTabBar : AvPart
         glide.Run(spots[from], spots[to], ink != null ? ink.color : Color.white);
     }
 
-    public void SetAccent(Color? accent) { foreach (AvControl t in tabs) t.Accent = accent; }
-
     public override void Restyle()
     {
         bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);

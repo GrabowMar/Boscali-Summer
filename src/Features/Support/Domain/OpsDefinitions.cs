@@ -24,8 +24,6 @@ internal readonly struct OpsActionDef
     public readonly byte MinTier;
     public readonly byte Mode;
 
-    public bool ImplementedInM5 => Enabled;
-
     /// <summary>The same mission with its Pool cost, duration, cooldown and reach scaled (a player's authorization mastery).</summary>
     public OpsActionDef Scaled(float costFactor, float durationFactor, float cooldownFactor, float rangeFactor) => new OpsActionDef(
         ActionId, Family, RequiredSite, Label, Cost * costFactor, DurationS * durationFactor, CooldownS * cooldownFactor,

@@ -1153,14 +1153,6 @@ internal sealed partial class OpsSitesPanel : MfdPage
         return sb.ToString();
     }
 
-    private static AvIcon BranchIcon(int tab) => tab switch
-    {
-        TabSpace => AvIcon.Satellite,
-        TabCyber => AvIcon.Terminal,
-        TabSof => AvIcon.Crosshair,
-        _ => AvIcon.Rocket,
-    };
-
     private static AvIcon ActionIcon(WarOpsActionId id) => id switch
     {
         WarOpsActionId.ReconPass => AvIcon.Eye,
@@ -1892,7 +1884,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         private readonly List<AvControl> trailing = new List<AvControl>(3);
         private int visibleControls;
         private AvState state = AvState.Info;
-        private bool hover, armed, dense, placed;
+        private bool hover, placed;
         private AvSlot lastSlot;
         private int styledLook = -1, styledGen = -1, styledTrailing = -1;
         private string styledPill = "";
@@ -1926,15 +1918,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             Restyle();
         }
 
-        public bool Dense
-        {
-            get => dense;
-            set { if (dense == value) return; dense = value; LayoutChanged(); }
-        }
-
-        private float MinRowH => dense ? 30f : 36f;
-
-        public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
+        private float MinRowH => 36f;
 
         public void Set(string n, string s, string badge, AvState st = AvState.Info)
         {
@@ -2112,31 +2096,27 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
         public override void Restyle()
         {
-            int look = (armed ? 2 : 0) | (hover ? 4 : 0) | ((int)state << 3);
+            int look = (hover ? 4 : 0) | ((int)state << 3);
             string curPill = pillText.text;
             if (look == styledLook && styledGen == AvStyleHost.FuiGeneration && styledTrailing == trailing.Count && styledPill == curPill) return;
             styledLook = look; styledGen = AvStyleHost.FuiGeneration; styledTrailing = trailing.Count; styledPill = curPill;
 
-            string st = armed ? "armed" : hover ? "hover" : null;
+            string st = hover ? "hover" : null;
             AvStyle r = AvStyleHost.FuiStyle("row", state, st);
-            Color fill = armed
-                ? AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised)
-                : hover
-                    ? AvStyleHost.FuiColor("surface", AvTheme.Surface)
-                    : r.Background.HasValue ? AvStyleHost.Resolve(r.Background, Color.clear) : Color.clear;
+            Color fill = hover
+                ? AvStyleHost.FuiColor("surface", AvTheme.Surface)
+                : r.Background.HasValue ? AvStyleHost.Resolve(r.Background, Color.clear) : Color.clear;
             frame.Stroke = 0f;
             frame.Paint(fill, Color.clear);
             if (bottomRule != null) bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(.5f);
             if (rail != null)
             {
-                rail.color = armed
-                    ? AvInk.Select
-                    : state == AvState.Caution || state == AvState.Danger
-                        ? AvStyleHost.Resolve(r.Rail, AvInk.State(state))
-                        : Color.clear;
+                rail.color = state == AvState.Caution || state == AvState.Danger
+                    ? AvStyleHost.Resolve(r.Rail, AvInk.State(state))
+                    : Color.clear;
             }
             if (icon != null && hasIcon)
-                icon.color = armed ? AvInk.Select : state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
+                icon.color = state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
             name.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
             sub.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
 

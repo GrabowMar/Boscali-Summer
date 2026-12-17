@@ -29,8 +29,6 @@ internal static class HellArmy
         if (added) RecolourIcons();
     }
 
-    internal static int Count => Members.Count;
-
     internal static void Frame(float now)
     {
         if (now < nextRefresh) return;

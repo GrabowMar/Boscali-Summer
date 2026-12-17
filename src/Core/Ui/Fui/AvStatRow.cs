@@ -58,8 +58,6 @@ public sealed class AvStatRow : AvPart
     public static AvStatRow AddTo(AvFlow flow, params string[] keys) =>
         flow.Add(new AvStatRow(flow.Content, keys));
 
-    public int Count => cells.Length;
-
     public void Set(int index, string value, string unit = null, AvState state = AvState.Ready, float fill01 = -1f)
     {
         if (index < 0 || index >= cells.Length) return;

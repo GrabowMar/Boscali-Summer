@@ -45,9 +45,7 @@ namespace BoscaliSummer.Core.Ui
 
         public PosterPiece Pin(float x, float y) { Pivot = new Vector2(x, y); return this; }
         public PosterPiece Tinted(Color tint) { Tint = tint; return this; }
-        public PosterPiece Mirror() { Flip = true; return this; }
         public PosterPiece Tilt(float degrees) { Angle = degrees; return this; }
-        public PosterPiece Flickering(float amount) { Flicker = amount; return this; }
         public PosterPiece Bobbing(float pixels, float seconds, float rockDegrees = 0f) { Bob = pixels; BobPeriod = seconds; Rock = rockDegrees; return this; }
         public PosterPiece Formation(int copies, float dx, float dy, float turn = 0f) { Copies = copies; Spacing = new Vector2(dx, dy); Turn = turn; return this; }
 

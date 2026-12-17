@@ -72,7 +72,6 @@ internal sealed class RadioMfdPanel : MfdPage
             subscribedConsole.PageChanged -= RefreshPage;
             subscribedConsole = null;
         }
-        RadioStationIconCache.Clear();
         chips = null;
         onAirPart = null;
         dialStrip = deckStrip = queueStrip = militaryStrip = null;

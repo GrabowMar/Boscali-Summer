@@ -15,7 +15,6 @@ internal interface IWmcPage
     void Build(AvFlow flow, AvTicker ticker, int pageIndex);
     void Refresh(WmcContext c);
     string Hint { get; }
-    string Alert { get; }
     void Shown(WmcContext c);
 }
 
@@ -46,13 +45,6 @@ internal static class WmcState
         TextMeshProUGUI t = AvText.Make(parent, name, role, text, align);
         AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis;
         return t;
-    }
-
-    public static void PaintRow(AvFrame frame, Image rail, AvState state, string interaction)
-    {
-        AvStyle r = AvStyleHost.FuiStyle("row " + AvStates.Class(state), interaction);
-        frame.Paint(AvStyleHost.Resolve(r.Background, AvTheme.SurfaceInert), r.Border.HasValue ? AvStyleHost.Resolve(r.Border, UnityEngine.Color.clear) : UnityEngine.Color.clear);
-        if (rail != null) AvBind.Color(rail, AvStyleHost.Resolve(r.Rail, AvTheme.RailInfo));
     }
 
     public static AvControl Chevron(RectTransform parent, Action click, bool left, string help)
@@ -106,8 +98,6 @@ internal sealed class WmcSubPages : AvPart
         flow.Add(pages); pages.Show(0);
         return pages;
     }
-
-    public int Current => current;
     public AvFlow Flow(int i) => flows[i];
 
     public void Show(int i)
@@ -235,7 +225,6 @@ internal sealed class WmcNameField : AvPart
 
     public AvControl Button { get; }
     public string EditingId { get; set; }
-    public bool Dirty => focused && input != null && input.text != shown;
     public string Text => input != null ? input.text : "";
     public override float Measure(float width) => height;
 

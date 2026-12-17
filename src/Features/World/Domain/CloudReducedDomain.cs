@@ -178,7 +178,6 @@ internal static class CloudCacheAltitude
 {
     public const float FloorY = -30f;
     public const float Power = 2f;
-    public const float MaxTopY = 16000f;
     public const float LowSpan = 6030f;
     public const float MidSpan = 10030f;
     public const float FullSpan = 16030f;

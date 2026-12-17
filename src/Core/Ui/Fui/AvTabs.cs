@@ -11,8 +11,6 @@ public sealed class AvTabs
 
     public AvSegmented SegmentedBar { get; }
     public AvCard[] Cards { get; }
-    public int Selected => selected;
-    public int Count => Cards != null ? Cards.Length : 0;
 
     public event Action<int> PageChanged;
 
@@ -57,8 +55,6 @@ public sealed class AvTabs
         onChanged?.Invoke(index);
         PageChanged?.Invoke(index);
     }
-
-    public void Refresh() => SegmentedBar?.Refresh();
 
     private void ApplyVisibility(int active)
     {

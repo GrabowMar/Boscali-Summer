@@ -216,16 +216,5 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
 
     private readonly List<Unit> selection = new List<Unit>();
 
-    public List<Unit> Selection()
-    {
-        selection.Clear();
-        var map = SceneSingleton<DynamicMap>.i;
-        if (map == null) return selection;
-        foreach (MapIcon icon in map.selectedIcons)
-            if (icon is UnitMapIcon unitIcon && unitIcon.unit != null && !GameManager.IsLocalAircraft(unitIcon.unit))
-                selection.Add(unitIcon.unit);
-        return selection;
-    }
-
     private static void Remove(Unit unit) => MissionUnitOps.DespawnUnit(unit);
 }

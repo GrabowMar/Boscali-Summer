@@ -14,7 +14,6 @@ public sealed class AvRow : AvPart
     private readonly Image rail, bottomRule;
     private readonly TMP_Text name, sub, value;
     private readonly AvHit hit;
-    private RawImage badge;
     private readonly List<AvControl> trailing = new List<AvControl>(3);
     private AvState state = AvState.Info;
     private bool hover, armed, badgeSlot, interactable = true, dense;
@@ -52,12 +51,6 @@ public sealed class AvRow : AvPart
     private float MinRowH => dense ? 30f : 34f;
 
     public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
-
-    public bool Interactable
-    {
-        get => interactable;
-        set { if (interactable == value) return; interactable = value; if (hit != null) hit.Interactable = value; Restyle(); }
-    }
 
     public void Set(string n, string s, string v, AvState st = AvState.Info)
     {
@@ -104,27 +97,12 @@ public sealed class AvRow : AvPart
         return c;
     }
 
-    private float BadgeSpace => BadgeSlot || (badge != null && badge.enabled) ? BadgeW + 6f : 0f;
+    private float BadgeSpace => BadgeSlot ? BadgeW + 6f : 0f;
 
     public bool BadgeSlot
     {
         get => badgeSlot;
         set { if (badgeSlot == value) return; float before = BadgeSpace; badgeSlot = value; if (before != BadgeSpace) LayoutChanged(); }
-    }
-
-    public void SetBadge(Texture texture)
-    {
-        float before = BadgeSpace;
-        bool appears = texture != null && (badge == null || !badge.enabled);
-        if (texture != null && badge == null)
-        {
-            badge = new GameObject("Badge", typeof(RectTransform), typeof(CanvasRenderer)).AddComponent<RawImage>();
-            badge.transform.SetParent(Rect, false);
-            badge.raycastTarget = false;
-        }
-        if (badge != null) { badge.texture = texture; badge.enabled = texture != null; }
-        if (before != BadgeSpace) LayoutChanged();
-        else if (appears && placed) Place(lastSlot);
     }
 
     private void LayoutChanged()
@@ -198,8 +176,6 @@ public sealed class AvRow : AvPart
         AvLay.Place(bottomRule.rectTransform, 0f, s.H - 1f, s.W, 1f);
         AvLay.Place(rail.rectTransform, 0f, 4f, 3f, Mathf.Max(0f, s.H - 8f));
         float x0 = PadX + 4f + BadgeSpace;
-        if (badge != null && badge.enabled) AvLay.Place(badge.rectTransform, PadX + 4f,
-            stacked ? PadY + (main - BadgeW) * 0.5f : (s.H - BadgeW) * 0.5f, BadgeW, BadgeW);
 
         bool hasSub = sub.text.Length > 0;
         float textH = nh + (hasSub ? 2f + AvText.Height(sub, w) : 0f);

@@ -91,7 +91,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly Dictionary<int, (float Penalty, float Until)> zoneKillPenalties = new Dictionary<int, (float, float)>(16);
     private readonly HashSet<int> launchedAirAssaultIds = new HashSet<int>();
     private readonly Dictionary<byte, FactionHQ> sideHqCache = new Dictionary<byte, FactionHQ>(8);
-    private readonly Dictionary<int, string> seaObjectiveKeys = new Dictionary<int, string>(16);
     private int prevSidesHash;
     private int prevContractsHash;
     private int prevWorldEventHash;
@@ -196,7 +195,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         zoneKillPenalties.Clear();
         launchedAirAssaultIds.Clear();
         sideHqCache.Clear();
-        seaObjectiveKeys.Clear();
         prevSidesHash = prevContractsHash = prevWorldEventHash = prevFlaresHash = prevFrontMetaHash = 0;
         prevBrigadesStructHash = prevGeneralsStructHash = prevReconHash = prevAssetsIntelHash = 0;
         if (adapters != null) adapters.Reset();
@@ -227,8 +225,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private void OnDestroy() => TeardownReset();
 
     internal byte SideOf(FactionHQ hq) => sideMap.SideOf(hq);
-
-    internal WarModelSnapshot ExportSnapshot() => model.ExportSnapshot();
 
     /// <summary>A snapshot for one joiner, labelled with the revision the next delta builds on. Deltas carry absolute values, so the joiner converges.</summary>
     internal WarModelSnapshot ExportJoinerSnapshot()
@@ -282,18 +278,16 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         sideMap.Clear();
         remoteSeats.Clear();
         idleFactories.Clear();
-        ImportExtraProducts(null);
         model.Reset();
     }
 
-    internal void ApplyRemoteSnapshot(WarModelSnapshot snapshot, WarSeatSnapshot[] seats, int[] idle, WarExtraProduct[] extra)
+    internal void ApplyRemoteSnapshot(WarModelSnapshot snapshot, WarSeatSnapshot[] seats, int[] idle)
     {
         if (GameAccess.IsServer() || snapshot == null) return;
         model.LocalViewerSide = GetLocalSide();
         model.ApplySnapshot(snapshot);
         idleFactories.Clear();
         if (idle != null) idleFactories.UnionWith(idle);
-        ImportExtraProducts(extra);
         remoteSeats.Clear();
         if (seats != null) for (int i = 0; i < seats.Length; i++) if (seats[i].Side != 0) remoteSeats[seats[i].Side] = seats[i];
         remoteSynced = model.HasGraph; adapters?.NotifyEventTick();
@@ -424,10 +418,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             ["revision"] = model.Revision, ["gameTime"] = model.GameTime,
             ["zones"] = zones, ["sides"] = sidesArr, ["links"] = linksArr, ["directives"] = directives,
-            ["allocations"] = SaveAllocations(),
             ["idleFactories"] = JArray.FromObject(ExportIdleFactories()),
             ["pools"] = SavePools(),
-            ["extraProducts"] = JArray.FromObject(ExportExtraProducts()),
             ["categoryFocus"] = SaveCategoryAndFocus(),
             ["drawnFronts"] = SaveDrawnFronts(),
             ["generals"] = SaveGenerals(),
@@ -1009,8 +1001,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             foreach (JToken item in idle)
                 if (item.Type == JTokenType.Integer && int.TryParse(item.ToString(), out int id) && id > 0)
                     idleFactories.Add(id);
-        if (obj["extraProducts"] is JArray extra) ImportExtraProducts(extra.ToObject<WarExtraProduct[]>());
-        if (obj["allocations"] is JArray saved) RestoreAllocations(saved);
         if (obj["categoryFocus"] is JArray catFocus) RestoreCategoryAndFocus(catFocus);
         if (obj["pools"] is JArray pools) RestorePools(pools);
         if (obj["drawnFronts"] is JArray drawn) RestoreDrawnFronts(drawn);
@@ -1618,20 +1608,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             if (za.Owner == 0 || zb.Owner == 0 || za.Owner == zb.Owner) continue;
             var mid = new GlobalPosition((za.X + zb.X) * 0.5f, 0f, (za.Z + zb.Z) * 0.5f);
             FactionHQ hqA = FindHqForSide(za.Owner), hqB = FindHqForSide(zb.Owner);
-            string key = GetSeaObjectiveKey(l.Id);
-            if (hqA != null) NavalFrontService.Active.SetObjective(hqA, key, mid, NavalRole.Patrol);
-            if (hqB != null) NavalFrontService.Active.SetObjective(hqB, key, mid, NavalRole.Screen);
+            if (hqA != null) NavalFrontService.Active.SetObjective(hqA, mid, NavalRole.Patrol);
+            if (hqB != null) NavalFrontService.Active.SetObjective(hqB, mid, NavalRole.Screen);
         }
-    }
-
-    private string GetSeaObjectiveKey(int linkId)
-    {
-        if (!seaObjectiveKeys.TryGetValue(linkId, out string key))
-        {
-            key = "sea:" + linkId;
-            seaObjectiveKeys[linkId] = key;
-        }
-        return key;
     }
 
     internal FactionHQ FindHqForSide(byte side)
@@ -1831,7 +1810,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             SetFrontExecuteLocal,
             AssignGeneralLocal,
             FortifyZoneLocal);
-        WarState.BindFactories(FactoryOrdersEnabled, ReadFactories, AdjustProductionLocal);
         Adapters.BindCategoryAndFocus();
         WarState.BindWarOpsHost(
             TrySpendPoolHost,
@@ -2309,23 +2287,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Starting national focus");
         WarOrderResult result = commands.StartFocus(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, focusId);
-        FinishLocalAction(result);
-        return result;
-    }
-
-    private WarOrderResult AdjustProductionLocal(string product, int expectedCount, int delta)
-    {
-        byte side = GetLocalSide();
-        WarSeatView seat = GetSeatView(side);
-        if (side == 0 || !seat.HasPlayerSeat || !seat.LocalCanTake)
-            return new WarOrderResult(false, "Take the command seat to change output");
-        if (!GameAccess.IsServer())
-            return SendRemoteOrder(new WarOrderMessage
-            {
-                Action = (byte)WarOrderAction.AdjustProduction, Side = side,
-                ExpectedCount = expectedCount, FactoryChange = delta, ProductKey = product,
-            }, "Updating production");
-        WarOrderResult result = commands.AdjustProduction(model, side, LocalPlayerId(), product, expectedCount, delta, AdjustProductionHost);
         FinishLocalAction(result);
         return result;
     }

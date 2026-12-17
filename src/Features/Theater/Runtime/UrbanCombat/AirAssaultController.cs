@@ -39,7 +39,6 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private const float ExfilRadius = 70f;
     private const float ExfilMaxSpeed = 8f;
-    private const float MaxTetherHorizontalSq = 45f * 45f;
     private const float MaxTetherHeight = 135f;
 
     internal const string HaloMountKey = "AB_Paratroopers_x16";
@@ -85,8 +84,6 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     private int warAssaultSerial;
 
     private UrbanCombatSettings urban;
-
-    internal int ActiveWarAssaultCount => warAssaults.Count;
 
     internal bool HasActiveWarAssaultForZone(int targetZoneId)
     {

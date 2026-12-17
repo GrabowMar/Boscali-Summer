@@ -337,8 +337,6 @@ internal static class VanguardLabels
     {
         ["WI_VG_MaldX"] = new Label("ADM-160X Bait", "ADM-160X", "MaldX",
             "Copies the launch aircraft's radar signature, draws active radar-guided missiles away from nearby friendly aircraft, and jinks while spoofing. It still reports ground and ship radars and lays chaff."),
-        ["WI_VG_MaldJ"] = new Label("ADM-160J Shadow", "ADM-160J", "MaldJ",
-            "Designate a target before launch. Shadow jams it on approach and releases a brief EMP pulse at a 50-metre stand-off."),
         ["WI_VG_Remora"] = new Label("XQ-58V Remora", "XQ-58V", "Remora"),
         ["WI_VG_RemoraGun"] = new Label("20mm Drone Cannon", "GUN 20MM", null),
         ["WI_VG_Manta"] = new Label("XQ-90 Manta", "XQ-90", "Manta"),
@@ -402,7 +400,6 @@ internal static class VanguardLabels
         info.weaponName = label.Name;
         info.shortName = label.Short;
         if (label.Description != null) info.description = label.Description;
-        if (info.name == "WI_VG_MaldJ") MaldjService.Configure(info);
         Sprite icon = label.Icon != null ? Icon(label.Icon) : null;
         if (icon != null) info.weaponIcon = icon;
         return true;
@@ -1171,16 +1168,6 @@ internal static class WatchtowerPod
     private static MissileWarning raised;
     private static float originalRange, appliedRange;
 
-    public static void Register(ModuleContext context)
-    {
-        RuntimeStores.Add(new StoreRecipe
-        {
-            Key = VanguardKeys.WatchtowerMount, Donor = "JammingPod1", Carriers = StormcellPod.Carriers,
-            Build = mount => StormcellPod.HidePod<WatchtowerUnit>(mount, "ASQ-30 Watchtower", 150f, 0.5f, StoreArt.Watchtower)
-        });
-        context.AddSceneService<WatchtowerService>(60);
-    }
-
     public static float LinkScale(Unit launcher) => PodRules.LinkScale(launcher is Aircraft aircraft && IsFitted(aircraft));
 
     internal static bool IsFitted(Aircraft aircraft) => aircraft != null && !aircraft.disabled && Fitted.ContainsKey(aircraft);
@@ -1207,12 +1194,6 @@ internal static class WatchtowerPod
         SetWarning(null);
     }
 
-    internal static void Snapshot(List<Aircraft> into)
-    {
-        into.Clear();
-        foreach (Aircraft aircraft in Fitted.Keys) into.Add(aircraft);
-    }
-
     internal static bool SetWarning(Aircraft aircraft)
     {
         MissileWarning warning = IsFitted(aircraft) ? aircraft.GetMissileWarningSystem() : null;
@@ -1224,121 +1205,6 @@ internal static class WatchtowerPod
         appliedRange = PodRules.MawsRange(originalRange);
         raised.detectionRange = appliedRange;
         return true;
-    }
-}
-
-internal sealed class WatchtowerService : MonoBehaviour, ISceneService
-{
-    private const string Channel = "vg.watchtower";
-    private readonly List<Aircraft> carriers = new List<Aircraft>();
-    private readonly List<Unit> scratch = new List<Unit>();
-    private readonly HashSet<(FactionHQ, PersistentID)> reported = new HashSet<(FactionHQ, PersistentID)>();
-    private float nextMaws, nextIrst, nextEsm;
-    private HudLineHandle line;
-
-    public void ResetForScene()
-    {
-        WatchtowerPod.Reset();
-        nextMaws = nextIrst = nextEsm = 0f;
-        line?.Release();
-        line = null;
-    }
-
-    private void OnDestroy() => ResetForScene();
-
-    private void Update()
-    {
-        if (!MissionProfile.AllowsModule("vanguard"))
-        {
-            if (line != null) UpdateHud(false, false);
-            return;
-        }
-        float now = Time.time;
-        if (now < nextMaws && now < nextIrst && now < nextEsm) return;
-        try
-        {
-            if (now >= nextMaws)
-            {
-                nextMaws = now + 1f;
-                GameManager.GetLocalAircraft(out Aircraft me);
-                bool warning = WatchtowerPod.SetWarning(me);
-                UpdateHud(WatchtowerPod.IsFitted(me), warning);
-            }
-            bool irst = now >= nextIrst, esm = now >= nextEsm;
-            if (irst) nextIrst = now + PodRules.IrstPeriodS;
-            if (esm) nextEsm = now + PodRules.EsmPeriodS;
-            if ((!irst && !esm) || !GameAccess.IsServer()) return;
-            WatchtowerPod.Snapshot(carriers);
-            reported.Clear();
-            foreach (Aircraft aircraft in carriers)
-            {
-                if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ == null) continue;
-                if (irst) Irst(aircraft);
-                if (esm) Esm(aircraft);
-            }
-        }
-        catch (Exception error) { PatchGuard.Report("Vanguard.Watchtower", error); }
-    }
-
-    private void UpdateHud(bool fitted, bool warning)
-    {
-        if (!fitted || !HudBus.Bound)
-        {
-            line?.Release();
-            line = null;
-            return;
-        }
-        VanguardHudFeeds.DeclareChannel(Channel, "WATCHTOWER");
-        line ??= VanguardHudFeeds.Acquire("vanguard.watchtower", Channel, "status");
-        line?.Set(HudTone.Info, "RELAY ×" + PodRules.RelayScale, warning ? "MAWS/IRST/ESM" : "IRST/ESM", 1f);
-    }
-
-    private void Irst(Aircraft aircraft)
-    {
-        Vector3 pos = aircraft.transform.position, forward = aircraft.transform.forward;
-        FactionHQ hq = aircraft.NetworkHQ;
-        BattlefieldGrid.GetUnitsInRangeNonAlloc(aircraft.GlobalPosition(), PodRules.IrstRangeM, scratch);
-        foreach (Unit unit in scratch)
-            if (unit is Aircraft && unit != null && !unit.disabled && unit.NetworkHQ != null && unit.NetworkHQ != hq &&
-                PodRules.InIrst(forward, unit.transform.position - pos, PodRules.IrstRangeM) && unit.LineOfSight(pos, 1000f))
-                Report(hq, unit);
-    }
-
-    private void Esm(Aircraft aircraft)
-    {
-        FactionHQ hq = aircraft.NetworkHQ;
-        GlobalPosition origin = aircraft.GlobalPosition();
-        BattlefieldGrid.GetUnitsInRangeNonAlloc(origin, PodRules.EsmRangeM, scratch);
-        foreach (Unit unit in scratch)
-            if (unit != null && !unit.disabled && unit.NetworkHQ != null && unit.NetworkHQ != hq &&
-                (unit.GlobalPosition() - origin).sqrMagnitude <= PodRules.EsmRangeM * PodRules.EsmRangeM && unit.HasRadarEmission())
-                Report(hq, unit);
-    }
-
-    private void Report(FactionHQ hq, Unit unit)
-    {
-        if (reported.Add((hq, unit.persistentID))) hq.RpcUpdateTrackingInfo(unit.persistentID);
-    }
-}
-
-internal sealed class WatchtowerUnit : DetachedPartPod
-{
-    public override void AttachToHardpoint(Aircraft aircraft, Hardpoint hardpoint, WeaponMount weaponMount)
-    {
-        Unfit();
-        base.AttachToHardpoint(aircraft, hardpoint, weaponMount);
-        WatchtowerPod.Add(aircraft);
-    }
-
-    protected override void OnPodDetached() => Unfit();
-
-    protected override void OnDestroy() => Unfit();
-
-    private void Unfit()
-    {
-        DetachListener();
-        WatchtowerPod.Remove(carrier);
-        carrier = null;
     }
 }
 

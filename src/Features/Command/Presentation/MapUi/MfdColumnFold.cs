@@ -86,13 +86,6 @@ internal static class MfdColumnFold
         MfdRail.Refresh();
     }
 
-    internal static void Select(MFDScreen screen)
-    {
-        if (Selected == screen) return;
-        Selected = screen;
-        MfdRail.Refresh();
-    }
-
     internal static void Unfold(MFDScreen page)
     {
         if (page == null)

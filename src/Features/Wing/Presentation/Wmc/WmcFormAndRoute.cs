@@ -45,7 +45,6 @@ internal sealed class WmcForm : IWmcPage
     private readonly uint[] ids3 = new uint[StationData.Max];
 
     public string Hint => "Shape applies to the selected element.";
-    public string Alert => null;
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
     {
@@ -291,7 +290,6 @@ internal sealed class WmcRoute : IWmcPage
     private int loopValue = -1;
 
     public string Hint => "Send to wing assigns the plotted route.";
-    public string Alert => null;
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
     {

@@ -21,7 +21,6 @@ internal static class VanguardArticulationPatch
             MaldxChaff.Attach(__instance);
             OrcaVisuals.Attach(__instance);
             RemoraVisuals.Attach(__instance);
-            MaldjEmitter.Attach(__instance);
             HawcxVisuals.Attach(__instance);
             ApogeeVisuals.Attach(__instance);
             KestrelDrone.Attach(__instance);

@@ -128,18 +128,6 @@ internal static class AuthorizationCatalog
 
     public const byte NoPrerequisite = 255;
 
-    public static bool TryLaneOf(string lane, out AuthLane result)
-    {
-        for (int i = 0; i < Lanes.Length; i++)
-        {
-            if (!string.Equals(Lanes[i], lane, StringComparison.Ordinal)) continue;
-            result = (AuthLane)i;
-            return true;
-        }
-        result = default;
-        return false;
-    }
-
     private static AuthorizationDef Clearance(byte id, AuthLane lane, byte grade, string name, string module, string what, string icon)
     {
         string text = "CLEARS " + module + ": " + what + (grade == 1 ? " Held from the start." : string.Empty);

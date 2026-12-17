@@ -80,74 +80,10 @@ public sealed class AvCell : AvPart
         return c;
     }
 
-    public static AvCell Tile(RectTransform parent, string titleText, string subText, Func<bool> get, Action<bool> set,
-        Sprite spriteIcon = null, AvIcon icon = AvIcon.None, string onWord = "ON", string offWord = "OFF") =>
-        Toggle(parent, titleText, subText, get, set, onWord, offWord, icon, spriteIcon, tile: true);
-
     public bool Interactable
     {
         get => interactable;
         set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); }
-    }
-
-    public bool SetTitle(string titleText, string subText)
-    {
-        bool changed = AvText.Set(title, titleText);
-        changed |= AvText.Set(sub, subText);
-        if (!changed) return false;
-        if (placed) Place(lastSlot);
-        Changed();
-        return true;
-    }
-
-    public void SetSprite(Sprite sprite)
-    {
-        if (sprite == null)
-        {
-            if (spriteImg != null) AvBind.Active(spriteImg, false);
-            led.enabled = !HasGlyph;
-            if (placed) Place(lastSlot);
-            Changed();
-            return;
-        }
-        if (spriteImg == null)
-        {
-            spriteImg = AvLay.Solid(Rect, "Sprite", Color.white);
-            spriteImg.preserveAspect = true;
-        }
-        spriteImg.sprite = sprite;
-        AvBind.Active(spriteImg, true);
-        if (glyph != null) AvBind.Active(glyph, false);
-        led.enabled = false;
-        styledLook = -1;
-        Restyle();
-        if (placed) Place(lastSlot);
-        Changed();
-    }
-
-    public bool SetGlyph(AvIcon icon)
-    {
-        if (icon == AvIcon.None)
-        {
-            if (glyph == null || !glyph.gameObject.activeSelf) return false;
-            AvLay.Show(glyph, false);
-            led.enabled = !HasSprite;
-            if (placed) Place(lastSlot);
-            Changed();
-            return true;
-        }
-        bool created = glyph == null;
-        float iconSize = tileMode ? TileIconSize : AvGridTokens.IconTool;
-        if (created) glyph = AvIcons.Make(Rect, icon, iconSize, Color.clear);
-        else AvIcons.Set(glyph, icon, iconSize);
-        AvLay.Show(glyph, true);
-        if (spriteImg != null) AvBind.Active(spriteImg, false);
-        led.enabled = false;
-        styledLook = -1;
-        Restyle();
-        if (placed && created) Place(lastSlot);
-        if (created) Changed();
-        return created;
     }
 
     public void Refresh()

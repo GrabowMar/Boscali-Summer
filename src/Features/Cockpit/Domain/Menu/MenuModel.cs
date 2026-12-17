@@ -224,16 +224,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         }
     }
 
-    internal readonly struct MenuSwitch
-    {
-        public MenuSwitch(string slug, string name, string desc, bool enable = false) { Slug = slug; Name = name; Desc = desc; Enable = enable; }
-        public string Slug { get; }
-        public string Name { get; }
-        public string Desc { get; }
-
-        public bool Enable { get; }
-    }
-
     internal sealed class MenuCategory
     {
         public MenuCategory(string id, string label, float angleDeg, string key, string icon)

@@ -65,7 +65,6 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
     internal static bool ConsumedClickThisFrame => consumedClickFrame == Time.frameCount;
     internal static StrMapHitKind HoveredKind => instance != null ? instance.hoveredKind : StrMapHitKind.None;
-    internal static int HoveredId => instance != null ? instance.hoveredId : 0;
 
     internal static void Sync(DynamicMap map, bool active)
     {

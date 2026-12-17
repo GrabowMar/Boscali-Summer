@@ -64,8 +64,6 @@ public sealed class AvFlow
         RequestRelayout();
     }
 
-    public void Space(float h) { lines.Add(new AvPart[] { new AvSpacer(h) }); lineColumns.Add(1); RequestRelayout(); }
-
     public AvCellGrid Grid(int columns) => new AvCellGrid(this, System.Math.Max(1, columns));
 
     public AvSection Section(AvIcon icon, string title, string caption = null) => Add(new AvSection(Content, icon, title, caption));
@@ -97,12 +95,6 @@ public sealed class AvFlow
     {
         pending = true;
         if (Ticker == null) Relayout();
-    }
-
-    // Runs a relayout that is still waiting for the next tick, so a page opened this frame measures true.
-    internal void Settle()
-    {
-        if (pending) Relayout();
     }
 
     internal void MarkChanged(AvPart part)
@@ -233,14 +225,6 @@ public sealed class AvFlow
                 HeightChanged?.Invoke();
             }
         }
-    }
-
-    private sealed class AvSpacer : AvPart
-    {
-        private readonly float h;
-        public AvSpacer(float height) { h = height; }
-        public override float Measure(float width) => h;
-        public override void Place(AvSlot slot) { }
     }
 }
 

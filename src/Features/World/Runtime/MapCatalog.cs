@@ -84,8 +84,6 @@ internal static class MapCatalog
 
     internal static long WorkingSetMiB() => ProcessMemoryMiB().now;
 
-    public static string HashFor(string prefabName) => Find(prefabName)?.Hash ?? "";
-
     public static MapEntry Find(string prefabName) =>
         All.FirstOrDefault(e => string.Equals(e.Manifest.prefabName, prefabName, StringComparison.OrdinalIgnoreCase));
 

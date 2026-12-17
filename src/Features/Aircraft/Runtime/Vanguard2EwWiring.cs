@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-// Sprint 2 wiring facade exclusively owned by @ew-drones (Bait+BaitChute, Blackout replacing MaldJ, Saker, Remora, Manta).
+// Wiring facade for Bait, BaitChute, Blackout, Saker, Remora and Manta.
 internal static class Vanguard2EwWiring
 {
     private static Sprite blackoutIcon;
@@ -20,11 +20,6 @@ internal static class Vanguard2EwWiring
     internal static void AdaptContentPack(List<INetworkDefinition> entries)
     {
         BlackoutStore.Replace(entries);
-    }
-
-    internal static void BindLegacyKeys()
-    {
-        BlackoutStore.BindLegacyKeys();
     }
 
     internal static void RegisterStores(ModuleContext ctx)

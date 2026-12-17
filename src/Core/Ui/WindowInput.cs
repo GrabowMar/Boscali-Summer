@@ -12,8 +12,6 @@ internal sealed class WindowInput
     private bool ownsCursorFlag, mouseDisabledByUs, restoreWhenReleased, pauseTouched, pauseWas;
     private float nextHits;
 
-    public AvHit Hovered => hovered;
-
     public void Take()
     {
         restoreWhenReleased = false;

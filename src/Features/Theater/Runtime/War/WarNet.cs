@@ -22,14 +22,6 @@ internal struct WarSeatSnapshot
     public bool SeatLocked;
 }
 
-// Legacy struct kept for source compatibility with WarSpineService.Factories until Wave 2C removes it.
-internal struct WarExtraProduct
-{
-    public byte Side;
-    public string Key;
-    public float Interval;
-}
-
 [NetworkMessage]
 internal struct WarSnapshotMessage
 {
@@ -305,7 +297,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (message.Protocol != ProtocolVersion || message.Snapshot == null || !NetHub.IsCurrentServerPeer(sender)) return;
-        owner.ApplyRemoteSnapshot(message.Snapshot, message.Seats, Array.Empty<int>(), Array.Empty<WarExtraProduct>());
+        owner.ApplyRemoteSnapshot(message.Snapshot, message.Seats, Array.Empty<int>());
     }
 
     internal void ReceiveDelta(INetworkPlayer sender, WarDeltaMessage message)

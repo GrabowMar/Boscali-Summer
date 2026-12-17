@@ -32,7 +32,6 @@ internal sealed class NvgPass : ScriptableRenderPass, IDisposable
     internal float Peak { get; private set; }
     internal bool Metered { get; private set; }
     internal int ExecutedFrame { get; private set; } = -1;
-    internal int Draws { get; private set; }
 
     internal NvgPass() { renderPassEvent = RenderPassEvent.AfterRenderingTransparents; }
 
@@ -120,7 +119,6 @@ internal sealed class NvgPass : ScriptableRenderPass, IDisposable
             cmd.Blit(ShaderIds.BoscaliNvgFrame, renderer.cameraColorTargetHandle, phosphor, 0);
 
             cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
-            Draws = draws;
             if (drawHeat) cmd.ReleaseTemporaryRT(ShaderIds.BoscaliNvgHeatMask);
             cmd.ReleaseTemporaryRT(ShaderIds.BoscaliNvgFrame);
             context.ExecuteCommandBuffer(cmd);
@@ -166,7 +164,6 @@ internal sealed class NvgPass : ScriptableRenderPass, IDisposable
         pending = false;
         meterGeneration++;
         nextMeter = 0f;
-        Draws = 0;
         Hot.Clear();
     }
 

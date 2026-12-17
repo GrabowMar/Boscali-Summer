@@ -16,10 +16,6 @@ internal sealed class ArMarkpointTracker : MonoBehaviour, ISceneService
     private bool active;
     private GlobalPosition globalPos;
 
-    public bool Active => active;
-    public GlobalPosition GlobalPos => globalPos;
-    public string Label => MarkpointLabel;
-
     public void Configure(QoLSettings qol)
     {
         settings = qol;

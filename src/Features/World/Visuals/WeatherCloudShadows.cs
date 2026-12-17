@@ -30,8 +30,6 @@ internal sealed class WeatherCloudShadows
     private bool attached;
     private float uploadedStrength = -1f, uploadedBlend = -1f;
 
-    internal bool Active => attached && texture != null;
-
     internal void Update(LevelInfo level, WeatherField field, Camera camera)
     {
         if (Application.isBatchMode || level == null || field == null || !field.IsBuilt || camera == null ||

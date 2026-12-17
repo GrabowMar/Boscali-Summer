@@ -24,7 +24,6 @@ internal static class VanillaHudStyle
     {
         public TMP_FontAsset Font;
         public Material FontMaterial;
-        public float LabelScale;
     }
 
     internal struct Palette
@@ -36,8 +35,6 @@ internal static class VanillaHudStyle
     }
 
     internal static bool Metric => PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Metric;
-
-    internal static float OverlayTextSize => PlayerSettings.overlayTextSize;
 
     internal static bool TryHudFont(out TMP_FontAsset font, out Material material)
     {
@@ -57,15 +54,6 @@ internal static class VanillaHudStyle
         font = label != null ? label.font : null;
         nativeMaterial = label != null ? label.fontSharedMaterial : null;
         return font != null && nativeMaterial != null;
-    }
-
-    internal const string GlitchTextShader = "NOA/TMP/VisorGlitchSDF";
-
-    internal static void UseStockText(bool stock)
-    {
-        Shader shader = stock ? Shader.Find("TextMeshPro/Distance Field") : AvBundle.Shader(GlitchTextShader);
-        if (shader == null) return;
-        foreach (Material m in glows.Values) if (m != null) m.shader = shader;
     }
 
     private static readonly Dictionary<Material, Material> glows = new Dictionary<Material, Material>();
@@ -246,17 +234,6 @@ internal static class VanillaHudStyle
     private static Rgba ToRgba(Color c) => new Rgba(c.r, c.g, c.b, 1f);
     private static Color ToColor(Rgba c) => new Color(c.R, c.G, c.B, c.A);
 
-    public static void Invalidate()
-    {
-        coloursFrame = -1;
-        paletteReady = false;
-        tokensReady = false;
-        cockpitReady = false;
-        cockpitSearched = false;
-        cockpit = default;
-        nextAttempt = 0f;
-    }
-
     internal static bool TryCockpit(out CockpitStyle style)
     {
         Resolve();
@@ -297,8 +274,7 @@ internal static class VanillaHudStyle
             style = new CockpitStyle
             {
                 Font = label.font,
-                FontMaterial = Glow(label.fontSharedMaterial),
-                LabelScale = Scale(label.rectTransform, 0.5f)
+                FontMaterial = Glow(label.fontSharedMaterial)
             };
             return style.Font != null;
         }
@@ -317,8 +293,6 @@ internal static class VanillaHudStyle
         return null;
     }
 
-    private static float Scale(RectTransform rect, float fallback) =>
-        rect != null && rect.localScale.x > 0.01f && rect.localScale.x <= 4f ? rect.localScale.x : fallback;
 }
 
 /// <summary>Ink, Hi, Dim, Caution, Warning and Hostile from one theme. Red and amber carry meaning only; Hi is a lift, not a new hue.</summary>

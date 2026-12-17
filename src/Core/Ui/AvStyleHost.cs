@@ -242,12 +242,6 @@ public static class AvStyleHost
     public static Color FuiFill(string baseClass, AvState state, Color fallback, string subState = null) =>
         Resolve(FuiStyle(baseClass, state, subState).Background, fallback);
 
-    public static Color FuiBorder(string classes, Color fallback, string state = null) =>
-        Resolve(FuiStyle(classes, state).Border, fallback);
-
-    public static Color FuiBorder(string baseClass, AvState state, Color fallback, string subState = null) =>
-        Resolve(FuiStyle(baseClass, state, subState).Border, fallback);
-
     public static Color FuiColor(string role, Color fallback)
     {
         if (Palette.TryRole(role, out Rgba resolved)) return AvTheme.Unity(resolved);

@@ -89,12 +89,6 @@ public sealed class AvKeyValueRow : AvPart
         Restyle();
     }
 
-
-    public void SetKey(string keyText)
-    {
-        if (AvText.Set(key, keyText) && placed) Place(lastSlot);
-    }
-
     public void Set(string keyText, string valueText, AvState nextState = AvState.Info, float nextFill01 = -1f)
     {
         bool changed = AvText.Set(key, keyText);

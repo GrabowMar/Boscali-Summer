@@ -46,7 +46,6 @@ public sealed class AvVector : MaskableGraphic
 
     private ulong committedHash;
     private int committedCount = -1;
-    private bool geometryDirty;
 
     public void Commit(bool force = false)
     {
@@ -66,14 +65,7 @@ public sealed class AvVector : MaskableGraphic
     public override void SetVerticesDirty()
     {
         base.SetVerticesDirty();
-        geometryDirty = true;
         HudLayer.TrackDirtyVector(this);
-    }
-
-    internal void FlushGeometryIfDirty()
-    {
-        if (!geometryDirty || !isActiveAndEnabled) return;
-        UpdateGeometry();
     }
 
     private Mesh mesh;
@@ -85,7 +77,6 @@ public sealed class AvVector : MaskableGraphic
 
     protected override void UpdateGeometry()
     {
-        geometryDirty = false;
         AvQuadBuffer b = Buffer;
         int n = b != null ? b.Count : 0;
         if (mesh == null)

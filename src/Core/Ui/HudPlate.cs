@@ -15,11 +15,10 @@ internal static class HudPlate
     public static Rgba NavyWarn => HudLooks.Default ? default : NavyWarnSolid;
     public static readonly Rgba Key = new Rgba(0f, 0.035f, 0f, 0.85f);
     public static Color NavyColor => C(Navy);
-    public static Color NavyWarnColor => C(NavyWarn);
 
     private static Color C(Rgba c) => new Color(c.R, c.G, c.B, c.A);
 
-    public const float Chamfer = 8f, PadX = 12f, PadY = 4f, KeyExtra = 2f;
+    public const float Chamfer = 8f,  KeyExtra = 2f;
 
     /// <summary>A plate in y-up buffer space (x0 &lt; x1, y0 &lt; y1), optionally with one bottom corner cut like the game's plates. At most 3 quads.</summary>
     public static void Fill(AvQuadBuffer q, float x0, float y0, float x1, float y1, Rgba c, PlateCut cut = PlateCut.None, float chamfer = Chamfer)

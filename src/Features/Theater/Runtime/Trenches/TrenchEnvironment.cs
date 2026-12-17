@@ -44,9 +44,6 @@ internal static class TrenchTerrain
 
     public static bool TryTerrain(float x, float z, out Vector3 ground)
         => TryTerrain(new Vector3(x, 0f, z), out ground, out _);
-
-    public static Vector3 SnapToGround(Vector3 position)
-        => TryTerrain(position, out Vector3 ground, out _) ? ground : position;
 }
 
 internal static class TrenchRoadIndex

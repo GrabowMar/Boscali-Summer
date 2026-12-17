@@ -36,7 +36,7 @@ public readonly struct AvColumn<TRow>
 
 public sealed class AvTable<TRow> : AvPart
 {
-    private const float HeaderH = 26f, StandardRowH = 34f, DenseRowH = 30f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
+    private const float HeaderH = 26f, StandardRowH = 34f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;
 
     private readonly AvColumn<TRow>[] columns;
     private readonly Func<TRow, AvState> rowState;
@@ -53,7 +53,6 @@ public sealed class AvTable<TRow> : AvPart
 
     private int selectedIndex = -1;
     private string emptyText = MfdStrings.Console.None;
-    private bool dense;
 
     public AvTable(
         RectTransform parent,
@@ -102,16 +101,8 @@ public sealed class AvTable<TRow> : AvPart
     }
 
     public int Page => stack.Page;
-    public int PageSize => stack.PageSize;
-    public int Count => items.Count;
 
-    public bool Dense
-    {
-        get => dense;
-        set { if (dense == value) return; dense = value; Refresh(); }
-    }
-
-    private float CurrentRowH => dense ? DenseRowH : StandardRowH;
+    private float CurrentRowH => StandardRowH;
 
     public int SelectedIndex
     {
@@ -138,34 +129,11 @@ public sealed class AvTable<TRow> : AvPart
 
     public event Action<int, TRow> RowClicked;
 
-    public bool TryGetSelected(out TRow row)
-    {
-        if (selectedIndex >= 0 && selectedIndex < items.Count)
-        {
-            row = items[selectedIndex];
-            return true;
-        }
-        row = default;
-        return false;
-    }
-
     public void SetItems(IReadOnlyList<TRow> rows)
     {
         items.Clear();
         if (rows != null)
             for (int i = 0; i < rows.Count; i++) items.Add(rows[i]);
-        if (selectedIndex >= items.Count) selectedIndex = -1;
-        Refresh();
-    }
-
-    public void SetItems(TRow[] rows, int count)
-    {
-        items.Clear();
-        if (rows != null && count > 0)
-        {
-            int n = Mathf.Min(count, rows.Length);
-            for (int i = 0; i < n; i++) items.Add(rows[i]);
-        }
         if (selectedIndex >= items.Count) selectedIndex = -1;
         Refresh();
     }

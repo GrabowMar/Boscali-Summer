@@ -78,12 +78,6 @@ internal sealed class WingSettings
     public ConfigEntry<KeyboardShortcut> KeyDismiss { get; }
     public ConfigEntry<KeyboardShortcut> KeyWmc { get; }
     public ConfigEntry<KeyboardShortcut> KeyWing { get; }
-    public ConfigEntry<KeyboardShortcut> KeyApLevel { get; }
-    public ConfigEntry<KeyboardShortcut> KeyApHeading { get; }
-    public ConfigEntry<KeyboardShortcut> KeyApAltitude { get; }
-    public ConfigEntry<KeyboardShortcut> KeyApVerticalSpeed { get; }
-    public ConfigEntry<KeyboardShortcut> KeyApSpeed { get; }
-    public ConfigEntry<KeyboardShortcut> KeyApOff { get; }
     public ConfigEntry<string> HotasWingKey { get; }
     public ConfigEntry<bool> HotasLogButtons { get; }
     public KeyValuePair<string, ConfigEntry<string>>[] Hotas { get; }
@@ -124,7 +118,6 @@ internal sealed class WingSettings
         SettingsSection wmc = ctx.Settings("Wmc");
         SettingsSection squad = ctx.Settings("Squad");
         SettingsSection prog = ctx.Settings("Progression");
-        SettingsSection keys = ctx.Settings("Keys");
 
         ConfigMenu.HideLazy(c.Bind("Meta", "SchemaVersion", SchemaVersion, new ConfigDescription(
             "Settings schema written by Wing Command. Do not edit.", null,
@@ -198,19 +191,6 @@ internal sealed class WingSettings
         KeyMoveAhead = Key(c, "MoveAhead", "The wing moves 10 km ahead of you, then orbits.", 46);
         KeyWmc = Key(c, "Wmc", "Open the WMC on the map: maximizes the map and shows the WMC screen.", 45);
         KeyWing = Key(c, "WingKey", "Hold for the Call Ladder on the HUD strip: then 1-6 picks a stance, a command-card letter gives that order, Enter opens the ladder.", 51);
-
-        ctx.Registry.TryGet("Keys", "AutopilotLevel", out ConfigEntry<KeyboardShortcut> apLevel);
-        ctx.Registry.TryGet("Keys", "AutopilotHeading", out ConfigEntry<KeyboardShortcut> apHeading);
-        ctx.Registry.TryGet("Keys", "AutopilotAltitude", out ConfigEntry<KeyboardShortcut> apAltitude);
-        ctx.Registry.TryGet("Keys", "AutopilotVerticalSpeed", out ConfigEntry<KeyboardShortcut> apVs);
-        ctx.Registry.TryGet("Keys", "AutopilotSpeed", out ConfigEntry<KeyboardShortcut> apSpeed);
-        ctx.Registry.TryGet("Keys", "AutopilotOff", out ConfigEntry<KeyboardShortcut> apOff);
-        KeyApLevel = apLevel ?? keys.Shortcut("AutopilotLevel", KeyboardShortcut.Empty, "Autopilot: wings level.");
-        KeyApHeading = apHeading ?? keys.Shortcut("AutopilotHeading", KeyboardShortcut.Empty, "Autopilot: hold heading.");
-        KeyApAltitude = apAltitude ?? keys.Shortcut("AutopilotAltitude", KeyboardShortcut.Empty, "Autopilot: hold altitude.");
-        KeyApVerticalSpeed = apVs ?? keys.Shortcut("AutopilotVerticalSpeed", KeyboardShortcut.Empty, "Autopilot: hold vertical speed.");
-        KeyApSpeed = apSpeed ?? keys.Shortcut("AutopilotSpeed", KeyboardShortcut.Empty, "Autopilot: toggle speed hold.");
-        KeyApOff = apOff ?? keys.Shortcut("AutopilotOff", KeyboardShortcut.Empty, "Autopilot: all holds off.");
 
         HotasWingKey = c.Bind("Hotas", "WingKey", "", new ConfigDescription(
             "Joystick button for the wing key: device:button, e.g. \"T.16000M:6\" or \"any:6\". Empty: unbound.",

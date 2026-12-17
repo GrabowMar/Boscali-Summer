@@ -106,20 +106,6 @@ internal sealed class UiScheduler : MonoBehaviour, ISceneService
         }
     }
 
-    internal void MarkDirty(int id)
-    {
-        if (id <= 0) return;
-        for (int i = 0; i < entries.Count; i++)
-        {
-            if (entries[i].Id != id) continue;
-            TaskEntry e = entries[i];
-            e.Dirty = true;
-            e.NextRun = 0f;
-            entries[i] = e;
-            return;
-        }
-    }
-
     public void ResetForScene()
     {
         for (int i = entries.Count - 1; i >= 0; i--)

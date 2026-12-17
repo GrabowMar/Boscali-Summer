@@ -70,7 +70,6 @@ public static class AvTheme
     public static Color Neutral { get { RefreshLive(); return neutral; } }
     public static Color Selected { get { RefreshLive(); return selected; } }
     public static readonly Color Picked = new Color(1f, 0.72f, 0f, 1f);
-    public static readonly Color Bg = new Color(0x04 / 255f, 0x07 / 255f, 0x0B / 255f, 1f);
 
     public static Color TextPrimary => Unity(AvTokens.TextPrimary);
     public static Color Dim => Unity(AvTokens.TextDim);

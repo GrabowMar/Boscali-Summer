@@ -24,12 +24,6 @@ internal static class TacticalLog
 
     public static void Radio(string text) => Add(TacticalLogEntry.RadioTraffic, text);
 
-    public static void Radio(string text, float x, float z) =>
-        Add(TacticalLogEntry.RadioTraffic, text, placed: float.IsFinite(x) && float.IsFinite(z), x, z);
-
-    internal static void AddAt(string category, string text, float x, float z) =>
-        Add(category, text, placed: float.IsFinite(x) && float.IsFinite(z), x, z);
-
     internal static void Game(string rich)
     {
         string plain = TextClean.Plain(rich).Trim();

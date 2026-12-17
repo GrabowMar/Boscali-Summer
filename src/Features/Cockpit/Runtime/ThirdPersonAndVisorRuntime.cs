@@ -322,31 +322,6 @@ internal static class ThirdPersonWeaponProjection
     }
 }
 
-internal static class VisorIdentity
-{
-    private const int AirframeMax = 18;
-
-    public static string Airframe(Aircraft aircraft)
-    {
-        if (aircraft == null) return "";
-        string name = aircraft.definition != null ? aircraft.definition.unitName : null;
-        if (string.IsNullOrWhiteSpace(name) && !string.IsNullOrEmpty(aircraft.unitName))
-        {
-            name = aircraft.unitName;
-            int open = name.LastIndexOf(" [", System.StringComparison.Ordinal);
-            if (open >= 0 && name.EndsWith(']')) name = name.Substring(open + 2, name.Length - open - 3);
-        }
-        return Clean(name, AirframeMax, "");
-    }
-
-    private static string Clean(string s, int max, string fallback)
-    {
-        if (string.IsNullOrWhiteSpace(s)) return fallback;
-        s = s.Trim().ToUpperInvariant();
-        return s.Length > max ? s.Substring(0, max) : s;
-    }
-}
-
 internal sealed class VisorSwayDriver
 {
     private VisorSway sway;

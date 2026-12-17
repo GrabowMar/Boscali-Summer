@@ -118,13 +118,6 @@ internal static class FieldRegistry
         return false;
     }
 
-    public static List<AirbaseSample> Samples()
-    {
-        var samples = new List<AirbaseSample>();
-        foreach (Entry e in fields) samples.Add(e.Traffic.Field);
-        return samples;
-    }
-
     public static void ReleaseRunways()
     {
         foreach (Entry e in fields)

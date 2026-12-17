@@ -1336,16 +1336,9 @@ internal static class FileDialog
         public int nMaxCustFilter, nFilterIndex;
         public IntPtr lpstrFile;
         public int nMaxFile;
-        public string lpstrFileTitle;
-        public int nMaxFileTitle;
         public string lpstrInitialDir, lpstrTitle;
         public int Flags;
-        public short nFileOffset, nFileExtension;
         public string lpstrDefExt;
-        public IntPtr lCustData, lpfnHook;
-        public string lpTemplateName;
-        public IntPtr pvReserved;
-        public int dwReserved, FlagsEx;
     }
 
     [DllImport("comdlg32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

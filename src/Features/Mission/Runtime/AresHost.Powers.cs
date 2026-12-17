@@ -153,18 +153,6 @@ internal sealed partial class AresHost
         return true;
     }
 
-    public string Weather(string name)
-    {
-        if (!Host(out string refusal)) return Say(refusal);
-        if (!WeatherState.Director.Available) return Say("The Weather module is off.");
-        if (name == "live")
-        {
-            WeatherState.Director.Resume();
-            return Say("WEATHER: live again.");
-        }
-        return Say(WeatherState.Director.Hold(name) ? "WEATHER: " + name.ToUpperInvariant() + " held." : "The weather refused " + name.ToUpperInvariant() + ".");
-    }
-
     public float Hour => NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.NetworktimeOfDay : 12f;
 
     public string SetHour(float hour)

@@ -13,7 +13,6 @@ internal static partial class VanillaMfdRebuild
 {
     private sealed partial class MapPresenter
     {
-        private const int FieldsPage = 2;
         private sealed class FieldRow
         {
             public Airbase Base;

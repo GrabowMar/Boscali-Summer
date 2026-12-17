@@ -145,14 +145,6 @@ internal sealed class CommsBoard
         return null;
     }
 
-    public int CountOf(CommsItemKind kind)
-    {
-        int count = 0;
-        for (int i = 0; i < items.Count; i++)
-            if (items[i].Kind == kind) count++;
-        return count;
-    }
-
     public CommsItem Nearest(float x, float z, float radius, ulong? author)
     {
         CommsItem best = null;

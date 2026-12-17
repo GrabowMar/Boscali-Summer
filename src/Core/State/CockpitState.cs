@@ -148,7 +148,6 @@ internal static class CockpitState
         private static Func<int> getSelected;
         private static Action<int> setSelected;
         private static Func<int, string> name;
-        private static Func<int, Texture2D> card;
         private static Func<int, Sprite> preview;
 
         public static bool Available => count != null;
@@ -160,7 +159,6 @@ internal static class CockpitState
         }
 
         public static string Name(int index) => name != null ? name(index) : null;
-        public static Texture2D Card(int index) => card != null ? card(index) : null;
         public static Sprite Preview(int index) => preview != null ? preview(index) : null;
 
         public static void Bind(
@@ -168,14 +166,12 @@ internal static class CockpitState
             Func<int> onGetSelected,
             Action<int> onSetSelected,
             Func<int, string> onName,
-            Func<int, Texture2D> onCard,
             Func<int, Sprite> onPreview)
         {
             count = onCount;
             getSelected = onGetSelected;
             setSelected = onSetSelected;
             name = onName;
-            card = onCard;
             preview = onPreview;
         }
 
@@ -184,7 +180,6 @@ internal static class CockpitState
             count = getSelected = null;
             setSelected = null;
             name = null;
-            card = null;
             preview = null;
         }
     }
@@ -232,26 +227,22 @@ internal static class CockpitState
     internal static class Lighting
     {
         private static Func<int> mode;
-        private static Func<string> modeLabel;
         private static Action cycleMode;
 
         public static bool Available => mode != null || cycleMode != null;
         public static int Mode => mode != null ? mode() : 1;
-        public static string ModeLabel => modeLabel != null ? modeLabel() : string.Empty;
 
         public static void CycleMode() => cycleMode?.Invoke();
 
-        public static void Bind(Func<int> onMode, Func<string> onModeLabel, Action onCycleMode)
+        public static void Bind(Func<int> onMode, Action onCycleMode)
         {
             mode = onMode;
-            modeLabel = onModeLabel;
             cycleMode = onCycleMode;
         }
 
         public static void Unbind()
         {
             mode = null;
-            modeLabel = null;
             cycleMode = null;
         }
     }

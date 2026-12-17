@@ -270,14 +270,6 @@ internal static class WeatherWords
         return Cardinals[index];
     }
 
-    public static string Turbulence(float turbulence)
-    {
-        if (turbulence < 0.15f) return "SMOOTH";
-        if (turbulence < 0.35f) return "LIGHT TURB";
-        if (turbulence < 0.6f) return "MOD TURB";
-        return "SEVERE TURB";
-    }
-
     public static FlightCategory Category(float visibilityKm, float ceilingMetres)
     {
         float ceilingFeet = ceilingMetres * 3.28084f;

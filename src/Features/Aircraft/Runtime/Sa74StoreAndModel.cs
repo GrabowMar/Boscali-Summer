@@ -49,11 +49,8 @@ internal static class Sa74Store
     }
 
     public static bool Is(Missile missile) => missile != null && missile.definition != null && missile.definition.jsonKey == Key;
-    public static bool Is(Weapon weapon) => CargoStationRead.Mount(weapon) is WeaponMount mount && Is(mount);
     public static bool Is(WeaponMount mount) => mount != null && (mount.jsonKey == MountKey || mount.jsonKey == Key ||
         (mount.info != null && mount.info.name == "WI_VG_Sa74N"));
-    public static int PairCount => 0;
-    public static IEnumerable<string> EligibleAircraft => Array.Empty<string>();
 
     internal static bool BuildMissile()
     {
@@ -273,13 +270,6 @@ internal static class Sa74Model
             Part = part;
             Geometry = geometry;
         }
-    }
-
-    public static GameObject Attach(Transform parent)
-    {
-        GameObject attached = TryAttach(parent);
-        if (attached == null) throw new InvalidDataException("SA-74N artwork is missing.");
-        return attached;
     }
 
     public static GameObject TryAttach(Transform parent)
@@ -1520,42 +1510,6 @@ internal static class Sa74PowerCut
 
 internal static class Sa74NativeGround
 {
-    private static Material soot;
-    internal static Material SootMaterial
-    {
-        get
-        {
-            if (soot != null) return soot;
-            Encyclopedia e = GameAccess.EncyclopediaOrNull;
-            if (e != null && e.missiles != null)
-            {
-                for (int i = 0; i < e.missiles.Count; i++)
-                {
-                    MissileDefinition def = e.missiles[i];
-                    if (def == null || def.unitPrefab == null || !def.unitPrefab.TryGetComponent(out Missile missile)) continue;
-                    Missile.Warhead warhead = missile.warhead;
-                    if (warhead == null) continue;
-                    Material found = FindScorchMaterial(warhead.terrainEffect);
-                    if (found == null) found = FindScorchMaterial(warhead.airEffect);
-                    if (found != null) return soot = found;
-                }
-            }
-            return null;
-
-            static Material FindScorchMaterial(GameObject fx)
-            {
-                if (fx == null) return null;
-                foreach (DecalSpawner spawner in fx.GetComponentsInChildren<DecalSpawner>(true))
-                {
-                    Material material = spawner.decalMaterial;
-                    if (material != null && material.name.Contains("scorch", StringComparison.OrdinalIgnoreCase))
-                        return material;
-                }
-                return null;
-            }
-        }
-    }
-
     internal static void Prepare(GameObject blast, float targetKilotons, bool groundBurst)
     {
         if (blast == null || targetKilotons <= 0f) return;
@@ -1578,7 +1532,6 @@ internal static class Sa74NativeGround
             Material material = spawner.decalMaterial;
 
             if (material == null || material.name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) < 0) continue;
-            soot = material;
 
             if (!groundBurst) { spawner.enabled = false; continue; }
             spawner.decalSize *= scale;
@@ -1587,7 +1540,6 @@ internal static class Sa74NativeGround
 
     internal static void Reset()
     {
-        soot = null;
     }
 }
 

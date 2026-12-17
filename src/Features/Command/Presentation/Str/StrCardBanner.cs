@@ -241,8 +241,6 @@ internal sealed class StrPill
     private readonly AvFrame back;
     private readonly AvFrame dot;
     private readonly TMP_Text label;
-    private Color tintColor;
-    private bool useCustomColor;
     private AvState state = AvState.Inert;
 
     public StrPill(RectTransform parent, string name = "Pill")
@@ -268,20 +266,11 @@ internal sealed class StrPill
     public void Set(string text, AvState nextState)
     {
         AvText.Set(label, text ?? string.Empty);
-        if (state != nextState || useCustomColor)
+        if (state != nextState)
         {
             state = nextState;
-            useCustomColor = false;
             Restyle();
         }
-    }
-
-    public void SetCustom(string text, Color ink)
-    {
-        AvText.Set(label, text ?? string.Empty);
-        tintColor = ink;
-        useCustomColor = true;
-        Restyle();
     }
 
     public void Place(float x, float y, float w, float h = 22f)
@@ -293,8 +282,8 @@ internal sealed class StrPill
 
     public void Restyle()
     {
-        Color c = useCustomColor ? tintColor : (state == AvState.Inert ? AvInk.Dim : AvInk.State(state));
-        bool inert = !useCustomColor && state == AvState.Inert;
+        Color c = state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
+        bool inert = state == AvState.Inert;
         back.Paint(inert ? StrUiKit.SunkenSurface() : c.WithAlpha(0.12f), Color.clear);
         dot.Paint(c, Color.clear);
         label.color = c;

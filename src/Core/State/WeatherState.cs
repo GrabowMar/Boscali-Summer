@@ -94,13 +94,6 @@ internal readonly struct CanopyPane
     }
 }
 
-internal struct CloudLight
-{
-    public Vector3 Sun;
-    public Color SunColor, Ambient, Ground, Fog;
-    public float Extinction;
-}
-
 internal sealed class ClimateProfile
 {
     public string profile = "";
@@ -167,8 +160,6 @@ internal static class WeatherState
     public delegate bool EnvironmentReader(out FlightEnvironmentSnapshot snapshot);
     public delegate bool SampleReader(float globalX, float globalZ, out WeatherViewSample sample);
     public delegate int CanopyGlassResolver(Transform cockpit, Vector3 eye, int layerMask, CanopyPane[] output);
-    public delegate byte[] CloudNoiseReader(out int size);
-    public delegate bool CloudLightReader(out CloudLight light);
 
     private static EnvironmentReader environmentReader;
     private static SampleReader sampleReader;
@@ -287,21 +278,8 @@ internal static class WeatherState
 
     internal static class CloudVolume
     {
-        private static CloudNoiseReader noiseReader;
-        private static Predicate<Camera> resolvedCheck;
-        private static CloudLightReader lightReader;
         private static Func<bool> activeCheck;
-
-        public static bool Available => noiseReader != null || lightReader != null;
         public static bool IsActive => activeCheck != null && activeCheck();
-
-        public static void Bind(CloudNoiseReader noise, Predicate<Camera> hasResolved, CloudLightReader light, Func<bool> isActive = null)
-        {
-            noiseReader = noise;
-            resolvedCheck = hasResolved;
-            lightReader = light;
-            if (isActive != null) activeCheck = isActive;
-        }
 
         public static void BindActive(Func<bool> isActive) => activeCheck = isActive;
 
@@ -309,55 +287,8 @@ internal static class WeatherState
 
         public static void Unbind()
         {
-            noiseReader = null;
-            resolvedCheck = null;
-            lightReader = null;
             activeCheck = null;
         }
-
-        public static byte[] GetNoise(out int size)
-        {
-            if (noiseReader != null) return noiseReader(out size);
-            size = 0;
-            return null;
-        }
-
-        public static bool HasResolved(Camera camera) =>
-            camera != null && resolvedCheck != null && resolvedCheck(camera);
-
-        public static bool TryGetLight(out CloudLight light)
-        {
-            if (lightReader != null) return lightReader(out light);
-            light = default;
-            return false;
-        }
-    }
-
-    internal static class Director
-    {
-        private static Func<string, bool> hold;
-        private static Action resume;
-        private static Action openConsole;
-
-        public static bool Available => hold != null || resume != null || openConsole != null;
-
-        public static void Bind(Func<string, bool> onHold, Action onResume, Action onOpenConsole)
-        {
-            hold = onHold;
-            resume = onResume;
-            openConsole = onOpenConsole;
-        }
-
-        public static void Unbind()
-        {
-            hold = null;
-            resume = null;
-            openConsole = null;
-        }
-
-        public static bool Hold(string setPiece) => hold != null && hold(setPiece);
-        public static void Resume() => resume?.Invoke();
-        public static void OpenConsole() => openConsole?.Invoke();
     }
 
     public static void ResetForScene()
@@ -388,6 +319,5 @@ internal static class WeatherState
         blastWriteIndex = 0;
         MapClimate.Current = () => null;
         CloudVolume.Unbind();
-        Director.Unbind();
     }
 }

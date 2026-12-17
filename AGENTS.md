@@ -14,7 +14,7 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
   - `Contracts/` & `State/` — Cross-feature interfaces/bindings (`*State.cs` including `WarState` + thin `TheaterState` compatibility facade, `HudBus`, `CoreStateRegistry`), the 18 OPS authorizations (`AuthorizationCatalog`: Wing earns them, Support honours them; ids are the saved pick bits, never renumber), and `BaseBenefitState` (the wing perks a base's SKILL buildings grant).
   - `Diagnostics/` — `ModLog.WarnOnce` (256-key bounded) and `PatchGuard.Report` (256-key bounded).
   - `Game/` — `GameRefs.cs`, `GameAccess`, `BoscaliMission`, `MissionProfile`, `BattleSaves`, `NativeHooks`.
-  - `Lifecycle/` & `Services/` — `SceneLifecycle` (`ISceneService`), `ServiceRegistry`, `PhasedGate`.
+  - `Lifecycle/` & `Services/` — `SceneLifecycle` (`ISceneService`), `ServiceRegistry`.
   - `Modules/` & `Settings/` — `FeatureModule`, `ModuleContext`, `ModuleGraph`, `SettingsRegistry`, `SettingsMaintenance`.
   - `Net/`, `Math/`, `Storage/`, `Util/` — `NetHub`, `SenderThrottle`, `NetText`, `Vec3`, `Scalar`, `Deterministic`.
   - `Ui/` — Pure style/layout tokens (`Pure/`), `AvionicsUi` widgets (`Fui/`: `AvLay`, `AvPart`, `AvRowChrome`), `MfdPage`.

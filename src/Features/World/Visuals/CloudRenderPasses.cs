@@ -176,8 +176,6 @@ internal sealed class CloudDressing
         writtenSizeMin = writtenSizeMax = writtenMapScale = writtenThickness = 0f;
     }
 
-    internal bool NativeHidden => nativeHidden && hiddenLayer != null;
-
     internal void SetNativeHidden(LevelInfo level, bool hidden)
     {
         if (nativeHidden && (!hidden || hiddenOwner != level || hiddenLayer == null))

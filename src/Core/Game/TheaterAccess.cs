@@ -22,19 +22,6 @@ internal static class TheaterFrame
     }
 }
 
-internal static class HostileContact
-{
-    internal static bool TryRead(FactionHQ hq, Unit unit, float now, out GlobalPosition position)
-    {
-        position = default;
-        if (hq == null || unit == null || hq.trackingDatabase == null) return false;
-        if (!hq.trackingDatabase.TryGetValue(unit.persistentID, out TrackingInfo info) || info == null) return false;
-        if (!(now - info.lastSpottedTime <= ContactWindow.FreshSeconds)) return false;
-        position = info.lastKnownPosition;
-        return true;
-    }
-}
-
 internal static class PortraitFactions
 {
     public static int Of(FactionHQ hq) => hq != null ? Of(hq.faction) : -1;

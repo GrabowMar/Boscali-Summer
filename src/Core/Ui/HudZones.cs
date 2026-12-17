@@ -117,7 +117,7 @@ internal static class HudText
 
 internal static class FeedCorner
 {
-    public const float Width = 264f, Header = 18f, Strip = 16f;
+    public const float  Header = 18f, Strip = 16f;
     public const float ShelfText = 0f, StateInset = 0f;
     public const string CellHead = "<alpha=#CC>", CellTail = "<alpha=#FF> ";
 
@@ -134,7 +134,7 @@ internal static class FeedCorner
 
 internal static class LeftHudStack
 {
-    public const float Left = HudZones.Margin, Width = HudZones.WideLog, Inset = 12f, HeaderSize = NativeType.Label, BodySize = NativeType.Body;
+    public const float Left = HudZones.Margin,  Inset = 12f, HeaderSize = NativeType.Label, BodySize = NativeType.Body;
     public static float LogBottom, CommsBottom;
     public static float NativeFeedBottomPx;
     public static float BootAlpha = 1f;
@@ -161,9 +161,9 @@ internal static class TopCentre
     /// <summary>A warning (not a caution) holds the banner: comms dim and queue under it.</summary>
     public static bool WarningUp;
 
-    public const float Stroke = HudStroke.Standard, Arm = 6f;
+    public const float Stroke = HudStroke.Standard;
     public const float NamePt = NativeType.Emphasis, DetailPt = NativeType.Body, LabelPt = NativeType.Label, ValuePt = NativeType.Value, WarnPt = NativeType.Warning;
-    public const float EnterS = 0.18f, ExitS = 0.12f, TypeS = 0.03f, OnsetS = 1f, BlinkHz = 2f, UrgentHz = 3f;
+    public const float EnterS = 0.18f, ExitS = 0.12f, TypeS = 0.03f, OnsetS = 1f,  UrgentHz = 3f;
 
     public static bool Lit(float t, float hz) => t < 0f || t * hz % 1f < 0.62f;
     public static float BoxWidth(float contentW) => System.Math.Min(MaxWidth, contentW + Pad * 2f);

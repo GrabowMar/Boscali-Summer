@@ -59,10 +59,6 @@ internal static class MfdRail
         return rail != null && rail.gameObject.activeInHierarchy;
     }
 
-    internal static bool MenuContains(Vector2 screenPoint) => false;
-
-    internal static void CloseMenu() { }
-
     public static bool Open(string code)
     {
         for (int i = 0; i < keys.Count; i++)

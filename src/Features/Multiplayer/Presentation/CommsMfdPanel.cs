@@ -12,7 +12,6 @@ internal sealed partial class CommsMfdPanel : MfdPage
 {
     private new const string Title = MfdStrings.Comms.Title;
     private const float NoticeSeconds = 6f;
-    private const float PlotWantedFor = 0.5f;
 
     private readonly CommsSettings settings;
     private readonly CommsService comms;
@@ -20,7 +19,6 @@ internal sealed partial class CommsMfdPanel : MfdPage
     private AvChip[] chips;
     private CommsAudienceCard audienceCard;
     private bool viewOpen;
-    private float plotWantedUntil;
 
     public CommsMfdPanel(CommsSettings config, CommsService service)
         : base(MfdSlots.Comms, Title, "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp)
@@ -35,12 +33,6 @@ internal sealed partial class CommsMfdPanel : MfdPage
 
     internal AvPart[] BuildPlotPage(AvFlow page) => Array.Empty<AvPart>();
 
-    internal void RefreshPlot()
-    {
-        plotWantedUntil = Time.unscaledTime + PlotWantedFor;
-        RefreshSoon();
-    }
-
     protected override void Clear()
     {
         console = null;
@@ -54,7 +46,7 @@ internal sealed partial class CommsMfdPanel : MfdPage
         ResetLog();
     }
 
-    protected override void Tick() => SetViewOpen(Visible || Time.unscaledTime < plotWantedUntil);
+    protected override void Tick() => SetViewOpen(Visible);
 
     private void SetViewOpen(bool open)
     {
@@ -137,17 +129,6 @@ internal sealed partial class CommsMfdPanel : MfdPage
             case KeyCode.Mouse4: return MfdStrings.Comms.Mouse5;
             default: return key.ToString().ToUpperInvariant();
         }
-    }
-
-    private static AvControl[] ButtonGrid(AvFlow page, AvControl.Spec[] specs, int columns, string[] helps = null)
-    {
-        AvButtonGrid grid = page.Add(new AvButtonGrid(page.Content, columns));
-        var built = new AvControl[specs.Length];
-        for (int i = 0; i < specs.Length; i++)
-        {
-            built[i] = grid.Add(specs[i]);
-        }
-        return built;
     }
 
 }

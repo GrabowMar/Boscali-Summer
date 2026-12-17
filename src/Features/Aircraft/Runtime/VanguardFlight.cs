@@ -314,11 +314,6 @@ internal sealed partial class VanguardFlight
         }
         bool pilotInControl = DronePilot.IsPiloting(missile);
         if (pilotInControl != crashFuse && role != VanguardRole.Lander) CrashFuse(pilotInControl);
-        if (role == VanguardRole.Jammer)
-        {
-            TickShadow();
-            return;
-        }
         if (copiedRadarSignature && (pilotInControl || launcher == null || launcher.disabled ||
             DroneOrders.Tactical(missile, out _) != DroneTacticalOrder.RadarDecoy)) RestoreDroneRadarSignature();
         if (pilotInControl)
@@ -394,7 +389,7 @@ internal sealed partial class VanguardFlight
     {
         if (missile.disabled) return;
         missile.UpdateRadarAlt();
-        if (role == VanguardRole.Screen || role == VanguardRole.Jammer) return;
+        if (role == VanguardRole.Screen) return;
         if (role is VanguardRole.Blackout or VanguardRole.BaitChute)
         {
             Vanguard2EwWiring.SlowCheckRole(missile, role);

@@ -224,7 +224,6 @@ internal static class TectonProfile
     public const float BoosterMinAgeS = 0.8f;
     public const float BoosterThrustN = 45000f;
     public const float BoosterBurnS = 2.5f;
-    public const float BoosterFuelMassKg = 95f;
     public const float ImpactMach = 2.2f;
     public const float PierceDamage = 4500f;
     public const float BurrowDepthM = 14f;

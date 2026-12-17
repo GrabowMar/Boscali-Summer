@@ -54,12 +54,6 @@ internal sealed class KestrelDrone : MonoBehaviour
 
     public int AmmoLeft => ammoLeft;
 
-    public bool OrbitHold => orbitHold;
-
-    public bool WeaponsFree => weaponsFree;
-
-    internal GlobalPosition Centre => centre;
-
     public GlobalPosition LookPoint
     {
         get

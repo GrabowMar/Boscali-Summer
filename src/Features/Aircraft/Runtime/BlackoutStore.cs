@@ -131,8 +131,8 @@ internal static class BlackoutStore
         entries.Add(bayMount);
     }
 
-    // Aliases retired VG_MaldJ* keys to CBU-94 Blackout so old saved loadouts & bundled manifests resolve cleanly.
-    internal static void BindLegacyKeys()
+    // Resolves donor keys used by the bundled hardpoint manifest and saved loadouts to CBU-94 Blackout.
+    internal static void RegisterAliases()
     {
         if (Encyclopedia.Lookup == null || Encyclopedia.WeaponLookup == null) return;
         if (!Encyclopedia.Lookup.TryGetValue(VanguardKeys.Blackout, out UnitDefinition blackout) ||

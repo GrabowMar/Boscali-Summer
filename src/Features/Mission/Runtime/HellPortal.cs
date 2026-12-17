@@ -224,7 +224,6 @@ internal sealed class HellPortal
 
     public static int Count => Open.Count;
     public static IReadOnlyList<HellPortal> All => Open;
-    public static HellPortal First => Open.Count > 0 ? Open[0] : null;
 
     private void AshColumn()
     {

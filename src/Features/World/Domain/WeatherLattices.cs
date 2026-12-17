@@ -82,8 +82,6 @@ internal readonly struct LatticeSource
     public readonly MarkerSet Markers;
     public readonly float ConstantCumulusLevel, ConstantConvective;
     public readonly int CandidateBound;
-
-    public bool IsValid => Tape.IsValid;
 }
 
 internal static class LatticeHash

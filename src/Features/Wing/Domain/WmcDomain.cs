@@ -46,29 +46,6 @@ internal static class WmcTabs
 
 internal static class WmcWords
 {
-    public static string ScopeText(string label, int members)
-    {
-        string n = members.ToString(CultureInfo.InvariantCulture);
-        if (string.IsNullOrEmpty(label) || label == "WING") return "WING · " + n;
-        if (label.StartsWith("ELEMENT", StringComparison.Ordinal)) return label + " · " + n;
-        int numbers = 0;
-        foreach (char ch in label)
-            if (ch == '#') numbers++;
-        return numbers > 3 ? n + " AIRCRAFT" : label;
-    }
-
-    public static string Cue(MapMode mode)
-    {
-        switch (mode)
-        {
-            case MapMode.Off: return null;
-            case MapMode.Attack: return "RIGHT-CLICK AN ENEMY · SHIFT ADDS";
-            case MapMode.Route: return "RIGHT-CLICK TO ADD POINTS";
-            default: return "RIGHT-CLICK A POINT";
-        }
-    }
-
-    public static string Banner(MapMode mode) => mode == MapMode.Off ? null : "ARMED " + MapOrders.Label(mode) + " · " + Cue(mode);
 
     private static readonly Dictionary<string, string> shapeCodes = new Dictionary<string, string>
     {
@@ -88,14 +65,6 @@ internal static class WmcWords
         string plain = (bracket > 0 ? name.Substring(0, bracket) : name).Trim().ToUpperInvariant();
         return plain.Length <= 8 ? plain : plain.Substring(0, 8).TrimEnd();
     }
-
-    public static string Altitude(float metres) =>
-        float.IsNaN(metres) || float.IsInfinity(metres) ? WmcText.Unknown
-            : Math.Round(metres).ToString("#,##0", CultureInfo.InvariantCulture) + " m";
-
-    public static string Speed(float metresPerSecond) =>
-        float.IsNaN(metresPerSecond) || float.IsInfinity(metresPerSecond) ? WmcText.Unknown
-            : Math.Round(metresPerSecond * 3.6f).ToString("0", CultureInfo.InvariantCulture) + " km/h";
 }
 
 internal enum AlertKind : byte { Missile, Lost, Damaged, Bingo, Winchester, Joker, Behind }
@@ -380,10 +349,7 @@ internal static class OrderGrid
 {
     public const int Rows = 6, Columns = 4;
     public static readonly string[] RowLabels = { "OFFENSE", "DEFENSE", "MOVE", "AREA", "SUPPORT", "WING" };
-    private static readonly string[] rowRails = { "danger", "warn", "info", "info", "live", "inert" };
     public const string ReactLabel = "REACT", ReactRail = "armed";
-
-    public static string RowRail(int row) => row >= 0 && row < rowRails.Length ? rowRails[row] : "info";
 
     public static readonly GridCell[] React =
     {
@@ -897,27 +863,6 @@ internal static class WmcHeader
 {
     public const string None = "—";
 
-    public static string Title(int count, int max, int airborne, int inbound, bool client, bool stale, out string state)
-    {
-        string wing = "WING " + WmcText.N(count) + (client ? "" : "/" + WmcText.N(max));
-        if (client)
-        {
-            state = stale ? "danger" : "info";
-            return stale ? "LINK LOST · " + wing : "CLIENT · HOST'S " + wing;
-        }
-        if (count <= 0 && inbound <= 0)
-        {
-            state = "inert";
-            return "NO WING";
-        }
-        state = "live";
-        string up = count > 0 ? " · " + (airborne > 0 ? WmcText.N(airborne) : "NONE") + " AIRBORNE" : "";
-        string down = inbound > 0 ? " · " + WmcText.N(inbound) + " INBOUND" : "";
-        if ((wing + up + down).Length > 24) down = "";
-        if ((wing + up).Length > 24) up = "";
-        return wing + up + down;
-    }
-
     public static string Fuel(in WingVitals v, out string state)
     {
         if (v.Count <= 0 || float.IsNaN(v.MinFuel)) { state = "inert"; return "FUEL " + None; }
@@ -952,7 +897,6 @@ internal sealed class WmcSelection
 
     public int Count => ids.Count;
     public bool Contains(uint id) => ids.Contains(id);
-    public uint Single => ids.Count == 1 ? ids[0] : 0u;
     public uint Inspected { get; private set; }
 
     public void Toggle(uint id)

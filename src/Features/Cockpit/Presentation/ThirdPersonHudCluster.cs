@@ -103,8 +103,6 @@ internal sealed class ThirdPersonHudCluster
 
     public bool TargetCardShown => builtActive && card.Active;
 
-    internal Transform Root => root;
-
     public void SetMissileFeed(Texture feed, string name, float rangeM, bool lost, float closureMps = float.NaN, float ttiS = float.NaN)
     {
         missileFeed = feed;

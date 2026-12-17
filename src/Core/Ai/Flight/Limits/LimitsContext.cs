@@ -26,18 +26,6 @@ internal struct BindingReport
         NzRequested = requested;
         NzAllowed = allowed;
     }
-
-    public string Describe()
-    {
-        var sb = new StringBuilder();
-        if (BankBy != ConstraintId.None) sb.Append($"BANK {BankBy} {BankAllowed:0}/{BankRequested:0} ");
-        if (NzBy != ConstraintId.None) sb.Append($"NZ {NzBy} {NzAllowed:0.0}/{NzRequested:0.0} ");
-        if (VerticalBy != ConstraintId.None) sb.Append($"VERT {VerticalBy} ");
-        if (SpeedBy != ConstraintId.None) sb.Append($"SPD {SpeedBy} ");
-        if (CollisionActive) sb.Append("COLL ");
-        if (GcasActive) sb.Append("GCAS");
-        return sb.ToString().TrimEnd();
-    }
 }
 
 internal struct LimitContext

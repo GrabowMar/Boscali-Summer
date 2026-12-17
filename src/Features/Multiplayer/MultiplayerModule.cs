@@ -113,7 +113,6 @@ internal sealed class MultiplayerModule : FeatureModule
         CommsState.PlotScreen.Bind(
             () => settings.Enabled.Value && MissionProfile.AllowsModule("comms"),
             panel.BuildPlotPage,
-            panel.RefreshPlot,
             () => settings.ShowOnMap.Value,
             v => settings.ShowOnMap.Value = v);
     }

@@ -882,12 +882,6 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         return float.IsFinite(point.x) && float.IsFinite(point.y);
     }
 
-    internal void Route(Vector3 origin, Vector2 destination, Color32 color)
-    {
-        if (Project(origin.x, origin.z, out Vector2 a) && Project(destination.x, destination.y, out Vector2 b))
-            Add(a, b, 1.35f, color);
-    }
-
     internal void Range(Vector3 origin, float metres, Color32 color, bool dashed)
     {
         if (metres < 1f) return;

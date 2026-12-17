@@ -83,7 +83,7 @@ internal static class TuningCatalog
     public const int ChannelCount = 11;
     public const string AoaPartId = "AOA";
 
-    // First six entries (indices 0..5) preserve exact legacy IDs, order, and multipliers for saved
+    // First six entries (indices 0..5) preserve exact original IDs, order, and multipliers for saved
     // configs, player presets, and automated hangar probes.
     public static readonly TuningPart[] Parts =
     {
@@ -152,13 +152,6 @@ internal static class TuningCatalog
         TuningChannel.Rcs => "RCS",
         TuningChannel.PowerCap => "POWER CAP",
         _ => "FUEL",
-    };
-
-    public static string SlotLabel(TuningSlot slot) => slot switch
-    {
-        TuningSlot.Engine => "ENGINE",
-        TuningSlot.FlightControl => "FLIGHT CONTROL",
-        _ => "AIRFRAME",
     };
 
     public static string SlotShortLabel(TuningSlot slot) => slot switch

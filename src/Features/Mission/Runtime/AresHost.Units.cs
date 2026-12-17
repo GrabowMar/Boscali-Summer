@@ -15,27 +15,6 @@ internal sealed partial class AresHost
 
     private readonly Dictionary<Unit, Frozen> frozen = new Dictionary<Unit, Frozen>();
 
-    public string TakeControl()
-    {
-        if (!Host(out string refusal)) return Say(refusal);
-        List<Unit> units = Selection();
-        if (units.Count != 1 || !(units[0] is Aircraft source) || source.disabled) return Say("Select exactly one flying aircraft.");
-        if (!(source.definition is AircraftDefinition definition)) return Say("That aircraft has no definition.");
-        if (definition == GigaflyBoss.Airframe()) return Say("Use Play as Gigachad to fly Gigafly.");
-        if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
-        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        if (spawner == null) return Say("No spawner in this scene.");
-        Rigidbody body = source.CockpitRB();
-        Vector3 position = source.transform.position, velocity = body != null ? body.velocity : source.transform.forward * 150f;
-        Quaternion rotation = source.transform.rotation;
-        FactionHQ hq = source.NetworkHQ;
-        NuclearOption.SavedMission.Loadout loadout = source.Networkloadout;
-        float fuel = source.NetworkfuelLevel;
-        Remove(source);
-        StartCoroutine(Seat(spawner, definition, position, rotation, velocity, hq, player, loadout, fuel));
-        return Say("TAKING CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "...");
-    }
-
     private System.Collections.IEnumerator Seat(Spawner spawner, AircraftDefinition definition, Vector3 position, Quaternion rotation,
         Vector3 velocity, FactionHQ hq, NuclearOption.Networking.Player player, NuclearOption.SavedMission.Loadout loadout, float fuel)
     {

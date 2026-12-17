@@ -381,12 +381,6 @@ internal static class StanceWords
     public static string AxisWord(int axis, int value) =>
         axis >= 0 && axis < Short.Length && value >= 0 && value < Short[axis].Length ? Short[axis][value] : "?";
 
-    public static string Brief(byte[] axes)
-    {
-        if (axes == null || axes.Length < 8) return "";
-        return AxisWord(Targets, axes[Targets]) + " · " + AxisWord(Reach, axes[Reach]) + " · " + AxisWord(Radar, axes[Radar]);
-    }
-
     public static string Says(byte[] axes, int fallBack, int winchester, int bingo)
     {
         if (axes == null || axes.Length < 8) return "";
@@ -976,7 +970,6 @@ internal static class WingHudText
 internal readonly struct WingMapBadgeGeometry
 {
     public const float StrokePixels = 1f;
-    public const float FeatherPixels = 0.6f;
     public const float IconGapPixels = 2.5f;
 
     public float InnerRadiusPixels { get; }

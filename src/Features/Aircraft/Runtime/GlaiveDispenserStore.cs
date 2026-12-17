@@ -44,9 +44,8 @@ internal static class GlaiveDispenserStore
         entries.Add(bay);
     }
 
-    // Old saved loadouts and the bundled hardpoint manifest use the same four keys. All resolve to
-    // the canonical instances, so a station that previously offered both variants lists Glaive only once.
-    internal static void BindLegacyKeys()
+    // The bundled hardpoint manifest and saved loadouts use the donor keys; resolve them to the canonical instances.
+    internal static void RegisterAliases()
     {
         if (!Encyclopedia.Lookup.TryGetValue(VanguardKeys.Glaive2D, out UnitDefinition carrier) ||
             !Encyclopedia.WeaponLookup.TryGetValue(VanguardKeys.Glaive2DMount, out WeaponMount sled) ||

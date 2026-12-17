@@ -23,8 +23,6 @@ internal sealed class MissionTaskPlot : AvPart
     private float worldX, worldZ, selfX = float.NaN, selfZ = float.NaN, heading;
     private float cropMinX, cropMinZ, cropWidth, cropHeight;
 
-    internal bool ChartAvailable { get; private set; }
-    internal bool HasPlottedContact { get; private set; }
     internal bool HasBearing { get; private set; }
 
     internal MissionTaskPlot(RectTransform parent)
@@ -136,14 +134,13 @@ internal sealed class MissionTaskPlot : AvPart
         if (width <= 20f || placedHeight <= 66f) return;
         float w = width-20f, h = placedHeight-66f;
         vectors.Buffer.Clear();
-        HasPlottedContact = HasBearing = false;
+        HasBearing = false;
         ownshipPlate.enabled = contactPlate.enabled = false;
         AvBind.Active(ownshipLabel, false);
         AvBind.Active(contactLabel, false);
         AvBind.Active(bearingLabel, false);
         terrain.sprite = chart;
         bool available = chart != null && ValidSpan(worldX) && ValidSpan(worldZ);
-        ChartAvailable = available;
         terrain.enabled = available;
         wash.enabled = available;
         AvBind.Active(north, available);
@@ -169,7 +166,6 @@ internal sealed class MissionTaskPlot : AvPart
         Vector2 self = Vector2.zero, contact = Vector2.zero;
         bool selfVisible = ownship && Project(selfX, selfZ, w, h, out self);
         bool plotted = known && Project(entry.X, entry.Z, w, h, out contact);
-        HasPlottedContact = plotted;
         Rect targetBox = default;
         if (plotted)
         {

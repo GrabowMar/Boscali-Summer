@@ -9,8 +9,6 @@ namespace BoscaliSummer.Core.Game;
 
 internal static class NativeRpc
 {
-    internal static MethodBase Find(Type type, string prefix) =>
-        GameRefs.FindMethodByPrefix(type, prefix);
 
     internal static MethodBase KillMessage() => GameRefs.NativeCore.MessageManagerRpcKillMessage;
 }

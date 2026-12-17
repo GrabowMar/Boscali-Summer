@@ -289,8 +289,6 @@ internal sealed class CockpitFoley
             Play(Creaks[rng.Next(Creaks.Length)], Mathf.Lerp(.18f, .35f, (loadG - StrainCreak.MinLoadG) / 5f), harness);
     }
 
-    internal void PageFlip() => Play("page-flip", .5f, source);
-
     internal void Reset() { strain = default; routed = false; }
 
     internal void Release()

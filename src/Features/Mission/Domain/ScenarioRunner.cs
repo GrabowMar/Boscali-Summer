@@ -92,8 +92,6 @@ internal sealed class ScenarioRunner
         return true;
     }
 
-    public bool Idle => current == null && queue.Count == 0 && raised.Count == 0 && now >= busyUntil && !stage.Waiting;
-
     public ScenarioRunner(ScenarioDef def, IScenarioStage stage, Func<string, bool> remembered = null)
     {
         this.def = def ?? throw new ArgumentNullException(nameof(def));

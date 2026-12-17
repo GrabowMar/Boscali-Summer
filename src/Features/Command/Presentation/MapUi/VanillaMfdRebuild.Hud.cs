@@ -102,14 +102,7 @@ internal static partial class VanillaMfdRebuild
             return part;
         }
 
-        public void SetShown(bool shown)
-        {
-            for (int i = 0; i < ownedParts.Count; i++) ownedParts[i].SetShown(shown);
-        }
-
         private HUDOptions Options => sourceOptions != null ? sourceOptions : SceneSingleton<HUDOptions>.i;
-
-        public static bool IsReady(HUDOptions o) => Ready(o);
 
         private static bool Ready(HUDOptions o) => o != null && o.listModes != null && o.listCategories != null &&
                                                     o.listVehicleTypes != null && o.listBuildingTypes != null;

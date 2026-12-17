@@ -76,13 +76,6 @@ internal static class MfdMissionOverview
     public static string StageName(int stage) =>
         stage <= 0 ? "CONVENTIONAL" : stage == 1 ? "TACTICAL NUCLEAR" : "STRATEGIC NUCLEAR";
 
-    public static string Threshold(int stage, float tactical, float strategic)
-    {
-        if (stage <= 0) return "BASELINE — ALWAYS ACTIVE";
-        float value = stage == 1 ? tactical : strategic;
-        return value > 0f ? "THRESHOLD " + Whole(value) : "NO THRESHOLD SET";
-    }
-
     public static string StageState(int stage, int currentStage, bool thresholdSet) =>
         stage == currentStage ? "CURRENT"
         : stage < currentStage ? "CLEARED"
@@ -222,8 +215,6 @@ internal static class MfdSecondaryObjectives
         int bearing = (int)Math.Round((Math.Atan2(dx, dz) * 180.0 / Math.PI + 360.0) % 360.0) % 360;
         return km.ToString(km < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " KM " + bearing.ToString("000", CultureInfo.InvariantCulture) + "°";
     }
-
-    public static string Countdown(float seconds) => AvNum.TMinus(seconds);
 
     public static string EmptyMessage(BoardEmptyReason reason)
     {

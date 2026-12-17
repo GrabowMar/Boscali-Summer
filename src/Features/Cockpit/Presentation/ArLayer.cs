@@ -95,8 +95,6 @@ internal sealed class ArLayer
     private readonly Rect[] keepOut = new Rect[3];
     private int keepCount;
 
-    internal Transform Root => root;
-
     private static bool IsCockpitFirstPerson()
     {
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;

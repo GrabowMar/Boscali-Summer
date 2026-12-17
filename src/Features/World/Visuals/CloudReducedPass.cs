@@ -22,7 +22,6 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
     private const float BackOffSeconds = 4f;
 
     private static Camera resolvedCamera;
-    private static int resolvedFrame = -1;
 
     private readonly CloudReducedTargets targets = new CloudReducedTargets();
     private readonly CloudViewTracker tracker = new CloudViewTracker();
@@ -40,8 +39,6 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
         renderPassEvent = (RenderPassEvent)((int)RenderPassEvent.BeforeRenderingTransparents - 2);
         ConfigureInput(ScriptableRenderPassInput.Depth);
     }
-
-    internal static bool HasResolved(Camera view) => resolvedCamera == view && resolvedFrame == Time.frameCount;
 
     // The pass has drawn into its current targets and has not failed since: the composite may be used. Until then (the first
     // frames, a switch from full resolution, the one frame in which a set that no longer suits is rebuilt) the cube draws the
@@ -107,7 +104,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
         if (rendering == null)
         {
             Shader.SetGlobalFloat(CloudReducedTargets.CoverFrameId, 0f);
-            resolvedCamera = null; resolvedFrame = -1;
+            resolvedCamera = null;
             return;
         }
         UniversalAdditionalCameraData data = rendering.GetUniversalAdditionalCameraData();
@@ -115,7 +112,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
         if (!isOverlay)
         {
             Shader.SetGlobalFloat(CloudReducedTargets.CoverFrameId, 0f);
-            resolvedCamera = null; resolvedFrame = -1;
+            resolvedCamera = null;
         }
         if (suspended) return;
         bool excluded = WeatherState.IsCameraExcluded(rendering);
@@ -191,14 +188,13 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, IDisposable
             Ready = !rebuildNext;
             startsWithoutDrawing = 0;
             resolvedCamera = camera;
-            resolvedFrame = Time.frameCount;
         }
         finally { CommandBufferPool.Release(cmd); }
     }
 
     public void Dispose()
     {
-        if (ReferenceEquals(resolvedCamera, camera)) { resolvedCamera = null; resolvedFrame = -1; }
+        if (ReferenceEquals(resolvedCamera, camera)) resolvedCamera = null;
         Shader.SetGlobalFloat(CloudReducedTargets.CoverFrameId, 0f);
         if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
         hooked = false;

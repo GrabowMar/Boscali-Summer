@@ -12,14 +12,11 @@ internal static class CommsState
     {
         private static Func<bool> on;
         private static Func<AvFlow, AvPart[]> build;
-        private static Action refresh;
         private static Func<bool> getShowOnMap;
         private static Action<bool> setShowOnMap;
 
         public static bool Available => build != null;
         public static bool On => on != null && on();
-        public static AvPart[] Build(AvFlow page) => build != null ? build(page) : Array.Empty<AvPart>();
-        public static void Refresh() => refresh?.Invoke();
 
         public static bool ShowOnMap
         {
@@ -30,13 +27,11 @@ internal static class CommsState
         public static void Bind(
             Func<bool> isOn,
             Func<AvFlow, AvPart[]> onBuild,
-            Action onRefresh,
             Func<bool> onGetShowOnMap,
             Action<bool> onSetShowOnMap)
         {
             on = isOn;
             build = onBuild;
-            refresh = onRefresh;
             getShowOnMap = onGetShowOnMap;
             setShowOnMap = onSetShowOnMap;
         }
@@ -45,7 +40,6 @@ internal static class CommsState
         {
             on = null;
             build = null;
-            refresh = null;
             getShowOnMap = null;
             setShowOnMap = null;
         }

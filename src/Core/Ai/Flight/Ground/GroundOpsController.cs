@@ -141,13 +141,6 @@ internal static class GroundOpsController
         }
     }
 
-    public static void DeregisterRunway(Airbase airbase, Aircraft aircraft)
-    {
-        if (airbase == null || aircraft == null || airbase.runways == null) return;
-        foreach (Airbase.Runway r in airbase.runways)
-            if (r != null) r.DeregisterLanding(aircraft);
-    }
-
     public static float SampleSeverity(Aircraft aircraft, bool baseline, ref float startHitPoints)
     {
         if (aircraft == null) return 0f;

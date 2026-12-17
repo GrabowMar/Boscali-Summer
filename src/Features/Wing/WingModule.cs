@@ -184,12 +184,10 @@ internal sealed class WingModule : FeatureModule
             WingRosterState.BindOrders(wingOn ? radialOrders : null);
             if (wingOn) radialOrders.BindExtended();
             else WingRosterState.ExtendedOrders.Unbind();
-            WingRosterState.BindSortieOrders(wingOn ? sorties : null);
             WingRosterState.BindMapMenu(wingOn ? mapMenu : null);
             if (!wingOn) WingRosterState.ResetForScene();
 
             ProgressionState.AuthorizationGradeProvider = progOn ? progression.Grade : null;
-            ProgressionState.AvailablePointsProvider = progOn ? (() => progression.AvailablePoints) : null;
         }
 
         void OnProfileChanged()

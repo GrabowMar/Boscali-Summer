@@ -462,12 +462,8 @@ internal static class WarEventCatalog
 
     private static Dictionary<string, WarEventDef> BuildLookup()
     {
-        var map = new Dictionary<string, WarEventDef>(All.Length + 4, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, WarEventDef>(All.Length, StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < All.Length; i++) map[All[i].Id] = All[i];
-        // Legacy aliases from the 5-event prototype
-        map["monsoon_logistics"] = All[2];
-        map["arms_airlift"] = All[3];
-        map["partisan_raid"] = All[4];
         return map;
     }
 

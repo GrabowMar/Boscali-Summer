@@ -50,16 +50,6 @@ internal static class HudLayer
         }
     }
 
-    internal static void FlushDirtyVectors()
-    {
-        for (int i = 0; i < dirtyVectors.Count; i++)
-        {
-            AvVector v = dirtyVectors[i];
-            if (v != null) v.FlushGeometryIfDirty();
-        }
-        dirtyVectors.Clear();
-    }
-
     internal static void ResetScene()
     {
         Under = Static = Data = Motion = Alerts = null;

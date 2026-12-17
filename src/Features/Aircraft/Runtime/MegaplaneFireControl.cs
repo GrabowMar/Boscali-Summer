@@ -338,15 +338,6 @@ internal static class MegaplaneTargetCycle
             Enabled ? "CYCLE TARGETS ON FIRE: ON" : "CYCLE TARGETS ON FIRE: OFF");
     }
 
-    internal static void CycleNowManual()
-    {
-        if (TryRotatePrimaryTarget(out Unit next))
-        {
-            string label = next != null && next.definition != null ? next.definition.unitName : "NEXT";
-            HudBus.Notice("sys", HudTone.Info, "TARGET CYCLED", label.ToUpperInvariant());
-        }
-    }
-
     internal static void ClearPending()
     {
         pendingCycleAt = float.NegativeInfinity;

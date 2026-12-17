@@ -61,7 +61,6 @@ internal abstract class MfdPage
 
     protected virtual float RefreshInterval => 0.25f;
     public virtual bool Enabled => true;
-    public virtual bool ForegroundsMapLayer => false;
 
     public AvConsole Console { get; protected set; }
     protected AvTabBar TabBar { get; private set; }
@@ -170,16 +169,6 @@ internal static class MfdPages
     {
         MfdPage page = Find(code);
         return page != null && page.Open();
-    }
-
-    internal static bool HasForegroundMapLayer
-    {
-        get
-        {
-            for (int i = 0; i < pages.Count; i++)
-                if (pages[i].ForegroundsMapLayer) return true;
-            return false;
-        }
     }
 
     internal static bool AnyOpenOrClosing

@@ -44,8 +44,6 @@ internal static class HadrianStore
     private static readonly Dictionary<HardpointSet, (AircraftDefinition Aircraft, int SetIndex)> SetOwners =
         new Dictionary<HardpointSet, (AircraftDefinition, int)>();
 
-    internal static MissileDefinition Definition => definition;
-
     internal static void Register(ModuleContext context)
     {
         // Fixed deterministic RuntimeStores registration order across all peers:

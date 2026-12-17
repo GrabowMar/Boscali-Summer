@@ -352,8 +352,6 @@ internal sealed class EncyclopediaPreviewPlate : AvPart
         SyncReadouts();
     }
 
-    public void RefreshRender() => preview.Render();
-
     public void Dispose() => preview.Dispose();
 
     private void SetPreset(EncyclopediaPreview.PresetView view)

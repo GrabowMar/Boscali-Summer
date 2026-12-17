@@ -287,7 +287,7 @@ internal static class SkylarkMeshKit
 
     private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
     private static Material satinTitanium, ductLiner, ductExit, fanComposite, spinnerGrey;
-    private static Material charredComposite, tornSpar, burntBulkhead;
+    private static Material charredComposite, tornSpar;
     private static Material panelGrey, knobBlack, consoleWhite, dashTrim, dashFrame, handleWhite;
 
     internal static Material Graphite => graphite != null ? graphite : (graphite = Coat("Graphite", new Color(.32f, .34f, .36f), .18f, .36f));
@@ -319,7 +319,6 @@ internal static class SkylarkMeshKit
     internal static Material PrimerInterior => primerInterior != null ? primerInterior : (primerInterior = Coat("PrimerInterior", new Color(.20f, .24f, .22f), .10f, .25f));
     internal static Material CharredComposite => charredComposite != null ? charredComposite : (charredComposite = Coat("CharredComposite", new Color(.075f, .072f, .070f), .05f, .14f));
     internal static Material TornSpar => tornSpar != null ? tornSpar : (tornSpar = Coat("TornSpar", new Color(.46f, .48f, .51f), .78f, .52f));
-    internal static Material BurntBulkhead => burntBulkhead != null ? burntBulkhead : (burntBulkhead = Coat("BurntBulkhead", new Color(.11f, .12f, .11f), .18f, .22f));
 
     internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Trimmed(Coat("ConsoleDark", new Color(.095f, .11f, .125f), .12f, .28f)));
     internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.194f, .214f, .228f), .08f, .28f)));

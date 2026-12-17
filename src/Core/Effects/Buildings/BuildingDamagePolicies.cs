@@ -9,7 +9,6 @@ internal static class HitEscalation
     internal const float MinBlastPower = 0.5f;
     internal const float MinBreachSize = 3f;
     internal const float MaxBreachSize = 14f;
-    internal const float GunBreachSize = 0.8f;
     internal const float GroundScarGrowth = 1.3f;
     internal const float MinGroundScar = 6f;
     internal const float MaxGroundScar = 60f;

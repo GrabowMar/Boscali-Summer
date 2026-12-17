@@ -21,7 +21,6 @@ public sealed class AvPool<T> where T : class
         items = new List<T>(Mathf.Clamp(initialCapacity, 0, this.maxCapacity));
     }
 
-    public int ActiveCount => activeCount;
     public int PooledCount => items.Count;
 
     public void BeginFrame() => activeCount = 0;
@@ -59,12 +58,6 @@ public sealed class AvPool<T> where T : class
             if (item != null && (!(item is UnityEngine.Object uo) || uo != null))
                 toggle?.Invoke(item, false);
         }
-    }
-
-    public void HideAll()
-    {
-        activeCount = 0;
-        EndFrame();
     }
 
     public void Clear()
@@ -121,32 +114,6 @@ public static class AvLabelPool
         var metrics = new FontMetrics(advance, boldDelta);
         if (normal >= 1f) MetricsCache[font] = metrics;
         return metrics;
-    }
-
-    public static AvPool<TextMeshProUGUI> Create(
-        RectTransform parent,
-        TMP_FontAsset font,
-        Material material = null,
-        int maxCapacity = 256)
-    {
-        return new AvPool<TextMeshProUGUI>(() =>
-        {
-            var go = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-            var rt = (RectTransform)go.transform;
-            rt.SetParent(parent, false);
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
-            var tmp = go.GetComponent<TextMeshProUGUI>();
-            if (font != null) tmp.font = font;
-            if (material != null) tmp.fontSharedMaterial = material;
-            tmp.enableWordWrapping = false;
-            tmp.overflowMode = TextOverflowModes.Overflow;
-            tmp.richText = false;
-            tmp.raycastTarget = false;
-            tmp.enableAutoSizing = false;
-            tmp.enableKerning = false;
-            tmp.isTextObjectScaleStatic = true;
-            return tmp;
-        }, maxCapacity: maxCapacity);
     }
 
     public static void ClearCache() => MetricsCache.Clear();

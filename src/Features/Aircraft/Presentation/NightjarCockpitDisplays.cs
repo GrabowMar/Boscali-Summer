@@ -547,8 +547,6 @@ internal static class NightjarInstrumentInk
 {
     internal static readonly Color32 White = new Color32(230, 238, 242, 255);
     internal static readonly Color32 Green = new Color32(64, 240, 136, 255);
-    internal static readonly Color32 Cyan = new Color32(118, 229, 250, 255);
-    internal static readonly Color32 Dim = new Color32(111, 134, 145, 255);
     internal static readonly Color32 Amber = new Color32(255, 173, 72, 255);
     internal static readonly Color32 Black = new Color32(4, 7, 10, 255);
 

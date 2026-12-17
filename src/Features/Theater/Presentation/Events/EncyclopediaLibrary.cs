@@ -109,7 +109,6 @@ internal sealed class EncyclopediaLibrary
     public const int ShelfLimit = 180;
 
     public static readonly string[] RoleNames = { "ANTI-SURFACE", "ANTI-AIR", "ANTI-MISSILE", "ANTI-RADAR" };
-    public static readonly string[] RoleShort = { "A/S", "A/A", "A/M", "SEAD" };
 
     public static readonly EncyclopediaLibrary Shared = new EncyclopediaLibrary();
 

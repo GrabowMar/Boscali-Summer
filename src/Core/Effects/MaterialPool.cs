@@ -23,17 +23,6 @@ internal static class MaterialPool
         return created;
     }
 
-    public static Material Clone(string key, Material source)
-    {
-        if (string.IsNullOrEmpty(key) || source == null) return null;
-        if (sceneClones.TryGetValue(key, out Material existing) && existing != null)
-            return existing;
-
-        var created = new Material(source) { name = key, hideFlags = HideFlags.DontSave };
-        sceneClones[key] = created;
-        return created;
-    }
-
     public static void Release(string key)
     {
         if (string.IsNullOrEmpty(key)) return;

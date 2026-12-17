@@ -70,8 +70,6 @@ internal readonly struct Sv78Vec3
         }
     }
 
-    public static float Dot(Sv78Vec3 a, Sv78Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
-
     public static Sv78Vec3 Cross(Sv78Vec3 a, Sv78Vec3 b) =>
         new Sv78Vec3(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 

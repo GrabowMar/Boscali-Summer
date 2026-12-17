@@ -231,7 +231,7 @@ internal sealed class GroundPilot
     public static float LiftOffHeight = 30f, HoverExitHeight = 3f, HoverExitReached = 5f;
     public static float LiftOffStuckSeconds = 40f, LiftOffAirborneHeight = 2f;
     public static float ClimbOutHeight = 150f, ClimbOutSeconds = 30f, ClimbOutAboveRunway = 300f, ClimbOutSpeedFactor = 1.3f;
-    public static float RotateFraction = GroundOpsMath.RotateFraction, RotatePitchDeg = GroundOpsMath.RotatePitchDeg, RotateGain = GroundOpsMath.RotateGain, RotateForceFactor = GroundOpsMath.RotateForceFactor, WheelsOffHeight = 1.5f;
+    public static float  WheelsOffHeight = 1.5f;
     public static float RerouteCost = 1e4f, OppositeCost = 1000f, RelocateClearRadius = 30f, RelocateCancelMetres = 10f, RelocateSpanMargin = 10f;
     public static float AlignSettleSeconds = 5f, LineUpSeconds = 120f, RollSeconds = 60f;
     public static float LineUpStuckSeconds = 20f, LineupProgressMetres = 25f;
@@ -239,7 +239,6 @@ internal sealed class GroundPilot
     public static float SpoolRpm = 0.9f, SpoolCollective = 0.05f, SpoolSeconds = 30f;
     public static float StandRunwayMargin = 30f;
     public static int MaxRestands = 2;
-    public static float ClimbOutClearance = GroundOpsMath.ClimbOutClearance;
 
     public readonly int Owner;
     public readonly StuckWatchdog Watchdog = new StuckWatchdog();

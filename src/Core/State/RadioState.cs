@@ -18,13 +18,10 @@ internal static class RadioState
     private static Func<string> receiverStation;
     private static Action receiverToggle;
     private static Action<int> receiverSeek;
-    private static Action stopAll;
 
     private static Func<bool> militaryChatterOn;
     private static Action toggleMilitaryChatter;
     private static Func<int> stationCount;
-    private static Func<int, string> stationName;
-    private static Action<int> selectStation;
 
     public static bool Available => deckAvailable != null || receiverAvailable != null || militaryChatterOn != null || stationCount != null;
     public static bool DeckAvailable => deckAvailable != null && deckAvailable();
@@ -39,13 +36,9 @@ internal static class RadioState
     public static string ReceiverStation => receiverStation != null ? receiverStation() : string.Empty;
     public static void ReceiverToggle() => receiverToggle?.Invoke();
     public static void ReceiverSeek(int direction) => receiverSeek?.Invoke(direction);
-    public static void StopAll() => stopAll?.Invoke();
 
     public static bool MilitaryChatterOn => militaryChatterOn != null && militaryChatterOn();
     public static void ToggleMilitaryChatter() => toggleMilitaryChatter?.Invoke();
-    public static int StationCount => stationCount != null ? stationCount() : 0;
-    public static string StationName(int index) => stationName != null ? stationName(index) : string.Empty;
-    public static void SelectStation(int index) => selectStation?.Invoke(index);
 
     public static void BindRemote(
         Func<bool> onDeckAvailable,
@@ -58,8 +51,7 @@ internal static class RadioState
         Func<bool> onReceiverOn,
         Func<string> onReceiverStation,
         Action onReceiverToggle,
-        Action<int> onReceiverSeek,
-        Action onStopAll)
+        Action<int> onReceiverSeek)
     {
         deckAvailable = onDeckAvailable;
         deckPlaying = onDeckPlaying;
@@ -72,14 +64,13 @@ internal static class RadioState
         receiverStation = onReceiverStation;
         receiverToggle = onReceiverToggle;
         receiverSeek = onReceiverSeek;
-        stopAll = onStopAll;
     }
 
     public static void UnbindRemote()
     {
         deckAvailable = deckPlaying = receiverAvailable = receiverOn = null;
         deckTitle = receiverStation = null;
-        deckTogglePlayback = deckNext = deckPrevious = receiverToggle = stopAll = null;
+        deckTogglePlayback = deckNext = deckPrevious = receiverToggle = null;
         receiverSeek = null;
         UnbindExtended();
     }
@@ -87,15 +78,11 @@ internal static class RadioState
     public static void BindExtended(
         Func<bool> onMilitaryChatterOn,
         Action onToggleMilitaryChatter,
-        Func<int> onStationCount,
-        Func<int, string> onStationName,
-        Action<int> onSelectStation)
+        Func<int> onStationCount)
     {
         militaryChatterOn = onMilitaryChatterOn;
         toggleMilitaryChatter = onToggleMilitaryChatter;
         stationCount = onStationCount;
-        stationName = onStationName;
-        selectStation = onSelectStation;
     }
 
     public static void UnbindExtended()
@@ -103,8 +90,6 @@ internal static class RadioState
         militaryChatterOn = null;
         toggleMilitaryChatter = null;
         stationCount = null;
-        stationName = null;
-        selectStation = null;
     }
 
     public static void ResetForScene()
@@ -157,16 +142,4 @@ internal static class ChatterBus
     public static ChatterSpeaker Station(ChatterNet net, string callsign) => host?.Station(net, callsign);
     public static ChatterSpeaker NearTower(Vector3 at) => host?.NearTower(at);
     public static void Chime() => host?.Chime();
-
-    public static void SetCondition(string name)
-    {
-        if (!string.IsNullOrEmpty(name)) Director?.Conditions.Add(name);
-    }
-
-    public static void ClearCondition(string name)
-    {
-        if (!string.IsNullOrEmpty(name)) Director?.Conditions.Remove(name);
-    }
-
-    public static void Hold(float seconds) => Director?.Hold(Now, seconds);
 }

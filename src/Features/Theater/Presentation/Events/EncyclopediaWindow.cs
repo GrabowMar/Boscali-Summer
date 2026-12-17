@@ -72,8 +72,6 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
     private EncyclopediaSort currentSort = EncyclopediaSort.Default;
     private string query = string.Empty;
 
-    internal static bool IsOpen => active != null && active.window != null && active.window.Visible;
-
     internal void Configure(EventsSettings eventsSettings)
     {
         settings = eventsSettings;

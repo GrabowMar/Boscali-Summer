@@ -31,7 +31,7 @@ internal sealed class EnvData
     public float WindKts;
     public int WindFrom, WindTo;
     public bool HasCamera;
-    public float CameraAlt, AirDensity, SoundSpeed;
+    public float CameraAlt, AirDensity;
     public bool HasViewAir;
     public float ViewCloud, ViewRain, ViewMoisture, ViewTemperature;
     public float SunElevation, SunAzimuth, TimeOfDay, Sunrise, Sunset;

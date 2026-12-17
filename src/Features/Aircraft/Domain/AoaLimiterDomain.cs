@@ -129,12 +129,6 @@ internal static class AoaLimiterDomain
         return (float)Math.Atan2(bodyVelX, axial) * Rad2Deg;
     }
 
-    public static float NormalizedAlpha(float alphaDeg, float limiterDeg)
-    {
-        float denom = Finite(limiterDeg) && limiterDeg > 1f ? limiterDeg : DefaultStockAlphaLimiterDeg;
-        return Finite(alphaDeg) ? Math.Abs(alphaDeg) / denom : 0f;
-    }
-
     public static float DynamicPressure(float airDensityKgM3, float speedMps)
     {
         if (!Finite(airDensityKgM3) || !Finite(speedMps)) return 0f;

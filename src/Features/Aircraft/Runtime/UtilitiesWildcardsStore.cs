@@ -903,8 +903,6 @@ internal static class VeilCloudRegistry
     // O(1) static fast-path checked by every Veil Harmony patch when no smoke cloud exists.
     public static bool HasActive { get; private set; }
 
-    public static int ActiveCount => Clouds.Count;
-
     public static bool IsObscured(Vector3 localA, Vector3 localB)
     {
         if (!HasActive) return false;

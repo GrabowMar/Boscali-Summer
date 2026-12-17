@@ -96,15 +96,11 @@ internal readonly struct FlightWeatherAirMass
 {
     internal readonly float Rain;
     internal readonly float CloudMoisture;
-    internal readonly float VisualRain;
-    internal readonly float Atmosphere;
 
     private FlightWeatherAirMass(float rain, float moisture)
     {
         Rain = rain;
         CloudMoisture = moisture;
-        VisualRain = rain;
-        Atmosphere = rain;
     }
 
     internal static FlightWeatherAirMass Evaluate(WeatherPoint point, float altitude, float cloudDensity, float? forcedRain)

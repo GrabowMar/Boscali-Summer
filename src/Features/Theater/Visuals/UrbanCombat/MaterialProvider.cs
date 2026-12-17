@@ -6,7 +6,6 @@ namespace BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
 internal static class MaterialProvider
 {
     private static Material cachedConcrete;
-    private static Material cachedSandbag;
     private static Material cachedCargoHookRope;
     private static bool cargoHookRopeSearched;
 
@@ -74,24 +73,6 @@ internal static class MaterialProvider
         }
 
         return null;
-    }
-
-    public static Material GetSandbagMaterial()
-    {
-        if (cachedSandbag != null) return cachedSandbag;
-
-        BuildingDefinition bunker = ResolveDef("gabionBunker1");
-        if (bunker != null && bunker.unitPrefab != null)
-        {
-            Renderer[] renderers = bunker.unitPrefab.GetComponentsInChildren<Renderer>();
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (renderers[i] != null && renderers[i].sharedMaterial != null)
-                    return cachedSandbag = renderers[i].sharedMaterial;
-            }
-        }
-
-        return GetConcreteMaterial();
     }
 
     private static BuildingDefinition ResolveDef(string key)

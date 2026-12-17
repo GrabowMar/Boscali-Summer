@@ -30,16 +30,6 @@ internal sealed class MegaplaneFx : MonoBehaviour
     private float nextBurn;
     private bool secondaries;
 
-    internal int Burning
-    {
-        get
-        {
-            int count = 0;
-            foreach (int value in stage.Values) if (value >= 2) count++;
-            return count;
-        }
-    }
-
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
@@ -644,7 +634,6 @@ internal sealed class MegaplaneFans : MonoBehaviour
             float target = f.IsChildOf(transform) ? throttle * MegaplaneFlight.PodHealth(engines[i]) : 0f;
             float change = target > rotorSpeed[i] ? SpoolUp : f.IsChildOf(transform) ? SpoolDown : .6f; // a torn-off fan stops fast
             rotorSpeed[i] = Mathf.MoveTowards(rotorSpeed[i], target, change * Time.deltaTime);
-            sum += rotorSpeed[i];
             angle[i] = Mathf.Repeat(angle[i] + rate[i] * rotorSpeed[i] * Time.deltaTime, 360f);
 
             f.localRotation = rest[i] * Quaternion.AngleAxis(angle[i], Vector3.forward);

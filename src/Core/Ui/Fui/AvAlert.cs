@@ -12,7 +12,6 @@ public sealed class AvAlert : AvPart
     private readonly AvFrame frame;
     private readonly Image rail;
     private readonly TMP_Text icon, title, body;
-    private AvControl action;
     private AvState state = AvState.Caution;
 
     public AvAlert(RectTransform parent)
@@ -26,30 +25,6 @@ public sealed class AvAlert : AvPart
         title = AvText.Make(Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.TopLeft, true);
         body = AvText.Make(Rect, "Body", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         Rect.gameObject.SetActive(false);
-    }
-
-    public void SetAction(string label, Action onClick)
-    {
-        if (string.IsNullOrEmpty(label) || onClick == null) { ClearAction(); return; }
-        if (action == null)
-        {
-            action = AvControl.Make(Rect, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet));
-            action.SingleLine();
-            action.SetLabelRole(AvTextRole.Label);
-        }
-        else
-        {
-            action.Label = label;
-            action.gameObject.SetActive(true);
-        }
-        Changed();
-    }
-
-    public void ClearAction()
-    {
-        if (action == null) return;
-        action.gameObject.SetActive(false);
-        Changed();
     }
 
     public void Show(AvIcon glyph, string t, string b, AvState st)
@@ -66,15 +41,7 @@ public sealed class AvAlert : AvPart
 
     public void Hide() => SetShown(false);
 
-    private float ActionWidth => action != null && action.gameObject.activeSelf
-        ? Mathf.Clamp(action.PreferredWidth + 14f, 52f, 96f)
-        : 0f;
-
-    private float TextWidth(float width)
-    {
-        float actW = ActionWidth;
-        return Mathf.Max(40f, width - TextX - PadX - (actW > 0f ? actW + 8f : 0f));
-    }
+    private static float TextWidth(float width) => Mathf.Max(40f, width - TextX - PadX);
 
     public override float Measure(float width)
     {
@@ -94,9 +61,6 @@ public sealed class AvAlert : AvPart
         AvLay.Place(title.rectTransform, TextX, PadY, tw, th);
         if (body.text.Length > 0)
             AvLay.Place(body.rectTransform, TextX, PadY + th + 3f, tw, AvText.Height(body, tw));
-        float actW = ActionWidth;
-        if (action != null && actW > 0f)
-            AvLay.Place(action.Rect, s.W - PadX - actW, (s.H - 26f) * 0.5f, actW, 26f);
     }
 
     public override void Restyle()
@@ -109,6 +73,5 @@ public sealed class AvAlert : AvPart
         icon.color = c;
         title.color = c;
         body.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-        if (action != null) action.Restyle();
     }
 }

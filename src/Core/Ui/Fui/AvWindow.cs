@@ -18,7 +18,6 @@ public sealed class AvWindow
     private readonly GameObject host;
     private readonly Canvas canvas;
     private Color? surfaceFill, surfaceBorder;
-    private readonly RectTransform bodySlot;
     private readonly AvScrollView scrollView;
     private bool visible, opaque;
     private Vector2 fittedCanvas;
@@ -75,7 +74,6 @@ public sealed class AvWindow
         var drag = titleBack.gameObject.AddComponent<DragHandle>(); drag.Target = Root; titleBack.raycastTarget = true;
 
         RectTransform body = AvLay.Child(Root, "Body");
-        bodySlot = body;
         AvLay.Nest(body, true);
         scrollView = new AvScrollView(body, true);
         Body = new AvFlow(scrollView.Content, Ticker, w);
@@ -115,20 +113,6 @@ public sealed class AvWindow
     }
 
     public void SetTitle(string title) => AvText.Set(titleText, title ?? "");
-
-    public void Resize(float w, float h, float titleRightMargin = 36f)
-    {
-        w = Mathf.Min(w, 1880f); h = Mathf.Min(h, 1040f);
-        Root.sizeDelta = new Vector2(w, h);
-        AvLay.Place(titleBack.rectTransform, 0f, 0f, w, TitleH);
-        AvLay.Place(titleText.rectTransform, AvGridTokens.Pad, 0f, Mathf.Max(60f, w - 2f * AvGridTokens.Pad - titleRightMargin), TitleH);
-        AvLay.Place(CloseControl.Rect, w - 34f, 3f, 30f, 24f);
-        float footerH = AvGridTokens.Footer;
-        AvLay.Place(bodySlot, 0f, TitleH, w, h - TitleH - footerH);
-        scrollView.Place(w, h - TitleH - footerH);
-        Footer.Place(new AvSlot(0f, h - footerH, w, footerH));
-        FitIntoCanvas(true);
-    }
 
     public bool Opaque { get => opaque; set { if (opaque == value) return; opaque = value; Restyle(); } }
 

@@ -13,8 +13,6 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
     private const float SeedDelay = 30f, Spacing = 3000f, UnitClearance = 1500f;
 
     public static SeaStructureService Active { get; private set; }
-    public bool Seeded => seeded;
-    public bool WaitingForPlayer => waitingForPlayer;
 
     private SeaStructureSettings settings;
     private bool seeded, waitingForPlayer;

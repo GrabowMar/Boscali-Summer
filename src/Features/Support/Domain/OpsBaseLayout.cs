@@ -671,10 +671,6 @@ internal static class OpsBaseLayout
         }
     }
 
-    /// <summary>Backwards-compatible perimeter overload (assumes Fortify = 0, Security = 0, no breaches).</summary>
-    public static void Perimeter(IReadOnlyList<OpsPlot> plots, byte core, IOpsGround ground, List<OpsPiece> into) =>
-        Perimeter(plots, core, 0, 0, ground, into, 0, 0);
-
     /// <summary>
     /// Lays down internal HESCO blast dividers, conex logistics yards, seeded lived-in compound life clutter, and the
     /// adaptive 12-sided fortified perimeter scaled across Core (1-3), Fortification (0-3), Security (0-3), and live
@@ -981,9 +977,6 @@ internal static class OpsBaseLayout
     /// <summary>Where the module's truck parks: on its radial pad along the ring road.</summary>
     public static void TruckSpot(in OpsPlot plot, out float x, out float z, out float yaw) => ToBase(in plot, 0f, 0f, 0f, out x, out z, out yaw);
 
-    /// <summary>Point on the ring road a truck turns off from to reach its pad.</summary>
-    public static void TurnOff(in OpsPlot plot, out float x, out float z) => ToBase(in plot, -4.5f, -9.5f, 0f, out x, out z, out _);
-
     /// <summary>Behind the truck's spot and slightly road-side, where it aligns before pulling onto its pad.</summary>
     public static void Approach(in OpsPlot plot, out float x, out float z) => ToBase(in plot, -1.0f, -8.0f, 0f, out x, out z, out _);
 
@@ -993,15 +986,6 @@ internal static class OpsBaseLayout
     /// <summary>Where a truck pulling off its pad rejoins its ring road: ahead of the plot, road-side.</summary>
     public static void Merge(in OpsPlot plot, out float x, out float z) => ToBase(in plot, -4.5f, 9.0f, 0f, out x, out z, out _);
 
-    /// <summary>Where trucks join the south entry road: outside the rear gate, with room to align.</summary>
-    public static void LaneEntry(IReadOnlyList<OpsPlot> plots, out float x, out float z)
-    {
-        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[PerimeterSides];
-        PerimeterPolygon(plots, poly);
-        x = 0f;
-        z = poly[6].Z - 22f;
-    }
-
     /// <summary>Out past the front gate: trucks leaving the base drive here first.</summary>
     public static void Exit(IReadOnlyList<OpsPlot> plots, out float x, out float z)
     {
@@ -1009,13 +993,6 @@ internal static class OpsBaseLayout
         PerimeterPolygon(plots, poly);
         x = 0f;
         z = poly[0].Z + 26f;
-    }
-
-    /// <summary>Convenience overload using default minimum front exit distance.</summary>
-    public static void Exit(out float x, out float z)
-    {
-        x = 0f;
-        z = 48f;
     }
 
     /// <summary>

@@ -275,8 +275,6 @@ internal sealed class SunShaftsPass : ScriptableRenderPass, IDisposable
     private float fallbackTransmission = 1f, hazeScale = 1f;
     private bool active, hooked, shaderMissing;
 
-    internal int ExecutedFrame { get; private set; } = -1;
-
     internal SunShaftsPass()
     {
         renderPassEvent = RenderPassEvent.AfterRenderingTransparents;
@@ -359,7 +357,6 @@ internal sealed class SunShaftsPass : ScriptableRenderPass, IDisposable
             cmd.ReleaseTemporaryRT(A);
             cmd.ReleaseTemporaryRT(B);
             context.ExecuteCommandBuffer(cmd);
-            ExecutedFrame = Time.frameCount;
         }
         finally { CommandBufferPool.Release(cmd); }
     }

@@ -34,7 +34,6 @@ internal enum SystemsHeadline : byte { Nominal, Structure, Joker, FuelLeak, Engi
 
 internal static class SystemsMath
 {
-    public static ScopeTone ToneOf(HudTone tone) => tone == HudTone.Warning ? ScopeTone.Red : tone == HudTone.Caution ? ScopeTone.Amber : ScopeTone.Ink;
 
     public static ScopeTone ToneOf(LampState state) => state == LampState.Warning ? ScopeTone.Red : state == LampState.Caution ? ScopeTone.Amber : ScopeTone.Ink;
 

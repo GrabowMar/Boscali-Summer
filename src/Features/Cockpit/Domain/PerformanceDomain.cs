@@ -13,7 +13,6 @@ internal static class ClientTuningMath
     public const float ReducedMeters = 2500f;
     public const float FarMeters = 7500f;
     public const float SleepMeters = 15000f;
-    public const float WakeMeters = 14000f;
 
     public const float UnitSleepMeters = 8000f;
     public const float UnitWakeMeters = 7300f;

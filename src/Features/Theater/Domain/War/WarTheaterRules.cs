@@ -11,7 +11,6 @@ internal static class WarTheaterRules
     public const float TrenchThreshold = 0.50f;
     public const float TrenchBuildPerSec = 0.025f;
     public const float TrenchDecayPerSec = 0.020f;
-    public const float WorldEventGapSeconds = 60f;
 
     private static readonly string[] FirstNames =
         { "Aldo", "Mira", "Voss", "Karo", "Ilse", "Dane", "Rhea", "Petra", "Nadia", "Emil", "Saskia", "Tomas", "Vera", "Janus", "Leona", "Marek" };

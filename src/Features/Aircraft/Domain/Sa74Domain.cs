@@ -61,10 +61,6 @@ internal static class Sa74BlastShape
     public static float Radius(float mapWidth, float mapHeight) =>
         System.Math.Max(MinimumRadius, System.Math.Max(ValidSpan(mapWidth), ValidSpan(mapHeight)) * .55f);
 
-    public static float Radius(float mapWidth, float mapHeight, float yieldKt) =>
-        System.Math.Max(MinimumRadius * Clamp(YieldScale(yieldKt), 0.45f, 2f),
-            System.Math.Max(ValidSpan(mapWidth), ValidSpan(mapHeight)) * .55f);
-
     public static float FrontRadius(float age, float radius) =>
         System.Math.Min(radius, InitialRadius + System.Math.Max(0f, System.Math.Min(age, FirstSeconds)) * InitialSpeed
             + System.Math.Max(0f, age - FirstSeconds) * OuterSpeed);

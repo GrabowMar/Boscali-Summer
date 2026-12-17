@@ -76,7 +76,6 @@ internal static class BaitRules
     public const float SpoofMinRange = 300f;
     public const float SpoofMaxRange = 6500f;
     public const float SpoofScreenRadius = 2000f;
-    public const float SpoofConeDeg = 18f;
     public const float SpoofMinDot = 0.9510565f; // cos(18 deg)
     public const float RcsRatioMin = 1.5f;
     public const float BaitMinChance = 0.35f;
@@ -101,7 +100,6 @@ internal static class BaitRules
     public const float ChuteRcs = 18f;
     public const float ChuteMass = 12f;
     public const float ChuteScreenRadius = 2500f;
-    public const float ChuteConeDeg = 20f;
     public const float ChuteMinDot = 0.9396926f; // cos(20 deg)
     public const float ChuteMinChance = 0.40f;
     public const float ChuteMaxChance = 0.65f;
@@ -317,6 +315,4 @@ internal sealed class BaitExposureLedger
     }
 
     public void Forget(uint siteId) => sites.Remove(siteId);
-
-    public void Clear() => sites.Clear();
 }

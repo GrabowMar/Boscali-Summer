@@ -120,15 +120,6 @@ internal sealed class FeedCamera
         return true;
     }
 
-    public bool Project(Vector3 world, out Vector2 viewport)
-    {
-        viewport = default;
-        if (cam == null) return false;
-        Vector3 p = cam.WorldToViewportPoint(world);
-        viewport = (Vector2)p;
-        return p.z > 0f;
-    }
-
     public void Idle()
     {
         Settle();

@@ -121,14 +121,6 @@ internal static class WingRosterState
     {
         bool TryCreatePilot(int seed, out string name, out string callsign, out string background, out int persona);
         Sprite PersonnelPortrait(string name, string callsign, PortraitRole role, int faction = -1);
-        Aircraft[] SpawnWingAt(Aircraft target, FactionHQ enemyHq, int seed, int tier,
-            int count, string callsign, float ingressX, float ingressZ);
-        bool SetWingTarget(Aircraft[] wing, Aircraft target);
-        void ReleaseWing(Aircraft[] wing, bool destroy);
-        void Chatter(string callsign, string context, string message);
-        int SurvivorStatus(PersistentID aircraftId);
-        bool RecoverSurvivor(PersistentID aircraftId);
-        int AbilityMask(Aircraft aircraft);
         Sprite PortraitForSelection(int body, int face, int hair, int uniform, int accessory, int backdrop, bool preview = false);
         bool TryGetCustomPilot(string callsign, out WingPilotRecord record);
         string[] SavedPilotCallsigns();
@@ -138,18 +130,8 @@ internal static class WingRosterState
 
     internal interface ISquadRosterView
     {
-        PilotView Pilot { get; }
         bool HuntActive { get; }
         float Heat { get; }
-        string Status { get; }
-        string LastChatter { get; }
-        int EnemyWingCount { get; }
-        int ActiveEnemyWingIndex { get; }
-        int ActiveHuntId { get; }
-        EnemyWingView GetEnemyWing(int index);
-        int GetBonusPoints(ulong playerId);
-        int GetPilotGeneration(ulong playerId);
-        int GetScoreOrigin(ulong playerId);
         bool TryAce(out Aircraft ace, out string callsign);
     }
 
@@ -196,11 +178,9 @@ internal static class WingRosterState
     private static ISquadHandler squad;
     private static ISquadRosterView rosterView;
     private static IOrdersHandler orders;
-    private static ISortieOrdersHandler sortieOrders;
     private static IMapMenuHandler mapMenu;
 
     public static Func<int, bool> TaskExclusionPredicate;
-    public static Func<IReadOnlyList<PilotView>> PilotsProvider;
     public static Func<int, string> SpawnDebugWing;
     public static Func<string> ClearDebugWings;
     public static string WingGuid { get; set; } = string.Empty;
@@ -266,27 +246,6 @@ internal static class WingRosterState
         return false;
     }
 
-    public static Aircraft[] SpawnAceWing(Aircraft target, FactionHQ enemyHq, int seed, int tier, int count,
-        string callsign, float ingressX, float ingressZ) =>
-        squad != null ? squad.SpawnWingAt(target, enemyHq, seed, tier, count, callsign, ingressX, ingressZ) ?? Array.Empty<Aircraft>() : Array.Empty<Aircraft>();
-
-    public static bool SetAceWingTarget(Aircraft[] wing, Aircraft target) =>
-        squad != null && squad.SetWingTarget(wing, target);
-
-    public static void ReleaseAceWing(Aircraft[] wing, bool destroy) => squad?.ReleaseWing(wing, destroy);
-
-    public static void EnemyChatter(string callsign, string context, string message) =>
-        squad?.Chatter(callsign, context, message);
-
-    public static int SurvivorStatus(PersistentID aircraftId) =>
-        squad != null ? squad.SurvivorStatus(aircraftId) : 0;
-
-    public static bool RecoverSurvivor(PersistentID aircraftId) =>
-        squad != null && squad.RecoverSurvivor(aircraftId);
-
-    public static int AceAbilityMask(Aircraft aircraft) =>
-        aircraft != null && squad != null ? (squad.AbilityMask(aircraft) & 15) : 0;
-
     public static Sprite PilotPortraitForSelection(int body, int face, int hair, int uniform, int accessory, int backdrop, bool preview = false) =>
         squad != null ? squad.PortraitForSelection(body, face, hair, uniform, accessory, backdrop, preview) : null;
 
@@ -306,45 +265,9 @@ internal static class WingRosterState
 
     public static string SquadronLine => squad != null ? squad.SquadronLine : string.Empty;
 
-    public static bool TryGetPilots(out IReadOnlyList<PilotView> pilots)
-    {
-        pilots = PilotsProvider != null ? PilotsProvider() : null;
-        if (pilots != null) return true;
-        if (rosterView != null)
-        {
-            pilots = new[] { rosterView.Pilot };
-            return true;
-        }
-        pilots = Array.Empty<PilotView>();
-        return false;
-    }
-
-    public static bool TryGetEnemyWing(out EnemyWingView enemyWing)
-    {
-        if (rosterView != null && rosterView.EnemyWingCount > 0)
-        {
-            int idx = rosterView.ActiveEnemyWingIndex;
-            if (idx < 0 || idx >= rosterView.EnemyWingCount) idx = 0;
-            enemyWing = rosterView.GetEnemyWing(idx);
-            return true;
-        }
-        enemyWing = default;
-        return false;
-    }
-
     public static bool RosterAvailable => rosterView != null;
-    public static PilotView Pilot => rosterView != null ? rosterView.Pilot : default;
     public static bool HuntActive => rosterView != null && rosterView.HuntActive;
     public static float Heat => rosterView != null ? rosterView.Heat : 0f;
-    public static string SquadStatus => rosterView != null ? rosterView.Status : string.Empty;
-    public static string LastChatter => rosterView != null ? rosterView.LastChatter : string.Empty;
-    public static int EnemyWingCount => rosterView != null ? rosterView.EnemyWingCount : 0;
-    public static int ActiveEnemyWingIndex => rosterView != null ? rosterView.ActiveEnemyWingIndex : -1;
-    public static int ActiveHuntId => rosterView != null ? rosterView.ActiveHuntId : -1;
-    public static EnemyWingView GetEnemyWing(int index) => rosterView != null ? rosterView.GetEnemyWing(index) : default;
-    public static int GetBonusPoints(ulong playerId) => rosterView != null ? rosterView.GetBonusPoints(playerId) : 0;
-    public static int GetPilotGeneration(ulong playerId) => rosterView != null ? rosterView.GetPilotGeneration(playerId) : 0;
-    public static int GetScoreOrigin(ulong playerId) => rosterView != null ? rosterView.GetScoreOrigin(playerId) : 0;
 
     public static bool TryAce(out Aircraft ace, out string callsign)
     {
@@ -357,7 +280,6 @@ internal static class WingRosterState
     public static void BindSquad(ISquadHandler handler) => squad = handler;
     public static void BindRosterView(ISquadRosterView view) => rosterView = view;
     public static void BindOrders(IOrdersHandler handler) => orders = handler;
-    public static void BindSortieOrders(ISortieOrdersHandler handler) => sortieOrders = handler;
     public static void BindMapMenu(IMapMenuHandler handler) => mapMenu = handler;
 
     internal static class WingOrders
@@ -414,14 +336,12 @@ internal static class WingRosterState
         public static void NextLaunchField() => nextLaunchField?.Invoke();
         public static bool HasParkedWing => hasParkedWing != null && hasParkedWing();
         public static void LaunchParked() => launchParked?.Invoke();
-        public static void EngageMyTarget() => engageMyTarget?.Invoke();
         public static bool HasSecondElement => hasSecondElement != null && hasSecondElement();
         public static void BuddyAttack() => buddyAttack?.Invoke();
         public static void ScoutAhead() => scoutAhead?.Invoke();
         public static void OrbitHere() => orbitHere?.Invoke();
         public static string SpacingLabel => spacingLabel != null ? spacingLabel() : string.Empty;
         public static void CycleSpacing() => cycleSpacing?.Invoke();
-        public static void RefitWing() => refitWing?.Invoke();
         public static bool RescueAvailable => rescueAvailable != null && rescueAvailable();
         public static void OrderRescue() => orderRescue?.Invoke();
 
@@ -482,40 +402,6 @@ internal static class WingRosterState
         }
     }
 
-    internal static class SortieOrders
-    {
-        public static bool Available => sortieOrders != null;
-        public static string Refusal(in WingSortieOrder order) => sortieOrders != null ? sortieOrders.Refusal(in order) : null;
-        public static bool Issue(in WingSortieOrder order, out string answer) => Send(in order, out answer);
-
-        public static bool Send(in WingSortieOrder order, out string answer)
-        {
-            if (sortieOrders != null) return sortieOrders.Send(in order, out answer);
-            answer = string.Empty;
-            return false;
-        }
-
-        public static bool Cancel(int sortieId, out string answer) => Recall(sortieId, out answer);
-
-        public static bool Recall(int sortieId, out string answer)
-        {
-            if (sortieOrders != null) return sortieOrders.Recall(sortieId, out answer);
-            answer = string.Empty;
-            return false;
-        }
-
-        public static void Release(int sortieId) => sortieOrders?.Release(sortieId);
-
-        public static bool Query(int sortieId, out WingSortieStatus status) => TryGetStatus(sortieId, out status);
-
-        public static bool TryGetStatus(int sortieId, out WingSortieStatus status)
-        {
-            if (sortieOrders != null) return sortieOrders.TryGetStatus(sortieId, out status);
-            status = default;
-            return false;
-        }
-    }
-
     internal static class MapMenu
     {
         public static bool Available => mapMenu != null;
@@ -539,10 +425,8 @@ internal static class WingRosterState
         rosterView = null;
         orders = null;
         ExtendedOrders.Unbind();
-        sortieOrders = null;
         mapMenu = null;
         TaskExclusionPredicate = null;
-        PilotsProvider = null;
         SpawnDebugWing = null;
         ClearDebugWings = null;
     }

@@ -95,7 +95,7 @@ internal static class PlayerHitPatch
             if (CockpitImmersionService.IsCockpitActive && ReferenceEquals(__instance, CockpitImmersionService.FollowingUnit))
             {
                 float pierce = __1.pierceDamage.Decompress(), blast = __1.blastDamage.Decompress();
-                VisorEvents.Hit(pierce, blast);
+                VisorEvents.Hit();
                 if (CockpitImmersionService.Live != null) CockpitImmersionService.Live.OnPlayerHit(pierce, blast);
             }
         }

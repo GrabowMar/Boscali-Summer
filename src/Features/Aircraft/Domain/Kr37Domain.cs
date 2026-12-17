@@ -20,7 +20,6 @@ internal static class Kr37Domain
     public const string Krd9MountJsonKey = "BS_KRD9Kanyuk_Dorsal";
 
     public const float EmptyMassKg = 23000f;
-    public const float CrewAndFluidsMassKg = 700f; // 220 crew + 420 30mm ammo + 60 fluids
     public const float OewKg = 23700f;
     public const float FuelInternalKg = 9800f;
     public const float VtoMtowKg = 28100f;
@@ -36,14 +35,11 @@ internal static class Kr37Domain
 
     // Propulsion & hover balance figures
     public const float CenterSectionExtensionM = 2.70f;
-    public const float HoverCgStationX = 11.39f + CenterSectionExtensionM / 2f;
     public const float LiftFanThrustKn = 41.7f;
-    public const int LiftFanCount = 4;
     public const float LiftJetTotalForceTf = 17.01f;
     public const float LiftJetCentroidArmM = 3.69f + CenterSectionExtensionM / 2f;
     public const float RearJetDryThrustKn = 86.0f;
     public const float RearJetReheatThrustKn = 142.0f;
-    public const float NozzleDuctEfficiency = 0.95f;
     public const float RearNozzleVerticalForceTf = 16.72f;
     public const float RearNozzleCentroidArmM = 3.76f + CenterSectionExtensionM / 2f;
     public const float HoverAfterburnerLockoutMaxAxis = 0.3f;
@@ -59,11 +55,8 @@ internal static class Kr37Domain
     public const float Krd9WingUnfoldDelayS = 0.45f;
     public const float Krd9WingUnfoldDurationS = 0.12f;
     public const float Krd9MassKg = 140f;
-    public const float Krd9WarheadKg = 20f;
-    public const float Krd9CruiseSpeedMs = 110f;
     public const float Krd9DashSpeedMs = 140f;
     public const int DorsalCellCount = 12;
-    public const int ExternalStationCount = 10;
     public const int CannonAmmoRounds = 500;
 
     internal readonly struct PartSpec
@@ -151,22 +144,6 @@ internal static class Kr37Domain
             Phi1Deg = phi1Deg;
             Phi2Deg = phi2Deg;
             Phi3Deg = phi3Deg;
-        }
-    }
-
-    internal readonly struct PresetSpec
-    {
-        public readonly string Name;
-        public readonly string ModeLabel;
-        public readonly float FuelRatio;
-        public readonly string[] StationMounts; // length 10 for ST1..ST10 (null = empty)
-
-        public PresetSpec(string name, string modeLabel, float fuelRatio, string[] stationMounts)
-        {
-            Name = name;
-            ModeLabel = modeLabel;
-            FuelRatio = fuelRatio;
-            StationMounts = stationMounts;
         }
     }
 
@@ -364,7 +341,6 @@ internal static class Kr37Domain
     }
 
     public static bool FitsVtoMtow(float totalMassKg) => totalMassKg <= VtoMtowKg;
-    public static bool FitsStoMtow(float totalMassKg) => totalMassKg <= StoMtowKg;
 
     // The KR-37 follows the KR-67 Ifrit: every hangar that lists it lists the KR-37 too, and faction supply is copied
     // from it. Darkreach and Tarantula bays took the KR-37 before it followed the Ifrit, so they keep it.

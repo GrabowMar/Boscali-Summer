@@ -42,9 +42,6 @@ internal sealed partial class StatusPanel
     private Canvas rootCanvas;
     private RectTransform canvasRect;
     private RectTransform root;
-
-    internal Transform Root => root;
-    internal RectTransform PageRect => pageSurfaces[0]?.Body?.Rect;
     private CanvasGroup rootGroup, shellGroup;
     private AvVector shellVector;
     private ScopeCanvas shellCanvas;

@@ -53,20 +53,6 @@ namespace BoscaliSummer.Core.Game
         private static int SceneKey() => Datum.origin != null ? Datum.origin.GetInstanceID()
             : UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
 
-        internal static void ResetShared()
-        {
-            sharedBuilding = false;
-            sharedScene = -1;
-            if (shared != null)
-            {
-                shared.Ready = false;
-                shared.PositionCount = 0;
-                shared.occupied.Clear();
-                shared.points = Array.Empty<Vector2>();
-                shared.heights = Array.Empty<float>();
-            }
-        }
-
         internal static IEnumerator EnsureShared(float requestedCellSize)
         {
             ForestIndex idx = Shared;

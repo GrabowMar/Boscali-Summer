@@ -21,7 +21,6 @@ public sealed class AvFrame : MaskableGraphic
     public Color FillColor = new Color(0f, 0f, 0f, 0.5f);
     public Color StrokeColor = Color.white;
     public Color BracketColor = Color.white;
-    public Color ShadowColor = new Color(0f, 0f, 0f, 0.4f);
     public Color LeftBarColor = Color.clear;
     public Color BottomBarColor = Color.clear;
     public Color TopSpecularColor = Color.clear;
@@ -446,24 +445,6 @@ public sealed class AvGaugeGraphic : MaskableGraphic
         vh.AddVert(new Vector3(x0, y1), left, Vector4.zero);
         vh.AddVert(new Vector3(x1, y1), right, Vector4.zero);
         vh.AddVert(new Vector3(x1, y0), right, Vector4.zero);
-        vh.AddTriangle(c, c + 1, c + 2);
-        vh.AddTriangle(c, c + 2, c + 3);
-    }
-}
-
-public sealed class AvQuadGraphic : MaskableGraphic
-{
-    protected override void OnPopulateMesh(VertexHelper vh) => vh.Clear();
-
-    public static void Emit(VertexHelper vh, Rect r, float x, float y, float w, float h,
-        Color topLeft, Color topRight, Color bottomRight, Color bottomLeft)
-    {
-        float x0 = r.xMin + x, x1 = x0 + w, y1 = r.yMax - y, y0 = y1 - h;
-        int c = vh.currentVertCount;
-        vh.AddVert(new Vector3(x0, y0), bottomLeft, Vector4.zero);
-        vh.AddVert(new Vector3(x0, y1), topLeft, Vector4.zero);
-        vh.AddVert(new Vector3(x1, y1), topRight, Vector4.zero);
-        vh.AddVert(new Vector3(x1, y0), bottomRight, Vector4.zero);
         vh.AddTriangle(c, c + 1, c + 2);
         vh.AddTriangle(c, c + 2, c + 3);
     }

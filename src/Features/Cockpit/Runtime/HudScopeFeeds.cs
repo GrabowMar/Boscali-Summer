@@ -480,8 +480,6 @@ internal sealed class ShotBook
         return null;
     }
 
-    public ShotRec Ensure(Missile m, float now) => Of(m.GetInstanceID()) ?? Launched(m, m.GetWeaponInfo(), now);
-
     public ShotRec Launched(Missile m, WeaponInfo info, float now)
     {
         if (m == null || (recs.Count >= MaxRecs && !Prune())) return null;

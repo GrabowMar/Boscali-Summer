@@ -117,8 +117,6 @@ internal struct SnapshotRevision
 {
     private const uint Offset = 2166136261u, Prime = 16777619u;
     private uint state;
-
-    public static SnapshotRevision Start() => new SnapshotRevision { state = Offset };
     public void Add(bool value) => Mix(value ? 1u : 0u);
     public void Add(int value) => Mix(unchecked((uint)value));
     public void Add(uint value) => Mix(value);
@@ -162,7 +160,6 @@ internal readonly struct AuthorizationView
     public const byte NoPrerequisite = AuthorizationCatalog.NoPrerequisite;
     public const byte BlockNone = 0;
     public const byte BlockGrade = 1;
-    public const byte BlockCap = 2;
     public const byte BlockPoints = 3;
 
     public readonly byte Id;
@@ -651,11 +648,9 @@ internal static class EmblemMarks
                 planes[mark] = art;
                 return art;
             }
-            catch (Exception e) { LoadError = e.Message; return null; }
+            catch (Exception) { return null; }
         }
     }
-
-    internal static string LoadError { get; private set; }
 
     // The packed emblem art (EAR2/EAR3), handed in by the runtime so this layer never touches the asset loader.
     internal static Func<byte[]> Source;
@@ -671,7 +666,6 @@ internal static class EmblemMarks
             deltaEncoded = false;
             count = -1;
             unit = 0f;
-            LoadError = null;
         }
     }
 
@@ -699,7 +693,7 @@ internal static class EmblemMarks
                     }
                 }
             }
-            catch (Exception e) { LoadError = e.Message; found = 0; }
+            catch (Exception) { found = 0; }
             count = found;
         }
     }
@@ -1246,12 +1240,6 @@ internal sealed class ContactWatch
     public bool Ground;
 
     public void Clear() => known = 0;
-
-    public void Forget(uint id)
-    {
-        int k = IndexOf(id);
-        if (k >= 0) RemoveAt(k);
-    }
 
     public bool Considers(bool air, float distance) =>
         (air || Ground) && distance <= (air ? AirRange : GroundRange) * ForgetFactor;

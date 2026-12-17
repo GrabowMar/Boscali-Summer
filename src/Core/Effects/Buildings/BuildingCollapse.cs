@@ -14,7 +14,7 @@ internal sealed class BuildingCollapse
         internal GlobalPosition Center;
         internal Vector2 Half;
         internal float Width, Height, LastHit;
-        internal int Stage, OwnerId;
+        internal int Stage;
         internal uint Seed;
     }
 
@@ -428,7 +428,6 @@ internal sealed class BuildingCollapse
                     Height = slot.Height,
                     Stage = slot.Stage,
                     LastHit = slot.LastHit,
-                    OwnerId = slot.OwnerId,
                     Seed = slot.Seed
                 });
             }

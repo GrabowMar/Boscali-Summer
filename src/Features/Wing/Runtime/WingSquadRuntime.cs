@@ -382,17 +382,6 @@ internal sealed class WingSquadService : WingRosterState.ISquadHandler
     public Sprite PersonnelPortrait(string name, string callsign, PortraitRole role, int faction = -1) =>
         WingSquad.PersonnelPortrait(name, callsign, role, faction);
 
-    public Aircraft[] SpawnWingAt(Aircraft target, FactionHQ enemyHq, int seed, int tier,
-        int count, string callsign, float ingressX, float ingressZ) =>
-        WingSquad.SpawnWingAt(target, enemyHq, seed, tier, count, callsign, ingressX, ingressZ);
-
-    public bool SetWingTarget(Aircraft[] wing, Aircraft target) => WingSquad.SetTarget(wing, target);
-    public void ReleaseWing(Aircraft[] wing, bool destroy) => WingSquad.ReleaseWing(wing, destroy);
-    public void Chatter(string callsign, string context, string message) => WingSquad.Chatter(callsign, context, message);
-    public int SurvivorStatus(PersistentID aircraftId) => WingSquad.SurvivorStatus(aircraftId);
-    public bool RecoverSurvivor(PersistentID aircraftId) => WingSquad.RecoverSurvivor(aircraftId);
-    public int AbilityMask(Aircraft aircraft) => WingSurvivalPerks.AceAbilityMask(aircraft);
-
     public Sprite PortraitForSelection(int body, int face, int hair, int uniform,
         int accessory, int backdrop, bool preview = false) =>
         WingSquad.PortraitForSelection(body, face, hair, uniform, accessory, backdrop, preview);

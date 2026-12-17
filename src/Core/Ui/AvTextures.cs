@@ -10,22 +10,13 @@ public static class AvTextures
 {
     private const int MaxBytes = 2 << 20;
 
-    private static Texture2D anodizedBezel, headerCarbon, phosphorScope, glassCoat;
-    private static bool anodizedAttempted, headerAttempted, phosphorAttempted, glassAttempted;
-
-    public static Texture2D AnodizedBezel =>
-        Load(ref anodizedBezel, ref anodizedAttempted, "NOAvionics.tex.anodized-bezel.png", TextureWrapMode.Repeat);
-
-    public static Texture2D HeaderCarbon =>
-        Load(ref headerCarbon, ref headerAttempted, "NOAvionics.tex.header-carbon.png", TextureWrapMode.Clamp);
+    private static Texture2D  phosphorScope;
+    private static bool  phosphorAttempted;
 
     public static Color ScopeTint => Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), AvInk.Ink, 0.45f);
 
     public static Texture2D PhosphorScope =>
         Load(ref phosphorScope, ref phosphorAttempted, "NOAvionics.tex.phosphor-scope.png", TextureWrapMode.Clamp);
-
-    public static Texture2D GlassCoat =>
-        Load(ref glassCoat, ref glassAttempted, "NOAvionics.tex.glass-coat.png", TextureWrapMode.Clamp);
 
     public static RawImage AttachBacking(
         RectTransform parent,

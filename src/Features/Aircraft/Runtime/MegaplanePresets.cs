@@ -366,13 +366,6 @@ internal static class MegaplanePresets
             return result;
         }
 
-        internal void CycleFighterKit()
-        {
-            MegaplaneFighterKit next = (MegaplaneFighterKit)(((int)CurrentFighterKit + 1) % 3);
-            CurrentFighterKit = next;
-            UpdateVisualState();
-        }
-
         private void UpdateCardVisibility(MegaplaneRole role)
         {
             if (weaponSelectors == null || strip == null || hiddenHolder == null) return;

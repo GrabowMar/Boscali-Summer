@@ -50,7 +50,7 @@ internal static class MenuText
     public const string Dot = " \u00b7 ";
     public const string Times = "\u00d7";
 
-    public const int LabelCap = 32, StateCap = 40;
+    public const int LabelCap = 32;
 
     public static string Upper(string text, int max = LabelCap)
     {
@@ -93,43 +93,9 @@ internal static class MenuText
     public static string Plural(int n, string one, string many) => n + " " + (n == 1 ? one : many);
 }
 
-internal readonly struct MenuHintParts
-{
-    public MenuHintParts(string mode, string live, string back, bool warn) { Mode = mode; Live = live; Back = back; Warn = warn; }
-    public string Mode { get; }
-    public string Live { get; }
-    public string Back { get; }
-    public bool Warn { get; }
-}
-
-internal readonly struct MenuReadout
-{
-    public MenuReadout(string title, string desc) { Title = title; Desc = desc; }
-    public string Title { get; }
-    public string Desc { get; }
-}
-
 internal static class MenuHint
 {
     public static string BackGlyph(MenuDevice d) => d == MenuDevice.Mouse ? "RMB" : d == MenuDevice.Pad ? "STICK" : "BKSP";
-    public static string Press(MenuDevice d) => d == MenuDevice.Pad ? "PRESS" : d == MenuDevice.Mouse ? "CLICK" : "ENTER";
-    public static string RowLabel(MenuRow r) => (r.Verb != null ? r.Verb + " " : "") + r.Label;
-
-    public static string RootLine(MenuController c)
-    {
-        int count = c.Model != null ? c.Model.Categories.Count : 8;
-        string keys = "1\u2013" + Math.Min(9, count);
-        if (c.Device == MenuDevice.Pad)
-            return (c.PadSteps ? "HAT LEFT/RIGHT" : "STICK") + " \u00b7 AIM CATEGORY \u00b7 CANCEL CLOSE";
-        if (c.Mode == MenuMode.Hold)
-        {
-            string rel = c.OpenKeyName.Length > 0 && c.OpenKeyName.Length <= 4 ? "RELEASE " + c.OpenKeyName : "RELEASE";
-            return "POINT OR " + keys + " \u00b7 " + rel + " LATCH \u00b7 ESC CLOSE";
-        }
-        if (c.Recalled != null)
-            return "CLICK OR " + keys + " \u00b7 SPACE " + c.Recalled.Label + " \u00b7 ESC CLOSE";
-        return "CLICK OR " + keys + " \u00b7 ESC CLOSE";
-    }
 
     public static string DockFooter(MenuController c, out bool warn, out bool danger)
     {
@@ -169,29 +135,6 @@ internal static class MenuHint
         if (c.Device == MenuDevice.Key)
             return (num.Length > 0 ? "\u2191\u2193 ROW \u00b7 " + num + " \u00b7 " : "") + "\u2190\u2192 RING \u00b7 BKSP BACK";
         return (num.Length > 0 ? "CLICK OR " + num + " \u00b7 " : "CLICK \u00b7 ") + "RMB BACK \u00b7 ESC CLOSE";
-    }
-
-    public static MenuHintParts Parts(MenuController c)
-    {
-        bool hold = c.Mode == MenuMode.Hold, pad = c.Device == MenuDevice.Pad;
-        bool warn = false, danger = false;
-        string line = c.Cat < 0 ? RootLine(c) : DockFooter(c, out warn, out danger);
-        string back = pad ? (c.Cat >= 0 ? "CANCEL \u00b7 BACK" : "CANCEL \u00b7 CLOSE")
-            : BackGlyph(c.Device) + " BACK \u00b7 ESC CLOSE";
-        return new MenuHintParts(hold ? "HOLD" : "LATCHED", line, back, c.Cat >= 0 && (warn || danger));
-    }
-
-    public static string FooterLeft(MenuController c) =>
-        c.Cat >= 0 ? DockFooter(c, out _, out _) : RootLine(c);
-
-    public static string FooterRight(MenuController c) => "";
-
-    public static MenuReadout? Readout(MenuController c)
-    {
-        MenuRow row = c.FocusedRow;
-        if (row == null) return null;
-        if (row == MenuRow.BackRow) return new MenuReadout("BACK", "BACK TO " + (c.Category != null ? c.Category.Label : ""));
-        return new MenuReadout(RowLabel(row), row.IsBlocked ? row.BlockedText : row.Desc);
     }
 
     public static string Crumb(MenuController c) => c.Sub != null ? c.Category.Crumb : "";
@@ -270,8 +213,6 @@ internal readonly struct IconPoly
     }
 
     public IconOp Op { get; }
-    public bool Closed => Op == IconOp.Closed || Op == IconOp.Filled;
-    public bool Filled => Op == IconOp.Filled;
     public float[] Points { get; }
 }
 

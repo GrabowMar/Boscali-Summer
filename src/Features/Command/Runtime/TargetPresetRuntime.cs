@@ -32,8 +32,6 @@ internal static class TargetPresetRuntime
 
     public static int CatalogCount => BuiltInCount + library.Count;
 
-    public static bool IsBuiltIn(int index) => index >= 0 && index < BuiltInCount;
-
     public static bool CatalogContains(string name)
     {
         if (string.IsNullOrEmpty(name)) return false;
@@ -356,7 +354,6 @@ internal sealed class TargetPresetHotkeys : MonoBehaviour, ISceneService
 
 internal sealed class TargetPresetRadialPage : IRadialMenuPage
 {
-    public string Title => "TGT PRESETS";
 
     public int EntryCount
     {

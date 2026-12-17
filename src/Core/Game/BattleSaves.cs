@@ -62,10 +62,6 @@ namespace BoscaliSummer.Core.Game
         private static readonly Dictionary<string, (Func<JToken> Capture, Action<JToken> Restore)> parts =
             new Dictionary<string, (Func<JToken>, Action<JToken>)>(StringComparer.Ordinal);
 
-        /// <summary>True while the running mission came from a battle save: a module that raises units or seeds state at
-        /// mission start skips that, because the save already holds what survived.</summary>
-        internal static bool Loaded => IsSave(MissionManager.CurrentMission);
-
         internal static bool IsSave(Mission mission) =>
             group != null && mission != null && mission.LoadKey.HasValue && ReferenceEquals(mission.LoadKey.Value.Group, group);
 

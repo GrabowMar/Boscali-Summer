@@ -650,38 +650,6 @@ internal static class EnvWeatherArt
         AvStrokes.Line(b, cx - x, cy + y, cx + x, cy - y, width, col);
     }
 
-    public static void Mist(AvQuadBuffer b, float cx, float cy, float width, Rgba col)
-    {
-        AvStrokes.Line(b, cx - 11f, cy + 6f, cx + 9f, cy + 6f, width, col);
-        AvStrokes.Line(b, cx - 8f, cy, cx + 12f, cy, width, col);
-        AvStrokes.Line(b, cx - 11f, cy - 6f, cx + 9f, cy - 6f, width, col);
-    }
-
-    public static void Disc(AvQuadBuffer b, float cx, float cy, float rad, Rgba col, int segments = 16)
-    {
-        int pairs = segments / 2;
-        if (pairs < 1) pairs = 1;
-        float step = Mathf.PI * 2f / (pairs * 2);
-        for (int i = 0; i < pairs; i++)
-        {
-            float a0 = i * 2 * step, a1 = a0 + step, a2 = a1 + step;
-            b.Add(
-                cx, cy,
-                cx + Mathf.Cos(a0) * rad, cy + Mathf.Sin(a0) * rad,
-                cx + Mathf.Cos(a1) * rad, cy + Mathf.Sin(a1) * rad,
-                cx + Mathf.Cos(a2) * rad, cy + Mathf.Sin(a2) * rad,
-                col, col, col, col);
-        }
-    }
-
-    public static void CloudFilled(AvQuadBuffer b, float cx, float cy, Rgba col)
-    {
-        Disc(b, cx - 7f, cy - 1f, 5f, col, 16);
-        Disc(b, cx, cy + 3f, 7f, col, 16);
-        Disc(b, cx + 8f, cy - 1f, 5f, col, 16);
-        AvStrokes.Fill(b, cx - 7f, cy - 6f, 15f, 5f, col);
-    }
-
     public static void DrawRegime(AvQuadBuffer b, float w, float h, WeatherRegimeType kind, bool snow, Rgba col)
     {
         float stroke = Mathf.Clamp(Mathf.Min(w, h) * 0.07f, 1.4f, 3.8f);

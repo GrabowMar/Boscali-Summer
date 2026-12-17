@@ -107,8 +107,6 @@ internal sealed class WorldModule : FeatureModule
         WeatherState.BindEnvironment(weather.TryGet);
         WeatherState.BindSampler(weather.TrySampleView);
         WeatherState.BindCanopyGlass(CanopyGlassView.Resolve);
-        WeatherState.CloudVolume.Bind(CloudVolumeView.GetNoise, CloudVolumeView.HasResolved, CloudVolumeView.TryGetLight);
-        WeatherState.Director.Bind(weather.Hold, weather.Resume, weather.OpenConsole);
         WeatherState.ReducedFlashes = () => weatherSettings.ReducedFlashes.Value;
 
         SceneManager.sceneLoaded += OnSceneLoaded;

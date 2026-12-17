@@ -458,15 +458,6 @@ internal static class Kr37Visuals
         }
         return Kr37LiveryKind.BdfDigitalGrey;
     }
-
-    internal static void SetLayerRecursively(GameObject root, int layer)
-    {
-        if (root == null) return;
-        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-        {
-            if (t != null) t.gameObject.layer = layer;
-        }
-    }
 }
 
 [DefaultExecutionOrder(100)]

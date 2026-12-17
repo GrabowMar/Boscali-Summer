@@ -130,12 +130,6 @@ internal static class WingLedger
         WingLog.Logger?.LogInfo($"[Economy] {aircraft.definition.unitName} home: {CallCost.Money(charge.Quote.Charge)} back");
     }
 
-    public static void Forget(Aircraft aircraft)
-    {
-        if (aircraft == null) return;
-        Forget(aircraft.persistentID);
-    }
-
     public static void Forget(PersistentID id) => paid.Remove(id);
 }
 

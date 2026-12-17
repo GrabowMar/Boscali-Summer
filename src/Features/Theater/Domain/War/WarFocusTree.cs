@@ -10,13 +10,6 @@ internal sealed class WarSideFocusState
     public int ActiveFocusId;
     public float ActiveElapsedSec;
     public ulong CompletedMask;
-
-    public void Reset()
-    {
-        ActiveFocusId = 0;
-        ActiveElapsedSec = 0f;
-        CompletedMask = 0UL;
-    }
 }
 
 /// <summary>What a focus gives. Stats before <see cref="Synthetic"/> last for the war; the rest are paid once on completion.</summary>

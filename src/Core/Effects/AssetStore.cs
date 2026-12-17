@@ -215,39 +215,6 @@ internal static class AssetStore
         return created;
     }
 
-    public static bool TryDecodeSprite(byte[] data, int maxDimension, string name, out Texture2D texture, out Sprite sprite)
-    {
-        texture = null;
-        sprite = null;
-        if (data == null || maxDimension <= 0 || !TryReadImageDimensions(data, maxDimension, out int width, out int height))
-            return false;
-
-        var decoded = new Texture2D(2, 2, TextureFormat.RGBA32, false, false)
-        {
-            name = name,
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp,
-            hideFlags = HideFlags.HideAndDontSave
-        };
-        if (!ImageConversion.LoadImage(decoded, data, true) || decoded.width != width || decoded.height != height)
-        {
-            UnityEngine.Object.Destroy(decoded);
-            return false;
-        }
-        Sprite created = UnityEngine.Sprite.Create(decoded, new Rect(0f, 0f, decoded.width, decoded.height),
-            new Vector2(0.5f, 0.5f), 100f);
-        if (created == null)
-        {
-            UnityEngine.Object.Destroy(decoded);
-            return false;
-        }
-        created.name = name + "Sprite";
-        created.hideFlags = HideFlags.HideAndDontSave;
-        texture = decoded;
-        sprite = created;
-        return true;
-    }
-
     public static AudioClip Wav(string logicalName, string clipName = null, int maxBytes = 2 * 1024 * 1024)
     {
         if (string.IsNullOrEmpty(logicalName) || maxBytes <= 0) return null;

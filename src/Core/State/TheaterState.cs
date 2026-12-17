@@ -158,58 +158,6 @@ internal static class TheaterWords
         _ => "WITHDRAWING",
     };
 
-    internal static string Empty(TheaterEmptyReason reason, float seconds)
-    {
-        string n = Seconds(seconds);
-        return reason switch
-        {
-            TheaterEmptyReason.StaffOff => "STAFF OFF - enable WAR SPINE in F1 and restart",
-            TheaterEmptyReason.HostLacksModule => "HOST HAS NO STAFF - ask the host to enable WAR SPINE",
-            TheaterEmptyReason.NoFaction => "NO FACTION - take a seat on a side to see its war",
-            TheaterEmptyReason.WaitingForHost => "WAITING FOR HOST - the first war report has not arrived yet",
-            TheaterEmptyReason.FirstReview => "FIRST REVIEW IN " + n + " S - surveying fronts",
-            TheaterEmptyReason.NoFronts => "NO FRONT TO WORK - no contested ground yet",
-            TheaterEmptyReason.NoGroundWar => "NO GROUND WAR HERE - fly sorties from MIS JOBS",
-            TheaterEmptyReason.NoFriendlyGroundNearFront => "NO GROUND FORCE NEAR ANY FRONT - bring ground units within 20 km",
-            TheaterEmptyReason.FrontsQuiet => "ALL QUIET - held ground, no hostile contact",
-            TheaterEmptyReason.PostureTooCautious => "POSTURE TOO CAUTIOUS - raise posture for assaults",
-            TheaterEmptyReason.CalledOff => "FRONT CALLED OFF - back in " + n + " S",
-            TheaterEmptyReason.StaffFault => "STAFF FAULT - see the BepInEx log",
-            TheaterEmptyReason.OperationLive => "OPERATION UNDER WAY - pick another front to redirect it",
-            TheaterEmptyReason.TacticsOff => "GROUND STEERING OFF - SET SERVER > THEATER OPS > FRONTLINE TACTICS",
-            TheaterEmptyReason.RtsOwnsOrders => "GROUND CONTROL RTS COMMANDS THE GROUND - GIVE ORDERS FROM THE RTS",
-            TheaterEmptyReason.NoTerritoryField => "NO FRONT LINE DRAWN - enable PROGRESSION in F1 and restart",
-            _ => "",
-        };
-    }
-
-    internal static string Command(TheaterCommandCode code, string detail, float lockSeconds) => code switch
-    {
-        TheaterCommandCode.Accepted => "STAFF UPDATED",
-        TheaterCommandCode.StaleChoice => "CHOICE CHANGED - REVIEW CURRENT OPTIONS",
-        TheaterCommandCode.Locked => "LOCKED " + (string.IsNullOrEmpty(detail) ? "" : "BY " + detail.ToUpperInvariant() + " ") + "FOR " + Seconds(lockSeconds) + " S",
-        TheaterCommandCode.RateLimited => "ONE COMMAND PER HALF SECOND",
-        TheaterCommandCode.Invalid => "COMMAND NOT UNDERSTOOD",
-        TheaterCommandCode.NoOperation => "NO OPERATION TO CALL OFF",
-        TheaterCommandCode.SessionChanged => "MISSION OR FACTION CHANGED - REFRESHING",
-        TheaterCommandCode.Unconfirmed => "HOST DID NOT ANSWER - REFRESHING",
-        TheaterCommandCode.NotAllowed => "STAFF NOT RUNNING",
-        _ => "",
-    };
-
-    internal static string Wave(WaveBlock block) => block switch
-    {
-        WaveBlock.SwitchedOff => "WAVES SWITCHED OFF BY THE HOST",
-        WaveBlock.NoSorties => "SORTIES ARE OFF ON THIS HOST",
-        WaveBlock.MissionForbids => "THIS MISSION FORBIDS PURCHASED WAVES",
-        WaveBlock.NoOperation => "NO OPERATION - PICK A FRONT TO EARN A WAVE",
-        WaveBlock.NoDepot => "NO DEPOT LEFT TO DELIVER A WAVE",
-        WaveBlock.NoGroup => "NO COMBAT CONVOY GROUP DEFINED",
-        WaveBlock.Cooling => "CONVOY GROUP COOLING DOWN",
-        WaveBlock.PoolShort => "POOL TOO SHORT FOR THE WAVE",
-        _ => "",
-    };
-
     internal static string Threat(byte level, TheaterThreatWhy why)
     {
         if (level == 0) return "-";

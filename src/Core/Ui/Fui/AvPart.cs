@@ -53,7 +53,6 @@ public static class AvInk
     public static Color Surface => AvTheme.Unity(AvStyleHost.Palette.Surface);
     public static Color Ground => AvTheme.Unity(AvStyleHost.Palette.Ground);
     public static Color Key => AvTheme.Unity(AvStyleHost.Palette.Key);
-    public static Color Effort => AvTheme.Unity(AvStyleHost.Palette.Effort);
 
     public static Color State(AvState s) => AvTheme.Unity(AvStyleHost.Palette.State(s));
 }

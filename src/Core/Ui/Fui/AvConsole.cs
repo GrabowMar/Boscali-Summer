@@ -48,12 +48,7 @@ public sealed class AvConsole
     private AvTabBar tabs;
     private AvPart headerBand, headerRight;
     private float headerRightMaxW = 200f;
-    private AvPart pageBand;
-    private int bandPage = -1;
-    private float bodyHeight, bodyTop, footerHeight;
-
-    // A console whose page sizes its rows to the viewport: a host gives it the full height, never its content height.
-    public bool FillHeight;
+    private float bodyHeight, footerHeight;
     private readonly string id;
 
     private static readonly List<AvConsole> all = new List<AvConsole>(16);
@@ -163,7 +158,6 @@ public sealed class AvConsole
     }
 
     public static Func<string, string> KeyName;
-    internal static Func<string, AvIcon> KeyGlyph;
     public static Func<string, bool> PressKey;
 
     private static readonly Dictionary<string, AvConsole> byId = new Dictionary<string, AvConsole>(16);
@@ -259,25 +253,7 @@ public sealed class AvConsole
         Layout();
     }
 
-    internal void PageBand(int page, AvPart band)
-    {
-        bandPage = page;
-        pageBand = band;
-        Ticker.Register(band);
-        Layout();
-    }
-
     public void Relayout() => Layout();
-
-    // The height that shows the open page whole, chrome included, capped at room. A page with grow parts and a
-    // FillHeight console take all of the room.
-    public float FitHeight(float room)
-    {
-        if (FillHeight || CurrentPage < 0) return room;
-        AvFlow page = flows[CurrentPage];
-        page.Settle();
-        return page.Grows ? room : Mathf.Min(room, bodyTop + page.ContentHeight + footerHeight);
-    }
 
     public void SetHeight(float value)
     {
@@ -323,7 +299,6 @@ public sealed class AvConsole
         if (changed)
         {
             AvTip.Dismiss();
-            if (pageBand != null) Layout();
             PageChanged?.Invoke(index);
         }
 
@@ -426,19 +401,7 @@ public sealed class AvConsole
             y += 22f + 6f;
         }
 
-        bool usePageBand = pageBand != null && CurrentPage == bandPage;
-        if (pageBand != null)
-        {
-            pageBand.SetShown(usePageBand);
-            foreach (AvMetric metric in metrics) metric.SetShown(!usePageBand);
-        }
-        if (usePageBand)
-        {
-            float bandH = pageBand.Measure(inner);
-            pageBand.Place(new AvSlot(pad, y, inner, bandH));
-            y += bandH + 5f;
-        }
-        else if (metrics.Length > 0)
+        if (metrics.Length > 0)
         {
             float mw = AvFlowMath.ColumnWidth(inner, metrics.Length, 2f);
             float mh = metrics[0].Measure(mw);
@@ -451,7 +414,6 @@ public sealed class AvConsole
         float bodyH = Mathf.Max(0f, height - footerH - y);
         AvLay.Place(bodyRect, 0f, y, width, bodyH);
         bodyHeight = bodyH;
-        bodyTop = y;
         footerHeight = footerH;
         scrollView.Place(width, bodyH);
         foreach (AvFlow f in flows) f.ViewportHeight = bodyH;

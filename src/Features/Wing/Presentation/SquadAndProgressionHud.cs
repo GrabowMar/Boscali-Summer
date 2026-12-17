@@ -57,22 +57,6 @@ internal static class EmblemRenderer
         catch (Exception e) { ModLog.WarnOnce("EmblemRenderer.ScanFiles", e); return Array.Empty<string>(); }
     }
 
-    public static Sprite Procedural(EmblemDesign design)
-    {
-        if (designs.TryGetValue(design, out Sprite cached) && cached != null) return cached;
-        if (designs.Count >= MaximumCachedDesigns && designOrder.Count > 0)
-        {
-            EmblemDesign oldest = designOrder.Dequeue();
-            if (designs.TryGetValue(oldest, out Sprite evicted) && evicted != null)
-            { UnityEngine.Object.Destroy(evicted.texture); UnityEngine.Object.Destroy(evicted); }
-            designs.Remove(oldest);
-        }
-        Sprite sprite = Wrap(Card(design));
-        if (!designs.ContainsKey(design)) designOrder.Enqueue(design);
-        designs[design] = sprite;
-        return sprite;
-    }
-
     public static byte[] PaintPixels(EmblemDesign design, EmblemFinish finish)
     {
         var pixels = new byte[PaintSize * PaintSize * 4];

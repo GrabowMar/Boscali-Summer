@@ -25,8 +25,6 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
     {
         internal GameObject Owner;
         internal int OwnerId;
-        internal MapBuilding MapBuilding;
-        internal Building UnitBuilding;
         internal Collider Collider;
         internal float Wear, GunWear, LastHit, LastWear, NextDrizzle, Height;
         internal int Hits, Stage, BreachCount, BreachNext;
@@ -773,8 +771,6 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         {
             Owner = owner,
             OwnerId = ownerId,
-            MapBuilding = map,
-            UnitBuilding = unit,
             LastHit = Now,
             LastWear = Now
         };

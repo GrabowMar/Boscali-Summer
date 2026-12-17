@@ -101,26 +101,10 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
     private bool shadersAttempted;
 
     internal static NightVisionLook Live { get; private set; }
-    internal EffectsSettings Settings => settings;
 
     public void Configure(EffectsSettings config) => settings = config;
 
     private void Awake() => Live = this;
-
-    internal Dictionary<string, object> Readout()
-    {
-        GameAccess.TryGetNightVisionState(out bool selected, out bool active);
-        return new Dictionary<string, object>
-        {
-            { "ok", true }, { "look", settings != null ? settings.NightVisionLook.Value.ToString() : "none" },
-            { "selected", selected }, { "active", active }, { "ownsGain", NightVisionLink.OwnsGain },
-            { "gating", NightVisionLink.Gating }, { "gainStep", NightVisionLink.GainStep }, { "legend", NightVisionLink.Legend },
-            { "ev", gain.Ev }, { "metered", pass != null && pass.Metered }, { "mean", pass != null ? pass.Mean : 0f },
-            { "peak", pass != null ? pass.Peak : 0f }, { "passAge", pass != null ? Time.frameCount - pass.ExecutedFrame : -1 },
-            { "hot", pass != null ? pass.Hot.Count : 0 }, { "draws", pass != null ? pass.Draws : 0 },
-            { "exposure", color != null ? color.postExposure.value : 0f }, { "saturation", color != null ? color.saturation.value : 0f },
-        };
-    }
 
     public void ResetForScene()
     {

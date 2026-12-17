@@ -40,13 +40,6 @@ public sealed class AvCard : AvPart
         Restyle();
     }
 
-    public void SetTitleRole(AvTextRole role)
-    {
-        if (title == null) return;
-        AvType.Apply(title, role);
-        AvText.Fit(title, false);
-    }
-
     public override float Measure(float width)
     {
         Flow.EnsureLayout(width);

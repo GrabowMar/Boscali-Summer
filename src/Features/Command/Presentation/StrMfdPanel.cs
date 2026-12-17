@@ -61,7 +61,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private bool lastHostBandShown;
     private float lastHostBandHeight;
 
-    internal StrMfdPanel(CommandSettings config, IStrHub strHub)
+    internal StrMfdPanel(CommandSettings config)
         : base(MfdSlots.Str, MfdStrings.Theater.Title, "BoscaliStrategic.Screen", true, MfdMount.Claim,
             (AvIcon.Swords, "ARMY"),
             (AvIcon.BuildingFactory, "PRODUCTION"),
@@ -70,7 +70,6 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         Rail = new MfdRailInfo(MfdStrings.Theater.TitleUpper, AvIcon.Territory, MfdRailGroup.War, 0);
         settings = config;
-        _ = strHub;
     }
 
     public override bool Enabled =>
@@ -649,13 +648,6 @@ internal sealed partial class StrMfdPanel : MfdPage
         Refresh();
     }
 
-    private void FocusZone(int zoneId)
-    {
-        if (zoneId == 0 || !WarState.TryGetZone(zoneId, out WarZoneView zone)) return;
-        CommandOverlayState.MapProjection.Focus(zone.X, zone.Z);
-        AvUiSound.Play(AvUiCue.Press);
-    }
-
     private WarFrontView FindFront(int frontId)
     {
         if (frontId == 0) return default;
@@ -670,18 +662,6 @@ internal sealed partial class StrMfdPanel : MfdPage
         for (int i = 0; i < scratch.Brigades.Count; i++)
             if (scratch.Brigades[i].Id == brigadeId) return scratch.Brigades[i];
         return default;
-    }
-
-    private static string HqStatus(in WarFrontView front, float gameTime, out AvState state)
-    {
-        float frozen = Mathf.Max(0f, front.FrozenUntilGameTime - gameTime);
-        if (!front.HqAlive || frozen > 0.5f)
-        {
-            state = AvState.Danger;
-            return frozen > 0.5f ? "HQ LOST " + AvNum.Clock(Mathf.Ceil(frozen)) : MfdStrings.Theater.HqLost;
-        }
-        state = AvState.Ready;
-        return MfdStrings.Theater.HqOk;
     }
 
     // Shared Header Right: Seat status pill + Take/Release button + Fold Drawer icon button.

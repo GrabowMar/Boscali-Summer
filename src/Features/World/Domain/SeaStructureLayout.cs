@@ -26,7 +26,6 @@ internal sealed class HitPoint
     public bool Broken { get; internal set; }
 
     public float Fraction => Capacity > 0f ? Math.Clamp(Health / Capacity, 0f, 1f) : 0f;
-    public float Damage => 1f - Fraction;
 }
 
 internal sealed class HitPointModel
@@ -211,7 +210,7 @@ internal sealed class SeaLayout
                     {
                         piece.Vertices[v] = Vec(r);
                         piece.Normals[v] = new Vector3(r.ReadSByte() / 127f, r.ReadSByte() / 127f, r.ReadSByte() / 127f);
-                        r.ReadByte(); r.ReadByte(); // legacy paint, shade (unused in v2)
+                        r.ReadByte(); r.ReadByte(); // reserved paint, shade bytes
                         piece.Uv[v] = new Vector2(r.ReadSingle(), r.ReadSingle());
                     }
                     piece.Triangles = new int[r.ReadUInt32()];

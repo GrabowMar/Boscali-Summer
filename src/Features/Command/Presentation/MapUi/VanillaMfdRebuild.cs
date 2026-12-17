@@ -498,23 +498,6 @@ internal static partial class VanillaMfdRebuild
         return count;
     }
 
-    private static string NativeCategoryLabel(HUDOptions_Category category, int fallback)
-    {
-        if (category != null)
-        {
-            if (category.listUnitTypes != null && category.listUnitTypes.Count > 0 && category.listUnitTypes[0] != null)
-            {
-                string label = DefinitionClassWord(category.listUnitTypes[0], plural: true, fallback: null);
-                if (label != null) return label;
-            }
-            if (category.context == HUDOptions_Category.ButtonContext.FRIENDLY) return "FRIENDLY";
-            if (category.context == HUDOptions_Category.ButtonContext.HOSTILE) return "ENEMY";
-            if (category.label != null && !string.IsNullOrEmpty(category.label.text))
-                return category.label.text.ToUpperInvariant();
-        }
-        return fallback == 0 ? "FRIENDLY" : fallback == 1 ? "ENEMY" : "CATEGORY " + (fallback + 1);
-    }
-
     private static string NativeLabel(MonoBehaviour source, string fallback)
     {
         if (source == null) return fallback;

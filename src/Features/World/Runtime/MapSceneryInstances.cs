@@ -203,7 +203,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
         }
         else
         {
-            UploadLegacyCull();
+            UploadFallbackCull();
         }
         commands = new CommandBuffer { name = "Map scenery culling" };
         lastOrigin = new Vector3(float.NaN, float.NaN, float.NaN);
@@ -273,7 +273,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
         arguments.SetData(args);
     }
 
-    private void UploadLegacyCull()
+    private void UploadFallbackCull()
     {
         int stride = DetailRenderer.RendererOffsets.BYTE_STRIDE;
         int records = batches.Count * DetailRenderer.RendererOffsets.STRIDE_PER_RENDERER;
@@ -361,7 +361,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
         }
 
         if (cullShader != null) CullAndDrawCustom(origin, cameraPosition);
-        else CullAndDrawLegacy(origin, cameraPosition);
+        else CullAndDrawFallback(origin, cameraPosition);
     }
 
     private void CullAndDrawCustom(Vector3 origin, Vector3 cameraPosition)
@@ -501,7 +501,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
         render1.worldBounds = bounds;
     }
 
-    private void CullAndDrawLegacy(Vector3 origin, Vector3 cameraPosition)
+    private void CullAndDrawFallback(Vector3 origin, Vector3 cameraPosition)
     {
         commands.Clear();
         commands.SetGlobalVectorArray(ShaderGlobalManager.ID_Global_FrustumPlanes, planeVectors);

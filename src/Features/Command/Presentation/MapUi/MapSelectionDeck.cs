@@ -29,11 +29,6 @@ internal static class MapSelectionDeck
 
     internal static RectTransform ViewSlot => MfdMapControls.Shown ? MfdMapControls.ViewSlot : viewSlot;
 
-    internal static bool Folded => embedded ? MfdMapControls.Folded : folded;
-
-    internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
-    internal static string StatusLine => Line();
-
     private const string ChromeName = "NOAvionics.MapChrome";
 
     internal static RectTransform ChromeLayer(RectTransform viewport)

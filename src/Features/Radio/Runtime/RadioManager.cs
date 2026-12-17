@@ -82,9 +82,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public bool IsPaused => receiver != null && receiver.IsPaused;
     public RadioDial TunedDial => tunedDial;
     public float VolumeLevel => settings?.Volume.Value ?? 1f;
-    public float Elapsed => receiver?.Elapsed ?? 0f;
     public float Progress => receiver?.Progress ?? 0f;
-    public float Duration => receiver?.Duration ?? 0f;
     public string CurrentChannelName => CurrentChannel()?.Name ?? "NO STATION";
     public string CurrentChannelCode => CurrentChannel()?.Code ?? "--";
     public string CurrentTrackTitle => RadioAftermath.Active ? "STATIC / NO BROADCAST" : CurrentTrack()?.Title ?? "NO TRACK";
@@ -100,7 +98,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public bool ReceiveMilitary => settings == null || settings.ReceiveMilitary.Value;
     public bool NuclearBlackout => RadioAftermath.Active;
     public float MilitaryVolume => settings?.MilitaryVolume.Value ?? 0.9f;
-    public int LocalTrackCount => localLibrary?.TrackCount ?? 0;
 
     public void ToggleMilitary()
     {
@@ -109,7 +106,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public void NudgeMilitaryVolume(float delta) => settings.MilitaryVolume.Value = Mathf.Clamp01(MilitaryVolume + delta);
     public string GetChannelCode(int index) => index >= 0 && index < ChannelCount ? stations[index].Code : "--";
     public string GetChannelName(int index) => index >= 0 && index < ChannelCount ? stations[index].Name : string.Empty;
-    public string GetChannelIconPath(int index) => index >= 0 && index < ChannelCount ? stations[index].IconPath : string.Empty;
     public RadioDial GetChannelDial(int index) => index >= 0 && index < ChannelCount ? stations[index].Dial : RadioDial.Fm(88500);
 
     public string GetChannelSubtitle(int index)
@@ -227,14 +223,11 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             () => IsEngaged,
             () => CurrentChannelName,
             () => { if (IsEngaged) Stop(); else TogglePlayback(); },
-            SeekStation,
-            StopAll);
+            SeekStation);
         RadioState.BindExtended(
             () => ReceiveMilitary,
             ToggleMilitary,
-            () => ChannelCount,
-            GetChannelName,
-            SelectChannel);
+            () => ChannelCount);
     }
 
     public bool ReadScopeGauge(out GaugeSpec gauge)
@@ -933,7 +926,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     }
 
     private bool BroadcastBreaks => BuiltInStationRules.IsBroadcast(CurrentStationId) && settings.BroadcastTalk.Value;
-    public string NextBreakText => !RadioAftermath.Active && BroadcastBreaks ? (segmentTrack != null ? "MUSIC" : "ADVERT / NEWS") : string.Empty;
     private string CurrentStationId => CurrentChannel()?.Id ?? string.Empty;
 
     private void AdvanceDeck()

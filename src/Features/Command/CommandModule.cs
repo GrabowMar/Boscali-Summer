@@ -66,7 +66,6 @@ internal sealed class CommandModule : FeatureModule
         CommandSettings.Bind(ctx, settings);
 
         AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
-        AvConsole.KeyGlyph = code => MfdRailCatalog.For(code).Glyph;
         AvConsole.PressKey = code => MfdRail.Open(code) || (DynamicMap.mapMaximized && MfdPages.Open(code));
 
         TargetPresetRuntime.Configure(settings);
@@ -95,7 +94,7 @@ internal sealed class CommandModule : FeatureModule
         MapTool.ReadsQuickMapKeys = quickMap.HandlesKeys;
         ctx.OnTeardown(() => MapTool.ReadsQuickMapKeys = null);
 
-        ctx.AddMfdPage(new StrMfdPanel(settings, null));
+        ctx.AddMfdPage(new StrMfdPanel(settings));
 
         CommandOverlayState.MapProjection.Bind(
             () => MfdTerrainRelief.IsDrawing,
@@ -105,9 +104,7 @@ internal sealed class CommandModule : FeatureModule
             MfdMapProjection.Instance.TryGetIsLand);
         CommandOverlayState.TacticalLog.Bind(
             TacticalLog.Radio,
-            (category, text) => TacticalLog.Add(category, text),
-            () => TacticalLog.Entries,
-            () => TacticalLog.Revision);
+            () => TacticalLog.Entries);
         CommandOverlayState.GetTerrainGhost = () => settings.TerrainGhost.Value;
         CommandOverlayState.SetTerrainGhost = v => settings.TerrainGhost.Value = v;
 
@@ -139,10 +136,8 @@ internal sealed class CommandModule : FeatureModule
             CommandOverlayState.MapProjection.Unbind();
             CommandOverlayState.TacticalLog.Unbind();
             AvConsole.KeyName = null;
-            AvConsole.KeyGlyph = null;
             AvConsole.PressKey = null;
             MapSymbology.Reset();
-            MapMinis.Dispose();
             TacticalLog.Reset();
             MapControlRects.ClearDragProbes();
             StrMapToolbar.Reset();

@@ -62,12 +62,6 @@ internal sealed class SetToggleBar : AvPart
         set { if (interactable == value) return; interactable = value; hitFrame.GetComponent<AvHit>().Interactable = value; Restyle(); }
     }
 
-    public bool ShowDivider
-    {
-        get => showDivider;
-        set { if (showDivider == value) return; showDivider = value; divider.enabled = value; }
-    }
-
     public void Refresh()
     {
         bool now = get();

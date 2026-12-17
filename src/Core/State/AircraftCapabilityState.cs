@@ -39,12 +39,6 @@ internal static class AircraftCapabilityState
     public static Predicate<Aircraft> OrbitalCapableProvider { get; set; }
     public static Predicate<Aircraft> OrbitalBoosterFittedProvider { get; set; }
 
-    public static bool IsOrbitalCapable(Aircraft a) =>
-        a != null && (OrbitalCapableProvider?.Invoke(a) ?? false);
-
-    public static bool IsOrbitalBoosterFitted(Aircraft a) =>
-        a != null && (OrbitalBoosterFittedProvider?.Invoke(a) ?? false);
-
     internal static class Skylark
     {
         private static Func<bool> active;
@@ -379,25 +373,21 @@ internal static class AircraftCapabilityState
     {
         private static Func<bool> getEnabled;
         private static Action toggleEnabled;
-        private static Action cycleNow;
 
         public static bool Available => getEnabled != null;
         public static bool Enabled => getEnabled != null && getEnabled();
         public static void Toggle() => toggleEnabled?.Invoke();
-        public static void Next() => cycleNow?.Invoke();
 
-        public static void Bind(Func<bool> onGetEnabled, Action onToggle, Action onNext)
+        public static void Bind(Func<bool> onGetEnabled, Action onToggle)
         {
             getEnabled = onGetEnabled;
             toggleEnabled = onToggle;
-            cycleNow = onNext;
         }
 
         public static void Unbind()
         {
             getEnabled = null;
             toggleEnabled = null;
-            cycleNow = null;
         }
     }
 
@@ -494,8 +484,6 @@ internal static class AircraftCapabilityState
         private static Func<bool> getWingFolded;
         private static Func<string> getWingFoldBlock;
         private static Action toggleWingFold;
-        private static Func<float> getNozzleDeg;
-        private static Func<bool> isAfterburnerLocked;
         private static Func<bool> verticalSelected;
         private static Func<bool> vectoringBlocked;
         private static Action toggleVectoring;
@@ -504,8 +492,6 @@ internal static class AircraftCapabilityState
         public static bool Active => isActive != null && isActive();
         public static bool WingFolded => getWingFolded != null && getWingFolded();
         public static string WingFoldBlocked => getWingFoldBlock?.Invoke();
-        public static float NozzleDeg => getNozzleDeg != null ? getNozzleDeg() : 0f;
-        public static bool AfterburnerLocked => isAfterburnerLocked != null && isAfterburnerLocked();
         public static void ToggleWingFold() => toggleWingFold?.Invoke();
         public static bool VerticalSelected => verticalSelected != null && verticalSelected();
         public static bool VectoringBlocked => vectoringBlocked != null && vectoringBlocked();
@@ -516,8 +502,6 @@ internal static class AircraftCapabilityState
             Func<bool> onWingFolded,
             Func<string> onWingFoldBlock,
             Action onToggleWingFold,
-            Func<float> onNozzleDeg,
-            Func<bool> onAfterburnerLocked,
             Func<bool> onVerticalSelected,
             Func<bool> onVectoringBlocked,
             Action onToggleVectoring)
@@ -526,8 +510,6 @@ internal static class AircraftCapabilityState
             getWingFolded = onWingFolded;
             getWingFoldBlock = onWingFoldBlock;
             toggleWingFold = onToggleWingFold;
-            getNozzleDeg = onNozzleDeg;
-            isAfterburnerLocked = onAfterburnerLocked;
             verticalSelected = onVerticalSelected;
             vectoringBlocked = onVectoringBlocked;
             toggleVectoring = onToggleVectoring;
@@ -539,8 +521,6 @@ internal static class AircraftCapabilityState
             getWingFolded = null;
             getWingFoldBlock = null;
             toggleWingFold = null;
-            getNozzleDeg = null;
-            isAfterburnerLocked = null;
             verticalSelected = vectoringBlocked = null;
             toggleVectoring = null;
         }
@@ -556,9 +536,6 @@ internal static class AircraftCapabilityState
         private static Func<bool> overrideLatched;
         private static Func<string> keyLabel;
         private static Action toggleOverride;
-        private static Action<bool> setOverride;
-
-        public static bool Available => reader != null;
         public static bool Fitted => fitted != null && fitted();
         public static bool OverrideEngaged => overrideEngaged != null && overrideEngaged();
         public static bool OverrideLatched => overrideLatched != null && overrideLatched();
@@ -572,7 +549,6 @@ internal static class AircraftCapabilityState
         }
 
         public static void ToggleOverride() => toggleOverride?.Invoke();
-        public static void SetOverride(bool engaged) => setOverride?.Invoke(engaged);
 
         public static void Bind(
             TelemetryReader onRead,
@@ -580,8 +556,7 @@ internal static class AircraftCapabilityState
             Func<bool> onOverrideEngaged,
             Func<bool> onOverrideLatched,
             Func<string> onKeyLabel,
-            Action onToggleOverride,
-            Action<bool> onSetOverride)
+            Action onToggleOverride)
         {
             reader = onRead;
             fitted = onFitted;
@@ -589,7 +564,6 @@ internal static class AircraftCapabilityState
             overrideLatched = onOverrideLatched;
             keyLabel = onKeyLabel;
             toggleOverride = onToggleOverride;
-            setOverride = onSetOverride;
         }
 
         public static void Unbind()
@@ -598,7 +572,6 @@ internal static class AircraftCapabilityState
             fitted = overrideEngaged = overrideLatched = null;
             keyLabel = null;
             toggleOverride = null;
-            setOverride = null;
         }
     }
 

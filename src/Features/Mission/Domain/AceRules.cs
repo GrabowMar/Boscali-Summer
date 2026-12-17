@@ -82,8 +82,6 @@ internal sealed class AceRules
         Lives = t.Lives;
     }
 
-    public AceMood Tick(AceSense s, float roll01) => Tick(s, roll01, HashRoll(roll01));
-
     public AceMood Tick(AceSense s, float choiceRoll01, float durationRoll01)
     {
         if (!started)
@@ -116,12 +114,6 @@ internal sealed class AceRules
                 break;
         }
         return Mood;
-    }
-
-    private static float HashRoll(float roll01)
-    {
-        float x = roll01 * 7.13f + 0.41f;
-        return x - (float)Math.Floor(x);
     }
 
     private void Enter(AceMood mood, float now, float durationRoll01)

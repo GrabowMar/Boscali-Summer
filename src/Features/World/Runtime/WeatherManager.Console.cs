@@ -7,30 +7,8 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal sealed partial class WeatherManager
 {
     internal WeatherKey LiveKey => fieldKey;
-    internal WeatherSettings Settings => settings;
-    internal Vector2 TheaterHalfSpan => fieldSpan * 0.5f;
 
     internal bool TryMissionSeconds(out float seconds) => MissionTimeSource.TryNow(out seconds);
-
-    public bool Hold(string setPiece) => IsEnabled && setPiece switch
-    {
-        "storm" => ApplyScenario(WeatherScenario.SquallAssault),
-        "hurricane" => ApplyScenario(WeatherScenario.HurricaneEye),
-        "front" => ApplyScenario(WeatherScenario.FrontalPassage),
-        "fog" => ApplyScenario(WeatherScenario.SeaFog),
-        "wave" => ApplyScenario(WeatherScenario.MountainWave),
-        _ => false,
-    };
-
-    public void Resume()
-    {
-        if (IsEnabled) ApplyScenario(WeatherScenario.ResetAll);
-    }
-
-    public void OpenConsole()
-    {
-        if (IsEnabled && (console == null || !console.IsOpen)) ToggleConsole();
-    }
 
     public ForecastStep[] GetForecastTimeline()
     {

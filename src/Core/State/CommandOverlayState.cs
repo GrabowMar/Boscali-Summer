@@ -72,8 +72,6 @@ internal sealed class TacticalLogEntry
 {
     public const string Air = "AIR", Ground = "GROUND", RadioTraffic = "RADIO", News = "NEWS";
 
-    public static readonly string[] Categories = { Air, Ground, RadioTraffic, News };
-
     public readonly string Stamp, Category, Text;
     public readonly bool HasPlace;
     public readonly float X, Z;
@@ -166,13 +164,6 @@ internal static class CommandOverlayState
     {
         if (PendingGeneralId == generalId) return;
         PendingGeneralId = generalId;
-        CommanderModeChanged?.Invoke();
-    }
-
-    public static void SetPendingTemplateId(int templateId)
-    {
-        if (PendingTemplateId == templateId) return;
-        PendingTemplateId = templateId;
         CommanderModeChanged?.Invoke();
     }
 
@@ -394,7 +385,6 @@ internal static class CommandOverlayState
         public static int Revision => revision != null ? revision() : 0;
         public static int HostsRevision { get; private set; }
         public static UnityEngine.RectTransform TheaterVectorHost => theaterVectorHost != null ? theaterVectorHost : null;
-        public static UnityEngine.RectTransform InteractiveChromeHost => interactiveChromeHost != null ? interactiveChromeHost : null;
 
         public static void BindHosts(UnityEngine.RectTransform vectorHost, UnityEngine.RectTransform chromeHost)
         {
@@ -418,9 +408,6 @@ internal static class CommandOverlayState
             mapX = mapY = 0f;
             return false;
         }
-
-        public static bool TryWorldToCanvas(float worldX, float worldZ, out float mapX, out float mapY) =>
-            TryProject(worldX, worldZ, out mapX, out mapY);
 
         public static bool Focus(float worldX, float worldZ) => focus != null && focus(worldX, worldZ);
 
@@ -460,20 +447,14 @@ internal static class CommandOverlayState
     {
         private static readonly TacticalLogEntry[] Empty = Array.Empty<TacticalLogEntry>();
         private static Action<string> radioHandler;
-        private static Action<string, string> addHandler;
         private static Func<IReadOnlyList<TacticalLogEntry>> entriesReader;
-        private static Func<int> revisionReader;
 
         public static event Action<string> GameLine;
 
         public static IReadOnlyList<TacticalLogEntry> Entries =>
             entriesReader != null ? entriesReader() ?? Empty : Empty;
 
-        public static int Revision => revisionReader != null ? revisionReader() : 0;
-
         public static void Radio(string text) => radioHandler?.Invoke(text);
-
-        public static void Add(string category, string text) => addHandler?.Invoke(category, text);
 
         public static void PublishGameLine(string text)
         {
@@ -482,22 +463,16 @@ internal static class CommandOverlayState
 
         public static void Bind(
             Action<string> onRadio,
-            Action<string, string> onAdd,
-            Func<IReadOnlyList<TacticalLogEntry>> onEntries,
-            Func<int> onRevision)
+            Func<IReadOnlyList<TacticalLogEntry>> onEntries)
         {
             radioHandler = onRadio;
-            addHandler = onAdd;
             entriesReader = onEntries;
-            revisionReader = onRevision;
         }
 
         public static void Unbind()
         {
             radioHandler = null;
-            addHandler = null;
             entriesReader = null;
-            revisionReader = null;
         }
     }
 

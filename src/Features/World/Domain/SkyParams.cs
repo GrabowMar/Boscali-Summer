@@ -17,7 +17,7 @@ internal struct SkyLayer
     public float Top => Base + Thick;
     public bool Present => Cover >= PresentCover;
 
-    public static SkyLayer LegacyMid(float cover, float sheet)
+    public static SkyLayer MidLayer(float cover, float sheet)
     {
         float s = Scalar.Clamp01(sheet);
         float veil = WeatherMath.Smoothstep(0.4f, 1f, s), ripple = 0.7f * (1f - s);
@@ -30,7 +30,7 @@ internal struct SkyLayer
         };
     }
 
-    public static SkyLayer LegacyHigh(float cover, float veil)
+    public static SkyLayer HighLayer(float cover, float veil)
     {
         float v = Scalar.Clamp01(veil);
         float flat = WeatherMath.Smoothstep(0.6f, 1f, v), ripple = 4f * v * (1f - v);
@@ -554,7 +554,7 @@ internal static class StateTable
             Temperature = temperature, OpacityMid = 0.7f, OpacityHigh = 0.15f,
             LobeRung = Ladder.NearestLobeRung(lobe), PuffDepth = puffDepth, BaseSharp = baseSharp, BaseWobble = baseWobble,
             Dome = dome, Billow = billow, Anvil = anvil, DeckDepth = layerDepth, DeckSmooth = layerSmooth,
-            Mid = SkyLayer.LegacyMid(midCover, midSheet), High = SkyLayer.LegacyHigh(highCover, highVeil),
+            Mid = SkyLayer.MidLayer(midCover, midSheet), High = SkyLayer.HighLayer(highCover, highVeil),
         };
         SkyDerived.Apply(ref sky);
         return sky;

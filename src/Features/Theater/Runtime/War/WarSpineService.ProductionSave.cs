@@ -37,13 +37,6 @@ internal sealed partial class WarSpineService
         }
     }
 
-    private JArray SaveAllocations() => new JArray();
-
-    private void RestoreAllocations(JArray saved)
-    {
-        // Legacy per-factory allocations are superseded by unified category production.
-    }
-
     private JArray SaveDrawnFronts()
     {
         var arr = new JArray();

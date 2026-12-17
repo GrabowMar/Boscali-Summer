@@ -59,8 +59,6 @@ internal sealed class WarResourceMarkers
         caption.raycastTarget = false;
         AvLay.Fill(caption.rectTransform);
     }
-
-    internal bool Full => count == Capacity;
     internal void Hide() => AvBind.Active(root, false);
 
     internal void Begin()

@@ -46,42 +46,10 @@ internal sealed class SeaStructure : MonoBehaviour
     private float windowAt = -1f;
     private int windowBalls;
     private GameObject wreck;
-    private float wreckAt;
     private SeaWreck wreckView;
 
     public Ship Ship { get; private set; }
     public SeaLayout Layout => layout;
-    public bool Exploded => exploded;
-    public int PointCount => views != null ? views.Length : 0;
-    public int BrokenPoints => health != null ? health.BrokenCount : 0;
-    public bool AllPointsBroken => health != null && health.AllBroken;
-    public bool WreckAlive => wreck != null;
-    public float WreckAge => wreckView != null ? wreckView.Age : wreck != null ? Time.time - wreckAt : 0f;
-    public float WreckSink => wreckView != null ? wreckView.Sink : 0f;
-    public GameObject Wreck => wreck;
-
-    public void Wear(out int sections, out int pieces, out int gone)
-    {
-        sections = pieces = gone = 0;
-        if (views == null) return;
-        foreach (View view in views)
-        {
-            if (view == null) continue;
-            if (view.Fallen > 0) { sections++; pieces += view.Fallen; }
-            if (view.Gone) gone++;
-        }
-    }
-
-    public IEnumerable<KeyValuePair<string, UnitPart>> Parts()
-    {
-        if (views == null) yield break;
-        foreach (View view in views)
-            if (view?.Part != null) yield return new KeyValuePair<string, UnitPart>(view.Plan.Name, view.Part);
-    }
-
-    public SeaPointPlan PointAt(int index) => plan != null && index >= 0 && index < plan.Count ? plan[index] : null;
-    public bool PointGone(int index) => views != null && index >= 0 && index < views.Length && views[index] != null && views[index].Gone;
-    public float PointFraction(int index) => health != null ? health.Fraction(index) : 1f;
 
     private void Awake()
     {
@@ -303,7 +271,6 @@ internal sealed class SeaStructure : MonoBehaviour
         wreckView = go.AddComponent<SeaWreck>();
         wreckView.Configure(this, fire, mesh, WreckSeconds, WreckDepth, WreckTilt);
         wreck = go;
-        wreckAt = Time.time;
     }
 
     private View Find(int index) => index >= 0 && index < views.Length ? views[index] : null;

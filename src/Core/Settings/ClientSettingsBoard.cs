@@ -23,7 +23,6 @@ internal static class ClientPreset
     public static readonly bool?[] Heavy = { true, false, false };
     public static readonly bool?[] Saver = { false, true, true };
     public static readonly bool?[] LastResort = { false, false, true };
-    public static readonly bool?[] OffOnFast = { null, null, false };
     public static readonly bool?[] OffOnQualityBalanced = { false, false, null };
 }
 
@@ -123,7 +122,6 @@ internal sealed class ClientSettingLevel : ClientSetting
     public float Step { get; }
     public float Level01 => Mathf.Clamp01((entry.Value - Min) / (Max - Min));
     public string Text => text(entry.Value);
-    public bool CanStep(int d) => d < 0 ? entry.Value > Min + .001f : entry.Value < Max - .001f;
     public void Nudge(int d)
     {
         entry.Value = Mathf.Clamp(Mathf.Round((entry.Value + d * Step) * 100f) / 100f, Min, Max);

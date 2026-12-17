@@ -5,12 +5,6 @@ namespace BoscaliSummer.Core.Ai.Flight.Guidance;
 
 internal static class FormationClosure
 {
-    internal readonly struct Controls
-    {
-        public readonly float Throttle;
-        public readonly bool Airbrake;
-        public Controls(float throttle, bool airbrake) { Throttle = throttle; Airbrake = airbrake; }
-    }
 
     public static float SafeClosure(float distance, float braking, float responseSeconds)
     {

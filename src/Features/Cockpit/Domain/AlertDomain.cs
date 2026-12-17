@@ -285,9 +285,6 @@ internal static class ArRules
     public static bool HomeWanted(bool joker, bool bingo, DamageFlags damage, int enginesOut, float detached) =>
         joker || bingo || damage != DamageFlags.None || enginesOut > 0 || detached > 0.02f;
 
-    public static bool IsHit(in DamageState before, in DamageState now) =>
-        (now.Flags & ~before.Flags) != 0 || now.EnginesOut > before.EnginesOut || now.DetachedRatio > before.DetachedRatio + 0.005f;
-
     public static bool Spin(float age, bool calm, out float close, out float angleDeg, out float alpha)
     {
         close = 1f; angleDeg = 0f; alpha = 0f;
@@ -324,8 +321,6 @@ internal sealed class NoticeTicker
     public const int Capacity = 6;
     public const float InfoSeconds = 6f, CautionSeconds = 8f, WarningSeconds = 20f;
     public const float QueueSeconds = 20f;
-
-    public const float FreshSeconds = 1.2f;
 
     public const float PhaseSeconds = 3f;
 
@@ -474,8 +469,6 @@ internal sealed class NoticeTicker
         while (at < s.Length && s[at] == ' ') at++;
         return at;
     }
-
-    public static bool IsFresh(in TickerLine line) => line.Age < FreshSeconds;
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.Ordinal);
 }

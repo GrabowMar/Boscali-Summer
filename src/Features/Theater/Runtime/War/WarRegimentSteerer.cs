@@ -14,8 +14,6 @@ namespace BoscaliSummer.Features.Theater.Runtime.War;
 internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 {
     internal static WarRegimentSteerer Active { get; private set; }
-
-    internal const int MaxRaycastsPerFrameBudget = 16;
     private const int RaycastsPerFrameCap = 6;
     private const int BrigadeSyncRaycastCap = 32;
     private const int MaxTrackedUnits = 1024;

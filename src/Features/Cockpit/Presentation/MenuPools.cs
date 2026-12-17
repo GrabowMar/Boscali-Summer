@@ -67,9 +67,6 @@ internal sealed class MenuPalette
     public static Color ToColor(Rgba c) => new Color(c.R, c.G, c.B, c.A);
     private static Rgba Rgb(Color c, float scale) => new Rgba(c.r * scale, c.g * scale, c.b * scale, 1f);
     private static Color Scale(Color c, float k) => new Color(Mathf.Min(1f, c.r * k), Mathf.Min(1f, c.g * k), Mathf.Min(1f, c.b * k), 1f);
-
-    public Rgba Fade(Rgba c, float opacity) =>
-        new Rgba(Plate.R + (c.R - Plate.R) * opacity, Plate.G + (c.G - Plate.G) * opacity, Plate.B + (c.B - Plate.B) * opacity, 1f);
 }
 
 internal sealed class MenuSpritePool

@@ -840,12 +840,6 @@ internal sealed class ElementSettings
         doctrines[e] = null;
     }
 
-    public void ForgetEmpty(ElementRoster roster)
-    {
-        for (int e = 1; e < ElementRoster.MaxElements; e++)
-            if (roster.Count(e) == 0) Forget(e);
-    }
-
     public void Clear()
     {
         for (int e = 1; e < ElementRoster.MaxElements; e++) Forget(e);

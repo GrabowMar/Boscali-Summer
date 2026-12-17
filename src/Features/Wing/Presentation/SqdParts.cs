@@ -29,19 +29,6 @@ internal static class SqdTone
         return AvStyleHost.FuiInk(state == AvState.Inert ? "row-value" : "row-value " + AvStates.Class(state), AvTheme.TextPrimary);
     }
 
-    public static Color Select => AvStyleHost.FuiBorder("cell", AvTheme.Selected, "on");
-
-    public static AvIcon Glyph(AvState state)
-    {
-        switch (state)
-        {
-            case AvState.Ready: return AvIcon.CircleCheck;
-            case AvState.Caution: return AvIcon.AlertTriangle;
-            case AvState.Danger: return AvIcon.AlertCircle;
-            default: return AvIcon.Circle;
-        }
-    }
-
     public static AvGaugeGraphic MakeBar(RectTransform parent, string name)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
@@ -114,8 +101,6 @@ internal sealed class AvPortrait : AvPart
         fallback = AvText.Make(Rect, "Fallback", AvTextRole.Micro, fallbackWord, TextAlignmentOptions.Center, true);
         Restyle();
     }
-
-    public float Radius { get => frame.Radius; set { frame.Radius = value; frame.SetVerticesDirty(); } }
 
 
     public void Set(Sprite sprite)
@@ -396,9 +381,6 @@ internal sealed class SqdStudioStepper : AvPart
     private readonly TMP_Text badge;
     private readonly AvStepper stepper;
     private bool hover;
-
-    public AvControl Minus => stepper.Minus;
-    public AvControl Plus => stepper.Plus;
 
     public SqdStudioStepper(RectTransform parent, AvIcon icon, string labelText, Func<string> valueText, Action onMinus, Action onPlus, float valueMax = 78f)
     {

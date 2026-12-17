@@ -51,14 +51,6 @@ internal static class OpsPaths
         _ => "SKILL",
     };
 
-    /// <summary>What the path builds, in a line.</summary>
-    public static string Role(OpsPath path) => path switch
-    {
-        OpsPath.Command => "Core hub, fortifications, security, artillery, SOF",
-        OpsPath.Ops => "Space, electronic warfare, cyber",
-        _ => "Perks for you and your wing",
-    };
-
     public static string Name(OpsSubpath subpath) => subpath switch
     {
         OpsSubpath.Strategic => "STRATEGIC",

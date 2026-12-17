@@ -175,20 +175,6 @@ internal static class OpsRadialBridge
         }
     }
 
-    private static void TryAddActionById(List<WorldOpsAction> into, IReadOnlyList<WarOpsActionChoice> choices, WarOpsActionId id, bool availableOnly)
-    {
-        if (into.Count >= OpsRadialPage.MaxChoices || HasWorldAction(into, id)) return;
-        for (int i = 0; i < choices.Count; i++)
-        {
-            WarOpsActionChoice c = choices[i];
-            if (c.ActionId == id && (!availableOnly || c.Available))
-            {
-                into.Add(ToWorldAction(c));
-                return;
-            }
-        }
-    }
-
     private static bool HasWorldAction(List<WorldOpsAction> list, WarOpsActionId id)
     {
         for (int i = 0; i < list.Count; i++)

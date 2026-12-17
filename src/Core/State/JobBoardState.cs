@@ -41,7 +41,6 @@ internal static class JobBoardState
     private static readonly List<Func<FactionHQ, IReadOnlyList<JobRow>>> providers = new List<Func<FactionHQ, IReadOnlyList<JobRow>>>(4);
 
     public static bool HasSources => sources.Count > 0 || providers.Count > 0;
-    public static IReadOnlyList<Source> Sources => sources;
 
     public static void RegisterSource(Source source)
     {
@@ -72,28 +71,6 @@ internal static class JobBoardState
         if (into == null) return;
         into.Clear();
         for (int i = 0; i < sources.Count; i++) sources[i].CopyJobs?.Invoke(into);
-    }
-
-    public static void RegisterProvider(Func<FactionHQ, IReadOnlyList<JobRow>> provider)
-    {
-        if (provider != null && !providers.Contains(provider)) providers.Add(provider);
-    }
-
-    public static void UnregisterProvider(Func<FactionHQ, IReadOnlyList<JobRow>> provider)
-    {
-        if (provider != null) providers.Remove(provider);
-    }
-
-    public static void Collect(FactionHQ hq, List<JobRow> into)
-    {
-        if (into == null) return;
-        into.Clear();
-        for (int i = 0; i < providers.Count; i++)
-        {
-            IReadOnlyList<JobRow> rows = providers[i](hq);
-            if (rows == null) continue;
-            for (int r = 0; r < rows.Count; r++) into.Add(rows[r]);
-        }
     }
 
     public static void ResetForScene()

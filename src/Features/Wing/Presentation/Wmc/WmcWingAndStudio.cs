@@ -142,13 +142,6 @@ internal sealed class WmcWing
     private PilotStatus StatusOf(WingPilot p, out int n) => WmcPilots.StatusOf(p, wing, out n);
     private int IndexOf(WingPilot p) => p != null ? roster.IndexOf(p) : -1;
 
-    public bool ShowSubNamed(string name)
-    {
-        string[] labels = subCount == 3 ? SubLabelsWithInsignia : SubLabels;
-        for (int i = 0; i < labels.Length; i++) if (string.Equals(labels[i], name, StringComparison.OrdinalIgnoreCase)) { ShowSub(i); return true; }
-        return false;
-    }
-
     public void Refresh(WmcContext c)
     {
         Snapshot(c);
@@ -888,9 +881,6 @@ internal readonly struct WingInk
     public WingInk(AvQuadBuffer b, float h) { buffer = b; height = h; }
     public void Line(float x0, float y0, float x1, float y1, float w, Color c) => AvStrokes.Line(buffer, x0, height - y0, x1, height - y1, w, c.ToRgba());
     public void Rect(float x, float y, float w, float h, Color c) => AvStrokes.Fill(buffer, x, height - y - h, w, h, c.ToRgba());
-
-    public void Poly(float[] xs, float[] ys, int n, bool closed, float w, Color c)
-    { n = Mathf.Min(n, Xs.Length); for (int i = 0; i < n; i++) { Xs[i] = xs[i]; Ys[i] = height - ys[i]; } AvStrokes.Polyline(buffer, Xs, Ys, n, closed, w, c.ToRgba()); }
 
     public void Diamond(float cx, float cy, float r, float w, Color c) => AvStrokes.Diamond(buffer, cx, height - cy, r, w, c.ToRgba());
 

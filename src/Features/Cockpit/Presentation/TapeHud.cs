@@ -42,8 +42,6 @@ internal sealed class TapeHud
 
     public float Boot = 1f;
 
-    internal Transform Root => root;
-
     public void ApplyFx(float a)
     {
         alpha = a;

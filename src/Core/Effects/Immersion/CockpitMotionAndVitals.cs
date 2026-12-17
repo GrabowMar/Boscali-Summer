@@ -240,9 +240,6 @@ internal sealed class PilotVitals
     private int hits, startParts;
     private bool blast, struck, critical;
 
-    internal bool HasVanilla => gloc != null;
-    internal bool Critical => critical;
-
     internal void AddHit(float blastDamage)
     {
         hits++;

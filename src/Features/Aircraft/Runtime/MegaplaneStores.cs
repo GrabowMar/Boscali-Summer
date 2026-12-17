@@ -520,8 +520,6 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         if (door != null && Open < .98f) door.OpenDoor(MegaplaneStores.DoorSeconds + 3f);
     }
 
-    internal void CancelDropQueue() => queuedDrops = 0;
-
     internal void FitCargo()
     {
         if (manager == null) return;

@@ -1485,25 +1485,11 @@ internal struct WarFocusTreeView
 
 internal static class WarState
 {
-    private static Func<bool> canProduce;
-    private static Action<byte, List<WarFactoryView>, List<WarProductView>> readFactories;
-    private static Func<string, int, int, WarOrderResult> adjustProduction;
     private static Func<byte, WarCategoryProductionView> readCategoryProduction;
     private static Func<byte, WarProductionCategory, int, WarOrderResult> adjustCategoryAllocation;
     private static Func<byte, WarEconomyTelemetryView> readEconomyTelemetry;
     private static Func<byte, WarFocusTreeView> readFocusTree;
     private static Func<byte, int, WarOrderResult> startFocus;
-
-    public static bool FactoryOrdersEnabled => Available && canProduce != null && canProduce();
-
-    public static void BindFactories(Func<bool> enabled,
-        Action<byte, List<WarFactoryView>, List<WarProductView>> read,
-        Func<string, int, int, WarOrderResult> adjust)
-    {
-        canProduce = enabled;
-        readFactories = read;
-        adjustProduction = adjust;
-    }
 
     public static void BindCategoryAndFocus(
         Func<byte, WarCategoryProductionView> readCat,
@@ -1543,19 +1529,6 @@ internal static class WarState
         Available && side != 0 && startFocus != null
             ? startFocus(side, focusId)
             : new WarOrderResult(false, "Focus tree unavailable");
-
-    public static void ReadFactories(byte side, List<WarFactoryView> lines, List<WarProductView> products)
-    {
-        lines.Clear();
-        products?.Clear();
-        if (side != 0 && side == LocalSide && FactoryOrdersEnabled)
-            readFactories?.Invoke(side, lines, products);
-    }
-
-    public static WarOrderResult AdjustProduction(string productKey, int expectedCount, int delta) =>
-        FactoryOrdersEnabled && adjustProduction != null
-            ? adjustProduction(productKey, expectedCount, delta)
-            : new WarOrderResult(false, "Factory orders unavailable");
 
     public delegate bool TryGetZoneHandler(int zoneId, out WarZoneView zone);
     public delegate bool TryGetPoolHandler(byte side, out WarPoolView pool);
@@ -1648,9 +1621,6 @@ internal static class WarState
 
     public static float GetOpsCostFactor(byte side) =>
         getOpsCostFactor != null && side != 0 ? getOpsCostFactor(side) : 1f;
-
-    public static WarOrderResult SetDoctrine(WarDoctrine doctrine) =>
-        SetDoctrine(LocalSide, doctrine);
 
     public static WarOrderResult SetDoctrine(byte side, WarDoctrine doctrine)
     {
@@ -1946,9 +1916,6 @@ internal static class WarState
         setSeatLocked = onSetSeatLocked;
     }
 
-    public static void BindSeatLock(Func<bool, WarOrderResult> onSetSeatLocked) =>
-        setSeatLocked = onSetSeatLocked;
-
     public static void BindBrigadesAndGenerals(
         Func<byte, WarStockpileUnitView[]> onReadStockpile,
         Func<byte, WarBrigadeTemplateStatusView[]> onReadBrigadeTemplates,
@@ -1995,9 +1962,6 @@ internal static class WarState
 
     public static void UnbindSeatAndOrders()
     {
-        canProduce = null;
-        readFactories = null;
-        adjustProduction = null;
         readCategoryProduction = null;
         adjustCategoryAllocation = null;
         readEconomyTelemetry = null;

@@ -109,7 +109,7 @@ internal sealed class CockpitLights
     {
         if (stateBound) return;
         stateBound = true;
-        CockpitState.Lighting.Bind(() => mode, () => ModeLabel(mode), CycleMode);
+        CockpitState.Lighting.Bind(() => mode, CycleMode);
     }
 
     private void UnbindState()
@@ -120,13 +120,6 @@ internal sealed class CockpitLights
     }
 
     private void CycleMode() => mode = (mode + 1) % 3;
-
-    private static string ModeLabel(int value) => value switch
-    {
-        0 => "OFF",
-        2 => "ON",
-        _ => "AUTO"
-    };
 
     private void Bind(Aircraft aircraft, Camera camera)
     {

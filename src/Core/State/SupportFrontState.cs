@@ -79,47 +79,24 @@ internal static class SupportFrontState
 
     internal static class Perks
     {
-        public const int MaxPerks = 8;
 
         private static Func<int> perkCount;
         private static Func<int, string> perkLabel;
-        private static Func<int, string> perkNote;
         private static Func<int, bool> perkArmed;
-        private static Func<int, string> perkFront;
         private static Func<int, int> perkCooldown;
         private static Action<int> perkPress;
 
         public static bool Available => perkCount != null;
         public static int PerkCount => perkCount != null ? perkCount() : 0;
         public static string PerkLabel(int index) => perkLabel != null ? perkLabel(index) : null;
-        public static string PerkNote(int index) => perkNote != null ? perkNote(index) : null;
         public static bool PerkArmed(int index) => perkArmed != null && perkArmed(index);
-        public static string PerkFront(int index) => perkFront != null ? perkFront(index) : null;
         public static int PerkCooldown(int index) => perkCooldown != null ? perkCooldown(index) : 0;
         public static void PerkPress(int index) => perkPress?.Invoke(index);
-
-        public static void Bind(
-            Func<int> count,
-            Func<int, string> label,
-            Func<int, string> note,
-            Func<int, bool> armed,
-            Func<int, string> front,
-            Func<int, int> cooldown,
-            Action<int> press)
-        {
-            perkCount = count;
-            perkLabel = label;
-            perkNote = note;
-            perkArmed = armed;
-            perkFront = front;
-            perkCooldown = cooldown;
-            perkPress = press;
-        }
 
         public static void Unbind()
         {
             perkCount = null;
-            perkLabel = perkNote = perkFront = null;
+            perkLabel = null;
             perkArmed = null;
             perkCooldown = null;
             perkPress = null;

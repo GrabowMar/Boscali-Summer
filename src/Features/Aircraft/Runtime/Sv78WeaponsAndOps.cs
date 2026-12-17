@@ -56,11 +56,6 @@ internal static class Sv78TransportStores
     private static WeaponMount supplyMount;
     private static WeaponInfo chinGunInfo;
 
-    internal static WeaponMount ChinGunMount => chinGunMount;
-    internal static WeaponMount SofTeamMount => sofTeamMount;
-    internal static WeaponMount Halo8Mount => halo8Mount;
-    internal static WeaponMount SupplyMount => supplyMount;
-
     internal static Turret FindChinTurret(Aircraft aircraft)
     {
         if (aircraft == null || aircraft.weaponStations == null) return null;
@@ -542,7 +537,6 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
 
     internal float DoorAmount { get; private set; }
     internal float HoistAmount { get; private set; }
-    internal float HoistCableLength => HoistAmount * MaxHoistCableM;
 
     // The hull (root part) has no joints and never detaches, so "intact" means it still has structure left.
     private bool CabinIntact => centerPart == null || centerPart.hitPoints > 25f;

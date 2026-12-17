@@ -63,7 +63,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
     internal sealed class DockLayout
     {
         public MenuRect Rect, Header, Footer, ChipUp, ChipDown, RailTrack, RailThumb;
-        public int Side, Cap, Offset, Count, CapN, NormalCount;
+        public int Side, Cap, Offset, Count;
         public bool Overflow, HasFooter, Empty;
 
         public float RuleY = -1f;
@@ -82,7 +82,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public const float SlopPx = 24f;
         public const float DiscSlopPx = 28f;
-        public const float RingSlopPx = 70f;
 
         public readonly int W, H, Count;
         public readonly float SectorDeg;
@@ -339,11 +338,5 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             float room = d.Side > 0 ? d.Rect.L - ExtR : ExtL - d.Rect.R;
             float m = Math.Max(0f, Math.Min(Gap - 10f * Rho, room)), s = SlopPx * Lg;
             return d.Side > 0 ? new MenuRect(d.Rect.L - m, d.Rect.T - s, d.Rect.R + s, d.Rect.B + s) : new MenuRect(d.Rect.L - s, d.Rect.T - s, d.Rect.R + m, d.Rect.B + s);
-        }
-
-        public float HintShift(DockLayout d)
-        {
-            if (d == null || !(d.Rect.T < Hint.B && d.Rect.B > Hint.T)) return 0f;
-            return d.Side > 0 ? Math.Min(0f, d.Rect.L - 12f - Hint.R) : Math.Max(0f, d.Rect.R + 12f - Hint.L);
         }
     }

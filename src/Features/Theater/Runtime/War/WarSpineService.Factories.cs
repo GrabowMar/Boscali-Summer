@@ -15,7 +15,6 @@ internal sealed partial class WarSpineService
     private const int FactoryKeyLimit = 128;
     private readonly HashSet<int> idleFactories = new();
     private readonly Dictionary<string, float> factoryIntervals = new(StringComparer.Ordinal);
-    private readonly Dictionary<(byte Side, string Key), float> extraProducts = new();
     private readonly Dictionary<byte, (int Intact, int Damaged)> factoryCountScratch = new(8);
     private readonly List<UnitDefinition>[] unlockedByCategory =
     {
@@ -47,7 +46,6 @@ internal sealed partial class WarSpineService
     {
         idleFactories.Clear();
         factoryIntervals.Clear();
-        extraProducts.Clear();
         factoryCountScratch.Clear();
         for (int i = 0; i < unlockedByCategory.Length; i++)
             unlockedByCategory[i].Clear();
@@ -668,62 +666,6 @@ internal sealed partial class WarSpineService
             }
         }
         return false;
-    }
-
-    // Compatibility read-only stub so any legacy caller of WarState.ReadFactories stays safe.
-    private void ReadFactories(byte side, List<WarFactoryView> lines, List<WarProductView> products)
-    {
-        if (lines == null) return;
-        lines.Clear();
-        if (products != null) products.Clear();
-        if (side == 0 || side != GetLocalSide() || !FactoryOrdersEnabled()) return;
-        FactionHQ hq = FindHqForSide(side);
-        if (hq == null || hq.faction == null || sideMap.SideOf(hq) != side) return;
-        if (products == null) return;
-
-        ScanUnlockedUnits(hq);
-        for (int c = (int)WarProductionCategory.LightAir; c <= (int)WarProductionCategory.SamSupport; c++)
-        {
-            List<UnitDefinition> list = unlockedByCategory[c];
-            for (int i = 0; i < list.Count; i++)
-            {
-                UnitDefinition def = list[i];
-                products.Add(new WarProductView
-                {
-                    Key = def.jsonKey,
-                    Label = ProductLabel(def),
-                    Aircraft = def is AircraftDefinition,
-                    Stock = Math.Max(0, hq.GetUnitSupply(def)),
-                    MinInterval = ResolveUnitCycleSeconds(def),
-                });
-            }
-        }
-    }
-
-    internal WarExtraProduct[] ExportExtraProducts()
-    {
-        if (extraProducts.Count == 0) return Array.Empty<WarExtraProduct>();
-        var result = new WarExtraProduct[extraProducts.Count];
-        int i = 0;
-        foreach (var item in extraProducts)
-            result[i++] = new WarExtraProduct { Side = item.Key.Side, Key = item.Key.Key, Interval = item.Value };
-        Array.Sort(result, static (a, b) => a.Side != b.Side ? a.Side.CompareTo(b.Side) : string.CompareOrdinal(a.Key, b.Key));
-        return result;
-    }
-
-    private void ImportExtraProducts(WarExtraProduct[] extra)
-    {
-        extraProducts.Clear();
-        if (extra == null) return;
-        foreach (WarExtraProduct item in extra) RecordExtraProduct(item.Side, item.Key, item.Interval);
-    }
-
-    private void RecordExtraProduct(byte side, string key, float interval)
-    {
-        if (side == 0 || !float.IsFinite(interval) || interval <= 0f ||
-            string.IsNullOrWhiteSpace(key) || key.Length > FactoryKeyLimit) return;
-        if (!extraProducts.TryGetValue((side, key), out float minimum) || interval < minimum)
-            extraProducts[(side, key)] = interval;
     }
 
     private WarOrderResult AdjustProductionHost(byte side, string productKey, int expectedCount, int delta) =>

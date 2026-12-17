@@ -53,15 +53,8 @@ internal static class MapControlRects
     }
 
     private static readonly List<DragProbeEntry> dragProbes = new List<DragProbeEntry>(8);
-    private static Func<Vector2, bool> legacyDragProbe;
     private static int probedFrame = -1;
     private static bool dragClaimed;
-
-    internal static Func<Vector2, bool> DragProbe
-    {
-        get => legacyDragProbe;
-        set => legacyDragProbe = value;
-    }
 
     /// <summary>Registers a left-drag claim probe. Higher priority values are evaluated first.</summary>
     internal static void RegisterDragProbe(int priority, Func<Vector2, bool> probe)
@@ -103,7 +96,6 @@ internal static class MapControlRects
     internal static void ClearDragProbes()
     {
         dragProbes.Clear();
-        legacyDragProbe = null;
         probedFrame = -1;
         dragClaimed = false;
     }
@@ -117,17 +109,6 @@ internal static class MapControlRects
             try
             {
                 if (probe(screenPos)) return true;
-            }
-            catch (Exception ex)
-            {
-                ModLog.WarnOnce("MapControlRects.DragProbe", ex);
-            }
-        }
-        if (legacyDragProbe != null)
-        {
-            try
-            {
-                if (legacyDragProbe(screenPos)) return true;
             }
             catch (Exception ex)
             {

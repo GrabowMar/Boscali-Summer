@@ -24,7 +24,6 @@ internal interface IMiscTab
 
 internal interface IRadialMenuPage
 {
-    string Title { get; }
     int EntryCount { get; }
     string EntryLabel(int index);
     bool EntryAllowed(int index);

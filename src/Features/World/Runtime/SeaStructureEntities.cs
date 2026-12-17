@@ -195,8 +195,6 @@ internal sealed class SeaChunk : MonoBehaviour
     private Mesh mesh;
     private float born, life = Life;
 
-    internal static int Live => live;
-
     internal static void Spawn(Vector3 at, Quaternion rotation, Mesh mesh, Material material, Vector3 velocity,
         float mass, float lifetime = Life)
     {
@@ -278,10 +276,6 @@ internal sealed class SeaWreck : MonoBehaviour
         transform.SetLocalPositionAndRotation(from + Vector3.down * (depth * k), rotation * Quaternion.Euler(tilt * k, 8f * k, tilt * 0.6f * k));
     }
 
-    internal void Skip(float seconds) => born -= Mathf.Max(0f, seconds);
-    internal float Age => Time.time - born;
-    internal float Sink => Mathf.Clamp01((Time.time - born) / seconds);
-
     private void OnDestroy()
     {
         if (mesh != null) Destroy(mesh);
@@ -299,12 +293,6 @@ internal sealed class MultiHitPoint : MonoBehaviour
     private float next;
     private bool announced;
 
-    public HitPointModel Model => model;
-    public IReadOnlyList<HitPoint> Points => model.Points;
-    public int Count => model.Count;
-    public int BrokenCount => model.BrokenCount;
-    public bool AllBroken => model.AllBroken;
-
     public event Action<int> PointChanged;
     public event Action<int> PointBroken;
     public event Action AllBrokenReached;
@@ -317,20 +305,11 @@ internal sealed class MultiHitPoint : MonoBehaviour
     }
 
     public HitPoint Point(int index) => index >= 0 && index < model.Count ? model.Points[index] : null;
-    public UnitPart Part(int index) => index >= 0 && index < parts.Count ? parts[index] : null;
 
     public float Fraction(int index)
     {
         HitPoint point = Point(index);
         return point != null ? point.Fraction : 0f;
-    }
-
-    public void Break(int index)
-    {
-        if (!model.Break(index)) return;
-        PointChanged?.Invoke(index);
-        PointBroken?.Invoke(index);
-        Announce();
     }
 
     private void Update()

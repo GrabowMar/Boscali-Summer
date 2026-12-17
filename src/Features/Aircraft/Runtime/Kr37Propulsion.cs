@@ -230,9 +230,6 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         }
     }
 
-    internal static bool IsKr37Swivel(SwivelDuctSystem swivel) =>
-        swivel != null && swivel.GetComponent<Kr37Propulsion>() != null;
-
     internal void CaptureCommand(Vector3 rawInputs)
     {
         manualCommand = rawInputs;

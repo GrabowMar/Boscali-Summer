@@ -7,11 +7,10 @@ namespace BoscaliSummer.Features.World.Domain;
 
 internal static class MetOfficeLayout
 {
-    public const float Width = 1144f, Title = 30f, Pad = 8f, Gap = 5f, ColGap = 8f, Footer = 30f;
+    public const float Width = 1144f, Title = 30f, Pad = 8f, Gap = 5f,  Footer = 30f;
     public const float Left = 720f, Right = 400f;
     public const float Row = 28f, CardChrome = 30f, CellGap = 4f;
     public const float SkyCard = 150f, WindLine = 16f;
-    public const float FrontsBody = BodyHeight - SkyCard - Gap - CardChrome - WindLine - Gap;
     public const float StripTop = 2f, StripArt = 66f, StripMeta = 15f;
     public const float TileArt = 66f, TileButton = 64f;
     public const float Tile = TileArt + TileButton;

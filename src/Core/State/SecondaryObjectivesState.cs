@@ -14,7 +14,6 @@ internal enum FocusRole : byte { None = 0, Assault = 1, Defend = 2, Recon = 3 }
 internal sealed class SortieLink
 {
     public const int MaximumPlace = 40;
-    public const float MaximumRadius = 1500f;
 
     public int OperationId { get; }
     public FocusRole Role { get; }
@@ -25,7 +24,6 @@ internal sealed class SortieLink
     public float Z { get; }
     public float Radius { get; }
     public bool WingCounts { get; }
-    public bool Tied => OperationId > 0;
 
     public SortieLink(int operationId, FocusRole role, string place, bool operationLive, bool siteKnown,
         float x, float z, float radius, bool wingCounts)

@@ -61,8 +61,6 @@ internal static class InfantryEncampmentBuilder
     }
 
     private static readonly Queue<PendingSeedCamp> PendingSeeds = new Queue<PendingSeedCamp>();
-
-    internal static IReadOnlyList<EncampmentSite> Sites => ActiveSites;
     private static readonly Dictionary<string, BuildingDefinition> CachedDefs =
         new Dictionary<string, BuildingDefinition>(StringComparer.OrdinalIgnoreCase);
     private static bool catalogInitialized;

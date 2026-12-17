@@ -235,7 +235,6 @@ internal static class MegaplaneBayTemplate
         internal string DeckHoldReason => UnsafeDeckReason ?? (deckSteadyTime < DeckHoldTime ? "HOLD COURSE AND SPEED" : null);
         internal bool DeckReady => DeckHoldReason == null;
         internal bool CanDrop => DeckReady && BayClearForLaunch && (LaunchReady(0) || LaunchReady(1));
-        internal bool CanDropBoth => DeckReady && BayClearForLaunch && LaunchReady(0) && LaunchReady(1);
 
         private string UnsafeDeckReason
         {

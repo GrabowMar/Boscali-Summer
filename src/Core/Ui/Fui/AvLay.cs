@@ -114,10 +114,4 @@ public static class AvLay
         if (component != null && component.gameObject.activeSelf != visible)
             component.gameObject.SetActive(visible);
     }
-
-    public static void Show(GameObject gameObject, bool visible)
-    {
-        if (gameObject != null && gameObject.activeSelf != visible)
-            gameObject.SetActive(visible);
-    }
 }

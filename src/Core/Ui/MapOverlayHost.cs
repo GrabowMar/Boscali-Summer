@@ -41,20 +41,6 @@ public sealed class MapOverlayHost
         return new MapOverlayHost(root, canvas, vec);
     }
 
-    public static MapOverlayHost AttachToMap(
-        DynamicMap map,
-        string name,
-        bool interactive = false,
-        int vectorCapacity = 0,
-        float glow = 0f,
-        float glowAlpha = 0.3f,
-        bool firstSibling = false,
-        bool lastSibling = false)
-    {
-        if (map == null || map.mapImage == null) return null;
-        return Create((RectTransform)map.mapImage.transform, name, interactive, vectorCapacity, glow, glowAlpha, firstSibling, lastSibling);
-    }
-
     public void SetVisible(bool visible)
     {
         AvBind.Active(Root, visible);
@@ -62,7 +48,6 @@ public sealed class MapOverlayHost
     }
 
     public void ToFirst() => AvBind.SiblingFirst(Root);
-    public void ToLast() => AvBind.SiblingLast(Root);
 
     public void Destroy()
     {

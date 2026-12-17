@@ -61,7 +61,6 @@ internal sealed class WmcPanel : MfdPage, IWingService
     public bool OrdersShowing => Visible && Console != null && pages != null && Console.CurrentPage == WmcTabs.Orders;
     public WmcContext Context => context;
     public WmcMapOverlay Overlay => overlay;
-    public WmcTactical Tactical => tactical;
 
     public void Activate() { Reset(); DynamicMap.onMapChanged -= overlay.Dirty; DynamicMap.onMapChanged += overlay.Dirty; }
     public void Deactivate() { DynamicMap.onMapChanged -= overlay.Dirty; Reset(); }
@@ -382,7 +381,6 @@ internal static class PauseKeyHold
 
 internal static class WmcMotion
 {
-    public const float PunchFrom = 0.94f, PunchSeconds = 0.12f;
 
     public static bool Reduced => AvMotion.ReducedMotion || (WingSettings.Instance != null && WingSettings.Instance.ReduceMotion.Value);
     public static void Attach(GameObject root) { _ = root; }

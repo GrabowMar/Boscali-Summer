@@ -63,9 +63,6 @@ internal sealed class WarSideMap
         return sideByName.TryGetValue(name, out side) ? side : (byte)0;
     }
 
-    internal string NameOf(byte side) =>
-        nameBySide.TryGetValue(side, out string name) ? name : "Faction " + side;
-
     private void ResetDefaults()
     {
         sideByName.Clear();

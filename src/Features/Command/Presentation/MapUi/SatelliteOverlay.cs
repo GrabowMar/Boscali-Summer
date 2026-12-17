@@ -152,7 +152,6 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     }
 
     internal static void ToggleRoads() => SetTacticalLayers(!RoadsOn, SensorsOn);
-    internal static void ToggleSensors() => SetTacticalLayers(RoadsOn, !SensorsOn);
     internal static void SetTacticalLayers(bool roads, bool sensors)
     {
         if (RoadsOn == roads && SensorsOn == sensors) return;

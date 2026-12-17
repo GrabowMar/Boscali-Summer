@@ -327,21 +327,10 @@ internal static class ScopeStr
         return Pcts[n] ?? (Pcts[n] = n + "%");
     }
 
-    public static ReadOnlySpan<char> Cat(string a, string b) => Cat(a, b, null);
-
     public static ReadOnlySpan<char> Cat(string a, string b, string c)
     {
         int n = Put(0, a);
         n = Put(n, b);
-        n = Put(n, c);
-        return new ReadOnlySpan<char>(Scratch, 0, n);
-    }
-
-    public static ReadOnlySpan<char> Cat(string a, string b, int value, string c)
-    {
-        int n = Put(0, a);
-        n = Put(n, b);
-        n = PutInt(n, value);
         n = Put(n, c);
         return new ReadOnlySpan<char>(Scratch, 0, n);
     }
@@ -397,64 +386,6 @@ internal static class ScopeStr
         Array.Copy(Scratch, 100, Scratch, n, dist);
         for (int i = n; i < n + dist; i++) Scratch[i] = char.ToUpperInvariant(Scratch[i]);
         return new ReadOnlySpan<char>(Scratch, 0, n + dist);
-    }
-
-    private static readonly string[] AbbrFrom = { "GENERAL AVIATION", "INTERNATIONAL", "HIGHWAY", "AIRPORT", "AIRFIELD", "AIR BASE", "AIRBASE", "NORTH", "SOUTH", "EAST", "WEST", "STRIP" };
-    private static readonly string[] AbbrTo = { "GA", "INTL", "HWY", "AP", "AF", "AB", "AB", "N", "S", "E", "W", "STR" };
-    private static readonly System.Collections.Generic.Dictionary<string, string> AbbrCache = new System.Collections.Generic.Dictionary<string, string>();
-    private const int AbbrCacheMax = 256;
-
-    public static string Abbreviate(string name, int maxChars)
-    {
-        if (string.IsNullOrEmpty(name) || name.Trim().Length <= maxChars) return name;
-        string key = maxChars.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + name;
-        if (AbbrCache.TryGetValue(key, out string cached)) return cached;
-        string s = name.Trim().ToUpperInvariant();
-        for (int i = 0; i < AbbrFrom.Length && s.Length > maxChars; i++) s = ReplaceWord(s, AbbrFrom[i], AbbrTo[i]);
-        if (AbbrCache.Count >= AbbrCacheMax) AbbrCache.Clear();
-        AbbrCache[key] = s;
-        return s;
-    }
-
-    private static string ReplaceWord(string s, string word, string with)
-    {
-        int at = s.IndexOf(word, StringComparison.Ordinal);
-        if (at < 0) return s;
-        var sb = new System.Text.StringBuilder(s.Length);
-        int from = 0;
-        while (at >= 0)
-        {
-            int end = at + word.Length;
-            bool whole = (at == 0 || !char.IsLetterOrDigit(s[at - 1])) && (end >= s.Length || !char.IsLetterOrDigit(s[end]));
-            if (whole) { sb.Append(s, from, at - from).Append(with); from = end; }
-            at = s.IndexOf(word, whole ? end : at + 1, StringComparison.Ordinal);
-        }
-        sb.Append(s, from, s.Length - from);
-        return sb.ToString();
-    }
-
-    public static ReadOnlySpan<char> Name(string name, int maxChars)
-    {
-        if (string.IsNullOrEmpty(name) || maxChars < 1) return default;
-        name = Abbreviate(name, maxChars);
-        int a = 0, b = name.Length;
-        while (a < b && char.IsWhiteSpace(name[a])) a++;
-        while (b > a && char.IsWhiteSpace(name[b - 1])) b--;
-        int len = Math.Min(Math.Min(b - a, maxChars), Scratch.Length), keep = b - a > len ? len - 1 : len;
-        for (int i = 0; i < keep; i++) Scratch[i] = char.ToUpperInvariant(name[a + i]);
-        if (keep < len) Scratch[keep] = '…';
-        return new ReadOnlySpan<char>(Scratch, 0, len);
-    }
-
-    public const int MarginGap = 1;
-
-    public static int FitMargin(string name, float metres, AvUnits units, int totalChars, int fullChars, int shortChars, out int room)
-    {
-        int dist = AvUnitTable.DistanceReading(Scratch, 100, metres, units) - 100;
-        int whole = (string.IsNullOrEmpty(name) ? 0 : name.Trim().Length + 1) + dist;
-        int form = whole + MarginGap + fullChars <= totalChars ? 0 : shortChars > 0 && whole + MarginGap + shortChars <= totalChars ? 1 : 2;
-        room = form == 2 ? totalChars : totalChars - MarginGap - (form == 0 ? fullChars : shortChars);
-        return form;
     }
 
     private static int Put(int at, string s)
@@ -854,7 +785,6 @@ internal sealed class MissilePath
     private float longStep = LongStep, longLast = float.NegativeInfinity;
 
     public int RecentCount => recent.Count;
-    public int LongCount => longCount;
 
     public void Add(float now, float x, float y, float z)
     {
@@ -875,10 +805,5 @@ internal sealed class MissilePath
     public void Recent(int i, out float x, out float y, out float z)
     {
         x = recent.Get(i, 0); y = recent.Get(i, 1); z = recent.Get(i, 2);
-    }
-
-    public void Long(int i, out float x, out float y, out float z)
-    {
-        x = lx[i]; y = ly[i]; z = lz[i];
     }
 }

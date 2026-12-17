@@ -62,10 +62,8 @@ internal static class RadioBands
     public const int FmStepKilohertz = 100;
     public const int AirMinKilohertz = 118000;
     public const int AirMaxKilohertz = 136975;
-    public const int AirStepKilohertz = 25;
     public const int MwMinKilohertz = 530;
     public const int MwMaxKilohertz = 1700;
-    public const int MwStepKilohertz = 10;
 
     public static string Format(RadioBand band, int kilohertz)
     {

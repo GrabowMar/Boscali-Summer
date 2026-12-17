@@ -41,9 +41,6 @@ internal static partial class VanillaMfdRebuild
         public static Color Select() =>
             AvStyleHost.FuiColor("select", AvInk.Select);
 
-        public static Color StateColor(AvState state) =>
-            state == AvState.Inert ? AvInk.Muted : AvInk.State(state);
-
         // The narrow edge is a second cue for selected layers when the theme is monochrome.
         // A checkbox already has a shape change, so it only needs the tonal change.
         public static void Toggle(AvFrame frame, TMP_Text title, TMP_Text glyph, bool on, bool hovered,
@@ -99,17 +96,6 @@ internal static partial class VanillaMfdRebuild
             {
                 if (kind == value) return;
                 kind = value;
-                SetVerticesDirty();
-            }
-        }
-
-        public float StrokeWidth
-        {
-            get => stroke;
-            set
-            {
-                if (Mathf.Approximately(stroke, value)) return;
-                stroke = value;
                 SetVerticesDirty();
             }
         }
@@ -331,19 +317,6 @@ internal static partial class VanillaMfdRebuild
             Restyle();
         }
 
-
-        public bool Interactable
-        {
-            get => interactable;
-            set
-            {
-                if (interactable == value) return;
-                interactable = value;
-                if (hit != null) hit.Interactable = value;
-                Restyle();
-            }
-        }
-
         public void Set(string text, AvState nextState, bool showDot = true, bool selectedAccent = false)
         {
             bool changed = AvText.Set(label, text ?? "");
@@ -440,17 +413,6 @@ internal static partial class VanillaMfdRebuild
         new TaxonomyEntry("RADAR", AvIcon.Radar2, alias: "RDR"),
     };
 
-    private static readonly TaxonomyEntry[] BuildingSpecs =
-    {
-        new TaxonomyEntry("CIVILIAN", AvIcon.User),
-        new TaxonomyEntry("INDUSTRY", AvIcon.BuildingBank),
-        new TaxonomyEntry("EW RADAR", AvIcon.Radar2, alias: "RDR"),
-        new TaxonomyEntry("DEPOT", AvIcon.Database),
-        new TaxonomyEntry("HANGAR", AvIcon.Plane),
-        new TaxonomyEntry("FORTIFY", AvIcon.Shield),
-        new TaxonomyEntry("MUNITIONS", AvIcon.Flame, alias: "AMMO"),
-    };
-
     private static int FindTaxonomy(TaxonomyEntry[] table, string label, int indexFallback = -1)
     {
         if (!string.IsNullOrEmpty(label))
@@ -471,12 +433,6 @@ internal static partial class VanillaMfdRebuild
     {
         int i = FindTaxonomy(VehicleSpecs, label, index);
         return i >= 0 ? VehicleSpecs[i].Glyph : AvIcon.Circle;
-    }
-
-    private static AvIcon BuildingGlyph(string label, int index)
-    {
-        int i = FindTaxonomy(BuildingSpecs, label, index);
-        return i >= 0 ? BuildingSpecs[i].Glyph : AvIcon.BuildingBank;
     }
 
     private static string DefinitionClassWord(UnitDefinition def, bool plural, string fallback)

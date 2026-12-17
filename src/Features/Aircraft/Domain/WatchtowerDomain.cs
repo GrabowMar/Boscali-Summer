@@ -48,9 +48,6 @@ internal static class WatchtowerDomain
     public const float EsmRangeM = 90000f;
     public const float EsmPeriodS = 2f;
 
-    public const float MawsRangeM = 12000f;
-    public const float RelayScale = 2.5f;
-
     public const float TargetCamZoomFactor = 0.5f;
     public const float TargetCamMinFovDeg = 0.125f;
     public const float TargetCamMaxFovDeg = 20f;

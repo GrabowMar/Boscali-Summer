@@ -90,7 +90,6 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private readonly LightningDirector lightning = new LightningDirector();
     private readonly float[] oceanCoreX = new float[4], oceanCoreZ = new float[4], oceanCoreRing = new float[4], oceanCoreStrength = new float[4];
     private bool lightningSuspended;
-    internal bool LightningSuppressed => lightningSuspended || NuclearAftermath.Active;
     private readonly SkyPhenomena phenomena = new SkyPhenomena();
     private bool prewarmAttempted;
     private int canopyDrawnFrames;

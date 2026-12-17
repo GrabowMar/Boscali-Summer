@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
@@ -9,7 +9,7 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>
-/// Near-future stealth special-operations avionics suite for SV-78 «Shearwater»:
+/// Near-future stealth special-operations avionics suite for SV-78 Â«ShearwaterÂ»:
 ///  1. DAIRCM: Dual-head Quantum Cascade Laser (AN/AAQ-45 / CIRCM) blinding inbound IR seekers via Unit.onRegisterMissile
 ///  2. DRFM-ACS: Active phase cancellation stealth (dynamic Unit.ModifyRCS) & coherent RadarJammer ghosting
 ///  3. Q-Rotor: Active acoustic flap quiet-hover mode (attenuates rotor/engine AudioSources & IR intensity)

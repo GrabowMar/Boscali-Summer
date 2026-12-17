@@ -114,8 +114,6 @@ internal static class ArHmdDomain
     public const float DefaultGlideslopeDeg = 5f;
     public const float MinGlideslopeDeg = 3f;
     public const float MaxGlideslopeDeg = 8f;
-
-    public const float JhmcsLocatorMinDeg = 18f;
     public const float ObjectiveDedupM = 250f;
 
     public const float OccludedAlpha = 0.38f;
@@ -207,13 +205,6 @@ internal static class ArHmdDomain
         return slopeDeg < MinGlideslopeDeg ? MinGlideslopeDeg : slopeDeg > MaxGlideslopeDeg ? MaxGlideslopeDeg : slopeDeg;
     }
 
-    public static float GlideslopeHeightOffset(float horizontalDistM, float slopeDeg)
-    {
-        if (!float.IsFinite(horizontalDistM) || horizontalDistM <= 0f) return 0f;
-        double rad = ClampGlideslopeDeg(slopeDeg) * (Math.PI / 180.0);
-        return (float)(horizontalDistM * Math.Tan(rad));
-    }
-
     public static float GlideslopeErrorDeg(float heightAboveTouchdownM, float horizontalDistM, float slopeDeg)
     {
         if (!float.IsFinite(heightAboveTouchdownM) || !float.IsFinite(horizontalDistM)) return 0f;
@@ -229,45 +220,6 @@ internal static class ArHmdDomain
         double dx = (double)ax - bx;
         double dz = (double)az - bz;
         return dx * dx + dz * dz <= (double)thresholdM * thresholdM;
-    }
-
-    public static float OffBoresightDeg(float localX, float localY, float localZ)
-    {
-        if (!float.IsFinite(localX) || !float.IsFinite(localY) || !float.IsFinite(localZ)) return 0f;
-        double len = Math.Sqrt((double)localX * localX + (double)localY * localY + (double)localZ * localZ);
-        if (len < 1e-5) return 0f;
-        double cos = Math.Clamp(localZ / len, -1.0, 1.0);
-        return (float)(Math.Acos(cos) * (180.0 / Math.PI));
-    }
-
-    public static bool TryTargetLocatorLine(
-        float offBoresightDeg,
-        float targetX,
-        float targetY,
-        float innerRadius,
-        float targetGap,
-        out float x0,
-        out float y0,
-        out float x1,
-        out float y1)
-    {
-        x0 = y0 = x1 = y1 = 0f;
-        if (!float.IsFinite(offBoresightDeg) || offBoresightDeg <= JhmcsLocatorMinDeg) return false;
-        if (!float.IsFinite(targetX) || !float.IsFinite(targetY)) return false;
-
-        double dist = Math.Sqrt((double)targetX * targetX + (double)targetY * targetY);
-        double minLen = Math.Max(0f, innerRadius) + Math.Max(0f, targetGap) + 4.0;
-        if (dist <= minLen) return false;
-
-        float ux = (float)(targetX / dist);
-        float uy = (float)(targetY / dist);
-        float startR = Math.Max(0f, innerRadius);
-        float endR = (float)dist - Math.Max(0f, targetGap);
-        x0 = ux * startR;
-        y0 = uy * startR;
-        x1 = ux * endR;
-        y1 = uy * endR;
-        return true;
     }
 
     public static BreakXGeometry ComputeBreakX(float centerX, float centerY, float halfSpan, float centerGap = 18f)

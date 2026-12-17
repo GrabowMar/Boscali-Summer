@@ -69,25 +69,4 @@ internal static class ShaderIds
     public static readonly int NvgHeat = Shader.PropertyToID("_NvgHeat");
     public static readonly int NvgHeatColor = Shader.PropertyToID("_NvgHeatColor");
     public static readonly int BoscaliNvgHeatMask = Shader.PropertyToID("_BoscaliNvgHeatMask");
-
-    // UI / HUD FX
-    public static readonly int BH_Fx = Shader.PropertyToID("_BH_Fx");
-    public static readonly int BH_Tear0 = Shader.PropertyToID("_BH_Tear0");
-    public static readonly int BH_Tear1 = Shader.PropertyToID("_BH_Tear1");
-    public static readonly int BH_Tear2 = Shader.PropertyToID("_BH_Tear2");
-    public static readonly int BH_Chroma = Shader.PropertyToID("_BH_Chroma");
-    public static readonly int BH_Drop = Shader.PropertyToID("_BH_Drop");
-    public static readonly int BH_Bars = Shader.PropertyToID("_BH_Bars");
-    public static readonly int BH_Calm0 = Shader.PropertyToID("_BH_Calm0");
-    public static readonly int BH_Calm1 = Shader.PropertyToID("_BH_Calm1");
-    public static readonly int BH_Static = Shader.PropertyToID("_BH_Static");
-    public static readonly int NOA_Now = Shader.PropertyToID("_NOA_Now");
-    public static readonly int NOA_Glitch = Shader.PropertyToID("_NOA_Glitch");
-    public static readonly int NOA_FxTier = Shader.PropertyToID("_NOA_FxTier");
-    public static readonly int NOA_Boot = Shader.PropertyToID("_NOA_Boot");
-    public static readonly int Reflection = Shader.PropertyToID("_Reflection");
-    public static readonly int Scan = Shader.PropertyToID("_Scan");
-    public static readonly int Edge = Shader.PropertyToID("_Edge");
-    public static readonly int TintStrength = Shader.PropertyToID("_TintStrength");
-    public static readonly int Life = Shader.PropertyToID("_Life");
 }

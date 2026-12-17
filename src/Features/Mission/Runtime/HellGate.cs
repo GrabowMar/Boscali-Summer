@@ -42,8 +42,6 @@ internal static class HellGate
 
     public static bool Alive => portal != null && portal.Alive;
     public static HellPortal Portal => Alive ? portal : null;
-    public static IReadOnlyList<Unit> Units => Army;
-    public static IReadOnlyList<Unit> Aircraft => Air;
 
     public static string CannotSpawn()
     {

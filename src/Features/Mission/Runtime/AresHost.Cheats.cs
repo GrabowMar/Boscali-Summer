@@ -119,14 +119,6 @@ internal sealed partial class AresHost
         return restored;
     }
 
-    public string RepairMe()
-    {
-        if (!Host(out string refusal)) return Say(refusal);
-        if (!LocalAircraft(out Aircraft me)) return Say("You are not flying.");
-        RepairUnit(me);
-        return Say("REPAIRED: aircraft restored.");
-    }
-
     public string FixMe()
     {
         if (!Host(out string refusal)) return Say(refusal);

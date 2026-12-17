@@ -186,9 +186,6 @@ internal static class Kr37Krd9Store
     internal const string GunMountJsonKey = "BS_KR37_Gun30mm_Internal";
     private static WeaponMount sourceGunPrefabMount;
 
-    internal static bool IsKrd9(Missile missile) =>
-        missile != null && missile.definition != null && missile.definition.jsonKey == Kr37Domain.Krd9JsonKey;
-
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;

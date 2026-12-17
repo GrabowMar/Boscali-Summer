@@ -282,18 +282,6 @@ internal static class GroundBinding
             GameRefs.GroundRefs.VehicleWheelRadius?.SetValue(vehicle, filter.sharedMesh.bounds.extents.y);
     }
 
-    // GroundVehicle scrolls the texture of one track renderer; further belts share its material through GroundTrackSync.
-    // The BSMP "track" material already is the donor's scrolling track material.
-    internal static void SetTracks(GroundVehicle vehicle, IList<Renderer> belts)
-    {
-        if (vehicle == null || belts == null || belts.Count == 0 || belts[0] == null) return;
-        GameRefs.GroundRefs.VehicleTracks?.SetValue(vehicle, belts[0]);
-        if (belts.Count < 2) return;
-        var followers = new Renderer[belts.Count - 1];
-        for (int i = 1; i < belts.Count; i++) followers[i - 1] = belts[i];
-        vehicle.gameObject.AddComponent<GroundTrackSync>().Configure(belts[0], followers);
-    }
-
     // ---- deployables and spinning sensors ----
 
     // GroundVehicle.DeployablePart is private: parts travel as objects. Poses are the transform's local euler angles and

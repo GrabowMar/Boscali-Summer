@@ -638,7 +638,4 @@ internal sealed class JobCard : AvPart
         "RECON" => MfdPlate.Contours,
         _ => MfdPlate.Coast,
     };
-
-    internal static string Kind(JobKind kind) =>
-        kind == JobKind.Sortie ? "SORTIE" : kind == JobKind.StrikePackage ? "STRIKE PACKAGE" : "CONTRACT";
 }

@@ -13,7 +13,6 @@ internal static class HellTerritory
     {
         internal Airbase Base;
         internal GlobalPosition Center;
-        internal GlobalPosition Position => Center;
         internal float Radius, Progress;
         internal bool Controlled;
         internal string Label;
@@ -46,7 +45,6 @@ internal static class HellTerritory
     internal static int Count { get; private set; }
     internal static int Captured { get; private set; }
     internal static int Liberated { get; private set; }
-    internal static int Textured => Dressed.Count;
 
     internal static void Frame(float now)
     {

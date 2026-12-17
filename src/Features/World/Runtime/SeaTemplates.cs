@@ -12,7 +12,6 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal static class SeaArt
 {
     private static readonly Dictionary<SeaKind, Material> Materials = new Dictionary<SeaKind, Material>();
-    private static readonly Dictionary<int, Mesh> Full = new Dictionary<int, Mesh>();
 
     public static void Bind()
     {
@@ -29,15 +28,6 @@ internal static class SeaArt
         AssetStore.UseGameShader(material);
         Materials[layout.Kind] = material;
         return material;
-    }
-
-    public static Mesh Whole(SeaLayout layout, int section)
-    {
-        int key = (int)layout.Kind * 1000 + section;
-        if (Full.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
-        mesh = ToMesh(SeaMesh.Build(layout.Sections[section], 0, 100f), layout.Key + ":" + section);
-        Full[key] = mesh;
-        return mesh;
     }
 
     public static Mesh Point(SeaLayout layout, SeaSection section, SeaPointPlan point, int index) =>
@@ -59,7 +49,6 @@ internal static class SeaArt
 
 internal static class SeaTemplates
 {
-    public const string MeshPrefix = "BSS";
     private static readonly int[] Hashes = { 0x42535231, 0x42534631 };
 
     private static readonly GameObject[] Templates = new GameObject[2];
@@ -73,8 +62,6 @@ internal static class SeaTemplates
         EnsureDefinitions(GameAccess.EncyclopediaOrNull);
         return Templates[(int)kind];
     }
-
-    public static string Donor(SeaKind kind) => DonorKeys[(int)kind];
 
     public static void EnsureRegistered(bool force = false)
     {

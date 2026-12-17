@@ -15,16 +15,6 @@ internal sealed class TacticalTheaterState
 
     public int DefconLevel;
     public string ActiveThreatWarning = "";
-
-    public void Reset()
-    {
-        ContestedAirbaseCount = 0;
-        ActiveClashesCount = 0;
-        TerritoryControlRatio = float.NaN;
-        AirSuperiorityRatio = float.NaN;
-        DefconLevel = 0;
-        ActiveThreatWarning = "";
-    }
 }
 
 internal static class CensusBag
@@ -50,14 +40,6 @@ internal static class TheaterReadout
         if (friendly < 0 || hostile < 0) return float.NaN;
         long total = (long)friendly + hostile;
         return total == 0 ? float.NaN : friendly / (float)total;
-    }
-
-    public static string Percent(float ratio) => AvNum.PercentWhole(ratio);
-
-    public static string Kilometres(float metres)
-    {
-        if (!float.IsFinite(metres)) return "—";
-        return (Math.Max(0f, metres) / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km";
     }
 
     public static string Age(float seconds)

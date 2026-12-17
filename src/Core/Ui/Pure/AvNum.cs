@@ -85,15 +85,6 @@ public static class AvNum
         return ((int)System.Math.Round(clamped * 100f, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture) + "%";
     }
 
-    public static string TMinus(float seconds)
-    {
-        if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f) return "";
-        int total = (int)System.Math.Ceiling(seconds);
-        if (total < 60) return "T-" + total.ToString(CultureInfo.InvariantCulture) + "s";
-        return "T-" + (total / 60).ToString(CultureInfo.InvariantCulture) + ":" +
-            (total % 60).ToString("00", CultureInfo.InvariantCulture);
-    }
-
     public static string Seconds(double s, int decimals = 1) => Fixed(s, decimals) + " s";
 
     private static string Two(long v) => v < 10 ? "0" + v : v.ToString(CultureInfo.InvariantCulture);

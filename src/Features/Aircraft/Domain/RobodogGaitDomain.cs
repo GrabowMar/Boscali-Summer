@@ -75,7 +75,6 @@ internal static class RobodogGaitDomain
     public const float SuspensionTravel = StandingHipHeight + SpecMassKg * 9.81f / SpringRate;
     public const float ChassisLength = 1.90f;
     public const float ChassisWidth = 0.88f;
-    public const float BackHeight = 1.28f;
     public const float RwsCrownHeight = 1.66f;
     public const float RadarSize = 0.25f;
     public const float VisibleRange = 800f;

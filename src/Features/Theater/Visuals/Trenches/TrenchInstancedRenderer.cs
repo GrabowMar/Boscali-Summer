@@ -79,8 +79,6 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
-
-    public int ActiveLineCount => lines.Count;
     public int DrawCallCount { get; private set; }
     public int VisibleSegmentCount { get; private set; }
 

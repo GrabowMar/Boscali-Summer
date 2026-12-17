@@ -21,7 +21,7 @@ internal static partial class VanillaMfdRebuild
     {
         private enum InfoMode { Airbases, Players }
 
-        private const int PageEconomy = 0, PagePolitics = 1, PageWarEffort = 2;
+        private const int PageEconomy = 0, PagePolitics = 1;
         private const float DonateCooldownSeconds = 60f;
 
         private static readonly string[] ClassLabels =

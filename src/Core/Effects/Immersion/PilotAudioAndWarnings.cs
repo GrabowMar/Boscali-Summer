@@ -22,7 +22,6 @@ internal sealed class PilotBreathingAudio
 
     internal int Played { get; private set; }
     internal int RecordedVoices { get; private set; }
-    internal string LastClipId { get; private set; } = "";
     internal bool EffectsRouted => breath != null && SoundManager.i != null && SoundManager.i.EffectsMixer != null &&
         breath.outputAudioMixerGroup == SoundManager.i.EffectsMixer &&
         effort.outputAudioMixerGroup == SoundManager.i.EffectsMixer && body.outputAudioMixerGroup == SoundManager.i.EffectsMixer;
@@ -95,7 +94,6 @@ internal sealed class PilotBreathingAudio
         if (!FxVoiceBus.TryOneShot(clip.length / fitted)) return;
         source.pitch = fitted;
         source.PlayOneShot(clip, volume);
-        LastClipId = ClipIds[(int)sound];
         silent = false;
         Played++;
     }
@@ -137,8 +135,6 @@ internal sealed class CockpitWarnings
 
     internal int Said { get; private set; }
     internal int Foley { get; private set; }
-    internal bool Bound => bound != null;
-    internal WarningInput Last { get; private set; }
 
     internal void Initialize(GameObject host)
     {
@@ -198,7 +194,6 @@ internal sealed class CockpitWarnings
             GearDown = aircraft.gearDeployed,
             Airborne = aircraft.radarAlt > 2f,
         };
-        Last = input;
         switch (rules.Step(input, now))
         {
             case Warning.PullUp:

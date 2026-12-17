@@ -38,7 +38,6 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             dockWasShown = false;
             dockCat = -1;
             dockSub = null;
-            hintValid = false;
             footerValid = false;
             ctxValid = false;
             confirmRow = null;
@@ -368,33 +367,6 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             }
             Glyph(cat.Icon, l.Cx, top + box / 2f, box, P.InkHi);
             text.Draw(cat.Label, MenuFont.Badge, 12.5f * T, MenuRect.Of(l.Cx - 92f * T, top + box, 184f * T, lh), MenuTextPool.Align.Center, Col(P.InkHi));
-        }
-
-        private MenuHintParts hint;
-        private MenuRow hintRow;
-        private string hintLabel, hintBlocked, hintVerb, hintKey, hintRefusal, hintArmedId;
-        private int hintCat = -1;
-        private MenuRow hintSub;
-        private MenuMode hintMode;
-        private MenuDevice hintDevice;
-        private bool hintValid, hintFromPointer, hintHolding, hintLocked, hintRoot, hintNeedsHold;
-
-        private MenuHintParts Hint()
-        {
-            MenuRow row = c.FocusedRow;
-            string label = row?.Label, blocked = row != null && row != MenuRow.BackRow && row.IsBlocked ? row.BlockedText : null;
-            bool holding = c.Hold != null, root = c.Cat < 0, needsHold = row != null && row.NeedsHold;
-            if (!hintValid || row != hintRow || !ReferenceEquals(label, hintLabel) || !ReferenceEquals(blocked, hintBlocked) || !ReferenceEquals(row?.Verb, hintVerb) ||
-                !ReferenceEquals(c.OpenKeyName, hintKey) || c.Mode != hintMode || c.Device != hintDevice || c.FocusFromPointer != hintFromPointer || holding != hintHolding ||
-                c.Locked != hintLocked || root != hintRoot || needsHold != hintNeedsHold || c.Cat != hintCat || c.Sub != hintSub ||
-                !ReferenceEquals(c.Refusal, hintRefusal) || !ReferenceEquals(c.ArmedDangerId, hintArmedId))
-            {
-                hint = MenuHint.Parts(c);
-                hintRow = row; hintLabel = label; hintBlocked = blocked; hintVerb = row?.Verb; hintKey = c.OpenKeyName; hintMode = c.Mode; hintDevice = c.Device;
-                hintFromPointer = c.FocusFromPointer; hintHolding = holding; hintLocked = c.Locked; hintRoot = root; hintNeedsHold = needsHold;
-                hintCat = c.Cat; hintSub = c.Sub; hintRefusal = c.Refusal; hintArmedId = c.ArmedDangerId; hintValid = true;
-            }
-            return hint;
         }
 
         private void PaintToast(float now)

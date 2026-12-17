@@ -102,7 +102,6 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     internal float RotorRpmRatio => stopFold.RotorRpmRatio;
     internal float RotorPhaseDeg => stopFold.RotorPhaseDeg;
     internal float FanShare => stopFold.FanShare;
-    internal float DragMultiplier => stopFold.DragMultiplier;
     internal bool IsStowedAndStopped => stopFold.IsStowedAndStopped;
 
     internal bool JetPlumeActive =>

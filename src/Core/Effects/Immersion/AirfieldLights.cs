@@ -328,25 +328,6 @@ internal sealed class AirfieldLights
         }
     }
 
-    internal bool TryApproach(Vector3 eye, out Vector3 threshold, out Vector3 outward)
-    {
-        threshold = outward = Vector3.zero;
-        float best = float.MaxValue;
-        foreach (Field f in fields)
-            foreach (Strip s in f.Strips)
-                for (int k = 0; k < 2; k++)
-                {
-                    End e = k == 0 ? s.A : s.B;
-                    Vector3 d = eye - e.At;
-                    float along = Vector3.Dot(d, e.Out);
-                    if (along < 300f || along > 12000f || along >= best) continue;
-                    Vector3 flat = new Vector3(d.x, 0f, d.z) - e.Out * along;
-                    if (flat.magnitude > 1200f + along * .1f) continue;
-                    best = along; threshold = e.At; outward = e.Out;
-                }
-        return best < float.MaxValue;
-    }
-
     internal static float PapiSetting(int box) => 3.5f - box / 3f;
 
     private static void Beacon(Field f, float time)

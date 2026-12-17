@@ -253,8 +253,7 @@ internal sealed class AircraftModule : FeatureModule
             () => aoaController != null && aoaController.OverrideEngaged,
             () => aoaController != null && aoaController.OverrideLatched,
             () => aoaController != null ? aoaController.KeyLabel : AircraftTuning.AoaOverrideKeyLabel,
-            () => { if (aoaController != null) aoaController.ToggleOverride(); },
-            v => { if (aoaController != null) aoaController.SetOverride(v); });
+            () => { if (aoaController != null) aoaController.ToggleOverride(); });
         ctx.OnTeardown(() =>
         {
             AircraftCapabilityState.Aoa.Unbind();
@@ -274,8 +273,7 @@ internal sealed class AircraftModule : FeatureModule
             MegaplaneControls.ToggleCargoDropAll);
         AircraftCapabilityState.TargetCycle.Bind(
             () => MegaplaneTargetCycle.Enabled,
-            MegaplaneTargetCycle.Toggle,
-            MegaplaneTargetCycle.CycleNowManual);
+            MegaplaneTargetCycle.Toggle);
         ctx.AddSceneService<MegaplaneNet>(55);
         ctx.AddNetMessage<MegaplaneStateMessage>(MegaplaneWire.WriteState, MegaplaneWire.ReadState, onClient: MegaplaneNet.ReceiveState);
         ctx.AddNetMessage<MegaplaneAskMessage>(MegaplaneWire.WriteAsk, MegaplaneWire.ReadAsk, onServer: MegaplaneNet.ReceiveAsk);
@@ -358,8 +356,6 @@ internal sealed class AircraftModule : FeatureModule
             () => { Kr37Propulsion p = localKr37(); return p != null && p.WingFolded; },
             () => { Kr37Propulsion p = localKr37(); return p != null ? p.WingFoldBlockedReason : null; },
             () => { Kr37Propulsion p = localKr37(); if (p != null) p.ToggleWingFold(); },
-            () => { Kr37Propulsion p = localKr37(); return p != null ? p.NozzleAngleDeg : 0f; },
-            () => { Kr37Propulsion p = localKr37(); return p != null && p.AfterburnerLocked; },
             () => { Kr37Propulsion p = localKr37(); return p != null && p.VerticalSelected; },
             () => { Kr37Propulsion p = localKr37(); return p != null && p.VectoringBlocked; },
             () => { Kr37Propulsion p = localKr37(); if (p != null) p.ToggleVectoring(); });
@@ -409,7 +405,6 @@ internal sealed class AircraftModule : FeatureModule
         TorchBoost.Register(ctx);
         SunspearPod.Register(ctx);
         StormcellPod.Register(ctx);
-        if (!Vanguard2OrdnanceWiring.ReplaceLegacyWatchtower) WatchtowerPod.Register(ctx);
         MantaStore.Register();
         ApogeeStore.Register();
         Sa74Store.Register(ctx);
@@ -426,8 +421,6 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddSceneService<MaldxService>(60);
         ctx.AddSceneService<LanceFxPlayer>(60);
         ctx.AddSceneService<LanceEngineDraw>(60);
-        ctx.AddSceneService<MaldjService>(60);
-        ctx.AddSceneService<MaldjHud>(60);
         SkywellService skywell = ctx.AddSceneService<SkywellService>(60);
         ctx.AddSceneService<SkywellVisuals>(60);
         SkywellHud skywellHud = ctx.AddSceneService<SkywellHud>(60);

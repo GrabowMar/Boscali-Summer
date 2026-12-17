@@ -206,47 +206,6 @@ internal static partial class MfdTerrainRelief
     }
     private static int drawingFrame = -1;
     private static bool drawing;
-    internal static float PeakElevationMeters => peakMeters;
-
-    private static string cachedMapLabelName;
-    private static string cachedMapLabel = "THEATER";
-
-    internal static string ActiveMapLabel
-    {
-        get
-        {
-            if (string.IsNullOrEmpty(mapAssetName)) return "THEATER";
-            if (ReferenceEquals(cachedMapLabelName, mapAssetName)) return cachedMapLabel;
-            cachedMapLabelName = mapAssetName;
-            if (string.Equals(mapAssetName, SupportedMap, StringComparison.OrdinalIgnoreCase))
-                cachedMapLabel = "HEARTLAND";
-            else if (string.Equals(mapAssetName, NavalMap, StringComparison.OrdinalIgnoreCase))
-                cachedMapLabel = "ARCHIPELAGO";
-            else
-            {
-                string cleaned = mapAssetName;
-                if (cleaned.StartsWith("bs_", StringComparison.OrdinalIgnoreCase))
-                    cleaned = cleaned.Substring(3);
-                if (cleaned.EndsWith("_map", StringComparison.OrdinalIgnoreCase))
-                    cleaned = cleaned.Substring(0, cleaned.Length - 4);
-                cleaned = cleaned.Replace('_', ' ').Replace('-', ' ').Trim().ToUpperInvariant();
-                cachedMapLabel = cleaned.Length > 0 ? cleaned : "THEATER";
-            }
-            return cachedMapLabel;
-        }
-    }
-
-    internal static bool TryMapSpanMeters(out float sizeX, out float sizeZ)
-    {
-        if (!ready || source == null || source.MapSize.x <= 0f || source.MapSize.y <= 0f)
-        {
-            sizeX = sizeZ = 0f;
-            return false;
-        }
-        sizeX = source.MapSize.x;
-        sizeZ = source.MapSize.y;
-        return true;
-    }
 
     internal static bool TrySlopeDegrees(GlobalPosition position, out float degrees)
     {
@@ -656,12 +615,6 @@ internal static partial class MfdTerrainRelief
     private static readonly Dictionary<Material, int> drawPasses = new Dictionary<Material, int>(8);
     private static CommandBuffer drawCommands;
     private static bool directBroken;
-
-    internal static bool DirectDrawOff
-    {
-        get => directBroken;
-        set { directBroken = value; renderDirty = true; }
-    }
 
     private static void DrawDirect()
     {

@@ -41,46 +41,10 @@ public static class AvBind
         return true;
     }
 
-    public static bool Int(TMP_Text target, float value, ref int lastQuantized)
-    {
-        if (target == null) return false;
-        int q = AvBindMath.QuantizeInt(value);
-        if (q == lastQuantized) return false;
-        lastQuantized = q;
-        char[] buf = Scratch;
-        int len = q == AvBindMath.InvalidQuantized
-            ? AvBindMath.FormatFixed(buf, float.NaN, 0)
-            : AvBindMath.FormatInt(buf, q);
-        target.SetCharArray(buf, 0, len);
-        return true;
-    }
-
-    public static bool Float(TMP_Text target, float value, float step, int decimals, ref int lastBucket)
-    {
-        if (target == null) return false;
-        int bucket = AvBindMath.QuantizeStep(value, step);
-        if (bucket == lastBucket) return false;
-        lastBucket = bucket;
-        char[] buf = Scratch;
-        float shown = step > 0f && bucket != AvBindMath.InvalidQuantized ? bucket * step : value;
-        int len = AvBindMath.FormatFixed(buf, shown, decimals);
-        target.SetCharArray(buf, 0, len);
-        return true;
-    }
-
     public static bool Color(Graphic target, Color color)
     {
         if (target == null || target.color == color) return false;
         target.color = color;
-        return true;
-    }
-
-    public static bool ColorRgb(Graphic target, Color rgb)
-    {
-        if (target == null) return false;
-        Color current = target.color;
-        if (current.r == rgb.r && current.g == rgb.g && current.b == rgb.b) return false;
-        target.color = new Color(rgb.r, rgb.g, rgb.b, current.a);
         return true;
     }
 

@@ -123,7 +123,7 @@ internal struct StrikeScope
     public ChainNodeKind[] Chain;
     public float HopProgress, HopLeft;
 
-    public float Trace, TraceRate;
+    public float Trace;
 
     public bool HasAlloc;
     public float Alloc;
@@ -295,20 +295,6 @@ internal static class ScopeBus
 
     public static int GaugeCount => gauges.Count;
 
-    public static void RegisterGauge(string id, Func<GaugeSpec?> provider)
-    {
-        if (string.IsNullOrEmpty(id) || provider == null) return;
-        int idx = IndexOfGauge(id);
-        if (idx >= 0)
-        {
-            gauges[idx].FuncProvider = provider;
-            gauges[idx].OutProvider = null;
-            gauges[idx].LastError = null;
-            return;
-        }
-        gauges.Add(new GaugeEntry { Id = id, FuncProvider = provider });
-    }
-
     public static void RegisterGauge(string id, GaugeProvider provider)
     {
         if (string.IsNullOrEmpty(id) || provider == null) return;
@@ -321,13 +307,6 @@ internal static class ScopeBus
             return;
         }
         gauges.Add(new GaugeEntry { Id = id, OutProvider = provider });
-    }
-
-    public static void UnregisterGauge(string id)
-    {
-        if (string.IsNullOrEmpty(id)) return;
-        int idx = IndexOfGauge(id);
-        if (idx >= 0) gauges.RemoveAt(idx);
     }
 
     public static void UnregisterGauge(string id, GaugeProvider provider)
@@ -345,20 +324,6 @@ internal static class ScopeBus
         if (index >= 0 && index < gauges.Count && TryReadEntry(gauges[index], out spec)) return true;
         spec = default;
         return false;
-    }
-
-    public static void ReadGauges(List<GaugeSpec> destination)
-    {
-        if (destination == null) return;
-        for (int i = 0; i < gauges.Count; i++)
-            if (TryReadEntry(gauges[i], out GaugeSpec spec))
-                destination.Add(spec);
-    }
-
-    public static void Reset()
-    {
-        for (int i = 0; i < slotClearers.Count; i++) slotClearers[i]();
-        gauges.Clear();
     }
 
     private static int IndexOfGauge(string id)

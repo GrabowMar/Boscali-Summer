@@ -145,7 +145,6 @@ internal static class WmcStanceActions
 internal sealed class WmcBehaviour : IWmcPage
 {
     private const int MaxOverrides = WcSnapshot.MaxMembers, MaxNameChars = 16;
-    private const string MembersOnlyWhy = "Pick the wing or an element: this setting is the same for a whole element.";
     private enum Kind { Axis, Missiles, FallBack, Winchester, Bingo, Power, Radio }
     private sealed class Row { public WmcTuneRow Seg; public string[] Tips; public Kind Kind; public DoctrineAxis Axis; public int Value = -2, Base = -2; }
     private readonly struct RowSpec
@@ -194,7 +193,6 @@ internal sealed class WmcBehaviour : IWmcPage
     private readonly uint[] ovMember = new uint[MaxOverrides];
 
     public string Hint => last != null && last.CanOrder ? "Changes apply immediately." : "The host manages wing profiles and rules.";
-    public string Alert => null;
     private static StanceBook Book => WmcStanceActions.Book;
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
@@ -601,7 +599,6 @@ internal sealed class WmcSupply : IWmcPage
     private static readonly string ClientWhy = ShopRules.WingReason(WingBlock.Client, default);
     private const int Airframes = 0, CrewAndBase = 1, Equipment = 2;
     private const float RequisitionQuiet = 0.6f;
-    private const string PilotTip = "Choose who flies the next requisition: free pilots only, the most senior first.";
 
     private AvFlow flow;
     private WmcSubPages sections;
@@ -636,7 +633,6 @@ internal sealed class WmcSupply : IWmcPage
     private readonly List<WingPilot> free = new List<WingPilot>();
 
     public string Hint => hint;
-    public string Alert => sections != null && sections.Current == Equipment ? loadout.Alert : null;
 
     public void Build(AvFlow pageFlow, AvTicker pageTicker, int index)
     {
@@ -1052,7 +1048,7 @@ internal sealed class WmcLoadout
     private WingLoadoutCatalog.StoreOption[] setOptions = Array.Empty<WingLoadoutCatalog.StoreOption>();
     private bool[] fittedSets = Array.Empty<bool>(), clearedSets = Array.Empty<bool>();
     private int pageKey = int.MinValue, resolvedRevision = -1, resolvedRank = -1, selStation = -1, pickerPage, splitVersion;
-    private string alert, liveryValue = "";
+    private string liveryValue = "";
     private WmcBuildCard card;
     private AvStepper liveryRow;
     private readonly List<WingLoadoutTemplates.LiveryOption> liveries = new List<WingLoadoutTemplates.LiveryOption>();
@@ -1067,8 +1063,6 @@ internal sealed class WmcLoadout
     private readonly HashSet<int> splitPairs = new HashSet<int>();
     private struct PickerEntry { public string Key, Name, Verdict, Level, Tip; public bool Selected; }
     private readonly List<PickerEntry> entries = new List<PickerEntry>();
-
-    public string Alert => open ? alert : null;
 
     private T Fold<T>(AvFlow f, T part) where T : AvPart { f.Add(part); part.SetShown(false); folds.Add(part); return part; }
 
@@ -1133,7 +1127,7 @@ internal sealed class WmcLoadout
                 + (fit != null ? fit.GetHashCode() : 0) + mission.Rank * 13 + (mission.TacticalOpen ? 19 : 0) + (mission.StrategicOpen ? 23 : 0);
         }
         if (key != pageKey)
-        { pageKey = key; RefreshCard(fit); RefreshHardpoints(); RefreshLivery(); alert = current != null ? LoadoutWords.EmptyHereAlert(summary.Refused + summary.Blocked) : null; relayout = true; }
+        { pageKey = key; RefreshCard(fit); RefreshHardpoints(); RefreshLivery(); relayout = true; }
         if (relayout) { relayout = false; flow.RequestRelayout(); }
     }
 
@@ -1306,8 +1300,6 @@ internal sealed class WmcBuildCard : AvPart
         chain = AvText.Make(Rect, "Chain", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         tapeBar = SqdTone.MakeSegments(Rect, "Tape", 10, 1.5f); Restyle();
     }
-
-    public string Title => title.text;
 
     public void Set(string titleText, string chainText, string word, string stateClass, string railClass, Sprite sprite, float tapeFraction)
     {

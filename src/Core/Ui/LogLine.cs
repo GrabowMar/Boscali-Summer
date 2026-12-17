@@ -5,7 +5,6 @@ namespace BoscaliSummer.Core.Ui;
 
 internal static class LogLine
 {
-    public const string StampHex = "90A5AE", NeutralHex = "F3F0E8", ReadyHex = "8ED9BE", CautionHex = "F5BA56", DangerHex = "F39A96";
 
     private static readonly string[] DangerWords =
         { "destroyed", "demolished", "shot down", "downed", "sunk", "sank", "crashed", "killed", "levelled", "leveled", "wrecked", "nuclear", "mia" };
@@ -21,13 +20,6 @@ internal static class LogLine
         if (Has(text, ReadyWords)) return AvState.Ready;
         return Has(text, CautionWords) ? AvState.Caution : AvState.Inert;
     }
-
-    public static string Hex(AvState tone) =>
-        tone == AvState.Danger ? DangerHex : tone == AvState.Ready ? ReadyHex : tone == AvState.Caution ? CautionHex : NeutralHex;
-
-    public static string Rich(TacticalLogEntry entry) =>
-        "<color=#" + StampHex + ">" + entry.Stamp + "</color>  <color=#" + Hex(Tone(entry.Text)) + ">" + entry.Category +
-        " //</color>  <color=#" + NeutralHex + "><noparse>" + entry.Text + "</noparse></color>";
 
     private static bool Has(string line, string[] words)
     {

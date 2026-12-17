@@ -171,8 +171,6 @@ internal static class WarGeneralCatalog
             }),
     };
 
-    public static IReadOnlyList<WarGeneralDef> AllDefs => Roster;
-
     public static int MakeGeneralId(byte side, int slotIndex) => side * 100 + slotIndex;
 
     public static WarGeneralDef FindDefById(int generalId)

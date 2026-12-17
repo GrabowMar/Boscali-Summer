@@ -89,8 +89,6 @@ internal static class CargoManifestRules
 {
     public const int MaxLoads = 4;
 
-    public const int TeamSize = 4;
-
     public static bool Present(in CargoScope d) => d.Kind != CargoKind.None && d.Troops + d.Cargo + d.Gliders > 0;
     public static bool InRange(in CargoScope d) => d.HasZone && d.HasReach && d.DistanceM >= 0f && d.ReachM >= 0f && d.DistanceM <= d.ReachM;
 
@@ -129,30 +127,14 @@ internal static class CargoManifestRules
         return InRange(d) ? "IN THE WINDOW - DROP" : "FLY TOWARD THE DZ";
     }
 
-    public static string LightWord(CargoLight light) => light == CargoLight.Green ? "GREEN LIGHT" : light == CargoLight.Amber ? "AMBER LIGHT" : "RED LIGHT";
-
     public static CargoCheck LoadCheck(in CargoScope d) => d.Selected && d.Ammo > 0 && !d.Reloading ? CargoCheck.Pass : CargoCheck.Fail;
     public static CargoCheck SafetyCheck(in CargoScope d) => d.Safe ? CargoCheck.Fail : CargoCheck.Pass;
-
-    public static CargoCheck ZoneCheck(in CargoScope d) => !d.UsesLandingZone || !d.ZoneAvailable && !d.HasZone ? CargoCheck.NotApplicable : d.HasZone ? CargoCheck.Pass : CargoCheck.Fail;
-
-    public static CargoCheck ReachCheck(in CargoScope d) => !d.HasZone || !d.HasReach ? CargoCheck.NotApplicable : InRange(d) ? CargoCheck.Pass : CargoCheck.Fail;
 
     public static float WindowSeconds(in CargoScope d)
     {
         if (!d.HasZone || !d.HasReach || float.IsNaN(d.DistanceM) || float.IsNaN(d.ReachM)) return float.NaN;
         if (d.DistanceM <= d.ReachM) return 0f;
         return d.ClosingMps > 1f ? (d.DistanceM - d.ReachM) / d.ClosingMps : float.PositiveInfinity;
-    }
-
-    private static readonly float[] PlotSteps = { 500f, 1000f, 2000f, 3000f, 5000f, 7500f, 10000f, 15000f, 20000f, 30000f, 50000f, 75000f, 100000f };
-
-    public static float PlotRangeM(float distanceM, float reachM)
-    {
-        float d = float.IsNaN(distanceM) || distanceM < 0f ? 0f : distanceM, r = float.IsNaN(reachM) || reachM < 0f ? 0f : reachM;
-        float need = r > 0f ? Math.Max(r * 1.3f, Math.Min(d * 1.1f, r * 4f)) : d * 1.1f;
-        foreach (float step in PlotSteps) if (step >= need) return step;
-        return PlotSteps[PlotSteps.Length - 1];
     }
 
     public static string KindWord(CargoKind kind) => kind == CargoKind.Paratroopers ? "HALO" : kind == CargoKind.Troops ? "TROOPS" : kind == CargoKind.Glider ? "GLIDER" : "CARGO";

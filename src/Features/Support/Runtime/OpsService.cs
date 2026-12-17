@@ -422,29 +422,6 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         return unit != null;
     }
 
-    internal void SetSiteState(int siteId, bool alive, float health01, float x, float z)
-    {
-        ServerSite ss = FindServerSite(siteId);
-        if (ss == null) return;
-        OpsSiteRecord rec = ss.Record;
-        bool wasAlive = rec.Alive;
-        rec.Health01 = Mathf.Clamp01(health01);
-        if (float.IsFinite(x) && float.IsFinite(z))
-        {
-            rec.X = x;
-            rec.Z = z;
-        }
-        if (wasAlive && !alive)
-        {
-            HandleSiteDestroyed(ss, Time.unscaledTime, WarState.GameTime, null);
-        }
-        else
-        {
-            rec.Alive = alive;
-        }
-        dirtyFlag = true;
-    }
-
     internal void NotifySiteDestroyed(int siteId, string customSentence = null)
     {
         ServerSite ss = FindServerSite(siteId);

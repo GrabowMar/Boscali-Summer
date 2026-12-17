@@ -170,8 +170,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
     internal static float SiegeScale => Urban != null ? Urban.SiegeDefenseScale.Value : 1f;
 
-    internal static bool IsCriticalName(string name) => GarrisonMath.IsCriticalName(name);
-
     private void Awake()
     {
         if (Instance != null && Instance != this)

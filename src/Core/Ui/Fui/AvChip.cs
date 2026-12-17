@@ -10,8 +10,7 @@ public sealed class AvChip : AvPart
     private readonly TMP_Text text;
     private AvState state;
     private string body = "";
-    private bool hasCustom, placed;
-    private Color customInk, customFill;
+    private bool placed;
     private AvSlot lastSlot;
 
     public bool RightAlignPill;
@@ -51,33 +50,14 @@ public sealed class AvChip : AvPart
     public void Set(string value, AvState s)
     {
         string next = value ?? "";
-        if (!hasCustom && next == body && s == state) return;
-        hasCustom = false;
+        if (next == body && s == state) return;
         body = next; state = s;
-        if (AvText.Set(text, next) && placed && RightAlignPill) Arrange(lastSlot);
-        Restyle();
-    }
-
-    public void SetCustom(string value, Color dotAndInk, Color? fillTint = null)
-    {
-        string next = value ?? "";
-        Color nextFill = fillTint ?? dotAndInk.WithAlpha(0.12f);
-        if (hasCustom && next == body && customInk == dotAndInk && customFill == nextFill) return;
-        hasCustom = true;
-        body = next; customInk = dotAndInk; customFill = nextFill;
         if (AvText.Set(text, next) && placed && RightAlignPill) Arrange(lastSlot);
         Restyle();
     }
 
     public override void Restyle()
     {
-        if (hasCustom)
-        {
-            pill.SetLeftBar(2f, customInk);
-            pill.Paint(customFill, Color.clear);
-            text.color = customInk;
-            return;
-        }
         AvStyle st = AvStyleHost.FuiStyle("chip", state);
         if (state == AvState.Inert)
         {

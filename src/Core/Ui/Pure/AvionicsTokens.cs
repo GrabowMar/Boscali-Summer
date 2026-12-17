@@ -60,15 +60,11 @@ public static class AvTokens
     public static readonly Rgba TextInk = new Rgba(0.004f, 0.047f, 0.024f, 1f);
     public static readonly Rgba RailInfo = new Rgba(0.500f, 0.760f, 0.850f, 1f);
     public static readonly Rgba RailInert = new Rgba(0.239f, 0.337f, 0.376f, 0.650f);
-
-    public const float Space2 = 8f;
     public const float RowHeight = 30f;
 
     public const float FontTitle = 16f;
     public const float FontLead = 13f;
     public const float FontBody = 12f;
-    public const float FontSmall = 11f;
-    public const float FontMicro = 11f;
 
     public const float PanelWidth = 512f;
     public const float PanelHeight = 596f;

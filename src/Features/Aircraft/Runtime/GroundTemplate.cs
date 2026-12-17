@@ -171,7 +171,7 @@ internal abstract class GroundTemplate
             def.unitPrefab = prefab;
             ((Unit)vehicle).definition = def;
 
-            var build = new GroundBuild(Spec, encyclopedia, donor, def, vehicle);
+            var build = new GroundBuild(Spec, def, vehicle);
             build.LoadArt();
             // Without our art the donor's visuals stay, and so does the height they were modelled for.
             float ride = build.HasArt ? Spec.RideHeightM : donor.spawnOffset.y;
@@ -208,19 +208,14 @@ internal sealed class GroundBuild
 {
     private readonly Dictionary<string, Transform> nodes = new Dictionary<string, Transform>(StringComparer.Ordinal);
 
-    internal GroundBuild(GroundSpec spec, Encyclopedia encyclopedia, VehicleDefinition donor, VehicleDefinition definition,
-        GroundVehicle vehicle)
+    internal GroundBuild(GroundSpec spec, VehicleDefinition definition, GroundVehicle vehicle)
     {
         Spec = spec;
-        Encyclopedia = encyclopedia;
-        Donor = donor;
         Definition = definition;
         Vehicle = vehicle;
     }
 
     internal GroundSpec Spec { get; }
-    internal Encyclopedia Encyclopedia { get; }
-    internal VehicleDefinition Donor { get; }
     internal VehicleDefinition Definition { get; }
     internal GroundVehicle Vehicle { get; }
     internal GameObject Prefab => Vehicle.gameObject;

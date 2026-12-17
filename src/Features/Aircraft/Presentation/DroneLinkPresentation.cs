@@ -35,7 +35,7 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     private readonly FeedCamera feed = new FeedCamera("BoscaliDroneFeed", 384, 216, FeedLook.Seeker, pointFilter: false) { Fps = 15f, FieldOfView = 50f };
     private Missile linked, lensOn;
     private string linkedName = "";
-    private float nextRefresh, wantedUntil, switchedAt = -9f, lostAt = -9f, nextSpi;
+    private float nextRefresh, wantedUntil, lostAt = -9f, nextSpi;
     private bool feedLive;
     private int zoom;
     private Quaternion lens = Quaternion.identity;
@@ -54,7 +54,6 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     }
     public bool Lost => Time.unscaledTime - lostAt < LostHold;
     public string LostName { get; private set; } = "";
-    public float SinceSwitch => Time.unscaledTime - switchedAt;
     public string ZoomWord => ZoomWords[zoom];
     public string LookWord => feed.Look == FeedLook.WhiteHot ? "IR WHOT" : "EO DAY";
     public bool FeedShown { get; private set; }
@@ -68,31 +67,7 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     public bool HasSpi { get; private set; }
     public float SpiSlantM { get; private set; }
     public Vector3 SpiGlobal { get; private set; }
-    public int FrameNumber => Mathf.FloorToInt(Time.unscaledTime * feed.Fps);
     public Aircraft Own { get; private set; }
-
-    public bool Project(Vector3 world, out Vector2 viewport) => feed.Project(world, out viewport);
-
-    public bool MarkInView(out Vector2 viewport, out string name, out float rangeM)
-    {
-        viewport = default;
-        name = "";
-        rangeM = 0f;
-        Unit mark = Mark;
-        DroneView v = Linked;
-        if (mark == null || v == null || v.Missile == null || !Project(mark.transform.position, out viewport)) return false;
-        name = mark.unitName;
-        rangeM = Vector3.Distance(mark.transform.position, v.Missile.transform.position);
-        return viewport.x > 0f && viewport.x < 1f && viewport.y > 0f && viewport.y < 1f;
-    }
-
-    public bool Stores(out RemoraView view)
-    {
-        view = default;
-        DroneView v = Linked;
-        return v != null && v.Role == VanguardRole.Drone && v.Missile != null &&
-            RemoraBoard.Views.TryGetValue(v.Missile.persistentID.Id, out view);
-    }
 
     public void Want() => wantedUntil = Time.unscaledTime + WantedFor;
     public Texture WantFeed() { Want(); return Feed; }
@@ -132,7 +107,6 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         {
             linked = views[index].Missile;
             linkedName = views[index].Callsign;
-            switchedAt = Time.unscaledTime;
             feedLive = HasSpi = Tracking = false;
             AvUiSound.Play(AvUiCue.Navigate);
         }
@@ -219,7 +193,6 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     public void ToggleLook()
     {
         feed.Look = feed.Look == FeedLook.WhiteHot ? FeedLook.Seeker : FeedLook.WhiteHot;
-        switchedAt = Time.unscaledTime - 0.35f;
         AvUiSound.Play(AvUiCue.Press);
     }
 
@@ -240,7 +213,7 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         LinkedIndex = -1;
         linkedName = LostName = "";
         FeedShown = feedLive = HasSpi = Tracking = false;
-        lostAt = switchedAt = -9f;
+        lostAt = -9f;
         nextRefresh = wantedUntil = nextSpi = 0f;
     }
 

@@ -71,20 +71,6 @@ internal sealed partial class ScopeCanvas
 
     public static float Pulse(float t, float hz) => 0.5f + 0.5f * Mathf.Sin(t * hz * 6.28318f);
 
-    public static bool Blink(float t, float hz, float duty = 0.5f) => (t * hz % 1f + 1f) % 1f < duty;
-
-    public static float Hash(float n)
-    {
-        unchecked
-        {
-            uint a = (uint)((int)Mathf.Floor(n) * 2654435761u + 12345u);
-            a += 0x6d2b79f5u;
-            uint t = (a ^ (a >> 15)) * (1u | a);
-            t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
-            return Math.Min(0.99999994f, (float)((t ^ (t >> 14)) / 4294967296.0));
-        }
-    }
-
     private float X(float x) => (ox + x) * u;
 
     private float Y(float y) => height - (oy + y - lift) * u;
@@ -354,7 +340,6 @@ internal sealed partial class ScopeCanvas
 
 internal sealed partial class ScopeCanvas
 {
-    public void CaptionShelf(float x, float y, float w, string caption, string flag = null) => Shelf(x, y, w, caption, flag, Dim, 1f);
 
     public const float RuleDy = 14f;
 
@@ -378,20 +363,6 @@ internal sealed partial class ScopeCanvas
             float tip = right - i * pitch, foot = tip - rise;
             q.Add(foot - stroke, bottom - rise, foot, bottom - rise, tip, bottom + rise, tip - stroke, bottom + rise, ink, ink, ink, ink);
         }
-    }
-
-    private void Shelf(float x, float y, float w, string caption, string flag, ScopeTone tone, float alpha)
-    {
-        if (!Furniture) return;
-        float cy = y + 6f;
-        ShelfWord(caption, x, cy, ScopeAlign.Left, tone, alpha, true);
-        if (!string.IsNullOrEmpty(flag)) ShelfWord(flag, x + w, cy, ScopeAlign.Right, tone, alpha, false);
-        SectionRule(x, y + RuleDy, w);
-    }
-
-    private void ShelfWord(string s, float x, float cy, ScopeAlign align, ScopeTone tone, float alpha, bool bold)
-    {
-        Text(s, x, cy, tone, 12f, align, bold, alpha);
     }
 
     public void PageShelf(float x, float y, float w, ReadOnlySpan<char> title, ReadOnlySpan<char> headline, ScopeTone tone, float size, bool bold, float alpha)
@@ -541,9 +512,6 @@ internal sealed partial class ScopeCanvas
         Line(x - size / 2f, y - size / 2f, x + size / 2f, y + size / 2f, tone, alpha, w);
         Line(x - size / 2f, y + size / 2f, x + size / 2f, y - size / 2f, tone, alpha, w);
     }
-
-    public ScopeRect PlateTag(ReadOnlySpan<char> s, float x, float y, ScopeTone tone = Ink, float size = 12f, ScopeAlign align = ScopeAlign.Left, float pad = 3f, float alpha = 1f) =>
-        OpenTag(s, x, y, tone, size, align, pad, alpha);
 
     private static ScopeRect TagBox(ReadOnlySpan<char> s, float x, float y, float size, ScopeAlign align, float pad)
     {

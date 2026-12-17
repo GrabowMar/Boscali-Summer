@@ -11,21 +11,6 @@ namespace BoscaliSummer.Features.World.Visuals;
 
 internal static class CloudVolumeView
 {
-    public static byte[] GetNoise(out int size)
-    {
-        WeatherVolumeDressing.WarmNoise();
-        size = WeatherVolumeDressing.NoiseSize;
-        byte[] data = WeatherVolumeDressing.NoiseData;
-        return data != null && data.Length == WeatherVolumeDressing.NoiseTexels * 4 ? data : null;
-    }
-
-    public static bool HasResolved(Camera camera) => CloudReducedPass.HasResolved(camera);
-
-    public static bool TryGetLight(out CloudLight light)
-    {
-        light = WeatherVolumeDressing.Light;
-        return WeatherVolumeDressing.LightFrame >= Time.frameCount - 1;
-    }
 
     internal static readonly Func<bool> ActiveDelegate = IsActive;
 
@@ -77,8 +62,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static readonly int NukeFId = Shader.PropertyToID("_NukeF");
     private static readonly int NukeGId = Shader.PropertyToID("_NukeG");
 
-    internal static CloudLight Light;
-    internal static int LightFrame = -1;
     internal static int AnyActiveFrame = -1;
     private readonly Vector4[] blastCenters = new Vector4[CloudClearance.MaxSpheres];
     private readonly Vector4[] blastShapes = new Vector4[CloudClearance.MaxSpheres];
@@ -303,9 +286,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         float dynFlashDelta = dynamicLights.UpdateAndApply(material, global.AsVector3(), sunHeight, Time.time);
         if (dynFlashDelta > 0.001f)
             Shader.SetGlobalFloat(FlashChangeId, Mathf.Max(Shader.GetGlobalFloat(FlashChangeId), dynFlashDelta));
-        Light = new CloudLight { Sun = frame.SunDirection.normalized, SunColor = frame.SunColor * 0.75f, Ambient = frame.Ambient,
-            Ground = frame.Ground, Fog = frame.Fog, Extinction = frame.Extinction };
-        LightFrame = Time.frameCount;
         material.SetFloat(FuzzId, fuzz);
         // The key changes first and its map arrives frames later: the cache is rebuilt when that map is taken, so the key it was
         // last baked from only moves on when a map was taken (moving it every frame made the rebuild impossible).
@@ -478,8 +458,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     {
         RainCurtainsEnabled = false;
         sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
-        LightFrame = -1;
-        Light = default;
         AnyActiveFrame = -1;
         WeatherState.CloudVolume.UnbindActive();
         uploadedBlastRevision = int.MinValue;

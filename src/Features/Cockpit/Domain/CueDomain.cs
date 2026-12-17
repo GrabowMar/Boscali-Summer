@@ -12,22 +12,6 @@ internal enum CueClass : byte { Sys, Wpn, Dmg, Funds, Rsv, Msn }
 
 internal enum CueSeverity : byte { Normal, Caution, Alert }
 
-internal static class CueWords
-{
-    public static string Of(CueClass c)
-    {
-        switch (c)
-        {
-            case CueClass.Wpn: return "WPN";
-            case CueClass.Dmg: return "DMG";
-            case CueClass.Funds: return "FUNDS";
-            case CueClass.Rsv: return "RSV";
-            case CueClass.Msn: return "MSN";
-            default: return "SYS";
-        }
-    }
-}
-
 internal sealed class Cue
 {
     public CueSource Source;
@@ -60,8 +44,6 @@ internal sealed class CueLog
     private readonly Cue[] ring = new Cue[Capacity];
     private readonly float[] missSince = { float.NaN, float.NaN, float.NaN, float.NaN };
     private int count, serial;
-
-    public int Count => count;
 
     public Cue this[int i] => ring[i];
 
@@ -234,7 +216,7 @@ internal static class CueFit
 
 internal static class CueTimeline
 {
-    public const float ShowSeconds = 0.32f, SnapSeconds = 0.14f, FlashSeconds = 0.12f, FadeSeconds = 0.35f, SlideSeconds = 0.12f;
+    public const float ShowSeconds = 0.32f,  FadeSeconds = 0.35f, SlideSeconds = 0.12f;
 
     public const float GroupSeconds = 0.05f, StaggerSeconds = 0.09f;
 
@@ -253,8 +235,6 @@ internal static class CueTimeline
         return arrival - previousArrival <= GroupSeconds && later > arrival ? later : arrival;
     }
 
-    public static float FadeT(float age, float life) => Scalar.Clamp01((age - (life - FadeSeconds)) / FadeSeconds);
-
     internal static float EaseOut(float t) { t = 1f - Scalar.Clamp01(t); return 1f - t * t * t; }
 
     public static float Alpha(float age, float life)
@@ -264,8 +244,6 @@ internal static class CueTimeline
         int step = (int)((age - (life - FadeSeconds)) / (FadeSeconds / Steps.Length));
         return Steps[Math.Min(Steps.Length - 1, Math.Max(0, step))];
     }
-
-    public static bool Flash(float age) => false;
 
     public static float Slide(float newerAge) => EaseOut(newerAge / SlideSeconds);
 
@@ -284,9 +262,7 @@ internal static class CueLayout
 {
     public const float Left = 12f, Width = 281f, Pitch = 26f;
 
-    public const float TextInset = 12f, HugGap = 8f, Arm = 5f;
-
-    public const float MessageRow = 11f, BracketTop = 1f, BracketBottom = 21f;
+    public const float TextInset = 12f, HugGap = 8f;
 
     public static float Offset(Cue[] shown, int place, float now)
     {

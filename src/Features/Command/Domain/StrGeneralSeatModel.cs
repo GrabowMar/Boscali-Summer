@@ -6,50 +6,17 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Domain;
 
-internal readonly struct StrFrontSitrepRow
-{
-    public readonly int FrontId;
-    public readonly string Name;
-    public readonly string PostureText;
-    public readonly string TempoText;
-    public readonly string ForceText;
-    public readonly AvState State;
-
-    public StrFrontSitrepRow(int frontId, string name, string postureText, string tempoText, string forceText, AvState state)
-    {
-        FrontId = frontId;
-        Name = name ?? string.Empty;
-        PostureText = postureText ?? string.Empty;
-        TempoText = tempoText ?? string.Empty;
-        ForceText = forceText ?? string.Empty;
-        State = state;
-    }
-}
-
 internal sealed class StrGeneralSeatScratch
 {
     public readonly List<WarFrontView> Fronts = new List<WarFrontView>(8);
     public readonly List<WarRegimentView> Regiments = new List<WarRegimentView>(16);
-    public readonly List<WarRegimentView> FrontRegiments = new List<WarRegimentView>(8);
     public readonly List<WarBrigadeView> Brigades = new List<WarBrigadeView>(24);
-    public readonly List<WarBrigadeView> FrontBrigades = new List<WarBrigadeView>(16);
     public readonly List<WarGeneralView> Generals = new List<WarGeneralView>(12);
-    public readonly List<WarZoneView> Zones = new List<WarZoneView>(16);
     public readonly List<WarZoneView> SpawnZones = new List<WarZoneView>(16);
     public readonly List<WarZoneView> FriendlyFactories = new List<WarZoneView>(12);
     public readonly List<WarZoneView> FriendlyCities = new List<WarZoneView>(16);
-    public readonly List<StrFrontSitrepRow> FrontRows = new List<StrFrontSitrepRow>(8);
-    public readonly List<StrFrontSitrepRow> DestRows = new List<StrFrontSitrepRow>(8);
-    public readonly List<WarFrontView> EnemyFronts = new List<WarFrontView>(8);
-    public readonly List<StrFrontSitrepRow> EnemyFrontRows = new List<StrFrontSitrepRow>(8);
-    public readonly List<WarOffensiveRow> Offensives = new List<WarOffensiveRow>(8);
     public readonly List<WarReconZoneView> ReconZones = new List<WarReconZoneView>(32);
     public readonly List<WarSpottedGeneralView> SpottedGenerals = new List<WarSpottedGeneralView>(12);
-    public readonly List<int> ZoneIds = new List<int>(16);
-    public readonly Dictionary<int, int> ZoneIndexById = new Dictionary<int, int>(64);
-    public readonly Dictionary<int, int> LinkIndexById = new Dictionary<int, int>(128);
-    public readonly Dictionary<int, int> BfsDepth = new Dictionary<int, int>(32);
-    public readonly Queue<int> BfsQueue = new Queue<int>(32);
     public readonly List<ulong> PlayerIds = new List<ulong>(8);
     public readonly List<string> PlayerNames = new List<string>(8);
 }
@@ -245,13 +212,6 @@ internal static class StrGeneralSeatModel
         WarAggressiveness.Careful => "CAREFUL",
         WarAggressiveness.Rush => "RUSH",
         _ => "BALANCED",
-    };
-
-    public static string RoleLabel(WarRegimentRole role) => role switch
-    {
-        WarRegimentRole.Strike => "STRIKE",
-        WarRegimentRole.Reserve => "RESV",
-        _ => "LINE",
     };
 
     public static string ZoneKindLabel(WarZoneKind kind) => kind switch
@@ -611,198 +571,6 @@ internal static class StrGeneralSeatModel
         return best;
     }
 
-    public static void CollectReachableEnemyZones(
-        in WarSnapshotView snap,
-        byte side,
-        int frontId,
-        StrGeneralSeatScratch scratch,
-        List<WarZoneView> into)
-    {
-        into.Clear();
-        if (side == 0 || frontId == 0 || snap.Zones == null || snap.Links == null || snap.Fronts == null)
-            return;
-
-        int componentId = -1;
-        for (int i = 0; i < snap.Fronts.Count; i++)
-        {
-            WarFrontView f = snap.Fronts[i];
-            if (f.Id == frontId && f.Side == side) { componentId = f.ComponentId; break; }
-        }
-        if (componentId < 0) return;
-
-        scratch.ZoneIndexById.Clear();
-        for (int i = 0; i < snap.Zones.Count; i++)
-            scratch.ZoneIndexById[snap.Zones[i].Id] = i;
-
-        scratch.LinkIndexById.Clear();
-        for (int i = 0; i < snap.Links.Count; i++)
-            scratch.LinkIndexById[snap.Links[i].Id] = i;
-
-        scratch.BfsDepth.Clear();
-        scratch.BfsQueue.Clear();
-        scratch.ZoneIds.Clear();
-
-        if (snap.FrontLines != null)
-        {
-            for (int fl = 0; fl < snap.FrontLines.Count; fl++)
-            {
-                WarFrontLineView line = snap.FrontLines[fl];
-                if (line.ComponentId != componentId || (line.SideA != side && line.SideB != side)) continue;
-                int[] linkIds = line.LinkIds;
-                for (int i = 0; i < linkIds.Length; i++)
-                {
-                    if (!scratch.LinkIndexById.TryGetValue(linkIds[i], out int li)) continue;
-                    WarLinkView link = snap.Links[li];
-                    TrySeedEnemyZone(snap, scratch, link.ZoneA, side);
-                    TrySeedEnemyZone(snap, scratch, link.ZoneB, side);
-                }
-            }
-        }
-
-        while (scratch.BfsQueue.Count > 0)
-        {
-            int curId = scratch.BfsQueue.Dequeue();
-            int d = scratch.BfsDepth[curId];
-            if (d >= 3) continue;
-
-            for (int i = 0; i < snap.Links.Count; i++)
-            {
-                WarLinkView link = snap.Links[i];
-                int nextId = link.ZoneA == curId ? link.ZoneB : link.ZoneB == curId ? link.ZoneA : 0;
-                if (nextId == 0 || scratch.BfsDepth.ContainsKey(nextId)) continue;
-                if (!scratch.ZoneIndexById.TryGetValue(nextId, out int nIdx)) continue;
-                if (snap.Zones[nIdx].Owner == side) continue;
-                scratch.BfsDepth[nextId] = d + 1;
-                scratch.BfsQueue.Enqueue(nextId);
-                scratch.ZoneIds.Add(nextId);
-            }
-        }
-
-        for (int i = 0; i < scratch.ZoneIds.Count; i++)
-        {
-            if (scratch.ZoneIndexById.TryGetValue(scratch.ZoneIds[i], out int idx))
-                into.Add(snap.Zones[idx]);
-        }
-    }
-
-    private static void TrySeedEnemyZone(in WarSnapshotView snap, StrGeneralSeatScratch scratch, int zoneId, byte side)
-    {
-        if (scratch.BfsDepth.ContainsKey(zoneId)) return;
-        if (!scratch.ZoneIndexById.TryGetValue(zoneId, out int zIdx)) return;
-        if (snap.Zones[zIdx].Owner == side) return;
-        scratch.BfsDepth[zoneId] = 1;
-        scratch.BfsQueue.Enqueue(zoneId);
-        scratch.ZoneIds.Add(zoneId);
-    }
-
-    public static bool TryFindZoneAtWorldPoint(
-        in WarSnapshotView snap,
-        byte side,
-        float worldX,
-        float worldZ,
-        bool hostileOnly,
-        out WarZoneView bestZone)
-    {
-        bestZone = default;
-        if (snap.Zones == null) return false;
-        float bestDistSq = float.MaxValue;
-        bool found = false;
-        for (int i = 0; i < snap.Zones.Count; i++)
-        {
-            WarZoneView z = snap.Zones[i];
-            if (hostileOnly && z.Owner == side) continue;
-            float dx = z.X - worldX;
-            float dz = z.Z - worldZ;
-            float distSq = dx * dx + dz * dz;
-            float radius = Math.Max(z.RadiusM * 1.6f, 6500f);
-            if (distSq <= radius * radius && distSq < bestDistSq)
-            {
-                bestDistSq = distSq;
-                bestZone = z;
-                found = true;
-            }
-        }
-        return found;
-    }
-
-    public static bool TryFindFrontAtWorldPoint(
-        in WarSnapshotView snap,
-        byte side,
-        float worldX,
-        float worldZ,
-        out WarFrontView bestFront)
-    {
-        bestFront = default;
-        if (snap.Fronts == null) return false;
-        const float maxDistSq = 10000f * 10000f;
-        float bestDistSq = maxDistSq;
-        bool found = false;
-
-        for (int i = 0; i < snap.Fronts.Count; i++)
-        {
-            WarFrontView f = snap.Fronts[i];
-            if (f.Side != side) continue;
-
-            if (f.ControlPoints != null)
-            {
-                for (int p = 0; p < f.ControlPoints.Length; p++)
-                {
-                    float dx = f.ControlPoints[p].X - worldX;
-                    float dz = f.ControlPoints[p].Z - worldZ;
-                    float d2 = dx * dx + dz * dz;
-                    if (d2 < bestDistSq)
-                    {
-                        bestDistSq = d2;
-                        bestFront = f;
-                        found = true;
-                    }
-                }
-            }
-
-            if (snap.FrontLines != null)
-            {
-                for (int fl = 0; fl < snap.FrontLines.Count; fl++)
-                {
-                    WarFrontLineView line = snap.FrontLines[fl];
-                    if (line.ComponentId != f.ComponentId || (line.SideA != side && line.SideB != side)) continue;
-                    WarPoint[] pts = line.Points;
-                    for (int p = 0; p < pts.Length; p++)
-                    {
-                        float dx = pts[p].X - worldX;
-                        float dz = pts[p].Z - worldZ;
-                        float d2 = dx * dx + dz * dz;
-                        if (d2 < bestDistSq)
-                        {
-                            bestDistSq = d2;
-                            bestFront = f;
-                            found = true;
-                        }
-                    }
-                }
-            }
-
-            if (snap.Zones != null)
-            {
-                for (int z = 0; z < snap.Zones.Count; z++)
-                {
-                    if (snap.Zones[z].Id != f.HqZoneId) continue;
-                    float dx = snap.Zones[z].X - worldX;
-                    float dz = snap.Zones[z].Z - worldZ;
-                    float d2 = dx * dx + dz * dz;
-                    if (d2 < bestDistSq)
-                    {
-                        bestDistSq = d2;
-                        bestFront = f;
-                        found = true;
-                    }
-                    break;
-                }
-            }
-        }
-
-        return found;
-    }
-
     public static string CommanderTraitText(WarCommanderTrait trait) => trait switch
     {
         WarCommanderTrait.Spearhead => "SPEARHEAD (+20% ATK)",
@@ -828,14 +596,6 @@ internal static class StrGeneralSeatModel
         _ => "No doctrine enacted",
     };
 
-    public static string DoctrineArtKey(WarDoctrine doc) => doc switch
-    {
-        WarDoctrine.TotalWar => "doctrine_total_war",
-        WarDoctrine.Fortress => "doctrine_fortress",
-        WarDoctrine.ShadowWar => "doctrine_shadow_war",
-        _ => string.Empty,
-    };
-
     public static float ComputeMomentumShare(in WarSnapshotView snap, byte side)
     {
         if (snap.Zones == null || snap.Zones.Count == 0 || side == 0) return 0.5f;
@@ -859,63 +619,5 @@ internal static class StrGeneralSeatModel
         if (upper.StartsWith("GEN.", StringComparison.Ordinal) || upper.StartsWith("GEN ", StringComparison.Ordinal))
             return upper;
         return "GEN. " + upper;
-    }
-
-    public static void CollectFrontSitrep(
-        in WarSnapshotView snap,
-        byte side,
-        List<WarFrontView> fronts,
-        List<StrFrontSitrepRow> into)
-    {
-        into.Clear();
-        if (side == 0 || fronts == null) return;
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            WarFrontView f = fronts[i];
-            if (f.Side != side) continue;
-
-            string frontName = FrontLabel(in snap, f);
-            string posture = PostureLabel(f.Posture);
-            string tempo = AggressivenessLabel(f.Aggressiveness);
-            int bdeCount = CountFrontBrigades(in snap, side, f.Id, out _, out _);
-            string force = bdeCount > 0
-                ? bdeCount.ToString(CultureInfo.InvariantCulture) + " BDE"
-                : f.RegimentCount.ToString(CultureInfo.InvariantCulture) + " REG";
-            AvState st = !f.HqAlive ? AvState.Danger : AvState.Info;
-
-            if (snap.Offensives != null)
-            {
-                for (int o = 0; o < snap.Offensives.Count; o++)
-                {
-                    WarOffensiveView off = snap.Offensives[o];
-                    if (off.Side != side || off.FrontId != f.Id || off.Phase == WarOffensivePhase.Cooldown) continue;
-                    int pct = (int)Math.Round(Math.Clamp(off.Progress, 0f, 1f) * 100f);
-                    posture = off.Phase == WarOffensivePhase.BuildUp ? "STAGE " + pct + "%" : "PUSH " + pct + "%";
-                    if (f.HqAlive) st = AvState.Ready;
-                    break;
-                }
-            }
-
-            if (st == AvState.Info && f.Posture == WarPosture.FallBack) st = AvState.Caution;
-            into.Add(new StrFrontSitrepRow(f.Id, frontName, posture, tempo, force, st));
-        }
-    }
-
-    public static void CountActiveContracts(
-        in WarSnapshotView snap,
-        byte side,
-        out int offered,
-        out int active)
-    {
-        offered = 0;
-        active = 0;
-        if (side == 0 || snap.Contracts == null) return;
-        for (int i = 0; i < snap.Contracts.Count; i++)
-        {
-            WarContractView c = snap.Contracts[i];
-            if (c.Side != side) continue;
-            if (c.Status == WarContractStatus.Offered) offered++;
-            else if (c.Status == WarContractStatus.Active) active++;
-        }
     }
 }

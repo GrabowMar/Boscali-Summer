@@ -645,7 +645,6 @@ internal sealed class WmcMapOverlay
 
 internal static class PlanEdit
 {
-    public static float OrbitSeconds = 180f;
 
     public static bool EndPoint(PlanStep p, out float x, out float z)
     {
