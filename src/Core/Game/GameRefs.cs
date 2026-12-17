@@ -470,7 +470,7 @@ internal static class GameRefs
         public static readonly FieldInfo MissileLauncherMaxAmmo = Reflect.Field(typeof(MissileLauncher), "maxAmmo");
 
         public static readonly MethodInfo HardpointSpawnMount = Reflect.TryMethod(
-            typeof(Hardpoint), nameof(Hardpoint.SpawnMount), new[] { typeof(Aircraft), typeof(WeaponMount) });
+            typeof(Hardpoint), nameof(Hardpoint.SpawnMount), new[] { typeof(Aircraft), typeof(Loadout.Mount), typeof(HardpointSet) });
 
         public static readonly MethodInfo AutopilotPlaneAutoAim = Reflect.TryMethod(
             typeof(AutopilotPlane), nameof(AutopilotPlane.AutoAim),

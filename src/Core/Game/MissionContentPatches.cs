@@ -65,8 +65,9 @@ namespace BoscaliSummer.Core.Game
             private static bool Prepare() => TargetMethod() != null;
 
             [HarmonyPrefix]
-            private static bool Prefix(Hardpoint __instance, Aircraft aircraft, WeaponMount weaponMount, ref GameObject __result)
+            private static bool Prefix(Hardpoint __instance, Aircraft aircraft, Loadout.Mount mount, ref GameObject __result)
             {
+                WeaponMount weaponMount = mount.WeaponMount;
                 if (__instance == null || aircraft == null || __instance.transform == null ||
                     __instance.part == null || __instance.part.IsDetached() ||
                     weaponMount == null || weaponMount.prefab == null || aircraft.weaponManager == null)
