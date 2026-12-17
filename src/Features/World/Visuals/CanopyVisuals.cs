@@ -67,7 +67,8 @@ internal static class CanopyGlassResolver
                 var renderer = node.GetComponent<MeshRenderer>();
                 var filter = renderer != null ? node.GetComponent<MeshFilter>() : null;
                 Mesh mesh = filter != null ? filter.sharedMesh : null;
-                if (mesh != null && renderer.gameObject.activeInHierarchy &&
+                // Only glass the game draws in this view: from 0.35 the cockpit view hides the exterior canopy (Aircraft.exteriorRenderers) behind an interior pane.
+                if (mesh != null && renderer.enabled && renderer.gameObject.activeInHierarchy &&
                     (layerMask & (1 << renderer.gameObject.layer)) != 0)
                 {
                     Bounds bounds = renderer.bounds;
