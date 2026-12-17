@@ -31,6 +31,8 @@ internal static class Sv78TransportStores
     private const string TroopsDonorPrimary = "Troopsx8_UtilityHelo1_R";
     private const string TroopsDonorFallback = "Troopsx8_UtilityHelo1_F";
     private const string Halo16Key = "AB_Paratroopers_x16";
+    // shortcut: game 0.35 has neither donor (cargo is UnitCargo + CargoLoad now), so the pallet and STEALTH CARGO stay
+    // off; give the cabin a UnitCargo hold (with a side-door deploy) when the SV-78 is next reworked.
     private const string SupplyDonorPrimary = "MunitionsSmallPallet2x1";
     private const string SupplyDonorFallback = "MunitionsPallet1x1";
 

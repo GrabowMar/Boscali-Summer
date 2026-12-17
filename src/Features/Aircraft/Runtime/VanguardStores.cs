@@ -382,6 +382,7 @@ internal static class VanguardLabels
             KestrelVisuals.FitMountedModel(mount);
             RemoraVisuals.FitMountedModel(mount);
             HawcxVisuals.FitMountedPair(mount);
+            SkywellBoard.FitKitMount(mount);
             if (mount == null || mount.info == null || !Write(mount.info)) continue;
             Match count = Count.Match(mount.mountName ?? "");
             mount.mountName = mount.info.weaponName + (count.Success ? count.Value : "");

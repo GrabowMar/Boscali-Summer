@@ -155,16 +155,6 @@ internal static class SkywellLaunchPatch
     }
 }
 
-[HarmonyPatch(typeof(MountedUnit), nameof(MountedUnit.Fire))]
-internal static class SkywellFirePatch
-{
-    private static bool Prefix(Unit owner, WeaponStation weaponStation)
-    {
-        try { return !SkywellFire.Intercept(weaponStation, owner); }
-        catch (Exception ex) { PatchGuard.Report(nameof(SkywellFirePatch), ex); return true; }
-    }
-}
-
 internal static class SkywellFire
 {
     public static bool Intercept(WeaponStation station, Unit owner)

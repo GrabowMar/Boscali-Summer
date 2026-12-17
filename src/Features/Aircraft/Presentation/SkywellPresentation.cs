@@ -1000,7 +1000,7 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     {
         if (station != null)
             foreach (Weapon w in station.Weapons)
-                if (w is MountedUnit cargo && cargo.hardpoint != null && cargo.hardpoint.GetCargoDoor() is BayDoor door && door != null) door.OpenDoor(2f);
+                if (w != null && w.hardpoint != null && w.hardpoint.GetCargoDoor() is BayDoor door && door != null) door.OpenDoor(2f);
         foreach (CargoRamp ramp in tanker.GetComponentsInChildren<CargoRamp>())
             ramp.OpenDoor(2f);
     }

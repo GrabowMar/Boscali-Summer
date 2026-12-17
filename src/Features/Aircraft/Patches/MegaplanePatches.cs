@@ -80,35 +80,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         }
     }
 
-// The three berths converge on one ramp. Native RailLaunch reads railDelay
-    // before its first await. Restore the normal value for the next rearm.
-    [HarmonyPatch]
-    internal static class MegaplaneCargoReleasePatch
-    {
-        // Fire calls RailLaunch once, after checking fired and the hardpoint's
-        // attached part. Repeated fire and detached stores never reserve a slot.
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedUnitRailLaunch;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Prefix(MountedUnit __instance, Unit owner, out float? __state)
-        {
-            __state = null;
-            if (owner is not Aircraft aircraft || !MegaplaneTemplate.Is(aircraft)) return;
-            try
-            {
-                if (!aircraft.TryGetComponent(out MegaplaneRamp ramp)) return;
-                __state = __instance.railDelay;
-                ramp.ReserveCargoRail(__instance);
-            }
-            catch (Exception e) { PatchGuard.Report("Megaplane.CargoRail", e); }
-        }
-
-        private static void Postfix(MountedUnit __instance, float? __state)
-        {
-            if (__state.HasValue && __instance != null) __instance.railDelay = __state.Value;
-        }
-    }
-
     [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.InitializeWeaponManager))]
     internal static class MegaplaneLoadoutPatch
     {
@@ -162,10 +133,11 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch(typeof(WeaponManager), "StationExistsForWeaponInfo")]
     internal static class MegaplaneCargoStationPatch
     {
-        private static bool Prefix(WeaponManager __instance, WeaponInfo weaponInfo, ref WeaponStation existingStation, ref bool __result)
+        private static bool Prefix(WeaponManager __instance, WeaponInfo weaponInfo, bool cargo, ref WeaponStation existingStation, ref bool __result)
         {
             Aircraft aircraft = __instance.aircraft;
-            if (!MegaplaneTemplate.Is(aircraft)) return true;
+            // Game 0.35 puts every cargo hold in one station; only weapons share by info here.
+            if (cargo || !MegaplaneTemplate.Is(aircraft)) return true;
             existingStation = null;
             if (weaponInfo != null)
             {
@@ -786,39 +758,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             if (local.weaponManager == null || local.weaponManager.currentWeaponStation != __instance) return;
             try { MegaplaneTargetCycle.OnGunShot(local, __instance, roundsFired); }
             catch (Exception e) { PatchGuard.Report("Megaplane.TargetCycleGun", e); }
-        }
-    }
-
-    // CourierCargoRelease: detach remaining unfired cargo when a Groza is destroyed (never on hangar return).
-    [HarmonyPatch]
-    internal static class MegaplaneCargoDestroyPatch
-    {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftUnitDisabled;
-        private static bool Prepare() => TargetMethod() is MethodInfo m && m.GetParameters().Length == 2;
-
-        private static void Postfix(Aircraft __instance, bool __1)
-        {
-            if (!__1 || !MegaplaneTemplate.Is(__instance)) return;
-            try { MegaplaneRamp.ReleaseCargoOnDestruction(__instance); }
-            catch (Exception e) { PatchGuard.Report("Megaplane.CargoDestroy", e); }
-        }
-    }
-
-    // Refit cargo hold berths whenever cargo rearms on the Groza.
-    [HarmonyPatch]
-    internal static class MegaplaneCargoRearmPatch
-    {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedUnitRearm;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Postfix(MountedUnit __instance)
-        {
-            if (__instance == null || !(__instance.attachedUnit is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft)) return;
-            try
-            {
-                if (aircraft.TryGetComponent(out MegaplaneRamp ramp)) ramp.FitCargo();
-            }
-            catch (Exception e) { PatchGuard.Report("Megaplane.CargoRearm", e); }
         }
     }
 

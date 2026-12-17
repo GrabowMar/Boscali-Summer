@@ -12,6 +12,8 @@ internal static class MegaplaneStores
 {
     internal const string HaloMount = "AB_Paratroopers_x16", TenderMount = "VG_Skywell_Kit";
     internal const string GrozaTenderMount = "VG_Skywell_Groza", WingRemoraMount = "VG_Remora_GrozaWingBay";
+    // The game's one cargo mount (a UnitCargo hold) and the hardpoint Build adds for it.
+    private const string CargoMount = "UnitCargo", CargoHardpoint = "Hardpoint_Hold_Cargo";
     private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double", GunPod = "gunpod_20mm";
     // Rows 0-5 keep their old meaning (saved loadouts and mission files list mounts by row); 6+ were appended.
     internal const int Inboard = 0, Outboard = 1, CargoSlot = 2, TenderSlot = 3, TroopSlot = 4, DroneBaySlot = 5,
@@ -95,24 +97,17 @@ internal static class MegaplaneStores
             }
         }
         MegaplaneWingBay.Install(aircraft, nodes);
-        var cargo = new List<WeaponMount>();
-        for (int i = 0; i < e.weaponMounts.Count; i++)
-        {
-            WeaponMount m = e.weaponMounts[i];
-            if (m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
-                m.prefab.GetComponentInChildren<MountedUnit>(true) is MountedUnit c && c.definition != null)
-                cargo.Add(m);
-        }
-        cargo.Sort((a, b) => string.Compare(a.mountName ?? a.jsonKey, b.mountName ?? b.jsonKey, StringComparison.OrdinalIgnoreCase));
-
         Transform exit = value;
-        foreach (string side in new[] { "L", "R" })
-        {
-            Transform berth = nodes["Hardpoint_Hold_" + side + "_0"];
-            Transform guide = nodes["HoldGuide_" + side];
-            berth.rotation = Quaternion.LookRotation(berth.position - guide.position, aircraft.transform.up);
-        }
         UnitPart holdPart = exit.GetComponentInParent<UnitPart>(true);
+        // Game 0.35 cargo: one vanilla UnitCargo hold on the berth deck, its rear edge on the ramp exit, as long as the
+        // ramp to the forward berth. Vehicles load centred in it and slide out along its centre line (CarriedUnit.Deploy).
+        Transform root = aircraft.transform;
+        Vector3 exitLocal = root.InverseTransformPoint(exit.position), frontLocal = root.InverseTransformPoint(nodes["Hardpoint_Hold_C_1"].position);
+        float holdLength = frontLocal.z - exitLocal.z;
+        var holdPoint = new GameObject(CargoHardpoint).transform;
+        holdPoint.SetParent(holdPart.transform, false);
+        holdPoint.SetPositionAndRotation(root.TransformPoint(new Vector3(0f, frontLocal.y, exitLocal.z + holdLength * .5f)), root.rotation);
+        nodes[CargoHardpoint] = holdPoint;
         var doorGo = new GameObject("BS_HoldDoor");
         doorGo.transform.SetParent(holdPart.transform, false);
         doorGo.transform.SetPositionAndRotation(exit.position, aircraft.transform.rotation);
@@ -136,7 +131,7 @@ internal static class MegaplaneStores
         {
             Set(nodes, "INBOARD STRIKE FWD", "Hardpoint_I_", Options(StrikeMounts), null, "_0"),
             Set(nodes, "OUTBOARD ESCORT FWD", "Hardpoint_O_", Options(EscortMounts), null, "_0"),
-            Set(nodes, "CARGO HOLD", "Hardpoint_Hold_", cargo, door, "_0"),
+            Set(nodes, "CARGO HOLD", CargoHardpoint, Options(CargoMount), door),
             Set(nodes, "SKYWELL TENDER", "Hardpoint_Skywell", Mounted(grozaTender), null),
             Set(nodes, "PARATROOP STICK", "Hardpoint_Hold_C_1", Options(HaloMount), door),
             Set(nodes, "WING DRONE BAY", MegaplaneWingBay.HardpointPrefix, WingBay(e), null),
@@ -147,12 +142,16 @@ internal static class MegaplaneStores
             Set(nodes, "VLS AFT", Anchor(aircraft, nodes, "Hardpoint_VLS_A", "SiloMount_2"), Outfits(MegaplaneOutfit.VlsAft), null),
         };
 
+        // The C-75's width, height and mass limit (the largest vanilla hold); the length runs ramp to berth.
+        manager.hardpointSets[CargoSlot].dimensions = new Vector3(7f, 4.5f, holdLength);
+        manager.hardpointSets[CargoSlot].massLimit = 130000f;
+
         string revoker = BayKey("Fighter1"), vortex = BayKey("SmallFighter1"), trident = BayKey(MegaplaneOutfit.Trident);
         // Each VLS row offers its own marker per missile type; a preset names both rows' keys and Find takes the one it has.
         string[] nl98 = Vls(0), r9 = Vls(1);
         string[] vlsForward = JoinArrays(nl98, r9), vlsAft = JoinArrays(r9, nl98);
         Loadout invasion = Fit(manager,
-            (CargoSlot, new[] { "6x6_1_APCx1", "6x6_1_AAx1" }), (TroopSlot, new[] { HaloMount }), (TenderSlot, new[] { GrozaTenderMount }),
+            (TroopSlot, new[] { HaloMount }), (TenderSlot, new[] { GrozaTenderMount }),
             (Inboard, new[] { "AGM1_double", "AGM_heavy_single" }), (Outboard, new[] { Scythe }),
             (DroneBaySlot, new[] { WingRemoraMount, "ARM1_single" }), (VlsForwardSlot, vlsForward));
         Loadout carrier = Fit(manager,
@@ -164,6 +163,7 @@ internal static class MegaplaneStores
             (InboardAft, new[] { "AGM_heavy_triple", "bomb_500_glide_single", "AGM_heavy_single" }), (Outboard, new[] { "AAM4_double", Scythe }),
             (OutboardAft, new[] { GunPod, "RocketPod1_single" }), (DroneBaySlot, new[] { "AGM_heavy_single" }),
             (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft));
+        invasion.mounts[CargoSlot] = Cargo(manager, "6x6_1_APC", "6x6_1_AA");
         parameters.DefaultPlayerLoadout = invasion;
         parameters.StandardLoadouts = new[]
         {
@@ -276,7 +276,7 @@ internal static class MegaplaneStores
             info.name = "WI_VG_Skywell_Groza";
             info.cargo = false;
             info.useWeaponDoors = false;
-            mount.Cargo = false;
+            SkywellBoard.FitKitMount(mount);
         }
         else mount.mountName = "Remora (Wing Bay)";
         return mount;
@@ -362,6 +362,13 @@ internal static class MegaplaneStores
             if (keys.Length > 0 && keys[0] == Manta && (found == null || found.jsonKey != Manta)) wantsManta.Add((preset, set));
         }
         return preset;
+    }
+
+    // The hold row loaded with these vehicles (unit keys); the hold drops what it can't fit when it spawns.
+    private static Loadout.Mount Cargo(WeaponManager manager, params string[] units)
+    {
+        WeaponMount hold = Find(manager.hardpointSets[CargoSlot], new[] { CargoMount });
+        return hold == null ? Loadout.Mount.Empty : new Loadout.Mount(hold, new CargoLoad(new List<string>(units)));
     }
 
     private static Loadout Copy(Loadout preset)
@@ -455,7 +462,6 @@ internal sealed class MegaplaneRamp : MonoBehaviour
     private Aircraft aircraft;
     private BayDoor door;
     private WeaponManager manager;
-    private float aisleFreeAt;
     private float nextQueuedDrop;
     private int queuedDrops;
     private bool holdOpen;
@@ -524,94 +530,14 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         if (door != null && Open < .98f) door.OpenDoor(MegaplaneStores.DoorSeconds + 3f);
     }
 
-    // shortcut: the hold (Build's cargo list, FitCargo, ReserveCargoRail, ReleaseCargoOnDestruction) still works on MountedUnit, but
-    // 0.35 vehicles ride in UnitCargo and MountedUnit only launches aircraft; port the hold to UnitCargo in the cargo-hold phase.
+    // Carried vehicles hide with the hold interior's LOD, as the old berths did.
     internal void FitCargo()
     {
         if (manager == null) return;
-        HardpointSet row = null;
-        for (int i = 0; i < manager.hardpointSets.Length; i++)
-            if (manager.hardpointSets[i].name == "CARGO HOLD") { row = manager.hardpointSets[i]; break; }
-        if (row == null) return;
-        foreach (Hardpoint point in row.hardpoints)
-        {
-            Transform berth = point.transform;
-            if (berth == null) continue;
-            // RemoveMount destroys the previous clone at frame end. Enrol the
-            // newly installed one even when both still parent to this berth.
-            GameObject mount = point.spawnedPrefab;
-            MegaplaneLod.FitCargoBerth(berth, mount);
-            if (mount == null) continue;
-            foreach (MountedUnit cargo in mount.GetComponentsInChildren<MountedUnit>(true))
-            {
-                if (cargo.fired) continue;
-                // This hold uses a sequenced BayDoor. MountedUnit's native
-                // wait-until-open only applies to the Tarantula's CargoRamp.
-                cargo.railDelay = Mathf.Max(cargo.railDelay, MegaplaneStores.DoorSeconds + .15f);
-                cargo.railDirection = MountedUnit.RailDirection.Backward;
-                cargo.railVector = Vector3.back;
-                float lowest = float.PositiveInfinity;
-                foreach (Renderer renderer in cargo.GetComponentsInChildren<Renderer>())
-                {
-                    if (renderer is not MeshRenderer && renderer is not SkinnedMeshRenderer) continue;
-                    Bounds b = renderer.localBounds;
-                    Matrix4x4 toBerth = berth.worldToLocalMatrix * renderer.localToWorldMatrix;
-                    Vector3 e = b.extents;
-                    float radius = Mathf.Abs(toBerth.m10)*e.x + Mathf.Abs(toBerth.m11)*e.y + Mathf.Abs(toBerth.m12)*e.z;
-                    lowest = Mathf.Min(lowest, toBerth.MultiplyPoint3x4(b.center).y - radius);
-                }
-                if (float.IsInfinity(lowest)) continue;
-                // The centre rollers project 7 cm, the outer stock rails 14 cm.
-                float railTop = berth.name == "Hardpoint_Hold_C_0" ? .075f : .145f;
-                cargo.transform.position += berth.up * Mathf.Clamp(railTop - lowest, -.15f, .36f);
-                cargo.mountedPosition = cargo.transform.localPosition;
-            }
-        }
-    }
-
-    internal void ReserveCargoRail(MountedUnit cargo)
-    {
-        if (door == null || cargo.hardpoint == null || cargo.hardpoint.GetCargoDoor() != door) return;
-        Vector3 forward = cargo.transform.forward;
-        Vector3 railVelocity = cargo.transform.parent.TransformVector(cargo.railVector * cargo.railSpeed);
-        float speed = -Vector3.Dot(railVelocity, forward);
-        if (speed <= 0f) return;
-        // Wait only for the remaining door travel instead of a full cycle when the ramp is already open.
-        float remainingDoor = Open >= .98f ? .15f : Mathf.Max(.2f, (1f - Open) * MegaplaneStores.DoorSeconds + .25f);
-        float vehicleLength = cargo.definition != null ? Mathf.Max(cargo.definition.length, 4f) : 6f;
-        float distance = Mathf.Max(0f, Vector3.Dot(cargo.transform.position - door.transform.position, forward)) + vehicleLength * .75f;
-        float start = Mathf.Max(Time.time + remainingDoor, aisleFreeAt);
-        cargo.railDelay = Mathf.Max(.05f, start - Time.time);
-        aisleFreeAt = start + distance / speed + .45f;
-        if (door.openTimer < (aisleFreeAt - Time.time) + 1.5f) door.OpenDoor((aisleFreeAt - Time.time) + 2f);
-    }
-
-    // Courier CargoRelease: Groza's cargo berths sit on core fuselage parts that do not detach on destruction,
-    // so native MountedUnit keeps vehicles trapped in the wreck unless released explicitly when disabled.
-    internal static void ReleaseCargoOnDestruction(Aircraft carrier)
-    {
-        if (carrier == null || carrier.unitState == Unit.UnitState.Returned ||
-            GameRefs.AircraftRefs.MountedUnitOnPartDetached == null) return;
-        var seen = new HashSet<MountedUnit>();
-        foreach (MountedUnit item in carrier.GetComponentsInChildren<MountedUnit>(true))
-            if (item != null) seen.Add(item);
-        if (carrier.partLookup != null)
-        {
-            for (int i = 0; i < carrier.partLookup.Count; i++)
-            {
-                UnitPart part = carrier.partLookup[i];
-                if (part == null) continue;
-                foreach (MountedUnit item in part.GetComponentsInChildren<MountedUnit>(true))
-                    if (item != null) seen.Add(item);
-            }
-        }
-        foreach (MountedUnit item in seen)
-        {
-            if (item == null || !item.gameObject.activeSelf || item.fired || item.detached) continue;
-            UnitPart host = item.attachedPart;
-            if (host == null || host.rb == null) continue;
-            GameRefs.AircraftRefs.MountedUnitOnPartDetached.Invoke(item, new object[] { host });
-        }
+        foreach (HardpointSet row in manager.hardpointSets)
+            if (row.name == "CARGO HOLD")
+                foreach (Hardpoint point in row.hardpoints)
+                    if (point.transform != null) MegaplaneLod.FitCargoBerth(point.transform, point.spawnedPrefab);
     }
 
     internal static void BeginExitCorridor(Aircraft carrier, Unit spawned)
@@ -629,10 +555,10 @@ internal sealed class MegaplaneRamp : MonoBehaviour
             queuedDrops = 0;
             holdOpen = false;
         }
-        if (door != null && (holdOpen || Time.time < aisleFreeAt || queuedDrops > 0) && door.openTimer < 1.5f)
+        if (door != null && (holdOpen || queuedDrops > 0) && door.openTimer < 1.5f)
             door.OpenDoor(2.5f);
 
-        if (queuedDrops > 0 && aircraft != null && !aircraft.disabled && aircraft.LocalSim && Time.time >= nextQueuedDrop && Time.time >= aisleFreeAt - .15f)
+        if (queuedDrops > 0 && aircraft != null && !aircraft.disabled && aircraft.LocalSim && Time.time >= nextQueuedDrop)
         {
             nextQueuedDrop = Time.time + .25f;
             WeaponStation cargoStation = FindLoadedCargoStation();

@@ -648,6 +648,19 @@ internal static class SkywellBoard
 
     private static readonly Dictionary<WeaponInfo, bool> KitInfos = new Dictionary<WeaponInfo, bool>();
 
+    // Game 0.35 dropped MountedCargo, the kit's bundled weapon: a plain Weapon keeps the kit's station, and the mount
+    // stops claiming a vehicle hold (a Cargo mount must carry a UnitCargo, and all cargo shares one station).
+    internal static void FitKitMount(WeaponMount mount)
+    {
+        if (mount == null || mount.prefab == null || !IsKit(mount.info)) return;
+        mount.Cargo = false;
+        if (mount.prefab.GetComponentInChildren<Weapon>(true) != null) return;
+        Weapon kit = mount.prefab.AddComponent<Weapon>();
+        kit.info = mount.info;
+        kit.ammo = 1;  // stations add up Weapon.ammo; the kit counts as one store
+        kit.Rearmable = false;
+    }
+
     public static bool IsKit(WeaponInfo info)
     {
         if (info == null) return false;
