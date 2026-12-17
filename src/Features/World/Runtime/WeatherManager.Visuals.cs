@@ -87,7 +87,7 @@ internal sealed partial class WeatherManager
             skyHaze, atmosphere.LastNightLight, cloudShade);
 
         LevelInfo terrainLevel = LevelInfo.i;
-        if (liveWeather && settings.TerrainRainEnabled.Value)
+        if (liveWeather && (settings.TerrainRainEnabled.Value || settings.TerrainSnowEnabled.Value))
         {
             terrainRain.SetLighting(sunDirection, terrainSunColor, RenderSettings.fogColor * lightLevel,
                 RenderSettings.fogDensity, Time.time);
@@ -95,7 +95,7 @@ internal sealed partial class WeatherManager
                 view, EffectiveRainIntensity(), Time.deltaTime,
                 Field, weatherTime, forcedRainIntensity,
                 WeatherClimate.Local != null && Field != null ? localWeather.Temperature : (float?)null,
-                snowEnabled: settings.TerrainSnowEnabled.Value);
+                snowEnabled: settings.TerrainSnowEnabled.Value, wetEnabled: settings.TerrainRainEnabled.Value);
         }
         else terrainRain.Reset();
         if (!liveWeather) atmosphere.Restore();

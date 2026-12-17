@@ -134,14 +134,15 @@ internal sealed class WeatherSettings
             "At most eight visible terrain submeshes receive an extra texture-free pass.",
             MfdStrings.Settings.TerrainWetPass,
             "Wet, darker ground near you in rain: extra nearby-terrain draw passes. Applies now.",
-            out ClientSettingToggle wetPass, SettingsTab.Visuals, "RAIN", ClientPreset.Heavy);
+            SettingsTab.Visuals, "RAIN", ClientPreset.Heavy);
 
         TerrainSnowEnabled = weather.ClientToggle("TerrainSnowEnabled", true,
             "Snow cover on cold terrain across the whole map: builds up in snowfall, melts above freezing, and maps cold enough " +
-            "start snow-covered. Driven by the terrain wet pass, so it requires TerrainRainEnabled. Client-local; applies now.",
+            "start snow-covered. On the game's own maps it moves their built-in snow with the weather. Independent of " +
+            "TerrainRainEnabled; adds no draw passes. Client-local; applies now.",
             MfdStrings.Settings.TerrainSnow,
-            "Snow settling on cold nearby ground and melting above freezing. Drawn in the wet pass at no extra draw cost. Applies now.",
-            SettingsTab.Visuals, "RAIN", null, wetPass);
+            "Snow settling on cold ground and melting above freezing; the game's own maps move their snow with the weather. Applies now.",
+            SettingsTab.Visuals, "RAIN");
 
         RainDensity = weather.ClientLevel("RainDensity", 1.0f,
             "Density multiplier for falling rain streaks. The 2500-particle budget stays fixed.",

@@ -71,7 +71,7 @@ internal sealed class TerrainRainDressing : IClientEffect
 
     internal void Update(Transform mapRoot, Camera camera, float rain, float deltaTime,
         WeatherField field = null, float missionTime = 0f, float? forcedRain = null,
-        float? seaLevelC = null, bool snowEnabled = false)
+        float? seaLevelC = null, bool snowEnabled = false, bool wetEnabled = true)
     {
         if (Application.isBatchMode && !Application.isEditor) { Reset(); return; }
         if (map != mapRoot)
@@ -86,14 +86,15 @@ internal sealed class TerrainRainDressing : IClientEffect
             Mathf.Max(0f, deltaTime) * (rain > wetness ? 1f / 35f : 1f / 180f));
         Discover();
         if (surfaces.Count == 0) return;
-        if (material == null)
+        if (wetEnabled && material == null)
         {
             Shader shader = CanopyShaderBundle.GetTerrainShader();
             if (shader != null) material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         }
-        float drawRange = material != null
-            ? AtmosphericSurfaceMath.GroundDrawRange(camera.transform.position.y - Datum.LocalSeaY) : 0f;
-        if (drawRange <= 0f) return;
+        // Snow samples the same nearest surfaces as the wet pass, so it runs on its own when the wet pass is off.
+        bool wet = wetEnabled && material != null;
+        if (!wet && !snowEnabled) return;
+        float drawRange = AtmosphericSurfaceMath.GroundDrawRange(camera.transform.position.y - Datum.LocalSeaY);
 
         bool select = Time.unscaledTime >= nextSelect;
         if (select)
@@ -144,7 +145,7 @@ internal sealed class TerrainRainDressing : IClientEffect
                     {
                         float start = Mathf.Max(field.Key.Epoch, missionTime - 180f);
                         float oldRain = 0f;
-                        if (start < missionTime)
+                        if (wet && start < missionTime)
                         {
                             historyField.Build(field.Key, start, field.HalfX, field.HalfZ, field.HourOfDay, moving: field.Key.Dynamic);
                             oldRain = forcedRain ?? Mathf.Clamp01(historyField.Sample(gx, gz).RainRate / 20f);
@@ -172,6 +173,7 @@ internal sealed class TerrainRainDressing : IClientEffect
                 }
             }
 
+            if (!wet) continue;
             float liquid = seaLevelC.HasValue
                 ? 1f - WeatherClimate.Snow(seaLevelC.Value - 0.0065f * Mathf.Max(0f, s.Renderer.bounds.center.GlobalY())) : 1f;
             float surfaceWet = (field != null ? s.Wet : wetness) * liquid;
