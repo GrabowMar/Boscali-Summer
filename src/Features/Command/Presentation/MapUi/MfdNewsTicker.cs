@@ -53,6 +53,8 @@ internal static class MfdNewsTicker
     private static float holdUntil;
     private static float pageClock;
     private static bool alertVisualsClear;
+    // Built once: the alert pulse sets it every frame.
+    private static readonly string AlertWire = MfdStrings.Map.TheaterWireFormat(AvStates.Glyph(AvState.Danger));
     private static string lastFiled;
     private static float nextTheaterRead;
 
@@ -423,7 +425,7 @@ internal static class MfdNewsTicker
                 .WithAlpha(0.55f + 0.45f * pulse);
         }
 
-        AvBind.Text(badgeLabel, MfdStrings.Map.TheaterWireFormat(AvStates.Glyph(AvState.Danger)));
+        AvBind.Text(badgeLabel, AlertWire);
     }
 
     private static void PollTheaterState()
