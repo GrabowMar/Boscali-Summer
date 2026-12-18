@@ -146,8 +146,8 @@ internal static class VeilCloudFx
                 bm.startSize = new ParticleSystem.MinMaxCurve(radius * 0.36f, radius * 0.56f);
                 bm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 bm.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.86f, 0.89f, 0.91f, 0.94f),
-                    new Color(0.68f, 0.72f, 0.76f, 0.84f));
+                    new Color(0.78f, 0.82f, 0.86f, 0.95f),
+                    new Color(0.58f, 0.63f, 0.69f, 0.88f));
                 ParticleSystem.EmissionModule be = burstSystem.emission;
                 be.rateOverTime = 0f;
                 be.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)burstCount) });
@@ -177,8 +177,8 @@ internal static class VeilCloudFx
                 sm.startSize = new ParticleSystem.MinMaxCurve(radius * 0.42f, radius * 0.66f);
                 sm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 sm.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.80f, 0.83f, 0.86f, 0.90f),
-                    new Color(0.60f, 0.64f, 0.69f, 0.78f));
+                    new Color(0.72f, 0.76f, 0.81f, 0.93f),
+                    new Color(0.52f, 0.57f, 0.63f, 0.84f));
                 ParticleSystem.EmissionModule se = bankSystem.emission;
                 se.rateOverTime = Mathf.Max(6f, 11f * scale);
                 se.SetBursts(new[] { new ParticleSystem.Burst(0.15f, (short)Mathf.Min(48, bankMax / 2)) });
@@ -488,7 +488,7 @@ internal static class TempestCloudFx
         // 2. Ground shockwave dust ring + buoyant dark thermal smoke column.
         if (smokeMat != null)
         {
-            int ringCount = Mathf.Clamp(Mathf.RoundToInt(44f * scale), 20, 60);
+            int ringCount = Mathf.Clamp(Mathf.RoundToInt(30f * scale), 16, 44);
             ParticleSystem ring = VfxBuild.CreateParticles("TempestShockRing", root.transform, smokeMat, ringCount + 4,
                 ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: 0.02f,
                 emissionEnabled: true, shapeEnabled: true,
@@ -498,26 +498,26 @@ internal static class TempestCloudFx
             ParticleSystem.MainModule rm = ring.main;
             rm.customSimulationSpace = Datum.origin;
             rm.duration = 4.5f;
-            rm.startLifetime = new ParticleSystem.MinMaxCurve(2.6f, 4.4f);
-            rm.startSpeed = new ParticleSystem.MinMaxCurve(r * 0.85f, r * 1.45f);
-            rm.startSize = new ParticleSystem.MinMaxCurve(r * 0.22f, r * 0.40f);
+            rm.startLifetime = new ParticleSystem.MinMaxCurve(2.4f, 4.0f);
+            rm.startSpeed = new ParticleSystem.MinMaxCurve(r * 0.65f, r * 1.10f);
+            rm.startSize = new ParticleSystem.MinMaxCurve(r * 0.15f, r * 0.28f);
             rm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             rm.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.58f, 0.52f, 0.44f, 0.58f),
-                new Color(0.42f, 0.37f, 0.32f, 0.48f));
+                new Color(0.36f, 0.30f, 0.24f, 0.48f),
+                new Color(0.24f, 0.21f, 0.17f, 0.38f));
             ParticleSystem.EmissionModule re = ring.emission;
             re.rateOverTime = 0f;
             re.SetBursts(new[] { new ParticleSystem.Burst(0.03f, (short)ringCount) });
             ParticleSystem.ShapeModule rs = ring.shape;
             rs.shapeType = ParticleSystemShapeType.Circle;
-            rs.radius = r * 0.25f;
-            rs.radiusThickness = 0.25f;
+            rs.radius = r * 0.22f;
+            rs.radiusThickness = 0.22f;
             ParticleSystem.LimitVelocityOverLifetimeModule rDrag = ring.limitVelocityOverLifetime;
             rDrag.enabled = true;
             rDrag.drag = 1.65f;
             rDrag.multiplyDragByParticleSize = false;
             rDrag.multiplyDragByParticleVelocity = false;
-            VeilCloudFx.ConfigureSmokeCurves(ring, 0.55f, 2.25f, peakAlpha: 0.85f);
+            VeilCloudFx.ConfigureSmokeCurves(ring, 0.55f, 1.95f, peakAlpha: 0.72f);
             ring.gameObject.SetActive(true);
             ring.Play();
 
@@ -562,14 +562,14 @@ internal static class TempestCloudFx
         // 3. Brief warm illumination flash on surrounding ground/armor (kept local so it does not wash out the terrain).
         var lightGo = new GameObject("TempestFlash");
         lightGo.transform.SetParent(root.transform, false);
-        lightGo.transform.localPosition = Vector3.up * 9f;
+        lightGo.transform.localPosition = Vector3.up * 6f;
         Light light = lightGo.AddComponent<Light>();
         light.type = LightType.Point;
-        light.color = new Color(1f, 0.62f, 0.24f);
-        light.range = Mathf.Clamp(r * 1.1f, 45f, 120f);
-        light.intensity = 4f;
+        light.color = new Color(1f, 0.56f, 0.20f);
+        light.range = Mathf.Clamp(r * 0.75f, 30f, 80f);
+        light.intensity = 1.6f;
         light.shadows = LightShadows.None;
-        lightGo.AddComponent<FlashDecay>().Setup(light, 4f, 0.5f);
+        lightGo.AddComponent<FlashDecay>().Setup(light, 1.6f, 0.4f);
 
         UnityEngine.Object.Destroy(root, 11.5f);
     }
@@ -621,8 +621,8 @@ internal static class TectonBoreholeFx
             jm.startSize = new ParticleSystem.MinMaxCurve(5.5f, 11.5f);
             jm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             jm.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.56f, 0.50f, 0.43f, 0.72f),
-                new Color(0.38f, 0.34f, 0.30f, 0.62f));
+                new Color(0.46f, 0.39f, 0.31f, 0.82f),
+                new Color(0.32f, 0.28f, 0.24f, 0.72f));
             ParticleSystem.EmissionModule je = jet.emission;
             je.rateOverTime = 16f * scale;
             je.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)burstCount) });
@@ -697,8 +697,8 @@ internal static class TectonBoreholeFx
             gm.startSize = new ParticleSystem.MinMaxCurve(13f, 26f);
             gm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             gm.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.35f, 0.30f, 0.25f, 0.80f),
-                new Color(0.50f, 0.45f, 0.38f, 0.65f));
+                new Color(0.30f, 0.25f, 0.19f, 0.88f),
+                new Color(0.43f, 0.37f, 0.30f, 0.72f));
             ParticleSystem.EmissionModule ge = geyser.emission;
             ge.rateOverTime = 0f;
             ge.SetBursts(new[]
@@ -734,8 +734,8 @@ internal static class TectonBoreholeFx
             sm.startSize = new ParticleSystem.MinMaxCurve(11f, 21f);
             sm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             sm.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.56f, 0.50f, 0.42f, 0.64f),
-                new Color(0.42f, 0.37f, 0.32f, 0.52f));
+                new Color(0.48f, 0.41f, 0.32f, 0.74f),
+                new Color(0.34f, 0.29f, 0.24f, 0.60f));
             ParticleSystem.EmissionModule se = surge.emission;
             se.rateOverTime = 0f;
             se.SetBursts(new[] { new ParticleSystem.Burst(0.05f, (short)surgeCount) });
@@ -1016,8 +1016,8 @@ internal sealed class SkywebStrobeFx : MonoBehaviour
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = VfxBuild.FindUnlitShader();
         if (shader == null) return null;
-        canopyMat = new Material(shader) { name = "SkywebCanopyMat", color = new Color(0.36f, 0.40f, 0.31f, 1f) };
-        if (canopyMat.HasProperty("_BaseColor")) canopyMat.SetColor("_BaseColor", new Color(0.36f, 0.40f, 0.31f, 1f));
+        canopyMat = new Material(shader) { name = "SkywebCanopyMat", color = new Color(0.25f, 0.29f, 0.21f, 1f) };
+        if (canopyMat.HasProperty("_BaseColor")) canopyMat.SetColor("_BaseColor", new Color(0.25f, 0.29f, 0.21f, 1f));
         if (canopyMat.HasProperty("_Smoothness")) canopyMat.SetFloat("_Smoothness", 0.12f);
         return canopyMat;
     }

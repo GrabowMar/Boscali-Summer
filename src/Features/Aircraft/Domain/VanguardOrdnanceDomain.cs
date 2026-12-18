@@ -10,8 +10,8 @@ internal static class HailstormProfile
         "70 mm revolving tungsten-flechette canister gunpod. Fires 12 high-velocity flechettes per shell at 120 RPM (24 shells) in a wide 5° pattern " +
         "that shreds drones, helicopters, missiles, and soft vehicles inside 800 m before self-destructing.";
 
-    public const int MuzzleCount = 12;
-    public const int ShellCount = 24;
+    public const int MuzzleCount = VanguardMountMetadata.HailstormMuzzleCount;
+    public const int ShellCount = VanguardMountMetadata.HailstormShellCount;
     public const float FireIntervalS = 0.50f;
     public const float FireRateRpm = 120f;
     public const float MuzzleVelocityMs = 680f;
@@ -21,14 +21,14 @@ internal static class HailstormProfile
     public const float PierceDamage = 175f;
     public const float BlastDamage = 1.5f;
     public const float RecoilImpulse = 1200f;
-    public const float EmptyMassKg = 145f;
-    public const float LoadedMassKg = 188f;
+    public const float EmptyMassKg = VanguardMountMetadata.HailstormEmptyMassKg;
+    public const float LoadedMassKg = VanguardMountMetadata.HailstormLoadedMassKg;
     public const float AmmoPackMassKg = LoadedMassKg - EmptyMassKg;
-    public const float ShellMassKg = AmmoPackMassKg / ShellCount;
+    public static float ShellMassKg => VanguardMountMetadata.HailstormShellMassKg;
     public const float HitValidatorMaxAngleDeg = 10f;
     public const float RemoteSingleFireThresholdS = 0.20f;
 
-    public static float CostPerMuzzle => VanguardPrices.HailstormShellCostPerMuzzle;
+    public static float CostPerMuzzle => VanguardMountMetadata.HailstormShellCostPerMuzzle;
 
     public static float HalfSpreadDeg => Mathf.Atan2(BulletSpreadMs, MuzzleVelocityMs) * Mathf.Rad2Deg;
 

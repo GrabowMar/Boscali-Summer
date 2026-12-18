@@ -131,6 +131,24 @@ internal static class HailstormRearmPatch
     }
 }
 
+[HarmonyPatch(typeof(Gun), nameof(Gun.SetAmmoLevel))]
+internal static class HailstormSetAmmoLevelPatch
+{
+    private static void Postfix(Gun __instance)
+    {
+        try
+        {
+            if (__instance == null || !HailstormStore.IsHailstorm(__instance)) return;
+            if (__instance.TryGetComponent(out HailstormMassTracker tracker))
+                tracker.OnAmmoLevelChanged(__instance);
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(HailstormSetAmmoLevelPatch), ex);
+        }
+    }
+}
+
 [HarmonyPatch]
 internal static class VeilLineOfSightPatch
 {

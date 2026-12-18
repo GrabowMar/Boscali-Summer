@@ -186,6 +186,8 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Domain.cs" Link="Features/Aircraft/Domain/Kr37Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/StationFitDomain.cs" Link="Features/Aircraft/Domain/StationFitDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardWarheadFxPolicy.cs" Link="Features/Aircraft/Domain/VanguardWarheadFxPolicy.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardMountMetadata.cs" Link="Features/Aircraft/Domain/VanguardMountMetadata.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/DroneInventoryDomain.cs" Link="Features/Aircraft/Domain/DroneInventoryDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyParams.cs" Link="Features/World/Domain/SkyParams.cs" />

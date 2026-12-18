@@ -44,7 +44,7 @@ internal static class HailstormStore
         info.shortName = HailstormProfile.ShortName;
         info.description = HailstormProfile.Description;
         info.massPerRound = 0f;
-        info.costPerRound = VanguardPrices.HailstormShellCostPerMuzzle;
+        info.costPerRound = HailstormProfile.CostPerMuzzle;
         Sprite icon = GetIcon();
         if (icon != null) info.weaponIcon = icon;
     }
@@ -61,9 +61,9 @@ internal static class HailstormStore
         info.shortName = HailstormProfile.ShortName;
         info.description = HailstormProfile.Description;
         // Mandatory Gun.SpawnBullet 12-muzzle mitigation: zero massPerRound here (HailstormMassTracker deducts
-        // 1.79 kg once per shell) and split $0.35M pod ammo cost across 24 shells x 12 muzzles.
+        // 1.79 kg once per shell) and split the $0.35M pod price across 24 shells x 12 muzzles.
         info.massPerRound = 0f;
-        info.costPerRound = VanguardPrices.HailstormShellCostPerMuzzle;
+        info.costPerRound = HailstormProfile.CostPerMuzzle;
         info.fireInterval = HailstormProfile.FireIntervalS;
         info.muzzleVelocity = HailstormProfile.MuzzleVelocityMs;
         info.maxSpeed = HailstormProfile.MuzzleVelocityMs;
@@ -154,6 +154,8 @@ internal sealed class HailstormMassTracker : MonoBehaviour
     private Hardpoint boundHardpoint;
     private float appliedMassKg;
 
+    internal float AppliedMassKg => appliedMassKg;
+
     internal void OnAttached(Gun gun, Hardpoint hardpoint)
     {
         ReleaseMass();
@@ -170,6 +172,9 @@ internal sealed class HailstormMassTracker : MonoBehaviour
 
     // Gun.Rearm restores ammo without calling SpawnBullet; the pod weighs full again.
     internal void OnRearmed(Gun gun) => SyncAmmoMass(gun != null ? gun.ammo : 0);
+
+    // Partial loadout level changes alter Gun.ammo directly; keep the hardpoint mass matched.
+    internal void OnAmmoLevelChanged(Gun gun) => SyncAmmoMass(gun != null ? gun.ammo : 0);
 
     internal void SyncAmmoMass(int remainingShells)
     {

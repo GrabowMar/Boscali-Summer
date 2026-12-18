@@ -22,6 +22,7 @@ internal static class Vanguard2OrdnanceWiring
         typeof(HailstormAttachPatch),
         typeof(HailstormSpawnBulletPatch),
         typeof(HailstormRearmPatch),
+        typeof(HailstormSetAmmoLevelPatch),
         typeof(VeilLineOfSightPatch),
         typeof(VeilLaserTrackPatch),
         typeof(VeilOpticalCheckPatch),
@@ -63,6 +64,7 @@ internal static class Vanguard2OrdnanceWiring
         }
         Watchtower2Service.ClearAllStatic();
         WatchtowerTargetCamZoomPatch.Reset();
+        CrockettTectonStore.Reset();
         TectonAttenuationService.RestoreAll();
         TectonRuntime.Clear();
         VeilCloudRegistry.Clear();

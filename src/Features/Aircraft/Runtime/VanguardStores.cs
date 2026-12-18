@@ -389,12 +389,24 @@ internal static class VanguardLabels
         }
         if (allWeaponInfos == null) allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
         foreach (WeaponInfo info in allWeaponInfos) Write(info);
-        // Some donor mounts (Lance gun pod) carried the donor's emptyMass; the gun itself adds ammo mass on attach.
+        // Some donor mounts carried the donor's emptyMass (Lance gun pod), and Hailstorm's 12-muzzle per-shell rate
+        // needs the pod's total loadout price pinned on every label refresh.
         foreach (WeaponMount mount in e.weaponMounts)
         {
-            if (mount == null || mount.jsonKey != "VG_Lance_Pod" || mount.info == null) continue;
-            mount.emptyMass = 300f;
-            mount.mass = mount.emptyMass + Mathf.Max(0f, mount.info.massPerRound) * Mathf.Max(1, mount.ammo);
+            if (mount == null || mount.info == null) continue;
+            if (mount.jsonKey == "VG_Lance_Pod")
+            {
+                mount.emptyMass = 300f;
+                mount.mass = mount.emptyMass + Mathf.Max(0f, mount.info.massPerRound) * Mathf.Max(1, mount.ammo);
+            }
+            else if (mount.jsonKey == VanguardMountMetadata.HailstormKey)
+            {
+                mount.emptyMass = VanguardMountMetadata.HailstormEmptyMassKg;
+                mount.mass = VanguardMountMetadata.HailstormLoadedMassKg;
+                mount.emptyCost = VanguardMountMetadata.HailstormEmptyCost;
+                mount.info.massPerRound = 0f;
+                mount.info.costPerRound = VanguardMountMetadata.HailstormShellCostPerMuzzle;
+            }
         }
         Vanguard2EwWiring.ApplyLabels(e, allWeaponInfos);
         Vanguard2OrdnanceWiring.ApplyLabels(e, allWeaponInfos);

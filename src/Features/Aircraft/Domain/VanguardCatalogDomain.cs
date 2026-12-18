@@ -176,7 +176,7 @@ internal static class VanguardKeys
 internal static class VanguardPrices
 {
     // Gun.SpawnBullet bills costPerRound per child muzzle (12 muzzles x 24 shells = $0.35M pod).
-    public const float HailstormShellCostPerMuzzle = 0.35f / (24f * 12f);
+    public static float HailstormShellCostPerMuzzle => VanguardMountMetadata.HailstormShellCostPerMuzzle;
 
     public static float Munition(string jsonKey)
     {
@@ -213,7 +213,7 @@ internal static class VanguardPrices
         switch (jsonKey)
         {
             case VanguardKeys.WatchtowerMount: return 0.9f;
-            case VanguardKeys.HailstormMount: return 0.35f;
+            case VanguardKeys.HailstormMount: return VanguardMountMetadata.HailstormEmptyCost;
             case VanguardKeys.DropTankLight: return 0.05f;
             case VanguardKeys.DropTankHeavy: return 0.09f;
             case VanguardKeys.ViperMount: return 0.75f;

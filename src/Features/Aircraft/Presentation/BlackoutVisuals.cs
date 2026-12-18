@@ -87,8 +87,8 @@ internal sealed class BlackoutVisuals : MonoBehaviour
             main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.18f, 0.21f, 0.26f, 0.95f),
-                new Color(0.52f, 0.58f, 0.66f, 0.92f));
+                new Color(0.12f, 0.15f, 0.20f, 0.96f),
+                new Color(0.42f, 0.48f, 0.58f, 0.95f));
             ParticleSystem.EmissionModule emission = filaments.emission;
             emission.rateOverTime = Mathf.Max(12f, 26f * scale);
             emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Min(110, maxFilaments / 2)) });
@@ -123,7 +123,7 @@ internal sealed class BlackoutVisuals : MonoBehaviour
         Material smokeMat = SmokeFx.Puff;
         if (smokeMat != null)
         {
-            int maxHaze = Mathf.Clamp(Mathf.RoundToInt(84f * scale), 36, 110);
+            int maxHaze = Mathf.Clamp(Mathf.RoundToInt(96f * scale), 42, 120);
             haze = VfxBuild.CreateParticles("BlackoutHaze", transform, smokeMat, maxHaze,
                 ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: 0.02f,
                 emissionEnabled: true, shapeEnabled: true,
@@ -136,16 +136,16 @@ internal sealed class BlackoutVisuals : MonoBehaviour
             hm.startSize = new ParticleSystem.MinMaxCurve(radius * 0.26f, radius * 0.44f);
             hm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             hm.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.14f, 0.16f, 0.21f, 0.80f),
-                new Color(0.26f, 0.29f, 0.36f, 0.68f));
+                new Color(0.09f, 0.11f, 0.15f, 0.88f),
+                new Color(0.19f, 0.22f, 0.29f, 0.78f));
             ParticleSystem.EmissionModule he = haze.emission;
-            he.rateOverTime = Mathf.Max(5f, 9f * scale);
-            he.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Min(42, maxHaze / 2)) });
+            he.rateOverTime = Mathf.Max(6f, 11f * scale);
+            he.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Min(48, maxHaze / 2)) });
             ParticleSystem.ShapeModule hs = haze.shape;
             hs.shapeType = ParticleSystemShapeType.Sphere;
-            hs.radius = radius * 0.40f;
+            hs.radius = radius * 0.42f;
             hs.scale = new Vector3(1f, 0.45f, 1f);
-            VeilCloudFx.ConfigureSmokeCurves(haze, 0.58f, 1.55f, peakAlpha: 0.94f);
+            VeilCloudFx.ConfigureSmokeCurves(haze, 0.58f, 1.55f, peakAlpha: 0.96f);
             haze.gameObject.SetActive(true);
             haze.Play();
         }
@@ -221,7 +221,7 @@ internal sealed class BlackoutVisuals : MonoBehaviour
                 name = "BlackoutFilamentsMat",
                 renderQueue = (int)RenderQueue.Transparent,
             };
-            Color baseCol = new Color(0.24f, 0.26f, 0.30f, 0.92f);
+            Color baseCol = new Color(0.17f, 0.19f, 0.24f, 0.96f);
             filamentMaterial.color = baseCol;
             if (filamentMaterial.HasProperty("_BaseColor")) filamentMaterial.SetColor("_BaseColor", baseCol);
             if (filamentMaterial.HasProperty("_Metallic")) filamentMaterial.SetFloat("_Metallic", 0.68f);

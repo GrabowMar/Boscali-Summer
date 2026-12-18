@@ -142,6 +142,16 @@ internal static class CrockettTectonStore
         }
     }
 
+    // Clears per-session registration handles and icon lookup caches on module teardown (definitions survive in the
+    // encyclopedia/persistent template holder and are reused on reinstall).
+    internal static void Reset()
+    {
+        crockettRegisteredWith = null;
+        tectonRegisteredWith = null;
+        crockettIconLoaded = tectonIconLoaded = false;
+        crockettIcon = tectonIcon = null;
+    }
+
     private static bool BuildCrockettMissile()
     {
         if (crockettDef != null) return true;

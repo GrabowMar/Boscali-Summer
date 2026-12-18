@@ -29,6 +29,7 @@ internal static class Program
         BuildingDamageTests.Run();
         MapCodecTests.Run();
         StationFitTests.Run();
+        VanguardOrdnanceTests.Run();
         DroneInventoryTests.Run();
         AudioSystemTests.Run();
         return TestRunner.Summary();
