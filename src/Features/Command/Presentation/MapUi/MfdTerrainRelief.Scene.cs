@@ -23,14 +23,15 @@ internal static partial class MfdTerrainRelief
         string textureName = sprite.texture != null ? sprite.texture.name : null;
         mapAssetName = string.Equals(textureName, SupportedMap, StringComparison.OrdinalIgnoreCase)
             ? SupportedMap : string.Equals(textureName, NavalMap, StringComparison.OrdinalIgnoreCase)
-            ? NavalMap : SafeAssetName(sprite.name) ? sprite.name :
+            ? NavalMap : string.Equals(textureName, InlandMap, StringComparison.OrdinalIgnoreCase)
+            ? InlandMap : SafeAssetName(sprite.name) ? sprite.name :
             SafeAssetName(textureName) ? textureName : null;
         if (source == null || source.MapSize.x <= 0f || source.MapSize.y <= 0f ||
             mapAssetName == null)
             return Unavailable(MfdStrings.Map.NoMatchingBakedTerrainUsingTheNative);
         string external = MapAssetPath(mapAssetName + ".bmap");
         bool custom = File.Exists(external);
-        bool bundled = mapAssetName == SupportedMap || mapAssetName == NavalMap || OwnMap(mapAssetName);
+        bool bundled = mapAssetName == SupportedMap || mapAssetName == NavalMap || mapAssetName == InlandMap || OwnMap(mapAssetName);
         if (!custom && !bundled)
             return Unavailable(MfdStrings.Map.NoMatchingBakedTerrainUsingTheNative);
         try
@@ -53,7 +54,8 @@ internal static partial class MfdTerrainRelief
             else
             {
                 string resource = own ? ownResource :
-                    mapAssetName == NavalMap ? NavalHeightResource : HeightResource;
+                    mapAssetName == NavalMap ? NavalHeightResource :
+                    mapAssetName == InlandMap ? InlandHeightResource : HeightResource;
                 using Stream stream = custom ? File.OpenRead(external) : AssetStore.Open(resource);
                 if (stream == null)
                     return Unavailable(MfdStrings.Map.TerrainAssetMissingOrInvalidUsingThe);
@@ -354,13 +356,14 @@ internal static partial class MfdTerrainRelief
         photoBias = Vector4.zero;
         photoScale = OriginalPhotoScale;
         string custom = mapAssetName != null ? MapAssetPath(mapAssetName + "_intel.png") : null;
-        bool bundled = mapAssetName == SupportedMap || mapAssetName == NavalMap || OwnMap(mapAssetName);
+        bool bundled = mapAssetName == SupportedMap || mapAssetName == NavalMap || mapAssetName == InlandMap || OwnMap(mapAssetName);
         try
         {
             bool external = custom != null && File.Exists(custom);
             string resource = !bundled ? null :
                 OwnMap(mapAssetName) ? OwnPrefix + mapAssetName.Substring(0, mapAssetName.Length - 4) + "_intel.png" :
-                mapAssetName == NavalMap ? NavalStyleResource : StyleResource;
+                mapAssetName == NavalMap ? NavalStyleResource :
+                mapAssetName == InlandMap ? InlandStyleResource : StyleResource;
             if (!external && resource != null && LoadBakedStyle(Path.ChangeExtension(resource, ".bdxt"))) return;
             byte[] bytes = external ? File.ReadAllBytes(custom) :
                 resource != null ? AssetStore.Bytes(resource, 32 * 1024 * 1024) : null;

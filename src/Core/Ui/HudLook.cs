@@ -7,7 +7,7 @@ internal static class HudLooks
     public static bool Default => true;
 
     // Token caches compare this to rebuild after a look change; there is one look now.
-    public const int Version = 1;
+    public const int Version = 2;
 
     // Style-following buffers read the glow before the board applies it, so the first reader sets it here.
     static HudLooks() => Apply();

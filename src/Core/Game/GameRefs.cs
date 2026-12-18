@@ -91,6 +91,9 @@ internal static class GameRefs
 
         public static readonly FieldInfo MissileMotors = Reflect.Field(typeof(Missile), "motors");
 
+        public static readonly AccessTools.FieldRef<object, float> PowerSupplyExtraCapacitance =
+            Reflect.FieldRef<float>(typeof(PowerSupply), "extraCapacitance");
+
         public static readonly MethodInfo MissileRpcDetonate = FindMethodByPrefix(
             typeof(Missile), "UserCode_RpcDetonate_");
 
@@ -1204,6 +1207,8 @@ internal static class GameRefs
         CheckFieldType(GroundRefs.DetectorRotators, GroundRefs.RotatorType?.MakeArrayType(), "TargetDetector.rotators", missing);
         CheckFieldType(GroundRefs.RotatorTransform, typeof(Transform), "TargetDetector.Rotator.transform", missing);
         CheckFieldType(GroundRefs.RotatorAxis, typeof(Vector3), "TargetDetector.Rotator.axis", missing);
+        Check(NativeCore.PowerSupplyExtraCapacitance, "PowerSupply.extraCapacitance", missing);
+
         CheckFieldType(GroundRefs.GunFireRate, typeof(float), "Gun.fireRate", missing);
         CheckFieldType(GroundRefs.GunMuzzles, typeof(Transform[]), "Gun.muzzles", missing);
         CheckFieldType(GroundRefs.GunMuzzleParticles, typeof(ParticleSystem[]), "Gun.muzzleParticles", missing);

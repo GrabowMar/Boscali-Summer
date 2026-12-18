@@ -297,7 +297,7 @@ internal static class MegaplaneAutoAim
                 continue;
 
             float clearance = Mathf.Min(200f, dist - target.maxRadius - 50f);
-            if (clearance <= 0f || !Physics.Raycast(aim.transform.position, toTarget / dist, clearance, ~(int)PhysicsLayers.ExclusionZonesMask))
+            if (clearance <= 0f || !Physics.Raycast(aim.transform.position, toTarget / dist, clearance, ~((int)PhysicsLayers.ExclusionZonesMask | (int)PhysicsLayers.MusicAreaMask)))
                 return true;
         }
         return false;

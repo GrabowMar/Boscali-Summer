@@ -241,7 +241,7 @@ internal static class HadrianStore
             missile.gLimit = 8f;
             missile.maxTurnRate = HadrianProfile.MaxTurnRate;
             missile.impactFuse = false;
-            missile.proxyFuse = null;
+            if (missile.proxyFuse != null) missile.proxyFuse.enabled = false;
             missile.foldingFins = Array.Empty<Missile.FoldingFin>();
 
             if (missile.TryGetComponent(out OpticalSeekerCruiseMissile cruise))

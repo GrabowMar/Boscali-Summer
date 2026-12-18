@@ -20,6 +20,9 @@ internal static partial class MfdTerrainRelief
     private const string NavalHeightResource = "BoscaliSummer.Command.terrain_naval_map.bmap";
     private const string NavalStyleResource = "BoscaliSummer.Command.terrain_naval_intel.png";
     private const string NavalMap = "terrain_naval_map";
+    private const string InlandHeightResource = "BoscaliSummer.Command.terrain_inland_map.bmap";
+    private const string InlandStyleResource = "BoscaliSummer.Command.terrain_inland_intel.png";
+    private const string InlandMap = "terrain_inland_map";
     private const string OwnPrefix = "BoscaliSummer.Command.";
 
     private static bool OwnMap(string name) => name != null && name.StartsWith("bs_", StringComparison.Ordinal) &&

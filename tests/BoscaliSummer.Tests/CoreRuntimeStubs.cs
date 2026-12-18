@@ -339,12 +339,15 @@ namespace Mirage
         public bool IsConnected => false;
         public INetworkPlayer Player => null;
         public MessageHandler MessageHandler => null;
+        public readonly AuthEvent Started = new AuthEvent();
     }
 
     public sealed class AuthEvent
     {
         public void AddListener(Action<INetworkPlayer> cb) { }
         public void RemoveListener(Action<INetworkPlayer> cb) { }
+        public void AddListener(Action cb) { }
+        public void RemoveListener(Action cb) { }
     }
 
     public static class MessagePacker

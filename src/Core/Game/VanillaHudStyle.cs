@@ -166,22 +166,14 @@ internal static class VanillaHudStyle
         paletteReady = true;
         tokensReady = false;
         paletteLook = HudLooks.Version;
-        // Default washes the theme toward the visor's mint-cyan; Vanilla+ passes the game's colours through.
-        if (HudLooks.Default)
-            return new Palette
-            {
-                NativeInk = ink,
-                AllClear = ToColor(HudInk.DefaultInk(ToRgba(ink))),
-                Warning = ToColor(HudInk.DefaultCaution(ToRgba(caution))),
-                Alert = ToColor(HudInk.DefaultWarning(ToRgba(alert)))
-            };
-        // The theme's Warning carries a low alpha (~0.3): as text it read dark olive and blanked the game's own missile tag, so Vanilla+ draws it opaque.
+        // One HUD palette: the live theme's own HUD colours (vanilla green / yellow / red), contrast-floored and opaque.
+        // The theme's Warning carries a low alpha (~0.3); as text it read dark olive, so draw it opaque.
         return new Palette
         {
             NativeInk = ink,
-            AllClear = ink,
-            Warning = new Color(caution.r, caution.g, caution.b, 1f),
-            Alert = alert
+            AllClear = ToColor(HudInk.DefaultInk(ToRgba(ink))),
+            Warning = ToColor(HudInk.DefaultCaution(new Rgba(caution.r, caution.g, caution.b, 1f))),
+            Alert = ToColor(HudInk.DefaultWarning(new Rgba(alert.r, alert.g, alert.b, 1f)))
         };
     }
 
@@ -298,7 +290,7 @@ internal static class VanillaHudStyle
 /// <summary>Ink, Hi, Dim, Caution, Warning and Hostile from one theme. Red and amber carry meaning only; Hi is a lift, not a new hue.</summary>
 internal readonly struct HudTokens
 {
-    public const float HiLift = 0.35f, WarningLift = 0.25f, HostileAlpha = 0.70f;
+    public const float HiLift = HudInk.HiLift, HostileAlpha = 0.70f;
 
     public readonly Rgba InkRgba, HiRgba, DimRgba, CautionRgba, WarningRgba, HostileRgba;
     public readonly Color Ink, Hi, Dim, Caution, Warning, Hostile;
@@ -309,7 +301,7 @@ internal readonly struct HudTokens
         HiRgba = HudInk.Lift(InkRgba, HiLift);
         DimRgba = InkRgba.WithAlpha(HudInk.DimText);
         CautionRgba = HudInk.FloorY(caution, HudInk.CautionFloorY);
-        WarningRgba = HudInk.Lift(HudInk.FloorY(alert, HudInk.WarningFloorY), WarningLift);
+        WarningRgba = HudInk.FloorY(alert, HudInk.WarningFloorY); // basegame Alert red, not washed pink
         HostileRgba = (hasHostile ? hostile : WarningRgba).WithAlpha(HostileAlpha);
         Ink = C(InkRgba); Hi = C(HiRgba); Dim = C(DimRgba); Caution = C(CautionRgba); Warning = C(WarningRgba); Hostile = C(HostileRgba);
     }

@@ -1181,7 +1181,7 @@ internal static class TempestRuntime
     {
         Vector3 localCenter = center.ToLocalPosition();
         float radius = TempestProfile.AerosolRadiusM * 0.7f;
-        int count = Physics.OverlapSphereNonAlloc(localCenter, radius, FireOverlapScratch, ~PhysicsLayers.ExclusionZonesMask.value, QueryTriggerInteraction.Ignore);
+        int count = Physics.OverlapSphereNonAlloc(localCenter, radius, FireOverlapScratch, ~(PhysicsLayers.ExclusionZonesMask.value | PhysicsLayers.MusicAreaMask.value), QueryTriggerInteraction.Ignore);
         ScorchedParts.Clear();
         for (int i = 0; i < count; i++)
         {

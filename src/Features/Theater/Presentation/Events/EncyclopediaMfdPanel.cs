@@ -165,8 +165,10 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     public override void Refresh()
     {
         if (Console == null) return;
-        EncyclopediaLibrary.Shared.EnsureLoaded();
-        if (!dirty && filtered.Count > 0) return;
+        EncyclopediaLibrary lib = EncyclopediaLibrary.Shared;
+        lib.EnsureLoaded();
+        // An empty filtered list before the library loads is retried; an empty search result is not.
+        if (!dirty && (filtered.Count > 0 || lib.Loaded)) return;
         dirty = false;
         RebuildView();
     }
@@ -176,9 +178,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         if (shelf < 0 || shelf >= EncyclopediaShelf.Count) return;
         currentShelf = shelf;
         indexPage = 0;
-        EncyclopediaLibrary.Shared.Filter(currentShelf, query, EncyclopediaSort.Default, filtered);
-        selectedIndex = filtered.Count > 0 ? filtered[0] : 0;
-        RebuildView();
+        RebuildView(resetSelection: true);
     }
 
     private void OnSearchChanged(string next)
@@ -187,9 +187,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         if (string.Equals(trimmed, query, StringComparison.Ordinal)) return;
         query = trimmed;
         indexPage = 0;
-        EncyclopediaLibrary.Shared.Filter(currentShelf, query, EncyclopediaSort.Default, filtered);
-        if (filtered.Count > 0 && !filtered.Contains(selectedIndex))
-            selectedIndex = filtered[0];
         RebuildView();
     }
 
@@ -219,11 +216,13 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     private void OpenFullWindow() =>
         EncyclopediaWindow.OpenTo(currentShelf, selectedIndex, query);
 
-    private void RebuildView()
+    private void RebuildView(bool resetSelection = false)
     {
         EncyclopediaLibrary lib = EncyclopediaLibrary.Shared;
         lib.Filter(currentShelf, query, EncyclopediaSort.Default, filtered);
-        if (filtered.Count > 0 && !filtered.Contains(selectedIndex))
+        if (resetSelection)
+            selectedIndex = filtered.Count > 0 ? filtered[0] : 0;
+        else if (filtered.Count > 0 && !filtered.Contains(selectedIndex))
             selectedIndex = filtered[0];
 
         for (int i = 0; i < shelfButtons.Length; i++)

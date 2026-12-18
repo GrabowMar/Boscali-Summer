@@ -250,9 +250,10 @@ internal static class ScopePick
 
 internal readonly struct ScopePalette
 {
-    public static readonly Rgba PlateColor = new Rgba(0.043f, 0.110f, 0.157f), BgColor = new Rgba(0.020f, 0.051f, 0.078f);
+    // Dark green-black backing tones matching the visor shade, not navy.
+    public static readonly Rgba PlateColor = new Rgba(0.020f, 0.051f, 0.031f), BgColor = new Rgba(0.008f, 0.024f, 0.014f);
 
-    public const float HiLift = 0.35f;
+    public const float HiLift = HudInk.HiLift;
 
     private readonly Rgba ink, hi, dim, amber, red;
 
@@ -261,8 +262,8 @@ internal readonly struct ScopePalette
         this.ink = ink.WithAlpha(1f);
         this.amber = amber.WithAlpha(1f);
         this.red = red.WithAlpha(1f);
-        hi = HudLooks.Default ? HudInk.Hi(this.ink) : HudInk.Lift(this.ink, HiLift);
-        dim = HudLooks.Default ? HudInk.Dim(this.ink) : this.ink.WithAlpha(HudInk.DimText);
+        hi = HudInk.Lift(this.ink, HiLift);
+        dim = this.ink.WithAlpha(HudInk.DimText);
     }
 
     public Rgba Of(ScopeTone tone, float alpha = 1f)

@@ -979,7 +979,7 @@ internal static class StormcellPod
 
     private sealed class RateBoost
     {
-        public float Original, OriginalMax;
+        public float ChargeRateDelta, OriginalMax;
         public int Pods;
     }
 
@@ -1045,9 +1045,11 @@ internal static class StormcellPod
 
         if (!Boosts.TryGetValue(supply, out RateBoost boost))
         {
-            boost = new RateBoost { Original = supply.chargePerRPM, OriginalMax = supply.maxCharge };
+            // Game 0.35 composes recharge-rate modifiers through ModifyChargeRate (RadarJammer adds
+            // extraGenPower there), so add the pod's 50% delta and subtract it again on Unfit.
+            boost = new RateBoost { ChargeRateDelta = supply.chargePerRPM * (PodRules.ChargeRateScale - 1f), OriginalMax = supply.maxCharge };
             Boosts[supply] = boost;
-            supply.chargePerRPM = boost.Original * PodRules.ChargeRateScale;
+            supply.ModifyChargeRate(boost.ChargeRateDelta);
         }
         boost.Pods++;
         float baseMax = boost.OriginalMax;
@@ -1065,10 +1067,10 @@ internal static class StormcellPod
     internal static void Unfit(PowerSupply supply, float extra)
     {
         supply.ModifyCapacitance(-extra);
-        supply.charge = Mathf.Min(supply.charge, supply.maxCharge);
+        supply.charge = Mathf.Min(supply.charge, PowerSupplyCompat.Capacity(supply));
         if (Boosts.TryGetValue(supply, out RateBoost boost) && --boost.Pods <= 0)
         {
-            supply.chargePerRPM = boost.Original;
+            supply.ModifyChargeRate(-boost.ChargeRateDelta);
             Boosts.Remove(supply);
         }
         supply.enabled = true;

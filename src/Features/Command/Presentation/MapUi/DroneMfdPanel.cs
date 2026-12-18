@@ -264,7 +264,8 @@ internal sealed class DroneMfdPanel : MfdPage
             public TMP_Text Name, Telemetry;
             public VanillaMfdRebuild.InlineChip Chip;
             public int Index;
-            public bool Selected;
+            public bool Selected, StyledSelected;
+            public int StyledIndex = -1;
             public Action<int> Clicked;
 
             public void OnPointerClick(PointerEventData _) => Clicked?.Invoke(Index);
@@ -347,11 +348,16 @@ internal sealed class DroneMfdPanel : MfdPage
                 row.Index = idx;
                 row.Selected = sel;
                 row.Clicked = onPick;
-                row.Back.Paint(sel ? raised : Color.clear, Color.clear);
-                row.Back.SetLeftBar(sel ? 3f : 0f, picked);
-                row.Shape.color = friendly;
-                row.Name.text = AircraftCapabilityState.Drones.Name(idx);
-                row.Name.color = sel ? picked : ink;
+                if (row.StyledIndex != idx || row.StyledSelected != sel)
+                {
+                    row.StyledIndex = idx;
+                    row.StyledSelected = sel;
+                    row.Back.Paint(sel ? raised : Color.clear, Color.clear);
+                    row.Back.SetLeftBar(sel ? 3f : 0f, picked);
+                    row.Shape.color = friendly;
+                    row.Name.color = sel ? picked : ink;
+                }
+                AvText.Set(row.Name, AircraftCapabilityState.Drones.Name(idx));
 
                 string state = AircraftCapabilityState.Drones.State(idx);
                 Unit trk = AircraftCapabilityState.Drones.Track(idx);
@@ -368,7 +374,7 @@ internal sealed class DroneMfdPanel : MfdPage
                 }
                 else
                 {
-                    row.Telemetry.text = state;
+                    AvText.Set(row.Telemetry, state);
                 }
 
                 bool ownDrone = AircraftCapabilityState.Drones.Owns(idx);
@@ -384,7 +390,7 @@ internal sealed class DroneMfdPanel : MfdPage
             AvLay.Show(nextBtn.Rect, paged);
             if (paged)
             {
-                pageLabel.text = (pageIndex + 1) + " / " + pages;
+                AvText.Set(pageLabel, (pageIndex + 1) + " / " + pages);
                 prevBtn.Interactable = pageIndex > 0;
                 nextBtn.Interactable = pageIndex < pages - 1;
             }
@@ -432,6 +438,7 @@ internal sealed class DroneMfdPanel : MfdPage
             Color hair = VanillaMfdRebuild.GlassKit.Hairline();
             for (int i = 0; i < MaxRosterRows; i++)
             {
+                rows[i].StyledIndex = -1;
                 rows[i].Back.Paint(rows[i].Selected ? raised : Color.clear, Color.clear);
                 rows[i].Back.SetLeftBar(rows[i].Selected ? 3f : 0f, picked);
                 rows[i].Name.color = rows[i].Selected ? picked : ink;
@@ -539,9 +546,9 @@ internal sealed class DroneMfdPanel : MfdPage
         {
             Switch.Interactable = own;
             Switch.On = shared;
-            subtitle.text = !own ? MfdStrings.Drones.SharedByTeammate
+            AvText.Set(subtitle, !own ? MfdStrings.Drones.SharedByTeammate
                 : string.IsNullOrEmpty(name) ? MfdStrings.Drones.TeammatesSeeThisDroneInTheirList
-                : MfdStrings.Drones.TeammatesSeeInTheirList(name);
+                : MfdStrings.Drones.TeammatesSeeInTheirList(name));
         }
 
         public override float Measure(float width) => Height;
@@ -606,19 +613,19 @@ internal sealed class DroneMfdPanel : MfdPage
 
         internal void SetTelemetry(string optics, string name, Unit track, bool piloting)
         {
-            topLeft.text = optics ?? "";
+            AvText.Set(topLeft, optics);
             if (track != null && !track.disabled)
             {
                 GlobalPosition pos = track.GlobalPosition();
-                topRight.text = name + " · " + AvNum.Fixed(Mathf.Max(0f, pos.y), 0) + " m";
-                bottomLeft.text = VanillaMfdRebuild.GlassKit.FormatGridFix(SceneSingleton<DynamicMap>.i, pos);
+                AvText.Set(topRight, name + " · " + AvNum.Fixed(Mathf.Max(0f, pos.y), 0) + " m");
+                AvText.Set(bottomLeft, VanillaMfdRebuild.GlassKit.FormatGridFix(SceneSingleton<DynamicMap>.i, pos));
             }
             else
             {
-                topRight.text = name ?? "";
-                bottomLeft.text = "—";
+                AvText.Set(topRight, name);
+                AvText.Set(bottomLeft, "—");
             }
-            bottomRight.text = piloting ? MfdStrings.Drones.Pilot : MfdStrings.Drones.Auto;
+            AvText.Set(bottomRight, piloting ? MfdStrings.Drones.Pilot : MfdStrings.Drones.Auto);
             bottomRight.color = piloting ? VanillaMfdRebuild.GlassKit.Select() : AvInk.State(AvState.Ready);
         }
 

@@ -130,6 +130,8 @@ internal sealed class EncyclopediaLibrary
         loadedCount = 0;
     }
 
+    public bool Loaded => loaded && loadedCount > 0;
+
     public void EnsureLoaded()
     {
         Encyclopedia book = Encyclopedia.i;

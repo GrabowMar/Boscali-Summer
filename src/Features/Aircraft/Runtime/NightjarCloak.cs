@@ -76,7 +76,7 @@ internal sealed class NightjarCloak : Countermeasure, ICountermeasureActivity
 
     internal void Mirror(bool on, float charge)
     {
-        if (supply != null) supply.charge = Mathf.Clamp01(charge) * supply.maxCharge;
+        if (supply != null) PowerSupplyCompat.SetChargeFraction(supply, charge);
         SetEngaged(on);
     }
 

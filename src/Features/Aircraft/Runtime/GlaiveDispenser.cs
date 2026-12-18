@@ -200,6 +200,11 @@ internal sealed class GlaiveMini : MissileSeeker
         {
             goal = targetUnit.GlobalPosition();
             goal.y += Mathf.Clamp(targetUnit.definition.height * .4f, .5f, 3f);
+            if (age >= .65f && targetUnit.rb != null)
+            {
+                Vector3 lead = targetUnit.rb.linearVelocity * Mathf.Clamp((goal - missile.GlobalPosition()).magnitude / 78f, 0f, 1.2f);
+                goal += lead;
+            }
         }
         else
         {
@@ -210,7 +215,10 @@ internal sealed class GlaiveMini : MissileSeeker
         Vector3 toward = goal - missile.GlobalPosition();
         if (age < .65f) toward = fan - Vector3.up * .6f;
         if (toward.sqrMagnitude < .001f) return;
-        Vector3 direction = Vector3.RotateTowards(missile.rb.linearVelocity.normalized, toward.normalized, 2.8f * Time.fixedDeltaTime, 1f);
+        // Mini-drones need a much tighter terminal turn than full-size missiles: the stock seeker's
+        // ~28 m radius orbits moving ground vehicles until they clip the terrain.
+        float turnRate = age < .65f ? 2.8f : (toward.magnitude < 12f ? 30f : 12f);
+        Vector3 direction = Vector3.RotateTowards(missile.rb.linearVelocity.normalized, toward.normalized, turnRate * Time.fixedDeltaTime, 1f);
         missile.rb.linearVelocity = direction * (age < .65f ? 50f : 78f);
         missile.rb.MoveRotation(Quaternion.LookRotation(direction));
         missile.SetAimpoint(goal, Vector3.zero);

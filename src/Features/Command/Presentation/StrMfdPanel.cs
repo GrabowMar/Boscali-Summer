@@ -48,6 +48,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private int selectedFrontId;
     private int selectedBrigadeId;
     private bool liveShown = true;
+    private string lastOfflineNote = string.Empty;
     private bool lastOrderAccepted = true;
     private bool overlayDirty;
     private int lastWarRev = -1;
@@ -120,6 +121,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         CommandOverlayState.SetSelectedFrontId(0);
         CommandOverlayState.ClearSelectedBrigades();
         liveShown = true;
+        lastOfflineNote = string.Empty;
         overlayDirty = false;
         lastWarRev = lastPage = -1;
         lastSide = 0;
@@ -209,11 +211,16 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     private void ShowLive(bool live, string offlineText)
     {
+        bool changed = live != liveShown;
+        string note = live ? string.Empty : offlineText ?? string.Empty;
+        bool noteChanged = !string.Equals(note, lastOfflineNote, StringComparison.Ordinal);
+        if (!changed && !noteChanged) return;
+        lastOfflineNote = note;
         for (int t = 0; t < TabCount; t++)
         {
             if (offlineNotes[t] != null)
-                offlineNotes[t].Set(live ? string.Empty : offlineText, AvState.Inert);
-            if (live == liveShown) continue;
+                offlineNotes[t].Set(note, AvState.Inert);
+            if (!changed) continue;
             List<AvPart> parts = liveParts[t];
             for (int i = 0; i < parts.Count; i++) parts[i].SetShown(live);
         }

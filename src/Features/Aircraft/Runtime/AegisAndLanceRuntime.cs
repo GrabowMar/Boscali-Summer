@@ -1047,7 +1047,7 @@ internal static class LanceServer
     }
 
     private static int Cast(Vector3 origin, Vector3 dir, float distance) =>
-        Physics.RaycastNonAlloc(origin, dir, Buffer, distance, ~(int)PhysicsLayers.ExclusionZonesMask, QueryTriggerInteraction.Ignore);
+        Physics.RaycastNonAlloc(origin, dir, Buffer, distance, ~((int)PhysicsLayers.ExclusionZonesMask | (int)PhysicsLayers.MusicAreaMask), QueryTriggerInteraction.Ignore);
 
     public static void Penetrate(Vector3 position, Vector3 velocity, float power, Unit shooter, PersistentID dealer)
     {

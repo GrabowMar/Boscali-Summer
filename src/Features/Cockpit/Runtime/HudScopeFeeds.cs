@@ -881,7 +881,7 @@ internal sealed class StoresFeed
     {
         PowerSupply supply = aircraft.GetPowerSupply();
         if (supply == null || supply.Users <= 0) { trend.Reset(); return; }
-        float kj = supply.GetChargeKJ(), max = supply.maxCharge;
+        float kj = supply.GetChargeKJ(), max = PowerSupplyCompat.Capacity(supply);
         if (!(max > 0f))
         {
             float share = supply.GetCharge();

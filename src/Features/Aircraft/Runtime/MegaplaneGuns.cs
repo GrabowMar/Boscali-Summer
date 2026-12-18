@@ -711,7 +711,7 @@ internal sealed class MegaplaneBatteryMount : MonoBehaviour
         {
             if (muzzle == null) continue;
             int hitCount = Physics.SphereCastNonAlloc(muzzle.position, InterlockRadius, muzzle.forward, Hits, range,
-                ~(int)PhysicsLayers.ExclusionZonesMask, QueryTriggerInteraction.Ignore);
+                ~((int)PhysicsLayers.ExclusionZonesMask | (int)PhysicsLayers.MusicAreaMask), QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hitCount; i++)
             {
                 Collider col = Hits[i].collider;

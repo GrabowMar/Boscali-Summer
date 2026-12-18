@@ -126,6 +126,7 @@ internal sealed class WeatherMfdPanel : MfdPage
         data.WindTo = towards;
         data.HasCamera = camera != null;
         data.CameraAlt = cameraAltitude;
+        data.AirDensity = LevelInfo.GetAirDensity(cameraAltitude);
         data.HasViewAir = hasViewAir;
         data.ViewCloud = hasViewAir ? viewAir.CloudDensity01 : 0f;
         data.ViewRain = hasViewAir ? viewAir.Precipitation01 : 0f;

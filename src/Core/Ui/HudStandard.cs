@@ -79,37 +79,33 @@ internal static class HudFlash
 
 internal static class HudInk
 {
-    public const float HiLift = 0.76f, DimDarken = 0.22f;
+    public const float HiLift = 0.35f, DimDarken = 0.22f;
 
-    public const float InkFloorY = 0.45f, CautionFloorY = 0.45f, WarningFloorY = 0.22f;
+    public const float InkFloorY = 0.45f, CautionFloorY = 0.45f, WarningFloorY = 0.20f;
 
     public const float LineFull = 1f, LineMid = 0.7f, LineLow = 0.4f;
 
-    private static readonly Rgba FlatEdge = new Rgba(0f, 0.035f, 0f, 0.90f), VisorEdge = new Rgba(3f / 255f, 14f / 255f, 21f / 255f, 1f);
+    private static readonly Rgba DarkEdge = new Rgba(0f, 0.035f, 0f, 0.90f);
 
-    /// <summary>The dark keyline under text and marks: deep green on Vanilla+, the visor navy on Default.</summary>
-    public static Rgba TextEdge => HudLooks.Default ? VisorEdge : FlatEdge;
+    /// <summary>The dark keyline under text and marks: deep green, like the game's own HUD backing.</summary>
+    public static Rgba TextEdge => DarkEdge;
 
     public static Rgba Ink(Rgba game) => game.WithAlpha(1f);
 
-    public static Rgba Hi(Rgba ink) => HudLooks.Default ? Mix(ink.WithAlpha(1f), new Rgba(1f, 1f, 1f), HiLift) : ink.WithAlpha(1f);
+    public static Rgba Hi(Rgba ink) => Mix(ink.WithAlpha(1f), new Rgba(1f, 1f, 1f), HiLift);
 
-    public static Rgba Dim(Rgba ink) => HudLooks.Default ? Mix(ink.WithAlpha(1f), VisorEdge, DimDarken) : ink.WithAlpha(0.62f);
+    public static Rgba Dim(Rgba ink) => Mix(ink.WithAlpha(1f), DarkEdge, DimDarken);
 
     public static Rgba Caution(Rgba game) => game.WithAlpha(1f);
 
     public static Rgba Warning(Rgba game) => game.WithAlpha(1f);
 
-    /// <summary>The Default visor ink: the theme's green washed toward mint-cyan; non-green themes keep their hue.</summary>
-    public static Rgba DefaultInk(Rgba game)
-    {
-        float green = System.Math.Max(0f, game.G - System.Math.Max(game.R, game.B));
-        return FloorY(new Rgba(game.R + green * 0.45f, game.G - green * 0.04f, game.B + green * 0.77f), InkFloorY);
-    }
+    /// <summary>The game's own HUD ink: the live theme's AllClear colour (green on Vanilla), contrast-floored, no hue wash.</summary>
+    public static Rgba DefaultInk(Rgba game) => FloorY(game.WithAlpha(1f), InkFloorY);
 
-    public static Rgba DefaultCaution(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 0.56f, 0.48f), 0.5f), CautionFloorY);
+    public static Rgba DefaultCaution(Rgba game) => FloorY(game.WithAlpha(1f), CautionFloorY);
 
-    public static Rgba DefaultWarning(Rgba game) => FloorY(Mix(game.WithAlpha(1f), new Rgba(1f, 1f, 1f), 0.36f), WarningFloorY);
+    public static Rgba DefaultWarning(Rgba game) => FloorY(game.WithAlpha(1f), WarningFloorY);
 
     public static Rgba FloorY(Rgba c, float y)
     {
@@ -141,7 +137,7 @@ internal static class HudInk
     /// <summary>Toward white by k, opaque: the emphasis tint that stays in the theme's hue.</summary>
     public static Rgba Lift(Rgba c, float k) => Mix(c, new Rgba(1f, 1f, 1f), k);
 
-    public const float RangeNear = 5000f, RangeFar = 40000f, RangeSatFar = 0.35f, RangeValueFar = 0.65f;
+    public const float RangeNear = 5000f, RangeFar = 40000f, RangeValueFar = 0.65f;
     public const int RangeSteps = 16;
 
     public static int RangeStep(float metres)
@@ -158,9 +154,8 @@ internal static class HudInk
         int step = RangeStep(metres);
         if (step == 0) return ink;
         float k = step / (float)(RangeSteps - 1);
-        float s = 1f - (1f - RangeSatFar) * k, v = 1f - (1f - RangeValueFar) * k;
-        float l = 0.2126f * ink.R + 0.7152f * ink.G + 0.0722f * ink.B;
-        return new Rgba(l + (ink.R - l) * s, l + (ink.G - l) * s, l + (ink.B - l) * s, ink.A * v);
+        // Keep the theme hue (basegame green): distance fades opacity, never toward grey.
+        return ink.WithAlpha(ink.A * (1f - (1f - RangeValueFar) * k));
     }
 
     private static Rgba Mix(Rgba a, Rgba b, float k) => new Rgba(a.R + (b.R - a.R) * k, a.G + (b.G - a.G) * k, a.B + (b.B - a.B) * k);

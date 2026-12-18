@@ -109,7 +109,7 @@ internal static class Sa74Store
         missile.finArea = 5f;
         missile.torque = 0f;
         missile.foldingFins = Array.Empty<Missile.FoldingFin>();
-        missile.proxyFuse = null;
+        if (missile.proxyFuse != null) missile.proxyFuse.enabled = false;
         foreach (Missile.Motor motor in missile.motors)
         {
             motor.thrust = 0f;

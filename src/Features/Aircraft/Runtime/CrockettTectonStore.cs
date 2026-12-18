@@ -511,7 +511,7 @@ internal static class TectonRuntime
         float stepDist = vel.magnitude * Time.fixedDeltaTime * 1.15f;
         if (stepDist < 0.05f) return false;
 
-        int mask = missile.IsTangible() ? (~PhysicsLayers.ExclusionZonesMask.value) : PhysicsLayers.StaticsMask.value;
+        int mask = missile.IsTangible() ? (~(PhysicsLayers.ExclusionZonesMask.value | PhysicsLayers.MusicAreaMask.value)) : PhysicsLayers.StaticsMask.value;
         if (!Physics.Linecast(missile.transform.position, missile.transform.position + vel.normalized * stepDist, out RaycastHit hit, mask))
             return true;
 
@@ -602,7 +602,7 @@ internal sealed class TectonAttenuationService : MonoBehaviour, ISceneService
     internal static void AttenuateRadius(Vector3 localCenter, float radiusM, float blastArmorFactor, float durationS)
     {
         if (!GameAccess.IsServer() || GameRefs.NativeCore.UnitPartArmorProperties == null) return;
-        int hits = Physics.OverlapSphereNonAlloc(localCenter, radiusM, OverlapScratch, ~PhysicsLayers.ExclusionZonesMask.value, QueryTriggerInteraction.Ignore);
+        int hits = Physics.OverlapSphereNonAlloc(localCenter, radiusM, OverlapScratch, ~(PhysicsLayers.ExclusionZonesMask.value | PhysicsLayers.MusicAreaMask.value), QueryTriggerInteraction.Ignore);
         float restoreAt = Time.time + durationS;
         for (int i = 0; i < hits; i++)
         {

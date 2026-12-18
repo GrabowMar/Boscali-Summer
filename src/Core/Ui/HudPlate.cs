@@ -5,11 +5,11 @@ namespace BoscaliSummer.Core.Ui;
 
 internal enum PlateCut : byte { None, BottomLeft, BottomRight }
 
-/// <summary>The one backing for mod text. Vanilla+: the game's navy plate, opaque enough to read over white cloud. Default: none, like the
-/// original cyan visor HUD: its text floats on the sky and its navy text edge carries it over cloud. Never tied to Shade.</summary>
+/// <summary>The one backing for mod text. Default: none, like the game's own visor HUD: its text floats on the sky and its dark green
+/// text edge carries it over cloud. Never tied to Shade.</summary>
 internal static class HudPlate
 {
-    private static readonly Rgba NavySolid = new Rgba(0.020f, 0.051f, 0.078f, 0.92f), NavyWarnSolid = new Rgba(0.012f, 0.031f, 0.047f, 0.95f);
+    private static readonly Rgba NavySolid = new Rgba(0.020f, 0.051f, 0.031f, 0.92f), NavyWarnSolid = new Rgba(0.012f, 0.031f, 0.019f, 0.95f);
 
     public static Rgba Navy => HudLooks.Default ? default : NavySolid;
     public static Rgba NavyWarn => HudLooks.Default ? default : NavyWarnSolid;

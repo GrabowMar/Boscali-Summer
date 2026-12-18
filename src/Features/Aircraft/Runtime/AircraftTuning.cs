@@ -61,6 +61,7 @@ internal static class AircraftTuning
     private static readonly ConditionalWeakTable<object, float[]> stock = new ConditionalWeakTable<object, float[]>();
     private static readonly ConditionalWeakTable<Aircraft, FloatSlot> rcsApplied = new ConditionalWeakTable<Aircraft, FloatSlot>();
     private static readonly ConditionalWeakTable<PowerSupply, FloatSlot> capApplied = new ConditionalWeakTable<PowerSupply, FloatSlot>();
+    private static readonly ConditionalWeakTable<PowerSupply, FloatSlot> rateApplied = new ConditionalWeakTable<PowerSupply, FloatSlot>();
     private static readonly List<Turbojet> jetScratch = new List<Turbojet>(8);
     private static readonly List<Turbofan> fanScratch = new List<Turbofan>(8);
     private static readonly List<TurbineEngine> turbineScratch = new List<TurbineEngine>(8);
@@ -348,25 +349,36 @@ internal static class AircraftTuning
             float diff = targetDelta - capSlot.Applied;
             if (Mathf.Abs(diff) > 1e-4f)
             {
-                float prevMax = powerSupply.maxCharge;
-                float fillRatio = prevMax > 0f ? Mathf.Clamp01(powerSupply.charge / prevMax) : 0f;
+                float prevCap = PowerSupplyCompat.Capacity(powerSupply);
+                float fillRatio = prevCap > 0f ? Mathf.Clamp01(powerSupply.charge / prevCap) : 0f;
                 powerSupply.ModifyCapacitance(diff);
                 capSlot.Applied = targetDelta;
-                if (powerSupply.maxCharge > 0f)
+                float newCap = PowerSupplyCompat.Capacity(powerSupply);
+                if (newCap > 0f)
                 {
-                    if (fillRatio >= 0.99f) powerSupply.charge = powerSupply.maxCharge;
-                    else powerSupply.charge = Mathf.Clamp(powerSupply.charge, 0f, powerSupply.maxCharge);
+                    if (fillRatio >= 0.99f) powerSupply.charge = newCap;
+                    else powerSupply.charge = Mathf.Clamp(powerSupply.charge, 0f, newCap);
                 }
                 if (diff > 0f && !powerSupply.enabled) powerSupply.enabled = true;
             }
-            powerSupply.chargePerRPM = s[1] * capMult;
+            // 0.35 keeps recharge-rate modifiers additive (RadarJammer uses ModifyChargeRate too);
+            // apply only the tuning delta so neither system overwrites the other.
+            float rateTargetDelta = s[1] * (capMult - 1f);
+            FloatSlot rateSlot = rateApplied.GetOrCreateValue(powerSupply);
+            float rateDiff = rateTargetDelta - rateSlot.Applied;
+            if (Mathf.Abs(rateDiff) > 1e-4f)
+            {
+                powerSupply.ModifyChargeRate(rateDiff);
+                rateSlot.Applied = rateTargetDelta;
+            }
             powerSupply.maxPower = s[2] * capMult;
 
-            float baseCap = powerSupply.maxCharge - capSlot.Applied;
+            float totalCap = PowerSupplyCompat.Capacity(powerSupply);
+            float baseCap = totalCap - capSlot.Applied;
             if (baseCap <= 0f) baseCap = s[0];
             r.HasPowerSupply = baseCap > 0f;
             r.PowerCap0 = Mathf.Max(0f, baseCap);
-            r.PowerCap1 = Mathf.Max(0f, powerSupply.maxCharge);
+            r.PowerCap1 = Mathf.Max(0f, totalCap);
             r.PowerChargeRate = capMult;
         }
 
