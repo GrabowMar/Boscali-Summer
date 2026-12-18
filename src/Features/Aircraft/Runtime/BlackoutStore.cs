@@ -99,6 +99,8 @@ internal static class BlackoutStore
     private static GameObject prefab;
     private static ClientObjectManager registeredWith;
 
+    internal static void Reset() => registeredWith = null;
+
     internal static MissileDefinition Definition => definition;
 
     // Retires ADM-160J Shadow (VG_MaldJ + all VG_MaldJ_* mounts) in-place and inserts CBU-94 Blackout.

@@ -38,8 +38,13 @@ internal static class Vanguard2EwWiring
     {
         if (ctx.Net != null) ctx.Net.ClientAuthenticated -= BlackoutNet.OnClientAuthenticated;
         BaitChuteRegistry.Clear();
+        BaitChuteStore.Reset();
+        BlackoutStore.Reset();
         BlackoutFlightRegistry.Clear();
         BlackoutVisuals.ResetScene();
+        MantaStore.Reset();
+        blackoutIcon = null;
+        blackoutIconChecked = false;
     }
 
     internal static void EnsurePrefabs(bool byGame)

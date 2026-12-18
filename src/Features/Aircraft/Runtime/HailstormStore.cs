@@ -22,6 +22,12 @@ internal static class HailstormStore
     private static Sprite cachedIcon;
     private static bool iconLookedUp;
 
+    internal static void Reset()
+    {
+        cachedIcon = null;
+        iconLookedUp = false;
+    }
+
     public static void Register()
     {
         RuntimeStores.Add(new StoreRecipe

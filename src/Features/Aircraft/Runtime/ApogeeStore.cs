@@ -24,6 +24,8 @@ internal static class ApogeeStore
     private static bool failed;
     private static ClientObjectManager registeredWith;
 
+    internal static void Reset() => registeredWith = null;
+
     public static void Register() => RuntimeStores.Add(new StoreRecipe
     {
         Key = VanguardKeys.ApogeeMount,

@@ -17,6 +17,12 @@ internal static class Watchtower2Store
     private static Sprite cachedIcon;
     private static bool iconLookedUp;
 
+    internal static void Reset()
+    {
+        cachedIcon = null;
+        iconLookedUp = false;
+    }
+
     public static void Register(ModuleContext context)
     {
         RuntimeStores.Add(new StoreRecipe

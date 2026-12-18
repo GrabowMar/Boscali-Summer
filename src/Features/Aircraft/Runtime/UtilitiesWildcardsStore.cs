@@ -96,6 +96,13 @@ internal static class UtilitiesWildcardsStore
     private static Sprite albatrossIcon, veilIcon, tempestIcon, viperIcon, skywebIcon;
     private static bool albatrossIconLoaded, veilIconLoaded, tempestIconLoaded, viperIconLoaded, skywebIconLoaded;
 
+    internal static void Reset()
+    {
+        dropTankRegisteredWith = veilRegisteredWith = tempestRegisteredWith = skywebRegisteredWith = null;
+        albatrossIcon = veilIcon = tempestIcon = viperIcon = skywebIcon = null;
+        albatrossIconLoaded = veilIconLoaded = tempestIconLoaded = viperIconLoaded = skywebIconLoaded = false;
+    }
+
     internal static MissileDefinition DropTankCasing => dropTankDef;
 
     public static void Register(ModuleContext context)

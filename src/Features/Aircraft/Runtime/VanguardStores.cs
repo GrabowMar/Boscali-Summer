@@ -364,6 +364,8 @@ internal static class VanguardLabels
     private static readonly Regex Count = new Regex(@" x\d+$");
     private static readonly Dictionary<string, Sprite> Sprites = new Dictionary<string, Sprite>();
 
+    internal static void Reset() => Sprites.Clear();
+
     public static string MaldXName => Labels["WI_VG_MaldX"].Name;
 
     public static void Apply(Encyclopedia e, WeaponInfo[] allWeaponInfos = null)
@@ -1242,6 +1244,8 @@ internal static class MantaStore
     private static GameObject prefab;
     private static bool failed;
     private static ClientObjectManager registeredWith;
+
+    internal static void Reset() => registeredWith = null;
 
     public static void Register()
     {

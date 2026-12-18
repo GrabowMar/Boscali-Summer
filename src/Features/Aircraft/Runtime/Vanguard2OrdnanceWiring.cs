@@ -63,8 +63,12 @@ internal static class Vanguard2OrdnanceWiring
             ctx.Net.ClientAuthenticated -= VeilNet.OnClientAuthenticated;
         }
         Watchtower2Service.ClearAllStatic();
+        Watchtower2Store.Reset();
         WatchtowerTargetCamZoomPatch.Reset();
         CrockettTectonStore.Reset();
+        HailstormStore.Reset();
+        WaspHornetStore.Reset();
+        UtilitiesWildcardsStore.Reset();
         TectonAttenuationService.RestoreAll();
         TectonRuntime.Clear();
         VeilCloudRegistry.Clear();

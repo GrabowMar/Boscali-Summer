@@ -46,6 +46,14 @@ internal static class WaspHornetStore
     private static Sprite waspIcon, hornetIcon;
     private static bool waspIconLoaded, hornetIconLoaded;
 
+    internal static void Reset()
+    {
+        waspRegisteredWith = null;
+        hornetRegisteredWith = null;
+        waspIcon = hornetIcon = null;
+        waspIconLoaded = hornetIconLoaded = false;
+    }
+
     public static void Register()
     {
         RuntimeStores.Add(new StoreRecipe

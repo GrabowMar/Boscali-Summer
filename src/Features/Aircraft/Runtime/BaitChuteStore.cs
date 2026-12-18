@@ -15,6 +15,8 @@ internal static class BaitChuteStore
     private static bool failed;
     private static ClientObjectManager registeredWith;
 
+    internal static void Reset() => registeredWith = null;
+
     internal static MissileDefinition Definition => definition;
 
     internal static void Register()
