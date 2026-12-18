@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.0.0 — Nuclear Option 0.35 test pre-release
+
+**Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is a test pre-release of the 0.35 port, not the finished 0.35 update: expect rough edges, and it will not load on 0.34.
+
+### 0.35 port
+
+- Boscali Summer compiles and runs on Nuclear Option 0.35: updated game bindings, the new scene-based map loading, 0.35 cargo and loadout handling, and URP 17 RenderGraph passes.
+- The centre of the HUD now comes from the game's physical HUD; the mod keeps the edge HUD and styles it in the game's visor green. The Vanilla+ HUD style has been removed.
+- The mod's weather owns the clouds, terrain snow drives the game's own snow on the mod's maps, and "Basegame Radio" hands over to the game's dynamic music.
+- Custom maps load as scenes again with 8192-texel bakes and a collider stride fix. The 0.35 **Inland** map has a new 3D relief chart and heightfield.
+- Vanguard's Remora, Manta and Saker drones fly as a Hammerhead-derived airframe while a player holds their link.
+- Multiplayer parity fixes: client handlers bind when the client starts, parked ground vehicles keep the host's pose, and late joins spawn correctly.
+
+### Also new since 0.2.17.5
+
+- Vanguard 2.0 equipment, including new electronic-warfare, drone, ordnance and utility systems, plus Fenrir and Hadrian updates.
+- New ground vehicles and a reworked **HUD**, **MFD** panels (lighter and more stable), **Mission Control**, politics and resource plants, and weather, sea and cloud polish.
+- The **Glaive-2D** swarm dispenser replaces the earlier Glaive models; aircraft and Vanguard meshes were optimized and the atlas maps reworked.
+- **Map generator:** grid-plan cities with functional trunk roads separated from decorative streets, richer ground cover, rock and farmland masks, and all four maps re-baked with zero audit findings.
+- **Polish and fixes:** aircraft/Vanguard 0.35 capacitance and recharge-rate fixes, proxy-fuse handling, collision-mask fixes and Glaive mini-drone terminal steering; Encyclopedia, Weather, Str and Drone MFD performance fixes.
+
+### Known issues
+
+- This test build covers the 0.35 port and today's polish pass. Some 0.35 follow-up work is still open: custom-map crop fields can render near-white, some relief maps still need re-baking, and several scenarios are unverified.
+- Some wing radio and Tassara prologue lines still play as text only.
+- Multiplayer is experimental. Everyone in the lobby needs **0.3.0.0**.
+
+Replace `BoscaliSummer.dll` with the release download. Players joining the same multiplayer lobby should all use **0.3.0.0**.
+
 ## 0.2.17.5 — Consolidation and Reorganization 3/4 update
 
 Take the general’s seat to decide what your factories build, then follow the resources that supply them on the map. This update also brings a redesigned hangar, new cockpit cues, and two radio stations.

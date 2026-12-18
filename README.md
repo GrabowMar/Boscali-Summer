@@ -1,8 +1,10 @@
 # Boscali Summer
 
-**[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.2.17.5/BoscaliSummer.dll)** · [0.2.17.5 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.5) · [Changelog](CHANGELOG.md)
+**[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.0/BoscaliSummer.dll)** · [0.3.0.0 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.3.0.0) · [Changelog](CHANGELOG.md)
 
 Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds five aircraft, four maps, and a moving front line to *Nuclear Option*.
+
+**0.3.0.0** is a test pre-release for **Nuclear Option 0.35** ("Cold Front"); expect rough edges.
 
 ![Two FS-20 Vortex jets break through storm clouds at dusk.](media/readme/cover.webp)
 
@@ -10,10 +12,10 @@ Lead your wing through a storm, haul cargo across the desert, or take the genera
 
 ## Install
 
-Tested on **Windows** with **Nuclear Option 0.34.6** and **BepInEx 5.4.23.x**.
+Tested on **Windows** with **Nuclear Option 0.35** and **BepInEx 5.4.23.x**.
 
 1. Extract [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases) beside `NuclearOption.exe`. Launch the game once, then close it.
-2. Create the `BoscaliSummer` folder and place the [DLL](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.2.17.5/BoscaliSummer.dll) here.
+2. Create the `BoscaliSummer` folder and place the [DLL](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.0/BoscaliSummer.dll) here.
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
