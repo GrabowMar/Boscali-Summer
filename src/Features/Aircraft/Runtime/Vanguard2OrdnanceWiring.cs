@@ -21,6 +21,7 @@ internal static class Vanguard2OrdnanceWiring
         typeof(WatchtowerTargetCamZoomPatch),
         typeof(HailstormAttachPatch),
         typeof(HailstormSpawnBulletPatch),
+        typeof(HailstormRearmPatch),
         typeof(VeilLineOfSightPatch),
         typeof(VeilLaserTrackPatch),
         typeof(VeilOpticalCheckPatch),

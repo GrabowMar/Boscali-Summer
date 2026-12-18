@@ -168,6 +168,9 @@ internal sealed class HailstormMassTracker : MonoBehaviour
         SyncAmmoMass(Mathf.Max(0, gun.ammo - 1));
     }
 
+    // Gun.Rearm restores ammo without calling SpawnBullet; the pod weighs full again.
+    internal void OnRearmed(Gun gun) => SyncAmmoMass(gun != null ? gun.ammo : 0);
+
     internal void SyncAmmoMass(int remainingShells)
     {
         if (boundHardpoint == null) return;

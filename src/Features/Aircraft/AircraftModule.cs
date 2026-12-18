@@ -507,6 +507,7 @@ internal sealed class AircraftModule : FeatureModule
             Vanguard2EwWiring.OnTeardown(ctx);
             Vanguard2OrdnanceWiring.OnTeardown(ctx);
             Vanguard2GroundWiring.OnTeardown(ctx);
+            VanguardWarheadFx.Reset();
         });
     }
 }

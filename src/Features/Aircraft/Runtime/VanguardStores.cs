@@ -389,6 +389,13 @@ internal static class VanguardLabels
         }
         if (allWeaponInfos == null) allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
         foreach (WeaponInfo info in allWeaponInfos) Write(info);
+        // Some donor mounts (Lance gun pod) carried the donor's emptyMass; the gun itself adds ammo mass on attach.
+        foreach (WeaponMount mount in e.weaponMounts)
+        {
+            if (mount == null || mount.jsonKey != "VG_Lance_Pod" || mount.info == null) continue;
+            mount.emptyMass = 300f;
+            mount.mass = mount.emptyMass + Mathf.Max(0f, mount.info.massPerRound) * Mathf.Max(1, mount.ammo);
+        }
         Vanguard2EwWiring.ApplyLabels(e, allWeaponInfos);
         Vanguard2OrdnanceWiring.ApplyLabels(e, allWeaponInfos);
         Vanguard2GroundWiring.ApplyLabels(e, allWeaponInfos);
@@ -994,6 +1001,8 @@ internal static class StormcellPod
     {
         WeaponInfo donorInfo = mount.info;
         HidePod<StormcellUnit>(mount, "PCU-9 Stormcell", 180f, 0.4f, StoreArt.Stormcell);
+        mount.ammo = 1;
+        mount.mass = 180f;
 
         // Give Stormcell a loadout WeaponInfo + icon so AircraftSelectionMenu displays its graphic and specs;
         // HiddenPodRegisterPatch keeps StormcellUnit out of in-flight weapon stations.
@@ -1036,6 +1045,7 @@ internal static class StormcellPod
         mount.info = null;
         mount.mountName = name;
         mount.emptyMass = massKg;
+        mount.mass = massKg;
         mount.emptyCost = cost;
     }
 

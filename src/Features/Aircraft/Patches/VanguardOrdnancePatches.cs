@@ -113,6 +113,24 @@ internal static class HailstormSpawnBulletPatch
     }
 }
 
+[HarmonyPatch(typeof(Gun), nameof(Gun.Rearm))]
+internal static class HailstormRearmPatch
+{
+    private static void Postfix(Gun __instance)
+    {
+        try
+        {
+            if (__instance == null || !HailstormStore.IsHailstorm(__instance)) return;
+            if (__instance.TryGetComponent(out HailstormMassTracker tracker))
+                tracker.OnRearmed(__instance);
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(HailstormRearmPatch), ex);
+        }
+    }
+}
+
 [HarmonyPatch]
 internal static class VeilLineOfSightPatch
 {

@@ -164,15 +164,24 @@ internal static class CrockettTectonStore
             if (nukeMissile != null && nukeMissile.warhead != null && m.warhead != null)
             {
                 var cloned = new Dictionary<GameObject, GameObject>(4);
-                m.warhead.airEffect = CloneScaledNukeEffect(nukeMissile.warhead.airEffect, "VG_Crockett_AirFx", cloned);
+                GameObject airSource = nukeMissile.warhead.airEffect != null
+                    ? nukeMissile.warhead.airEffect
+                    : VanguardWarheadFx.FindRootPrefab("explosion_1kt");
+                m.warhead.airEffect = CloneScaledNukeEffect(airSource, "VG_Crockett_AirFx", cloned);
                 m.warhead.armorEffect = CloneScaledNukeEffect(nukeMissile.warhead.armorEffect, "VG_Crockett_ArmorFx", cloned);
                 m.warhead.terrainEffect = CloneScaledNukeEffect(nukeMissile.warhead.terrainEffect, "VG_Crockett_TerrainFx", cloned);
+                GameObject underwaterSource = nukeMissile.warhead.underwaterEffect != null
+                    ? nukeMissile.warhead.underwaterEffect
+                    : airSource;
+                m.warhead.underwaterEffect = CloneScaledNukeEffect(underwaterSource, "VG_Crockett_UnderwaterFx", cloned);
                 GameObject waterSource = nukeMissile.warhead.waterSurfaceEffect;
                 if (waterSource == null)
                     waterSource = VanguardWarheadFx.FindRootPrefab("WaterSurfaceExplosion_1kt");
                 if (waterSource == null)
                     waterSource = VanguardWarheadFx.FindRootPrefab("WaterSurfaceExplosion_1000kg");
                 m.warhead.waterSurfaceEffect = CloneScaledNukeEffect(waterSource, "VG_Crockett_WaterFx", cloned);
+                if (nukeMissile.warhead.fizzleEffect != null)
+                    m.warhead.fizzleEffect = nukeMissile.warhead.fizzleEffect;
             }
 
             crockettInfo = UnityEngine.Object.Instantiate(m.GetWeaponInfo());
@@ -361,6 +370,9 @@ internal static class CrockettTectonStore
         MushroomCloud cloud = copy.GetComponentInChildren<MushroomCloud>(true);
         if (cloud != null && GameRefs.NativeCore.MushroomCloudYield != null)
             GameRefs.NativeCore.MushroomCloudYield.SetValue(cloud, CrockettProfile.BlastYieldKgTnt);
+        else
+            // Non-mushroom blasts (the water column) have no yield-driven scale of their own.
+            copy.transform.localScale *= CrockettProfile.CloudScale;
         cache[source] = copy;
         return copy;
     }

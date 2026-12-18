@@ -15,11 +15,19 @@ internal static class VanguardWarheadFx
     private static readonly HashSet<MissileDefinition> Normalized = new HashSet<MissileDefinition>();
     private static Dictionary<string, GameObject> rootPrefabs;
 
+    internal static void Reset()
+    {
+        Normalized.Clear();
+        rootPrefabs = null;
+    }
+
     internal static GameObject FindRootPrefab(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
         if (rootPrefabs == null) rootPrefabs = ScanRootPrefabs();
-        return rootPrefabs.TryGetValue(name, out GameObject found) && found != null ? found : null;
+        if (rootPrefabs.TryGetValue(name, out GameObject found) && found != null) return found;
+        rootPrefabs = ScanRootPrefabs();
+        return rootPrefabs.TryGetValue(name, out found) && found != null ? found : null;
     }
 
     internal static void Apply(Encyclopedia encyclopedia)
@@ -49,7 +57,8 @@ internal static class VanguardWarheadFx
             case VanguardKeys.AleX:
             case VanguardKeys.MaldX:
             case VanguardKeys.Hamilcar:
-                Assign(warhead, "explosion_1kg", "explosion_1kg_armor", "explosion_1kg_dusty", "WaterSurfaceExplosion_1kg");
+                Assign(warhead, "explosion_1kg", "explosion_1kg_armor", "explosion_1kg_dusty", "WaterSurfaceExplosion_1kg",
+                    underwater: "WaterSurfaceExplosion_1kg", fizzle: "fizzle_small");
                 break;
 
             // Zero-yield airframes, dispensers, and chutes: small debris/crash pop only if shot down or hitting terrain.
@@ -58,45 +67,61 @@ internal static class VanguardWarheadFx
             case VanguardKeys.Kestrel:
             case VanguardKeys.Apogee:
             case VanguardKeys.BaitChute:
+                Assign(warhead, "fragments_small", "explosion_1kg", "explosion_1kg_dusty", "waterSplashSmall",
+                    underwater: "WaterSurfaceExplosion_1kg", fizzle: "fizzle_small");
+                break;
             case VanguardKeys.Hadrian:
-                Assign(warhead, "fragments_small", "explosion_1kg", "explosion_1kg_dusty", "waterSplashSmall");
+                Assign(warhead, "fragments_small", "explosion_1kg", "explosion_1kg_dusty", "waterSplashSmall",
+                    underwater: "WaterSurfaceExplosion_1kg", fizzle: "fizzle_medium");
                 break;
 
             // Smoke canister: tiny canister pop (no 100 kg HE fireball when deploying smoke).
             case VanguardKeys.Veil:
                 Assign(warhead, "fragments_small", "fragments_small", "40mm_hit_dusty", "waterSplashSmall",
-                    terrainFallback: "explosion_1kg_dusty");
+                    underwater: "WaterSurfaceExplosion_1kg", terrainFallback: "explosion_1kg_dusty", fizzle: "fizzle_small");
                 break;
 
             // Jettisoned fuel tank: light fuel/debris impact, not a 100 kg HE bomb.
             case VanguardKeys.DropTank:
                 Assign(warhead, "fragments_small", "explosion_10kg", "explosion_10kg_dusty", "waterSplashMed",
-                    waterFallback: "WaterSurfaceExplosion_10kg");
+                    underwater: "WaterSurfaceExplosion_10kg", waterFallback: "WaterSurfaceExplosion_10kg", fizzle: "fizzle_medium");
                 break;
 
-            // 18 kg directional aerial fragmentation mine.
+            // 18 kg directional aerial fragmentation mine and 14 kg micro-ATGM: standard 10 kg class.
             case VanguardKeys.Skyweb:
-                Assign(warhead, "explosion_10kg", "explosion_10kg_armor", "explosion_10kg_dusty", "WaterSurfaceExplosion_10kg");
+            case VanguardKeys.FenrirAt:
+                Assign(warhead, "explosion_10kg", "explosion_10kg_armor", "explosion_10kg_dusty", "WaterSurfaceExplosion_10kg",
+                    underwater: "WaterSurfaceExplosion_10kg", fizzle: "fizzle_small");
                 break;
 
-            // Medium warheads (60 – 150 kg).
+            // Medium warheads (60 – 150 kg): match the basegame 100 kg class, underwater splash included.
             case VanguardKeys.Remora:
             case VanguardKeys.Manta:
             case VanguardKeys.HawcX:
-                Assign(warhead, "explosion_100kg", "explosion_100kg", "explosion_100kg_dusty", "WaterSurfaceExplosion_100kg");
+                Assign(warhead, "explosion_100kg", "explosion_100kg", "explosion_100kg_dusty", "WaterSurfaceExplosion_100kg",
+                    underwater: "WaterSurfaceExplosion_100kg", fizzle: "fizzle_medium");
                 break;
 
             // 450 kg heavyweight torpedo: ensure underwater & water surface blasts are wired.
             case VanguardKeys.Orca:
                 Assign(warhead, "explosion_1000kg", "explosion_1000kg", "explosion_1000kg_dusty",
-                    "WaterSurfaceExplosion_1000kg", underwater: "UnderwaterExplosion_1000kg");
+                    "WaterSurfaceExplosion_1000kg", underwater: "UnderwaterExplosion_1000kg", fizzle: "fizzle_medium");
                 break;
 
             // 2500 kg two-stage fuel-air thermobaric bomb (donor bomb_500_glide only had fragments_small / explosion_1kg).
             case VanguardKeys.Tempest:
                 Assign(warhead, "explosion_100kg_thermobaric", "explosion_100kg_thermobaric",
                     "explosion_100kg_dusty_thermobaric", "WaterSurfaceExplosion_1000kg",
-                    airFallback: "explosion_1000kg", armorFallback: "explosion_1000kg", terrainFallback: "explosion_1000kg_dusty");
+                    underwater: "UnderwaterExplosion_1000kg", fizzle: "fizzle_medium",
+                    airFallback: "explosion_1000kg", armorFallback: "explosion_1000kg",
+                    terrainFallback: "explosion_1000kg_dusty", waterFallback: "WaterSurfaceExplosion_1000kg");
+                break;
+
+            // 1400 kg deep-penetrating bomb: the 1000 kg blast class matches its yield and the basegame penetrator's armor/terrain FX.
+            case VanguardKeys.Tecton:
+                Assign(warhead, "explosion_1000kg", "explosion_1000kg", "explosion_1000kg_dusty",
+                    "WaterSurfaceExplosion_1000kg", underwater: "UnderwaterExplosion_1000kg",
+                    fizzle: "fizzle_medium", terrainFallback: "explosion_1000kg_dusty");
                 break;
         }
     }
@@ -114,10 +139,12 @@ internal static class VanguardWarheadFx
         string terrain,
         string water,
         string underwater = null,
+        string fizzle = null,
         string airFallback = null,
         string armorFallback = null,
         string terrainFallback = null,
-        string waterFallback = null)
+        string waterFallback = null,
+        string underwaterFallback = null)
     {
         GameObject airFx = PickPrefab(air, airFallback);
         GameObject armorFx = PickPrefab(armor, armorFallback);
@@ -129,8 +156,13 @@ internal static class VanguardWarheadFx
         if (waterFx != null) warhead.waterSurfaceEffect = waterFx;
         if (!string.IsNullOrEmpty(underwater))
         {
-            GameObject uwFx = FindRootPrefab(underwater);
+            GameObject uwFx = PickPrefab(underwater, underwaterFallback);
             if (uwFx != null) warhead.underwaterEffect = uwFx;
+        }
+        if (!string.IsNullOrEmpty(fizzle))
+        {
+            GameObject fizzleFx = FindRootPrefab(fizzle);
+            if (fizzleFx != null) warhead.fizzleEffect = fizzleFx;
         }
     }
 
@@ -138,11 +170,16 @@ internal static class VanguardWarheadFx
     {
         var map = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
         GameObject[] all = Resources.FindObjectsOfTypeAll<GameObject>();
-        for (int i = 0; i < all.Length; i++)
+        for (int pass = 0; pass < 2; pass++)
         {
-            GameObject go = all[i];
-            if (go == null || go.transform.parent != null) continue;
-            if (!map.ContainsKey(go.name)) map.Add(go.name, go);
+            for (int i = 0; i < all.Length; i++)
+            {
+                GameObject go = all[i];
+                if (go == null || go.transform.parent != null || map.ContainsKey(go.name)) continue;
+                // Prefer loaded assets over transient scene instances so a destroyed blast cannot poison the cache.
+                if (pass == 0 && go.scene.IsValid()) continue;
+                map.Add(go.name, go);
+            }
         }
         return map;
     }

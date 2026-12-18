@@ -25,6 +25,8 @@ internal static class StationFitGate
         StoreBox? own = Box(store);
         if (!own.HasValue || !stock.HasValue) return true;
         if (Enclosed(set) && !StationFit.FitsBay(own.Value, stock.Value)) return false;
+        // Heavy-carrier rule already limits the folded Manta; its stacked wings hang below the pylons on jets where the model clips the ground otherwise.
+        if (store.jsonKey == VanguardKeys.MantaMount) return true;
         Transform root = aircraft.unitPrefab.transform;
         return StationFit.ClearsGround(Lowest(root, set, own.Value), Lowest(root, set, stock.Value), Ground(aircraft));
     }

@@ -176,6 +176,10 @@ internal static class Vanguard2EwWiring
                 mount.info.costPerRound = MantaRules.Price;
                 mount.info.massPerRound = MantaRules.Mass;
             }
+            // Mount weights were cached when the content pack initialized, before these three airframe masses were labelled.
+            if (mount.info.weaponPrefab != null &&
+                (mount.info.name == "WI_VG_Kestrel" || mount.info.name == "WI_VG_Remora" || mount.info.name == "WI_VG_Manta"))
+                mount.mass = mount.emptyMass + mount.info.massPerRound * Mathf.Max(1, mount.ammo);
         }
 
         if (allWeaponInfos != null)
@@ -243,7 +247,14 @@ internal static class Vanguard2EwWiring
         if (blackoutIcon != null) info.weaponIcon = blackoutIcon;
     }
 
-    // Option A Heavy Carriers Only: remove VG_Manta_Wing from light jets/trainers/helos (< 14,000 kg), and add to Darkreach heavy stations.
+    // Option A Heavy Carriers Only: remove VG_Manta_Wing from light jets/trainers/helos (< 14,000 kg),
+    // and offer it on the heavy carriers that do not already inherit an ARM1 station (Alkyon wing pylons, etc.).
+    private static readonly string[] MantaHeavyStationStores =
+    {
+        "ARM1_single", "ARM1_double", "ARM1_internalx4", "ARM1_internalx2",
+        "CruiseMissile1_internalx2", "AGM_heavy_single", "AGM_heavy_internalx2", "BallisticMissile1_single",
+    };
+
     private static void EnforceMantaHeavyCarriers(Encyclopedia encyclopedia)
     {
         WeaponMount mantaMount = RuntimeStores.Mount(VanguardKeys.MantaMount);
@@ -265,9 +276,16 @@ internal static class Vanguard2EwWiring
             {
                 MegaplaneStores.CompletePreset(ad);
             }
-            else if (ad.jsonKey == "FastBomber1" || ad.jsonKey == "Darkreach")
+            else
             {
-                EnsureDarkreachManta(ad, wm, mantaMount);
+                EnsureHeavyManta(ad, wm, mantaMount);
+                List<Aircraft> live = UnitRegistry.allAircraft;
+                for (int k = 0; k < live.Count; k++)
+                {
+                    Aircraft ac = live[k];
+                    if (ac != null && ac.definition == ad && ac.weaponManager != null)
+                        EnsureHeavyManta(ad, ac.weaponManager, mantaMount);
+                }
             }
         }
     }
@@ -285,23 +303,24 @@ internal static class Vanguard2EwWiring
         }
     }
 
-    private static void EnsureDarkreachManta(AircraftDefinition aircraft, WeaponManager wm, WeaponMount mantaMount)
+    private static void EnsureHeavyManta(AircraftDefinition aircraft, WeaponManager wm, WeaponMount mantaMount)
     {
+        if (wm == null || wm.hardpointSets == null) return;
         for (int s = 0; s < wm.hardpointSets.Length; s++)
         {
-            List<WeaponMount> options = wm.hardpointSets[s].weaponOptions;
-            if (options.Contains(mantaMount)) continue;
+            HardpointSet set = wm.hardpointSets[s];
+            if (set == null || set.weaponOptions == null || set.weaponOptions.Contains(mantaMount)) continue;
             bool heavyStation = false;
-            for (int j = 0; j < options.Count; j++)
+            for (int j = 0; j < set.weaponOptions.Count; j++)
             {
-                WeaponMount opt = options[j];
-                if (opt != null && (opt.jsonKey == "CruiseMissile1_internalx2" || opt.jsonKey == "ARM1_single" || opt.jsonKey == "AGM_heavy_single"))
-                {
-                    heavyStation = true;
-                    break;
-                }
+                WeaponMount opt = set.weaponOptions[j];
+                if (opt == null || opt.jsonKey == null) continue;
+                for (int k = 0; k < MantaHeavyStationStores.Length; k++)
+                    if (opt.jsonKey == MantaHeavyStationStores[k]) { heavyStation = true; break; }
+                if (heavyStation) break;
             }
-            if (heavyStation && StationFitGate.Admits(aircraft, wm.hardpointSets[s], mantaMount)) options.Add(mantaMount);
+            if (heavyStation && StationFitGate.Admits(aircraft, set, mantaMount))
+                set.weaponOptions.Add(mantaMount);
         }
     }
 

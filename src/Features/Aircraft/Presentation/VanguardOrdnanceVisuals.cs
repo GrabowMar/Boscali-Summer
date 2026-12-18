@@ -559,17 +559,17 @@ internal static class TempestCloudFx
             plume.Play();
         }
 
-        // 3. Brief warm illumination flash on surrounding ground/armor.
+        // 3. Brief warm illumination flash on surrounding ground/armor (kept local so it does not wash out the terrain).
         var lightGo = new GameObject("TempestFlash");
         lightGo.transform.SetParent(root.transform, false);
-        lightGo.transform.localPosition = Vector3.up * 12f;
+        lightGo.transform.localPosition = Vector3.up * 9f;
         Light light = lightGo.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = new Color(1f, 0.62f, 0.24f);
-        light.range = r * 3.5f;
-        light.intensity = 14f;
+        light.range = Mathf.Clamp(r * 1.1f, 45f, 120f);
+        light.intensity = 4f;
         light.shadows = LightShadows.None;
-        lightGo.AddComponent<FlashDecay>().Setup(light, 14f, 0.85f);
+        lightGo.AddComponent<FlashDecay>().Setup(light, 4f, 0.5f);
 
         UnityEngine.Object.Destroy(root, 11.5f);
     }
