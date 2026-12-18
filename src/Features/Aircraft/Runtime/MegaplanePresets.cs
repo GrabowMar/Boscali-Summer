@@ -93,9 +93,7 @@ internal static class MegaplanePresets
             WeaponMount bay = weapons[MegaplaneStores.BaySlot];
             if (bay != null && bay.jsonKey != null)
             {
-                if (bay.jsonKey == MegaplaneStores.BayKey(MegaplaneOutfit.Trident) ||
-                    bay.jsonKey == MegaplaneCruiseBank.Key)
-                    return MegaplaneRole.Destroyer;
+                if (MegaplaneOutfits.IsHeavyBay(bay.jsonKey)) return MegaplaneRole.Destroyer;
                 if (bay.jsonKey.StartsWith(MegaplaneOutfits.KeyPrefix + "Bay_", StringComparison.Ordinal))
                     return MegaplaneRole.Carrier;
             }
@@ -357,11 +355,7 @@ internal static class MegaplanePresets
             {
                 WeaponMount m = all[i];
                 if (m == null || m.jsonKey == null) continue;
-                bool isTrident = m.jsonKey == MegaplaneStores.BayKey(MegaplaneOutfit.Trident);
-                bool isCruise = m.jsonKey == MegaplaneCruiseBank.Key;
-                bool isHeavy = isTrident || isCruise;
-                if (role == MegaplaneRole.Carrier && !isHeavy) result.Add(m);
-                else if (role == MegaplaneRole.Destroyer && isHeavy) result.Add(m);
+                if (role == (MegaplaneOutfits.IsHeavyBay(m.jsonKey) ? MegaplaneRole.Destroyer : MegaplaneRole.Carrier)) result.Add(m);
             }
             return result;
         }

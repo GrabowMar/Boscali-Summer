@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.SavedMission;
 using TMPro;
@@ -66,7 +67,9 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch(typeof(Unit), nameof(Unit.RegisterHit))]
     internal static class MegaplaneSelfHitPatch
     {
-        private static bool Prefix(Unit __instance, Unit hitUnit) => !(hitUnit == __instance && MegaplaneTemplate.Is(__instance));
+        // The host scores battery rounds itself (MegaplaneBatteryBulletPatch); a client only draws its hit marker.
+        private static bool Prefix(Unit __instance, Unit hitUnit, WeaponInfo weaponInfo) => !MegaplaneTemplate.Is(__instance) ||
+            hitUnit != __instance && (__instance.IsServer || !MegaplaneGuns.IsBattery(weaponInfo));
     }
 
 [HarmonyPatch(typeof(WeaponManager), "OrganizeWeaponStations")]
@@ -153,11 +156,21 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch]
     internal static class MegaplaneBatteryFirePatch
     {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunFire;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static bool Prefix(Gun __instance, Unit firingUnit, Unit target, WeaponStation weaponStation)
+        private static IEnumerable<MethodBase> TargetMethods()
         {
+            if (GameRefs.AircraftRefs.GunFire != null) yield return GameRefs.AircraftRefs.GunFire;
+            if (GameRefs.AircraftRefs.LaserFire != null) yield return GameRefs.AircraftRefs.LaserFire;
+        }
+        private static bool Prepare()
+        {
+            foreach (MethodBase _ in TargetMethods()) return true;
+            return false;
+        }
+
+        // Positional: the two Fire methods name their parameters differently.
+        private static bool Prefix(Weapon __instance, Unit __0, Unit __1, WeaponStation __3)
+        {
+            Unit firingUnit = __0, target = __1;
             if (!MegaplaneTemplate.Is(firingUnit)) return true;
             try
             {
@@ -173,8 +186,10 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                         return false;
                 }
 
-                // Hull masking sets Safety in MegaplaneBatterySafetyPatch, which the game's Gun.Fire already honours.
-                return !(weaponStation.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target)));
+                // Hull masking sets Safety in MegaplaneBatterySafetyPatch. The game's Gun.Fire honours it, its Laser.Fire does not.
+                if (__instance is Laser)
+                    return !(firingUnit.LocalSim && __instance.Safety) && firingUnit.TryGetComponent(out MegaplaneBellyGun belly) && !belly.Drained;
+                return !(__3.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target)));
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryGunFire", e); return false; }
         }
@@ -234,38 +249,106 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             try
             {
                 Turret own = __instance.GetComponentInParent<Turret>();
-                if (own != null && MegaplaneBatteryMount.BarrelsOf(own).Length > 0)
-                    __instance.bulletSim = BulletSim.Create(__instance.attachedUnit, __instance, own);
+                if (own == null || MegaplaneBatteryMount.BarrelsOf(own).Length == 0) return;
+                Unit owner = __instance.attachedUnit;
+                __instance.bulletSim = BulletSim.Create(owner, __instance, own);
+                // The host scores every round: it refuses client claims past 3 km, and eleven Coils hitting at once
+                // run through the claim rate limit in seconds.
+                __instance.bulletSim.visualOnly = !owner.IsServer && !owner.LocalSim;
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryBullet", e); }
         }
     }
 
-    // BOTE WeaponStationPatches.RemoteFireSingle: Gun.SpawnBullet sends one remote-fire per slow gun, and every
-    // remote-fire replays every gun on the station, so four Bastions shot 16 rounds on the host and remote clients.
-    // Collapse them into one volley per fire interval (BOTE uses a fixed 0.15 s for its sequential guns).
+    // A slow gun sends one remote shot per round, and the game replays each one on every gun of the station: four
+    // Bastions shot 16 rounds on the host and the other clients. One message is one round, from the first gun that is
+    // laid and past its own reload.
     [HarmonyPatch]
     internal static class MegaplaneBatteryVolleyPatch
     {
-        private sealed class Volley { public float Last = float.NegativeInfinity; }
-        private static readonly ConditionalWeakTable<WeaponStation, Volley> Volleys = new ConditionalWeakTable<WeaponStation, Volley>();
-
         private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationRemoteFireSingle;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(WeaponStation __instance, Unit owner)
         {
-            if (!MegaplaneTemplate.Is(owner) || __instance.Weapons == null || __instance.Weapons.Count < 2) return true;
+            if (!MegaplaneTemplate.Is(owner) || __instance.Weapons == null || __instance.Weapons.Count < 2 ||
+                !MegaplaneGuns.IsBattery(__instance.WeaponInfo)) return true;
             try
             {
-                float window = Mathf.Max(.15f, __instance.WeaponInfo != null ? __instance.WeaponInfo.fireInterval * .9f : 0f);
-                Volley volley = Volleys.GetOrCreateValue(__instance);
-                float now = Time.realtimeSinceStartup;
-                if (now - volley.Last < window) return false;
-                volley.Last = now;
-                return true;
+                float now = Time.timeSinceLevelLoad;
+                for (int i = 0; i < __instance.Weapons.Count; i++)
+                {
+                    if (!(__instance.Weapons[i] is Gun gun) || now - gun.lastFired < gun.fireInterval * .9f) continue;
+                    MegaplaneBatteryMount mount = gun.GetComponentInParent<MegaplaneBatteryMount>();
+                    if (mount == null || !mount.Available || !mount.Turret.IsOnTarget()) continue;
+                    gun.RemoteSingleFire(owner, null, owner.rb.linearVelocity, __instance, default);
+                    gun.lastFired = now;
+                    break;
+                }
             }
-            catch (Exception e) { PatchGuard.Report("Megaplane.BatteryVolley", e); return true; }
+            catch (Exception e) { PatchGuard.Report("Megaplane.BatteryVolley", e); }
+            return false;
+        }
+    }
+
+    // Free aim: the barrels converge on the point the pilot looks at (MegaplaneFireControl.LayOnView).
+    [HarmonyPatch]
+    internal static class MegaplaneFreeAimPatch
+    {
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretAimTurretPos;
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(Turret __instance, ref Vector3 __0)
+        {
+            if (!MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            try
+            {
+                if (__0 != Vector3.zero && __instance.GetWeapon() is Weapon weapon && MegaplaneGuns.IsBattery(weapon.info) &&
+                    __instance.GetAttachedUnit().TryGetComponent(out MegaplaneFireControl control))
+                    __0 = control.LayOnView(__instance, weapon.info, __0);
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.FreeAim", e); }
+        }
+    }
+
+    // The turret crosshair marks where the round lands; the game marks a point 10 km along the barrel.
+    [HarmonyPatch(typeof(Turret), nameof(Turret.GetDirection))]
+    internal static class MegaplaneCrosshairPatch
+    {
+        private static void Postfix(Turret __instance, ref Vector3 __result)
+        {
+            Unit owner = __instance.GetAttachedUnit();
+            if (!MegaplaneTemplate.Is(owner) || __instance.targetRange <= 1f || !(__instance.GetWeapon() is Weapon weapon) || !MegaplaneGuns.IsBattery(weapon.info)) return;
+            Transform barrel = __instance.elevationTransform;
+            WeaponInfo info = weapon.info;
+            __result = barrel.position + GunLay.Reach(barrel.forward, __instance.targetRange, owner.rb.linearVelocity, info.muzzleVelocity, info.dragCoef, info.gravMult);
+        }
+    }
+
+    // The game finds its lead by stepping a round's flight in ever longer jumps every two seconds, then steers by where the
+    // last shot fell. That is metres off at 4 km, and a rail round has to hit its target itself.
+    [HarmonyPatch(typeof(AimSolver), nameof(AimSolver.GetAimVector))]
+    internal static class MegaplaneGunLayPatch
+    {
+        private static bool Prefix(AimSolver __instance, ref float __0, ref Vector3 __result)
+        {
+            WeaponInfo info = __instance.weaponInfo;
+            Unit target = __instance.currentTarget, owner = __instance.attachedUnit;
+            if (!MegaplaneGuns.IsBattery(info) || target == null || owner == null) return true;
+            Vector3 way = target.GlobalPosition() - __instance.firingTransform.GlobalPosition();
+            Vector3 pace = target.speed < 1f ? Vector3.zero : target.rb.linearVelocity;
+            if (__instance.lastSim < 0f) // a new target: the last one's speed is no sign of a turn
+            {
+                __instance.lastSim = 0f;
+                __instance.targetVelPrev = pace;
+                __instance.targetAccelSmoothingVel = Vector3.zero;
+            }
+            Vector3 turn = (pace - __instance.targetVelPrev) / Time.fixedDeltaTime;
+            __instance.targetVelPrev = pace;
+            __instance.targetAccelSmoothed = Vector3.SmoothDamp(__instance.targetAccelSmoothed, turn, ref __instance.targetAccelSmoothingVel, .5f);
+            __0 = way.magnitude;
+            __result = GunLay.Aim(way, pace, __instance.targetAccelSmoothed, owner.rb.linearVelocity, info.muzzleVelocity, info.dragCoef, info.gravMult);
+            return false;
         }
     }
 
@@ -294,8 +377,9 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 // the solver leads from the gun itself, and switching targets in auto mode resets timeOnTarget + Safety.
                 Unit target = __instance.GetTarget();
                 foreach (Weapon w in barrels) if (w != null) w.SetTarget(target);
-                if (___aimSolver != null) ___aimSolver.SetTarget(owner, target, aim.transform, aim.info);
-                if (!___manual && target != __state)
+                Transform from = aim is Gun gun && gun.muzzles != null && gun.muzzles.Length > 0 ? gun.muzzles[0] : aim.transform;
+                if (___aimSolver != null) ___aimSolver.SetTarget(owner, target, from, aim.info);
+                if (!___manual && target != __state && owner.LocalSim)
                 {
                     ___timeOnTarget = 0f;
                     foreach (Weapon w in barrels) if (w != null) w.Safety = true;
@@ -586,23 +670,17 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         }
     }
 
-    // CourierDefenseCoverage: widen Coil horizon overlap and directly cue MWR missiles + player-selected targets into potentialTargets.
+    // Missile warnings and the pilot's selected targets join every automatic search. ChooseTarget is where the Coils'
+    // datalink search and the Bastions' fire-support search meet; a second pass after it dropped the target the first had picked.
     [HarmonyPatch]
     internal static class MegaplaneTurretSearchPatch
     {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretDatalinkTargetSearch;
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretChooseTarget;
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Prefix(Turret __instance)
+        private static void Prefix(Turret __instance, bool __0, List<Unit> ___potentialTargets)
         {
-            if (!MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
-            try { MegaplaneAutoAim.EnsureCoilCoverage(__instance); }
-            catch (Exception e) { PatchGuard.Report("Megaplane.TurretCoverage", e); }
-        }
-
-        private static void Postfix(Turret __instance, List<Unit> ___potentialTargets)
-        {
-            if (!MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            if (!__0 || !MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
             try { MegaplaneAutoAim.InjectPriorityTargets(__instance, ___potentialTargets); }
             catch (Exception e) { PatchGuard.Report("Megaplane.TurretSearch", e); }
         }
@@ -646,17 +724,23 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretFixedUpdate;
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Prefix(Turret __instance, bool ___manual, out Turret __state)
+        private static void Prefix(Turret __instance, bool ___manual, out (Turret Turret, WeaponStation Station, float Fired) __state)
         {
-            __state = MegaplaneAutoAim.AutoFiringTurret;
-            MegaplaneAutoAim.AutoFiringTurret = !___manual && MegaplaneTemplate.Is(__instance.GetAttachedUnit())
-                ? __instance
-                : null;
+            __state = (MegaplaneAutoAim.AutoFiringTurret, null, 0f);
+            MegaplaneAutoAim.AutoFiringTurret = null;
+            if (___manual || !MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            MegaplaneAutoAim.AutoFiringTurret = __instance;
+            // The guns of a merged station share its clock, so one shot held the others back. Each turret reads its own gun's.
+            WeaponStation station = __instance.GetWeaponStation();
+            if (station == null || station.TurretCount() < 2 || !(__instance.GetWeapon() is Gun gun)) return;
+            __state = (__state.Turret, station, station.LastFiredTime);
+            station.LastFiredTime = gun.lastFired;
         }
 
-        private static void Finalizer(Turret __state)
+        private static void Finalizer((Turret Turret, WeaponStation Station, float Fired) __state)
         {
-            MegaplaneAutoAim.AutoFiringTurret = __state;
+            MegaplaneAutoAim.AutoFiringTurret = __state.Turret;
+            if (__state.Station != null) __state.Station.LastFiredTime = __state.Fired;
         }
     }
 
@@ -683,33 +767,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 return false;
             state.LastFixedTime[weaponStationIndex] = now;
             return true;
-        }
-    }
-
-    // BOTE WeaponManagerPatches.SetActiveStation: keep every turret on the active Groza station synchronized with manual/auto mode.
-    [HarmonyPatch]
-    internal static class MegaplaneActiveStationPatch
-    {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerSetActiveStation;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Postfix(WeaponManager __instance)
-        {
-            if (__instance != null && MegaplaneTemplate.Is(__instance.aircraft))
-                MegaplaneFireControl.SyncStationTurrets(__instance.aircraft);
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class MegaplaneAutoControlPatch
-    {
-        private static MethodBase TargetMethod() => GameRefs.UiRefs.CombatHudToggleAutoControl;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Postfix(CombatHUD __instance)
-        {
-            if (__instance != null && MegaplaneTemplate.Is(__instance.aircraft))
-                MegaplaneFireControl.SyncStationTurrets(__instance.aircraft);
         }
     }
 
@@ -758,6 +815,17 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             if (local.weaponManager == null || local.weaponManager.currentWeaponStation != __instance) return;
             try { MegaplaneTargetCycle.OnGunShot(local, __instance, roundsFired); }
             catch (Exception e) { PatchGuard.Report("Megaplane.TargetCycleGun", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(CarriedUnit), nameof(CarriedUnit.Deploy))]
+    internal static class MegaplaneCargoRollPatch
+    {
+        private static bool Prefix(CarriedUnit __instance, ref UniTask __result)
+        {
+            if (!MegaplaneTemplate.Is(__instance.attachedUnit)) return true;
+            __result = MegaplaneRamp.RollOut(__instance);
+            return false;
         }
     }
 

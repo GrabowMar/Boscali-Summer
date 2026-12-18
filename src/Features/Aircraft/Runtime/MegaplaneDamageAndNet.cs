@@ -923,7 +923,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
     private const float AskInterval = 0.25f, SeedInterval = 1f;
     internal static MegaplaneNet Instance { get; private set; }
     private static readonly List<MegaplaneBay> bays = new List<MegaplaneBay>();
-    private static readonly List<MegaplaneRailgun> railguns = new List<MegaplaneRailgun>();
+    private static readonly List<MegaplaneBellyGun> bellyGuns = new List<MegaplaneBellyGun>();
     private static readonly List<MegaplaneReactor> reactors = new List<MegaplaneReactor>();
     private static readonly List<MegaplaneFireControl> fireControls = new List<MegaplaneFireControl>();
 
@@ -937,12 +937,8 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
 
     internal static void Unregister(MegaplaneBay bay) => bays.Remove(bay);
 
-    internal static void RegisterRailgun(MegaplaneRailgun railgun)
-    {
-        if (!railguns.Contains(railgun)) railguns.Add(railgun);
-    }
-
-    internal static void UnregisterRailgun(MegaplaneRailgun railgun) => railguns.Remove(railgun);
+    internal static void Register(MegaplaneBellyGun gun) => bellyGuns.Add(gun);
+    internal static void Unregister(MegaplaneBellyGun gun) => bellyGuns.Remove(gun);
 
     internal static void Register(MegaplaneReactor reactor) => reactors.Add(reactor);
     internal static void Unregister(MegaplaneReactor reactor) => reactors.Remove(reactor);
@@ -970,7 +966,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         {
             Instance = null;
             bays.Clear();
-            railguns.Clear();
+            bellyGuns.Clear();
             reactors.Clear();
             fireControls.Clear();
         }
@@ -993,7 +989,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         var unit = new PersistentID { Id = message.Unit };
         if (!unit.TryGetUnit(out Unit u) || !(u is Aircraft carrier)) return;
         if (message.Index <= 1 && carrier.TryGetComponent(out MegaplaneBay bay)) bay.RemoteState(message.Index, message.Value);
-        else if (message.Index == MegaplaneWire.RailgunIndex && carrier.TryGetComponent(out MegaplaneRailgun rail)) rail.RemoteWant(message.Value != 0);
+        else if (message.Index == MegaplaneWire.RailgunIndex && carrier.TryGetComponent(out MegaplaneBellyGun gun)) gun.RemoteWant(message.Value != 0);
         else if (message.Index == MegaplaneWire.ReactorIndex)
         {
             if (carrier.TryGetComponent<MegaplaneReactor>(out var reactor)) reactor.RemoteState(message.Value);
@@ -1038,8 +1034,8 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             carrier.Owner != sender || carrier.Player != player || carrier.disabled) return;
         if (message.Verb is MegaplaneWire.SelectRailVerb or MegaplaneWire.DeselectRailVerb)
         {
-            if (carrier.TryGetComponent(out MegaplaneRailgun rail))
-                rail.SetRemoteSelection(player, message.Verb == MegaplaneWire.SelectRailVerb);
+            if (carrier.TryGetComponent(out MegaplaneBellyGun gun))
+                gun.SetRemoteSelection(player, message.Verb == MegaplaneWire.SelectRailVerb);
             return;
         }
         if (message.Verb is MegaplaneWire.FireModeAllVerb or MegaplaneWire.FireModeSelectedVerb or MegaplaneWire.FireModeHoldVerb)
@@ -1091,10 +1087,10 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             if (bay.State[0] != 0) SendTo(player, unit, 0, (byte)bay.State[0]);
             if (bay.State[1] != 0) SendTo(player, unit, 1, (byte)bay.State[1]);
         }
-        for (int i = 0; i < railguns.Count; i++)
+        for (int i = 0; i < bellyGuns.Count; i++)
         {
-            MegaplaneRailgun rail = railguns[i];
-            if (rail != null && rail.Wanted) SendTo(player, rail.UnitId, MegaplaneWire.RailgunIndex, 1);
+            MegaplaneBellyGun gun = bellyGuns[i];
+            if (gun != null && gun.Wanted) SendTo(player, gun.UnitId, MegaplaneWire.RailgunIndex, 1);
         }
         for (int i = 0; i < reactors.Count; i++)
         {
@@ -1151,8 +1147,8 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             Broadcast(unit, 1, (byte)bay.State[1]);
         }
         if (!refresh) return;
-        foreach (MegaplaneRailgun rail in railguns)
-            if (rail != null && rail.Wanted) Broadcast(rail.UnitId, MegaplaneWire.RailgunIndex, 1);
+        foreach (MegaplaneBellyGun gun in bellyGuns)
+            if (gun != null && gun.Wanted) Broadcast(gun.UnitId, MegaplaneWire.RailgunIndex, 1);
         foreach (MegaplaneReactor reactor in reactors)
             if (reactor != null && reactor.State != 0) Broadcast(reactor.UnitId, MegaplaneWire.ReactorIndex, reactor.State);
         foreach (MegaplaneFireControl fc in fireControls)

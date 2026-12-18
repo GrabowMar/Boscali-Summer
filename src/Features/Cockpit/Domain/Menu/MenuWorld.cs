@@ -177,7 +177,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public bool HasGrozaControl;
         public int GrozaFireMode;
-        public bool GrozaHasTrident;
+        public string GrozaBellyGun = "";
         public int GrozaRailMode;
         public string GrozaRailState = "";
         public bool GrozaHasCargo;

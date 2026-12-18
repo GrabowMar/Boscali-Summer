@@ -10,319 +10,13 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-internal sealed class MegaplaneRailgun : MonoBehaviour
-{
-    private const float DoorPercent = 100f, DoorSwing = 154f, DoorRate = 40f, ElevatorRate = 1f / 5f, HomeRate = 30f;
-    private const float Drop = 9.756f, RecoilTravel = .88f, RecoilIn = .09f, RecoilOut = 1.4f, FlashSeconds = .5f;
-    private const float SelectionRenewal = 1f, SelectionLease = 3f;
-    private static readonly Color ArcTint = new Color(.13f, .54f, 1f);
-
-    [SerializeField] private Transform elevator, yaw, pitch, artMuzzle, elevation, nativeMuzzle;
-    [SerializeField] private Turret turret;
-    [SerializeField] private Gun gun;
-    [SerializeField] private Vector3 restLocal, deployedLocal;
-
-    private Quaternion yawRest, pitchRest;
-    private Vector3 pitchOrigin, muzzleOrigin, nativeRest;
-    private bool remoteWant, lastWant;
-    private bool sentSelection;
-    private float nextSelection, selectionExpires;
-    private Player remotePilot;
-    private readonly List<(Transform Door, Quaternion BaseRotation, float Sign, bool Front)> doors = new();
-    private Aircraft aircraft;
-    private MegaplaneFireControl fireControl;
-    private AeroPart carrierPart;
-    private MeshRenderer coil;
-    private MaterialPropertyBlock glow;
-    private Light dischargeLight;
-    private int glowSlot = -1;
-    private float glowStrength = -1f;
-    private float shotAt = float.NegativeInfinity;
-    private bool gearStowNotified;
-
-    internal RailgunPhase Phase { get; private set; }
-    internal float Door { get; private set; }
-    internal float Lower { get; private set; }
-    internal float Recoil { get; private set; }
-    internal int Shots { get; private set; }
-    internal float Charge => Mathf.Clamp01((Time.time - shotAt) / MegaplaneGuns.RailInterval);
-    internal float CycleProgress => Phase switch
-    {
-        RailgunPhase.Opening => Door / DoorPercent,
-        RailgunPhase.Lowering => Lower,
-        RailgunPhase.Homing => 1f - Mathf.Clamp01(HomeError / 150f),
-        RailgunPhase.Raising => 1f - Lower,
-        RailgunPhase.Closing => 1f - Door / DoorPercent,
-        _ => 1f,
-    };
-    internal bool Live => Healthy && Phase == RailgunPhase.Deployed;
-    internal bool Selected => turret != null && aircraft.weaponManager != null && turret.GetWeaponStation() != null &&
-        aircraft.weaponManager.currentWeaponStation == turret.GetWeaponStation();
-    internal bool RemoteSelected => aircraft != null && remotePilot != null && remotePilot == aircraft.Player && remotePilot.Aircraft == aircraft &&
-        remotePilot.HQ != null && remotePilot.HQ == aircraft.NetworkHQ && aircraft.Owner != null &&
-        aircraft.Owner == remotePilot.Owner && aircraft.Owner.IsAuthenticated && Time.unscaledTime < selectionExpires;
-    internal Turret Turret => turret;
-    internal Vector3 ArtAim => pitch != null ? transform.InverseTransformDirection(pitch.forward) : Vector3.zero;
-    internal Vector3 NativeAim => elevation != null ? transform.InverseTransformDirection(elevation.forward) : Vector3.zero;
-    internal Vector3 MuzzleLocal => pitch != null ? transform.InverseTransformPoint(pitch.position) : Vector3.zero;
-    internal float MuzzleError => artMuzzle != null && nativeMuzzle != null ? Vector3.Distance(artMuzzle.position, nativeMuzzle.position) : -1f;
-    internal float MuzzleAngle => artMuzzle != null && nativeMuzzle != null ? Vector3.Angle(artMuzzle.forward, nativeMuzzle.forward) : -1f;
-    internal float Flash => dischargeLight != null ? dischargeLight.intensity : 0f;
-    private bool Healthy => aircraft != null && !aircraft.disabled && turret != null && carrierPart != null &&
-        carrierPart.hitPoints > 0f && !carrierPart.IsDetached();
-    private float HomeError => Mathf.Max(Quaternion.Angle(yaw.localRotation, yawRest), Quaternion.Angle(pitch.localRotation, pitchRest));
-
-    internal void Bind(Dictionary<string, Transform> nodes, Turret t, Gun weapon, Transform elev, Transform muzzle)
-    {
-        turret = t;
-        gun = weapon;
-        elevation = elev;
-        nativeMuzzle = muzzle;
-        elevator = nodes["Railgun_Elevator"];
-        yaw = nodes["Railgun_Yaw"];
-        pitch = nodes["Railgun_Pitch"];
-        nodes.TryGetValue("Railgun_Muzzle", out artMuzzle);
-        restLocal = elevator.localPosition;
-        deployedLocal = nodes.TryGetValue("Railgun_Deployed", out Transform deployed) && deployed != null
-            ? elevator.parent.InverseTransformPoint(deployed.position)
-            : restLocal + elevator.parent.InverseTransformDirection(transform.up) * -Drop;
-    }
-
-    private void Awake()
-    {
-        aircraft = GetComponent<Aircraft>();
-        fireControl = GetComponent<MegaplaneFireControl>();
-        carrierPart = elevator.GetComponentInParent<AeroPart>(true);
-        yawRest = yaw.localRotation;
-        pitchRest = pitch.localRotation;
-        pitchOrigin = pitch.localPosition;
-        nativeRest = transform.InverseTransformDirection(elevation.forward);
-        if (nativeMuzzle != null) muzzleOrigin = nativeMuzzle.localPosition;
-        foreach (Transform node in GetComponentsInChildren<Transform>(true))
-        {
-            if (!node.name.StartsWith("FighterDoor_", StringComparison.Ordinal)) continue;
-            doors.Add((node, node.localRotation, node.name.EndsWith("_L", StringComparison.Ordinal) ? -1f : 1f,
-                node.name.StartsWith("FighterDoor_F_", StringComparison.Ordinal)));
-        }
-        FitDischargeFeedback();
-        MegaplaneNet.RegisterRailgun(this);
-    }
-
-    private void FitDischargeFeedback()
-    {
-        coil = pitch.GetComponent<MeshRenderer>();
-        if (coil != null)
-            glowSlot = Array.FindIndex(coil.sharedMaterials, material => material != null &&
-                material.name.StartsWith("BS_Megaplane_RailgunArc_Emit", StringComparison.Ordinal));
-        if (glowSlot >= 0) glow = new MaterialPropertyBlock();
-        if (artMuzzle != null)
-        {
-            dischargeLight = artMuzzle.gameObject.AddComponent<Light>();
-            dischargeLight.color = ArcTint;
-            dischargeLight.range = 30f;
-            dischargeLight.shadows = LightShadows.None;
-            dischargeLight.enabled = false;
-        }
-        SetGlow(0f);
-    }
-
-    private void OnDestroy() => MegaplaneNet.UnregisterRailgun(this);
-
-    // Unloaded by the loadout (MegaplaneOutfit): stow at once so the fighter bay gets closed doors and a raised mount.
-    private void OnDisable()
-    {
-        if (elevator == null) return;
-        Phase = RailgunPhase.Stowed;
-        Door = Lower = Recoil = 0f;
-        lastWant = remoteWant = gearStowNotified = false;
-        elevator.localPosition = restLocal;
-        if (turret != null) turret.SetStowed(true);
-        foreach ((Transform door, Quaternion rest, float _, bool _) in doors) if (door != null) door.localRotation = rest;
-        SetGlow(0f);
-        if (dischargeLight != null) dischargeLight.enabled = false;
-    }
-
-    internal void RemoteWant(bool value) { if (aircraft != null && !aircraft.IsServer) remoteWant = value; }
-
-    internal void SetRemoteSelection(Player pilot, bool selected)
-    {
-        remotePilot = selected ? pilot : null;
-        selectionExpires = Time.unscaledTime + SelectionLease;
-    }
-
-    private void ReportSelection()
-    {
-        Player pilot = aircraft.Player;
-        if (!aircraft.LocalSim || !aircraft.HasAuthority || !aircraft.persistentID.IsValid || pilot == null ||
-            !pilot.IsLocalPlayer || pilot.Aircraft != aircraft || pilot.HQ == null || pilot.HQ != aircraft.NetworkHQ)
-        {
-            sentSelection = false;
-            return;
-        }
-        bool selected = Healthy && Selected;
-        if (selected == sentSelection && (!selected || Time.unscaledTime < nextSelection)) return;
-        if (MegaplaneNet.Ask(aircraft, selected ? MegaplaneWire.SelectRailVerb : MegaplaneWire.DeselectRailVerb))
-        {
-            sentSelection = selected;
-            nextSelection = Time.unscaledTime + SelectionRenewal;
-        }
-    }
-
-    internal bool Wanted => aircraft != null && aircraft.IsServer ? lastWant : remoteWant;
-    internal uint UnitId => aircraft != null ? aircraft.persistentID.Id : 0;
-
-    private void Update()
-    {
-        if (aircraft == null || elevator == null) return;
-        GrozaRailMode railMode = fireControl != null ? fireControl.RailMode : GrozaRailMode.Auto;
-        bool want = remoteWant;
-        if (aircraft.IsServer)
-        {
-            if (railMode == GrozaRailMode.Stow)
-            {
-                want = false;
-            }
-            else if (railMode == GrozaRailMode.Deploy)
-            {
-                want = true;
-            }
-            else
-            {
-                WeaponStation station = turret != null ? turret.GetWeaponStation() : null;
-                Unit target = turret != null ? turret.GetTarget() : null;
-
-                bool remoteSelected = RemoteSelected;
-                if (!remoteSelected) remotePilot = null;
-                bool pilotSelected = remoteSelected || (aircraft.Player != null && aircraft.Player.IsLocalPlayer && Selected);
-                bool deploy = pilotSelected || (target != null && !target.disabled);
-                want = deploy && (station == null || station.Ammo > 0 || pilotSelected);
-            }
-        }
-        else ReportSelection();
-
-        // Landing-gear safety interlock (Courier retractable battery pattern): keep ventral railgun stowed while gear is down.
-        if (aircraft.NetworkgearDeployed)
-        {
-            want = false;
-            if (railMode == GrozaRailMode.Deploy && !gearStowNotified && GameManager.IsLocalAircraft(aircraft))
-            {
-                gearStowNotified = true;
-                HudBus.Notice("sys", HudTone.Caution, "TRIDENT STOWED — LANDING GEAR DOWN");
-            }
-        }
-        else
-        {
-            gearStowNotified = false;
-        }
-
-        want &= Healthy;
-        if (aircraft.IsServer && want != lastWant)
-        {
-            lastWant = want;
-            MegaplaneNet.Broadcast(UnitId, MegaplaneWire.RailgunIndex, (byte)(want ? 1 : 0));
-        }
-        float previousDoor = Door, previousLower = Lower;
-        Step(want, Time.deltaTime);
-        if (turret != null) turret.SetStowed(!Live);
-        if (previousLower != Lower)
-            elevator.localPosition = Vector3.Lerp(restLocal, deployedLocal, Mathf.SmoothStep(0f, 1f, Lower));
-        if (previousDoor == Door) return;
-        foreach ((Transform door, Quaternion rest, float sign, bool front) in doors)
-            if (door != null && door.IsChildOf(transform))
-            {
-                float t = front ? Mathf.InverseLerp(0f, 87f, Door) : Mathf.InverseLerp(13f, DoorPercent, Door);
-                door.localRotation = rest * Quaternion.AngleAxis(sign * Mathf.SmoothStep(0f, DoorSwing, t), Vector3.forward);
-            }
-    }
-
-    private void Step(bool want, float dt)
-    {
-        if (want)
-        {
-            if (Door < DoorPercent)
-            {
-                Phase = RailgunPhase.Opening;
-                Door = Mathf.MoveTowards(Door, DoorPercent, DoorRate * dt);
-            }
-            else if (Lower < 1f)
-            {
-                Phase = RailgunPhase.Lowering;
-                Lower = Mathf.MoveTowards(Lower, 1f, ElevatorRate * dt);
-            }
-            else Phase = RailgunPhase.Deployed;
-            return;
-        }
-        if (Lower > 0f)
-        {
-            if (HomeError > .35f || Recoil > .015f || (turret != null && Vector3.Angle(NativeAim, nativeRest) > 1.5f))
-                Phase = RailgunPhase.Homing;
-            else
-            {
-                Phase = RailgunPhase.Raising;
-                Lower = Mathf.MoveTowards(Lower, 0f, ElevatorRate * dt);
-            }
-        }
-        else if (Door > 0f)
-        {
-            Phase = RailgunPhase.Closing;
-            Door = Mathf.MoveTowards(Door, 0f, DoorRate * dt);
-        }
-        else Phase = RailgunPhase.Stowed;
-    }
-
-    private void LateUpdate()
-    {
-        if (gun != null && gun.recoilEnergy > 0f)
-        {
-            gun.recoilEnergy = 0f;
-            shotAt = Time.time;
-            Shots++;
-            if (!GameManager.IsHeadless) aircraft.ShakeAircraft(.35f, .18f);
-        }
-        float shotAge = Time.time - shotAt;
-        float stroke = shotAge < RecoilIn ? Mathf.InverseLerp(0f, RecoilIn, shotAge) : 1f - Mathf.InverseLerp(RecoilIn, RecoilOut, shotAge);
-        Recoil = Mathf.SmoothStep(0f, RecoilTravel, stroke);
-        if (Live)
-        {
-            Vector3 aim = NativeAim;
-            float bearing = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
-            float depression = -Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
-            yaw.localRotation = yawRest * Quaternion.AngleAxis(bearing, Vector3.up);
-            pitch.localRotation = pitchRest * Quaternion.AngleAxis(depression, Vector3.right);
-        }
-        else
-        {
-            float step = HomeRate * Time.deltaTime;
-            yaw.localRotation = Quaternion.RotateTowards(yaw.localRotation, yawRest, step);
-            pitch.localRotation = Quaternion.RotateTowards(pitch.localRotation, pitchRest, step);
-        }
-        pitch.localPosition = pitchOrigin + pitch.localRotation * (Vector3.back * Recoil);
-        if (nativeMuzzle != null) nativeMuzzle.localPosition = muzzleOrigin + Vector3.back * Recoil;
-
-        float flash = 1f - Mathf.InverseLerp(0f, FlashSeconds, shotAge);
-        SetGlow(Healthy ? (Live ? .15f + 1.7f * Charge : .14f * Lower) + 7.5f * flash : 0f);
-        if (dischargeLight != null)
-        {
-            dischargeLight.enabled = Healthy && flash > 0f;
-            dischargeLight.intensity = 5f * flash * flash;
-        }
-    }
-
-    private void SetGlow(float strength)
-    {
-        if (coil == null || glowSlot < 0 || Mathf.Approximately(glowStrength, strength)) return;
-        glowStrength = strength;
-        glow.SetColor(ShaderIds.EmissionColor, ArcTint * strength);
-        coil.SetPropertyBlock(glow, glowSlot);
-    }
-}
-
 internal static class MegaplaneRailShot
 {
-    // The destroyer's Gun plays sparks and movingEmitter. The latter owns its
-    // smoke, flame and spark subemitters. Keep each complete tree so Unity
-    // remaps those references when the Groza template and aircraft are cloned.
-    internal static void Fit(Gun gun, Gun stock, Transform muzzle, bool trident)
+    private static readonly Color HotSlug = new Color(46f, 26f, 11f);
+
+    // A rail shot as it looks on a test range: burning metal, a bank of grey smoke and falling sabot petals. Every part is
+    // the game's own: the destroyer railgun's sparks and wake, the frigate gun's blast and the fireball of a railgun hit.
+    internal static void Fit(Gun gun, Gun stock, Gun naval, Transform muzzle, bool heavy)
     {
         if (muzzle == null) return;
         ParticleSystem[] previous = gun.muzzleParticles ?? Array.Empty<ParticleSystem>();
@@ -333,7 +27,7 @@ internal static class MegaplaneRailShot
         }
         if (stock == null || stock.muzzleParticles == null || stock.muzzleParticles.Length == 0)
         {
-            if (trident)
+            if (heavy)
                 foreach (ParticleSystem effect in previous)
                     if (effect != null)
                     {
@@ -344,60 +38,71 @@ internal static class MegaplaneRailShot
         }
 
         gun.fireSounds = stock.fireSounds;
-        gun.tracerColor = stock.tracerColor;
-        gun.tracerSize = stock.tracerSize * (trident ? 1.15f : 1.04f);
+        gun.tracerColor = HotSlug;
+        gun.tracerSize = heavy ? 14f : 8f;
         gun.impactEffectGround = stock.impactEffectGround;
         gun.impactEffectArmor = stock.impactEffectArmor;
         gun.impactEffectWater = stock.impactEffectWater;
         gun.selfDestructEffect = stock.selfDestructEffect;
 
+        // A naval muzzle can itself be the ballistic transform, so only the renderers of the old flash go.
+        foreach (ParticleSystem unused in previous)
+            if (unused != null)
+                foreach (ParticleSystemRenderer renderer in unused.GetComponentsInChildren<ParticleSystemRenderer>(true)) renderer.enabled = false;
+
         var holder = new GameObject("GrozaRailDischarge");
         holder.transform.SetParent(muzzle, false);
         Vector3 scale = muzzle.lossyScale;
         holder.transform.localScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
-        var effects = new List<ParticleSystem>(stock.muzzleParticles.Length);
+        var effects = new List<ParticleSystem>();
         var global = new List<ParticleSystem>();
-        Transform stockMuzzle = stock.muzzles[0];
-        bool nativeTrees = false;
-        if (trident)
-            for (int i = 0; i < previous.Length; i++)
-                if (previous[i] != null && previous[i].name == "movingEmitter") { nativeTrees = true; break; }
-        foreach (ParticleSystem source in stock.muzzleParticles)
+
+        // Whole trees are copied, so their subemitter links survive the cloning of the template. What hangs in the air is
+        // left behind in the world; the flash stays on the muzzle.
+        void Take(ParticleSystem source, float size, float speed, bool world)
         {
-            ParticleSystem effect = null;
-            if (nativeTrees)
-                for (int i = 0; i < previous.Length; i++)
-                    if (previous[i] != null && previous[i].name == source.name) { effect = previous[i]; break; }
-            if (effect == null)
-                effect = Object.Instantiate(source, holder.transform, false);
-            else
-                effect.transform.SetParent(holder.transform, false);
+            ParticleSystem effect = Object.Instantiate(source, holder.transform, false);
             effect.name = source.name;
-            effect.transform.localPosition = stockMuzzle.InverseTransformPoint(source.transform.position);
-            effect.transform.localRotation = Quaternion.Inverse(stockMuzzle.rotation) * source.transform.rotation;
+            effect.transform.localPosition = Vector3.zero;
+            effect.transform.localRotation = Quaternion.identity;
             effect.transform.localScale = source.transform.lossyScale;
             foreach (ParticleSystem system in effect.GetComponentsInChildren<ParticleSystem>(true))
             {
                 ParticleSystem.MainModule main = system.main;
                 main.playOnAwake = false;
-                main.startSizeMultiplier *= trident ? 1.12f : 1.04f;
-                if (!trident && system.name == "smokeLine") main.startLifetimeMultiplier *= .65f;
-                global.Add(system);
+                main.startSize = Scaled(main.startSize, size);
+                main.startSpeed = Scaled(main.startSpeed, speed);
+                if (system.name == "smokeLine") main.startLifetimeMultiplier *= .65f; // the aircraft flies through it
+                if (world) global.Add(system);
             }
             effects.Add(effect);
         }
-        for (int i = 0; i < previous.Length; i++)
-        {
-            ParticleSystem unused = previous[i];
-            if (unused == null || effects.Contains(unused)) continue;
-            // A naval muzzle can itself be the ballistic transform. Leave that
-            // transform intact when retiring the smaller gun's original flash.
-            unused.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            foreach (ParticleSystemRenderer renderer in unused.GetComponentsInChildren<ParticleSystemRenderer>(true))
-                if (!renderer.transform.IsChildOf(holder.transform)) renderer.enabled = false;
-        }
+
+        foreach (ParticleSystem source in stock.muzzleParticles) Take(source, heavy ? 1.12f : 1.04f, 1f, true);
+        float blast = heavy ? 2.6f : 1.1f;
+        if (naval != null)
+            foreach (ParticleSystem source in naval.muzzleParticles)
+                switch (source.name)
+                {
+                    // The flank guns stand a metre off the hull: a full fireball hangs over it in clumps.
+                    case "muzzleFlash": Take(source, heavy ? blast : .7f, heavy ? blast : .7f, false); break;
+                    case "muzzleSmoke": Take(source, heavy ? 1.6f : .9f, heavy ? 1.4f : 1f, true); break;
+                    case "sabots": Take(source, blast, 1f, true); break;
+                }
+        Transform fireball = stock.impactEffectArmor != null ? stock.impactEffectArmor.transform.Find("flash") : null;
+        if (heavy && fireball != null) Take(fireball.GetComponent<ParticleSystem>(), 1.6f, 1.6f, false);
+
         holder.AddComponent<SetGlobalParticles>().systems = global;
         gun.muzzleParticles = effects.ToArray();
+    }
+
+    // The module's own multipliers move only the upper of two constants.
+    internal static ParticleSystem.MinMaxCurve Scaled(ParticleSystem.MinMaxCurve value, float factor)
+    {
+        value.constantMin *= factor;
+        value.constantMax *= factor;
+        value.curveMultiplier *= factor;
+        return value;
     }
 }
 
