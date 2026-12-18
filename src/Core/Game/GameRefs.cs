@@ -380,9 +380,6 @@ internal static class GameRefs
         public static readonly MethodInfo WeaponManagerRegisterWeapon = Reflect.TryMethod(
             typeof(WeaponManager), nameof(WeaponManager.RegisterWeapon));
 
-        public static readonly MethodInfo WeaponManagerSetActiveStation = Reflect.TryMethod(
-            typeof(WeaponManager), nameof(WeaponManager.SetActiveStation));
-
         public static readonly MethodInfo WeaponStationRemoteFireSingle = Reflect.TryMethod(
             typeof(WeaponStation), nameof(WeaponStation.RemoteFireSingle));
 
@@ -435,6 +432,8 @@ internal static class GameRefs
 
         public static readonly MethodInfo GunFire = Reflect.TryMethod(typeof(Gun), nameof(Gun.Fire));
 
+        public static readonly MethodInfo LaserFire = Reflect.TryMethod(typeof(Laser), nameof(Laser.Fire));
+
         public static readonly MethodInfo GunSpawnBullet = Reflect.TryMethod(typeof(Gun), "SpawnBullet");
 
         public static readonly MethodInfo GunFixedUpdate = Reflect.TryMethod(typeof(Gun), "FixedUpdate");
@@ -446,9 +445,6 @@ internal static class GameRefs
             typeof(Turret), "AimTurret", new[] { typeof(WeaponStation) });
 
         public static readonly MethodInfo TurretSetTarget = Reflect.TryMethod(typeof(Turret), nameof(Turret.SetTarget));
-
-        public static readonly MethodInfo TurretDatalinkTargetSearch = Reflect.TryMethod(
-            typeof(Turret), "DatalinkTargetSearch");
 
         public static readonly MethodInfo TurretAssessTargetPriority = Reflect.TryMethod(
             typeof(Turret), "AssessTargetPriority");
@@ -799,9 +795,6 @@ internal static class GameRefs
         public static readonly MethodInfo CombatHudDisplayCountermeasureAmmo = Reflect.TryMethod(
             typeof(CombatHUD), nameof(CombatHUD.DisplayCountermeasureAmmo));
 
-        public static readonly MethodInfo CombatHudToggleAutoControl = Reflect.TryMethod(
-            typeof(CombatHUD), nameof(CombatHUD.ToggleAutoControl));
-
         public static readonly FieldInfo CombatHudCountermeasureName = Reflect.Field(
             typeof(CombatHUD), "countermeasureName");
 
@@ -1027,7 +1020,6 @@ internal static class GameRefs
         Check(AircraftRefs.LoadoutSelectorUpdateWeapons, "LoadoutSelector.UpdateWeapons", missing);
         Check(AircraftRefs.WeaponSelectorDropdownChanged, "WeaponSelector.DropdownChanged", missing);
         Check(AircraftRefs.WeaponManagerRegisterWeapon, "WeaponManager.RegisterWeapon", missing);
-        Check(AircraftRefs.WeaponManagerSetActiveStation, "WeaponManager.SetActiveStation", missing);
         Check(AircraftRefs.WeaponStationRemoteFireSingle, "WeaponStation.RemoteFireSingle", missing);
         Check(AircraftRefs.WeaponStationLaunchMount, "WeaponStation.LaunchMount", missing);
         Check(AircraftRefs.WeaponStationFire, "WeaponStation.Fire", missing);
@@ -1046,12 +1038,12 @@ internal static class GameRefs
         Check(AircraftRefs.MountedMissileRemoveFromHardpoint, "MountedMissile.RemoveFromHardpoint", missing);
         CheckReturnType(AircraftRefs.MountedMissileRailLaunch, typeof(UniTask), "MountedMissile.RailLaunch", missing);
         Check(AircraftRefs.GunFire, "Gun.Fire", missing);
+        Check(AircraftRefs.LaserFire, "Laser.Fire", missing);
         Check(AircraftRefs.GunSpawnBullet, "Gun.SpawnBullet", missing);
         Check(AircraftRefs.GunFixedUpdate, "Gun.FixedUpdate", missing);
         Check(AircraftRefs.TurretAimTurretPos, "Turret.AimTurret(Vector3)", missing);
         Check(AircraftRefs.TurretAimTurretStation, "Turret.AimTurret(WeaponStation)", missing);
         Check(AircraftRefs.TurretSetTarget, "Turret.SetTarget", missing);
-        Check(AircraftRefs.TurretDatalinkTargetSearch, "Turret.DatalinkTargetSearch", missing);
         Check(AircraftRefs.TurretAssessTargetPriority, "Turret.AssessTargetPriority", missing);
         Check(AircraftRefs.TurretFixedUpdate, "Turret.FixedUpdate", missing);
         Check(AircraftRefs.TurretChooseTarget, "Turret.ChooseTarget", missing);
@@ -1276,7 +1268,6 @@ internal static class GameRefs
         }
 
         Check(UiRefs.CombatHudDisplayCountermeasureAmmo, "CombatHUD.DisplayCountermeasureAmmo", missing);
-        Check(UiRefs.CombatHudToggleAutoControl, "CombatHUD.ToggleAutoControl", missing);
         CheckFieldType(UiRefs.CombatHudCountermeasureName, typeof(TextMeshProUGUI), "CombatHUD.countermeasureName", missing);
         CheckFieldType(UiRefs.CombatHudCountermeasureAmmo, typeof(TextMeshProUGUI), "CombatHUD.countermeasureAmmo", missing);
         Check(UiRefs.MapIconUpdateColor, "MapIcon.UpdateColor", missing);

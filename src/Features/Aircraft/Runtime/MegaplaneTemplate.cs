@@ -15,7 +15,7 @@ internal static class MegaplaneTemplate
     internal static bool Is(Unit unit) => unit != null && unit.definition != null && unit.definition.jsonKey == Key;
 
     // Bumped when the prefab's networked shape changes (damageable parts, hardpoint sets): old and new peers never pair up.
-    private const int NativeLayout = 8; // native mounted cruise rounds and door controllers on the shared belly outfit
+    private const int NativeLayout = 9; // the belly hoist with its railgun and laser
     internal const int PrefabHash = 0x42534D50 + 4 * NativeLayout;
     internal const float Mass = 6500000f;
     internal static AircraftDefinition Definition { get; private set; }
@@ -94,7 +94,8 @@ internal static class MegaplaneTemplate
         // Every Groza station's target score is multiplied by this; without it the guns ignore ground units.
         definition.roleIdentity.antiSurface = 1f;
         definition.unitPrefab = go;
-        definition.aircraftInfo = new AircraftInfo { emptyWeight = Mass * .8f, maxWeight = Mass, maxSpeed = MegaplaneFlight.MaxSpeed * 3.6f, stallSpeed = MegaplaneFlight.MinSpeed * 3.6f, maneuverability = 1f };
+        // Full tanks alone bring it to Mass; the rest is for stores and cargo.
+        definition.aircraftInfo = new AircraftInfo { emptyWeight = Mass * .8f, maxWeight = Mass * 1.08f, maxSpeed = MegaplaneFlight.MaxSpeed * 3.6f, stallSpeed = MegaplaneFlight.MinSpeed * 3.6f, maneuverability = 1f };
         definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
         AircraftParameters p = definition.aircraftParameters;
         p.StatusDisplay = MegaplaneStatusDisplay.Build(p.StatusDisplay, holder.transform);
@@ -584,7 +585,7 @@ internal static class MegaplaneLod
     {
         "FlightDeck_", "GrozaDeck", "Hold_", "Int_", "FighterBay_", "Detail_FighterBay_", "Detail_Bay_",
         "Detail_ForeBay_", "Detail_HullServiceBay_", "GearWell_", "Trapeze", "CoolantPack_", "ReactorHull_",
-        "CruiseRack_", "Railgun_Power_", "Railgun_Magazine"
+        "CruiseRack_"
     };
 
     private static bool Inside(string name)

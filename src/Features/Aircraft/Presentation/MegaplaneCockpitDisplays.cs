@@ -889,8 +889,8 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
     private string text, detail;
     private float progress;
     private HudTone tone;
-    private int shownQueuedDrops = -1, shownRailAmmo = -1;
-    private string shownQueuedDetail, shownRailDetail;
+    private int shownQueuedDrops = -1, shownGunCount = -1;
+    private string shownQueuedDetail, shownGunLabel, shownGunStatus, shownGunText, shownGunDetail;
     private bool bayValid;
     private FighterBayPhase shownFront, shownAft;
     private int shownFrontTenths = -1, shownAftTenths = -1;
@@ -919,7 +919,7 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
             tone = HudTone.Ready;
             return true;
         }
-        if (carrier.TryGetComponent(out MegaplaneRailgun rail) && rail.enabled) return Trident(rail);
+        if (carrier.TryGetComponent(out MegaplaneBellyGun gun) && gun.enabled) return BellyGun(gun);
         if (!MegaplaneBayControls.TryBay(carrier, out var bay, out var operations)) return false;
         FighterBayPhase front = operations.Phase(bay, 0), aft = operations.Phase(bay, 1);
         if (!InProgress(front) && !InProgress(aft)) return false;
@@ -962,35 +962,26 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
     private static string SlotLabel(FighterBayPhase phase, int tenths) =>
         tenths >= 0 ? "AWAY " + (tenths * 0.1f).ToString("0.0", CultureInfo.InvariantCulture) + "K" : MegaplaneBayControls.Label(phase);
 
-    private bool Trident(MegaplaneRailgun rail)
+    private bool BellyGun(MegaplaneBellyGun gun)
     {
-        if (!rail.Selected && rail.Phase == RailgunPhase.Stowed) return false;
-        WeaponStation station = rail.Turret != null ? rail.Turret.GetWeaponStation() : null;
-        progress = rail.CycleProgress;
-        text = rail.Phase switch
+        if (!gun.Selected && gun.Phase == BellyGunPhase.Stowed) return false;
+        string label = gun.Label, status = gun.Status;
+        int count = gun.IsLaser ? Mathf.RoundToInt(gun.Charge * 100f) : gun.Station != null ? gun.Station.Ammo : 0;
+        if (count != shownGunCount || label != shownGunLabel)
         {
-            RailgunPhase.Opening => "TRIDENT BAY OPENING",
-            RailgunPhase.Lowering => "TRIDENT LOWERING",
-            RailgunPhase.Homing => "TRIDENT CENTERING",
-            RailgunPhase.Raising => "TRIDENT RAISING",
-            RailgunPhase.Closing => "TRIDENT BAY CLOSING",
-            RailgunPhase.Deployed => station == null || station.Ammo == 0 ? "TRIDENT EMPTY"
-                : rail.Charge < 1f ? "TRIDENT RECHARGING" : "TRIDENT READY",
-            _ => "TRIDENT STOWED",
-        };
-        if (rail.Phase == RailgunPhase.Deployed) progress = rail.Charge;
-        if (!rail.Live || rail.Charge < 1f || station == null || station.Ammo <= 0) tone = HudTone.Caution;
-        if (station == null) detail = null;
-        else
-        {
-            int ammo = station.Ammo;
-            if (ammo != shownRailAmmo)
-            {
-                shownRailAmmo = ammo;
-                shownRailDetail = ammo + " ROUNDS";
-            }
-            detail = shownRailDetail;
+            shownGunCount = count;
+            shownGunDetail = count + (gun.IsLaser ? "% BANK" : " ROUNDS");
         }
+        if (status != shownGunStatus || label != shownGunLabel)
+        {
+            shownGunLabel = label;
+            shownGunStatus = status;
+            shownGunText = label + " " + status;
+        }
+        text = shownGunText;
+        detail = shownGunDetail;
+        progress = gun.Progress;
+        if (!gun.Ready) tone = HudTone.Caution;
         return true;
     }
 

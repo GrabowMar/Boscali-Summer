@@ -9,7 +9,46 @@ internal enum FighterBayPhase : byte
     Empty, Ready, Servicing, Launching, Airborne, Marshal, LineUp, Final, SoftCapture, Clearing, Stowing,
 }
 
-internal enum RailgunPhase { Stowed, Opening, Lowering, Deployed, Homing, Raising, Closing }
+internal enum BellyGunPhase { Stowed, Opening, Lowering, Deployed, Homing, Raising, Closing }
+
+// Laying a gun on a moving carrier: the round keeps the carrier's speed and sinks on the way.
+internal static class GunLay
+{
+    // Seconds a round takes for `range` metres and how far it falls on the way. It loses the same share of its speed on
+    // every metre (BulletSim), so both have an exact answer.
+    private static void Flight(double range, double speed, double loss, double gravity, out float time, out float fall)
+    {
+        double x = loss * range, rate = loss * speed;
+        double t = x < 1e-6 ? range / speed : (Math.Exp(x) - 1d) / rate;
+        time = (float)t;
+        fall = (float)(9.81d * gravity * (x < 1e-6 ? .5d * t * t : (Math.Exp(2d * x) - 1d - 2d * x) / (4d * rate * rate)));
+    }
+
+    // Where a round is after `range` metres, seen from the muzzle of a gun on a moving carrier.
+    internal static Vector3 Reach(Vector3 barrel, float range, Vector3 carrier, float muzzle, float drag, float gravity)
+    {
+        Vector3 velocity = carrier + barrel.normalized * muzzle;
+        float speed = velocity.magnitude;
+        Flight(range, speed, drag / muzzle, gravity, out _, out float fall);
+        return velocity * (range / speed) + Vector3.down * fall;
+    }
+
+    // The barrel line, as long as the range, that puts a round on a target `way` from the muzzle.
+    internal static Vector3 Aim(Vector3 way, Vector3 pace, Vector3 surge, Vector3 carrier, float muzzle, float drag, float gravity)
+    {
+        Vector3 meet = way, barrel = way;
+        for (int i = 0; i < 5; i++)
+        {
+            Vector3 along = meet.normalized;
+            float with = Vector3.Dot(along, carrier);
+            float speed = with + Mathf.Sqrt(Mathf.Max(muzzle * muzzle - carrier.sqrMagnitude + with * with, 1f));
+            barrel = along * speed - carrier;
+            Flight(meet.magnitude, speed, drag / muzzle, gravity, out float time, out float fall);
+            meet = way + pace * time + surge * (.5f * time * time) + Vector3.up * fall;
+        }
+        return barrel.normalized * way.magnitude;
+    }
+}
 
 internal enum DriveMode : byte { Auto, Ev, Hybrid }
 

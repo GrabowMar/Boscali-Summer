@@ -449,13 +449,13 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 c.Rows.Add(b.Reg(roeRow));
                 if (w.HasTargetCycle)
                     c.Rows.Add(b.Reg(TargetCycleToggle("weapons/groza/cyclefire", "WEAPONS", w.TargetCycleOn)));
-                if (w.GrozaHasTrident)
+                if (w.GrozaBellyGun.Length > 0)
                 {
                     string[] railModes = { "AUTO", "DEPLOY", "STOW" };
                     string[] railPills = { "AUTO", "DEP", "STOW" };
                     int rail = Math.Clamp(w.GrozaRailMode, 0, 2);
-                    string statePrefix = w.GrozaRailState.Length > 0 ? w.GrozaRailState + D : "TRIDENT: ";
-                    MenuRow railRow = MenuRow.Cycle("weapons/groza/railmode", "gun", "TRIDENT:", statePrefix, railModes, rail, "TRIDENT: ");
+                    string gun = w.GrozaBellyGun + ": ", statePrefix = w.GrozaRailState.Length > 0 ? w.GrozaRailState + D : gun;
+                    MenuRow railRow = MenuRow.Cycle("weapons/groza/railmode", "gun", w.GrozaBellyGun + ":", statePrefix, railModes, rail, gun);
                     railRow.Group = "WEAPONS";
                     railRow.Pill = railPills[rail];
                     c.Rows.Add(b.Reg(railRow));

@@ -1,14 +1,18 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-// Per-Groza fire-control state (auto-aim ROE and ventral railgun deploy override), synced over MegaplaneNet.
+// Per-Groza fire-control state (auto-aim ROE and belly gun deploy override), synced over MegaplaneNet.
 internal sealed class MegaplaneFireControl : MonoBehaviour
 {
+    private static readonly RaycastHit[] Seen = new RaycastHit[64];
     private Aircraft aircraft;
-    private MegaplaneRailgun railgun;
+    private MegaplaneBellyGun belly;
+    private float nextDeal, lookTick = -1f;
+    private Vector3 lookPoint;
     internal GrozaFireMode FireMode { get; private set; } = GrozaFireMode.AllThreats;
     internal GrozaRailMode RailMode { get; private set; } = GrozaRailMode.Auto;
     internal uint UnitId => aircraft != null ? aircraft.persistentID.Id : 0;
@@ -16,7 +20,7 @@ internal sealed class MegaplaneFireControl : MonoBehaviour
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        railgun = GetComponent<MegaplaneRailgun>();
+        belly = GetComponent<MegaplaneBellyGun>();
     }
 
     private void OnEnable() => MegaplaneNet.Register(this);
@@ -24,8 +28,55 @@ internal sealed class MegaplaneFireControl : MonoBehaviour
 
     private void Update()
     {
-        if (aircraft != null && GameManager.IsLocalAircraft(aircraft))
-            MegaplaneTargetCycle.Tick(aircraft);
+        if (aircraft == null || aircraft.disabled || !GameManager.IsLocalAircraft(aircraft)) return;
+        MegaplaneTargetCycle.Tick(aircraft);
+        if (Time.time < nextDeal) return;
+        nextDeal = Time.time + .25f;
+        DealTargets();
+    }
+
+    // The game deals the selected targets out in turn, blind to where a turret can point. A turret that cannot bear on
+    // its share gets the first selected target it can reach.
+    private void DealTargets()
+    {
+        WeaponStation station = aircraft.weaponManager.currentWeaponStation;
+        List<Unit> selected = aircraft.weaponManager.GetTargetList();
+        if (station == null || station.TurretCount() < 2 || selected.Count < 2) return;
+        float range = station.WeaponInfo.targetRequirements.maxRange;
+        for (int i = 0; i < station.Turrets.Count; i++)
+        {
+            Turret turret = station.Turrets[i];
+            if (turret == null || !turret.manual || turret.firesWithoutAiming || MegaplaneAutoAim.CanBear(turret, turret.GetTarget(), range)) continue;
+            for (int t = 0; t < selected.Count; t++)
+            {
+                if (!MegaplaneAutoAim.CanBear(turret, selected[t], range)) continue;
+                aircraft.SetStationTurretTarget(station.Number, turret.turretIndex, selected[t].persistentID);
+                break;
+            }
+        }
+    }
+
+    // Free aim shares one view direction between the whole station, on every machine. Lay each barrel on the point that
+    // view meets, allowing for the airframe's own speed: straight down the view, a Bastion shell lands 300 m off at 5 km.
+    internal Vector3 LayOnView(Turret turret, WeaponInfo info, Vector3 view)
+    {
+        if (lookTick != Time.fixedTime)
+        {
+            lookTick = Time.fixedTime;
+            lookPoint = LookPoint(view.normalized, info.targetRequirements.maxRange);
+        }
+        return GunLay.Aim(lookPoint - turret.elevationTransform.position, Vector3.zero, Vector3.zero, aircraft.rb.linearVelocity, info.muzzleVelocity, info.dragCoef, info.gravMult);
+    }
+
+    private Vector3 LookPoint(Vector3 way, float reach)
+    {
+        Vector3 eye = aircraft.cockpitViewPoint.position;
+        if (way.y < -.001f) reach = Mathf.Min(reach, (eye.y - Datum.LocalSeaY) / -way.y);
+        int count = Physics.RaycastNonAlloc(eye, way, Seen, Mathf.Max(reach, 1f),
+            ~((int)PhysicsLayers.ExclusionZonesMask | (int)PhysicsLayers.MusicAreaMask), QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (Seen[i].distance < reach && !Seen[i].collider.transform.IsChildOf(aircraft.transform)) reach = Seen[i].distance;
+        return eye + way * reach;
     }
 
     internal void SetFireMode(GrozaFireMode mode, bool fromNet = false)
@@ -56,61 +107,26 @@ internal sealed class MegaplaneFireControl : MonoBehaviour
         if (value <= (byte)GrozaRailMode.Stow) SetRailMode((GrozaRailMode)value, fromNet: true);
     }
 
-    internal bool HasTrident => railgun != null && railgun.enabled;
-
-    internal string RailStatusText()
-    {
-        if (railgun == null || !railgun.enabled) return "UNFITTED";
-        if (aircraft != null && aircraft.NetworkgearDeployed) return "GEAR LOCK";
-        WeaponStation st = railgun.Turret != null ? railgun.Turret.GetWeaponStation() : null;
-        return railgun.Phase switch
-        {
-            Domain.RailgunPhase.Opening => "OPENING",
-            Domain.RailgunPhase.Lowering => "LOWERING",
-            Domain.RailgunPhase.Homing => "CENTERING",
-            Domain.RailgunPhase.Raising => "RAISING",
-            Domain.RailgunPhase.Closing => "CLOSING",
-            Domain.RailgunPhase.Deployed => st == null || st.Ammo <= 0 ? "EMPTY" : railgun.Charge < 1f ? "CHARGING" : "READY",
-            _ => "STOWED",
-        };
-    }
+    // The belly gun on board, or null.
+    internal MegaplaneBellyGun BellyGun => belly != null && belly.enabled ? belly : null;
 
     internal bool AllowsAutoEngagement(Turret turret, Unit target)
     {
         if (target == null || target.disabled) return false;
         if (FireMode == GrozaFireMode.HoldFire) return false;
+        // On its own the laser keeps half its bank for missiles.
+        if (!(target is Missile) && belly != null && belly.IsLaser && belly.Turret == turret && belly.Charge < .5f) return false;
         if (FireMode == GrozaFireMode.AllThreats) return true;
 
-        // SelectedOnly: Coil batteries still defend against incoming/nearby missiles;
+        // SelectedOnly: point defence still answers incoming/nearby missiles;
         // all other engagements are restricted to targets in the player's selected target list.
-        if (target is Missile missile && MegaplaneAutoAim.IsCoilTurret(turret))
+        if (target is Missile missile && MegaplaneAutoAim.IsPointDefence(turret))
         {
             if (missile.targetID == aircraft.persistentID) return true;
             if ((missile.transform.position - aircraft.transform.position).sqrMagnitude <= MegaplaneAutoAim.NearbyMissileRangeSqr)
                 return true;
         }
         return MegaplaneAutoAim.IsSelectedTarget(aircraft, target);
-    }
-
-    internal static void SyncStationTurrets(Aircraft owner)
-    {
-        if (owner == null || owner.weaponManager == null || owner.weaponStations == null) return;
-        bool isLocalPlayer = owner.Player != null && owner.Player.IsLocalPlayer;
-        bool autoControl = CombatHUD.i != null && CombatHUD.i.turretAutoControl;
-        WeaponStation active = owner.weaponManager.currentWeaponStation;
-
-        for (int i = 0; i < owner.weaponStations.Count; i++)
-        {
-            WeaponStation station = owner.weaponStations[i];
-            if (station == null || station.Turrets == null || station.Turrets.Count == 0) continue;
-            bool manual = isLocalPlayer && station == active && !autoControl;
-            for (int t = 0; t < station.Turrets.Count; t++)
-            {
-                Turret turret = station.Turrets[t];
-                if (turret != null && turret.manual != manual)
-                    turret.SetManual(manual);
-            }
-        }
     }
 }
 
@@ -120,16 +136,13 @@ internal static class MegaplaneAutoAim
 {
     internal const float NearbyMissileRange = 2000f;
     internal const float NearbyMissileRangeSqr = NearbyMissileRange * NearbyMissileRange;
-    private const float CoilMinElevation = -6f;
-    private const float CoilConeAngle = 96f;
 
     [ThreadStatic] internal static Turret AutoFiringTurret;
 
-    internal static bool IsCoilTurret(Turret turret)
+    internal static bool IsPointDefence(Turret turret)
     {
-        if (turret == null || MegaplaneGuns.Coil == null) return false;
-        WeaponStation st = turret.GetWeaponStation();
-        return st != null && st.WeaponInfo == MegaplaneGuns.Coil;
+        WeaponInfo info = turret != null ? turret.GetWeaponStation()?.WeaponInfo : null;
+        return info != null && (info == MegaplaneGuns.Coil || info == MegaplaneGuns.Zarnitsa);
     }
 
     internal static bool IsSelectedTarget(Aircraft aircraft, Unit target)
@@ -142,75 +155,33 @@ internal static class MegaplaneAutoAim
         return false;
     }
 
-    // CourierDefenseCoverage: widen Coil horizon overlap so head-on co-altitude missiles are never missed.
-    internal static void EnsureCoilCoverage(Turret turret)
+    internal static bool CanBear(Turret turret, Unit target, float range)
     {
-        if (!IsCoilTurret(turret)) return;
-        if (turret.minElevation > CoilMinElevation) turret.minElevation = CoilMinElevation;
-        if (turret.firingCones == null) return;
-        for (int i = 0; i < turret.firingCones.Length; i++)
-        {
-            FiringCone cone = turret.firingCones[i];
-            if (cone != null && !cone.exclusion && cone.coneAngle < CoilConeAngle)
-                cone.coneAngle = CoilConeAngle;
-        }
+        if (target == null || target.disabled) return false;
+        Vector3 way = target.transform.position - (turret.elevationTransform != null ? turret.elevationTransform : turret.transform).position;
+        return way.sqrMagnitude < range * range &&
+               (turret.firingCones == null || turret.firingCones.Length == 0 || FiringConeChecker.VectorWithinFiringCones(turret.firingCones, way, out _));
     }
 
-    // Inject MWR missiles (for Coils) and player-selected targets (for all Groza auto-turrets) directly into potentialTargets.
+    // Missile warnings (Coils, laser) and the pilot's selected targets (every automatic turret) join the search before
+    // it picks. A stowed belly gun searches too, to know when to come down.
     internal static void InjectPriorityTargets(Turret turret, List<Unit> potentialTargets)
     {
-        if (turret == null || turret.manual || turret.stowed || potentialTargets == null) return;
-        Unit attached = turret.GetAttachedUnit();
-        if (attached is not Aircraft aircraft || !MegaplaneTemplate.Is(aircraft) || aircraft.disabled) return;
+        if (turret.manual || potentialTargets == null || turret.GetAttachedUnit() is not Aircraft aircraft || aircraft.disabled) return;
         WeaponStation station = turret.GetWeaponStation();
         if (station == null || station.Ammo <= 0 || station.WeaponInfo == null) return;
+        float range = station.WeaponInfo.targetRequirements.maxRange;
 
-        Transform origin = turret.elevationTransform != null ? turret.elevationTransform : turret.transform;
-        float maxRange = station.WeaponInfo.targetRequirements.maxRange;
-        float maxRangeSqr = maxRange * maxRange;
-        FiringCone[] cones = turret.firingCones;
-        bool added = false;
+        MissileWarning warning = IsPointDefence(turret) ? aircraft.GetMissileWarningSystem() : null;
+        if (warning != null && warning.knownMissiles != null)
+            for (int i = 0; i < warning.knownMissiles.Count; i++)
+                if (CanBear(turret, warning.knownMissiles[i], range) && !potentialTargets.Contains(warning.knownMissiles[i]))
+                    potentialTargets.Add(warning.knownMissiles[i]);
 
-        // 1. Direct Missile Warning Receiver cueing for CR-30 Coil batteries (zero datalink delay).
-        if (IsCoilTurret(turret))
-        {
-            MissileWarning warning = aircraft.GetMissileWarningSystem();
-            if (warning != null && warning.knownMissiles != null)
-            {
-                for (int i = 0; i < warning.knownMissiles.Count; i++)
-                {
-                    Missile missile = warning.knownMissiles[i];
-                    if (missile == null || missile.disabled || potentialTargets.Contains(missile)) continue;
-                    Vector3 offset = missile.transform.position - origin.position;
-                    if (offset.sqrMagnitude > maxRangeSqr) continue;
-                    if (cones != null && cones.Length > 0 && !FiringConeChecker.VectorWithinFiringCones(cones, offset, out _)) continue;
-                    potentialTargets.Add(missile);
-                    added = true;
-                }
-            }
-        }
-
-        // 2. Direct player-selected target cueing for all auto-turrets (Coils, Bastions, Trident, VLS).
-        if (aircraft.weaponManager != null)
-        {
-            List<Unit> selected = aircraft.weaponManager.GetTargetList();
-            if (selected != null)
-            {
-                for (int i = 0; i < selected.Count; i++)
-                {
-                    Unit target = selected[i];
-                    if (target == null || target.disabled || target.NetworkHQ == aircraft.NetworkHQ || potentialTargets.Contains(target)) continue;
-                    Vector3 offset = target.transform.position - origin.position;
-                    if (offset.sqrMagnitude > maxRangeSqr) continue;
-                    if (cones != null && cones.Length > 0 && !FiringConeChecker.VectorWithinFiringCones(cones, offset, out _)) continue;
-                    potentialTargets.Add(target);
-                    added = true;
-                }
-            }
-        }
-
-        if (added)
-            GameRefs.AircraftRefs.TurretChooseTarget?.Invoke(turret, new object[] { true });
+        List<Unit> selected = aircraft.weaponManager.GetTargetList();
+        for (int i = 0; i < selected.Count; i++)
+            if (CanBear(turret, selected[i], range) && selected[i].NetworkHQ != aircraft.NetworkHQ && !potentialTargets.Contains(selected[i]))
+                potentialTargets.Add(selected[i]);
     }
 
     // Coordinated multi-turret target spreading and priority ranking (adapted from SuperheavyGroundDefense).
@@ -243,18 +214,18 @@ internal static class MegaplaneAutoAim
         if ((target.transform.position - turret.transform.position).sqrMagnitude > maxRange * maxRange)
             return 0;
 
-        bool isCoil = IsCoilTurret(turret);
+        bool pointDefence = IsPointDefence(turret);
         bool selected = IsSelectedTarget(aircraft, target);
         int tier;
 
         if (target is Missile missile)
         {
             if (missile.targetID == aircraft.persistentID)
-                tier = isCoil ? 40 : 12;
+                tier = pointDefence ? 40 : 12;
             else if ((missile.transform.position - aircraft.transform.position).sqrMagnitude <= NearbyMissileRangeSqr)
-                tier = isCoil ? 30 : 10;
+                tier = pointDefence ? 30 : 10;
             else
-                tier = selected ? 20 : (isCoil ? 8 : 0);
+                tier = selected ? 20 : (pointDefence ? 8 : 0);
         }
         else if (selected)
         {
@@ -305,8 +276,6 @@ internal static class MegaplaneAutoAim
 }
 
 // Cycles selected HUD targets after firing (available from the radial menu for Groza and all aircraft).
-// Uses CombatHUD.DeSelectUnit + SelectUnit to rotate targets[0] to the tail while keeping HUD markers,
-// TargetCam, WeaponManager.targetList, and auto-turrets cleanly synchronized.
 internal static class MegaplaneTargetCycle
 {
     private const float LaunchDebounce = .06f;
@@ -346,7 +315,8 @@ internal static class MegaplaneTargetCycle
 
     internal static void OnStoreLaunched(Aircraft aircraft, WeaponStation station)
     {
-        if (!Enabled || aircraft == null || station == null || station.Cargo) return;
+        // A salvo already sends one round to each target, by list index.
+        if (!Enabled || aircraft == null || station == null || station.Cargo || station.SalvoInProgress) return;
         if (!GameManager.IsLocalAircraft(aircraft)) return;
         if (Time.unscaledTime - lastCycleTime < LaunchDebounce) return;
         TryRotatePrimaryTarget(out _);
@@ -364,7 +334,7 @@ internal static class MegaplaneTargetCycle
         float interval = station.WeaponInfo != null ? station.WeaponInfo.fireInterval : 0f;
         if (interval >= .4f)
         {
-            // Heavy guns (RG-240 Trident, BL-155 Bastion): wait a tiny volley-gather window so all
+            // Heavy guns (RG-460 Perun, BL-155 Bastion): wait a tiny volley-gather window so all
             // simultaneous barrels hit the current target together, then rotate once to the next target.
             pendingAircraft = aircraft;
             if (pendingCycleAt < now)
@@ -392,7 +362,7 @@ internal static class MegaplaneTargetCycle
     {
         newPrimary = null;
         CombatHUD hud = CombatHUD.i;
-        if (hud == null) return false;
+        if (hud == null || hud.aircraft == null) return false;
         List<Unit> targets = hud.GetTargetList();
         if (targets == null || targets.Count < 2) return false;
 
@@ -400,32 +370,20 @@ internal static class MegaplaneTargetCycle
         if (first == null) return false;
 
         lastCycleTime = Time.unscaledTime;
-        hud.DeSelectUnit(first);
-        if (!first.disabled) hud.SelectUnit(first);
-
-        List<Unit> updated = hud.GetTargetList();
-        newPrimary = updated != null && updated.Count > 0 ? updated[0] : null;
-
-        // Immediately cue Groza's active auto-aiming turrets onto the newly promoted primary target.
-        if (newPrimary != null && hud.aircraft != null && MegaplaneTemplate.Is(hud.aircraft) &&
-            hud.aircraft.weaponManager != null && hud.aircraft.weaponManager.currentWeaponStation != null)
+        if (first.disabled) hud.DeSelectUnit(first);
+        else
         {
-            WeaponStation active = hud.aircraft.weaponManager.currentWeaponStation;
-            if (active.Turrets != null && hud.turretAutoControl)
-            {
-                for (int i = 0; i < active.Turrets.Count; i++)
-                {
-                    Turret t = active.Turrets[i];
-                    if (t != null && !t.manual && !t.stowed)
-                        t.SetTarget(newPrimary.persistentID, active.Number);
-                }
-            }
+            // The HUD and the weapon manager share this list and insert new targets at the front: move the entry, keep its marker.
+            targets.RemoveAt(0);
+            targets.Add(first);
+            hud.aircraft.weaponManager.TargetListChanged();
         }
+        newPrimary = targets.Count > 0 ? targets[0] : null;
         return newPrimary != null;
     }
 }
 
-// Radial menu bridge for KY-44 Groza fire control, Trident railgun override, and cargo ramp operations.
+// Radial menu bridge for KY-44 Groza fire control, belly gun override, and cargo ramp operations.
 internal static class MegaplaneControls
 {
     internal static bool TryRead(out GrozaControlStatus status)
@@ -438,9 +396,10 @@ internal static class MegaplaneControls
         MegaplaneRamp ramp = carrier.GetComponent<MegaplaneRamp>();
 
         status.FireMode = fc != null ? fc.FireMode : GrozaFireMode.AllThreats;
-        status.HasTrident = fc != null && fc.HasTrident;
+        MegaplaneBellyGun gun = fc != null ? fc.BellyGun : null;
+        status.BellyGun = gun != null ? gun.Label : null;
         status.RailMode = fc != null ? fc.RailMode : GrozaRailMode.Auto;
-        status.RailState = fc != null ? fc.RailStatusText() : "STOWED";
+        status.RailState = gun != null ? gun.Status : null;
         status.HasCargo = ramp != null && ramp.HasCargo;
         status.CargoRemaining = ramp != null ? ramp.RemainingCargo : 0;
         status.CargoQueued = ramp != null ? ramp.QueuedDrops : 0;
@@ -481,11 +440,12 @@ internal static class MegaplaneControls
     {
         if (!GameManager.GetLocalAircraft(out Aircraft carrier) || !MegaplaneTemplate.Is(carrier) || carrier.disabled) return;
         MegaplaneFireControl fc = carrier.GetComponent<MegaplaneFireControl>();
-        if (fc == null || !fc.HasTrident) return;
+        MegaplaneBellyGun gun = fc != null ? fc.BellyGun : null;
+        if (gun == null) return;
         GrozaRailMode next = (GrozaRailMode)(((int)fc.RailMode + 1) % 3);
         if (next == GrozaRailMode.Deploy && carrier.NetworkgearDeployed)
         {
-            HudBus.Notice("sys", HudTone.Caution, "RAISE LANDING GEAR TO DEPLOY TRIDENT");
+            HudBus.Notice("sys", HudTone.Caution, "RAISE LANDING GEAR TO DEPLOY " + gun.Label);
             return;
         }
         if (carrier.IsServer)
@@ -502,12 +462,12 @@ internal static class MegaplaneControls
             };
             if (!MegaplaneNet.Ask(carrier, verb))
             {
-                HudBus.Notice("sys", HudTone.Caution, "TRIDENT CONTROL UNAVAILABLE");
+                HudBus.Notice("sys", HudTone.Caution, gun.Label + " CONTROL UNAVAILABLE");
                 return;
             }
             fc.SetRailMode(next, fromNet: true);
         }
-        HudBus.Notice("sys", HudTone.Info, "TRIDENT MODE: " + RailModeLabel(next));
+        HudBus.Notice("sys", HudTone.Info, gun.Label + " MODE: " + RailModeLabel(next));
     }
 
     internal static void ToggleRampHold()

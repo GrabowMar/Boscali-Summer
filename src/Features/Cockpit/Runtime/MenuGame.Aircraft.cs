@@ -188,7 +188,7 @@ internal static partial class MenuGame
         {
             w.HasGrozaControl = true;
             w.GrozaFireMode = (int)groza.FireMode;
-            w.GrozaHasTrident = groza.HasTrident;
+            w.GrozaBellyGun = groza.BellyGun ?? "";
             w.GrozaRailMode = (int)groza.RailMode;
             w.GrozaRailState = MenuText.Upper(groza.RailState, 16);
             w.GrozaHasCargo = groza.HasCargo;

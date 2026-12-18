@@ -22,7 +22,7 @@ internal enum GrozaRailMode : byte { Auto = 0, Deploy = 1, Stow = 2 }
 internal struct GrozaControlStatus
 {
     internal GrozaFireMode FireMode;
-    internal bool HasTrident;
+    internal string BellyGun; // its name, null when none is fitted
     internal GrozaRailMode RailMode;
     internal string RailState;
     internal bool HasCargo;
