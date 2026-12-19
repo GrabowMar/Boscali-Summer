@@ -181,6 +181,11 @@ internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
     {
         d.GearDown = a.gearState == LandingGear.GearState.LockedExtended;
         d.GearMoving = a.gearState == LandingGear.GearState.Extending || a.gearState == LandingGear.GearState.Retracting;
+        if (SpeedbrakeInput.TryManagedDeployed(a, out bool deployed))
+        {
+            d.Airbrake = deployed;
+            return;
+        }
         ControlInputs inputs = a.GetInputs();
         d.Airbrake = inputs != null && inputs.brake > 0.5f;
     }

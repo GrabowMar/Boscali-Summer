@@ -22,6 +22,7 @@
 - New ground vehicles and a reworked **HUD**, **MFD** panels (lighter and more stable), **Mission Control**, politics and resource plants, and weather, sea and cloud polish.
 - The **Glaive-2D** swarm dispenser replaces the earlier Glaive models; aircraft and Vanguard meshes were optimized and the atlas maps reworked.
 - **Map generator:** grid-plan cities with functional trunk roads separated from decorative streets, richer ground cover, rock and farmland masks, and all four maps re-baked with zero audit findings.
+- **QoL — separate speedbrake:** enable **SEPARATE SPEEDBRAKE** under **SET > THIS PILOT > HUD > FLIGHT AIDS** to hold the real speedbrake/split surfaces with **SPEEDBRAKE KEY**, the **QoL > SpeedbrakeHotas** button, or both controller triggers while keeping the throttle wherever it is; throttle 0 no longer opens the speedbrake when enabled.
 - **Polish and fixes:** aircraft/Vanguard 0.35 capacitance and recharge-rate fixes, proxy-fuse handling, collision-mask fixes and Glaive mini-drone terminal steering; Encyclopedia, Weather, Str and Drone MFD performance fixes.
 
 ### Known issues
