@@ -391,7 +391,7 @@ internal static class WarTheaterRules
                 float until = model.GameTime + HqFreezeSeconds;
                 fr.HqAlive = false;
                 fr.FrozenUntilGameTime = until;
-                fr.PlanSentence = $"{g.RankTitle} {g.Name} KIA — front plan frozen";
+                fr.PlanSentence = $"{g.RankTitle} {g.Name} KIA. Front plan frozen";
                 string freezeSrc = "hq_freeze:" + fr.Id;
                 model.RemoveEffectsBySource(freezeSrc);
                 AddEff(model, freezeSrc, WarEffectTargetKind.Front, fr.Id, "plan", WarEffectOp.Freeze, 0f, until, "Commander KIA (120s Freeze)");
@@ -506,7 +506,7 @@ internal static class WarTheaterRules
         float until = model.GameTime + HqFreezeSeconds;
         target.HqAlive = false;
         target.FrozenUntilGameTime = until;
-        target.PlanSentence = $"{WarGeneralAi.FormatFrontLabel(model, target, target.Id)} HQ destroyed — plan frozen";
+        target.PlanSentence = $"{WarGeneralAi.FormatFrontLabel(model, target, target.Id)} HQ destroyed. Plan frozen";
         string src = "hq_freeze:" + target.Id;
         model.RemoveEffectsBySource(src);
         AddEff(model, src, WarEffectTargetKind.Front, target.Id, "plan", WarEffectOp.Freeze, 0f, until, "HQ Destroyed (120s Freeze)");
@@ -715,7 +715,7 @@ internal static class WarTheaterRules
                     if (count < 6 && o.Phase == WarOffensivePhase.Attack && !HasTagId(model, side, "cas:", tzId))
                     {
                         AddContract(model, side, WarContractKind.Cas, tzId, o.FrontId, 0, $"cas:{tzId}",
-                            $"CAS Support {tz.Name}", $"Provide close air support for advancing brigades at {tz.Name}.",
+                            $"CAS Support {tz.Name}", $"Fly close air support for advancing brigades at {tz.Name}.",
                             tz.Name, tz.X, tz.Z, Math.Max(2500f, tz.RadiusM), 1000, 100, model.GameTime + 480f);
                         count++;
                     }
@@ -728,7 +728,7 @@ internal static class WarTheaterRules
                     {
                         AddContract(model, side, mine ? WarContractKind.ConvoyEscort : WarContractKind.ConvoyInterdict,
                             tzId, o.FrontId, feed.Id, prefix + feed.Id, $"{(mine ? "Escort" : "Interdict")} Convoy ({a.Name})",
-                            $"{(mine ? "Protect" : "Cut")} supply convoy {a.Name}-{b.Name}.", a.Name, (a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f,
+                            $"{(mine ? "Protect" : "Cut")} supply convoy between {a.Name} and {b.Name}.", a.Name, (a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f,
                             3500f, mine ? 750 : 950, mine ? 75 : 95, model.GameTime + 480f);
                         count++;
                     }

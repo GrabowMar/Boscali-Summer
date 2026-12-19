@@ -13,7 +13,7 @@ using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// Tab 0 — ARMY:
+// Tab 0, ARMY:
 // Compact Theater strip (Momentum / War Pool / Morale), Frontlines Card (auto & player-drawn lines,
 // assigned General, entrenchment %, posture, tempo, HoI4 EXECUTE toggle, direct map-tool buttons),
 // and Persistent Brigades & Standing Missions Card (roster, quick actions, REJOIN FRONT).
@@ -61,7 +61,7 @@ internal sealed partial class StrMfdPanel
         for (int i = 0; i < armyMapToolsBar.Controls.Length; i++)
             armyMapToolsBar.Controls[i].SingleLine();
         AvTip.Set(armyMapToolsBar.Controls[0].Rect, "Draw a custom frontline on the map. Right-click or Esc cancels.");
-        AvTip.Set(armyMapToolsBar.Controls[1].Rect, "Draw a rear fallback / entrenchment line on the map. Right-click or Esc cancels.");
+        AvTip.Set(armyMapToolsBar.Controls[1].Rect, "Draw a rear fallback line on the map. Right-click or Esc cancels.");
         AvTip.Set(armyMapToolsBar.Controls[2].Rect, "Draw an offensive spearhead arrow from the selected front. Right-click or Esc cancels.");
         AvTip.Set(armyMapToolsBar.Controls[3].Rect, "Delete the currently selected player-drawn frontline or fallback line.");
 
@@ -88,9 +88,9 @@ internal sealed partial class StrMfdPanel
             ArmyTempoChoices,
             GetSelectedFrontTempoIndex,
             OnSelectedFrontTempoChanged));
-        AvTip.Set(armyTempoStrip.Options[0].Rect, "Careful: preserve strength and wait for favorable odds.");
-        AvTip.Set(armyTempoStrip.Options[1].Rect, "Balanced: standard combined-arms tempo.");
-        AvTip.Set(armyTempoStrip.Options[2].Rect, "Rush: press attacks aggressively even under pressure.");
+        AvTip.Set(armyTempoStrip.Options[0].Rect, "Preserves strength and waits for favorable odds.");
+        AvTip.Set(armyTempoStrip.Options[1].Rect, "Standard combined-arms tempo.");
+        AvTip.Set(armyTempoStrip.Options[2].Rect, "Presses attacks even under pressure.");
 
         // 3. Persistent Brigades & Standing Missions Card.
         armyBrigadesCard = Live(TabArmy, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "BRIGADES & MISSIONS", brackets: false)));
@@ -112,7 +112,7 @@ internal sealed partial class StrMfdPanel
         for (int i = 0; i < armyBrigadeFrontBar.Controls.Length; i++)
             armyBrigadeFrontBar.Controls[i].SingleLine();
         AvTip.Set(armyBrigadeFrontBar.Controls[0].Rect, "Clear Micro Override and return this brigade to its standing front plan.");
-        AvTip.Set(armyBrigadeFrontBar.Controls[1].Rect, "Assign the selected brigade to the currently selected front.");
+        AvTip.Set(armyBrigadeFrontBar.Controls[1].Rect, "Assign the selected brigade to the selected front.");
         AvTip.Set(armyBrigadeFrontBar.Controls[2].Rect, "Click a friendly frontline on the map to assign the selected brigade.");
 
         armyBrigadeMissionBar = bf.Buttons(
@@ -123,11 +123,11 @@ internal sealed partial class StrMfdPanel
             new AvControl.Spec("RESERVE", () => OnAssignStandingMission(WarBrigadeMission.Reserve), AvButtonStyle.Quiet, AvIcon.Clock));
         for (int i = 0; i < armyBrigadeMissionBar.Controls.Length; i++)
             armyBrigadeMissionBar.Controls[i].SingleLine();
-        AvTip.Set(armyBrigadeMissionBar.Controls[0].Rect, "Hold and defend the sector/city garrison.");
+        AvTip.Set(armyBrigadeMissionBar.Controls[0].Rect, "Hold and defend a sector or city.");
         AvTip.Set(armyBrigadeMissionBar.Controls[1].Rect, "Patrol forward approaches and screen flanks.");
         AvTip.Set(armyBrigadeMissionBar.Controls[2].Rect, "Escort friendly supply convoys along contested supply routes.");
-        AvTip.Set(armyBrigadeMissionBar.Controls[3].Rect, "Provide indirect artillery / air-defense fire support for the selected front.");
-        AvTip.Set(armyBrigadeMissionBar.Controls[4].Rect, "Pull brigade into theater reserve for rest and replenishment.");
+        AvTip.Set(armyBrigadeMissionBar.Controls[3].Rect, "Provide artillery and air-defense fire for the selected front.");
+        AvTip.Set(armyBrigadeMissionBar.Controls[4].Rect, "Pull the brigade into theater reserve to rest and replenish.");
 
         armyBrigadeMapPinBar = bf.Buttons(
             new AvControl.Spec("PIN GARRISON ON MAP", () => ToggleMapTool(StrMapTool.PlaceGarrison), AvButtonStyle.Toggle, AvIcon.ShieldLock),
@@ -135,7 +135,7 @@ internal sealed partial class StrMfdPanel
         armyBrigadeMapPinBar.Controls[0].SingleLine();
         armyBrigadeMapPinBar.Controls[1].SingleLine();
         AvTip.Set(armyBrigadeMapPinBar.Controls[0].Rect, "Click a friendly zone or city on the map to garrison the selected brigade there.");
-        AvTip.Set(armyBrigadeMapPinBar.Controls[1].Rect, "Click a point on the map to establish a patrol sector for the selected brigade.");
+        AvTip.Set(armyBrigadeMapPinBar.Controls[1].Rect, "Click a point on the map to set a patrol sector for the selected brigade.");
 
         armyBrigadeStanceStrip = bf.Add(new AvSegmented(
             bf.Content,
@@ -143,10 +143,10 @@ internal sealed partial class StrMfdPanel
             ArmyStanceChoices,
             GetSelectedBrigadeStanceIndex,
             OnSelectedBrigadeStanceChanged));
-        AvTip.Set(armyBrigadeStanceStrip.Options[0].Rect, "Balanced: engage threats normally while executing standing orders.");
-        AvTip.Set(armyBrigadeStanceStrip.Options[1].Rect, "Aggressive: press forward and pursue spotted hostile ground units.");
-        AvTip.Set(armyBrigadeStanceStrip.Options[2].Rect, "Hold Fire: withhold fire until ordered or under direct attack.");
-        AvTip.Set(armyBrigadeStanceStrip.Options[3].Rect, "Defensive: hold cover and engage close-in threats only.");
+        AvTip.Set(armyBrigadeStanceStrip.Options[0].Rect, "Engages threats normally while executing standing orders.");
+        AvTip.Set(armyBrigadeStanceStrip.Options[1].Rect, "Presses forward and pursues spotted hostile ground units.");
+        AvTip.Set(armyBrigadeStanceStrip.Options[2].Rect, "Withholds fire until ordered or under direct attack.");
+        AvTip.Set(armyBrigadeStanceStrip.Options[3].Rect, "Holds cover and engages close-in threats only.");
     }
 
     private void ClearArmyParts()
@@ -197,7 +197,7 @@ internal sealed partial class StrMfdPanel
         {
             string fallback = !seated
                 ? MissionProfile.AllowsModule("living-war")
-                    ? "AI General executing standing orders — take Commander Seat above to draw fronts or task brigades."
+                    ? "AI General executes standing orders. Take the Commander Seat above to draw fronts or task brigades."
                     : MfdStrings.Theater.LivingWarOffStrWatches
                 : hasFront && !string.IsNullOrEmpty(selectedFront.PlanSentence)
                     ? selectedFront.PlanSentence
@@ -228,7 +228,7 @@ internal sealed partial class StrMfdPanel
             totalAlive += Math.Max(0, scratch.Brigades[i].AliveCount);
         }
         string bdeSummary = scratch.Brigades.Count == 0
-            ? "No deployed brigades — deploy formations in the PRODUCTION tab."
+            ? "No deployed brigades. Deploy brigades in the PRODUCTION tab."
             : AvNum.CountLabel(scratch.Brigades.Count, "brigade", "brigades") + " · " +
               AvNum.CountLabel(totalAlive, "vehicle", "vehicles") + " active" +
               (microCount > 0 ? " · " + AvNum.CountLabel(microCount, "manual override", "manual overrides") : string.Empty) +
@@ -259,7 +259,7 @@ internal sealed partial class StrMfdPanel
             armyBrigadeFrontBar.Controls[0].SetStyle(isMicro ? AvButtonStyle.Primary : AvButtonStyle.Quiet);
 
             armyBrigadeFrontBar.Controls[1].Label = hasFront
-                ? "ASSIGN -> #" + selectedFront.Id.ToString(CultureInfo.InvariantCulture)
+                ? "ASSIGN TO #" + selectedFront.Id.ToString(CultureInfo.InvariantCulture)
                 : "ASSIGN FRONT";
             armyBrigadeFrontBar.Controls[1].Interactable = seated && hasFront;
 
@@ -332,18 +332,18 @@ internal sealed partial class StrMfdPanel
         else if (!seated)
             Console.Footer.Set(MfdStrings.Theater.SeatHeldBy(StrUiKit.MixedTitle(seat.HolderName)), AvState.Caution);
         else
-            Console.Footer.Set("Direct orders live · RMB on map issues instant brigade orders.", AvState.Ready);
+            Console.Footer.Set("Direct orders live · Right-click the map to issue brigade orders.", AvState.Ready);
     }
 
     private static string ActiveToolHint(StrMapTool tool) => tool switch
     {
-        StrMapTool.DrawFront => "DRAW FRONT ARMED — Drag across map to trace frontline. RMB / Esc cancels.",
-        StrMapTool.DrawFallback => "FALLBACK LINE ARMED — Drag across map to trace fallback earthworks. RMB / Esc cancels.",
-        StrMapTool.DrawOffensive => "OFFENSIVE ARROW ARMED — Drag from front toward objective. RMB / Esc cancels.",
-        StrMapTool.AssignBrigade => "ASSIGN BRIGADE ARMED — Click a friendly frontline on the map. RMB / Esc cancels.",
-        StrMapTool.PlaceGarrison => "GARRISON PIN ARMED — Click a friendly city or base on the map. RMB / Esc cancels.",
-        StrMapTool.PlacePatrol => "PATROL PIN ARMED — Click a sector on the map to patrol. RMB / Esc cancels.",
-        StrMapTool.AssignGeneral => "ASSIGN GENERAL ARMED — Click a Front, Factory, or City on the map. RMB / Esc cancels.",
+        StrMapTool.DrawFront => "DRAW FRONT ARMED. Drag across the map to trace a frontline. Right-click or Esc cancels.",
+        StrMapTool.DrawFallback => "FALLBACK LINE ARMED. Drag across the map to trace fallback earthworks. Right-click or Esc cancels.",
+        StrMapTool.DrawOffensive => "OFFENSIVE ARROW ARMED. Drag from the front toward the objective. Right-click or Esc cancels.",
+        StrMapTool.AssignBrigade => "ASSIGN BRIGADE ARMED. Click a friendly frontline on the map. Right-click or Esc cancels.",
+        StrMapTool.PlaceGarrison => "GARRISON PIN ARMED. Click a friendly city or base on the map. Right-click or Esc cancels.",
+        StrMapTool.PlacePatrol => "PATROL PIN ARMED. Click a sector on the map to patrol. Right-click or Esc cancels.",
+        StrMapTool.AssignGeneral => "ASSIGN OFFICER ARMED. Click a Front, Factory, or City on the map. Right-click or Esc cancels.",
         _ => string.Empty,
     };
 
@@ -698,7 +698,7 @@ internal sealed partial class StrMfdPanel
                 r.ExecuteBtn.Latched = f.ExecutePlan;
                 r.ExecuteBtn.Interactable = seated;
                 AvTip.Set(r.ExecuteBtn.Rect, seated
-                    ? (f.ExecutePlan ? "Executing plan — click to pause advance orders." : "Plan paused — click to execute front orders.")
+                    ? (f.ExecutePlan ? "Executing plan. Click to pause advance orders." : "Plan paused. Click to execute front orders.")
                     : "Commander seat required to toggle plan execution.");
 
                 PaintRow(r);

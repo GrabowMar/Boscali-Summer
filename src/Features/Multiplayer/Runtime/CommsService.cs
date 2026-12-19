@@ -543,7 +543,7 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
                 string text = CommsText.Clean(LabelText, CommsText.MaxLabel);
                 if (text.Length == 0)
                 {
-                    client.SetNotice("TYPE THE LABEL IN COM › MAP FIRST", true, now);
+                    client.SetNotice("TYPE THE LABEL IN THE COMMS PANEL FIRST", true, now);
                     return;
                 }
                 PlacePoint(CommsItemKind.Label, 0, x, z, text, TakeChannel());
@@ -636,7 +636,7 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
         if (tool == Tool) return;
         if (!MapPicker.TryArm(PickerOwner, MapPicker.GestureRight, Prompt(tool)))
         {
-            client.SetNotice("THE MAP IS BUSY WITH ANOTHER ORDER — FINISH OR CANCEL IT", true, Time.unscaledTime);
+            client.SetNotice("THE MAP IS BUSY WITH ANOTHER ORDER. FINISH OR CANCEL IT", true, Time.unscaledTime);
             return;
         }
         Tool = tool;
@@ -655,7 +655,7 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
             case CommsTool.Box: return "BOX · RIGHT-DRAG CORNER TO CORNER";
             case CommsTool.Label: return "LABEL · RIGHT-CLICK THE MAP TO PLACE \"" + CommsText.Clean(LabelText, CommsText.MaxLabel) + "\"";
             case CommsTool.Eraser: return IsHost ? "ERASE · RIGHT-CLICK ANY MARK" : "ERASE · RIGHT-CLICK ONE OF YOUR MARKS";
-            case CommsTool.Measure: return "MEASURE · RIGHT-DRAG FOR RANGE AND BEARING (ONLY YOU SEE IT)";
+            case CommsTool.Measure: return "MEASURE · RIGHT-DRAG FOR RANGE AND BEARING. ONLY YOU SEE IT";
             default: return null;
         }
     }

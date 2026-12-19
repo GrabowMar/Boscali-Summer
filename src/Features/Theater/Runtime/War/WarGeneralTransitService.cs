@@ -598,7 +598,7 @@ internal sealed class WarGeneralTransitService
     {
         if (float.IsFinite(g.X) && float.IsFinite(g.Z))
             model.EmitBattleFlare(g.X, g.Z, g.AttachmentTargetId, g.Side, 30f);
-        string msg = $"{g.RankTitle} {g.Name} KIA — permanently lost!";
+        string msg = $"{g.RankTitle} {g.Name} KIA. Permanently lost!";
         WarState.RecordCausalFeedback(msg, model.GameTime);
         if (HudBus.Bound)
             HudBus.Notice("theater", HudTone.Warning, msg, null);

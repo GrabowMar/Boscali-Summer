@@ -126,7 +126,7 @@ internal sealed class WingSettings
         DefaultFormation = wing.Entry("DefaultFormation", "finger-four-right",
             "Formation a new wing flies: an id from formations.json (for example finger-four-right, combat-spread).");
         DefaultSpacing = wing.Entry("DefaultSpacing", SpacingPreset.Standard,
-            "Spacing a new wing flies: Close 40 m, Standard 80 m, Open 160 m, Spread 350 m (clamped to the shape).");
+            "Spacing a new wing flies: Close 40 m, Standard 80 m, Open 160 m, Spread 350 m. The shape clamps the value.");
         MaxWingmen = wing.Entry("MaxWingmen", 3,
             "Most wingmen you can call (host only).",
             new AcceptableValueRange<int>(1, 3));
@@ -174,7 +174,7 @@ internal sealed class WingSettings
             "Show the WMC panel on a map bezel button (maximized map).",
             MfdStrings.Settings.WingPanel, "The WMC wing panel on a map bezel button.", SettingsTab.Panels, "SCREENS");
         ReduceMotion = wmc.ClientToggle("ReduceMotion", false,
-            "No blinking, punches or flashes on the WMC panel: every cue shows steady.",
+            "No blinking, punches or flashes on the WMC panel. Every cue shows steady.",
             MfdStrings.Settings.ReduceWingMotion, "Keep cues steady on the WMC panel without blinking or flashes.", SettingsTab.Panels, "SCREENS");
         MapMarkers = wmc.ClientChoice("MapMarkers", HighlightMode.WingAndTargets,
             "Mark wingmen (element colour and badge) and, with WingAndTargets, the wing's targets on map and HUD icons.",
@@ -189,11 +189,11 @@ internal sealed class WingSettings
         KeyBuddyAttack = Key(c, "BuddyAttack", "The wing attacks your locked target with you.", 46);
         KeyNextField = Key(c, "NextField", "Next airfield for landings and launches.", 46);
         KeyMoveAhead = Key(c, "MoveAhead", "The wing moves 10 km ahead of you, then orbits.", 46);
-        KeyWmc = Key(c, "Wmc", "Open the WMC on the map: maximizes the map and shows the WMC screen.", 45);
-        KeyWing = Key(c, "WingKey", "Hold for the Call Ladder on the HUD strip: then 1-6 picks a stance, a command-card letter gives that order, Enter opens the ladder.", 51);
+        KeyWmc = Key(c, "Wmc", "Open the WMC screen on a maximized map.", 45);
+        KeyWing = Key(c, "WingKey", "Hold for the Call Ladder on the HUD strip. Then 1-6 picks a stance, a command-card letter gives that order, and Enter opens the ladder.", 51);
 
         HotasWingKey = c.Bind("Hotas", "WingKey", "", new ConfigDescription(
-            "Joystick button for the wing key: device:button, e.g. \"T.16000M:6\" or \"any:6\". Empty: unbound.",
+            "Joystick button for the wing key: device:button, for example \"T.16000M:6\" or \"any:6\". Empty means unbound.",
             null, new ConfigurationManagerAttributes { Order = 32 }));
         ConfigMenu.HideLazy(HotasWingKey);
 
@@ -201,7 +201,7 @@ internal sealed class WingSettings
         for (int i = 0; i < HotasCommands.Length; i++)
         {
             ConfigEntry<string> entry = c.Bind("Hotas", HotasCommands[i], "", new ConfigDescription(
-                "Joystick button for " + HotasCommands[i] + ": <device>:<button>, e.g. \"T.16000M:5\" or \"any:5\".",
+                "Joystick button for " + HotasCommands[i] + ": <device>:<button>, for example \"T.16000M:5\" or \"any:5\".",
                 null, new ConfigurationManagerAttributes { Order = 30 - i }));
             ConfigMenu.HideLazy(entry);
             Hotas[i] = new KeyValuePair<string, ConfigEntry<string>>(HotasCommands[i], entry);
@@ -248,7 +248,7 @@ internal sealed class WingSettings
             "With it off, OPS bases need no authorizations.");
         ScorePerPoint = prog.HostNumber(1, "ScorePerPoint", 250, 50, 10000, 50,
             "Score for the first OPS authorization pick. Pick n costs n x this.",
-            MfdStrings.Settings.ScorePerPick, "Score required for the first OPS authorization pick (each next pick scales up).",
+            MfdStrings.Settings.ScorePerPick, "Score required for the first OPS authorization pick. Each next pick costs more.",
             page: HostSettingsPage.Settings, tableSection: "PROGRESSION");
         MaximumPoints = prog.HostOnly("MaximumPoints", 7,
             "Most picks one player can earn in a mission.",

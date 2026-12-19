@@ -120,7 +120,7 @@ internal static partial class VanillaMfdRebuild
 
         protected override void BuildContent()
         {
-            Console.SetTabTip(0, "Camera view, chart layers, opacity, fixes and selection.");
+            Console.SetTabTip(0, "Set the camera, chart layers, opacity, fixes and selection.");
             Console.SetTabTip(1, "Find a friendly station and check hangar availability.");
             cursorPart = new CursorReadoutPart(Console.Root);
             Console.HeaderRight(cursorPart, 176f);

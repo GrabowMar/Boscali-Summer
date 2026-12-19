@@ -196,7 +196,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         float earlyCenterAboveGround = site.BurstHeightM + (site.BurstHeightM <= 120f ? kin.FireballRadius * 0.12f : 0f);
         float risingCenterAboveGround = Mathf.Max(site.BurstHeightM, kin.CapAltitude - kin.CapHeight * 0.08f);
         float fireballAltAboveGround = Mathf.Lerp(earlyCenterAboveGround, risingCenterAboveGround, riseBlend);
-        float thermalCap = Mathf.Lerp(4.0f, 2.55f, Scalar.SmoothStep(0.15f, 1.4f, age));
+        float thermalCap = Mathf.Lerp(3.2f, 2.15f, Scalar.SmoothStep(0.15f, 1.4f, age));
         float fireballEmission = thermalCap * (0.35f + 0.65f * flash) * (1f - 0.65f * Scalar.SmoothStep(15f, 90f, age));
         if (reducedFlashes) fireballEmission = Mathf.Min(fireballEmission, 1.45f);
         // The volumetric fireball's radiance follows the thermal pulse (the mesh above keeps its own scale).
@@ -223,12 +223,17 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             ? (1f - Scalar.SmoothStep(2.0f, 3.6f, age)) * globalFade
             : (1f - Scalar.SmoothStep(28f, 115f, age)) * globalFade;
 
+        // Blackbody temperature ramp across the double flash (prompt ~8600 K -> ~3000 K dip -> ~7800 K thermal peak -> ember tail).
+        float fireballTempK = FireballTemperatureK(age, yieldKt);
+        BuildFireballPalette(fireballTempK, out Color fireballCore, out Color fireballMid, out Color fireballLimb);
+
         if (fireballAlpha > 0.004f && kin.FireballRadius > 1f)
         {
             SetActive(fireballRnd, true);
             fireballXf.position = new Vector3(gzLocal.x, fireballY, gzLocal.z);
             fireballXf.localScale = Vector3.one * kin.FireballRadius;
-            ApplyFireballProps(fireballMat, fireballIsCustom, age, flash, 0.18f * ion, fireballEmission, fireballAlpha, groundLocalY);
+            ApplyFireballProps(fireballMat, fireballIsCustom, age, flash, 0.18f * ion, fireballEmission, fireballAlpha, groundLocalY,
+                fireballCore, fireballMid, fireballLimb);
         }
         else SetActive(fireballRnd, false);
 
@@ -236,8 +241,9 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         {
             SetActive(ionHaloRnd, true);
             ionHaloXf.position = new Vector3(gzLocal.x, fireballY, gzLocal.z);
-            ionHaloXf.localScale = Vector3.one * (kin.FireballRadius * 1.15f);
-            ApplyFireballProps(ionHaloMat, ionIsCustom, age, flash, ion * 2.5f, 0f, 0f, groundLocalY);
+            ionHaloXf.localScale = Vector3.one * (kin.FireballRadius * 1.05f);
+            ApplyFireballProps(ionHaloMat, ionIsCustom, age, flash, ion * 2.5f, 0f, 0f, groundLocalY,
+                fireballCore, fireballMid, fireballLimb);
         }
         else SetActive(ionHaloRnd, false);
 
@@ -247,12 +253,12 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             SetActive(wilsonRnd, true);
             wilsonXf.position = new Vector3(gzLocal.x, groundLocalY + site.BurstHeightM, gzLocal.z);
             wilsonXf.localScale = Vector3.one * kin.WilsonRadius;
-            ApplyShockProps(wilsonMat, wilsonIsCustom, new Color(0.90f, 0.98f, 1.10f, 1f),
-                kin.WilsonAlpha * globalFade * 0.54f, 2.6f, 5.5f, scrollTime, 60f, 0f, groundLocalY);
+            ApplyShockProps(wilsonMat, wilsonIsCustom, new Color(0.92f, 0.97f, 1.04f, 1f),
+                kin.WilsonAlpha * globalFade * 0.24f, 2.6f, 5.5f, scrollTime, 60f, 0f, groundLocalY);
         }
         else SetActive(wilsonRnd, false);
 
-        // 3..7 & 9. Legacy Solid Mushroom Meshes (disabled whenever volumetric FlightCloud rendering is active)
+        // 3..7. Legacy Solid Mushroom Meshes (disabled whenever volumetric FlightCloud rendering is active)
         if (volumetricActive)
         {
             SetActive(capRnd, false);
@@ -261,7 +267,6 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             SetActive(overshootRnd, false);
             SetActive(stemRnd, false);
             SetActive(pedestalRnd, false);
-            for (int i = 0; i < IceSkirtCount; i++) SetActive(iceSkirtRnds[i], false);
         }
         else
         {
@@ -279,11 +284,11 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                     : Color.Lerp(new Color(0.98f, 0.93f, 0.86f), new Color(0.80f, 0.76f, 0.72f), Scalar.SmoothStep(60f, 450f, age));
                 Color capShadow = site.IsWaterBurst
                     ? new Color(0.24f, 0.30f, 0.36f)
-                    : new Color(0.14f, 0.14f, 0.18f);
+                    : new Color(0.09f, 0.09f, 0.12f);
                 float ember = site.IsWaterBurst ? 0f : kin.EmberStrength;
 
                 ApplyTorusProps(capMat, capIsCustom, capLit, capShadow, new Color(4.6f, 1.35f, 0.22f, 1f),
-                    ember, kin.RollTurns, 0.19f, 2.1f, sunDir, sunColor, ambientColor, fogColor, fogDensity, capPresence);
+                    ember, kin.RollTurns, 0.31f, 2.25f, sunDir, sunColor, ambientColor, fogColor, fogDensity, capPresence);
             }
             else SetActive(capRnd, false);
 
@@ -308,15 +313,15 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                 Vector3 anvilOffset = new Vector3(site.WindDirX * driftMeters, kin.CapHeight * 0.08f, site.WindDirZ * driftMeters);
                 anvilXf.position = capCenter + anvilOffset;
                 anvilXf.rotation = windRotation;
-                float anvilWidthX = Mathf.Min(kin.AnvilRadius * 0.64f, kin.CapRadius * 1.14f);
-                float anvilWidthZ = Mathf.Min(kin.AnvilRadius * 0.72f, kin.CapRadius * 1.24f);
+                float anvilWidthX = Mathf.Min(kin.AnvilRadius * 0.64f, kin.CapRadius * 1.18f);
+                float anvilWidthZ = Mathf.Min(kin.AnvilRadius * 0.72f, kin.CapRadius * 1.30f);
                 float anvilHeight = Mathf.Max(1100f, (kin.CapHeight * 0.56f) / 0.72f);
                 anvilXf.localScale = new Vector3(anvilWidthX, anvilHeight, anvilWidthZ);
 
                 Color anvilLit = new Color(0.96f, 0.94f, 0.91f);
                 Color anvilShadow = new Color(0.24f, 0.25f, 0.30f);
                 ApplyTorusProps(anvilMat, anvilIsCustom, anvilLit, anvilShadow, Color.black,
-                    0f, kin.RollTurns * 0.45f, 0.22f, 1.85f, sunDir, sunColor, ambientColor, fogColor, fogDensity, anvilPresence * 0.72f);
+                    0f, kin.RollTurns * 0.45f, 0.22f, 1.85f, sunDir, sunColor, ambientColor, fogColor, fogDensity, anvilPresence * 0.52f);
             }
             else SetActive(anvilRnd, false);
 
@@ -328,7 +333,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                 overshootXf.position = capCenter + Vector3.up * (kin.CapHeight * 0.36f);
                 overshootXf.localScale = new Vector3(kin.OvershootRadius, kin.OvershootHeight, kin.OvershootRadius);
                 ApplyTorusProps(overshootMat, overshootIsCustom, new Color(0.97f, 0.94f, 0.90f), new Color(0.34f, 0.34f, 0.38f),
-                    Color.black, 0f, kin.RollTurns * 0.55f, 0.14f, 1.8f, sunDir, sunColor, ambientColor, fogColor, fogDensity, overshootAlpha);
+                    Color.black, 0f, kin.RollTurns * 0.55f, 0.14f, 1.8f, sunDir, sunColor, ambientColor, fogColor, fogDensity, overshootAlpha * 0.72f);
             }
             else SetActive(overshootRnd, false);
 
@@ -359,33 +364,16 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                 SetActive(pedestalRnd, true);
                 pedestalXf.position = groundOrigin;
                 pedestalXf.localScale = new Vector3(pedestalRadius, pedestalHeight, pedestalRadius);
-                ApplyTorusProps(pedestalMat, pedestalIsCustom, new Color(0.44f, 0.39f, 0.34f), new Color(0.13f, 0.12f, 0.12f),
-                    Color.black, 0f, age * 0.035f, 0.19f, 2.0f, sunDir, sunColor, ambientColor, fogColor, fogDensity, pedestalAlpha * 0.76f);
+                ApplyTorusProps(pedestalMat, pedestalIsCustom, new Color(0.36f, 0.30f, 0.26f), new Color(0.13f, 0.12f, 0.12f),
+                    Color.black, 0f, age * 0.035f, 0.19f, 2.0f, sunDir, sunColor, ambientColor, fogColor, fogDensity, pedestalAlpha * 0.85f);
             }
             else SetActive(pedestalRnd, false);
 
-            // 9. Four Horizontal Tropospheric Ice-Skirt Condensation Rings
-            float maxCapAlt = 31000f * hScale + site.BurstHeightM * 0.12f;
-            float ringMaxR = Mathf.Max(kin.StemRadius * 2.2f, kin.CapRadius * 0.95f);
-            for (int i = 0; i < IceSkirtCount; i++)
-            {
-                float ringAge = age - IceSkirtStartTimes[i] * hScale;
-                float fadeIn = Scalar.SmoothStep(0f, 6f * hScale, ringAge);
-                float fadeOut = 1f - Scalar.SmoothStep(34f * hScale, 92f * hScale, ringAge);
-                float ringAlpha = fadeIn * fadeOut * 0.72f * globalFade;
-                if (ringAlpha > 0.004f)
-                {
-                    SetActive(iceSkirtRnds[i], true);
-                    float ringAlt = groundLocalY + maxCapAlt * IceSkirtHeightFracs[i];
-                    float ringR = Mathf.Min(kin.StemRadius * 1.45f + ringAge * 48f * yScale, ringMaxR);
-                    iceSkirtXfs[i].position = new Vector3(gzLocal.x, ringAlt, gzLocal.z);
-                    iceSkirtXfs[i].localScale = new Vector3(ringR, Mathf.Max(200f, 550f * hScale), ringR);
-                    ApplyShockProps(iceSkirtMats[i], iceSkirtIsCustom[i], new Color(1.18f, 1.25f, 1.36f, 1f),
-                        ringAlpha, 1.8f, 5.0f + i * 1.2f, scrollTime * 0.55f + i * 0.21f, 35f, 2f, groundLocalY);
-                }
-                else SetActive(iceSkirtRnds[i], false);
-            }
         }
+
+        // 9. Stacked tropospheric ice-skirt / condensation rings: four full-strength rings in legacy mode, or three subtle
+        // rings stacked at 0.43/0.59/0.75 of cap altitude around the raymarched volumetric stem.
+        UpdateIceSkirts(age, gzLocal, groundLocalY, kin, globalFade, scrollTime, volumetricActive);
 
         // 8. Vertical Mach-Stem Wall (Airburst), legacy only like the meshes above: the volumetric plume writes no depth, so
         // the wall's far side drew over it as a hard flat line, a grey "drum" under an airburst (2026-12-09).
@@ -399,12 +387,16 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         }
         else SetActive(machWallRnd, false);
 
-        // 10. Water-Burst Spray Column (legacy only) & Base Surge Wall (ground-level splash)
+        // 10. Water-Burst Spray Column & Base Surge Wall (ground-level splash). Volumetric mode keeps a slimmer, dimmer
+        // column so it complements the FlightCloud water plume instead of hiding it.
         if (site.IsWaterBurst)
         {
-            float colAlpha = !volumetricActive ? Scalar.SmoothStep(0.3f, 3.5f, age) * (1f - Scalar.SmoothStep(60f, 190f, age)) * globalFade : 0f;
-            float colHeight = Mathf.Min(kin.CapAltitude * 0.85f, age * 460f * hScale + 300f * yScale);
-            float colRadius = (1800f + 1600f * Scalar.SmoothStep(0f, 40f, age)) * yScale;
+            float colAlpha = Scalar.SmoothStep(0.3f, 3.5f, age) * (1f - Scalar.SmoothStep(60f, 190f, age)) * globalFade
+                * (volumetricActive ? 0.60f : 1f);
+            float colHeight = Mathf.Min(kin.CapAltitude * 0.85f, age * 460f * hScale + 300f * yScale)
+                * (volumetricActive ? 0.88f : 1f);
+            float colRadius = (1800f + 1600f * Scalar.SmoothStep(0f, 40f, age)) * yScale
+                * (volumetricActive ? 0.86f : 1f);
             if (colAlpha > 0.004f && colHeight > 20f)
             {
                 SetActive(waterColumnRnd, true);
@@ -437,9 +429,72 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         UpdateParticles(age, groundOrigin, kin, globalFade, volumetricActive);
     }
 
+    // Stacked stem condensation rings. Legacy mode keeps four full-strength tropospheric skirts; the volumetric path layers
+    // three subtle rings (0.43/0.59/0.75 of cap altitude, ~0.38x legacy alpha and scroll, radius tied to stem/cap) so they
+    // complement the raymarched column without overpowering it, and fade out by the early minutes as in Arkansas/Truckee.
+    private void UpdateIceSkirts(float age, Vector3 gzLocal, float groundLocalY, in Sa74CloudSample kin,
+        float globalFade, float scrollTime, bool volumetricActive)
+    {
+        float maxCapAlt = 31000f * hScale + site.BurstHeightM * 0.12f;
+        float ringMaxR = volumetricActive
+            ? Mathf.Max(kin.StemRadius * 2.0f, kin.CapRadius * 0.62f)
+            : Mathf.Max(kin.StemRadius * 2.2f, kin.CapRadius * 0.95f);
+        float overlay = volumetricActive ? 0.38f : 1f;
+        float fadeStart = volumetricActive ? 40f : 34f;
+        float fadeEnd = volumetricActive ? 104f : 92f;
+        int firstRing = volumetricActive ? 1 : 0;
+        Color ringColor = volumetricActive ? new Color(1.16f, 1.18f, 1.22f, 1f) : new Color(1.18f, 1.25f, 1.36f, 1f);
+        for (int i = 0; i < IceSkirtCount; i++)
+        {
+            if (i < firstRing)
+            {
+                SetActive(iceSkirtRnds[i], false);
+                continue;
+            }
+            float ringAge = age - IceSkirtStartTimes[i] * hScale;
+            float fadeIn = Scalar.SmoothStep(0f, 6f * hScale, ringAge);
+            float fadeOut = 1f - Scalar.SmoothStep(fadeStart * hScale, fadeEnd * hScale, ringAge);
+            float ringAlpha = fadeIn * fadeOut * 0.72f * overlay * globalFade;
+            if (ringAlpha > 0.004f)
+            {
+                SetActive(iceSkirtRnds[i], true);
+                float ringAlt;
+                float ringR;
+                float ringThickness;
+                if (volumetricActive)
+                {
+                    ringAlt = groundLocalY + Mathf.Max(kin.StemBaseGap + 500f * yScale, kin.CapAltitude * IceSkirtHeightFracs[i]);
+                    ringR = Mathf.Min(kin.StemRadius * 1.35f + ringAge * 32f * yScale, ringMaxR);
+                    ringThickness = Mathf.Max(160f, 420f * hScale);
+                }
+                else
+                {
+                    ringAlt = groundLocalY + maxCapAlt * IceSkirtHeightFracs[i];
+                    ringR = Mathf.Min(kin.StemRadius * 1.45f + ringAge * 48f * yScale, ringMaxR);
+                    ringThickness = Mathf.Max(200f, 550f * hScale);
+                }
+                iceSkirtXfs[i].position = new Vector3(gzLocal.x, ringAlt, gzLocal.z);
+                iceSkirtXfs[i].localScale = new Vector3(ringR, ringThickness, ringR);
+                ApplyShockProps(iceSkirtMats[i], iceSkirtIsCustom[i], ringColor,
+                    ringAlpha, 1.8f, 5.0f + i * 1.2f,
+                    scrollTime * (volumetricActive ? 0.22f : 0.55f) + i * 0.21f, 35f, 2f, groundLocalY);
+            }
+            else SetActive(iceSkirtRnds[i], false);
+        }
+    }
+
     private void UpdateParticles(float age, Vector3 groundOrigin, in Sa74CloudSample kin, float globalFade, bool volumetricActive)
     {
         float pScale = FxBus.Scales.Particles;
+        float landCoupling = 0f;
+        if (!site.IsWaterBurst)
+        {
+            float couplingYieldKt = site.YieldKilotons > 1f ? site.YieldKilotons : Sa74BlastShape.DefaultYieldKt;
+            Sa74CraterProfile couplingProfile = Sa74Effects.CraterProfile(couplingYieldKt, site.BurstHeightM);
+            float contactLip = Sa74Effects.CraterProfile(couplingYieldKt, 0f).LipRadiusM + 1f;
+            float craterContact = Mathf.Clamp01(couplingProfile.LipRadiusM / contactLip);
+            landCoupling = craterContact * Scalar.SmoothStep(0.01f, 0.04f, craterContact);
+        }
 
         // Layer 1: Pre-shock thermal popcorn smoke wisps (land, 0.4s..14s)
         if (popcornPs != null)
@@ -450,32 +505,32 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             popcornEmit.rateOverTimeMultiplier = popRate * 32f * pScale;
         }
 
-        // Layer 2: Supersonic pyroclastic base-surge dust skirt (legacy only when volumetric clouds are active)
+        // Layer 2: Supersonic pyroclastic base-surge dust skirt. Surface/low airbursts throw a broad pale grey-tan skirt
+        // (0.75-0.82x overlay in volumetric mode, larger radius and alpha); optimal airbursts keep only a clean light dusting.
         if (baseSurgePs != null)
         {
-            if (volumetricActive)
-            {
-                baseSurgeEmit.rateOverTimeMultiplier = 0f;
-                StopPs(baseSurgePs);
-            }
-            else
-            {
-                if (!baseSurgePs.isPlaying) baseSurgePs.Play();
-                float surgeRate = Scalar.SmoothStep(0.5f, 3.5f, age) * (1f - Scalar.SmoothStep(38f, 110f, age)) * globalFade;
-                baseSurgePs.transform.position = groundOrigin + Vector3.up * 18f;
-                baseSurgeShape.radius = Mathf.Clamp(kin.PedestalRadius * 0.82f + age * 85f * yScale, 800f, 22000f);
-                baseSurgeMain.startColor = site.IsWaterBurst
-                    ? new Color(0.84f, 0.90f, 0.94f, 0.55f)
-                    : new Color(0.46f, 0.39f, 0.33f, 0.65f);
-                baseSurgeEmit.rateOverTimeMultiplier = surgeRate * 48f * pScale;
-            }
+            float surgeOverlay = volumetricActive
+                ? (site.IsWaterBurst ? 0.58f : Mathf.Lerp(0.42f, 0.82f, landCoupling))
+                : 1f;
+            if (!baseSurgePs.isPlaying) baseSurgePs.Play();
+            float surgeRate = Scalar.SmoothStep(0.5f, 3.5f, age) * (1f - Scalar.SmoothStep(38f, 110f, age)) * globalFade;
+            float surgeRadiusBoost = 1f + 0.12f * landCoupling;
+            baseSurgePs.transform.position = groundOrigin + Vector3.up * 18f;
+            baseSurgeShape.radius = Mathf.Clamp((kin.PedestalRadius * 0.82f + age * 85f * yScale) * surgeRadiusBoost, 800f, 22000f);
+            baseSurgeMain.startColor = site.IsWaterBurst
+                ? new Color(0.84f, 0.90f, 0.94f, 0.55f * surgeOverlay)
+                : new Color(0.67f, 0.61f, 0.53f, 0.64f * surgeOverlay * (0.85f + 0.25f * landCoupling));
+            baseSurgeEmit.rateOverTimeMultiplier = surgeRate * 48f * pScale * surgeOverlay;
         }
 
-        // Layer 3: Ballistic molten ejecta arcs (surface land bursts only)
+        // Layer 3: Ballistic molten ejecta arcs (land bursts with ground coupling: full on contact, partial for low airbursts)
         if (ejectaPs != null)
         {
-            bool surfaceLand = !site.IsWaterBurst && site.BurstHeightM <= 250f;
-            float ejRate = surfaceLand ? Scalar.SmoothStep(0.1f, 0.9f, age) * (1f - Scalar.SmoothStep(4.5f, 11f, age)) * globalFade : 0f;
+            // Fade out negligible coupling so optimal/high airbursts stay clean while low airbursts throw partial ejecta.
+            float ejectaCoupling = landCoupling;
+            float ejRate = ejectaCoupling > 0f
+                ? Scalar.SmoothStep(0.1f, 0.9f, age) * (1f - Scalar.SmoothStep(4.5f, 11f, age)) * globalFade * ejectaCoupling
+                : 0f;
             ejectaPs.transform.position = groundOrigin + Vector3.up * 12f;
             ejectaShape.radius = 1200f * yScale;
             ejectaMain.startSpeed = new ParticleSystem.MinMaxCurve(180f * yScale, 520f * yScale);
@@ -502,44 +557,33 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             waterMistEmit.rateOverTimeMultiplier = mistRate * 40f * pScale;
         }
 
-        // Layer 6 & 7: Solid billboard mushroom puff clusters (disabled when volumetric clouds are active)
+        // Layer 6 & 7: Billowing mushroom puff clusters. Volumetric clouds blend in faint cap-skirt and stem-collar
+        // overlays to enrich the raymarched silhouette and stem edge.
         if (capSkirtPuffsPs != null)
         {
-            if (volumetricActive)
-            {
-                capSkirtEmit.rateOverTimeMultiplier = 0f;
-                StopPs(capSkirtPuffsPs);
-            }
-            else
-            {
-                if (!capSkirtPuffsPs.isPlaying) capSkirtPuffsPs.Play();
-                float skirtRate = Scalar.SmoothStep(4f, 20f, age) * (1f - 0.45f * Scalar.SmoothStep(260f, 750f, age)) * globalFade;
-                capSkirtPuffsPs.transform.position = new Vector3(groundOrigin.x, groundLocalY + kin.CapAltitude - kin.CapHeight * 0.24f, groundOrigin.z);
-                capSkirtShape.radius = Mathf.Clamp(kin.CapRadius * 0.72f, 400f, 16000f);
-                float puffScale = Mathf.Clamp(kin.CapRadius * 0.16f, 260f, 1450f);
-                capSkirtMain.startSize = new ParticleSystem.MinMaxCurve(puffScale * 0.65f, puffScale * 1.25f);
-                capSkirtEmit.rateOverTimeMultiplier = skirtRate * 34f * pScale;
-            }
+            float capOverlay = volumetricActive ? 0.42f : 1f;
+            if (!capSkirtPuffsPs.isPlaying) capSkirtPuffsPs.Play();
+            float skirtRate = Scalar.SmoothStep(4f, 20f, age) * (1f - 0.45f * Scalar.SmoothStep(260f, 750f, age)) * globalFade;
+            capSkirtPuffsPs.transform.position = new Vector3(groundOrigin.x, groundLocalY + kin.CapAltitude - kin.CapHeight * 0.24f, groundOrigin.z);
+            capSkirtShape.radius = Mathf.Clamp(kin.CapRadius * 0.72f, 400f, 16000f);
+            float puffScale = Mathf.Clamp(kin.CapRadius * 0.16f, 260f, 1450f);
+            capSkirtMain.startSize = new ParticleSystem.MinMaxCurve(puffScale * 0.65f, puffScale * 1.25f);
+            capSkirtMain.startColor = new Color(0.86f, 0.82f, 0.76f, 0.48f * capOverlay);
+            capSkirtEmit.rateOverTimeMultiplier = skirtRate * 34f * pScale * capOverlay;
         }
 
         if (stemCollarPuffsPs != null)
         {
-            if (volumetricActive)
-            {
-                stemCollarEmit.rateOverTimeMultiplier = 0f;
-                StopPs(stemCollarPuffsPs);
-            }
-            else
-            {
-                if (!stemCollarPuffsPs.isPlaying) stemCollarPuffsPs.Play();
-                float collarRate = Scalar.SmoothStep(5f, 22f, age) * (1f - 0.45f * Scalar.SmoothStep(240f, 700f, age)) * globalFade;
-                float collarY = groundLocalY + Mathf.Lerp(kin.StemBaseGap, kin.CapAltitude, 0.56f);
-                stemCollarPuffsPs.transform.position = new Vector3(groundOrigin.x, collarY, groundOrigin.z);
-                stemCollarShape.radius = Mathf.Clamp(kin.StemRadius * 1.05f, 350f, 5200f);
-                float collarScale = Mathf.Clamp(kin.StemRadius * 0.34f, 220f, 950f);
-                stemCollarMain.startSize = new ParticleSystem.MinMaxCurve(collarScale * 0.70f, collarScale * 1.35f);
-                stemCollarEmit.rateOverTimeMultiplier = collarRate * 30f * pScale;
-            }
+            float collarOverlay = volumetricActive ? 0.26f : 1f;
+            if (!stemCollarPuffsPs.isPlaying) stemCollarPuffsPs.Play();
+            float collarRate = Scalar.SmoothStep(5f, 22f, age) * (1f - 0.45f * Scalar.SmoothStep(240f, 700f, age)) * globalFade;
+            float collarY = groundLocalY + Mathf.Lerp(kin.StemBaseGap, kin.CapAltitude, 0.56f);
+            stemCollarPuffsPs.transform.position = new Vector3(groundOrigin.x, collarY, groundOrigin.z);
+            stemCollarShape.radius = Mathf.Clamp(kin.StemRadius * 1.05f, 350f, 5200f);
+            float collarScale = Mathf.Clamp(kin.StemRadius * 0.34f, 220f, 950f);
+            stemCollarMain.startSize = new ParticleSystem.MinMaxCurve(collarScale * 0.70f, collarScale * 1.35f);
+            stemCollarMain.startColor = new Color(0.38f, 0.34f, 0.32f, 0.56f * collarOverlay);
+            stemCollarEmit.rateOverTimeMultiplier = collarRate * 30f * pScale * collarOverlay;
         }
     }
 
@@ -607,6 +651,12 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         machWallMat = CreateMaterial("Sa74_MachWall", shockShader, true, out machIsCustom, new Color(1.1f, 1.08f, 1.04f, 0.65f), fbmTex, null);
         waterColumnMat = CreateMaterial("Sa74_WaterCol", torusShader, true, out waterColIsCustom, new Color(0.88f, 0.94f, 0.98f, 0.9f), fbmTex, cauliTex);
         waterSurgeMat = CreateMaterial("Sa74_WaterSurge", shockShader, true, out waterSurgeIsCustom, new Color(0.95f, 1.0f, 1.06f, 0.75f), fbmTex, null);
+        if (waterColIsCustom && waterColumnMat.HasProperty(PropColumn))
+        {
+            // Use the column branch so the spray fades into the sea surface and writes no depth into the volumetric plume.
+            waterColumnMat.SetFloat(PropColumn, 1f);
+            waterColumnMat.SetFloat(ShaderIds.ZWrite, 0f);
+        }
 
         fireballRnd = SpawnPart("Fireball", sharedIcosphere, fireballMat, out fireballXf);
         ionHaloRnd = SpawnPart("IonHalo", sharedIcosphere, ionHaloMat, out ionHaloXf);
@@ -680,8 +730,62 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         return mat;
     }
 
+    // Effective radiating temperature of the fireball across Glasstone & Dolan's double flash: ~8200 K prompt peak,
+    // collapse to the ~3000 K minimum near 0.1x the thermal peak time, reheat to ~7500 K at the second maximum,
+    // then exponential cooling (matching ThermalPulse's decay tau) toward a ~1300 K ember tail.
+    private static float FireballTemperatureK(float age, float yieldKt)
+    {
+        if (!Scalar.IsFinite(age) || age <= 0f) return 8200f;
+        float w = Scalar.IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        float tPeak2 = Mathf.Max(0.02f, Sa74Flash.ThermalPeakSeconds(w));
+        const float PromptK = 8200f, MinimumK = 3000f, SecondPeakK = 7500f, TailK = 1300f;
+        float tMin = Mathf.Min(tPeak2 * 0.5f, Mathf.Clamp(0.10f * tPeak2, 0.08f, 1.0f));
+        if (age < tMin)
+        {
+            float tauPrompt = Mathf.Max(0.015f, tMin * 0.42f);
+            float edge = Mathf.Exp(-tMin / tauPrompt);
+            float frac = Mathf.Clamp01((Mathf.Exp(-age / tauPrompt) - edge) / Mathf.Max(1e-5f, 1f - edge));
+            return MinimumK + (PromptK - MinimumK) * frac;
+        }
+        if (age < tPeak2) return Mathf.Lerp(MinimumK, SecondPeakK, Scalar.SmoothStep(tMin, tPeak2, age));
+        float tauCool = Mathf.Max(3f, tPeak2 * 2.05f);
+        return TailK + (SecondPeakK - TailK) * Mathf.Exp(-(age - tPeak2) / tauCool);
+    }
+
+    // Normalized warm fireball chroma (max channel 1) matched to period frames (#fff6d8 -> #ffb347 -> #e0451f -> #5a1010):
+    // 1000 K ember red -> 3000 K deep orange -> 5000 K warm gold-cream -> 6500-9000 K warm white, never pale blue.
+    private static Color BlackbodyChroma(float kelvin)
+    {
+        float k = Mathf.Clamp(kelvin, 1000f, 9000f);
+        Color c;
+        if (k < 1500f) c = Color.Lerp(new Color(1f, 0.13f, 0.02f, 1f), new Color(1f, 0.24f, 0.05f, 1f), (k - 1000f) / 500f);
+        else if (k < 3000f) c = Color.Lerp(new Color(1f, 0.24f, 0.05f, 1f), new Color(1f, 0.55f, 0.20f, 1f), (k - 1500f) / 1500f);
+        else if (k < 5000f) c = Color.Lerp(new Color(1f, 0.55f, 0.20f, 1f), new Color(1f, 0.86f, 0.68f, 1f), (k - 3000f) / 2000f);
+        else if (k < 6500f) c = Color.Lerp(new Color(1f, 0.86f, 0.68f, 1f), new Color(1f, 0.95f, 0.86f, 1f), (k - 5000f) / 1500f);
+        else c = Color.Lerp(new Color(1f, 0.95f, 0.86f, 1f), new Color(1f, 0.96f, 0.88f, 1f), (k - 6500f) / 2500f);
+        c.a = 1f;
+        return c;
+    }
+
+    // Maps effective temperature to HDR core/mid/limb colours within the shader's 10 HDR ceiling: clipped warm-white core,
+    // gold-orange mid shell and a deep orange-red rim (rim chroma sampled at 0.30x effective temperature).
+    private static void BuildFireballPalette(float tempK, out Color core, out Color mid, out Color limb)
+    {
+        float t = Scalar.IsFinite(tempK) ? tempK : 1500f;
+        float heat = Mathf.Clamp01(Mathf.InverseLerp(1200f, 8000f, t));
+        Color chroma = BlackbodyChroma(t);
+        Color rimChroma = BlackbodyChroma(t * 0.30f);
+        float coreGain = Mathf.Lerp(2.8f, 6.8f, heat);
+        float midGain = Mathf.Lerp(1.4f, 4.4f, heat);
+        float limbGain = Mathf.Lerp(0.9f, 2.8f, heat);
+        core = new Color(chroma.r * coreGain, chroma.g * coreGain, chroma.b * coreGain, 1f);
+        Color midChroma = Color.Lerp(chroma, rimChroma, 0.80f);
+        mid = new Color(midChroma.r * midGain, midChroma.g * midGain, midChroma.b * midGain, 1f);
+        limb = new Color(rimChroma.r * limbGain, rimChroma.g * limbGain, rimChroma.b * limbGain, 1f);
+    }
+
     private static void ApplyFireballProps(Material mat, bool isCustom, float age, float flashPhase, float ionStrength,
-        float emission, float alpha, float groundY)
+        float emission, float alpha, float groundY, Color coreColor, Color midColor, Color limbColor)
     {
         if (mat == null) return;
         if (!isCustom)
@@ -691,13 +795,10 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, col);
             return;
         }
-        // Yellow-white while the ball is hot (it radiates near 6000 K at its second maximum), cooling to orange and red by ~30 s;
-        // a red limb from the start bloomed pink.
-        float cooled = Scalar.SmoothStep(6f, 30f, age);
-        mat.SetColor(PropColorCore, new Color(8.0f, 7.6f, 6.8f, 1f));
-        mat.SetColor(PropColorMid, Color.Lerp(new Color(6.2f, 3.3f, 0.95f, 1f), new Color(4.6f, 1.85f, 0.36f, 1f), cooled));
-        mat.SetColor(PropColorLimb, Color.Lerp(new Color(2.6f, 0.62f, 0.14f, 1f), new Color(1.1f, 0.16f, 0.04f, 1f), cooled));
-        mat.SetColor(PropColorIon, new Color(1.8f, 1.1f, 6.5f, 1f));
+        mat.SetColor(PropColorCore, coreColor);
+        mat.SetColor(PropColorMid, midColor);
+        mat.SetColor(PropColorLimb, limbColor);
+        mat.SetColor(PropColorIon, new Color(1.5f, 0.95f, 4.2f, 1f));
         mat.SetFloat(PropEmission, emission);
         mat.SetFloat(PropAge, age);
         mat.SetFloat(PropFlashPhase, flashPhase);
@@ -1001,7 +1102,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
     private static void EnsureSharedAssets()
     {
         if (sharedIcosphere == null) sharedIcosphere = BuildIcosphere(4);
-        if (sharedTorus == null) sharedTorus = BuildPolarTorus(72, 40, 0.64f, 0.36f);
+        if (sharedTorus == null) sharedTorus = BuildPolarTorus(96, 48, 0.64f, 0.36f);
         if (sharedOvershoot == null) sharedOvershoot = BuildOblateDisc(48, 14, 0.44f, 0.5f);
         if (sharedStem == null) sharedStem = BuildFlaredStem(56, 24, false);
         if (sharedPedestal == null) sharedPedestal = BuildFlaredStem(56, 20, true);

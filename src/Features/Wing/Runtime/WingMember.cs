@@ -160,7 +160,7 @@ internal static class CountermeasureAccess
         }
         catch (Exception e)
         {
-            reason = e.GetType().Name + " - " + e.Message;
+            reason = e.GetType().Name + ": " + e.Message;
             return false;
         }
     }
@@ -202,7 +202,7 @@ internal sealed class RadarJammerPulser
         }
         catch (Exception e)
         {
-            Report(aircraft, "Could not activate ECM on ", e.GetType().Name + " - " + e.Message);
+            Report(aircraft, "Could not activate ECM on ", e.GetType().Name + ": " + e.Message);
             return false;
         }
         finally

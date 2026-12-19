@@ -58,7 +58,7 @@ internal sealed class BlackoutVisuals : MonoBehaviour
             {
                 VanguardHudFeeds.DeclareChannel(Channel, "BLACKOUT");
                 HudBus.Notice(Channel, inside ? HudTone.Warning : HudTone.Info,
-                    inside ? "GRAPHITE SHORT — ELECTRONICS JAMMED" : "BLACKOUT CLOUD DEPLOYED",
+                    inside ? "GRAPHITE SHORT. ELECTRONICS JAMMED" : "BLACKOUT CLOUD DEPLOYED",
                     inside ? "EXIT 350 M FILAMENT ZONE" : "350 M FILAMENT SHORT · 30 S");
             }
         }

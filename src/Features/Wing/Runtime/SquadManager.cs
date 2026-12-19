@@ -175,7 +175,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
     {
         if (!MissionProfile.AllowsModule("squad")) return "Squad / ace hunts is switched off for this mission.";
         if (tier < 1 || tier > 5) return "Select a tier from 1 to 5.";
-        if (!GameAccess.IsServer()) return "Host only: remote clients cannot spawn hunting wings.";
+        if (!GameAccess.IsServer()) return "Host only. Remote clients cannot spawn hunting wings.";
         MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
         if (!MissionManager.IsRunning || mission == null || !ReferenceEquals(missionIdentity, MissionManager.CurrentMission))
             return "Wait for a running mission.";
@@ -535,7 +535,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
             Outcome = HuntOutcome.Hunting, DebugSpawn = debugTier != 0,
         };
         hunts.Add(hunt); career.Rules.Begin();
-        Notice(career, hunt.Symbol + " " + hunt.Wing + " / " + callsign + " — HUNT ACTIVE. Tier " + tier + ", " + aircraft.Length + " aircraft.",
+        Notice(career, hunt.Symbol + " " + hunt.Wing + " / " + callsign + ". HUNT ACTIVE. Tier " + tier + ", " + aircraft.Length + " aircraft.",
             callsign, returns > 0 ? "Same aircraft signature. We finish the intercept this time. Stay together." : "Priority aircraft assigned. Flight, maintain pursuit. Do not split the formation.");
         WingLog.Logger?.LogInfo("[Squad] Ace hunt spawned: " + hunt.Wing + ", tier " + tier + ", members " + aircraft.Length + ".");
         return true;
@@ -580,7 +580,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
                 if (hunt.ChatterCount < 2 && now >= hunt.NextChatter)
                 {
                     hunt.NextChatter = now + 60f; hunt.ChatterCount++;
-                    Notice(hunt.Owner, hunt.Symbol + " " + hunt.Wing + " — HUNT ACTIVE. " + hunt.Alive + " aircraft remaining.",
+                    Notice(hunt.Owner, hunt.Symbol + " " + hunt.Wing + ". HUNT ACTIVE. " + hunt.Alive + " aircraft remaining.",
                         hunt.Callsign, hunt.ChatterCount == 1 ? "Maintain pursuit on the priority aircraft. Keep mutual support." :
                         hunt.Alive < hunt.SpawnedCount ? "We have lost an aircraft. Close the formation. Maintain pursuit." : "Priority remains unchanged. Continue the intercept. Stay together.");
                 }
@@ -591,7 +591,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
             if (!hunt.EjectionAnnounced)
             {
                 hunt.EjectionAnnounced = true;
-                Notice(hunt.Owner, hunt.Symbol + " " + hunt.Wing + " ace ejected. MIA — may return stronger.",
+                Notice(hunt.Owner, hunt.Symbol + " " + hunt.Wing + " ace ejected. MIA, may return stronger.",
                     hunt.Callsign, "Punching out. We are not finished.");
             }
             int rIdx = survivingRivals.FindIndex(r => r.Seed == hunt.Seed);
@@ -641,8 +641,8 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         if (career == null) { result.Revision = Revision(result); return result; }
         Pilot seat = AircraftReadout.PrimaryPilot(player.Aircraft);
         result.Pilot = new PilotView(career.Name, career.Callsign,
-            career.Rules.ReplacementPending ? "KIA — successor on next sortie" : seat == null ? "Awaiting aircraft" :
-            seat.dead ? "KIA — respawn available" : seat.ejected ? "EJECTED" : "ACTIVE",
+            career.Rules.ReplacementPending ? "KIA, successor on next sortie" : seat == null ? "Awaiting aircraft" :
+            seat.dead ? "KIA, respawn available" : seat.ejected ? "EJECTED" : "ACTIVE",
             settings.PilotLives.Value == PilotLifeMode.Respawning, career.Rules.Deaths, career.Rules.Generation, career.Background);
         result.Hunt = career.Rules.Hunting;
         result.Heat = !settings.EnemyAceHunts.Value ? SquadSnapshot.NoHeat
@@ -660,7 +660,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
             bool localActive = h.Owner == career && h.Outcome == HuntOutcome.Hunting;
             if ((pass == 0) != localActive) continue;
             string state = h.Outcome == HuntOutcome.Hunting ? "HUNTING" : h.Outcome == HuntOutcome.Defeated
-                ? h.Returned ? "RETURNED" : h.ReturnCandidate && Survived(h.AceId) ? "ACE MIA — MAY RETURN" : "ACE DEFEATED"
+                ? h.Returned ? "RETURNED" : h.ReturnCandidate && Survived(h.AceId) ? "ACE MIA, MAY RETURN" : "ACE DEFEATED"
                 : h.Outcome == HuntOutcome.TargetLost ? "NORMAL OPERATIONS" : "DISENGAGED";
             if (h.Owner == career && h.Outcome == HuntOutcome.Hunting) { result.ActiveIndex = rows.Count; result.HuntId = h.Id; }
             rows.Add(new EnemyWingView(h.Symbol, h.Wing, h.AceName, h.Tier,

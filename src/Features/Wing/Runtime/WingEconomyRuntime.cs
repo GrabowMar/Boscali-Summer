@@ -194,7 +194,7 @@ internal static class WingLoadoutCatalog
     {
         if (into == null) return;
         into.Clear();
-        into.Add(new StoreOption(null, "— EMPTY —", 0, 0f, 0f, 0f, false));
+        into.Add(new StoreOption(null, "EMPTY", 0, 0f, 0f, 0f, false));
         Profile profile = ProfileOf(definition);
         if (profile?.Options == null || index < 0 || index >= profile.Options.Length) return;
         List<MountInfo> options = profile.Options[index];
@@ -242,7 +242,7 @@ internal static class WingLoadoutCatalog
 
     public static StoreOption StoreOn(AircraftDefinition definition, int index, string key)
     {
-        var empty = new StoreOption(null, "— EMPTY —", 0, 0f, 0f, 0f, false);
+        var empty = new StoreOption(null, "EMPTY", 0, 0f, 0f, 0f, false);
         if (string.IsNullOrEmpty(key)) return empty;
         MountInfo info = Lookup(ProfileOf(definition), index, key);
         return info != null ? Project(info) : new StoreOption(key, "UNKNOWN STORE", 0, 0f, 0f, 0f, false, known: false);

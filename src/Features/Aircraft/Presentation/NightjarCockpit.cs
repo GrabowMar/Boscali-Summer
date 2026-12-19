@@ -516,7 +516,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
             }
             if (BusNeedle != null)
             {
-                // This is a nominal 28 V bus on a 0–32 V instrument.
+                // This is a nominal 28 V bus on a 0 to 32 V instrument.
                 float bus = telemetry.Powered ? 28f / 32f : 0f;
                 BusNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * bus, busAxis);
             }

@@ -476,7 +476,7 @@ internal sealed partial class SettingsMfdPanel
 
         flow.Section(AvIcon.Target, MfdStrings.Settings.TacBoard, null);
         ToggleCell(flow, page, MfdStrings.Settings.TacBoardUpper,
-            "Off hides the board and gives back the game's own weapon, countermeasure and power panels.",
+            "Off hides the board and restores the game's own weapon, countermeasure and power panels.",
             () => TacBoardState.Enabled, v => TacBoardState.Enabled = v);
         BoardStrip(flow, page, MfdStrings.Settings.Scope, BoardScopeNames, BoardScopeBriefs,
             () => Array.IndexOf(ScopeModes, TacBoardState.ScopeMode),
@@ -494,7 +494,7 @@ internal sealed partial class SettingsMfdPanel
         BoardRing(flow, look, page, MfdStrings.Settings.Backdrops, () => TacBoardState.Shade, v => TacBoardState.Shade = v, 0f, 1f, .05f, v => AvNum.Percent(v),
             "The soft backdrop behind every block of the HUD. 0% draws none.", () => true, off);
         BoardRing(flow, look, page, MfdStrings.Settings.TextEdge, () => TacBoardState.TextEdge, v => TacBoardState.TextEdge = v, 0f, 0.25f, .01f, v => v < .005f ? MfdStrings.Settings.Off : v.ToString("0.00"),
-            "Hair-thin dark edge round every letter of the HUD so small words stay sharp on bright sky.", () => true, off);
+            "Thin dark edge around every HUD letter. Keeps small text readable on bright sky.", () => true, off);
 
         flow.Section(AvIcon.ListDetails, MfdStrings.Settings.TacBoardParts, null);
         var partsGrid = flow.Add(new SetToggleGrid(flow.Content));
@@ -520,7 +520,7 @@ internal sealed partial class SettingsMfdPanel
             () => TacBoardState.Brow, v => TacBoardState.Brow = v, grid: visorGrid);
         ToggleCell(visor, page, MfdStrings.Settings.VisorPowerOn, "The visor boots when you take the seat.",
             () => TacBoardState.Boot, v => TacBoardState.Boot = v, grid: visorGrid, divider: false);
-        ToggleCell(visor, page, MfdStrings.Settings.FuelThrottleArcs, "Segmented arcs hugging the reticle.",
+        ToggleCell(visor, page, MfdStrings.Settings.FuelThrottleArcs, "Segmented arcs around the reticle.",
             () => TacBoardState.Arcs, v => TacBoardState.Arcs = v, grid: visorGrid, divider: false);
 
         visor.Section(AvIcon.Target, MfdStrings.Settings.WorldMarkers, null);
@@ -560,7 +560,7 @@ internal sealed partial class SettingsMfdPanel
         {
             if (!enabled()) return;
             set(i);
-            Echo(label + " — " + names[i]);
+            Echo(label + ": " + names[i]);
             Changed();
         }));
         bool init = false, lastAvail = false;
@@ -661,7 +661,7 @@ internal sealed partial class SettingsMfdPanel
                         {
                             if (!ch.Available) return;
                             ch.Select(i);
-                            Echo(ch.Label + " — " + ch.Names[i]);
+                            Echo(ch.Label + ": " + ch.Names[i]);
                             Changed();
                         }));
                     void RefreshChoice()
@@ -756,7 +756,7 @@ internal sealed partial class SettingsMfdPanel
         EntryRing(flow, custom, page, MfdStrings.Settings.GlassHue, ui.AvionicsCustomGlassHue, 0f, 360f, 15f, v => Mathf.RoundToInt(v) + "\u00b0",
             "Hue of the panel glass for CUSTOM.");
         PercentRing(flow, custom, page, MfdStrings.Settings.GlassTint, ui.AvionicsCustomGlassTint, 0f, 1f, .05f,
-            "How much of its hue the CUSTOM panel glass carries.");
+            "How strongly the hue tints the CUSTOM panel glass.");
         void RefreshCustom() => custom.SetShown(ui.AvionicsTheme.Value == AvThemeId.Custom);
         RefreshCustom();
         flow.Ticker.Add(page, AvTickRate.Slow, RefreshCustom);

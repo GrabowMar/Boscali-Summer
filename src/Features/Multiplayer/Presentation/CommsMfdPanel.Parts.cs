@@ -64,7 +64,7 @@ internal sealed partial class CommsMfdPanel
             isAll = allSelected;
             allowAll = canAll;
             allHit.Interactable = canAll;
-            AvTip.Set(allBtn.rectTransform, canAll ? "Send calls to everyone in the session." : "The host has disabled the public channel.");
+            AvTip.Set(allBtn.rectTransform, canAll ? "Send calls to everyone in the session." : "The host has disabled the All channel.");
             Restyle();
         }
 
@@ -466,12 +466,12 @@ internal sealed partial class CommsMfdPanel
             hostSilent = silent;
 
             string title = silent
-                ? "Host silent — Boscali Summer required on host"
+                ? "Host silent. Boscali Summer is required on the host."
                 : !isOnline
                     ? "Local station offline"
                     : host
-                        ? "Local station online (Host)"
-                        : "Local station online (Client)";
+                        ? "Local station online as host"
+                        : "Local station online as client";
             string sub = silent
                 ? "Local map marks only · remote stations unavailable"
                 : !isOnline

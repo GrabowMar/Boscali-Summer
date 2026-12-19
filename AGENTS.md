@@ -1,94 +1,56 @@
 # Boscali Summer — Engineering Guide
 
-Mod for *Nuclear Option* (`netstandard2.1`, C# 12, BepInEx 5, HarmonyX, Mirage).
-Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network/NuGet access.
+Mod for *Nuclear Option* 0.35 (`netstandard2.1`, C# 12, BepInEx 5, HarmonyX, Mirage).
+Offline tests are a custom `net8.0` console runner (`tests/BoscaliSummer.Tests`) with Unity/game stubs, not the full mod.
+`README.md` is player-facing; `CHANGELOG.md` is newest-first. No CI/workflow config is tracked—verify locally.
+
+## Workspace, Build & Test
+
+- In the `D:\DEV\nuclear-option` workspace, dot-source `..\..\activate.ps1` (or launch `..\..\shell.cmd`) first: plain `dotnet` may resolve to a runtime-only install, and `nomod` is not on PATH. Activation loads the .NET 8 SDK, offline NuGet cache, and `nomod`; `..\Directory.Build.rsp` supplies `BepInExDir`.
+- `NuGet.Config` clears all package sources. Use `--no-restore` once `obj/`/the package cache is populated; a fresh cache needs one online restore to seed it.
+- `GameDir` is the Nuclear Option install; the mod csproj defaults to the Windows Steam path. Pass `-p:GameDir="<path>"` for other installs (required on Linux; quote Windows paths with spaces). Tests probe `../../../NuclearOption`, `$HOME/NuclearOption`, `/home/antigravity/NuclearOption`, then the Steam default. The mod build requires `GameDir\NuclearOption_Data\Managed\Assembly-CSharp.dll`; tests require `Newtonsoft.Json.dll` there. In this workspace `BepInExDir` comes from `..\Directory.Build.rsp`; outside it, BepInEx must be under `GameDir\BepInEx\core` or passed via `-p:BepInExDir=...`.
+- Commands:
+  ```powershell
+  # All registered test suites (sequential; no filter)
+  dotnet run --project tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj -c Release
+
+  # Full solution (swap in BoscaliSummer.csproj for mod-only)
+  dotnet build BoscaliSummer.sln -c Release -nologo --no-restore -p:GameDir="<path>"
+  ```
+  Expect 0 errors and 0 warnings. The only expected warning is `WarnWhenNoAssetPacks` when `assets\*.bsa` are missing. `ArchitectureGuardTests` has sanity floors tied to the full repo (10 feature dirs, ≥300 patches, etc.) and scans all `src/**/*.cs`, including untracked files.
+- **Test runner has no filter or discovery**: `tests/BoscaliSummer.Tests/Program.cs` ignores `args` and explicitly calls every suite; `Suites/*.cs` only compiles them. To run one suite, temporarily edit `Program.cs`. `TestRepo` locates the repo by walking up to `BoscaliSummer.csproj`; run from inside the repo.
+- **Test source wiring is manual**: `BoscaliSummer.Tests.csproj` compiles a curated list of `src/` files against `UnityStubs` and `CoreRuntimeStubs` (`EnableDefaultItems=false`). Add any new source file used by tests to its `<Compile>` list. The mod project globs `src\**\*.cs`.
+- **Assets**: `assets/*.bsa` are Git-LFS packs; some tests mount them via `BsaIndex` and fail if absent. `dotnet build` only copies existing packs beside the DLL—it never packs them. Asset sources/manifests live in the sibling kit repo `..\nomodkit\mods\boscalisummer` (`assets/assets.toml`, included by `aircraft/*/aircraft.toml` and `vehicles/*/vehicle.toml`; see its `AGENTS.md` and `..\nomodkit\docs\bsa.md`), not here. `nomod asset pack` (also run by `nomod build`) regenerates `assets/*.bsa`; `nomod package` merges them into a single-file player DLL (`BSAPACK1` PE overlay). Keep logical names stable when moving sources.
 
 ## Architecture Map
 
-- **Entrypoint (`src/Plugin.cs`)**: `Plugin.Awake()` loads styles/bundles and calls `BoscaliMod.Start(Logger, Settings, FeatureRegistry.Compose)`. `Plugin.OnDestroy()` disposes the mod. The content bundle (Skylark art, Vanguard weapons, container ship) is loaded and registered by `src/Core/Game/ContentPack.cs` from the `Encyclopedia.AfterLoad` patch; the Blueprinter plugin is not used.
-- **Composition Root (`src/FeatureRegistry.cs` & `src/Core/BoscaliMod.cs`)**:
-  - `FeatureRegistry.Compose` returns the 10 feature modules.
-  - `BoscaliMod` combines `MissionProfileModule`, `CoreEffectsModules`, and the 10 feature modules; resolves `ModuleGraph` topological dependencies (`Dependencies`); validates unique `PatchTypes` ownership; installs `ModuleContext` services, settings, and Mirage messages; and runs deterministic `Rollback` / `OnTeardown` on scene reload or profile toggle.
-- **Core (`src/Core/`)**: Shared engine & avionics infrastructure (zero feature dependencies):
-  - `Ai/` — Pure-C# flight (`Flight/` incl. `GroundOpsMath`), `Tactical/`, `Strategic/`, and `Chatter/`.
-  - `Contracts/` & `State/` — Cross-feature interfaces/bindings (`*State.cs` including `WarState` + thin `TheaterState` compatibility facade, `HudBus`, `CoreStateRegistry`), the 18 OPS authorizations (`AuthorizationCatalog`: Wing earns them, Support honours them; ids are the saved pick bits, never renumber), and `BaseBenefitState` (the wing perks a base's SKILL buildings grant).
-  - `Diagnostics/` — `ModLog.WarnOnce` (256-key bounded) and `PatchGuard.Report` (256-key bounded).
-  - `Game/` — `GameRefs.cs`, `GameAccess`, `BoscaliMission`, `MissionProfile`, `BattleSaves`, `NativeHooks`.
-  - `Lifecycle/` & `Services/` — `SceneLifecycle` (`ISceneService`), `ServiceRegistry`.
-  - `Modules/` & `Settings/` — `FeatureModule`, `ModuleContext`, `ModuleGraph`, `SettingsRegistry`, `SettingsMaintenance`.
-  - `Net/`, `Math/`, `Storage/`, `Util/` — `NetHub`, `SenderThrottle`, `NetText`, `Vec3`, `Scalar`, `Deterministic`.
-  - `Ui/` — Pure style/layout tokens (`Pure/`), `AvionicsUi` widgets (`Fui/`: `AvLay`, `AvPart`, `AvRowChrome`), `MfdPage`.
-  - `Effects/` — `CoreEffectsModules` (`FireDestructionCoreModule`, `PostFxCoreModule`, `ImmersionCoreModule`).
-- **Features (`src/Features/<Name>/`)**: 10 standardized feature modules:
-  - `Aircraft` (ns `Airframes`) — Groza, Nightjar, Skylark, Vanguard weapons/stores, SA-74N.
-  - `Cockpit` — Player autopilot holds/landing, radial menu, HUD board, tuning/QoL.
-  - `Command` — Command map layers, relief terrain, tactical log, MFD chrome.
-  - `Mission` — Scripted scenarios, gamemodes, PMC side, Spooktober, ARES.
-  - `Multiplayer` — Tactical comms, `SessionNet` handshake/overrides, spawn priority, compat.
-  - `Radio` — Broadcast music player and procedural voice chatter.
-  - `Support` — Site-grounded tactical ops (`OpsService`, 4 families: Fires, Space, Cyber, Sof) bound into `WarState` pools, effects, and contracts. A base grows along three paths (`OpsPaths`: COMMAND, OPS, SKILL); the owner's authorizations (`OpsAuthority`) clear its Space/Cyber/SOF tiers (grades 1-3) and give mastery (grades 4-6); its SKILL buildings (`OpsSkillPerks`) grant wing perks. Map layers read the bases through `WarState.OpsBases` (`WarOpsBaseView`, phase from `OpsFobStatus`); the relief chart draws them in `SatelliteInk` and the flat map in `OpsMapLayer`. Map picks (FOB site, OPS target) use the right button like every map tool (`MapPicker` + `MapTool`).
-  - `Theater` — Unified strategic `War` spine (`Domain/War`, `Runtime/War`, `Presentation/War`: `WarModel`, typed `Effect`s, `WarGeneralAi`, `WarSpineService`, `WarNet`, `WarRegimentSteerer`, `WarStateAdapters`, `WarFrontMapLayer`), `NavalFrontService`, `TerritoryControlView`, `Trenches`, `AirSurvival`, `CombatAdjust`, and `UrbanCombat`.
-  - `Wing` — Wingman AI/orders, ground ops, squadron roster, the authorization board (picks earned by score), emblems.
-  - `World` — Custom maps, terrain, sea structures, weather/clouds.
-  - Standard layout per feature:
-    - `Domain/` — Pure C# logic (no `UnityEngine`, `NuclearOption`, or `Mirage`) so `BoscaliSummer.Tests` tests it directly.
-    - `Runtime/` — `MonoBehaviour` scene services (`ISceneService`), Mirage `*Net.cs` handlers, and orchestration.
-    - `Presentation/` — MFD panels (`MfdPage`), HUD overlays, and `AvionicsUi` views.
-    - `Patches/` — Targeted `[HarmonyPatch]` classes registered by `<Feature>Module.cs`.
-    - `Visuals/` (optional) — Shader/mesh helpers. There is no `Assets/` folder: asset files are not in this repo.
-- **Assets (`assets/*.bsa`, never embedded)**: sources and the manifest live in the kit (`nomodkit/mods/boscalisummer/assets/`, `assets.toml`: source file -> logical name; each aircraft's pack is declared in its own `nomodkit/mods/boscalisummer/aircraft/<id>/aircraft.toml`, which `assets.toml` includes). `nomod asset pack` (run by `nomod build`) writes `assets/*.bsa`; the csproj copies them beside the DLL. `nomod package` merges `assets/*.bsa` into a single self-contained `BoscaliSummer.dll` player release via the `BSAPACK1` PE overlay (zero `EmbeddedResource`), while dev builds keep `assets/*.bsa` loose beside the 7 MB DLL. At runtime `Plugin.Awake` calls `AssetStore.Mount()`, `src/Core/Assets/BsaIndex.cs` mounts the overlay (or falls back to adjacent `*.bsa` containers), and code reads by logical name only through `src/Core/Effects/AssetStore.cs` (`Bytes`, `Text`, `Open`, `Bundle`, `Texture`, `Wav`, ...). Format: `nomodkit/docs/bsa.md`.
+- **Entrypoint (`src/Plugin.cs`)**: `Awake` mounts assets, loads avionics styles/bundle, and calls `BoscaliMod.Start(Logger, Settings, FeatureRegistry.Compose)`; `OnDestroy` disposes. `AssetStore.Mount()` prefers a `BSAPACK1` overlay in the loaded DLL and falls back to adjacent `*.bsa`; code reads assets only by logical name via `AssetStore` (`src/Core/Effects/AssetStore.cs`). Blueprinter is not a dependency (its references are Harmony ordering/compat only).
+- **Content pack**: `src/Core/Game/ContentPack.cs` loads/registers `BoscaliSummer.Content.bundle`; it is triggered from Aircraft's `Encyclopedia.AfterLoad` patch (`AirframeCataloguePatches.cs`), not a Core patch.
+- **Composition (`src/FeatureRegistry.cs`, `src/Core/BoscaliMod.cs`)**: `Compose` returns the 10 features filtered by `IsAvailable`; `BoscaliMod` adds `MissionProfileModule` + `CoreEffectsModules`, drops `ClientOnly` modules in batch mode, resolves `ModuleGraph` dependencies, rejects duplicate `PatchTypes` among loaded modules, installs services/settings/Mirage messages, and patches each registered type via `harmony.PatchAll(Type)`.
+- **Lifecycle**: profile changes, failed install, and `Dispose` run `Unpatch`/`Rollback`/`OnTeardown`. Mission prepare/scene reset calls `CoreStateRegistry.ResetAll()` and each `ISceneService.ResetForScene()` in `SceneLifecycle` order—it does **not** run module teardown. Register teardown callbacks in `Install(ModuleContext ctx)` via `ctx.OnTeardown(...)`.
+- **Features (`src/Features/<Name>/`)**: exactly 10 directories: `Aircraft` (namespace `BoscaliSummer.Features.Airframes`; Groza, Nightjar, Skylark, SV-78 Shearwater, KR-37, Vanguard/SA-74N, etc.), `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`. Layout: root `<Feature>Module.cs`/settings; `Domain/` (logic testable without game assemblies; no `NuclearOption`/`Mirage`, though some Domain files use Unity math/value types); `Runtime/` (`MonoBehaviour`/`ISceneService`/`*Net.cs`); `Presentation/` (MFD/HUD/AvionicsUi); `Patches/` (`[HarmonyPatch]`); optional `Visuals/`.
+- **Cross-feature hubs**: `Core/State` bindings and `Core/Contracts` (`ExtensionContracts.cs`). `TheaterState` is still an active hub across Command/Wing/Radio/Cockpit/Theater (only its retired `IWarView` facet is unbound); `WarState` holds strategic-war state. `Wing` earns the 18 OPS authorizations from score (`Core/State/Authorizations.cs`; IDs are saved pick bits—never renumber); `Support` honours them and publishes `BaseBenefitState`.
+- **Support**: four OPS families (Fires/Space/Cyber/Sof), base paths `OpsPaths` COMMAND/OPS/SKILL, `OpsAuthority` clears Space/Cyber/Sof grades 1-3 and grants mastery 4-6, `OpsSkillPerks` grants wing perks. `WarState.OpsBases` feeds the relief/satellite chart (`SatelliteInk.Ops.cs`); the flat `OpsMapLayer` reads active `OpsService` bases; FOB/OPS map picks use right-click `MapPicker` + `MapTool` (`src/Core/Ui/MapControlRects.cs`).
+- **Theater**: strategic `War` spine in `Domain/War`, `Runtime/War`, `Presentation/War` (`WarModel`, typed effects, `WarGeneralAi`, `WarSpineService`, `WarNet`, `WarFrontMapLayer`), plus naval front, territory control, trenches, air survival, combat adjust, and urban combat.
+- **Core (`src/Core/`)**: shared engine/avionics with zero feature references: `Ai` (flight/tactical/strategic/chatter; pure math subsets plus Unity services such as `ThreatPictureService`/`TerrainProbe`), `Contracts`, `State`, `Game` (`GameRefs`, `GameAccess`, `BoscaliMission`, `MissionProfile`, `ContentPack`, `BattleSaves`, `NativeHooks`), `Modules`/`Settings`, `Lifecycle`/`Services`, `Net` (`NetHub`, `SenderThrottle`; `NetText` lives in `SenderThrottle.cs`), `Math`/`Storage`/`Util`, `Ui` (`Pure` tokens/helpers incl. `MapPicker`, `Fui` widgets, `MfdPage`, `MapControlRects.cs`), `Effects` (`AssetStore`, `CoreEffectsModules`), `Assets` (`BsaIndex`, `CompactMeshCodec`).
 
-## Hard Invariants
+## Guarded Invariants
 
-1. **Module Boundaries (`0` violations)**:
-   - `src/Core/**` must NEVER reference `BoscaliSummer.Features.*`.
-   - Feature modules must NEVER reference another feature (`BoscaliSummer.Features.<Other>`); communicate strictly through `src/Core/State/` bindings and `src/Core/Contracts/`.
-2. **Pure `Domain/` Layer**: Keep `Domain/` free of Unity/game types so domain rules compile and run cleanly in `BoscaliSummer.Tests`.
-3. **Unity Object Lifetime (`UNT0006` / `UNT0007` / `UNT0008` / `UNT0029`)**: Never use `?.`, `??`, or `is null` on `UnityEngine.Object` subclasses (`Unit`, `Aircraft`, `Airbase`, `Component`, `GameObject`). Always write explicit `== null` / `!= null`.
-4. **Zero Empty Catch Blocks**: Never leave `catch {}` or silent swallowing catches. Use explicit null/bounds guards or `ModLog.WarnOnce(key, ex)`; Harmony patch boundaries use `PatchGuard.Report(key, ex)`.
-5. **Centralized Reflection (`src/Core/Game/GameRefs.cs`)**: Keep all game, BepInEx, URP, and Mirage internal reflection (`AccessTools`, `Reflect`, `FindMethodByPrefix`, `FindExplicitMethod`) inside `GameRefs.cs`, validated once at boot by `GameRefs.ValidateStartup()`. Never scatter ad-hoc reflection in feature/Core code.
-6. **100% Harmony Patch Registration**: Every non-abstract `[HarmonyPatch]` class in `src/` must be explicitly listed in its owning module's `FeatureModule.PatchTypes` (or Core `PatchTypes`) with `0` unregistered patches and `0` duplicate claims. Never call `Harmony.PatchAll()`.
-7. **Multiplayer & Authority**:
-   - World, economy, and mission state mutations stay host-authoritative (`GameAccess.IsServer()`).
-   - Rate-limit client requests with `SenderThrottle` (`src/Core/Net/SenderThrottle.cs`), clip strings with `NetText.Clip`, hook peer connect via `NetHub.ClientAuthenticated`, and sync host battlefield masks through `SessionNet` + `MissionProfile.ApplyRemoteBattlefieldOverrides` / `ClearRemoteBattlefieldOverrides`.
-8. **Hot-Loop & Allocation Hygiene**: Never call `FindObjectsOfType*`, `FindObjectOfType*`, `Resources.FindObjectsOfTypeAll*`, or `GameObject.Find`, and avoid LINQ / `.ToArray()` allocations inside `Update`, `LateUpdate`, or `FixedUpdate`.
-9. **Deterministic Teardown**: Every singleton, static cache, `Core.State` binding, and `NetHub.ClientAuthenticated` handler installed in `FeatureModule.Install(ModuleContext ctx)` must register cleanup in `ctx.OnTeardown(...)`.
-10. **Version Parity**: `<Version>` in `BoscaliSummer.csproj` must match `Plugin.PluginVersion` in `src/Plugin.cs` (enforced by `CheckPluginVersionMatchesCsproj`).
-11. **No Embedded Assets**: Never add an asset `EmbeddedResource` to the csproj (only the licence/notice texts are embedded); add a line to the kit's `assets.toml` (an aircraft's: its `aircraft/<id>/aircraft.toml`). Logical names are stable ids: moving a source file must not change its name.
+`tests/BoscaliSummer.Tests/Suites/ArchitectureGuardTests.cs` enforces:
 
-## Shortcut Marker Rule
+- **Module boundaries**: `src/Core/**` must never reference `BoscaliSummer.Features.*`; features must never reference another feature namespace; exactly 10 feature directories, each with one `BoscaliSummer.Features.<Segment>` namespace. Cross-feature communication goes through `Core/State` and `Core/Contracts`.
+- **Harmony registration**: every non-abstract `[HarmonyPatch]` class must appear exactly once in its owning module's `PatchTypes` (or Core `PatchTypes`). Feature `*Module.cs` files own by folder; patch-bearing Core/helper files require a new `ownerByRelPath` entry in `ArchitectureGuardTests.cs`. Never call parameterless `Harmony.PatchAll()`; per-type `PatchAll(Type)` is used by `BoscaliMod`.
+- **Catch blocks**: empty or `;`-only catch bodies fail. Use explicit null/bounds guards; at Harmony boundaries use `PatchGuard.Report(key, ex)`, elsewhere `ModLog.WarnOnce(key, ex)` (both are 256-key bounded). Reporting itself is review convention, not guarded.
+- **Hot loops and UI perf**:
+  - Never call `FindObjectsOfType*`, `FindObjectOfType*`, `FindObjectsByType`, `FindAnyObjectByType`, `FindFirstObjectByType`, `Resources.FindObjectsOfTypeAll*`, or `GameObject.Find` in `Update`/`LateUpdate`/`FixedUpdate` (the guard scans explicit-modifier methods).
+  - UI presentation files (`src/Core/Ui/**`, `src/Features/*/Presentation/**`): in hot methods (`Update`, `LateUpdate`, `FixedUpdate`, `OnLate`, `OnBeginCamera`) never call `Canvas.ForceUpdateCanvases()` or `LayoutRebuilder.ForceRebuildLayoutImmediate()`; in `Update`/`LateUpdate`/`FixedUpdate` never call the `Find*` list above and, when the file has `using System.Linq`, never call `.Where`, `.Select`, `.OrderBy`, `.OrderByDescending`, `.ToArray`, or `.ToList`; never use `AddComponent`/`typeof` for `HorizontalLayoutGroup`, `VerticalLayoutGroup`, `GridLayoutGroup`, or `ContentSizeFitter`.
+- **Shortcut markers**: document intentional simplifications with a standalone `// shortcut: <assumption>; <upgrade trigger>` line (not `///`, block comments, or trailing comments; continuation lines must be standalone `//`). The guard accepts markers of ≥20 chars that either contain a `;` after the first 4 chars with ≥8 chars following it, or a whole-word trigger `if|when|until|before|once|upgrade` plus `,` or `;`.
 
-Document any intentional simplification or temporary assumption directly in code:
-```csharp
-// shortcut: <assumption>; <upgrade trigger>
-```
-`ArchitectureGuardTests` parses all `shortcut:` comments in `src/**/*.cs` and fails if an upgrade trigger/condition is omitted.
+## Non-Guarded Conventions
 
-## Build, Test & Verification
-
-`NuGet.Config` keeps restores offline; pass `--no-restore` when building with cached packages:
-
-```bash
-# 1. Run full offline test suite (Core + Architecture Guards + Pure-C# Feature Domain)
-dotnet run --project tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj -c Release
-
-# 2. Build mod DLL only (Release, zero C#/analyzer warnings)
-dotnet build BoscaliSummer.csproj -c Release -nologo --no-restore -p:GameDir=/home/antigravity/NuclearOption
-
-# 3. Build full solution (BoscaliSummer + BoscaliSummer.Tests)
-dotnet build BoscaliSummer.sln -c Release -nologo --no-restore -p:GameDir=/home/antigravity/NuclearOption
-```
-
-Expected results:
-- **Tests (`tests/BoscaliSummer.Tests/`)**: `0 Error(s)`, `0 Warning(s)`, `0 failed` across 10 suites:
-  - Core suites (`ModuleGraphTests`, `SettingsTests`, `FlightAiTests`, `TacticalAiTests`, `StrategicAiTests`, `NetTests`)
-  - `ArchitectureGuardTests` — enforces Core/Feature isolation, 100% `PatchTypes` parity, zero hot-loop `Find*`, zero empty catches, and valid `shortcut:` triggers.
-  - `DomainLogicTests` — exercises pure-C# `GroundOpsMath`, `GarrisonMath`, `Wing/Domain`, `Mission/Domain`, and `Multiplayer/Domain` rules.
-  - `WarSpineTests` & `OpsDomainTests` — exercise the unified `WarModel` / `Effect` strategic spine and 4-family site-grounded `Support` ops domain.
-- **Mod / Solution build**: `0 Error(s)`, `0` C#/analyzer warnings (only the `WarnWhenNoAssetPacks` warning when `assets/*.bsa` are absent; run `nomod asset pack`).
-
-## Pre-Commit Checklist
-
-- Keep pure logic in `Domain/`, Unity adapters in `Runtime/` or `Presentation/`, Harmony hooks in `Patches/`.
-- Register any new `[HarmonyPatch]` in `PatchTypes`; centralize new game reflection in `GameRefs.cs`.
-- Run both `dotnet run --project tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj -c Release` and `dotnet build BoscaliSummer.sln -c Release -nologo --no-restore -p:GameDir=/home/antigravity/NuclearOption` before committing.
+- **Unity object lifetime**: never use `?.`, `??`, `??=`, or `is null` on `UnityEngine.Object` subclasses (`Unit`, `Aircraft`, `Airbase`, `Component`, `GameObject`); write explicit `== null`/`!= null`. `Microsoft.Unity.Analyzers` reports `UNT0007`/`UNT0008`/`UNT0029` as warnings, not errors (`UNT0006` is method-signature, not lifetime). Keep builds at zero warnings.
+- **Reflection**: put new game/engine/BepInEx/URP/Mirage reflection in `src/Core/Game/GameRefs.cs`, validated at boot by `GameRefs.ValidateStartup()`. `Core/Game/Reflect.cs` is the generic helper wrapper; some legacy direct calls exist—don't add more.
+- **Multiplayer**: keep world/economy/mission mutations host-authoritative (`GameAccess.IsServer()`), rate-limit client requests with `SenderThrottle`, clip strings with `NetText.Clip`, hook peers via `NetHub.ClientAuthenticated`, and sync battlefield masks through `SessionNet` + `MissionProfile.ApplyRemoteBattlefieldOverrides`/`ClearRemoteBattlefieldOverrides`.
+- **Teardown**: every singleton, static cache, `Core.State` binding, and `NetHub.ClientAuthenticated` handler installed in `FeatureModule.Install(ModuleContext ctx)` must register cleanup via `ctx.OnTeardown(...)`. Note `WarState.Unbind()` does not clear OPS/base delegates—Support calls `UnbindOps()` separately in `OpsService.TeardownReset`.
+- **Version parity**: `BoscaliSummer.csproj` `<Version>`/`<AssemblyVersion>` must match `Plugin.PluginVersion`/`Plugin.LoaderVersion` in `src/Plugin.cs`; MSBuild target `CheckPluginVersionMatchesCsproj` fails otherwise.
+- **No embedded assets**: only licence/notice texts are `EmbeddedResource`; never embed an asset. Add asset files through the sibling kit manifest (`assets.toml` or aircraft/vehicle TOMLs), keep logical names stable, and let `nomod` produce `assets/*.bsa` (the csproj only copies them).

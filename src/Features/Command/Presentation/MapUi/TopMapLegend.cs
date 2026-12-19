@@ -314,7 +314,7 @@ internal static class TopMapLegend
             if (activeCount <= 0) return;
 
             // swatchOrigins are measured from the root's top-left (matching AvLay.Place), while
-            // swatches uses a centered pivot via AvLay.Fill — anchor explicitly to rect.xMin/yMax.
+            // swatches uses a centered pivot via AvLay.Fill; anchor explicitly to rect.xMin/yMax.
             Rect r = rectTransform.rect;
             Vector2 topLeft = new Vector2(r.xMin, r.yMax);
 

@@ -148,8 +148,8 @@ internal static class TheaterWords
 
     internal static string Phase(TheaterPhase phase, TheaterPhaseNote note) => phase switch
     {
-        TheaterPhase.Awaiting => note == TheaterPhaseNote.NoSteering ? "AWAITING FORCES - GROUND STEERING OFF"
-            : note == TheaterPhaseNote.NoForces ? "AWAITING FORCES - NO GROUP ON THIS EFFORT YET" : "AWAITING FORCES",
+        TheaterPhase.Awaiting => note == TheaterPhaseNote.NoSteering ? "AWAITING FORCES. GROUND STEERING OFF"
+            : note == TheaterPhaseNote.NoForces ? "AWAITING FORCES. NO GROUP ON THIS EFFORT YET" : "AWAITING FORCES",
         TheaterPhase.Forming => "FORMING UP",
         TheaterPhase.Advancing => "ADVANCING",
         TheaterPhase.InContact => "IN CONTACT",

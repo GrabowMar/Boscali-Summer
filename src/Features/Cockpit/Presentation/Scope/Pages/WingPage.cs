@@ -460,7 +460,7 @@ internal sealed class WingPage : ScopePageBase
             case WingState.Defend:
                 if (m.HasThreat)
                 {
-                    if (!ReferenceEquals(replyFor[index], m.ThreatReply)) { replyFor[index] = m.ThreatReply; replyPost[index] = "S - " + (m.ThreatReply ?? "EVADE"); }
+                    if (!ReferenceEquals(replyFor[index], m.ThreatReply)) { replyFor[index] = m.ThreatReply; replyPost[index] = "S, " + (m.ThreatReply ?? "EVADE"); }
                     if (!ReferenceEquals(seekerFor[index], m.ThreatSeeker)) { seekerFor[index] = m.ThreatSeeker; seekerPre[index] = (m.ThreatSeeker ?? "MSL") + " "; }
                     if (float.IsFinite(m.ThreatTtiS))
                         g.FitText(ScopeStr.Cat(seekerPre[index], (int)Math.Ceiling(Math.Max(0f, m.ThreatTtiS)), replyPost[index]), x, y, w, tone);

@@ -45,6 +45,7 @@ internal static class Sa74Store
         context.AddSceneService<Sa74CloudClearance>(63);
         context.AddSceneService<Sa74AftermathFx>(63);
         context.AddSceneService<Sa74BlastAudio>(64);
+        context.AddSceneService<Sa74Exposure>(64);
         context.AddSceneService<Sa74Destruction>(64);
     }
 
@@ -84,7 +85,7 @@ internal static class Sa74Store
         info.costPerRound = Price;
         info.blastDamage = 74000000000f;
         info.pierceDamage = 0f;
-        info.airburstHeight = 4000f;
+        info.airburstHeight = Sa74BlastShape.OptimalBurstHeightM(Sa74BlastShape.DefaultYieldKt);
         info.nuclear = info.strategic = info.missile = true;
         info.bomb = info.cargo = info.troops = info.sling = info.glideBomb = info.laserGuided = false;
 
@@ -511,7 +512,7 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
     {
         if (!GameAccess.IsServer() || Datum.origin == null) return "SA-74N requires active server mission.";
         float w = Mathf.Clamp(yieldKt > 0f ? yieldKt : Sa74BlastShape.DefaultYieldKt, 1000f, 150000f);
-        float burstHeightM = Sa74BlastShape.BurstHeightMeters((byte)burst);
+        float burstHeightM = Sa74BlastShape.BurstHeightMeters((byte)burst, w);
         Vector3 groundLocal = SampleGround(target.ToLocalPosition());
         GlobalPosition targetGlobal = groundLocal.ToGlobalPosition();
 
@@ -1403,42 +1404,142 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
     private void OnDestroy() => Clear();
 }
 
-internal static class Sa74Exposure
+internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
 {
-    internal static int Apply(Vector3 burst, float radius, PersistentID owner)
+    private sealed class PendingTarget
     {
-        if (!GameAccess.IsServer()) return 0;
-        Vector3 eye = burst + Vector3.up * 4f;
-        var exposed = new Dictionary<IDamageable, float>();
-        foreach (Collider collider in Physics.OverlapSphere(eye, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+        internal readonly IDamageable Part;
+        internal readonly Component Component;
+        internal readonly Unit Unit;
+        internal readonly bool IsAircraft;
+        internal readonly float GroundDistance;
+        internal readonly float Health;
+        internal readonly float DamageAmount;
+
+        internal PendingTarget(IDamageable part, Component component, Unit unit, bool isAircraft, float groundDistance, float health, float damageAmount)
         {
-            var part = collider.GetComponentInParent<IDamageable>();
+            Part = part;
+            Component = component;
+            Unit = unit;
+            IsAircraft = isAircraft;
+            GroundDistance = groundDistance;
+            Health = health;
+            DamageAmount = damageAmount;
+        }
+    }
+
+    private sealed class TargetOrder : IComparer<PendingTarget>
+    {
+        internal static readonly TargetOrder Instance = new TargetOrder();
+        public int Compare(PendingTarget a, PendingTarget b) => a.GroundDistance.CompareTo(b.GroundDistance);
+    }
+
+    private sealed class Front
+    {
+        internal Sa74Fallout.Site Site;
+        internal List<PendingTarget> Targets;
+        internal int Cursor;
+    }
+
+    internal static Sa74Exposure Instance { get; private set; }
+    private readonly List<Front> fronts = new List<Front>();
+    private uint epoch;
+
+    private void Awake() { Instance = this; epoch = Sa74Fallout.Epoch; }
+
+    internal static void Begin(Sa74Fallout.Site site, Vector3 burst)
+    {
+        if (!GameAccess.IsServer() || site == null) return;
+        if (Instance == null)
+        {
+            ModLog.WarnOnce("sa74.exposure.missing", "SA-74N exposure front skipped: exposure service is not registered.");
+            return;
+        }
+        Instance.BeginFront(site, burst);
+    }
+
+    private void BeginFront(Sa74Fallout.Site site, Vector3 burst)
+    {
+        if (epoch != Sa74Fallout.Epoch) { ClearFronts(); epoch = Sa74Fallout.Epoch; }
+        for (int i = 0; i < fronts.Count; i++) if (fronts[i].Site.Id == site.Id) return;
+
+        float radius = Sa74Fallout.ShockRadius;
+        Vector3 eye = burst + Vector3.up * 4f;
+        var accepted = new HashSet<IDamageable>();
+        var pending = new List<PendingTarget>();
+        Collider[] colliders = Physics.OverlapSphere(eye, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            Collider collider = colliders[i];
+            if (collider == null) continue;
+            IDamageable part = collider.GetComponentInParent<IDamageable>();
             // Map buildings collapse with the advancing front (Sa74Destruction), not all at once in the flash.
-            if (part == null || part is MapBuilding || exposed.ContainsKey(part)) continue;
+            if (part == null || part is MapBuilding || accepted.Contains(part)) continue;
+            if (part is not Component component || component == null) continue;
             Unit unit = part.GetUnit();
             if (unit != null && (unit.disabled || !unit.IsServer)) continue;
             if (part is UnitPart candidate && (unit == null || candidate.hitPoints <= 0f)) continue;
             Vector3 target = collider.bounds.center;
-            float fraction = Vector3.Distance(eye, target) / radius;
-            if (fraction >= 1f) continue;
+            float dx = target.x - burst.x, dz = target.z - burst.z;
+            float groundDistance = Mathf.Sqrt(dx * dx + dz * dz);
+            if (Vector3.Distance(eye, target) >= radius || groundDistance > radius) continue;
             if (Physics.Linecast(eye, target, out RaycastHit cover, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)
                 && cover.collider != collider && cover.collider.GetComponentInParent<IDamageable>() != part) continue;
 
+            bool isAircraft = unit is Aircraft;
             float health = part is UnitPart nativePart ? Mathf.Max(1f, nativePart.hitPoints) : 100f;
-            // Lethal near ground zero, except aircraft: the delivering bomber is always inside that range at impact.
-            float peak = unit is Aircraft ? .78f : 1.35f;
-            exposed.Add(part, Mathf.Max(1f, health * Mathf.Lerp(peak, .2f, fraction)));
+            float damageAmount = health * Sa74ExposureMath.DamageHealthMultiplier(groundDistance, site.YieldKilotons, site.BurstHeightM, isAircraft);
+            if (damageAmount <= 0f) continue;
+            accepted.Add(part);
+            pending.Add(new PendingTarget(part, component, unit, isAircraft, groundDistance, health, damageAmount));
         }
-        int affected = 0;
-        System.Exception failure = null;
-        foreach (var entry in exposed)
-            if (entry.Key is Component component && component != null)
+        if (pending.Count == 0) return;
+        pending.Sort(TargetOrder.Instance);
+        fronts.Add(new Front { Site = site, Targets = pending });
+    }
+
+    private void Update()
+    {
+        if (fronts.Count == 0) return;
+        if (epoch != Sa74Fallout.Epoch) { ClearFronts(); epoch = Sa74Fallout.Epoch; return; }
+        if (!GameAccess.IsServer()) { ClearFronts(); return; }
+        float now = Time.time;
+        for (int f = fronts.Count - 1; f >= 0; f--)
+        {
+            Front front = fronts[f];
+            float age = Mathf.Max(0f, now - front.Site.Started);
+            float radius = Sa74Fallout.FrontRadius(age, front.Site.YieldKilotons);
+            var owner = new PersistentID { Id = front.Site.Owner };
+            while (front.Cursor < front.Targets.Count)
             {
-                try { entry.Key.TakeDamage(0f, 0f, 1f, 0f, entry.Value, owner); affected++; }
-                catch (System.Exception error) { failure = error; }
+                PendingTarget target = front.Targets[front.Cursor];
+                if (target.GroundDistance > radius) break;
+                front.Cursor++;
+                Component component = target.Component;
+                if (component == null) continue;
+                Unit unit = target.Unit;
+                if (unit != null && (unit.disabled || !unit.IsServer)) continue;
+                if (target.Part is UnitPart unitPart && (unitPart == null || unitPart.hitPoints <= 0f)) continue;
+                try { target.Part.TakeDamage(0f, 0f, 1f, 0f, target.DamageAmount, owner); }
+                catch (Exception error) { Plugin.Logger?.LogWarning("[Vanguard] SA-74N exposure skipped a damage receiver: " + error.Message); }
             }
-        if (failure != null) Plugin.Logger?.LogWarning("[Vanguard] SA-74N exposure skipped a damage receiver: " + failure.Message);
-        return affected;
+            if (front.Cursor >= front.Targets.Count) fronts.RemoveAt(f);
+        }
+    }
+
+    private void ClearFronts() => fronts.Clear();
+
+    internal static void ResetAll()
+    {
+        if (Instance != null) Instance.ClearFronts();
+    }
+
+    public void ResetForScene() => ClearFronts();
+
+    private void OnDestroy()
+    {
+        ClearFronts();
+        if (Instance == this) Instance = null;
     }
 }
 

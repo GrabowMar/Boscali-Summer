@@ -39,7 +39,7 @@ internal static class PilotCareerRules
         int currentPerks = perks != null ? perks.Count : 0;
         string gained = string.Empty;
         for (int i = previousPerks; i < currentPerks; i++)
-            gained += (i == previousPerks ? " — " : ", ") + PilotPerks.Name(perks[i]);
+            gained += (i == previousPerks ? ". Gained " : ", ") + PilotPerks.Name(perks[i]);
         return new AwardOutcome(applied, previousPerks, currentPerks, true, after, gained);
     }
 
@@ -64,7 +64,7 @@ internal static class PilotCareerRules
     }
 
     public static string LossToast(string callsign, string name, WingRank rank, int kills) =>
-        callsign + " (" + name + ") was lost - " + PilotPerks.RankName(rank) + ", " + kills + " kill(s)";
+        callsign + ", " + name + ", was lost. " + PilotPerks.RankName(rank) + ", " + kills + (kills == 1 ? " kill" : " kills");
 
     public static string LossLog(string callsign, int sorties, int xp, string lastAircraft, string lossCause, string killedBy) =>
         "[Pilot] " + callsign + " lost after " + sorties + " sortie(s), " +
@@ -110,9 +110,9 @@ internal static class SarDecisionRules
     }
 
     public static string RescueOutcomeMessage(bool escaped, bool local) =>
-        escaped ? "independent escape — returned to pilot pool"
-        : local ? "local recovery complete — returned to pilot pool"
-        : "rescued — returned to pilot pool";
+        escaped ? "escaped independently and returned to pilot pool"
+        : local ? "was recovered locally and returned to pilot pool"
+        : "was rescued and returned to pilot pool";
 
     public static bool TryRollEscape(bool commando, float random01, float now, out float escapeAt)
     {

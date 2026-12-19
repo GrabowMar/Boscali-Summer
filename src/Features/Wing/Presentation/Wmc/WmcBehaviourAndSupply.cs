@@ -157,18 +157,18 @@ internal sealed class WmcBehaviour : IWmcPage
     private static readonly RowSpec[] TuneSpecs =
     {
         new RowSpec("SHOOT AT", new[] { MfdStrings.Wing.Hold, MfdStrings.Wing.Air, MfdStrings.Wing.Ground, MfdStrings.Wing.Both, MfdStrings.Wing.Cover },
-            new[] { "Hold fire: shoot only when ordered.", "Engage enemy aircraft in range on their own.", "Engage ground targets in range on their own.", "Engage air and ground targets in range on their own.", "Cover: take the one air threat nearest the protected aircraft." }, Kind.Axis, AvIcon.Crosshair, DoctrineAxis.Targets),
-        new RowSpec("RANGE", new[] { MfdStrings.Wing.Value6Km, MfdStrings.Wing.Value12Km }, new[] { "Short: engage what comes within 6 km.", "Long: reach out to 12 km." }, Kind.Axis, AvIcon.Ruler2, DoctrineAxis.Reach),
-        new RowSpec("WEAPONS", new[] { MfdStrings.Wing.Auto, MfdStrings.Wing.Missile, MfdStrings.Wing.Gun, MfdStrings.Wing.NoAG }, new[] { "Every weapon aboard.", "Missiles only: no guns, no bombs.", "Guns only.", "Every weapon, at air targets only (keep the bombs)." }, Kind.Axis, AvIcon.Bomb, DoctrineAxis.Weapons),
-        new RowSpec("RADAR", new[] { MfdStrings.Wing.On, MfdStrings.Wing.Silent, MfdStrings.Wing.Off }, new[] { "Radar on: the wing sees and shares its picture.", "Silent: radar off until engaged (enemy warners stay quiet).", "Off: no radar, no radar-guided shots; they find little on their own." }, Kind.Axis, AvIcon.Radar2, DoctrineAxis.Radar),
-        new RowSpec("MISSILES", new[] { MfdStrings.Wing.HoldSlot, MfdStrings.Wing.Break, MfdStrings.Wing.Press }, new[] { "Incoming missile: stay in formation, flares and chaff only.", "Incoming missile: notch, beam or flare out of it.", "Incoming radar missile while ours is in the air: hold heading (chaff) until it is 3 s out, then break." }, Kind.Missiles, AvIcon.Rocket),
+            new[] { "Shoot only when ordered.", "Engage enemy aircraft in range on their own.", "Engage ground targets in range on their own.", "Engage air and ground targets in range on their own.", "Take the one air threat nearest the protected aircraft." }, Kind.Axis, AvIcon.Crosshair, DoctrineAxis.Targets),
+        new RowSpec("RANGE", new[] { MfdStrings.Wing.Value6Km, MfdStrings.Wing.Value12Km }, new[] { "Engage what comes within 6 km.", "Engage out to 12 km." }, Kind.Axis, AvIcon.Ruler2, DoctrineAxis.Reach),
+        new RowSpec("WEAPONS", new[] { MfdStrings.Wing.Auto, MfdStrings.Wing.Missile, MfdStrings.Wing.Gun, MfdStrings.Wing.NoAG }, new[] { "Every weapon aboard.", "Missiles only, no guns or bombs.", "Guns only.", "Every weapon, at air targets only. Bombs are kept." }, Kind.Axis, AvIcon.Bomb, DoctrineAxis.Weapons),
+        new RowSpec("RADAR", new[] { MfdStrings.Wing.On, MfdStrings.Wing.Silent, MfdStrings.Wing.Off }, new[] { "Radar stays on. The wing sees and shares its picture.", "Radar stays off until engaged. Enemy warners stay quiet.", "No radar and no radar-guided shots. The wing finds little on its own." }, Kind.Axis, AvIcon.Radar2, DoctrineAxis.Radar),
+        new RowSpec("MISSILES", new[] { MfdStrings.Wing.HoldSlot, MfdStrings.Wing.Break, MfdStrings.Wing.Press }, new[] { "On an incoming missile, stay in formation and use flares and chaff only.", "On an incoming missile, notch, beam or flare out of it.", "On an incoming radar missile while ours is in the air, hold heading and chaff until it is 3 s out, then break." }, Kind.Missiles, AvIcon.Rocket),
     };
 
     private static readonly RowSpec[] RuleSpecs =
     {
         new RowSpec("FALL BACK", new[] { MfdStrings.Wing.Never, "1.5 : 1", "2 : 1", "3 : 1" }, new[] { "Never fall back, however outnumbered.", "Fall back into formation facing 1.5 enemy aircraft per fighting wingman.", "Fall back facing 2 enemy aircraft per fighting wingman.", "Fall back facing 3 enemy aircraft per fighting wingman." }, Kind.FallBack, AvIcon.ArrowBackUp),
-        new RowSpec("WINCHESTER", new[] { MfdStrings.Wing.Rejoin, MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "Out of ammunition: rejoin the formation.", "Out of ammunition: land and return to the reserve.", "Out of ammunition: land, rearm and take off again." }, Kind.Winchester, AvIcon.AlertTriangle),
-        new RowSpec("BINGO", new[] { MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "At bingo fuel: land and return to the reserve.", "At bingo fuel: land, refuel and take off again." }, Kind.Bingo, AvIcon.Gauge),
+        new RowSpec("WINCHESTER", new[] { MfdStrings.Wing.Rejoin, MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "Out of ammunition, rejoin the formation.", "Out of ammunition, land and return to the reserve.", "Out of ammunition, land, rearm and take off again." }, Kind.Winchester, AvIcon.AlertTriangle),
+        new RowSpec("BINGO", new[] { MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "At bingo fuel, land and return to the reserve.", "At bingo fuel, land, refuel and take off again." }, Kind.Bingo, AvIcon.Gauge),
         new RowSpec("POWER", new[] { MfdStrings.Wing.Buster, MfdStrings.Wing.Gate }, new[] { "Full power, no afterburner.", "Afterburner allowed." }, Kind.Power, AvIcon.Flame),
         new RowSpec("CALLS", new[] { MfdStrings.Wing.Off, MfdStrings.Wing.Essential, MfdStrings.Wing.Full }, new[] { "No wingman radio calls.", "Emergencies, tactical and status calls only.", "Everything, chatter included." }, Kind.Radio, AvIcon.Radio),
     };
@@ -206,7 +206,7 @@ internal sealed class WmcBehaviour : IWmcPage
         barPart.MinHeight = 28f;
         AvControl[] bar = barPart.Controls;
         saveButton = bar[0]; updateButton = bar[1]; deleteButton = bar[2];
-        nameField = profiles.Add(new WmcNameField(profiles.Content, MfdStrings.Wing.Name, MaxNameChars, CommitName, "The profile's name: Enter keeps it (16 characters at most)."));
+        nameField = profiles.Add(new WmcNameField(profiles.Content, MfdStrings.Wing.Name, MaxNameChars, CommitName, "The profile's name. Enter keeps it (16 characters at most)."));
         nameField.SetShown(false);
         var keys = new[] { "W+1", "W+2", "W+3", "W+4", "W+5", "W+6" };
         keyRow = profiles.Add(new WmcTuneRow(profiles.Content, MfdStrings.Wing.WingKey, keys, PickKey, AvIcon.Bolt));
@@ -243,7 +243,7 @@ internal sealed class WmcBehaviour : IWmcPage
         WingSettings cfg = WingSettings.Instance;
         string now = c.Count == 0 ? "No aircraft assigned to the wing."
             : !host ? (c.Client ? "The host tunes the wing." : "Wing Command is not ready.")
-            : live == null ? "The aircraft in scope fly different settings: tap a profile or a TUNE setting to line them up."
+            : live == null ? "The aircraft in scope fly different settings. Tap a profile or a TUNE setting to make them match."
             : StanceWords.Says(live, FallBackIndex(cfg), cfg != null ? (int)cfg.AfterWinchester.Value : -1, cfg != null ? (int)cfg.AfterBingo.Value : -1);
         if (!string.Equals(now, saysShown, StringComparison.Ordinal)) { saysShown = now; says.Set(now); changed = true; }
         int diff = StanceDiff.Count(nearMask);
@@ -868,7 +868,7 @@ internal sealed class WmcSupply : IWmcPage
         if (key == baseKey) return;
         baseKey = key; int first = basePage * per;
         for (int s = 0; s < per; s++) { Airbase f = first + s < fields.Count ? fields[first + s] : null; baseDef[s] = f; if (f == null) baseList.Hide(s); else BindBase(s, f); }
-        baseList.SetPaging(basePage, pages, (first + 1) + "–" + Mathf.Min(fields.Count, first + per) + " OF " + fields.Count); relayout = true;
+        baseList.SetPaging(basePage, pages, (first + 1) + "-" + Mathf.Min(fields.Count, first + per) + " OF " + fields.Count); relayout = true;
     }
 
     private void BindBase(int slot, Airbase f)
@@ -1157,7 +1157,7 @@ internal sealed class WmcLoadout
         string name = LoadoutWords.Livery(liveries.Count > 0 ? liveries[i].Label : LoadoutWords.Standard);
         liveryValue = liveries.Count > 0 ? name + " · " + (i + 1) + "/" + liveries.Count : name;
         liveryRow.Refresh();
-        string tip = client ? LoadoutWords.ClientWhy : offered ? "The livery this airframe's wingmen wear (STANDARD: the faction's own)."
+        string tip = client ? LoadoutWords.ClientWhy : offered ? "The livery this airframe's wingmen wear. STANDARD is the faction's own."
             : airframe == null ? "Pick an airframe first." : "This faction offers no other livery for it.";
         WmcCtrl.SetControl(liveryRow.Minus, offered && !client);
         AvTip.Set(liveryRow.Rect, tip);

@@ -14,15 +14,15 @@ internal sealed class MegaplaneSettings
     public MegaplaneSettings(SettingsSection section)
     {
         DropFighterKey = section.Shortcut("DropFighterKey", new KeyboardShortcut(KeyCode.Insert),
-            "While flying the KY-44: open the belly bay, swing the next fighter down on its trapeze and release it as a live AI aircraft of your side.");
+            "While flying the KY-44, open the belly bay, swing the next fighter down on its trapeze and release it as a live AI aircraft on your side.");
         RecallFighterKey = section.Shortcut("RecallFighterKey", new KeyboardShortcut(KeyCode.Delete),
-            "While flying the KY-44: recall the released bay fighters. The bay opens and lowers its empty trapezes; the carrier's datalink flies each fighter to a gate behind and below the bay, then up onto the hook (an automated FICON / DARPA Gremlins style capture). Hold course and speed while they dock.");
+            "While flying the KY-44, recall the released bay fighters. The bay opens and lowers its empty trapezes. The carrier's datalink flies each fighter to a gate behind and below the bay, then up onto the hook, an automated capture in the style of FICON and DARPA Gremlins. Hold course and speed while they dock.");
         DefaultPreset = section.Entry("DefaultPreset", 0,
             "Last selected KY-44 Groza role preset (0 = Cargo Groza, 1 = Carrier Groza, 2 = Destroyer Groza).");
         FighterKit = section.Entry("FighterKit", 0,
             "Sortie armament preference for KY-44 Carrier parasite fighters (0 = Standard, 1 = CAP / Air-to-Air, 2 = Strike / Air-to-Ground).");
         CycleTargetsOnFire = section.Entry("CycleTargetsOnFire", false,
-            "Automatically cycle to the next selected target after firing weapons. Can also be toggled live from the radial menu.");
+            "Cycle to the next selected target after firing weapons. Can also be toggled from the radial menu.");
     }
 
     internal static MegaplaneSettings Current;

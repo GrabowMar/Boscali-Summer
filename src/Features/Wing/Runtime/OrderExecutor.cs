@@ -158,7 +158,7 @@ internal static class OrderExecutor
             {
                 var kind = (ReactionKind)(int)o.Number;
                 int n = w.React(kind, who, out string why);
-                return n > 0 ? OrderResult.Acked($"{n} {ReactionManeuver.Words(kind)}" + (why != null ? $" ({why})" : ""))
+                return n > 0 ? OrderResult.Acked($"{n} {ReactionManeuver.Words(kind)}" + (why != null ? $", {why}" : ""))
                     : OrderResult.Refused($"{ReactionManeuver.Label(kind)}: {why}");
             }
             case OrderKind.Eject:
@@ -175,7 +175,7 @@ internal static class OrderExecutor
             case OrderKind.Engage:
             {
                 if (!w.MayEngage(out int hostiles, out int members, who))
-                    return OrderResult.Refused($"Outnumbered {hostiles} to {members} - Engage again to fight anyway");
+                    return OrderResult.Refused($"Outnumbered {hostiles} to {members}. Engage again to fight anyway");
                 int n = w.Engage(who);
                 return n > 0 ? OrderResult.Acked($"{n} engaging") : OrderResult.Refused("Nobody can engage: " + w.WhyNoneFight(who));
             }
@@ -280,7 +280,7 @@ internal static class OrderExecutor
             case OrderKind.NextFamily: w.NextFamily(); return OrderResult.Acked("");
             case OrderKind.SetSpacing: w.SetSpacing((SpacingPreset)(int)o.Number); return OrderResult.Acked("");
             case OrderKind.Stack: w.SetStack(o.Number); return OrderResult.Acked(string.IsNullOrEmpty(o.Text) ? "Stack set" : o.Text);
-            case OrderKind.Afterburner: w.SetAfterburner(o.Flag); return OrderResult.Acked(o.Flag ? "Gate: afterburner allowed" : "Buster: military power, no afterburner");
+            case OrderKind.Afterburner: w.SetAfterburner(o.Flag); return OrderResult.Acked(o.Flag ? "Afterburner allowed" : "Military power, no afterburner");
             case OrderKind.SetOverride:
             {
                 var axis = (DoctrineAxis)(int)o.Number;

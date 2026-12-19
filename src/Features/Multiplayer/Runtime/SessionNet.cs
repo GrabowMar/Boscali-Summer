@@ -538,7 +538,7 @@ internal sealed class SessionNet : MonoBehaviour
                 hostSilentShown = false;
                 NetHub.ServerSilent = false;
                 LogInfo("The host answered the session handshake late; Boscali requests to the host resume.");
-                Notice(HudTone.Ready, "HOST ANSWERED", "Host-run panels and requests are live again.");
+                Notice(HudTone.Ready, "HOST ANSWERED", "Host-run panels and requests work again.");
             }
             hostVersion = message.Version ?? "";
             if (!versionShown && !string.Equals(message.Version, Plugin.PluginVersion, StringComparison.Ordinal))

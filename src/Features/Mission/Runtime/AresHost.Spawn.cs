@@ -187,7 +187,7 @@ internal sealed partial class AresHost
                 AresMath.Rotate(member.X, member.Z, heading, out float dx, out float dz);
                 problem = SpawnOne(spawner, definition, new GlobalPosition(at.x + dx, at.y, at.z + dz), heading, hq, batch) ?? problem;
             }
-            if (missing > 0) problem = missing + " kit member(s) are not in this game build.";
+            if (missing > 0) problem = missing + (missing == 1 ? " kit member is" : " kit members are") + " not in this game build.";
             return Finish(batch, kit.Name, problem);
         }
         List<UnitDefinition> list = Catalog(targetKind);

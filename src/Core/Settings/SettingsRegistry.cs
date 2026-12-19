@@ -22,10 +22,10 @@ internal sealed class CoreSettings
             "The prompt switches this off when you choose never to be asked.");
         MissionDisabledModules = config.Bind("Mission", "DisabledModules", MissionProfile.VanillaPlusOff,
             "Module ids switched off by the last mission-start answer, comma separated. Empty runs everything. " +
-            "The default is vanilla+: STR (read only), OPS, weather, sea structures, spawn priority, squads, Vanguard and the Skylark run; " +
+            "The default is vanilla+: read-only STR, OPS, weather, sea structures, spawn priority, squads, Vanguard and the Skylark run; " +
             "the living war and the other mission-changing systems stay off. Gamemodes such as WarBox bring their own.");
         MissionRemembered = config.Bind("Mission", "RememberedMissions", "{}",
-            "Answers remembered per mission name (JSON: mission name to switched-off module ids). " +
+            "Answers remembered per mission name, as JSON mapping mission name to switched-off module ids. " +
             "Set to {} to be asked on those missions again.");
         ConfigEntry<int> revision = config.Bind("Mission", "DefaultsRevision", 0, new ConfigDescription(
             "Which change of the mission defaults this file has taken. Written by the game; do not edit.", null,
@@ -40,7 +40,7 @@ internal sealed class CoreSettings
             revision.Value = 1;
         }
         MiscMenuKey = config.Bind("Keys", "MiscMenuKey", KeyCode.F7,
-            "Toggle the standalone MISC (ARES / EXTRAS) window directly, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
+            "Toggle the standalone MISC (ARES / EXTRAS) window, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
     }
 
     // A remembered answer predates the living-war switch and its mission never asks again, so it takes the read-only war.

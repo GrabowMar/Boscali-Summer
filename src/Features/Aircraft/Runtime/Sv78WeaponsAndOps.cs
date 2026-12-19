@@ -11,11 +11,11 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 /// <summary>
 /// Armed special-operations combat &amp; covert transport payload manager for SV-78 «Shearwater»:
 ///  - Station 0: Faceted stealth 30 mm chin precision chaingun turret (`BS_SV78_ChinGun30mm`, optional clean)
-///  - Stations 1–2: Inboard low-observable wing hardpoints (`Hardpoint_L1/R1`, strictly inboard of proprotor sweep!)
-///  - Stations 3–4: Mid-wing self-defense / strike hardpoints (`Hardpoint_L2/R2`, behind airplane-mode rotor plane!)
+///  - Stations 1 and 2: Inboard low-observable wing hardpoints (`Hardpoint_L1/R1`, strictly inboard of proprotor sweep!)
+///  - Stations 3 and 4: Mid-wing self-defense / strike hardpoints (`Hardpoint_L2/R2`, behind airplane-mode rotor plane!)
 ///    with detachable stealth pylon shoes (`BS_SV78_PylonShoe_*`) that automatically vanish when clean!
 ///  - Station 5: Pressurised stealth cabin (`Hardpoint_Cabin`) carrying 8 SOF operators (`BS_SV78_SofTeam_x8`),
-///    8 HALO paratroopers (`AB_Paratroopers_x8`), or 1,500 kg tactical supply pallet (`BS_SV78_StealthSupply`) —
+///    8 HALO paratroopers (`AB_Paratroopers_x8`), or 1,500 kg tactical supply pallet (`BS_SV78_StealthSupply`),
 ///    with donor UH-90/pallet meshes hidden so SV-78's own seated `Int_CabinSoldiers` &amp; strapped `Int_CabinCargo`
 ///    display cleanly inside the cabin with zero floating/clipping!
 /// </summary>
@@ -251,7 +251,7 @@ internal static class Sv78TransportStores
             });
         }
 
-        // Stations 1–2: Inboard Low-Observable Wing Stations (L1 / R1, strictly inboard of proprotor sweep!)
+        // Stations 1 and 2: Inboard Low-Observable Wing Stations (L1 / R1, strictly inboard of proprotor sweep!)
         List<WeaponMount> inbOpts = BuildOptions(InboardOptions);
         Hardpoint hpL1 = MakeHardpoint("Hardpoint_L1", "BS_SV78_PylonShoe_L1");
         Hardpoint hpR1 = MakeHardpoint("Hardpoint_R1", "BS_SV78_PylonShoe_R1");
@@ -277,7 +277,7 @@ internal static class Sv78TransportStores
             });
         }
 
-        // Stations 3–4: Mid-Wing Stealth Self-Defense / Strike Stations (L2 / R2)
+        // Stations 3 and 4: Mid-Wing Stealth Self-Defense / Strike Stations (L2 / R2)
         List<WeaponMount> midOpts = BuildOptions(MidWingOptions);
         Hardpoint hpL2 = MakeHardpoint("Hardpoint_L2", "BS_SV78_PylonShoe_L2");
         Hardpoint hpR2 = MakeHardpoint("Hardpoint_R2", "BS_SV78_PylonShoe_R2");
@@ -603,7 +603,7 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
         DoorsRequested = open;
         if (!open) HoistRequested = false;
         if (GameManager.IsLocalAircraft(aircraft))
-            Sv78Control.Say(open ? "DEPRESSURIZING: PLUG DOORS SLIDING OPEN" : "PLUG DOORS SEALED & PRESSURIZED");
+            Sv78Control.Say(open ? "DEPRESSURIZING. PLUG DOORS SLIDING OPEN" : "PLUG DOORS SEALED AND PRESSURIZED");
     }
 
     internal void SetHoistRequested(bool deploy)
@@ -614,7 +614,7 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
         HoistRequested = deploy;
         if (deploy) DoorsRequested = true;
         if (GameManager.IsLocalAircraft(aircraft))
-            Sv78Control.Say(deploy ? "DUAL HOIST & FAST-ROPE BARS DEPLOYING" : "RESCUE HOISTS STOWING");
+            Sv78Control.Say(deploy ? "DUAL HOIST AND FAST-ROPE BARS DEPLOYING" : "RESCUE HOISTS STOWING");
     }
 
     internal void ApplyRemoteDoors(bool open) => DoorsRequested = open;
@@ -637,13 +637,13 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
             if (HoistRequested && (aircraft.disabled || Sv78OpsSafety.ShouldAutoStowHoist(aircraft.speed, cabinIntact)))
             {
                 HoistRequested = false;
-                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say(cabinIntact ? "HOISTS AUTO-STOWED: SPEED LIMIT" : "HOISTS AUTO-STOWED: CABIN DAMAGED");
+                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say(cabinIntact ? "HOISTS AUTO-STOWED. SPEED LIMIT" : "HOISTS AUTO-STOWED. CABIN DAMAGED");
                 Sv78Net.Broadcast(aircraft);
             }
             if (DoorsRequested && (aircraft.disabled || Sv78OpsSafety.ShouldAutoCloseSideDoors(aircraft.speed, cabinIntact)))
             {
                 DoorsRequested = false;
-                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say(cabinIntact ? "PLUG DOORS AUTO-SEALED: > 128 KT" : "PLUG DOORS AUTO-SEALED: CABIN DAMAGED");
+                if (GameManager.IsLocalAircraft(aircraft)) Sv78Control.Say(cabinIntact ? "PLUG DOORS AUTO-SEALED ABOVE 128 KT" : "PLUG DOORS AUTO-SEALED. CABIN DAMAGED");
                 Sv78Net.Broadcast(aircraft);
             }
         }

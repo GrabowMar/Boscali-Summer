@@ -47,7 +47,7 @@ internal sealed class SupportModule : FeatureModule
         ConfigEntry<bool> enabled = settings.Switch("Enabled", true,
             "Enable the Boscali support board. Turning this off skips the whole feature, " +
             "including its network handlers and the OPS page. " +
-            "Host-authoritative: on a server, only the host's value applies.");
+            "Host-authoritative. On a server, only the host's value applies.");
 
         OpsNet opsNet = ctx.AddSceneService<OpsNet>(57);
         OpsService opsService = ctx.AddSceneService<OpsService>(58);

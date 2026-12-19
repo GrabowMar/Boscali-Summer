@@ -110,7 +110,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             SofMission m = activeMissions[i];
             if (!ops.TryGetSite(m.SiteId, out OpsSiteRecord rec, out _) || !rec.Alive)
             {
-                AbortMission(i, "SOF camp lost — team recalled");
+                AbortMission(i, "SOF camp lost, team recalled");
                 continue;
             }
 
@@ -118,12 +118,12 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             {
                 if (m.Heli == null || m.Heli.disabled)
                 {
-                    AbortMission(i, $"SOF insertion heli shot down near {m.TargetName} — mission aborted");
+                    AbortMission(i, $"SOF insertion heli shot down near {m.TargetName}, mission aborted");
                     continue;
                 }
                 if (gameTime >= m.InsertDeadline)
                 {
-                    AbortMission(i, $"SOF heli could not reach the LZ near {m.TargetName} — mission aborted");
+                    AbortMission(i, $"SOF heli could not reach the LZ near {m.TargetName}, mission aborted");
                     continue;
                 }
                 m.Flight.Keep(m.Heli);
@@ -139,7 +139,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
 
             if (m.TeamUnit != null && m.TeamUnit.disabled)
             {
-                AbortMission(i, $"SOF team eliminated near {m.TargetName} — effect lost");
+                AbortMission(i, $"SOF team eliminated near {m.TargetName}, effect lost");
                 continue;
             }
             if (gameTime >= m.UntilGameTime)
@@ -165,9 +165,9 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         {
             SofMission m = activeMissions[i];
             if (m.Stage == MissionStage.Inserting && ReferenceEquals(m.Heli, unit))
-                AbortMission(i, $"SOF insertion heli shot down near {m.TargetName} — mission aborted");
+                AbortMission(i, $"SOF insertion heli shot down near {m.TargetName}, mission aborted");
             else if (m.TeamUnit != null && ReferenceEquals(m.TeamUnit, unit))
-                AbortMission(i, $"SOF team eliminated near {m.TargetName} — effect lost");
+                AbortMission(i, $"SOF team eliminated near {m.TargetName}, effect lost");
             else if (m.LasedTarget != null && ReferenceEquals(m.LasedTarget, unit))
                 UnlaseTarget(m);
         }
@@ -188,7 +188,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             !OpsRoute.TryRoute(camp.x, camp.z, lz.x, lz.z, threats, out bool dogLeg, out float viaX, out float viaZ))
         {
             ops.Logger?.LogInfo($"[Support.Sof] Side-{ctx.Side} {ctx.Def.ActionId} refused: {threats.Count} known threats cover every approach to {ctx.TargetName}");
-            causalSentence = $"No safe approach to {ctx.TargetName}: known air defence covers it";
+            causalSentence = $"No safe approach to {ctx.TargetName}. Known air defense covers it";
             return false;
         }
         Vector3 back = camp - lz;
@@ -553,7 +553,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         if (localSide != 0 && m.Side != localSide)
             ops.BroadcastFeedback(m.Side, m.ZoneId, "SOF helicopter", null, isAi, HudTone.Caution);
         else if (!Application.isBatchMode && HudBus.Bound && (!isAi || localSide == 0 || m.Side == localSide))
-            HudBus.Notice("support", HudTone.Info, $"SOF heli departing for {m.TargetName} — escort it", null);
+            HudBus.Notice("support", HudTone.Info, $"SOF heli departing for {m.TargetName}. Escort it", null);
     }
 
     /// <summary>Where the insertion heli was when the mission ended and who hit it (no hits = it crashed or stalled), for the log.</summary>

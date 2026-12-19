@@ -287,7 +287,7 @@ internal static class MfdStrings
         public const string ClearAll = "Clear all";
         public const string ClearFallout = "Clear fallout";
         public const string ClearMine = "Clear mine";
-        public const string ClickConfirmResetWithin4STo = "CLICK CONFIRM RESET WITHIN 4 S TO CLEAR RECORD.";
+        public const string ClickConfirmResetWithin4STo = "CLICK CONFIRM RESET WITHIN 4 SECONDS TO CLEAR RECORD.";
         public const string ConfirmReset = "Confirm reset";
         public const string Contained04 = "Contained 0 / 4";
         public const string Count = "Count";
@@ -402,7 +402,7 @@ internal static class MfdStrings
         public const string SteadfastMandate = "STEADFAST MANDATE";
         public const string SyncingFaction = "Syncing faction";
         public const string Title = "FACTION";
-        public const string TypeDesignation = "Type / Designation";
+        public const string TypeDesignation = "Type / designation";
         public const string Unavailable = "UNAVAILABLE";
         public const string Unit = "UNIT";
         public const string Unknown = "UNKNOWN";
@@ -434,7 +434,7 @@ internal static class MfdStrings
         public const string UnidentifiedContact = "Unidentified contact";
         public const string LastReportedContact = "Last reported contact";
         public const string TiltView = "Tilt view";
-        public const string FitTheatre = "Fit theatre";
+        public const string FitTheatre = "Fit theater";
         public const string FollowAircraft = "Follow aircraft";
         public const string ZoomOutLabel = "Zoom out";
         public const string ZoomInLabel = "Zoom in";
@@ -444,7 +444,7 @@ internal static class MfdStrings
         public const string LogAll = "All";
         public const string LogCombat = "Combat";
         public const string LogWire = "Wire";
-        public const string ACardOnTheSpot = "A card on the spot";
+        public const string ACardOnTheSpot = "Card at the click";
         public const string AddToSelection = "ADD TO SELECTION";
         public const string AiCommand = "AI COMMAND";
         public const string Airbases = "Airbases";
@@ -594,7 +594,7 @@ internal static class MfdStrings
         public static string NearbyTracksSelected(int count) => count + " NEARBY TRACKS SELECTED";
         public static string Other(int other) => other + " OTHER";
         public static string Own(int own) => own + " OWN";
-        public static string RmbPlaceEscCancel(string prompt) => prompt + " · RMB place · Esc cancel";
+        public static string RmbPlaceEscCancel(string prompt) => prompt + " · Right-click places · Esc cancels";
         public static string Selected(int sel) => sel + " selected";
         public static string TerrainAssetCouldNotBeRead(string message) => "Terrain asset could not be read: " + message;
         public static string TheStackHere(int nearby) => "THE STACK HERE  ·  " + nearby;
@@ -628,7 +628,7 @@ internal static class MfdStrings
         public const string ActiveOnYourHud = "Active · on your HUD";
         public const string AdaptiveCosmeticBudget = "Adaptive cosmetic budget";
         public const string AiAirSurvivalStations = "AI air survival, stations";
-        public const string AiAircraftSurviveSmarterAndHoldCombat = "AI aircraft survive smarter and hold combat air stations over the front.";
+        public const string AiAircraftSurviveSmarterAndHoldCombat = "AI aircraft fire flares at incoming missiles and hold combat air stations over the front.";
         public const string AirStations = "AIR STATIONS";
         public const string AlwaysOn = "ALWAYS ON";
         public const string ApplyRememberMission = "APPLY / REMEMBER MISSION";
@@ -669,7 +669,7 @@ internal static class MfdStrings
         public const string Escalation = "Escalation";
         public const string Events = "EVENTS";
         public const string ExtraSidesForScripts = "Extra sides for scripts";
-        public const string ExtraSidesPmcPiratesAndPeaceFor = "Extra sides (PMC, Pirates) and peace for scripted missions.";
+        public const string ExtraSidesPmcPiratesAndPeaceFor = "Extra sides, PMC and Pirates, and peace for scripted missions.";
         public const string ExtraWeaponsAndGliders = "Extra weapons and gliders";
         public const string ExtraWeaponsDronesAndGlidersDecoysLasers = "Extra weapons, drones and gliders: decoys and chaff, lasers, recon pods and drone wingmen.";
         public const string F1Off = "F1 OFF";
@@ -764,7 +764,7 @@ internal static class MfdStrings
         public const string Spooktober = "SPOOKTOBER";
         public const string Squad = "SQUAD";
         public const string SquadronAndAceHunts = "Squadron and ace hunts";
-        public const string StaticWeatherRainStormsCloudLayers = "Static weather: rain, storms, cloud layers and fog hold their place over the map.";
+        public const string StaticWeatherRainStormsCloudLayers = "Static weather: rain, storms, cloud layers and fog stay in place over the map.";
         public const string Str = "STR";
         public const string Strategic = "STRATEGIC";
         public const string SystemCard = "SYSTEM CARD";
@@ -780,10 +780,10 @@ internal static class MfdStrings
         public const string TheMfdPagesAndTheTacticalMap = "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.";
         public const string TheMultiplayerHandshakeThatKeepsHostAnd = "The multiplayer handshake that keeps host and clients on the same settings.";
         public const string ThePilotSBodyAndSensesG = "The pilot's body and senses: G-LOC and grey-out, visor, heartbeat, cockpit voices and night lighting.";
-        public const string TheSeasonalEventAMenuOfHaunted = "The seasonal event: a menu of haunted bosses on MISC, the mountain-sized kaiju among them.";
+        public const string TheSeasonalEventAMenuOfHaunted = "The seasonal event, with a menu of haunted bosses on MISC, including the mountain-sized kaiju.";
         public const string TheTacBoardAndHelmetDisplayEvery = "The TAC BOARD and helmet display every other screen draws on.";
         public const string TheTheaterSSharedStateTerritoryControl = "The theater's shared state: territory control and front lines, faction morale, the theater census and the nation layer that the map, STR, contracts and trenches read.";
-        public const string TheaterCommandAStrategicMapWithStriped = "Theater command: a strategic map with striped front lines, offensive arrows and plans you draw yourself.";
+        public const string TheaterCommandAStrategicMapWithStriped = "A strategic map with striped front lines, offensive arrows and plans you draw yourself.";
         public const string TheaterCommandWarMap = "Theater command, war map";
         public const string ThisMissionUsesItsStandardBriefingAnd = "This mission uses its standard briefing and task list. No special gamemode is running.";
         public const string TimeRemaining = "Time remaining";
@@ -799,7 +799,7 @@ internal static class MfdStrings
         public const string VanillaPlusStrAndOpsOnly = "VANILLA+ / NO LIVING WAR";
         public const string LivingWar = "LIVING WAR";
         public const string AiGeneralsRunTheWar = "AI generals run the war";
-        public const string AiGeneralsPlanAndSteerTheGroundWar = "AI generals plan offensives and steer ground forces, factories build to their plan, convoys, plants and AI OPS join in. Off: the base game runs the battle and STR only watches it.";
+        public const string AiGeneralsPlanAndSteerTheGroundWar = "AI generals plan offensives and steer ground forces, factories build to their plan, and convoys, plants and AI OPS join in. When off, the base game runs the battle and STR only watches it.";
         public const string VoicePacksOnTheRadioNetsTower = "Voice packs on the radio nets: tower, flight, AWACS and ground calls that react to the fight.";
         public const string VoicesOnTheRadioNets = "Voices on the radio nets";
         public const string WaitForAFreshHostReport = "Wait for a fresh host report.";
@@ -812,9 +812,9 @@ internal static class MfdStrings
         public const string Wing = "WING";
         public const string WingmenOnYourOrders = "Wingmen on your orders";
         public const string WorldEventsModifiers = "World events, modifiers";
-        public const string WorldEventsThatShakeUpTheMission = "World events that shake up the mission with temporary modifiers, such as a supply crisis.";
+        public const string WorldEventsThatShakeUpTheMission = "World events that change the mission with temporary modifiers, such as a supply crisis.";
         public const string YourJobs = "Your jobs";
-        public const string YourOwnAiWingmenTheyTaxiTake = "Your own AI wingmen: they taxi, take off, hold formation and fly the orders you give from the map or the interaction menu.";
+        public const string YourOwnAiWingmenTheyTaxiTake = "Your own AI wingmen taxi, take off, hold formation and fly the orders you give from the map or the interaction menu.";
         public const string YourSquadronRosterAndHuntsForNamed = "Your squadron roster and hunts for named enemy aces.";
         public const string Aircraft = "AIRCRAFT";
         public const string AiFleetsTakeNavalTasks = "AI fleets take naval tasks: patrol the sea lanes, screen the coast, support the fight ashore or withdraw.";
@@ -855,13 +855,13 @@ internal static class MfdStrings
         public const string Versus = "VS";
         public const string WindCalm = "CALM";
         public static string CloudBase(int metres) => "BASE " + metres + " M";
-        public const string TheGigaflyJokeAirframe = "The Gigafly: a joke airframe with an eye laser and endless bottle bombs, and a Spooktober anomaly.";
-        public const string TheVs4SkylarkStealthyQuadFan = "The VS-4 Skylark: a stealthy quad-fan VTOL scout that runs silent on battery and commands drones.";
+        public const string TheGigaflyJokeAirframe = "The Gigafly is a joke airframe with an eye laser and endless bottle bombs, and a Spooktober anomaly.";
+        public const string TheVs4SkylarkStealthyQuadFan = "The VS-4 Skylark is a stealthy quad-fan VTOL scout that runs silent on battery and commands drones.";
         public const string Tuning = "TUNING";
         public static string SystemsTab(int on, int total) => "SYSTEMS  " + on + " / " + total;
         public static string AbortThisFactionSAcceptedJob(string value) => "Abort this faction's accepted job? " + value;
         public static string Active(int hudShown) => hudShown + " active";
-        public static string AlwaysOnEverythingElseLeansOnThem(int length) => length + " ALWAYS ON / EVERYTHING ELSE LEANS ON THEM";
+        public static string AlwaysOnEverythingElseLeansOnThem(int length) => length + " ALWAYS ON / OTHER SYSTEMS RELY ON THEM";
         public static string BoscaliSummer(string pluginVersion) => "BOSCALI SUMMER " + pluginVersion;
         public static string HostResponse(string value) => "HOST RESPONSE / " + value;
         public static string LastKnown(int id) => "LAST KNOWN / #" + id;
@@ -872,7 +872,7 @@ internal static class MfdStrings
 
     internal static class Navigation
     {
-        public static string NativeAdapterError(string name) => "NATIVE ADAPTER ERROR — " + name;
+        public static string NativeAdapterError(string name) => "NATIVE ADAPTER ERROR: " + name;
     }
 
     internal static class News
@@ -882,7 +882,7 @@ internal static class MfdStrings
         {
             ("DISPATCH", "MINISTRY OF SUPPLY DENIES RADAR TUBE SHORTAGE; HOARDING OF SILICON ARSENIDE DECLARED CAPITAL OFFENSE"),
             ("DISPATCH", "CIVIL DEFENSE SIREN TEST SCHEDULED 1400 HOURS; RESIDENTS INSTRUCTED TO IGNORE PERSISTENT SONIC BOOMS"),
-            ("WIRE", "PRIME BROADCAST CLAIMS OF RADAR NETWORK COLLAPSE CATEGORICALLY DENIED BY REGIONAL COMMAND"),
+            ("WIRE", "PRIME BROADCAST CLAIMS OF RADAR NETWORK COLLAPSE DENIED BY REGIONAL COMMAND"),
             ("WIRE", "QUARTERMASTER ISSUES STRICT WARNING: JET FUEL IS NOT AUTHORIZED FOR HEATING BARRACKS STOVES"),
             ("WIRE", "AIR INTELLIGENCE: UNCONFIRMED SIGHTING OF EXPERIMENTAL STEALTH AIRFRAME OVER EASTERN RIDGE"),
             ("DOCTRINE", "HIGH COMMAND REMINDS ALL AIRCREWS: STRATEGIC RELEASE CODES ROTATE AT 0000Z SHARP"),
@@ -890,7 +890,7 @@ internal static class MfdStrings
             ("MET", "WEATHER SERVICE WARNS OF HEAVY THERMAL UP-DRAFTS AND ASH CORRIDORS AROUND SMOLDERING INDUSTRIAL PARKS"),
             ("INTEL", "INTERCEPTED MILITIA TRAFFIC REPORTS ENEMY REINFORCEMENTS STALLED BY WASHED-OUT BRIDGES IN SOUTHERN RIVER"),
             ("WIRE", "PROVOST MARSHAL ANNOUNCES IMMEDIATE CRACKDOWN ON BLACK MARKET TRANSISTORS AND GYROSCOPE ASSEMBLIES"),
-            ("DOCTRINE", "TACTICAL DOCTRINE ADVISORY: EXTENDED AFTERBURNER USAGE DRAMATICALLY INCREASES INFRARED LOCK ENVELOPE"),
+            ("DOCTRINE", "TACTICAL DOCTRINE ADVISORY: EXTENDED AFTERBURNER USE INCREASES INFRARED LOCK ENVELOPE"),
             ("MET", "METEOROLOGICAL OFFICE REPORTS ANOMALOUS IONIZATION BLOOMS NEAR PREVIOUS TEST DETONATION BASINS"),
             ("DISPATCH", "CIVILIAN NOTICE INTERCEPT: 'CURFEW IN CAPITAL DISTRICT EXTENDED TO 0500 HOURS; BLACKOUT DRAPES MANDATORY'"),
             ("DISPATCH", "DEFENSE MINISTRY REAFFIRMS NUCLEAR NO-FIRST-USE PLEDGE SUBJECT TO REGIONAL THEATER DISCRETION"),
@@ -910,38 +910,38 @@ internal static class MfdStrings
             ("WIRE", "WAR CORRESPONDENT REPORT: INFANTRY SQUADS AT FORWARD OUTPOSTS CONSTRUCTING REINFORCED LOG BUNKERS"),
             ("DISPATCH", "DEFENSE COMMITTEE APPROVES EXPEDITED MANUFACTURE OF ANTI-RADIATION HARDENED FLIGHT AVIONICS"),
             ("WIRE", "WARNING: COASTAL RADAR BLIND SPOTS OBSERVED DURING SEVERE NIGHTTIME SEA FOG CONDENSATION"),
-            ("WIRE", "SECURITY BUREAU COMMENCES INQUIRY INTO MISSING CRATES OF CHROME-TINTED PILOT CANOPY POLISH"),
+            ("WIRE", "SECURITY BUREAU OPENS INQUIRY INTO MISSING CRATES OF CHROME-TINTED PILOT CANOPY POLISH"),
             ("DOCTRINE", "TACTICAL REMINDER: AUTOMATIC RADAR CHAFF CARTRIDGES DO NOT DECOY INFRARED-GUIDED POINT DEFENSE"),
             ("INTEL", "INTERCEPT: ENEMY AIR COMMAND EXPRESSES ANGER OVER LOSS OF HIGH-VALUE FUEL CONVOY IN NARROW PASS"),
             ("WIRE", "PUBLIC SAFETY ADVISORY: UNEXPLODED SUBMUNITIONS IN VACANT FARMLAND MUST BE REPORTED TO GENDARMERIE"),
-            ("DOCTRINE", "STRATEGIC COMMAND: AIRBORNE EARLY WARNING AND CONTROL PATROLS MAINTAINING 24-HOUR RADAR UMBRELLA"),
+            ("DOCTRINE", "STRATEGIC COMMAND: AIRBORNE EARLY WARNING AND CONTROL PATROLS MAINTAINING 24-HOUR RADAR COVERAGE"),
             ("WIRE", "FRONT LINE FIELD DISPATCH: 'TROOPS CELEBRATE TIMELY ARRIVAL OF WARM STEW AND DRY FIELD BOOTS'"),
             ("DISPATCH", "MINISTRY OF INFORMATION COMMENDS CIVILIAN WORKERS FOR RECORD OUTPUT AT HEAVY FORGE FACILITY 4"),
-            ("INTEL", "ELECTRONIC SURVEILLANCE NOTES HIGH-DENSITY RADAR COMMUNICATONS ORIGINATING FROM UNCHARTED HILLSIDE"),
+            ("INTEL", "ELECTRONIC SURVEILLANCE NOTES HIGH-DENSITY RADAR COMMUNICATIONS ORIGINATING FROM UNCHARTED HILLSIDE"),
             ("WIRE", "NOTICE TO FLIGHT CREWS: HIGH-ALTITUDE CONTRAILS PERSISTING LONGER THAN USUAL DUE TO COLD AIR MASS"),
-            ("WIRE", "PROVOST OFFICE REMINDS ALL PERSONNEL: SCAVENGING HEAVY COPPER FROM DOWNED ENEMY WRECKS IS STRICTLY FORBIDDEN"),
-            ("HOME FRONT", "HOME FRONT: RAIL WORKERS DECLARE CAST-IRON OUTPUT RECORD DESPITE NIGHT-SHIFT BLACKOUTS"),
-            ("HOME FRONT", "HOME FRONT: CIVILIAN EVACUATION TRAINS REROUTED AROUND THE SOUTHERN BRIDGE CORRIDORS"),
-            ("ECONOMY", "ECONOMY: FISHING FLEETS DIVERTED WHILE MINE SWEEPERS CLEAR THE WESTERN APPROACH CHANNELS"),
-            ("ECONOMY", "ECONOMY: SYNTHETIC RUBBER RATION WIDENED TO INCLUDE AIRCRAFT FACTORY MOLDING SHOPS"),
-            ("RUMOR", "RUMOR: LOUD NIGHT SORTIES FROM THE FORWARD STRIP DISMISSED AS 'TRAINING ACCIDENTS' BY LOCAL PRESS"),
-            ("RUMOR", "RUMOR: DESERTERS REPORT ENEMY UNITS TRADING FUEL FOR CIGARETTES IN THE CEASEFIRE VILLAGES"),
-            ("INTEL", "RADIO INTERCEPT: 'PRIME COMMAND WANTS THE HILL BY DAWN — DOUBLE THE ARTILLERY, NO EXCUSES'"),
+            ("WIRE", "PROVOST OFFICE REMINDS ALL PERSONNEL: SCAVENGING HEAVY COPPER FROM DOWNED ENEMY WRECKS IS FORBIDDEN"),
+            ("HOME FRONT", "RAIL WORKERS DECLARE CAST-IRON OUTPUT RECORD DESPITE NIGHT-SHIFT BLACKOUTS"),
+            ("HOME FRONT", "CIVILIAN EVACUATION TRAINS REROUTED AROUND THE SOUTHERN BRIDGE CORRIDORS"),
+            ("ECONOMY", "FISHING FLEETS DIVERTED WHILE MINE SWEEPERS CLEAR THE WESTERN APPROACH CHANNELS"),
+            ("ECONOMY", "SYNTHETIC RUBBER RATION WIDENED TO INCLUDE AIRCRAFT FACTORY MOLDING SHOPS"),
+            ("RUMOR", "LOUD NIGHT SORTIES FROM THE FORWARD STRIP DISMISSED AS 'TRAINING ACCIDENTS' BY LOCAL PRESS"),
+            ("RUMOR", "DESERTERS REPORT ENEMY UNITS TRADING FUEL FOR CIGARETTES IN THE CEASEFIRE VILLAGES"),
+            ("INTEL", "RADIO INTERCEPT: 'PRIME COMMAND WANTS THE HILL BY DAWN. DOUBLE THE ARTILLERY, NO EXCUSES'"),
             ("INTEL", "RADIO INTERCEPT: 'WE ARE OUT OF CANNON AMMUNITION AND DOWN TO ONE SERVICEABLE RADAR VAN'"),
-            ("MET", "WEATHER: ELECTRIC STORMS FORECAST OVER THE CENTRAL RIDGE — INSTRUMENT APPROACHES SUSPENDED"),
+            ("MET", "WEATHER: ELECTRIC STORMS FORECAST OVER THE CENTRAL RIDGE. INSTRUMENT APPROACHES SUSPENDED"),
             ("INTEL", "DOCTRINE: INTERCEPTORS REMINDED TO PRESERVE ENERGY WHEN BUGGING OUT BEHIND FRIENDLY SAM COVER"),
             ("WIRE", "SUPPLY BULLETIN: FORWARD DEPOTS URGED TO BURY MUNITIONS UNDER SANDBAGS BEFORE THE NEXT BARRAGE"),
-            ("HOME FRONT", "HOME FRONT: MOTHERS' LEAGUE PETITIONS FOR LETTER CENSORS TO ALLOW PHOTOS OF NEWBORN CHILDREN"),
+            ("HOME FRONT", "MOTHERS' LEAGUE PETITIONS FOR LETTER CENSORS TO ALLOW PHOTOS OF NEWBORN CHILDREN"),
             ("DOCTRINE", "TACTICAL DOCTRINE ADVISORY: WINGMEN REMINDED TO CALL 'BLIND' RATHER THAN GUESS A MERGE"),
             ("MET", "METEOROLOGICAL OFFICE: LOW CEILING EXPECTED OVER THE COAST THROUGH THE MORNING WATCH"),
             ("WIRE", "GROUND CONTROL BULLETIN: TAXIWAY LIGHTING REPAIRS COMPLETE AT THE FORWARD STRIP"),
             ("DISPATCH", "MINISTRY OF SUPPLY: RATIONED COPPER WIRE RELEASED FOR FIELD RADIO REPAIR KITS"),
             ("WIRE", "SQUADRON SCUTTLEBUTT: GROUND CREW WAGERS RUNNING ON WHICH FLIGHT LANDS LAST TONIGHT"),
             ("INTEL", "INTERCEPT: ENEMY GROUND CONTROLLER HEARD COUNTING AIRCRAFT ON AN OPEN CHANNEL"),
-            ("ECONOMY", "ECONOMY: SHIPYARD REPORTS AHEAD OF SCHEDULE ON THE PATROL BOAT REFIT PROGRAM"),
-            ("RUMOR", "RUMOR: A DOWNED PILOT WAS RETURNED THROUGH NEUTRAL LINES UNDER A WHITE FLAG"),
-            ("HOME FRONT", "HOME FRONT: SCHOOLCHILDREN'S LETTERS TO THE FRONT DELAYED BY THE MAIL BACKLOG"),
-            ("DOCTRINE", "TACTICAL REMINDER: DECLARE BINGO FUEL EARLY — THE RECOVERY PATTERN GETS CROWDED"),
+            ("ECONOMY", "SHIPYARD REPORTS AHEAD OF SCHEDULE ON THE PATROL BOAT REFIT PROGRAM"),
+            ("RUMOR", "A DOWNED PILOT WAS RETURNED THROUGH NEUTRAL LINES UNDER A WHITE FLAG"),
+            ("HOME FRONT", "SCHOOLCHILDREN'S LETTERS TO THE FRONT DELAYED BY THE MAIL BACKLOG"),
+            ("DOCTRINE", "TACTICAL REMINDER: DECLARE BINGO FUEL EARLY. THE RECOVERY PATTERN GETS CROWDED"),
             ("DOCTRINE", "STRATEGIC COMMAND NOTES QUIET NIGHT ALONG THE NORTHERN SECTOR FOR THE THIRD DAY RUNNING"),
             ("MET", "WEATHER: MORNING FOG EXPECTED TO BURN OFF BEFORE THE FIRST LAUNCH WINDOW"),
             ("DISPATCH", "DEFENSE MINISTRY CONFIRMS ROUTINE ROTATION OF FORWARD AIR CONTROLLERS THIS WEEK"),
@@ -981,36 +981,36 @@ internal static class MfdStrings
             _ => desk,
         };
 
-        public const string CapturedFacilityReaction = "PROVISIONAL AUTHORITY ASSUMES CONTROL OF THE CAPTURED FACILITY — CIVIL AFFAIRS TEAMS EN ROUTE";
-        public const string LaunchReaction = "FALLOUT MONITORING STATIONS ACTIVATED THEATER-WIDE — PROTECTIVE POSTURE ORDERED";
+        public const string CapturedFacilityReaction = "PROVISIONAL AUTHORITY ASSUMES CONTROL OF THE CAPTURED FACILITY. CIVIL AFFAIRS TEAMS ARE EN ROUTE";
+        public const string LaunchReaction = "FALLOUT MONITORING STATIONS ACTIVATED THEATER-WIDE. PROTECTIVE POSTURE ORDERED";
         public const string AceLossReaction = "ENEMY PROPAGANDA DISMISSES THE LOSS AS A 'SCHEDULED PILOT ROTATION'";
         public const string ShipLossReaction = "ESCORT SCREENS TIGHTENED AND SALVAGE TUGS TASKED ACROSS THE APPROACH CORRIDORS";
         public const string BaseDefenseReaction = "CIVIL DEFENSE CREDITS AIR DEFENSE CREWS FOR A TEXTBOOK SHIELD";
         public const string CapturedPilotReaction = "RED CROSS RELAY REQUESTED FOR AIRCREW HELD IN THE SECTOR";
-        public const string UplinkEstablished = "THEATER WIRE UPLINK ESTABLISHED — FIELD DESK NOW TRACKING ALL FRONTS";
-        public const string LaunchDetected = "STRATEGIC WEAPON LAUNCH DETECTED — THEATER EXCLUSION ZONE ACTIVE — EVACUATION CORRIDORS ENFORCED";
-        public const string AceDefeated = "HOSTILE ACE PILOT CONFIRMED SPLASHED OVER FRONT — COMBAT RECORD UPDATED";
+        public const string UplinkEstablished = "THEATER WIRE UPLINK ESTABLISHED. FIELD DESK NOW TRACKS ALL FRONTS";
+        public const string LaunchDetected = "STRATEGIC WEAPON LAUNCH DETECTED. THEATER EXCLUSION ZONE ACTIVE. EVACUATION CORRIDORS ENFORCED";
+        public const string AceDefeated = "HOSTILE ACE PILOT CONFIRMED SPLASHED OVER FRONT. COMBAT RECORD UPDATED";
         public const string UnknownBase = "THE AIRBASE";
         public const string VolunteerShipment = "VOLUNTEER PROVISIONS AND REINFORCEMENTS REACH FORWARD BASES";
-        public const string BaseContested = "FORWARD CONTEST: RESISTANCE REPORTED AT CONTESTED BASE PERIMETERS — CIVIL AFFAIRS TEAMS STANDING BY";
-        public const string AlertRaised = "THEATER DEFCON RAISED — STRATEGIC ALERT IN EFFECT ACROSS ALL SECTORS";
-        public const string FrontsEngaged = "FRONT ENGAGEMENTS REPORTED ACROSS THE THEATER — FIELD DESKS FILING AROUND THE CLOCK";
-        public const string AlliedAdvance = "STRATEGIC ASSESSMENT: ALLIED GROUND FORCES PRESSING THE ADVANTAGE ALONG THE FRONT";
-        public const string AlliedRetreat = "FRONT ASSESSMENT: ALLIED FORCES YIELDING GROUND — DEFENSE CORRIDORS UNDER STRAIN";
-        public const string PatrolUpdate = "NO DECISIVE MOVEMENT ON THE FRONT — RECON PATROLS REPORT EMPTY SKIES OVER THE SECTOR";
-        public const string ContestedSkies = "AIR CORRIDORS CONTESTED BUT HELD — INTERCEPTOR SCREENS REPORTING ON STATION";
-        public const string ConvoyUpdate = "THEATER LOGISTICS: SUPPLY CONVOYS MOVING UNDER ESCORT — FORWARD DEPOTS AT NOMINAL STOCK";
+        public const string BaseContested = "FORWARD CONTEST: RESISTANCE REPORTED AT CONTESTED BASE PERIMETERS. CIVIL AFFAIRS TEAMS STANDING BY";
+        public const string AlertRaised = "THEATER DEFCON RAISED. STRATEGIC ALERT IN EFFECT ACROSS ALL SECTORS";
+        public const string FrontsEngaged = "FRONT ENGAGEMENTS REPORTED ACROSS THE THEATER. FIELD DESKS FILING AROUND THE CLOCK";
+        public const string AlliedAdvance = "STRATEGIC ASSESSMENT: ALLIED GROUND FORCES ADVANCING ALONG THE FRONT";
+        public const string AlliedRetreat = "FRONT ASSESSMENT: ALLIED FORCES FALLING BACK. DEFENSE CORRIDORS UNDER STRAIN";
+        public const string PatrolUpdate = "NO DECISIVE MOVEMENT ON THE FRONT. RECON PATROLS REPORT EMPTY SKIES OVER THE SECTOR";
+        public const string ContestedSkies = "AIR CORRIDORS CONTESTED BUT HELD. INTERCEPTOR SCREENS REPORTING ON STATION";
+        public const string ConvoyUpdate = "THEATER LOGISTICS: SUPPLY CONVOYS MOVING UNDER ESCORT. FORWARD DEPOTS AT NOMINAL STOCK";
 
         public static string BaseCaptured(string baseName, string faction) =>
-            $"{baseName.ToUpperInvariant()} CAPTURED BY {faction.ToUpperInvariant()} FORCES — PERIMETER DEFENSE REPORTED SECURED";
+            $"{baseName.ToUpperInvariant()} CAPTURED BY {faction.ToUpperInvariant()} FORCES. PERIMETER DEFENSE REPORTED SECURED";
         public static string PilotRecovered(string rescued, string rescuer) =>
-            $"{rescued.ToUpperInvariant()} RECOVERED BY {rescuer.ToUpperInvariant()} — COMBAT SEARCH AND RESCUE SUCCESS";
+            $"{rescued.ToUpperInvariant()} RECOVERED BY {rescuer.ToUpperInvariant()}. COMBAT SEARCH AND RESCUE SUCCESS";
         public static string PilotCaptured(string captive, string captor) =>
-            $"{captive.ToUpperInvariant()} TAKEN PRISONER BY {captor.ToUpperInvariant()} — AIRCREW LISTED MIA";
+            $"{captive.ToUpperInvariant()} TAKEN PRISONER BY {captor.ToUpperInvariant()}. AIRCREW LISTED MIA";
         public static string WarheadIntercepted(string location) =>
             $"INCOMING WARHEAD DESTROYED BY POINT DEFENSE AT {location.ToUpperInvariant()}";
         public static string ShipSunk(string sunk, string raider) =>
-            $"{sunk.ToUpperInvariant()} SENT TO THE BOTTOM BY {raider.ToUpperInvariant()}";
+            $"{sunk.ToUpperInvariant()} SUNK BY {raider.ToUpperInvariant()}";
         public static string StructureDestroyed(string structure, string demolitionist) =>
             $"{structure.ToUpperInvariant()} LEVELLED BY {demolitionist.ToUpperInvariant()}";
         public static string WeaponIntercepted(string defender, string ordnance) =>
@@ -1042,20 +1042,20 @@ internal static class MfdStrings
         public const string RightClickOpenLevelGroundInYourTerritory = "Right-click level friendly ground at least 2.5 km from airfields";
         public const string PlaceFobHint = "Select PLACE FOB, then right-click friendly ground 2.5 km or more from airfields";
         public const string PackedUpDrivingToNewGround = "Packed up, driving to new ground";
-        public const string EveryModuleLost = "Every module was lost: rebuild them below";
+        public const string EveryModuleLost = "Every module was lost. Rebuild them below.";
         public const string RightClickAZoneOnTheMap = "Right-click a zone on the map";
         public const string AimingRightClickAZoneOrCancel = "Aiming · right-click a zone on the map, or Cancel";
         public const string PressTaskOrRightClickAZone = "press Task/Fire or right-click a zone on the map";
         public const string RightClickAnotherZone = " · right-click another zone";
-        public const string FooterPlaceFob = "Place FOB: right-click open, level ground in your territory · Esc cancels";
-        public const string FooterMoveFob = "Move FOB: right-click new ground for the whole base · Esc cancels";
-        public const string FooterNoFob = "Next: press PLACE FOB, then right-click open ground on the map";
+        public const string FooterPlaceFob = "Place FOB · right-click open, level ground in your territory · Esc cancels";
+        public const string FooterMoveFob = "Move FOB · right-click new ground for the whole base · Esc cancels";
+        public const string FooterNoFob = "Press PLACE FOB, then right-click open ground on the map";
         public const string FooterSettingUp = "Trucks are driving in · order more modules below while you wait";
         public const string FooterMoving = "FOB is moving · modules come back online as their trucks park";
         public const string PromptPlaceFob = "PLACE FOB · RIGHT-CLICK OPEN GROUND";
         public const string PromptMoveFob = "MOVE FOB · RIGHT-CLICK NEW GROUND";
         public const string PromptTarget = "OPS TARGET · RIGHT-CLICK A ZONE";
-        public const string MapBusyFinishOrCancel = "The map is busy with another tool: finish or cancel it first";
+        public const string MapBusyFinishOrCancel = "The map is busy with another tool. Finish or cancel it first.";
         public const string DataCenter = "DATA CENTER";
         public const string DataCenterLabel = "Data center";
         public const string Denied = "DENIED";
@@ -1094,7 +1094,7 @@ internal static class MfdStrings
         public const string Out = "OUT";
         public const string P = "P";
         public const string Pack = "PACK";
-        public const string PickTargetRightClickAZoneOnTheMap = "Pick target: right-click a zone on the map · Esc cancels";
+        public const string PickTargetRightClickAZoneOnTheMap = "Pick target · right-click a zone on the map · Esc cancels";
         public const string ReadyToLaunch = "Ready to launch";
         public const string Rear = "REAR";
         public const string Road = "ROAD";
@@ -1122,7 +1122,7 @@ internal static class MfdStrings
         public const string Value00Up = "0 / 0 UP";
         public const string WaitingForPassOverTarget = "Waiting for pass over target";
         public const string War = "WAR";
-        public static string AimEscCancels(string value1, string why) => "Aim " + value1 + ": " + why + ". Esc cancels.";
+        public static string AimEscCancels(string value1, string why) => "Aim " + value1 + " · " + why + ". Esc cancels.";
         public static string PromptAim(string label) => "AIM " + label + " · RIGHT-CLICK A ZONE";
         public static string PlaceFobFormat(string value) => "PLACE FOB " + value;
         public static string NeedPoolToFound(string cost, string have) => "Need " + cost + " to found a FOB · you have " + have;
@@ -1188,7 +1188,7 @@ internal static class MfdStrings
         public const string Value1080Mhz = "108.0 MHz";
         public static string ChannelsOn(string value1, string value2) => value1 + " / " + value2 + " channels on";
         public static string MilitaryRxFormat(string value) => "Military Rx · " + value;
-        public static string Of(string value1, string value2, string value3) => value1 + " - " + value2 + " of " + value3;
+        public static string Of(string value1, string value2, string value3) => value1 + "-" + value2 + " of " + value3;
         public static string Off(string value) => value + " Off";
         public static string TrkFormat(string value1, string value2, string value3) => value1 + " / " + value2 + " · " + value3 + " trk";
     }
@@ -1240,7 +1240,7 @@ internal static class MfdStrings
         public const string FeetSuffix = " FT";
         public const string FeetToSlotSuffix = " FT TO SLOT";
         public const string HopPrefix = "HOP ";
-        public const string HullHitPrefix = "HIT - HULL ";
+        public const string HullHitPrefix = "HIT, HULL ";
         public const string ManyContactsSuffix = " CONTACTS";
         public const string MetersSuffix = " M";
         public const string MetersToSlotSuffix = " M TO SLOT";
@@ -1259,7 +1259,7 @@ internal static class MfdStrings
         public const string SatellitePrefix = "SAT ";
         public const string ShotIdleHint = "NONE OF YOUR WEAPONS IN FLIGHT";
         public const string ShotIdleStatus = "NO SHOTS";
-        public const string SlotErrorSeparator = " - ERR ";
+        public const string SlotErrorSeparator = ", ERR ";
         public const string SlotPrefix = "SLOT ";
         public const string StationPrefix = "STA ";
         public const string StrikeIdleHint = "NO STRIKE, SAT PASS OR INTRUSION UP";
@@ -1320,7 +1320,7 @@ internal static class MfdStrings
         public const string M = "M";
         public const string MS = "M/S";
         public const string Miss = "MISS";
-        public const string MissileDefending = "MISSILE - DEFENDING";
+        public const string MissileDefending = "MISSILE, DEFENDING";
         public const string Msl = "MSL";
         public const string Msl1 = "MSL 1";
         public const string Msl2 = "MSL 2";
@@ -1487,7 +1487,7 @@ internal static class MfdStrings
         public const string HeadStrength = "HEAD STRENGTH";
         public const string HelmetVisor = "HELMET VISOR";
         public const string High = "HIGH";
-        public const string HostAuthorityChangesApplyLiveToThe = "HOST AUTHORITY · Changes apply live to the session and save automatically.";
+        public const string HostAuthorityChangesApplyLiveToThe = "HOST AUTHORITY · Changes apply live to the session and autosave.";
         public const string HudNotices = "HUD NOTICES";
         public const string HudReactions = "HUD reactions";
         public const string IlsApproach = "ILS APPROACH";
@@ -1658,7 +1658,7 @@ internal static class MfdStrings
         public static string Deleted(string value) => "Deleted " + value + ".";
         public static string Locked(string help) => "LOCKED · " + help;
         public static string OptionsResetToDefaults(string name) => name + " options reset to defaults.";
-        public static string Preset(string value) => "PRESET — " + value;
+        public static string Preset(string value) => "PRESET: " + value;
         public static string PressAKeyEscKeeps(string key) => "PRESS A KEY (ESC KEEPS " + key + ")";
         public static string Reset(string value) => "Reset " + value;
     }
@@ -1724,9 +1724,9 @@ internal static class MfdStrings
         public const string NoGradeSelected = "NO AUTHORIZATION SELECTED";
         public const string NoPickInHand = "NO PICK IN HAND";
         public const string NoPngFilesInTheBoscalisummerEmblems = "No PNG files in the BoscaliSummer\\Emblems config folder.";
-        public const string NoSavedPilotsYetOpenStudioIn = "No saved pilots yet: open STUDIO in SQUADRON above and write one.";
+        public const string NoSavedPilotsYetOpenStudioIn = "No saved pilots yet. Open STUDIO in SQUADRON above and write one.";
         public const string NoAuthorizations = "NO AUTHORIZATIONS";
-        public const string NoUnspentPickFlyCaptureOrRescue = "No unspent pick: fly, capture or rescue to earn the next authorization.";
+        public const string NoUnspentPickFlyCaptureOrRescue = "No unspent pick. Fly, capture or rescue to earn the next authorization.";
         public const string NoVisual = "NO VISUAL";
         public const string Number = "NUMBER";
         public const string Off = "OFF";
@@ -1797,13 +1797,13 @@ internal static class MfdStrings
         public const string Friendly = "FRIENDLY";
         public const string Hostile = "HOSTILE";
         public const string InReach = "In reach";
-        public const string NameRequiredAZ0914 = "NAME REQUIRED — A-Z, 0-9, 14 CHARACTERS";
+        public const string NameRequiredAZ0914 = "NAME REQUIRED: A-Z, 0-9, 14 CHARACTERS";
         public const string NoChange = "NO CHANGE";
         public const string NoDatalinkContacts = "No datalink contacts";
         public const string NoKey = "NO KEY";
         public const string NoTargetsHeld = "No targets held";
         public const string Profile = "Profile";
-        public const string RenameRejectedNameInUseOrReserved = "RENAME REJECTED — NAME IN USE OR RESERVED";
+        public const string RenameRejectedNameInUseOrReserved = "RENAME REJECTED. NAME IN USE OR RESERVED";
         public const string SaveTheFilterAs = "SAVE THE FILTER AS";
         public const string Unit = "UNIT";
         public const string Unknown = "UNKNOWN";
@@ -1819,13 +1819,13 @@ internal static class MfdStrings
         public static string DeletePressDeleteAgain(string name) => "DELETE " + name + "? PRESS DELETE AGAIN";
         public static string Deleted(string name) => "DELETED " + name;
         public static string Dropped(string value) => "DROPPED " + value;
-        public static string ExistsUseOverwriteToReplaceIt(string name) => name + " EXISTS — USE OVERWRITE TO REPLACE IT";
+        public static string ExistsUseOverwriteToReplaceIt(string name) => name + " EXISTS. USE OVERWRITE TO REPLACE IT";
         public static string GroupTheFilterAllowsNoneOfIts(int value) => "GROUP " + value + ": THE FILTER ALLOWS NONE OF ITS TARGETS";
         public static string IsABuiltInProfileName(string name) => name + " IS A BUILT-IN PROFILE NAME";
         public static string KeyFreed(string key) => "KEY " + key + " FREED";
-        public static string KeyIsUnassignedAssignOnFilterTab(int value) => "Key " + value + " is unassigned — assign on Filter tab";
+        public static string KeyIsUnassignedAssignOnFilterTab(int value) => "Key " + value + " is unassigned. Assign it on the Filter tab";
         public static string Km(string value) => value + " km";
-        public static string LibraryFullMaxDeleteOneFirst(int maxCustomPresets) => "LIBRARY FULL (" + maxCustomPresets + " MAX) — DELETE ONE FIRST";
+        public static string LibraryFullMaxDeleteOneFirst(int maxCustomPresets) => "LIBRARY FULL (" + maxCustomPresets + " MAX). DELETE ONE FIRST";
         public static string OnKey(string selectedPreset, string key) => selectedPreset + " ON KEY " + key;
         public static string Overwrote(string name) => "OVERWROTE " + name;
         public static string RecalledTargetsFromGroup(int recalled, int value2) => "RECALLED " + recalled + " TARGETS FROM GROUP " + value2;
@@ -1855,7 +1855,7 @@ internal static class MfdStrings
         public const string NoFaction = "No faction";
         public const string ReadOnly = "Read only";
         public const string ReadOnlyLivingWarOff = "Read only · living war is off in this mission";
-        public const string LivingWarOffStrWatches = "Living war is off in this mission: the base game runs the battle and STR only watches it. Turn on LIVING WAR in Mission Control, or play WarBox, to command.";
+        public const string LivingWarOffStrWatches = "Living war is off in this mission. The base game runs the battle and STR only watches it. Turn on LIVING WAR in Mission Control, or play WarBox, to command.";
         public const string Release = "RELEASE";
         public const string Rush = "RUSH";
         public const string TakeSeat = "TAKE SEAT";
@@ -1869,7 +1869,7 @@ internal static class MfdStrings
         public const string Us = "Us";
         public const string War = "WAR";
         public static string SeatHeldBy(string value) => "Seat held by " + value + ".";
-        public static string SeatHeldByOrdersLocked(string value) => "Seat held by " + value + " — orders locked.";
+        public static string SeatHeldByOrdersLocked(string value) => "Seat held by " + value + ". Orders locked.";
     }
 
     internal static class Weather
@@ -2009,7 +2009,7 @@ internal static class MfdStrings
         public const string AlreadyAsWideAsThisShapeGoes = "Already as wide as this shape goes";
         public const string Altitude = "ALTITUDE";
         public const string AmmoMin = "AMMO MIN";
-        public const string AnotherMapToolIsArmedCancelIt = "Another map tool is armed - cancel it first";
+        public const string AnotherMapToolIsArmedCancelIt = "Another map tool is armed. Cancel it first";
         public const string AnyField = "ANY FIELD";
         public const string ApOff = "AP OFF";
         public const string Apply = "APPLY";
@@ -2035,7 +2035,7 @@ internal static class MfdStrings
         public const string ClickAPointRowFirst = "Click a point row first";
         public const string Clone = "CLONE";
         public const string Close = "CLOSE";
-        public const string CouldNotSaveYourProfilesSeeThe = "Could not save your profiles (see the log)";
+        public const string CouldNotSaveYourProfilesSeeThe = "Could not save your profiles. See the log";
         public const string Cover = "COVER";
         public const string CrewBase = "CREW & BASE";
         public const string CustomUpper = "CUSTOM";
@@ -2046,13 +2046,13 @@ internal static class MfdStrings
         public const string Draw = "DRAW";
         public const string EditLoadout = "EDIT LOADOUT";
         public const string EditedSaveKeepsItRevertDropsIt = "EDITED · SAVE keeps it, REVERT drops it";
-        public const string Empty = "— EMPTY —";
+        public const string Empty = "EMPTY";
         public const string EngagementTune = "Engagement tune";
         public const string Equipment = "EQUIPMENT";
         public const string ErrorState = "Error · state";
         public const string Essential = "ESSENTIAL";
         public const string Export = "EXPORT";
-        public const string ExportFailedSeeTheLog = "EXPORT failed: see the log";
+        public const string ExportFailedSeeTheLog = "EXPORT failed. See the log";
         public const string Family = "Family";
         public const string Favourites = "Favourites";
         public const string FitFuel = "Fit & fuel";
@@ -2117,7 +2117,7 @@ internal static class MfdStrings
         public const string PingPong = "PING-PONG";
         public const string PlanRunning = "Plan running";
         public const string PngPortraitClearPngToStep = "PNG PORTRAIT · CLEAR PNG TO STEP";
-        public const string PngPortraitDroppedTheSteppedLookIs = "PNG portrait dropped: the stepped look is back";
+        public const string PngPortraitDroppedTheSteppedLookIs = "PNG portrait dropped. The stepped look is back";
         public const string Press = "PRESS";
         public const string Problem = "PROBLEM";
         public const string ProgressionOff = "PROGRESSION OFF";
@@ -2172,27 +2172,27 @@ internal static class MfdStrings
         public const string TheDraftIsEmpty = "The draft is empty";
         public const string TheHostManagesTheWing = "The host manages the wing.";
         public const string TheHostRequisitions = "THE HOST REQUISITIONS";
-        public const string ThePlanIsRunningClearOnOrders = "The plan is running: CLEAR on ORDERS · QUEUE stops it before you add steps";
+        public const string ThePlanIsRunningClearOnOrders = "The plan is running. CLEAR on ORDERS · QUEUE stops it before you add steps";
         public const string TheRouteIsFull16Points = "The route is full (16 points)";
         public const string TheScopeHasNoRouteLegTo = "The scope has no route leg to skip";
-        public const string TheWmcCouldNotInstallOnThe = "The WMC could not install on the map's bezel (see the log); orders stay on the radial menu";
+        public const string TheWmcCouldNotInstallOnThe = "The WMC could not install on the map's bezel. See the log. Orders stay on the radial menu";
         public const string Title = "Wing";
         public const string TitleUpper = "WING";
         public const string Unassigned = "UNASSIGNED";
         public const string Undo = "UNDO";
         public const string Update = "UPDATE";
         public const string Value12Km = "12 KM";
-        public const string Value1StationEmptiedTheNewStoreBlocks = "1 station emptied: the new store blocks it";
+        public const string Value1StationEmptiedTheNewStoreBlocks = "1 station emptied. The new store blocks it";
         public const string Value6Km = "6 KM";
         public const string Waypoint = "Waypoint";
         public const string WholeWing = "Whole wing";
         public const string Win = "WIN";
         public const string WingCommandIsNotReady = "Wing Command is not ready";
         public const string WingKey = "WING KEY";
-        public const string WingKey16 = "Wing key + 1–6";
+        public const string WingKey16 = "Wing key + 1-6";
         public const string WingProfile = "Wing profile";
         public const string WingRules = "Wing rules";
-        public const string WmcOrdersAreHostOnlyForNow = "WMC: orders are host only for now";
+        public const string WmcOrdersAreHostOnlyForNow = "WMC orders are host only for now";
         public const string You = "YOU";
         public const string YourLoadout = "YOUR LOADOUT";
         public static string AdoptAircraftForPressAdoptAgain(string value1, string value2) => "Adopt " + value1 + " aircraft for " + value2 + "? Press ADOPT again";
@@ -2223,13 +2223,13 @@ internal static class MfdStrings
         public static string PortraitFor(string callsign) => "Portrait for " + callsign;
         public static string PortraitLoadedFor(string callsign) => "Portrait loaded for " + callsign;
         public static string PortraitSaved(string value) => "Portrait saved: " + value;
-        public static string QueuedOnRunStartsTheQueue(string value1, string value2, int count) => "Queued " + value1 + " on " + value2 + " (" + count + "): RUN starts the queue";
+        public static string QueuedOnRunStartsTheQueue(string value1, string value2, int count) => "Queued " + value1 + " on " + value2 + " (" + count + "). RUN starts the queue";
         public static string RecruitedForThisMission(string callsign) => "Recruited " + callsign + " for this mission";
         public static string S(int value) => "S" + value;
         public static string SaveThePortraitOf(string callsign) => "Save the portrait of " + callsign;
         public static string Saved(string name) => "Saved " + name;
         public static string Slot(int value) => "SLOT " + value;
-        public static string StationsEmptiedTheNewStoreBlocksThem(string value) => value + " stations emptied: the new store blocks them";
+        public static string StationsEmptiedTheNewStoreBlocksThem(string value) => value + " stations emptied. The new store blocks them";
         public static string TheProfileListIsFullFormat(int maxStances) => "The profile list is full (" + maxStances + ")";
         public static string UpdateFormat(string name) => "UPDATE " + name;
         public static string Updated(string name) => "Updated " + name;

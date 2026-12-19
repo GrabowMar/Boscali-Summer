@@ -19,15 +19,15 @@ internal sealed class FireAndDestructionSettings
 
         FiresEnabled = fires.HostToggle(1, "Enabled", true,
             "Allow impacts on forests and buildings to ignite fires. " +
-            "Host-authoritative: on a server, only the host's value applies.",
+            "On a server, only the host's value applies.",
             MfdStrings.Settings.FireIgnition,
             "Impacts on forests and buildings can start fires that then spread on their own.",
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
 
         FireIntensity = fires.HostNumber(2, "Intensity", 0.85f, 0.5f, 1.5f, 0.05f,
             "Overall ignition, spread and visual intensity. Performance budgets stay " +
-            "bounded at any value, so this cannot turn a long mission into a slideshow. " +
-            "Host-authoritative: on a server, only the host's value applies.",
+            "bounded at any value, so a high setting does not slow down a long mission. " +
+            "On a server, only the host's value applies.",
             MfdStrings.Settings.FireIntensity,
             "Ignition chance, spread and visual intensity. Performance budgets stay bounded at any value.",
             v => Mathf.RoundToInt(v * 100f) + "%",
@@ -44,7 +44,7 @@ internal sealed class FireAndDestructionSettings
 
         DemolishUnoccupiedBuildings = fires.HostToggle(3, "DemolishUnoccupiedBuildings", true,
             "Demolish a civilian building after its fire burns out, unless it has a faction " +
-            "owner. Host-authoritative: on a server, only the host's value applies.",
+            "owner. On a server, only the host's value applies.",
             MfdStrings.Settings.BurnDownShells,
             "Demolish a civilian building after its fire burns out, unless a faction owns it.",
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");

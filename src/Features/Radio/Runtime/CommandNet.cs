@@ -121,19 +121,19 @@ internal sealed class CommandNet
             case UrbanSiegeEventKind.FloorHeld:
                 speaker = radio.Station(ChatterNet.Command, "GROUND CONTROL");
                 speaker.Character = "ground";
-                line = $"Ground advance stalled at {zone} — {remaining} enemy rooftop strongpoint(s) holding the sector.";
+                line = $"Ground advance stalled at {zone}. {remaining} enemy rooftop strongpoint(s) hold the sector.";
                 prio = ChatterPriority.Tactical;
                 break;
             case UrbanSiegeEventKind.StrongpointCollapsed:
                 speaker = radio.Station(ChatterNet.Command, "COMMAND");
                 line = remaining > 0
-                    ? $"Good hit on {zone} strongpoint. {remaining} nest(s) still standing."
+                    ? $"Good hit on {zone} strongpoint. {remaining} strongpoint(s) still standing."
                     : $"Last strongpoint down in {zone}.";
                 break;
             case UrbanSiegeEventKind.BreachStarted:
                 speaker = radio.Station(ChatterNet.Command, "DROP LEAD");
                 speaker.Character = "paratrooper";
-                line = $"Assault team on the roof at {zone} — breaching enemy strongpoint.";
+                line = $"Assault team on the roof at {zone}. Breaching enemy strongpoint.";
                 prio = ChatterPriority.Tactical;
                 break;
             case UrbanSiegeEventKind.BreachCleared:

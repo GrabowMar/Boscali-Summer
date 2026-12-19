@@ -22,8 +22,8 @@ internal sealed class CinematicSettings
             SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
 
         Bloom = effects.ClientLevel("CinematicBloom", 0.35f,
-            "Wide soft bloom halo around bright highlights (sun glint, explosions, city/runway lights, tracers). " +
-            "Automatically damped at night and never stacked on top of active night vision.",
+            "Wide soft bloom halo around bright highlights such as sun glint, explosions, city and runway lights, and tracers. " +
+            "Damped at night and never stacked on top of active night vision.",
             0.00f, 1.00f, 0.05f, MfdStrings.Settings.CinematicBloom, "Wide halo around bright sunlight, explosions and tracers.",
             SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
 
@@ -33,7 +33,7 @@ internal sealed class CinematicSettings
             SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
 
         Grain = effects.ClientLevel("CinematicGrain", 0.15f,
-            "Fine film grain texture scaled smoothly in darker light.",
+            "Fine film grain texture, stronger in darker light.",
             0.00f, 1.00f, 0.05f, MfdStrings.Settings.FilmGrain, "Fine film grain, stronger in dim light.",
             SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
     }
@@ -64,8 +64,8 @@ internal sealed class EffectsSettings
         SettingsSection effects = ctx.Settings("Effects");
 
         ConfigEntry<bool> cineEntry = effects.ClientToggle("CinematicEnabled", false,
-            "Sun- and weather-reactive cinematic grade (warm daylight/golden-hour glow, cool shadows, soft bloom, " +
-            "and highlight rolloff). Client-local; never fights G-LOC desaturation or night vision.",
+            "Sun- and weather-reactive cinematic grade: warm daylight or golden-hour glow, cool shadows, soft bloom " +
+            "and highlight rolloff. Client-local. Does not conflict with G-LOC desaturation or night vision.",
             MfdStrings.Settings.CinematicGrade, "Sun- and weather-reactive colour grade, bloom and highlight rolloff.",
             out ClientSettingToggle cine, SettingsTab.Visuals, "COLOUR GRADE", ClientPreset.Light);
 

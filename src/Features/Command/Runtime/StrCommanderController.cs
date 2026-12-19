@@ -457,7 +457,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             return;
         }
 
-        // Mouse released — commit immediately (zero confirm-order ping-pong).
+        // Mouse released; commit immediately (zero confirm-order ping-pong).
         CommitDrag(map);
         dragReleaseFrame = Time.frameCount;
         CancelDrag();

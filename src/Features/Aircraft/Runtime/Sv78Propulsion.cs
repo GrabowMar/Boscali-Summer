@@ -891,7 +891,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         if (!hinted && GameManager.IsLocalAircraft(aircraft))
         {
             hinted = true;
-            Sv78Control.Say("SV-78 SHEARWATER: XVS / DAIRCM / DRFM-ACS ONLINE (RADIAL FLIGHT MENU)", 6f);
+            Sv78Control.Say("SV-78 SHEARWATER: XVS / DAIRCM / DRFM-ACS ONLINE. CONTROLS IN RADIAL FLIGHT MENU", 6f);
         }
     }
 }

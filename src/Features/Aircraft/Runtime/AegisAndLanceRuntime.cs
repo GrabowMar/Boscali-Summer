@@ -814,7 +814,7 @@ internal sealed class LanceService : MonoBehaviour, ISceneService
             if (member.View != null) member.View.PlayShot(power);
         if (aircraft.Player != null)
         {
-            if (fault) Notice(HudTone.Warning, "RAIL FAULT - COOLING");
+            if (fault) Notice(HudTone.Warning, "RAIL FAULT. COOLING");
             if (GameManager.GetLocalAircraft(out Aircraft me) && me == aircraft)
             {
                 LanceCapacitor.Shake(power, out float low, out float high);

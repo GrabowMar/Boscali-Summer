@@ -309,7 +309,7 @@ internal static class TorchProfile
     public static string Words(float left) => "FUEL " + left.ToString("0.0", CultureInfo.InvariantCulture) + " S";
 
     public static string Detail(float throttle, int lit) =>
-        lit + (lit == 1 ? " BOTTLE" : " BOTTLES") + " - THRUST " + Mathf.RoundToInt(throttle * 100f) + "%";
+        lit + (lit == 1 ? " BOTTLE" : " BOTTLES") + ", THRUST " + Mathf.RoundToInt(throttle * 100f) + "%";
 }
 
 internal static class AlexScreenProfile
@@ -397,10 +397,10 @@ internal static class OrcaSleeper
         switch (call)
         {
             case OrcaCall.Set: return "SLEEPER SET " + km.ToString("F1", CultureInfo.InvariantCulture) + " KM";
-            case OrcaCall.Awake: return "SLEEPER AWAKE — RUN";
+            case OrcaCall.Awake: return "SLEEPER AWAKE. RUN";
             case OrcaCall.Hit: return "ORCA HIT";
             case OrcaCall.Expired: return "SLEEPER SCUTTLED";
-            default: return "ORCA IN WATER — RUN";
+            default: return "ORCA IN WATER. RUN";
         }
     }
 }

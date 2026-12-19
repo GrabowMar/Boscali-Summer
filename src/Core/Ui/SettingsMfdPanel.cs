@@ -235,7 +235,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         {
             if (enabled != null && !enabled()) return;
             set(v);
-            Echo(title + " — " + (get() ? "ON" : "OFF"));
+            Echo(title + ": " + (get() ? "ON" : "OFF"));
             Changed();
         }, divider);
         if (grid != null) grid.Add(bar);
@@ -276,7 +276,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             {
                 if (enabled != null && !enabled()) return;
                 setNorm(norm);
-                Echo(title + " — " + get());
+                Echo(title + ": " + get());
                 Changed();
                 Refresh();
             } : (Action<float>)null,
@@ -284,7 +284,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             {
                 if (enabled != null && !enabled()) return;
                 step(d);
-                Echo(title + " — " + get());
+                Echo(title + ": " + get());
                 Changed();
                 Refresh();
             } : (Action<int>)null);

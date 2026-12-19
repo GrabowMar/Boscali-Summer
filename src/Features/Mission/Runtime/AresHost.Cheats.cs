@@ -48,7 +48,7 @@ internal sealed partial class AresHost
         if (on && LocalAircraft(out Aircraft me))
         {
             RepairUnit(me);
-            return Say("GOD MODE ON: aircraft repaired.");
+            return Say("GOD MODE ON. Aircraft repaired.");
         }
         return Say(on ? "GOD MODE ON." : "GOD MODE OFF.");
     }
@@ -81,7 +81,7 @@ internal sealed partial class AresHost
         if (!Host(out string refusal)) return Say(refusal);
         AresCheats.OpsWithoutFob = on;
         SupportFrontState.SetOpsWithoutFobFromHost(on);
-        return Say(on ? "OPS WITHOUT FOB ON: all OPS branches bypass FOB gates." : "OPS WITHOUT FOB OFF.");
+        return Say(on ? "OPS WITHOUT FOB ON. All OPS branches bypass FOB gates." : "OPS WITHOUT FOB OFF.");
     }
 
     private readonly List<Unit> cheatUnitBuffer = new List<Unit>(128);
@@ -101,10 +101,10 @@ internal sealed partial class AresHost
                 if (unit != null && !GameManager.IsLocalAircraft(unit) && Freeze(unit)) n++;
             }
             cheatUnitBuffer.Clear();
-            return Say("TIME STOP: " + n + " unit(s) frozen.");
+            return Say("TIME STOP: " + n + (n == 1 ? " unit" : " units") + " frozen.");
         }
         n = ThawAll();
-        return Say("TIME RUNS: " + n + " unit(s) thawed.");
+        return Say("TIME RUNS: " + n + (n == 1 ? " unit" : " units") + " thawed.");
     }
 
     private int ThawAll()
@@ -125,7 +125,7 @@ internal sealed partial class AresHost
         if (!LocalAircraft(out Aircraft me)) return Say("You are not flying.");
         RepairUnit(me);
         RearmUnit(me);
-        return Say("FIXED: repaired, rearmed and refuelled.");
+        return Say("Aircraft repaired, rearmed and refuelled.");
     }
 
     public string PlayAsGigachad()
@@ -155,7 +155,7 @@ internal sealed partial class AresHost
     }
 
     public string ArmTeleportMe() =>
-        Arm("TELEPORT ME", "TELEPORT ME: right-click where you want to be; you keep your height above the ground.", false,
+        Arm("TELEPORT ME", "TELEPORT ME. Right-click where you want to be. You keep your height above the ground.", false,
             (at, heading) => TeleportMe(at));
 
     public string TeleportMe(GlobalPosition at)

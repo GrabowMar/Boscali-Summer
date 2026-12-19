@@ -761,7 +761,7 @@ internal sealed class WmcStudio
         unchecked { key = storeVersion * 31 + rosterVersion * 17 + draftSerial * 7 + (int)s * 131 + n * 1009 + (asking ? 3 : 0) + (client ? 5 : 0) + (draftNew ? 11 : 0) + (stored != null ? 13 : 0); }
         if (key == recordKey) return; recordKey = key; layout = true;
         recruitReason = client ? StudioWords.ClientRecord : draft == null ? StudioWords.NoPilot
-            : live == null && stored == null ? "Save the pilot first: RECRUIT adds a saved pilot to this mission." : live != null ? StudioWords.DischargeWhy(s) : null;
+            : live == null && stored == null ? "Save the pilot first. RECRUIT adds a saved pilot to this mission." : live != null ? StudioWords.DischargeWhy(s) : null;
         recruitButton.Label = StudioWords.RecruitLabel(live != null, asking); recruitButton.Latched = asking; Enable(recruitButton, recruitReason == null);
         serviceLines.Set(stored != null ? StudioWords.Service(stored.Missions, stored.Sorties, stored.Kills) + " · " + StudioWords.BestRank(stored.Missions, stored.Xp)
             : draft == null ? "" : live != null ? SquadronWords.Row(s, ReferenceEquals(live, WingPilotRoster.Upcoming), n) + " · " + StudioWords.NotSaved : StudioWords.NotSaved);

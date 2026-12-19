@@ -35,10 +35,10 @@ internal static class StrMapToolbar
 
     private static readonly (AvIcon Icon, string Full, string Tip)[] TabSpecs =
     {
-        (AvIcon.Swords, "ARMY", "Army tab — fronts, brigades and standing missions."),
-        (AvIcon.BuildingFactory, "PROD", "Production tab — factory pool, resources and deployment."),
-        (AvIcon.Star, "CMD", "Command tab — doctrine and officer assignments."),
-        (AvIcon.Radar2, "INTEL", "Intel tab — force balance, trenches, sieges and recon."),
+        (AvIcon.Swords, "ARMY", "Army tab: fronts, brigades and standing missions."),
+        (AvIcon.BuildingFactory, "PROD", "Production tab: factory pool, resources and deployment."),
+        (AvIcon.Star, "CMD", "Command tab: doctrine and officer assignments."),
+        (AvIcon.Radar2, "INTEL", "Intel tab: force balance, trenches, sieges and recon."),
     };
 
     private static readonly (StrMapTool Tool, AvIcon Icon, string Full, string Tip)[] ToolSpecs =
@@ -46,7 +46,7 @@ internal static class StrMapToolbar
         (StrMapTool.DrawFront, AvIcon.Line, "FRONT", "Drag on map to draw a custom frontline."),
         (StrMapTool.DrawFallback, AvIcon.Shield, "FALLBK", "Drag on map to draw a fallback entrenchment line."),
         (StrMapTool.DrawOffensive, AvIcon.ArrowUpRight, "PUSH", "Drag onto a hostile objective to launch an offensive."),
-        (StrMapTool.PlaceGarrison, AvIcon.Building, "GARR", "Click a friendly zone to garrison selected brigade(s)."),
+        (StrMapTool.PlaceGarrison, AvIcon.Building, "GARR", "Click a friendly zone to garrison selected brigades."),
         (StrMapTool.PlacePatrol, AvIcon.Radar2, "PATROL", "Click the map to set a patrol sector."),
         (StrMapTool.AssignGeneral, AvIcon.Star, "GEN", "Click a friendly front, factory or city to dispatch a general."),
     };
@@ -256,7 +256,7 @@ internal static class StrMapToolbar
         barPlate.raycastTarget = true;
 
         drawerBtn = MakeButton(barRoot, "", AvIcon.ChevronLeft, MfdColumnFold.ToggleStrDrawer, AvButtonStyle.Quiet);
-        AvTip.Set(drawerBtn.Rect, "Fold or expand STR drawer — Commander Mode and map tools stay active.");
+        AvTip.Set(drawerBtn.Rect, "Fold or expand STR drawer. Commander Mode and map tools stay active.");
 
         seatBtn = MakeButton(barRoot, "TAKE", AvIcon.Crown, OnSeatClicked, AvButtonStyle.Quiet);
         AvTip.Set(seatBtn.Rect, "Take or release theater command seat.");
@@ -617,7 +617,7 @@ internal static class StrMapToolbar
             case StrMapTool.PlacePatrol:
                 return "CLICK MAP TO PLACE PATROL SECTOR · RIGHT-CLICK OR ESC CANCELS";
             case StrMapTool.AssignGeneral:
-                return "CLICK A FRIENDLY FRONT, FACTORY OR CITY TO ASSIGN GENERAL · RIGHT-CLICK OR ESC CANCELS";
+                return "CLICK A FRIENDLY FRONT, FACTORY OR CITY TO ASSIGN OFFICER · RIGHT-CLICK OR ESC CANCELS";
             default:
                 if (selectedBrigades > 0)
                     return selectedBrigades.ToString(CultureInfo.InvariantCulture) +

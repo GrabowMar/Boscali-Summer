@@ -74,7 +74,7 @@ internal static class SettingsMaintenance
     {
         if (config == null) return new MaintenanceResult("Settings are unavailable.", 1);
         var orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntries?.GetValue(config) as IDictionary<ConfigDefinition, string>;
-        if (orphans == null) return new MaintenanceResult("Factory reset unavailable: config storage could not be read.", 1);
+        if (orphans == null) return new MaintenanceResult("Factory reset unavailable. Config storage could not be read.", 1);
         var entries = new List<KeyValuePair<ConfigEntryBase, object>>();
         foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> pair in config)
             entries.Add(new KeyValuePair<ConfigEntryBase, object>(pair.Value, pair.Value.BoxedValue));
@@ -112,7 +112,7 @@ internal static class SettingsMaintenance
             }
             bool restart = reset > 0;
             return new MaintenanceResult("Factory reset failed; previous setting values restored. " + error.Message + restoreError +
-                (restart ? " Restart the game before continuing; live setting callbacks may have reacted." : ""),
+                (restart ? " Restart the game before continuing. Live setting callbacks may have run." : ""),
                 1, restartRequired: restart);
         }
         finally { config.SaveOnConfigSet = saveOnSet; }

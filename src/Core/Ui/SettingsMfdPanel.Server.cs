@@ -48,8 +48,8 @@ internal sealed partial class SettingsMfdPanel
 
         flow.Section(AvIcon.Flag, "Who decides what");
         flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall)).Set(
-            "SYSTEMS and RULES belong to the host: every player in the session runs them, and a joining player gets " +
-            "their own values back on leaving. THIS PILOT settings (display, HUD, controls, sound) stay each player's own.");
+            "SYSTEMS and RULES belong to the host. Every player in the session runs them, and a joining player gets " +
+            "their own values back on leaving. THIS PILOT settings stay each player's own: display, HUD, controls, sound.");
 
         void Refresh()
         {
@@ -63,8 +63,8 @@ internal sealed partial class SettingsMfdPanel
                 stats.SetKey(1, "PEERS"); stats.Set(1, online ? SessionState.Peers.ToString(CultureInfo.InvariantCulture) : "—");
                 stats.SetKey(2, "MISMATCH"); stats.Set(2, online ? odd.ToString(CultureInfo.InvariantCulture) : "—", null, odd > 0 ? AvState.Caution : AvState.Ready);
                 stats.SetKey(3, "SHARED"); stats.Set(3, (registry != null ? registry.HostEntries.Count : 0).ToString(CultureInfo.InvariantCulture), "rules");
-                status.Set(!online ? "Single player: you are the host. " + off
-                    : odd > 0 ? odd + " player(s) run another Boscali Summer version: what they see can differ. " + off
+                status.Set(!online ? "Single player. You are the host. " + off
+                    : odd > 0 ? odd + (odd == 1 ? " player runs" : " players run") + " another Boscali Summer version, so what they see can differ. " + off
                     : "Players with Boscali Summer follow your SYSTEMS and RULES. " + off,
                     odd > 0 ? AvState.Caution : AvState.Inert);
                 return;
@@ -77,7 +77,7 @@ internal sealed partial class SettingsMfdPanel
                 null, online && hostVersion.Length > 0 && hostVersion != Plugin.PluginVersion ? AvState.Caution : AvState.Ready);
             stats.SetKey(3, "SHARED"); stats.Set(3, SessionState.HostValues.ToString(CultureInfo.InvariantCulture), "rules");
             status.Set(!online ? "Not in a session." + (off.Length > 0 ? " " + off : "")
-                : silent ? "The host runs no Boscali Summer (or one too old to answer): features that need the host stay off."
+                : silent ? "The host runs no Boscali Summer, or one too old to answer. Features that need the host stay off."
                 : "You follow the host's SYSTEMS and RULES. " + off,
                 silent ? AvState.Caution : AvState.Inert);
         }
@@ -131,7 +131,7 @@ internal sealed partial class SettingsMfdPanel
             {
                 if (!HostAuthority() || MissionProfile.RequiredOff(system.Id)) return;
                 if (!stagedOff.Remove(system.Id)) stagedOff.Add(system.Id);
-                Echo(system.DisplayName + " — " + (stagedOff.Contains(system.Id) ? "OFF" : "ON") + " (apply to take effect)");
+                Echo(system.DisplayName + ": " + (stagedOff.Contains(system.Id) ? "OFF" : "ON") + ". Apply to take effect.");
             }));
         }
 
@@ -162,7 +162,7 @@ internal sealed partial class SettingsMfdPanel
                 string id = shown[i].Id;
                 bool required = MissionProfile.RequiredOff(id);
                 cells[i].Interactable = host && !required;
-                AvTip.Set(cells[i].Rect, required ? "Off for this mission: it needs content or rules the mission does not have."
+                AvTip.Set(cells[i].Rect, required ? "Off for this mission. It needs content or rules the mission does not have."
                     : !host ? MfdStrings.Settings.Locked("Set by the host for every player.")
                     : MissionProfile.AllowsModule(id) ? "Running now for every player." : "Off now for every player.");
                 cells[i].Refresh();
@@ -273,7 +273,7 @@ internal sealed partial class SettingsMfdPanel
             if (!allowed) return;
             table.Step(row.Id, delta);
             table.Refresh();
-            Echo(row.Label + " — " + row.ValueText);
+            Echo(row.Label + ": " + row.ValueText);
             Changed();
             stepper?.Refresh();
         }
@@ -306,7 +306,7 @@ internal sealed partial class SettingsMfdPanel
             if (!RowInteractive(row)) return;
             table.Toggle(row.Id);
             table.Refresh();
-            Echo(row.Label + " — " + (row.Value ? "ON" : "OFF"));
+            Echo(row.Label + ": " + (row.Value ? "ON" : "OFF"));
             Changed();
         });
         grid.Add(cell);

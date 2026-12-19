@@ -71,7 +71,7 @@ internal sealed partial class AresHost
     }
 
     public string ArmStrike() =>
-        Arm("STRIKE", "STRIKE " + MunitionName + " (" + Patterns[Mathf.Clamp(Pattern, 0, Patterns.Length - 1)] + "): right-click the target.",
+        Arm("STRIKE", "STRIKE " + MunitionName + " (" + Patterns[Mathf.Clamp(Pattern, 0, Patterns.Length - 1)] + "). Right-click the target.",
             false, (at, heading) => StrikeAt(at));
 
     public string StrikeAt(GlobalPosition at)
@@ -179,7 +179,7 @@ internal sealed partial class AresHost
     }
 
     public string ArmCast() =>
-        Arm("CAST", "CAST " + OpsNames[OpsAction] + " FREE: right-click the target.", false, (at, heading) => CastAt(at));
+        Arm("CAST", "CAST " + OpsNames[OpsAction] + " FREE. Right-click the target.", false, (at, heading) => CastAt(at));
 
     public string CastAt(GlobalPosition at)
     {
@@ -189,7 +189,7 @@ internal sealed partial class AresHost
         return Say(OpsNames[OpsAction] + ": " + (string.IsNullOrEmpty(status) ? "requested." : status));
     }
 
-    public string ArmFire() => Arm("FIRE", "FIRE: right-click where it should burn.", false, (at, heading) => FireAt(at));
+    public string ArmFire() => Arm("FIRE", "FIRE. Right-click where it should burn.", false, (at, heading) => FireAt(at));
 
     public string FireAt(GlobalPosition at)
     {
@@ -201,10 +201,10 @@ internal sealed partial class AresHost
             AresMath.Rotate(0f, 40f, i * 90f + 45f, out float dx, out float dz);
             if (WorldFireService.TryIgnite(new GlobalPosition(at.x + dx, at.y, at.z + dz))) lit++;
         }
-        return Say(lit > 0 ? "FIRE: " + lit + " site(s) burning." : "Nothing caught (water, fires off or the fire limit).");
+        return Say(lit > 0 ? "FIRE: " + lit + (lit == 1 ? " site" : " sites") + " burning." : "Nothing caught: water, fires off or the fire limit.");
     }
 
-    public string ArmLevel() => Arm("LEVEL", "LEVEL: right-click the centre; every building within 200 m falls.", false, (at, heading) => LevelAt(at));
+    public string ArmLevel() => Arm("LEVEL", "LEVEL. Right-click the centre. Every building within 200 m falls.", false, (at, heading) => LevelAt(at));
 
     private readonly Collider[] levelColliders = new Collider[512];
     private readonly HashSet<MapBuilding> levelBuildings = new HashSet<MapBuilding>();
@@ -244,12 +244,12 @@ internal sealed partial class AresHost
             }
         }
         levelUnits.Clear();
-        return Say(fallen > 0 ? "LEVELLED: " + fallen + " building(s)." : "No buildings within 200 m.");
+        return Say(fallen > 0 ? "LEVELLED: " + fallen + (fallen == 1 ? " building." : " buildings.") : "No buildings within 200 m.");
     }
 
     // shortcut: SA-74N triggered from ARES cheats panel; move behind dedicated strategic call-in mechanic when implemented.
     public string ArmSa74Launch() =>
-        Arm("SA74 LAUNCH", "SA-74N FLASHBACK (" + Sa74ModeNames[Mathf.Clamp(Sa74ModeIndex, 0, 2)] + "): right-click ground zero.",
+        Arm("SA74 LAUNCH", "SA-74N FLASHBACK (" + Sa74ModeNames[Mathf.Clamp(Sa74ModeIndex, 0, 2)] + "). Right-click ground zero.",
             false, (at, heading) => LaunchSa74At(at));
 
     public string LaunchSa74At(GlobalPosition at)
@@ -267,7 +267,7 @@ internal sealed partial class AresHost
         if (!Host(out string refusal)) return Say(refusal);
         if (!Sa74ControlState.Available) return Say("SA-74N Flashback requires Vanguard enabled.");
         int count = Sa74ControlState.AbortActive();
-        return Say(count > 0 ? "SA-74N ABORTED: " + count + " flight(s) terminated." : "No active SA-74N flights.");
+        return Say(count > 0 ? "SA-74N ABORTED: " + count + (count == 1 ? " flight" : " flights") + " terminated." : "No active SA-74N flights.");
     }
 
     public string ClearSa74()
@@ -275,6 +275,6 @@ internal sealed partial class AresHost
         if (!Host(out string refusal)) return Say(refusal);
         if (!Sa74ControlState.Available) return Say("SA-74N Flashback requires Vanguard enabled.");
         Sa74ControlState.ClearAftermath();
-        return Say("SA-74N aftermath & flights cleared.");
+        return Say("SA-74N aftermath and flights cleared.");
     }
 }

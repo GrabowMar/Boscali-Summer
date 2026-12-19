@@ -144,7 +144,7 @@ internal static class FactionHqTrackingDedupPatch
             if (__instance == null || !GameAccess.IsServer() || __instance.trackingDatabase == null)
                 return true;
 
-            // ONLY skip when tracking entry ALREADY exists — never delay initial discovery.
+            // ONLY skip when tracking entry ALREADY exists; never delay initial discovery.
             if (__instance.trackingDatabase.TryGetValue(id, out TrackingInfo ti) && ti != null)
             {
                 float age = Time.timeSinceLevelLoad - ti.lastSpottedTime;

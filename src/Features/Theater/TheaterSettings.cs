@@ -22,14 +22,14 @@ internal sealed class EventsSettings
     {
         SettingsSection s = ctx.Settings("Events");
         Enabled = s.Switch("Enabled", true,
-            "Run the rotating world-event director: one curated event at a time with its real gameplay modifier, shown on FAC -> Politics. On the host this stops rotation; on a client it hides the panel and alert only, because the host's events still price support for that player.");
+            "Run the rotating world-event director: one curated event at a time with its real gameplay modifier, shown on FAC, then Politics. On the host this stops rotation; on a client it hides the panel and alert only, because the host's events still price support for that player.");
         SuperEventsEnabled = s.HostToggle(1, "SuperEventsEnabled", true,
-            "Let the director escalate to scripted superevents: rare, faction-targeted interventions that fund, supply and price the theater toward a story. Host-authoritative; off leaves minor and medium events only.",
+            "Let the director start scripted superevents. These are rare, faction-targeted interventions that change a faction's funds, supply and support prices. Host-authoritative. Off leaves minor and medium events only.",
             MfdStrings.Settings.Superevents,
-            "Allow scripted, faction-targeted superevents when the theater leans.",
+            "Allow scripted, faction-targeted superevents.",
             tableSection: "WORLD EVENTS");
         EffectStrength = s.HostNumber(2, "EffectStrength", 1f, 0f, 2f, 0.05f,
-            "Scales every event modifier without editing the catalog. 1.0 is the shipped balance, 0.5 halves each effect, 0 makes events flavor only, 2.0 doubles each effect. Host-authoritative: on a server, only the host's value applies.",
+            "Scales every event modifier without editing the catalog. 1.0 is the shipped balance, 0.5 halves each effect, 0 makes events flavor only, 2.0 doubles each effect. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.EffectStrength,
             "Scales every event modifier without editing the catalog. 0 makes events flavour only.",
             v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%",
@@ -44,7 +44,7 @@ internal sealed class EventsSettings
             "How many finished events the theater keeps this mission.",
             new AcceptableValueRange<int>(0, 16));
         AlertsEnabled = s.Toggle("AlertsEnabled", true,
-            "Show the superevent alert banner when one begins. Client-local: every player chooses for themselves.");
+            "Show the superevent alert banner when one begins. Client-local, so each player sets it for themselves.");
         PicturesEnabled = s.ClientToggle("PicturesEnabled", true,
             "Show event artwork. OFF replaces pictures in event cards, archive dossiers and superevent alerts with a generic event symbol. Client-local; applies now without changing event effects.",
             MfdStrings.Settings.EventPictures,
@@ -69,7 +69,7 @@ internal sealed class TrenchesSettings
     {
         SettingsSection s = ctx.Settings("Trenches");
         Enabled = s.Switch("Enabled", true,
-            "Enable autonomous, dynamic modular trench network growth and battlefield fortification.");
+            "Grow trench networks and fortify the battlefield automatically.");
         MaxTrenchPositions = s.HostNumber(1, "MaxNetworks", 6, 1, 8, 1,
             "Maximum concurrent trench positions per theater.",
             MfdStrings.Settings.MaxNetworks,
@@ -85,7 +85,7 @@ internal sealed class TrenchesSettings
             "Distance in meters for full-detail trench geometry: carved profile, wire belt and colliders (LOD0).",
             new AcceptableValueRange<float>(100f, 2000f));
         LODDistanceFar = s.Entry("LODFarDistance", 12000f,
-            "Distance in meters before trench geometry is culled from the flight camera. The mid LODs keep real earthwork silhouettes, so a front still reads from cruise altitude.",
+            "Distance in meters before trench geometry is culled from the flight camera. The mid LODs keep real earthwork silhouettes, so a front stays visible from cruise altitude.",
             new AcceptableValueRange<float>(3000f, 24000f));
         if (UnityEngine.Mathf.Approximately(LODDistanceNear.Value, 250f)) LODDistanceNear.Value = 600f;
         if (UnityEngine.Mathf.Approximately(LODDistanceFar.Value, 3500f)) LODDistanceFar.Value = 12000f;
@@ -105,9 +105,9 @@ internal sealed class TheaterOpsSettings
         Enabled = s.Switch("Enabled", true,
             "Run the naval front: AI fleets patrol the sea lanes, screen the coast and support the fight ashore. Needs the NAVAL FRONT mission switch.");
         FrontlineTacticsEnabled = s.HostToggle(1, "FrontlineTacticsEnabled", true,
-            "Let the staff steer AI ground vehicles: group them, stage them behind the line and advance them on the pilot's operation. Off: they keep the game's own orders. Vanilla supply and player orders remain authoritative.",
+            "Let the staff steer AI ground vehicles: group them, stage them behind the line and advance them on the pilot's operation. When off, they keep the game's own orders. Vanilla supply and player orders remain authoritative.",
             MfdStrings.Settings.FrontlineTactics,
-            "AI ground groups follow the staff's operation: they form up behind the line, then advance. Off: vehicles keep the game's own orders; the staff still plans.",
+            "AI ground groups follow the staff's operation. They form up behind the line, then advance. When off, vehicles keep the game's own orders and the staff still plans.",
             unavailable: () => rtsOwnsOrders() ? "GROUND CONTROL RTS OWNS GROUND ORDERS" :
                 MissionProfile.AllowsModule("living-war") ? null : "LIVING WAR IS OFF IN THIS MISSION",
             tableSection: "THEATER OPS");
@@ -221,43 +221,43 @@ internal sealed class UrbanCombatSettings
         SettingsSection wz = ctx.Settings("Urban Warzone");
 
         GarrisonsEnabled = g.HostToggle(1, "Enabled", true,
-            "Turn a few civilian buildings near owned airbases into defensive positions. Also required by the Zone Fortification support action. Host-authoritative: on a server, only the host's value applies.",
+            "Turn a few civilian buildings near owned airbases into defensive positions. Also required by the Zone Fortification support action. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.Garrisons,
             "Turn civilian buildings near owned airbases into defensive positions. Also required by Zone Fortification.",
             tableSection: "URBAN COMBAT");
         GarrisonsPerZone = g.HostNumber(2, "BuildingsPerZone", 2, 0, 6, 1,
-            "Occupied civilian buildings per controlled zone. Urban zones add up to three above this while siege is on; a successful Zone Fortification request adds one above the zone's current count. 0 leaves zones undefended without disabling the feature. Host-authoritative: on a server, only the host's value applies.",
+            "Occupied civilian buildings per controlled zone. Urban zones add up to three above this while siege is on; a successful Zone Fortification request adds one above the zone's current count. 0 leaves zones undefended without disabling the feature. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.BuildingsPerZone,
             "Occupied civilian buildings per controlled zone (0 turns them off).",
             tableSection: "URBAN COMBAT");
         AirDefenseCampsPerZone = ad.HostNumber(3, "CampsPerZone", 3, 0, 6, 1,
-            "Infantry air defence camps (two MANPADS, 23mm, MG) dug in around every held airbase at mission start, 2-3 km out and facing the nearest enemy base, so enemy territory is dangerous to overfly. 0 turns them off. Capped at 64 camps per map. Host-authoritative: on a server, only the host's value applies.",
+            "Infantry air defence camps (two MANPADS, 23mm, MG) dug in around every held airbase at mission start, 2-3 km out and facing the nearest enemy base, so enemy territory is dangerous to overfly. 0 turns them off. Capped at 64 camps per map. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.AdCampsPerZone,
             "Infantry air-defence camps dug in 2-3 km out around each held airbase at mission start.",
             tableSection: "URBAN COMBAT");
         SiegeEnabled = g.HostToggle(4, "UrbanSiege", true,
-            "Cities resist capture: urban zones gain capture defense from their size and intact rooftop nests, and control cannot drain past the strongpoint floor until the nests fall. Requires zone garrisons. Host-authoritative: on a server, only the host's value applies.",
+            "Cities resist capture. Urban zones gain capture defense from their size and intact rooftop nests, and control cannot drain past the strongpoint floor until the nests fall. Requires zone garrisons. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.UrbanSiege,
             "Cities resist capture while their rooftop strongpoints stay intact.",
             tableSection: "URBAN COMBAT");
         SiegeDefenseScale = g.HostNumber(5, "UrbanDefenseScale", 1f, 0f, 3f, 0.25f,
-            "Overall urban siege strength. 0 is vanilla capture pacing everywhere; higher values slow city captures further and raise the strongpoint floor. Requires urban siege. Host-authoritative: on a server, only the host's value applies.",
+            "Overall urban siege strength. 0 is vanilla capture pacing everywhere; higher values slow city captures further and raise the strongpoint floor. Requires urban siege. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.DefenseScale,
             "Overall urban siege strength and strongpoint floor.",
             v => v.ToString("0.00", CultureInfo.InvariantCulture) + "x",
             tableSection: "URBAN COMBAT");
         SiegeArmorBonus = g.HostToggle(6, "UrbanArmorBonus", true,
-            "Ground vehicles lead urban assaults: their capture strength rises inside towns, cities and metros, so infantry alone takes a city only slowly. Requires urban siege. Host-authoritative: on a server, only the host's value applies.",
+            "Ground vehicles lead urban assaults. Their capture strength rises inside towns, cities and metros, so infantry alone takes a city only slowly. Requires urban siege. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.ArmorAssaultBonus,
-            "Ground vehicles lead city assaults and push past infantry alone.",
+            "Ground vehicles raise capture strength in towns, cities and metros.",
             tableSection: "URBAN COMBAT");
         StrikeSuppression = g.HostToggle(7, "StrikeSuppression", true,
-            "Bombs, rockets and cannon near an enemy rooftop nest pin it: pinned guns stop firing, breaches finish faster and the siege floor drops while it recovers. Host-authoritative: on a server, only the host's value applies.",
+            "Bombs, rockets and cannon near an enemy rooftop nest pin it. Pinned guns stop firing, breaches finish faster and the siege floor drops while it recovers. Host-authoritative. On a server, only the host's value applies.",
             MfdStrings.Settings.StrikeSuppression,
-            "Bombs, rockets and cannon near an enemy rooftop nest pin it: pinned guns stop firing, breaches finish faster and the siege floor drops while it recovers.",
+            "Bombs, rockets and cannon near an enemy rooftop nest pin it. Pinned guns stop firing, breaches finish faster and the siege floor drops while it recovers.",
             tableSection: "URBAN COMBAT");
         TroopsPerDeploy = aa.HostNumber(8, "InfantryPerInsertion", 8, 2, 16, 2,
-            "HALO paratroopers per release, in one stick out the ramp; every four form a wingsuit fireteam. Vanilla defense emplacements provide the authoritative combat behavior.",
+            "HALO paratroopers per release, in one stick out the ramp; every four form a wingsuit fireteam. Combat uses vanilla defense emplacements.",
             MfdStrings.Settings.InfantryPerDrop,
             "HALO paratroopers per release; every four form a wingsuit fireteam.",
             tableSection: "URBAN COMBAT");

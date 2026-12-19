@@ -27,10 +27,10 @@ internal enum MetControl : byte { Pin, SkyPrev, SkyNext, Auto, Reroll }
 
 internal static class MetCatalog
 {
-    public const string DtgHelp = "DTG is the real UTC clock (cosmetic). T+ is the mission clock.";
-    public const string RoleHostHelp = "HOST // ALL PLAYERS: a sky you set reaches every player at once.";
-    public const string RoleClientHelp = "READ ONLY: only the host steers the weather. You see the same window with every control off.";
-    public const string ClassHelp = "CLASS: shows the skies of this class. Browsing changes nothing; click a sky to set it.";
+    public const string DtgHelp = "DTG is the real UTC clock. T+ is the mission clock.";
+    public const string RoleHostHelp = "A sky you set reaches every player at once.";
+    public const string RoleClientHelp = "Only the host sets the weather. You see the same window with every control off.";
+    public const string ClassHelp = "Shows the skies of this class. Browsing changes nothing. Click a sky to set it.";
 
     public static readonly string[] ClassCodes = { "CLR", "FEW", "SCT", "BKN", "OVC", "RA+", "TS" };
     public static readonly string[] ClassWords = { "CLEAR", "FAIR", "SCATTERED", "BROKEN", "OVERCAST", "RAIN", "STORM" };
@@ -46,11 +46,11 @@ internal static class MetCatalog
 
     public static string Help(MetControl id) => id switch
     {
-        MetControl.Pin => "SKY: click to set this sky over the whole theater for every player. Rain, wind and storms follow the sky. AUTO hands it back.",
-        MetControl.SkyPrev => "PREVIOUS SKY of the class on show, set at once (key: left arrow).",
-        MetControl.SkyNext => "NEXT SKY of the class on show, set at once (key: right arrow).",
-        MetControl.Auto => "AUTO: the mission's own weather again. Clears a set sky and anything a mission script forced (key: backspace).",
-        _ => "RE-ROLL: same weather, new places for the clouds and storms (key: R).",
+        MetControl.Pin => "Click to set this sky over the whole theater for every player. Rain, wind and storms follow the sky. AUTO restores the mission weather.",
+        MetControl.SkyPrev => "Immediately sets the previous sky of the class shown (key: left arrow).",
+        MetControl.SkyNext => "Immediately sets the next sky of the class shown (key: right arrow).",
+        MetControl.Auto => "Restores the mission's own weather. Clears a set sky and anything a mission script forced (key: backspace).",
+        _ => "Keeps the same weather and moves the clouds and storms to new places (key: R).",
     };
 }
 
@@ -152,14 +152,14 @@ internal static class MetOfficeRules
     public static string Tip(MetControl id, MetOfficeModel m)
     {
         MetState s = State(id, m);
-        return s.Enabled ? MetCatalog.Help(id) : MetCatalog.Name(id) + " DISABLED: " + s.Why + ".";
+        return s.Enabled ? MetCatalog.Help(id) : MetCatalog.Name(id) + " DISABLED. " + s.Why + ".";
     }
 
     public static string Status(MetOfficeModel m)
     {
-        if (!m.Host) return "READ ONLY: " + Client;
+        if (!m.Host) return "READ ONLY. " + Client;
         if (!m.Captured) return Waiting;
-        return m.PinnedSky >= 0 ? "SKY #" + (m.PinnedSky + 1) + " SET FOR ALL PLAYERS · AUTO HANDS IT BACK TO THE MISSION" : "MISSION WEATHER · CLICK A SKY TO SET IT FOR ALL PLAYERS";
+        return m.PinnedSky >= 0 ? "SKY #" + (m.PinnedSky + 1) + " SET FOR ALL PLAYERS · AUTO RESTORES MISSION WEATHER" : "MISSION WEATHER · CLICK A SKY TO SET IT FOR ALL PLAYERS";
     }
 }
 

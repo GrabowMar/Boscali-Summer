@@ -356,17 +356,17 @@ internal static class OrderGrid
         new GridCell(GridOrder.Maneuver, "brkl", "BRK L", GridInput.Now, MapMode.Off, "Hard turn 90° left, then back to the slot.", null, "tac.react.", 0),
         new GridCell(GridOrder.Maneuver, "brkr", "BRK R", GridInput.Now, MapMode.Off, "Hard turn 90° right, then back to the slot.", null, "tac.react.", 1),
         new GridCell(GridOrder.Maneuver, "pullup", "PULL UP", GridInput.Now, MapMode.Off, "Climb 500 m straight on, then back to the slot.", null, "tac.react.", 2),
-        new GridCell(GridOrder.Maneuver, "split", "SPLIT", GridInput.Now, MapMode.Off, "Turn 60° apart: a pair splits, one aircraft turns away from the lead.", null, "tac.react.", 3),
-        new GridCell(GridOrder.Maneuver, "beam", "BEAM", GridInput.Now, MapMode.Off, "Turn across the nearest air threat's line of sight (from the wing's tracks), then back to the slot.", null, "tac.react.", 4),
+        new GridCell(GridOrder.Maneuver, "split", "SPLIT", GridInput.Now, MapMode.Off, "Turn 60° apart. A pair splits and one aircraft turns away from the lead.", null, "tac.react.", 3),
+        new GridCell(GridOrder.Maneuver, "beam", "BEAM", GridInput.Now, MapMode.Off, "Turn across the line of sight to the nearest air threat in the wing's tracks, then back to the slot.", null, "tac.react.", 4),
     };
 
     private static readonly GridCell Attack = new GridCell(GridOrder.Attack, "attack", "ATTACK", GridInput.Target, MapMode.Attack, "Right-click an enemy on the map to attack it; shift-click adds targets.");
     private static readonly GridCell Splash = new GridCell(GridOrder.Splash, "splash", "SPLASH", GridInput.Now, MapMode.Off, "One missile at the nearest enemy aircraft.");
     private static readonly GridCell Engage = new GridCell(GridOrder.Engage, "engage", "ENGAGE", GridInput.Now, MapMode.Off, "Fight the enemies in reach, then come back.");
-    private static readonly GridCell Sweep = new GridCell(GridOrder.Sweep, "sweep", "SWEEP", GridInput.Area, MapMode.Sweep, "Right-click the map: loop round a 12 km area there and fight hostile aircraft found in it; right-drag sets the radius.");
+    private static readonly GridCell Sweep = new GridCell(GridOrder.Sweep, "sweep", "SWEEP", GridInput.Area, MapMode.Sweep, "Right-click the map to loop round a 12 km area there and fight hostile aircraft in it; right-drag sets the radius.");
     private static readonly GridCell Move = new GridCell(GridOrder.Move, "move", "MOVE", GridInput.Point, MapMode.Move, "Right-click the map to fly there and orbit.");
     private static readonly GridCell Orbit = new GridCell(GridOrder.Orbit, "orbit", "ORBIT", GridInput.Point, MapMode.Orbit, "Right-click the map to orbit there, or use ORBIT HERE.");
-    private static readonly GridCell Cap = new GridCell(GridOrder.Cap, "cap", "CAP", GridInput.Area, MapMode.Cap, "Right-click the map: orbit there and intercept hostile aircraft within 15 km; right-drag sets the radius.");
+    private static readonly GridCell Cap = new GridCell(GridOrder.Cap, "cap", "CAP", GridInput.Area, MapMode.Cap, "Right-click the map to orbit there and intercept hostile aircraft within 15 km; right-drag sets the radius.");
     private static readonly GridCell Hold = new GridCell(GridOrder.Hold, "hold", "HOLD", GridInput.Point, MapMode.Hold, "Right-click the map to hold station there.");
     private static readonly GridCell Break = new GridCell(GridOrder.Break, "break", "BREAK", GridInput.Now, MapMode.Off, "Break off the attack and come back.");
     private static readonly GridCell FormUp = new GridCell(GridOrder.FormUp, "formup", "FORM UP", GridInput.Now, MapMode.Off, "Drop the task and reform on the flight.");
@@ -378,14 +378,14 @@ internal static class OrderGrid
     private static readonly GridCell Cargo = new GridCell(GridOrder.Cargo, "cargo", "CARGO", GridInput.Point, MapMode.Cargo, "Right-click the map to land a helicopter there and unload its cargo.");
     private static readonly GridCell TakeOff = new GridCell(GridOrder.TakeOff, "takeoff", "TAKE OFF", GridInput.Now, MapMode.Off, "Lift off from a settle and rejoin.");
     private static readonly GridCell Rescue = new GridCell(GridOrder.Rescue, "rescue", "RESCUE", GridInput.Now, MapMode.Off, "Send a helicopter to pick up a downed pilot.");
-    private static readonly GridCell MyTarget = new GridCell(GridOrder.MyTarget, "mytarget", "MY TARGET", GridInput.Now, MapMode.Off, "Attack the targets you have locked (your own target list), split across the scope.");
+    private static readonly GridCell MyTarget = new GridCell(GridOrder.MyTarget, "mytarget", "MY TARGET", GridInput.Now, MapMode.Off, "Attack the targets in your own target list, split across the scope.");
     private static readonly GridCell ClearSix = new GridCell(GridOrder.ClearSix, "clearsix", "CLEAR 6", GridInput.Now, MapMode.Off, "A wingman engages the air threat on your six.");
     private static readonly GridCell Patrol = new GridCell(GridOrder.Patrol, "patrol", "PATROL", GridInput.Now, MapMode.Off, "Patrol back and forth 10 km either side of you, along your heading.");
-    private static readonly GridCell Escort = new GridCell(GridOrder.Escort, "escort", "ESCORT", GridInput.Now, MapMode.Off, "The wing escorts you: close cover, engaging what threatens you.");
+    private static readonly GridCell Escort = new GridCell(GridOrder.Escort, "escort", "ESCORT", GridInput.Now, MapMode.Off, "The wing escorts you in close cover and engages threats to you.");
     private static readonly GridCell Call = new GridCell(GridOrder.Call, "call", "CALL", GridInput.Now, MapMode.Off, "Call one more wingman (your type, or Wing/CallAirframe); SUPPLY picks pilot, airframe and base.");
-    private static readonly GridCell Bogey = new GridCell(GridOrder.Bogey, "bogey", "BOGEY", GridInput.Now, MapMode.Off, "Bogey dope: the wing calls the nearest air threat's bearing, range and altitude.");
-    private static readonly GridCell Dismiss = new GridCell(GridOrder.Dismiss, "dismiss", "DISMISS", GridInput.Now, MapMode.Off, "Release every wingman to the game's AI (press twice).");
-    private static readonly GridCell Scout = new GridCell(GridOrder.Scout, "scout", "SCOUT", GridInput.Now, MapMode.Off, "A low route 20 km ahead, reporting contacts.");
+    private static readonly GridCell Bogey = new GridCell(GridOrder.Bogey, "bogey", "BOGEY", GridInput.Now, MapMode.Off, "Bogey dope. The wing calls the nearest air threat's bearing, range and altitude.");
+    private static readonly GridCell Dismiss = new GridCell(GridOrder.Dismiss, "dismiss", "DISMISS", GridInput.Now, MapMode.Off, "Release every wingman to the game's AI. Press twice.");
+    private static readonly GridCell Scout = new GridCell(GridOrder.Scout, "scout", "SCOUT", GridInput.Now, MapMode.Off, "Fly low 20 km ahead and report contacts.");
 
     private static readonly GridCell[] Jets =
     {
@@ -405,7 +405,7 @@ internal static class OrderGrid
     {
         if (!cell.Built) return cell.Pending;
         if (!canOrder) return "Orders are host only for now";
-        if (members == 0 && cell.Order != GridOrder.Call) return "No wingmen: call or recruit some first";
+        if (members == 0 && cell.Order != GridOrder.Call) return "No wingmen. Call or recruit some first";
         if (cell.Order == GridOrder.Detach && !scoped) return "Select the wingmen to detach";
         if ((cell.Order == GridOrder.Land || cell.Order == GridOrder.Cargo) && !helos) return "No helicopters in scope";
         return null;

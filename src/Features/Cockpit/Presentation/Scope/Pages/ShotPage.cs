@@ -69,7 +69,7 @@ internal sealed class ShotPage : ScopePageBase
             if (m.Pitbull && m.Arh && !Has(pitSaid, m.Id))
             {
                 Add(pitSaid, m.Id);
-                if (m.PitbullS < 2f) env.Notice?.Invoke("shot", HudTone.Info, "PITBULL - " + m.Short + " ACTIVE", (uint)m.Target < (uint)d.TargetCount ? d.Targets[m.Target].Name : null);
+                if (m.PitbullS < 2f) env.Notice?.Invoke("shot", HudTone.Info, "PITBULL. " + m.Short + " ACTIVE", (uint)m.Target < (uint)d.TargetCount ? d.Targets[m.Target].Name : null);
             }
         }
         for (int k = 0; k < d.CellCount; k++)
@@ -78,7 +78,7 @@ internal sealed class ShotPage : ScopePageBase
             if (k >= resultState.Length) break;
             bool resolved = c.State == ShotState.Hit || c.State == ShotState.Miss || c.State == ShotState.Defeated;
             if (resolved && c.AgeS < 1f && resultState[k] != c.State && c.State != ShotState.Miss)
-                env.Notice?.Invoke("shot", c.State == ShotState.Hit ? HudTone.Info : HudTone.Caution, c.Name + (c.State == ShotState.Hit ? " - HIT" : " - DEFEATED"), null);
+                env.Notice?.Invoke("shot", c.State == ShotState.Hit ? HudTone.Info : HudTone.Caution, c.Name + (c.State == ShotState.Hit ? " HIT" : " DEFEATED"), null);
             resultState[k] = c.State;
         }
     }

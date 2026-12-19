@@ -124,7 +124,7 @@ internal static class CargoManifestRules
         if (!d.ZoneAvailable && !d.HasZone) return "IT AIMS AT ITS TARGET";
         if (!d.HasZone) return "DROPS FOLLOW THE TARGET";
         if (!d.HasReach) return "IT FLIES TO THE ZONE";
-        return InRange(d) ? "IN THE WINDOW - DROP" : "FLY TOWARD THE DZ";
+        return InRange(d) ? "IN THE WINDOW, DROP" : "FLY TOWARD THE DZ";
     }
 
     public static CargoCheck LoadCheck(in CargoScope d) => d.Selected && d.Ammo > 0 && !d.Reloading ? CargoCheck.Pass : CargoCheck.Fail;
@@ -293,7 +293,7 @@ internal static class ObjectiveMath
     public static bool Warns(ObjectiveLine line) => line == ObjectiveLine.TooLow || line == ObjectiveLine.NoSightline || line == ObjectiveLine.NoTrack || line == ObjectiveLine.ContactLost;
 
     public static string LineWord(ObjectiveLine line) =>
-        line == ObjectiveLine.ContactLost ? "CONTACT LOST" : line == ObjectiveLine.TooLow ? "TOO LOW - CLIMB" : line == ObjectiveLine.NoSightline ? "NO SIGHTLINE - CLIMB" :
+        line == ObjectiveLine.ContactLost ? "CONTACT LOST" : line == ObjectiveLine.TooLow ? "TOO LOW, CLIMB" : line == ObjectiveLine.NoSightline ? "NO SIGHTLINE, CLIMB" :
         line == ObjectiveLine.NoTrack ? "NO FRESH TRACK" : null;
 
     public static string Contact(ObjectiveContact contact) =>

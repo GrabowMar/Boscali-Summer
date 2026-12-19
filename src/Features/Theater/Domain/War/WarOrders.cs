@@ -117,7 +117,7 @@ internal static class WarOrders
         Front front = FindSideFront(model, order.Side, order.FrontId);
         if (front == null) return Invalid(order, "Select a valid front");
         string label = WarGeneralAi.FormatFrontLabel(model, front, front.Id);
-        string line = order.Posture switch { WarPosture.Hold => $"{label}: Dig in & hold line", WarPosture.Attack => $"{label}: Press forward along front", WarPosture.FallBack => $"{label}: Yield ground, conserve force", _ => label };
+        string line = order.Posture switch { WarPosture.Hold => $"{label}: Dig in and hold the line", WarPosture.Attack => $"{label}: Press forward along the front", WarPosture.FallBack => $"{label}: Yield ground, conserve force", _ => label };
         return new WarOrderPreview(true, WarVerbKind.Posture, front.Id, 0, 0, 0, order.Posture, front.Aggressiveness, ComputeFrontOdds(model, front), 0f, line);
     }
 
@@ -142,7 +142,7 @@ internal static class WarOrders
         if (dest.Id == reg.FrontId) return Invalid(order, "Regiment already on that front");
         float etaS = ComputeMoveEta(model, reg, dest);
         bool gapWarning = WillLeaveOriginGap(model, reg);
-        string summary = $"Reg {reg.Id} -> {WarGeneralAi.FormatFrontLabel(model, dest, dest.Id)} ({WarGeneralAi.FormatEta(etaS)}){(gapWarning ? " — origin gap!" : "")}";
+        string summary = $"Reg {reg.Id} to {WarGeneralAi.FormatFrontLabel(model, dest, dest.Id)} ({WarGeneralAi.FormatEta(etaS)}){(gapWarning ? ". Origin gap!" : "")}";
         return new WarOrderPreview(true, WarVerbKind.Reassign, reg.FrontId, dest.HqZoneId, dest.Id, reg.Id, dest.Posture, dest.Aggressiveness, 1f, etaS, summary, null, gapWarning);
     }
 
@@ -280,7 +280,7 @@ internal sealed class WarCommandController
 
     /// <summary>Read-only war (living-war off): nobody takes or is given the seat, so no order runs.</summary>
     public bool SeatsClosed { get; set; }
-    private const string SeatsClosedReason = "Living war is off: STR only watches this mission";
+    private const string SeatsClosedReason = "Living war is off. STR only watches this mission";
 
     public GeneralSeatState GetOrCreateSeat(byte side)
     { if (!seats.TryGetValue(side, out GeneralSeatState seat)) { seat = new GeneralSeatState(side); seats[side] = seat; } return seat; }
@@ -290,11 +290,11 @@ internal sealed class WarCommandController
 
     public WarOrderResult TakeSeat(byte side, ulong playerId, string playerName, WarGeneralAi ai, bool isHost = false)
     {
-        if (side == 0) return new WarOrderResult(false, "Take a side to claim command seat");
+        if (side == 0) return new WarOrderResult(false, "Take a side to claim the command seat");
         if (SeatsClosed) return new WarOrderResult(false, SeatsClosedReason);
         GeneralSeatState seat = GetOrCreateSeat(side);
         if (seat.SeatLocked && !isHost && seat.HolderPlayerId != playerId)
-            return new WarOrderResult(false, "Command seat is locked by host");
+            return new WarOrderResult(false, "The host locked the command seat");
         if (seat.HasPlayerSeat && seat.HolderPlayerId != playerId) return new WarOrderResult(false, $"Command seat held by {seat.HolderName}");
         seat.HasPlayerSeat = true; seat.HolderPlayerId = playerId;
         seat.HolderName = string.IsNullOrWhiteSpace(playerName) ? "Commander" : playerName.Trim();
@@ -304,11 +304,11 @@ internal sealed class WarCommandController
 
     public WarOrderResult SetSeatLocked(byte side, ulong actorId, bool isHost, bool locked)
     {
-        if (!isHost) return new WarOrderResult(false, "Only host can lock or unlock command seat");
+        if (!isHost) return new WarOrderResult(false, "Only the host can lock or unlock the command seat");
         if (side == 0) return new WarOrderResult(false, "No faction selected");
         GeneralSeatState seat = GetOrCreateSeat(side);
         seat.SeatLocked = locked;
-        return new WarOrderResult(true, locked ? "Command seat locked by host" : "Command seat unlocked");
+        return new WarOrderResult(true, locked ? "The host locked the command seat" : "Command seat unlocked");
     }
 
     private bool CheckSeatAuthority(byte side, ulong actorId, bool isSingleplayer, out WarOrderResult denied)
@@ -321,7 +321,7 @@ internal sealed class WarCommandController
         GeneralSeatState seat = GetOrCreateSeat(side);
         if (!seat.HasPlayerSeat)
         {
-            denied = new WarOrderResult(false, "Take command seat first");
+            denied = new WarOrderResult(false, "Take the command seat first");
             return false;
         }
         if (seat.HolderPlayerId != actorId && !isSingleplayer)
@@ -341,12 +341,12 @@ internal sealed class WarCommandController
         if (seat.HolderPlayerId != actorId && !isHost) return new WarOrderResult(false, $"Command seat held by {seat.HolderName}");
         seat.HasPlayerSeat = false; seat.HolderPlayerId = 0UL; seat.HolderName = string.Empty;
         ai?.SetPlayerSeated(side, false);
-        return new WarOrderResult(true, "Seat released — AI general resuming active plan");
+        return new WarOrderResult(true, "Seat released. AI general resumes the active plan");
     }
 
     public WarOrderResult AppointSeat(byte side, ulong targetPlayerId, string targetName, bool isHost, WarGeneralAi ai)
     {
-        if (!isHost) return new WarOrderResult(false, "Only host can appoint command seat");
+        if (!isHost) return new WarOrderResult(false, "Only the host can appoint the command seat");
         if (side == 0) return new WarOrderResult(false, "No faction selected");
         GeneralSeatState seat = GetOrCreateSeat(side);
         if (targetPlayerId != 0UL && SeatsClosed) return new WarOrderResult(false, SeatsClosedReason);
@@ -367,7 +367,7 @@ internal sealed class WarCommandController
         if (model == null || !model.HasGraph) return new WarOrderResult(false, "Theater not active");
         if (order.Side == 0) return new WarOrderResult(false, "No faction selected");
         GeneralSeatState seat = GetOrCreateSeat(order.Side);
-        if (!seat.HasPlayerSeat) return new WarOrderResult(false, "Take command seat first");
+        if (!seat.HasPlayerSeat) return new WarOrderResult(false, "Take the command seat first");
         if (seat.HolderPlayerId != actorId && !isSingleplayer) return new WarOrderResult(false, $"Command seat held by {seat.HolderName}");
         WarOrderPreview preview = WarOrders.PreviewOrder(model, ai, order);
         if (!preview.Valid) return new WarOrderResult(false, preview.SummaryLine);
@@ -444,7 +444,7 @@ internal sealed class WarCommandController
         model.SyncRegimentLinksToFronts();
         string destLabel = WarGeneralAi.FormatFrontLabel(model, dest, dest.Id);
         model.MarkGeometryDirty();
-        return new WarOrderResult(true, preview.HasGapWarning ? $"Regiment {reg.Id} moving to {destLabel} (origin front thin)" : $"Regiment {reg.Id} moving to {destLabel}");
+        return new WarOrderResult(true, preview.HasGapWarning ? $"Regiment {reg.Id} moving to {destLabel}. Origin front is thin" : $"Regiment {reg.Id} moving to {destLabel}");
     }
 
     private static WarOrderResult ApplyAggressiveness(WarModel model, WarGeneralAi ai, WarOrder order)
@@ -455,7 +455,7 @@ internal sealed class WarCommandController
         string label = WarGeneralAi.FormatFrontLabel(model, front, front.Id);
         string detail = WarOrders.TempoEffect(order.Aggressiveness);
         model.MarkGeometryDirty();
-        return new WarOrderResult(true, $"{label} set to {order.Aggressiveness} — {detail}");
+        return new WarOrderResult(true, $"{label} set to {order.Aggressiveness} · {detail}");
     }
 
     public WarOrderResult AdjustProduction(WarModel model, byte side, ulong actor, string key, int expectedCount, int delta,
@@ -478,7 +478,7 @@ internal sealed class WarCommandController
             return new WarOrderResult(false, "Production unavailable");
         GeneralSeatState seat = GetOrCreateSeat(side);
         if (!seat.HasPlayerSeat)
-            return new WarOrderResult(false, "Take command seat first");
+            return new WarOrderResult(false, "Take the command seat first");
         if (seat.HolderPlayerId != actorId && !isSingleplayer)
             return new WarOrderResult(false, $"Command seat held by {seat.HolderName}");
         return WarCategoryProduction.AdjustPoints(model, side, category, delta);

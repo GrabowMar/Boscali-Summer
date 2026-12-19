@@ -468,7 +468,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         string msg = !string.IsNullOrEmpty(customSentence)
             ? customSentence
             : (hadAction || removed > 0
-                ? $"{label} destroyed near {zoneName} — active OPS lost"
+                ? $"{label} destroyed near {zoneName}, active OPS lost"
                 : $"{label} destroyed near {zoneName}");
 
         if (rec.Side == WarState.LocalSide || hadAction || removed > 0)
@@ -627,7 +627,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer())
         {
             bool sent = net != null && net.SendCallRequest(resolvedSide, actionId, zoneId, linkId, unitId, x, z, mode);
-            return new WarOpsResult(sent, sent ? "OPS request sent — awaiting host" : "Not connected to host");
+            return new WarOpsResult(sent, sent ? "OPS request sent, awaiting host" : "Not connected to host");
         }
 
         return ExecuteActionServer(resolvedSide, LocalOwner(), actionId, zoneId, linkId, unitId, x, z, isAi: false, mode);
@@ -658,12 +658,12 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         bool noFob = SupportFrontState.OpsWithoutFob && !isAi;
         ServerBase fob = FindBase(side, owner);
         if (!noFob && fob == null && def.RequiredSite != WarOpsSiteKind.Satellite)
-            return new WarOpsResult(false, isAi ? "No AI FOB" : "Found a FOB first: OPS run from your base");
+            return new WarOpsResult(false, isAi ? "No AI FOB" : "Found a FOB first. OPS run from your base");
 
         // The owner's authorizations clear the tier and give their mastery; the rest of the call runs the mission as they see it.
         OpsAuthority authority = fob != null ? fob.Authority : ResolveAuthority(owner);
         if (!noFob && !authority.Clears(def.Family, def.MinTier))
-            return new WarOpsResult(false, $"{def.Label} unavailable — {authority.LockReason(def.Family, def.MinTier)}");
+            return new WarOpsResult(false, $"{def.Label} unavailable. {authority.LockReason(def.Family, def.MinTier)}");
         if (actionId == WarOpsActionId.TungstenRod)
         {
             if (isAi || !WarState.TryGetZone(rZoneId, out WarZoneView sector) || !OpsOrders.Hostile(side, sector))
@@ -696,12 +696,12 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         {
             List<OpsSiteRecord> own = SitesOf(side, fob != null ? fob.Id : 0);
             if (!OpsPlanner.TrySelectSite(own, side, def, tx, tz, gameTime, out site, out reason))
-                return new WarOpsResult(false, $"{def.Label} unavailable — {reason}");
+                return new WarOpsResult(false, $"{def.Label} unavailable. {reason}");
         }
         else
         {
             if (!TrySelectOrCreateCheatSite(side, owner, fob, def, rZoneId, gameTime, out site, out reason))
-                return new WarOpsResult(false, $"{def.Label} unavailable — {reason}");
+                return new WarOpsResult(false, $"{def.Label} unavailable. {reason}");
         }
 
         // The family factor rides in the base cost; the pool applies the side's own factor when it is paid.

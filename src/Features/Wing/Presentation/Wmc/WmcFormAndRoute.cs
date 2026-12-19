@@ -143,7 +143,7 @@ internal sealed class WmcForm : IWmcPage
         if (memberCaption != memberCaptionShown) { memberCaptionShown = memberCaption; memberSection.SetCaption(memberCaption); }
         if (d.Shape != null)
         {
-            string range = AvNum.Fixed(d.Shape.SpacingMin, 0) + "–" + AvNum.Fixed(d.Shape.SpacingMax, 0) + " m range";
+            string range = AvNum.Fixed(d.Shape.SpacingMin, 0) + "-" + AvNum.Fixed(d.Shape.SpacingMax, 0) + " m range";
             if (range != spacingCaptionShown) { spacingCaptionShown = range; spacingSection.SetCaption(range); }
             spacingRow.Show(d.Shape.SpacingMin, d.Shape.SpacingMax, d.Spacing, presets);
         }
@@ -411,7 +411,7 @@ internal sealed class WmcRoute : IWmcPage
         Gate(send, any && c.CanOrder, !c.CanOrder ? MfdStrings.Wing.OrdersAreHostOnlyForNow : MfdStrings.Wing.AddPointsFirst, "Assign the route and flight mode to the selected wing members.");
         Gate(undo, any, MfdStrings.Wing.TheDraftIsEmpty, "Remove the last point.");
         Gate(clear, any, MfdStrings.Wing.TheDraftIsEmpty, "Empty the draft.");
-        Gate(skip, canSkip, MfdStrings.Wing.TheScopeHasNoRouteLegTo, "The scope's task goes on to its next point now.");
+        Gate(skip, canSkip, MfdStrings.Wing.TheScopeHasNoRouteLegTo, "Move the scope's task to its next point.");
         foreach (AvControl o in loopRow.Options) if (o.Interactable != any) o.Interactable = any;
         RefreshAutopilot();
     }
@@ -496,7 +496,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
         if (cnt == 0)
         {
             left = drawing
-                ? "Drawing active — right-click the map to drop waypoints"
+                ? "Drawing active. Right-click the map to drop waypoints."
                 : "No waypoints plotted";
             right = "0 WPT";
             next = drawing ? AvState.Caution : AvState.Inert;

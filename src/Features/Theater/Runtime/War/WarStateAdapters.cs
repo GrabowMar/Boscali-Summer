@@ -116,7 +116,7 @@ internal sealed class WarStateAdapters :
                 };
                 string statusLine = g.Status switch
                 {
-                    WarGeneralStatus.Kia => "KIA — PERMANENTLY LOST",
+                    WarGeneralStatus.Kia => "KIA, PERMANENTLY LOST",
                     WarGeneralStatus.InTransitRoad => $"IN TRANSIT (ROAD · {WarGeneralAi.FormatEta(g.TransitEtaS)})",
                     WarGeneralStatus.InTransitAir => $"IN TRANSIT (AIR · {WarGeneralAi.FormatEta(g.TransitEtaS)})",
                     _ => g.AttachmentKind == WarGeneralAttachmentKind.Unassigned ? "READY IN RESERVE" : $"COMMANDING {post}",

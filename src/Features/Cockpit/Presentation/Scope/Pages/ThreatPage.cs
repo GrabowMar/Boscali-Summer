@@ -128,7 +128,7 @@ internal sealed class ThreatPage : ScopePageBase
                 seenNumber[k] = true;
                 string word = (string.IsNullOrEmpty(m.Seeker) ? "MISSILE" : m.Seeker.ToUpperInvariant() + " MISSILE");
                 string advice = m.Class == ThreatSeeker.Ir ? MfdStrings.Scope.Flares : m.Class == ThreatSeeker.Radar ? MfdStrings.Scope.BeamAndChaff : null;
-                env.Notice?.Invoke("missile", HudTone.Warning, word + " INBOUND - " + (float.IsNaN(m.TtiS) ? "" : (int)Math.Ceiling(m.TtiS) + "S"), advice);
+                env.Notice?.Invoke("missile", HudTone.Warning, word + " INBOUND " + (float.IsNaN(m.TtiS) ? "" : (int)Math.Ceiling(m.TtiS) + "S"), advice);
             }
             if (!m.Live && !defeatSaid[k])
             {
@@ -147,7 +147,7 @@ internal sealed class ThreatPage : ScopePageBase
         {
             ThreatEmitter e = d.Emitters[i];
             if (!e.Held && New(e.Lock ? lockSaid : spikeSaid, e.Id, now - e.AgeS))
-                env.Notice?.Invoke("rwr", e.Lock ? HudTone.Warning : HudTone.Caution, (e.Lock ? "LOCK - " : "SPIKE - ") + Name(e), ThreatMath.RangeDetail(e.RangeM, env.Units));
+                env.Notice?.Invoke("rwr", e.Lock ? HudTone.Warning : HudTone.Caution, Name(e) + (e.Lock ? " LOCK" : " SPIKE"), ThreatMath.RangeDetail(e.RangeM, env.Units));
         }
     }
 

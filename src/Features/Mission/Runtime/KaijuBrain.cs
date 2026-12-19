@@ -55,7 +55,7 @@ internal sealed class KaijuBrain
         for (int i = 0; i < KaijuRig.Spots.Length; i++)
             if (i != KaijuRig.HeartIndex) SpawnNode(i);
         Announce("WARNING: KAIJU EMERGING. HIT THE GLOWING WEAK SPOTS.");
-        SayTactical("wake", "SEISMIC CONTACT! MASSIVE BIOLOGICAL EMERGING—TARGET THE GLOWING WEAK SPOTS!");
+        SayTactical("wake", "SEISMIC CONTACT! MASSIVE BIOLOGICAL EMERGING. TARGET THE GLOWING WEAK SPOTS!");
     }
 
     internal static void ReleaseCaches()
@@ -92,7 +92,7 @@ internal sealed class KaijuBrain
             heartOpen = true;
             SpawnNode(KaijuRig.HeartIndex);
             Announce("KAIJU HEART EXPOSED (12/12). HIT THE CHEST.");
-            SayTactical("heart", "CHEST ARMOR BREACHED! CORE EXPOSED—ALL UNITS ENGAGE THE CHEST!");
+            SayTactical("heart", "CHEST ARMOR BREACHED! CORE EXPOSED. ALL UNITS ENGAGE THE CHEST!");
         }
         if (heartOpen && Body.Dead(KaijuRig.HeartIndex))
         {
@@ -207,7 +207,7 @@ internal sealed class KaijuBrain
         fired = false;
         rules.Commit(action, now, d);
         if (action == KaijuAction.LaserCharge)
-            SayTactical("laser", "HIGH THERMAL SIGNATURE IN THE MOUTH—BREAK LINE OF SIGHT!");
+            SayTactical("laser", "HIGH THERMAL SIGNATURE IN THE MOUTH. BREAK LINE OF SIGHT!");
         if (action == KaijuAction.LaserFire)
         {
             beamDir = ClampBeamDir((Body.Aim.ToLocalPosition() - Body.Mouth).normalized);

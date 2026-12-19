@@ -112,7 +112,7 @@ internal sealed class WeatherSettings
             v => $"{v:F1}x", HostSettingsPage.Effects);
 
         RainVisualsEnabled = weather.ClientToggle("RainVisualsEnabled", true,
-            "Master for local rain-streak particles, canopy rain and rain haze. " +
+            "Switch for local rain-streak particles, canopy rain and rain haze. " +
             "Terrain wetness has a separate switch. Applies without restarting.",
             MfdStrings.Settings.RainFx,
             "Falling rain, canopy effects and rain haze. Terrain wetness has its own switch. Applies now.",
@@ -133,7 +133,7 @@ internal sealed class WeatherSettings
             "Wet darkening, puddles and sun glints on nearby native terrain, with gradual drying. " +
             "At most eight visible terrain submeshes receive an extra texture-free pass.",
             MfdStrings.Settings.TerrainWetPass,
-            "Wet, darker ground near you in rain: extra nearby-terrain draw passes. Applies now.",
+            "Wet, darker ground near you in rain. Adds draw passes on nearby terrain. Applies now.",
             SettingsTab.Visuals, "RAIN", ClientPreset.Heavy);
 
         TerrainSnowEnabled = weather.ClientToggle("TerrainSnowEnabled", true,
@@ -168,7 +168,7 @@ internal sealed class WeatherSettings
             SettingsTab.Visuals, "SKY");
 
         Quality = weather.ClientChoice("Quality", WeatherQuality.Medium,
-            "Cloud quality tier: sets CloudSteps, CloudFarSteps, CloudHalfResolution and CloudTemporalUpdate together. " +
+            "Cloud quality tier. Sets CloudSteps, CloudFarSteps, CloudHalfResolution and CloudTemporalUpdate together. " +
             "Changing any of those by hand shows Custom. Applies now.",
             MfdStrings.Settings.CloudQuality,
             "LOW: soft clouds, cheapest. MEDIUM: balanced clouds (default). HIGH: sharper clouds. " +
@@ -182,31 +182,31 @@ internal sealed class WeatherSettings
             "March the volumetric clouds at half resolution and upsample them along scene depth " +
             "(about four times cheaper on the GPU). Off draws every pixel at full resolution. Applies now.",
             MfdStrings.Settings.HalfResClouds,
-            "Draw clouds at half resolution and upscale (about 4x cheaper). Off draws every pixel at full resolution: " +
-            "sharpest edges, heaviest cost.",
+            "Draw clouds at half resolution and upscale (about 4x cheaper). Off draws every pixel at full resolution, " +
+            "which is sharpest and costs most.",
             out ClientSettingToggle halfRes, SettingsTab.Visuals, "CLOUDS");
 
         CloudTemporalUpdate = weather.ClientToggle("CloudTemporalUpdate", true,
-            "With half-resolution clouds: blend every frame into the reprojected sky of the frames before it, " +
-            "which smooths the march's grain away. Off smooths each frame on its own (a little softer). Applies now.",
+            "With half-resolution clouds, blend every frame into the reprojected sky of the frames before it, " +
+            "which smooths the march's grain away. Off smooths each frame on its own, which is a little softer. Applies now.",
             MfdStrings.Settings.TemporalClouds,
             "Blend each frame into the frames before it, which smooths the cloud grain away at full sharpness. " +
-            "Off smooths each frame on its own: a little softer.",
+            "Off smooths each frame on its own, which is a little softer.",
             SettingsTab.Visuals, "CLOUDS", null, halfRes);
 
         CloudSteps = weather.ClientLevel("CloudSteps", 72f,
             "Ray-march detail. CloudSteps and CloudFarSteps together set how short the steps " +
-            "through cloud are: more = sharper cloud, fewer = softer and cheaper. Applies now.",
+            "through cloud are. More steps sharpen the cloud; fewer soften it and cost less. Applies now.",
             24f, 96f, 8f,
             MfdStrings.Settings.NearDetail,
-            "Ray-march steps through nearby cloud. More steps = sharper, more defined cloud; fewer = softer and cheaper. HIGH: 96.",
+            "Ray-march steps through nearby cloud. More steps sharpen the cloud; fewer soften it and cost less. HIGH: 96.",
             SettingsTab.Visuals, "CLOUDS", v => v.ToString("0"));
 
         CloudFarSteps = weather.ClientLevel("CloudFarSteps", 20f,
             "Ray-march detail, added to CloudSteps. Applies now.",
             8f, 64f, 4f,
             MfdStrings.Settings.FarDetail,
-            "Ray-march steps through distant cloud and the horizon. More steps = crisper far cloud. HIGH: 32.",
+            "Ray-march steps through distant cloud and the horizon. More steps give crisper far cloud. HIGH: 32.",
             SettingsTab.Visuals, "CLOUDS", v => v.ToString("0"));
 
         SunShaftsEnabled = weather.ClientToggle("SunShaftsEnabled", true,
@@ -218,7 +218,7 @@ internal sealed class WeatherSettings
 
         AtmosphericHaze = weather.ClientLevel("AtmosphericHaze", 0.45f,
             "Low-altitude aerial mist, depth haze and warm golden-hour horizon scatter (0 = native haze). " +
-            "Thins smoothly with altitude and boosts dawn/dusk sun shafts. Client-local; applies now.",
+            "Thins with altitude and boosts dawn/dusk sun shafts. Client-local; applies now.",
             0f, 1f, 0.1f,
             MfdStrings.Settings.AtmosHaze,
             "Low-altitude aerial mist, depth haze and warm dawn/dusk horizon glow. 0 keeps native haze.",
@@ -240,9 +240,9 @@ internal sealed class WeatherSettings
         DarkNightsEnabled = weather.ClientToggle("DarkNightsEnabled", true,
             "Darker nights: ambient light, haze and the sky dome dim to about a third under a new moon " +
             "(two fifths under a full one) and turn moonlit blue-grey, so stars and lights stand out. " +
-            "Rides on RainAtmosphereEnabled; client-local; applies now.",
+            "Depends on RainAtmosphereEnabled; client-local; applies now.",
             MfdStrings.Settings.DarkNights,
-            "Darker, moonlit blue-grey nights: a new moon is truly dark, a full moon lights the ground. Client-local; applies now.",
+            "Darker, moonlit blue-grey nights: a new moon is dark, a full moon lights the ground. Client-local; applies now.",
             SettingsTab.Visuals, "SKY");
 
         OceanWavesEnabled = weather.ClientToggle("OceanWavesEnabled", true,
@@ -267,15 +267,15 @@ internal sealed class WeatherSettings
             SettingsTab.Visuals, "SEA", ClientPreset.Heavy, oceanWaves);
 
         ConsoleKey = weather.Entry("ConsoleKey", KeyCode.O,
-            "Opens the weather console (host: set and hold states, force storm set-pieces, " +
-            "re-roll the cloud layout; clients: read-only). Set to None to disable.");
+            "Opens the weather console. The host can set and hold states, force storm set-pieces " +
+            "and re-roll the cloud layout. Clients are read-only. Set to None to disable.");
 
         ConsoleKeyRequiresCtrl = weather.Entry("ConsoleKeyRequiresCtrl", true,
             "Require holding Ctrl with the weather console key (Ctrl+O by default).");
 
         CloudFuzz = weather.Entry("CloudFuzz", 0.5f,
-            "How soft the edges of the volumetric clouds are: 0 = firm cauliflower outlines, 1 = cotton candy, " +
-            "with feathered edges and thin sunlit strands around every cloud. Costs next to nothing. Client-local; applies now.",
+            "How soft the edges of the volumetric clouds are. 0 gives firm, lumpy outlines. 1 gives " +
+            "feathered edges and thin sunlit strands around every cloud. Costs next to nothing. Client-local; applies now.",
             new AcceptableValueRange<float>(0f, 1f));
 
         Quality.SettingChanged += (_, __) => ApplyQuality();

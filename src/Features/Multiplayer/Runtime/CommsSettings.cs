@@ -32,7 +32,7 @@ internal sealed class CommsSettings
             v => v.ToString("0") + " s", tableSection: "COMMS");
         DrawingSeconds = s.HostNumber(5, "DrawingSeconds", 1200, 30, 3600, 60,
             "How long drawn strokes and shapes stay on the map. Host-authoritative.",
-            MfdStrings.Settings.DrawingLife, "How drawings and shapes stay on the map.",
+            MfdStrings.Settings.DrawingLife, "How long drawings and shapes stay on the map.",
             FormatLife, tableSection: "COMMS");
         StickerSeconds = s.HostNumber(6, "StickerSeconds", 900, 30, 3600, 60,
             "How long text labels stay on the map. Host-authoritative.",

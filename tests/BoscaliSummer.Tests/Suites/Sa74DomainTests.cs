@@ -53,7 +53,7 @@ internal static class Sa74DomainTests
             TestRunner.Assert(air15 > surf15 * 1.4f, $"Optimal airburst should exhibit Mach stem enhancement ({air15} vs {surf15})");
 
             Sa74BlastZones zones = Sa74BlastShape.ZoneRadii(74000f, 4000f);
-            TestRunner.Assert(zones.FireballMax > 4000f && zones.FireballMax < 6000f, "74 Mt fireball ~4.9 km");
+            TestRunner.Assert(zones.FireballMax > 5000f && zones.FireballMax < 5800f, "74 Mt fireball ~5.4 km");
             TestRunner.Assert(zones.Severe20Psi < zones.Moderate5Psi && zones.Moderate5Psi < zones.Light1Psi,
                 "Overpressure zone radii ordered 20psi < 5psi < 1psi");
             TestRunner.Assert(Math.Abs(Sa74BlastShape.OverpressurePsi(zones.Moderate5Psi, 74000f, 4000f) - 5f) < 0.05f,
@@ -122,9 +122,9 @@ internal static class Sa74DomainTests
             Sa74CloudSample mature = Sa74CloudKinematics.Evaluate(900f, 74000f, 0f);
             float capTop = TopOf(mature);
             TestRunner.Assert(capTop >= 62000f && capTop <= 72000f, $"74 Mt settled cap top should be 62-72 km (got {capTop})");
-            TestRunner.Assert(mature.AnvilRadius >= 44000f && mature.AnvilRadius <= 56000f, $"74 Mt anvil spans about 100 km, radius 44-56 km (got {mature.AnvilRadius})");
+            TestRunner.Assert(mature.AnvilRadius >= 60000f && mature.AnvilRadius <= 70000f, $"74 Mt anvil spans about 130 km, radius 60-70 km (got {mature.AnvilRadius})");
             TestRunner.Assert(mature.CapHeight >= 24000f && mature.CapHeight <= 34000f, $"74 Mt head is ~26 km thick (got {mature.CapHeight})");
-            TestRunner.Assert(mature.StemRadius >= 4500f && mature.StemRadius <= 6000f, $"74 Mt stem radius 4.5-6 km (got {mature.StemRadius})");
+            TestRunner.Assert(mature.StemRadius >= 6800f && mature.StemRadius <= 8000f, $"74 Mt stem radius 6.8-8 km (got {mature.StemRadius})");
             float anvilRatio = mature.AnvilRadius / mature.StemRadius;
             TestRunner.Assert(anvilRatio >= 7.5f && anvilRatio <= 12f, $"74 Mt anvil-to-stem ratio 7.5-12x (got {anvilRatio})");
             Sa74CloudSample twoMin = Sa74CloudKinematics.Evaluate(120f, 74000f, 0f);
@@ -137,7 +137,7 @@ internal static class Sa74DomainTests
             float bravoTop = bravo.CapAltitude + bravo.CapHeight * 0.5f;
             TestRunner.Assert(bravoTop >= 36000f && bravoTop <= 46000f, $"15 Mt top follows Bravo's ~40 km (got {bravoTop})");
             TestRunner.Assert(mature.PedestalHeight >= 2200f && mature.PedestalHeight <= 3400f, $"74 Mt base-surge pedestal height 2.2-3.4 km (got {mature.PedestalHeight})");
-            TestRunner.Assert(mature.PedestalRadius >= 6500f && mature.PedestalRadius <= 10000f, $"74 Mt base-surge pedestal radius 6.5-10 km (got {mature.PedestalRadius})");
+            TestRunner.Assert(mature.PedestalRadius >= 9000f && mature.PedestalRadius <= 12000f, $"74 Mt base-surge pedestal radius 9-12 km (got {mature.PedestalRadius})");
             TestRunner.Assert(mature.OvershootHeight > 3500f && mature.OvershootRadius > 3000f && mature.OvershootRadius < mature.CapRadius,
                 "Distinct central overshooting dome atop cap");
             TestRunner.AssertEqual(0f, mature.StemBaseGap, "Surface burst has zero stem gap");
@@ -167,12 +167,221 @@ internal static class Sa74DomainTests
             float highAir = Sa74CraterMath.SurfaceHeight(50f, 50f, 0f, 0.2f, 0.5f, 74000f, 10000f, 42u);
             TestRunner.AssertEqual(50f, highAir, "High airburst (>1.8*fireballMax) leaves terrain untouched");
 
-            float center = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0f, 0f, 74000f, 0f, 42u);
-            float inner = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0.22f, 0f, 74000f, 0f, 42u);
-            float rimA = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0.83f, 0.1f, 74000f, 0f, 42u);
-            float rimB = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0.83f, 1.3f, 74000f, 0f, 42u);
-            TestRunner.Assert(inner < 150f && center > inner, "Parabolic bowl with subtle central rebound peak");
-            TestRunner.Assert(rimA > 150f && Math.Abs(rimA - rimB) > 0.1f, "Angular harmonic rim uplift and roughness");
+            float center = Sa74CraterMath.SurfaceHeight(800f, 800f, 0f, 0f, 0f, 74000f, 0f, 42u);
+            float inner = Sa74CraterMath.SurfaceHeight(800f, 800f, 0f, 0.22f, 0f, 74000f, 0f, 42u);
+            float rimA = Sa74CraterMath.SurfaceHeight(800f, 800f, 0f, 0.83f, 0.1f, 74000f, 0f, 42u);
+            float rimB = Sa74CraterMath.SurfaceHeight(800f, 800f, 0f, 0.83f, 1.3f, 74000f, 0f, 42u);
+            TestRunner.Assert(inner < 800f && center > inner, "Parabolic bowl with subtle central rebound peak");
+            TestRunner.Assert(rimA > 800f && Math.Abs(rimA - rimB) > 0.1f, "Angular harmonic rim uplift and roughness");
+
+            float shallowFloor = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0f, 0f, 74000f, 0f, 42u);
+            TestRunner.Assert(Math.Abs(shallowFloor - 6f) < 0.01f, "Deep excavation clamps to seabed floor (seaY + 6)");
+        });
+
+        TestRunner.Run("Sa74Effects calibrated bombcalc/Glasstone validation and new models", () =>
+        {
+            // Overpressure cube-root scaling: 100 kt / 1 Mt / 20 Mt at 1.6 / 3.4 / 9.4 mi all ~3.4 psi.
+            float op100 = Sa74BlastShape.OverpressurePsi(1.6f * 1609.344f, 100f, 0f);
+            float op1m = Sa74BlastShape.OverpressurePsi(3.4f * 1609.344f, 1000f, 0f);
+            float op20m = Sa74BlastShape.OverpressurePsi(9.4f * 1609.344f, 20000f, 0f);
+            TestRunner.Assert(Math.Abs(op100 - 3.4f) <= 3.4f * 0.05f, $"100 kt surface @1.6 mi ~3.4 psi (got {op100})");
+            TestRunner.Assert(Math.Abs(op1m - 3.4f) <= 3.4f * 0.05f, $"1 Mt surface @3.4 mi ~3.4 psi (got {op1m})");
+            TestRunner.Assert(Math.Abs(op20m - 3.4f) <= 3.4f * 0.05f, $"20 Mt surface @9.4 mi ~3.4 psi (got {op20m})");
+
+            // Fireball radius: calibrated to 20 Mt ~3.7 km, monotonic and >5 km at 74 Mt.
+            float fb20 = Sa74BlastShape.FireballRadiusM(20000f);
+            TestRunner.Assert(Math.Abs(fb20 - 3701f) <= 3701f * 0.15f, $"20 Mt fireball within 15% of 3701 m (got {fb20})");
+            TestRunner.Assert(Sa74BlastShape.FireballRadiusM(74000f) > 5000f, "74 Mt fireball > 5 km");
+            TestRunner.Assert(Sa74BlastShape.FireballRadiusM(15000f) < Sa74BlastShape.FireballRadiusM(50000f)
+                && Sa74BlastShape.FireballRadiusM(50000f) < Sa74BlastShape.FireballRadiusM(74000f), "Fireball radius monotonic in yield");
+
+            // Thermal fluence at 100 kt, 1.6 mi: air ~34 cal/cm2, surface ~24 cal/cm2 (bombcalc).
+            float fluenceAir = Sa74Effects.ThermalFluenceCalCm2(1.6f * 1609.344f, 100f, 2000f);
+            float fluenceSurf = Sa74Effects.ThermalFluenceCalCm2(1.6f * 1609.344f, 100f, 0f);
+            TestRunner.Assert(Math.Abs(fluenceAir - 34f) <= 34f * 0.15f, $"100 kt @1.6 mi air fluence ~34 (got {fluenceAir})");
+            TestRunner.Assert(Math.Abs(fluenceSurf - 24f) <= 24f * 0.15f, $"100 kt @1.6 mi surface fluence ~24 (got {fluenceSurf})");
+
+            // Thermal radii: 100 kt air ~4.6 km; third-degree radii monotonic and >45/55 km for 50/74 Mt.
+            float r3_100 = Sa74Effects.Thermal3rdDegreeRadiusM(100f, 2000f);
+            TestRunner.Assert(Math.Abs(r3_100 - 4600f) <= 4600f * 0.15f, $"100 kt air third-degree radius ~4.6 km (got {r3_100})");
+            float r3_15m = Sa74Effects.Thermal3rdDegreeRadiusM(15000f, 15000f);
+            float r3_50m = Sa74Effects.Thermal3rdDegreeRadiusM(50000f, 15000f);
+            float r3_74m = Sa74Effects.Thermal3rdDegreeRadiusM(74000f, 15000f);
+            TestRunner.Assert(r3_15m < r3_50m && r3_50m < r3_74m, "Third-degree thermal radius monotonic 15<50<74 Mt");
+            TestRunner.Assert(r3_50m > 45000f, $"50 Mt air third-degree radius > 45 km (got {r3_50m})");
+            TestRunner.Assert(r3_74m > 55000f && r3_74m < 80000f, $"74 Mt air third-degree radius 55-80 km (got {r3_74m})");
+            float r2_100 = Sa74Effects.ThermalSecondDegreeRadiusM(100f, 2000f);
+            TestRunner.Assert(r2_100 > r3_100, "Second-degree radius exceeds third-degree radius at lower fluence");
+            TestRunner.Assert(Math.Abs(Sa74Effects.ThermalRadiusM(100f, 2000f, 10f) - r3_100) < 0.01f, "Thermal radius at 10 cal/cm2 equals third-degree radius");
+
+            // Crater profile: calibrated 20 Mt soil/rock dimensions, scaling, rock<soil, zero at high airburst.
+            Sa74CraterProfile soil20 = Sa74Effects.CraterProfile(20000f, 0f);
+            Sa74CraterProfile rock20 = Sa74Effects.CraterProfile(20000f, 0f, true);
+            TestRunner.Assert(Math.Abs(soil20.DepthM - 257.5f) <= 257.5f * 0.10f, $"20 Mt soil crater depth ~257.5 m (got {soil20.DepthM})");
+            TestRunner.Assert(Math.Abs(soil20.LipRadiusM - 1046f) <= 1046f * 0.10f, $"20 Mt soil lip radius ~1046 m (got {soil20.LipRadiusM})");
+            TestRunner.Assert(Math.Abs(rock20.DepthM - 193f) <= 193f * 0.10f, $"20 Mt rock crater depth ~193 m (got {rock20.DepthM})");
+            TestRunner.Assert(Math.Abs(rock20.LipRadiusM - 837f) <= 837f * 0.10f, $"20 Mt rock lip radius ~837 m (got {rock20.LipRadiusM})");
+            TestRunner.Assert(rock20.DepthM < soil20.DepthM && rock20.LipRadiusM < soil20.LipRadiusM, "Rock crater smaller than soil");
+            TestRunner.Assert(Math.Abs(soil20.ApparentRadiusM - 0.72f * soil20.LipRadiusM) < 0.5f, "Apparent radius is 0.72 of lip radius");
+            TestRunner.Assert(Math.Abs(soil20.RimHeightM - 0.09f * soil20.DepthM) < 0.01f, "Rim height is 0.09 of depth");
+            Sa74CraterProfile soil74 = Sa74Effects.CraterProfile(74000f, 0f);
+            Sa74CraterProfile soil15 = Sa74Effects.CraterProfile(15000f, 0f);
+            TestRunner.Assert(soil74.DepthM > soil15.DepthM && soil74.LipRadiusM > soil15.LipRadiusM, "Crater grows with yield");
+            TestRunner.Assert(soil74.DepthM > 300f && soil74.LipRadiusM < 2000f, $"74 Mt crater depth >300 m and lip <2000 m ({soil74.DepthM}, {soil74.LipRadiusM})");
+            Sa74CraterProfile highCrater = Sa74Effects.CraterProfile(74000f, 20000f);
+            TestRunner.AssertEqual(0f, highCrater.DepthM, "High airburst has zero crater depth");
+            TestRunner.AssertEqual(0f, highCrater.LipRadiusM, "High airburst has zero crater radius");
+            Sa74CraterProfile airCrater = Sa74Effects.CraterProfile(74000f, 4000f);
+            TestRunner.Assert(airCrater.DepthM > 0f && airCrater.DepthM < soil74.DepthM, "Airburst crater scaled down by contact factor");
+
+            // Dynamic pressure via Rankine-Hugoniot: monotonic, ~0.6 psi at 5 psi OP, ~8 psi at 20 psi OP.
+            float q5 = Sa74Effects.DynamicPressurePsi(5f);
+            float q20 = Sa74Effects.DynamicPressurePsi(20f);
+            TestRunner.AssertEqual(0f, Sa74Effects.DynamicPressurePsi(0f), "Zero overpressure gives zero dynamic pressure");
+            TestRunner.AssertEqual(0f, Sa74Effects.DynamicPressurePsi(-3f), "Negative overpressure gives zero dynamic pressure");
+            TestRunner.Assert(q5 >= 0.3f && q5 <= 1.2f, $"5 psi overpressure dynamic pressure 0.3-1.2 psi (got {q5})");
+            TestRunner.Assert(q20 >= 4f && q20 <= 12f, $"20 psi overpressure dynamic pressure 4-12 psi (got {q20})");
+            TestRunner.Assert(q20 < 20f, "Dynamic pressure below overpressure at 20 psi");
+            float qPrev = 0f;
+            for (float p = 1f; p <= 100f; p += 4f)
+            {
+                float q = Sa74Effects.DynamicPressurePsi(p);
+                TestRunner.Assert(q > qPrev && float.IsFinite(q), $"Dynamic pressure monotonic finite at {p} psi");
+                qPrev = q;
+            }
+            float qHuge = Sa74Effects.DynamicPressurePsi(1e30f);
+            TestRunner.Assert(float.IsFinite(qHuge) && qHuge <= 100000f, "Huge overpressure stays finite and clamped");
+            float opAt = Sa74BlastShape.OverpressurePsi(2000f, 15000f, 0f);
+            TestRunner.Assert(Math.Abs(Sa74Effects.DynamicPressurePsi(2000f, 15000f, 0f) - Sa74Effects.DynamicPressurePsi(opAt)) < 1e-4f,
+                "Distance overload matches overpressure overload");
+
+            // Prompt radiation: low-yield Ground Zero fit plus NUKEMAP high-yield power law.
+            float rad15 = Sa74Effects.PromptRadiation500RemRadiusM(15f);
+            float rad1m = Sa74Effects.PromptRadiation500RemRadiusM(1000f);
+            float rad15m = Sa74Effects.PromptRadiation500RemRadiusM(15000f);
+            float rad50m = Sa74Effects.PromptRadiation500RemRadiusM(50000f);
+            float rad74m = Sa74Effects.PromptRadiation500RemRadiusM(74000f);
+            TestRunner.Assert(Math.Abs(rad15 - 990f) <= 990f * 0.15f, $"15 kt 500 rem radius ~990 m (got {rad15})");
+            float highFit1m = 175.4f * (float)Math.Pow(1000.0, 0.315);
+            TestRunner.Assert(rad1m > highFit1m && rad1m > 1700f && rad1m < 1900f,
+                $"1 Mt low-yield fit dominates ({rad1m} vs high fit {highFit1m})");
+            TestRunner.Assert(Math.Abs(rad15m - 3600f) <= 3600f * 0.10f, $"15 Mt 500 rem radius ~3.6 km (got {rad15m})");
+            TestRunner.Assert(Math.Abs(rad50m - 5100f) <= 5100f * 0.10f, $"50 Mt 500 rem radius ~5.1 km (got {rad50m})");
+            TestRunner.Assert(Math.Abs(rad74m - 6000f) <= 6000f * 0.06f, $"74 Mt 500 rem radius ~6.0 km (got {rad74m})");
+            TestRunner.Assert(rad15 < rad15m && rad15m < rad50m && rad50m < rad74m, "Prompt radiation radius monotonic 15 kt < 15 < 50 < 74 Mt");
+            TestRunner.AssertFinite(Sa74Effects.PromptRadiation500RemRadiusM(float.NaN), "Prompt radiation invalid yield finite");
+            TestRunner.AssertFinite(Sa74Effects.PromptRadiation500RemRadiusM(float.PositiveInfinity), "Prompt radiation infinite yield finite");
+
+            // Way-Wigner fallout decay ratios (2 h reference -> 10 h, 3 d, 30 d).
+            float decay2h = Sa74Effects.FalloutDecayFactor(2f);
+            float rel10h = Sa74Effects.FalloutDecayFactor(10f) / decay2h;
+            float rel3d = Sa74Effects.FalloutDecayFactor(72f) / decay2h;
+            float rel30d = Sa74Effects.FalloutDecayFactor(720f) / decay2h;
+            TestRunner.Assert(Math.Abs(rel10h - 0.14f) <= 0.03f, $"Fallout 10 h / 2 h ~0.14 (got {rel10h})");
+            TestRunner.Assert(Math.Abs(rel3d - 0.013f) <= 0.004f, $"Fallout 3 d / 2 h ~0.013 (got {rel3d})");
+            TestRunner.Assert(Math.Abs(rel30d - 0.0008f) <= 0.0005f, $"Fallout 30 d / 2 h ~0.0008 (got {rel30d})");
+            TestRunner.Assert(Math.Abs(Sa74Effects.FalloutDecayFactor(1f) - 1f) < 1e-4f, "Fallout decay normalized to 1 at 1 h");
+            TestRunner.AssertEqual(0f, Sa74Effects.FalloutDecayFactor(float.NaN), "Invalid fallout hours gives 0");
+
+            // Winter intensity scales with cube-root yield and ramps with age.
+            float winter74 = Sa74Effects.WinterIntensity(1200f, 74000f);
+            TestRunner.Assert(Math.Abs(winter74 - 1f) < 1e-3f, $"74 Mt winter intensity reaches 1 at 1200 s (got {winter74})");
+            TestRunner.Assert(Sa74Effects.WinterIntensity(1200f, 15000f) < 0.7f, "15 Mt winter intensity below 0.7");
+            TestRunner.Assert(Sa74Effects.WinterIntensity(300f, 74000f) < Sa74Effects.WinterIntensity(700f, 74000f)
+                && Sa74Effects.WinterIntensity(700f, 74000f) < Sa74Effects.WinterIntensity(1200f, 74000f), "Winter intensity monotonic in age");
+            TestRunner.AssertEqual(0f, Sa74Effects.WinterIntensity(float.NaN, 74000f), "Invalid winter age gives 0");
+            TestRunner.AssertEqual(0f, Sa74Effects.WinterIntensity(1200f, float.NaN), "Invalid winter yield gives 0");
+            TestRunner.AssertEqual(0f, Sa74Effects.WinterIntensity(1200f, -5f), "Negative winter yield gives 0");
+
+            // Burst heights scale as cube root of yield and order airburst > low airburst > surface.
+            float bhAir15 = Sa74BlastShape.BurstHeightMeters(0, 15000f);
+            float bhAir50 = Sa74BlastShape.BurstHeightMeters(0, 50000f);
+            float bhAir74 = Sa74BlastShape.BurstHeightMeters(0, 74000f);
+            float bhLow15 = Sa74BlastShape.BurstHeightMeters(1, 15000f);
+            float bhLow50 = Sa74BlastShape.BurstHeightMeters(1, 50000f);
+            float bhLow74 = Sa74BlastShape.BurstHeightMeters(1, 74000f);
+            TestRunner.Assert(bhAir15 < bhAir50 && bhAir50 < bhAir74, "Airburst height monotonic 15<50<74 Mt");
+            TestRunner.Assert(bhLow15 < bhLow50 && bhLow50 < bhLow74, "Low airburst height monotonic 15<50<74 Mt");
+            TestRunner.Assert(bhAir74 > bhLow74 && bhLow74 > Sa74BlastShape.BurstHeightMeters(2, 74000f), "Airburst > low airburst > surface");
+            TestRunner.Assert(Math.Abs(bhAir15 - 5423f) <= 5423f * 0.05f, $"15 Mt airburst height ~5423 m (got {bhAir15})");
+            TestRunner.Assert(Math.Abs(bhAir74 - 9231f) <= 9231f * 0.05f, $"74 Mt airburst height ~9231 m (got {bhAir74})");
+            TestRunner.Assert(Math.Abs(Sa74BlastShape.OptimalBurstHeightM(74000f) - bhAir74) < 0.01f, "OptimalBurstHeightM matches airburst preset");
+            TestRunner.AssertEqual(0f, Sa74BlastShape.BurstHeightMeters((byte)7, 74000f), "Invalid burst mode gives 0");
+            TestRunner.AssertEqual(4000f, Sa74BlastShape.BurstHeightMeters(0), "Legacy one-arg airburst unchanged");
+            TestRunner.AssertEqual(1200f, Sa74BlastShape.BurstHeightMeters(1), "Legacy one-arg low airburst unchanged");
+            TestRunner.AssertEqual(0f, Sa74BlastShape.BurstHeightMeters(2), "Legacy one-arg surface unchanged");
+
+            // Non-finite guards produce finite results.
+            TestRunner.AssertFinite(Sa74BlastShape.OptimalBurstHeightM(float.NaN), "Optimal burst height finite");
+            TestRunner.AssertFinite(Sa74BlastShape.FireballRadiusM(float.NaN), "Fireball radius finite");
+            TestRunner.AssertFinite(Sa74Effects.Thermal3rdDegreeRadiusM(float.NaN, float.NaN), "Thermal radius finite");
+            TestRunner.AssertEqual(0f, Sa74Effects.ThermalRadiusM(100f, 0f, float.NaN), "Invalid fluence gives 0 thermal radius");
+            TestRunner.AssertEqual(0f, Sa74Effects.ThermalFluenceCalCm2(float.NaN, 100f, 0f), "Invalid distance gives 0 thermal fluence");
+            TestRunner.AssertEqual(0f, Sa74Effects.DynamicPressurePsi(float.NaN), "Invalid overpressure gives 0 dynamic pressure");
+            TestRunner.AssertFinite(Sa74Effects.CraterProfile(float.NaN, float.NaN).DepthM, "Invalid crater inputs finite");
+        });
+
+        TestRunner.Run("Sa74ExposureMath shock-arrival damage and fallout dose rate", () =>
+        {
+            float airBurst74 = Sa74BlastShape.OptimalBurstHeightM(74000f);
+            foreach (float d in new[] { 0f, 500f, 1000f })
+            {
+                float ground = Sa74ExposureMath.DamageHealthMultiplier(d, 74000f, airBurst74, false);
+                float air = Sa74ExposureMath.DamageHealthMultiplier(d, 74000f, airBurst74, true);
+                TestRunner.Assert(ground > 1f, $"74 Mt airburst non-aircraft lethal at {d} m (got {ground})");
+                TestRunner.Assert(air <= 0.78f + 1e-4f, $"Aircraft capped at 78% health loss at {d} m (got {air})");
+                TestRunner.Assert(air > 0f && float.IsFinite(ground) && float.IsFinite(air), "Damage multipliers positive and finite");
+            }
+
+            Sa74BlastZones zones74 = Sa74BlastShape.ZoneRadii(74000f, airBurst74);
+            float at5Psi = Sa74ExposureMath.DamageHealthMultiplier(zones74.Moderate5Psi, 74000f, airBurst74, true);
+            TestRunner.Assert(at5Psi >= 0.4f && at5Psi <= 1.0f, $"5 psi radius aircraft multiplier 0.4-1.0 (got {at5Psi})");
+
+            float prevGround = float.MaxValue, prevAir = float.MaxValue;
+            for (float d = 0f; d <= 100000f; d += 1000f)
+            {
+                float ground = Sa74ExposureMath.DamageHealthMultiplier(d, 74000f, 0f, false);
+                float air = Sa74ExposureMath.DamageHealthMultiplier(d, 74000f, 0f, true);
+                TestRunner.Assert(ground <= prevGround + 1e-5f && air <= prevAir + 1e-5f,
+                    $"Exposure damage non-increasing with distance at {d} m ({ground}, {air})");
+                TestRunner.Assert(ground >= 0f && air >= 0f && float.IsFinite(ground) && float.IsFinite(air),
+                    $"Exposure damage finite and non-negative at {d} m");
+                prevGround = ground;
+                prevAir = air;
+            }
+
+            TestRunner.AssertEqual(0f, Sa74ExposureMath.DamageHealthMultiplier(5000000f, 74000f, 0f, false), "Far distance ground gives 0");
+            TestRunner.AssertEqual(0f, Sa74ExposureMath.DamageHealthMultiplier(5000000f, 74000f, 0f, true), "Far distance aircraft gives 0");
+            TestRunner.AssertEqual(0f, Sa74ExposureMath.DamageHealthMultiplier(float.NaN, 74000f, 0f, false), "Non-finite distance gives 0");
+            TestRunner.AssertEqual(0f, Sa74ExposureMath.DamageHealthMultiplier(-1f, 74000f, 0f, false), "Negative distance gives 0");
+
+            float surf15 = Sa74ExposureMath.DamageHealthMultiplier(3000f, 15000f, 0f, false);
+            float air15 = Sa74ExposureMath.DamageHealthMultiplier(3000f, 15000f, Sa74BlastShape.OptimalBurstHeightM(15000f), false);
+            TestRunner.Assert(float.IsFinite(surf15) && surf15 >= 0f && float.IsFinite(air15) && air15 >= 0f,
+                "Surface and airburst yield damage finite");
+            float invalidYield = Sa74ExposureMath.DamageHealthMultiplier(3000f, float.NaN, 0f, false);
+            TestRunner.Assert(float.IsFinite(invalidYield), "Invalid yield uses default and stays finite");
+            float negativeHeight = Sa74ExposureMath.DamageHealthMultiplier(3000f, 15000f, -500f, false);
+            float surfaceHeight = Sa74ExposureMath.DamageHealthMultiplier(3000f, 15000f, 0f, false);
+            TestRunner.Assert(Math.Abs(negativeHeight - surfaceHeight) < 1e-4f, "Negative burst height clamps to surface");
+
+            // Fallout dose rate from seconds since burst: Way-Wigner decay with 1 h reference.
+            float dose1h = Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(3600f);
+            float dose2h = Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(7200f);
+            float dose10h = Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(36000f);
+            float dose3d = Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(3f * 86400f);
+            TestRunner.Assert(Math.Abs(dose1h - 1f) < 1e-4f, $"Fallout dose rate 1 h = 1 (got {dose1h})");
+            TestRunner.Assert(dose2h < dose1h && dose10h < dose2h && dose3d < dose10h, "Fallout dose rate decays with time");
+            float prev = float.MaxValue;
+            for (float t = 0f; t <= 30f * 86400f; t += 6f * 3600f)
+            {
+                float dose = Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(t);
+                TestRunner.Assert(float.IsFinite(dose) && dose <= prev + 1e-6f, $"Fallout dose rate monotonic decreasing at {t} s");
+                prev = dose;
+            }
+            TestRunner.Assert(float.IsFinite(Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(-100f)), "Negative seconds clamped finite");
+            TestRunner.AssertEqual(0f, Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(float.NaN), "Non-finite seconds gives 0");
+            TestRunner.AssertEqual(0f, Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(float.PositiveInfinity), "Infinite seconds gives 0");
         });
 
         TestRunner.Run("Sa74Plume Exposure01 aligns downwind and attenuates crosswind/upwind", () =>

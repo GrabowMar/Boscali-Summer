@@ -246,7 +246,7 @@ internal static class MegaplaneBayTemplate
                 if (carrier.radarAlt < 200f) return "CLIMB ABOVE 200 M AGL";
                 Vector3 velocity = carrier.rb.linearVelocity;
                 float forward = Vector3.Dot(velocity, transform.forward);
-                if (!(forward >= 85f && forward <= 185f)) return "HOLD 85–185 M/S";
+                if (!(forward >= 85f && forward <= 185f)) return "HOLD 85 TO 185 M/S";
                 bool steady = Mathf.Abs(velocity.y) < 9f &&
                     Vector3.Angle(transform.up, Vector3.up) < 16f &&
                     DeckTurnRate.sqrMagnitude < .09f * .09f;

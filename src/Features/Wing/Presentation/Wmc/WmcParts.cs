@@ -540,7 +540,7 @@ internal sealed class WmcStationBoard : AvPart
         bool paged = Pages > 1;
         AvBind.Active(prev, paged); AvBind.Active(next, paged); AvBind.Active(range, paged);
         prev.Interactable = page > 0; next.Interactable = page < Pages - 1;
-        AvBind.Text(range, count == 0 ? "" : (first + 1) + "–" + Mathf.Min(count, first + RowsPerPage) + " OF " + count);
+        AvBind.Text(range, count == 0 ? "" : (first + 1) + "-" + Mathf.Min(count, first + RowsPerPage) + " OF " + count);
         AvBind.Active(mapRoot, count > 0);
         LayoutMap(); Changed();
     }

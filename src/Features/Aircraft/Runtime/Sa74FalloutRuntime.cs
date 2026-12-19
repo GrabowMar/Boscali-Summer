@@ -18,7 +18,8 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 {
     internal const float DefaultYieldKilotons = 74000f;
-    internal const float CraterRadius = 3200f;
+    // Default-yield (74 Mt) crater lip radius; also used by the aftermath wildfire exclusion.
+    internal const float CraterRadius = 1600f;
     internal const int MaxSites = 16;
 
     internal sealed class Site
@@ -98,6 +99,11 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     internal static void Detonate(Vector3 position, Unit source, float yieldKt = DefaultYieldKilotons, float burstHeightM = 0f)
     {
         if (!GameAccess.IsServer() || Instance == null || Datum.origin == null || !Finite(position)) return;
+        if (Sites.Count >= MaxSites)
+        {
+            ModLog.WarnOnce("sa74.sites.capped", "SA-74N detonation ignored: site cap of " + MaxSites + " reached.");
+            return;
+        }
         float safeYield = float.IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKilotons;
         float safeBurstH = float.IsFinite(burstHeightM) && burstHeightM >= 0f ? burstHeightM : 0f;
         ResolveWind(out float windX, out float windZ);
@@ -115,8 +121,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             WindDirZ = windZ
         };
 
-        if (Sites.Count < MaxSites) Sites.Add(site);
-        Sa74Exposure.Apply(position, ShockRadius, new PersistentID { Id = site.Owner });
+        Sites.Add(site);
+        Sa74Exposure.Begin(site, position);
         Instance.ApplySite(site, true);
         Sa74Net.Broadcast(site);
     }
@@ -129,8 +135,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     {
         if (Instance == null || Datum.origin == null || !Finite(global) || id == 0 || age < 0f || age > 864000f) return;
         if (Epoch != epoch) { Instance.Clear(); Epoch = epoch; }
+        if (Sites.Count >= MaxSites) return;
         Events = Math.Max(Events, events);
-        if (Sites.Exists(s => s.Id == id) || (Sites.Count >= MaxSites && id <= lastReceivedId)) return;
+        if (Sites.Exists(s => s.Id == id)) return;
         lastReceivedId = Math.Max(lastReceivedId, id);
 
         float safeYield = float.IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKilotons;
@@ -148,7 +155,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             WindDirX = windX,
             WindDirZ = windZ
         };
-        if (Sites.Count < MaxSites) Sites.Add(site);
+        Sites.Add(site);
         Instance.ApplySite(site, age < 2f);
     }
 
@@ -187,7 +194,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         Sa74FalloutTerrain.SampleSurface(at, out float surfaceY, out bool isWaterSurface);
         site.GroundClearance = Mathf.Max(0f, at.y - surfaceY);
         Sa74BlastZones zones = Sa74BlastShape.ZoneRadii(site.YieldKilotons, site.BurstHeightM);
-        site.IsWaterBurst = isWaterSurface && (site.BurstHeightM <= 1500f || site.GroundClearance <= zones.FireballMax * 0.9f);
+        site.IsWaterBurst = isWaterSurface &&
+            (site.BurstHeightM <= Mathf.Max(1500f, zones.FireballMax * 0.45f) || site.GroundClearance <= zones.FireballMax * 0.9f);
 
         if (explosion)
         {
@@ -283,9 +291,14 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
     private float WinterStrength()
     {
-        float age = 0f;
-        foreach (Site site in Sites) age = Mathf.Max(age, Time.time - site.Started);
-        return Sa74Flash.Winter(age);
+        float strength = 0f;
+        for (int i = 0; i < Sites.Count; i++)
+        {
+            Site site = Sites[i];
+            float age = Mathf.Max(0f, Time.time - site.Started);
+            strength = Mathf.Max(strength, Sa74Effects.WinterIntensity(age, site.YieldKilotons));
+        }
+        return strength;
     }
 
     private void CaptureWinter()
@@ -515,17 +528,20 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
 
         Vector3 observerGlobal = camera != null ? camera.transform.position.ToGlobalPosition().AsVector3() : Vector3.zero;
-        float nearest = float.MaxValue, illumination = 0f, ember = 0f, actinicMix = 0f, maxPlume = 0f;
+        float illumination = 0f, ember = 0f, actinicMix = 0f, maxPlume = 0f;
         float localFall = 0f, localFire = 0f, oldest = 0f;
         Vector3 source = Vector3.zero, emberSource = Vector3.zero;
         Site bestFlashSite = null;
         float bestFlashPulse = 0f;
+        float shockRadius = ShockRadius;
+        radiationStrength = 0f;
         flashExposure = fireBlend = 0f;
 
         for (int i = 0; i < Sites.Count; i++)
         {
             Site site = Sites[i];
             float age = Mathf.Max(0f, Time.time - site.Started);
+            float decay = Mathf.Clamp(Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(age), 0.015f, 2f);
             oldest = Mathf.Max(oldest, age);
             float pulse = Sa74Flash.DoubleFlash(age, site.YieldKilotons);
             float ion = Sa74Flash.IonHalo(age);
@@ -541,7 +557,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             Vector3 from = site.Position.ToLocalPosition() + Vector3.up * 500f;
             Vector3 toward = from - camera.transform.position;
             float distance = toward.magnitude;
-            nearest = Mathf.Min(nearest, distance);
+            float proximity = Mathf.Clamp01(1f - distance / shockRadius);
+            radiationStrength = Mathf.Max(radiationStrength, proximity * proximity * decay);
             float range = Sa74Flash.Range(distance);
             float light = pulse * range;
             if (light > illumination)
@@ -559,7 +576,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
             float dx = observerGlobal.x - site.Position.x, dz = observerGlobal.z - site.Position.z;
             float plume = Sa74Plume.Exposure01(dx, dz, site.WindDirX, site.WindDirZ, site.YieldKilotons, age);
-            maxPlume = Mathf.Max(maxPlume, plume);
+            maxPlume = Mathf.Max(maxPlume, plume * decay);
             if (observerGlobal.y < -1f) continue;
             float rangeXZ = Mathf.Sqrt(dx * dx + dz * dz);
             float height = observerGlobal.y - site.Position.y + site.GroundClearance;
@@ -585,7 +602,6 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         darkBlend = Mathf.Max(.55f * falloutBlend, winterBlend);
         wastelandLevel = Mathf.Max(Mathf.SmoothStep(0f, 1f, (oldest - 12f) / 40f), darkBlend);
 
-        radiationStrength = Mathf.Pow(Mathf.Clamp01(1f - nearest / ShockRadius), 2f);
         float combinedRadiation = Mathf.Clamp01(Mathf.Max(radiationStrength, maxPlume * 0.95f));
 
         LevelInfo levelNow = NetworkSceneSingleton<LevelInfo>.i;
@@ -668,6 +684,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     internal void Clear()
     {
         Sa74Destruction.Reset();
+        Sa74Exposure.ResetAll();
         Sa74PowerCut.Reset();
         RadioAftermath.Reset();
         NuclearAftermath.Reset();
@@ -856,7 +873,7 @@ internal sealed class Sa74FalloutTerrain
 
         Vector3 groundCenter = new Vector3(center.x, surfaceY, center.z);
         float craterRadius = zones.Crater;
-        bool canExcavate = !isWaterSurface && craterRadius > 1f && site.BurstHeightM <= 1.8f * zones.FireballMax;
+        bool canExcavate = !isWaterSurface && craterRadius > 1f;
 
         if (canExcavate)
         {
@@ -1001,7 +1018,7 @@ internal sealed class Sa74FalloutTerrain
         if (Datum.origin == null) return;
 
         bool isWater = site.IsWaterBurst || isWaterSurface;
-        bool isAirburst = !isWater && (zones.Crater <= 1f || site.BurstHeightM > 1200f);
+        bool isAirburst = !isWater && zones.Crater <= 1f;
         float scarRadius = isWater
             ? Mathf.Clamp(zones.FireballMax * 2.4f, 3000f, 14000f)
             : isAirburst

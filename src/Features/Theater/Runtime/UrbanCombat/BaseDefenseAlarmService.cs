@@ -252,7 +252,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
             if (!IsBaseUnderAttack || announcedBase != baseName)
             {
                 announcedBase = baseName;
-                if (HudBus.Bound) HudBus.Notice("base", HudTone.Warning, "BASE UNDER ATTACK - " + baseName, "SCRAMBLE SQUADRON");
+                if (HudBus.Bound) HudBus.Notice("base", HudTone.Warning, "BASE UNDER ATTACK · " + baseName, "SCRAMBLE SQUADRON");
             }
             IsBaseUnderAttack = true;
             return;
@@ -261,7 +261,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
         if (hasApproachSummary)
         {
             string hold = approachSummary.IntactStrongpoints == 1 ? "NEST HOLDS" : "NESTS HOLD";
-            ActiveAlertTicker = $"[STRONGPOINTS // {approachSummary.AirbaseName} GARRISONED - {approachSummary.IntactStrongpoints} {hold} {approachSummary.SiegeFloor * 100f:0}% · DEF x{approachSummary.DefenseMultiplier:0.#}]";
+            ActiveAlertTicker = $"[STRONGPOINTS // {approachSummary.AirbaseName} GARRISONED · {approachSummary.IntactStrongpoints} {hold} {approachSummary.SiegeFloor * 100f:0}% · DEF x{approachSummary.DefenseMultiplier:0.#}]";
             IsBaseUnderAttack = false;
         }
         else

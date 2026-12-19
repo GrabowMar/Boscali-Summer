@@ -88,12 +88,12 @@ internal static class SquadronWords
     public const int SlotChars = 90;
     public const string ClientWhy = "THE HOST KEEPS THE SQUADRON ROSTER";
     public const string Empty = "NO PILOTS · RECRUIT below, or requisition on WMC SUPPLY";
-    public const string StudioTip = "Open this pilot in STUDIO: save them for every mission, edit the look and bio.";
-    public const string RecruitTip = "Recruit a pilot into the squadron (free). A new pilot starts at 0 XP.";
-    public const string AirTip = "Send the nearest helicopter able to pick this pilot up (free; the rescue pays a bounty).";
+    public const string StudioTip = "Open this pilot in STUDIO. Save them for every mission, edit the look and bio.";
+    public const string RecruitTip = "Recruit a pilot into the squadron for free. A new pilot starts at 0 XP.";
+    public const string AirTip = "Send the nearest helicopter able to pick this pilot up. It is free, and the rescue pays a bounty.";
 
     public static string LocalTip(string cost) =>
-        "Search for this pilot locally (press twice): " + cost + ", back in 5:00. Not refunded if the pilot is lost meanwhile.";
+        "Press twice to search for this pilot locally. Costs " + cost + ", back in 5:00. Not refunded if the pilot is lost meanwhile.";
 
     public static string Row(PilotStatus s, bool next, int number)
     {
@@ -101,7 +101,7 @@ internal static class SquadronWords
         {
             case PilotStatus.Inbound: return "INBOUND";
             case PilotStatus.Flying: return number > 0 ? "FLYING #" + WmcText.N(number) : "FLYING";
-            case PilotStatus.Downed: return "DOWNED — SAR";
+            case PilotStatus.Downed: return "DOWNED · SAR";
             case PilotStatus.Rescue: return "SAR #" + WmcText.N(number) + " GOING";
             case PilotStatus.Missing: return "MIA";
             case PilotStatus.LocalSar: return "LOCAL SAR";
@@ -177,7 +177,7 @@ internal static class SquadronWords
     public static string ReleaseLabel(bool asking) => asking ? "RELEASE?" : "RELEASE";
 
     public static string ReleaseAsk(string callsign, int number) =>
-        "Release #" + WmcText.N(number) + " " + callsign + " to the game's AI? The pilot reads FREE; the jet flies on. Press RELEASE again";
+        "Release #" + WmcText.N(number) + " " + callsign + " to the game's AI? The pilot shows as FREE; the jet flies on. Press RELEASE again";
 
     public static string AirLabel(int rescuer) => rescuer > 0 ? "#" + WmcText.N(rescuer) + " GOING" : "AIR SAR";
 
@@ -185,7 +185,7 @@ internal static class SquadronWords
     {
         if (client) return ClientWhy;
         if (s == PilotStatus.Downed) return null;
-        if (s == PilotStatus.Missing) return "No survivor signal: LOCAL SAR searches";
+        if (s == PilotStatus.Missing) return "No survivor signal. LOCAL SAR searches";
         if (s == PilotStatus.Rescue) return "A helicopter is already on the way";
         if (s == PilotStatus.LocalSar) return "A local search is already under way";
         return "Only a pilot down on land can be picked up";
@@ -203,21 +203,21 @@ internal static class SquadronWords
         return "Only a missing or downed pilot can be searched for";
     }
 
-    public const string LocalPending = "Checking for an ejection: wait for the survivor's signal";
+    public const string LocalPending = "Checking for an ejection. Wait for the survivor's signal";
     public const string LocalGone = "The survivor can no longer be reached";
     public const string NoFunds = "No funds to draw on";
 
     public static string LocalNeeds(string cost, string funds) => "Needs " + cost + " (funds " + funds + ")";
 
     public static string LocalAsk(string callsign, string cost, string duration) =>
-        "Local search for " + callsign + ": " + cost + ", back in " + duration + ". Press LOCAL SAR again";
+        "Local search for " + callsign + " costs " + cost + ", back in " + duration + ". Press LOCAL SAR again";
 
     public static string Alert(PilotStatus s, string callsign) =>
-        s == PilotStatus.Downed ? callsign + " DOWNED — SAR NEEDED" : s == PilotStatus.Missing ? callsign + " MIA — NO SIGNAL" : null;
+        s == PilotStatus.Downed ? callsign + " DOWNED · SAR NEEDED" : s == PilotStatus.Missing ? callsign + " MIA · NO SIGNAL" : null;
 
     public static string Hint(bool client, int pilots) =>
         client ? "The host keeps the squadron roster; you can look."
-        : pilots == 0 ? "Recruit a pilot, or requisition on WMC SUPPLY: a new pilot is drafted at launch."
+        : pilots == 0 ? "Recruit a pilot, or requisition on WMC SUPPLY. A new pilot is drafted at launch."
         : "A row opens the dossier; WMC SUPPLY's pilot card picks who flies next.";
 
     public static string Recruited(string callsign, string name) => "Recruited " + callsign + (string.IsNullOrEmpty(name) ? "" : " (" + name + ")");
@@ -256,7 +256,7 @@ internal static class StoreWords
             case StoreVerdict.Missing: return "This build does not have that store; the station launches empty.";
             case StoreVerdict.NotOnStation: return "That store no longer fits this station; it launches empty.";
             case StoreVerdict.Disabled: return "The game has switched that store off.";
-            case StoreVerdict.EventOnly: return "Event content: this mission does not allow it.";
+            case StoreVerdict.EventOnly: return "Event content. This mission does not allow it.";
             case StoreVerdict.Restricted: return "This mission restricts that store; the station launches empty.";
             case StoreVerdict.Blocked: return "Another station's store keeps this one empty.";
             case StoreVerdict.NuclearNotYet: return "Nuclear stores open with escalation; until then the station launches empty.";
@@ -329,7 +329,7 @@ internal static class StudioWords
             case PilotStatus.Flying: w = "IN THE AIR"; break;
             case PilotStatus.Inbound: w = "ON A LAUNCH"; break;
             case PilotStatus.Downed:
-            case PilotStatus.Rescue: w = "DOWNED — SAR"; break;
+            case PilotStatus.Rescue: w = "DOWNED · SAR"; break;
             case PilotStatus.Missing: w = "MIA"; break;
             case PilotStatus.LocalSar: w = "LOCAL SAR"; break;
             case PilotStatus.Captured: w = "CAPTURED"; break;
@@ -345,14 +345,14 @@ internal static class StudioWords
     public static string Scene(int s) => PilotPortraitGenerator.BackdropLabel(s);
     public static string BioCounter(int n) => WmcText.N(n) + "/" + WmcText.N(PilotText.BioChars);
     public static string Radio(ChatterPersona p) => p.ToString().ToUpperInvariant();
-    public static string DeleteAsk(string callsign) => "Delete " + callsign + " from the saved pilots? Press DELETE again (this mission keeps them)";
+    public static string DeleteAsk(string callsign) => "Delete " + callsign + " from the saved pilots? This mission keeps them. Press DELETE again";
 
     public static string ImportToast(int added, int skipped, int files) =>
         "IMPORT · " + WmcText.N(added) + " added, " + WmcText.N(skipped) + " skipped from " + Count(files, "file", "files");
 
     public static string ExportToast(int pilots) => "EXPORT · " + Count(pilots, "pilot", "pilots") + " to Pilots/exported_pilots.json";
     public static string Saved(string callsign) => "Saved " + callsign;
-    public static string SaveFailed => "Could not write pilots.user.json: the pilot is not saved";
+    public static string SaveFailed => "Could not write pilots.user.json. The pilot is not saved";
     private static string Count(int n, string one, string many) => WmcText.N(n) + " " + (n == 1 ? one : many);
 }
 
@@ -361,7 +361,7 @@ internal static class SupplyWords
     public const int CodeChars = 12, NameChars = 20;
     public const string NotFlyingTiles = "NOT FLYING · take off to see what your faction offers.";
     public const string NoneOffered = "NO AIRFRAME OFFERED · your faction's supply lists none here (Squadron/SandboxFreeCalls lists every one).";
-    public const string NotFlyingBases = "Not flying: take off to see the fields in reach.";
+    public const string NotFlyingBases = "Not flying. Take off to see the fields in reach.";
     public const string NoField = "No friendly or unowned field in reach to launch from.";
 
     public static string Code(string code, string unitName)

@@ -338,7 +338,7 @@ internal sealed class MegaplaneBellyGun : MonoBehaviour
             if (!gearNoticed && fireControl != null && fireControl.RailMode == GrozaRailMode.Deploy && GameManager.IsLocalAircraft(aircraft))
             {
                 gearNoticed = true;
-                HudBus.Notice("sys", HudTone.Caution, Label + " STOWED — LANDING GEAR DOWN");
+                HudBus.Notice("sys", HudTone.Caution, Label + " STOWED. LANDING GEAR DOWN");
             }
         }
         else gearNoticed = false;

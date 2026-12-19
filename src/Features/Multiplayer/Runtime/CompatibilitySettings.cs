@@ -36,22 +36,22 @@ internal sealed class CompatibilitySettings
         Func<string> keysGate = () => ForeignMods.Find(ForeignMods.NoAtmoFx) == null ? "No installed mod's keys clash with Boscali's." : null;
 
         NoAtmoFxLink = s.ClientToggle("NoAtmoFxLink", true,
-            "When NoAtmoFX is installed, share the sky with it (the switches below). Off: Boscali ignores it.",
+            "When NoAtmoFX is installed, share the sky with it through the switches below. When off, Boscali ignores it.",
             MfdStrings.Settings.NoatmofxLink,
-            "Share the sky with NoAtmoFX (volumetric clouds). Off: Boscali ignores it and both may draw clouds.",
+            "Share the sky with NoAtmoFX (volumetric clouds). When off, Boscali ignores it and both may draw clouds.",
             out ClientSettingToggle atmo, SettingsTab.Compat, Atmo, gate: noAtmoGate);
         NoAtmoFxSky = s.ClientToggle("NoAtmoFxSky", true,
-            "NoAtmoFX draws the clouds; Boscali's volumetric clouds, sun shafts, lightning and thunder stand down while NoAtmoFX's clouds are on.",
+            "NoAtmoFX draws the clouds; Boscali's volumetric clouds, sun shafts, lightning and thunder turn off while NoAtmoFX's clouds are on.",
             MfdStrings.Settings.NoatmofxSky,
-            "NoAtmoFX draws the clouds; Boscali's clouds, sun shafts, lightning and thunder stand down while its clouds are on (F10).",
+            "NoAtmoFX draws the clouds; Boscali's clouds, sun shafts, lightning and thunder turn off while its clouds are on (F10).",
             SettingsTab.Compat, Atmo, requires: atmo, gate: noAtmoGate);
         WeatherLink = s.ClientToggle("WeatherLink", true,
-            "Drive NoAtmoFX's weather (its ConditionsOverride) from Boscali's weather at the camera, so its clouds follow fronts and storms. Put back to the mission's own (-1) when the link stops.",
+            "Set NoAtmoFX's weather (its ConditionsOverride) from Boscali's weather at the camera, so its clouds follow fronts and storms. Put back to the mission's own (-1) when the link stops.",
             MfdStrings.Settings.WeatherLink,
-            "NoAtmoFX's clouds follow Boscali's weather where you fly: fronts, overcast and storms. Off hands it back the mission's weather.",
+            "NoAtmoFX's clouds follow Boscali's weather where you fly: fronts, overcast and storms. Off restores the mission's weather.",
             SettingsTab.Compat, Atmo, requires: atmo, gate: noAtmoGate);
         Rain = s.ClientChoice("Rain", RainOwner.Boscali,
-            "Who draws rain and canopy rain. Boscali: NoAtmoFX's near-camera rain and rain on the glass are switched off (its cloud mist and frost stay). NoAtmoFx: Boscali's rain visuals stand down.",
+            "Who draws rain and canopy rain. With Boscali, NoAtmoFX's near-camera rain and rain on the glass are switched off, and its cloud mist and frost stay. With NoAtmoFx, Boscali's rain visuals are switched off.",
             MfdStrings.Settings.Rain,
             "Who draws rain and canopy rain. BOSCALI keeps NoAtmoFX's cloud mist and frost on the glass, without its rain.",
             new[] { MfdStrings.Settings.Boscali, MfdStrings.Settings.Noatmofx }, SettingsTab.Compat, Atmo, requires: atmo, gate: noAtmoGate);
@@ -68,9 +68,9 @@ internal sealed class CompatibilitySettings
             new[] { MfdStrings.Settings.Boscali, MfdStrings.Settings.KellyS }, SettingsTab.Compat, Kelly, requires: kelly, gate: kellyGate);
 
         Expansion2082Link = s.ClientToggle("Expansion2082Link", true,
-            "When the Expansion2082 ship pack is installed, drive its switches below from SET. Off: Boscali leaves its config alone.",
+            "When the Expansion2082 ship pack is installed, control its switches below from SET. When off, Boscali leaves its config alone.",
             MfdStrings.Settings.ExpansionLink,
-            "Drive the Expansion2082 ship pack's switches from here. Its ships, carrier and catapult work beside Boscali as they are; off leaves its config alone.",
+            "Control the Expansion2082 ship pack's switches from here. Its ships, carrier and catapult work beside Boscali as they are; off leaves its config alone.",
             out ClientSettingToggle expansion, SettingsTab.Compat, Expansion, gate: expansionGate);
         ShipHaze = s.ClientToggle("ShipHaze", true,
             "Expansion2082's engine haze on its ships (Haze/Sweat).",
@@ -80,21 +80,21 @@ internal sealed class CompatibilitySettings
         ShipAaRules = s.ClientToggle("ShipAaRules", true,
             "Expansion2082's ship missile-defence rules: one interceptor per inbound missile, ships mind only their own missiles, gun shells do not count as missile attacks.",
             MfdStrings.Settings.ShipAaRules,
-            "Expansion2082's ship missile defence: one interceptor per inbound missile and no wasted shots. Off: ships fire as vanilla does, under Boscali's combat rules.",
+            "Expansion2082's ship missile defence: one interceptor per inbound missile and no wasted shots. When off, ships fire as vanilla does, under Boscali's combat rules.",
             SettingsTab.Compat, Expansion, requires: expansion, gate: expansionGate);
 
         UiPlusLink = s.ClientToggle("UiPlusLink", true,
-            "When UIPlus is installed, share the HUD with it (the switches below). Off: Boscali ignores it and both may draw HUD elements.",
+            "When UIPlus is installed, share the HUD with it through the switches below. When off, Boscali ignores it and both may draw HUD elements.",
             MfdStrings.Settings.UiplusLink,
-            "Share the HUD with UIPlus. Off: Boscali ignores it and both mods may draw flight HUD elements.",
+            "Share the HUD with UIPlus. When off, Boscali ignores it and both mods may draw flight HUD elements.",
             out ClientSettingToggle uiPlus, SettingsTab.Compat, UiPlus, gate: uiPlusGate);
         UiPlusHud = s.ClientToggle("UiPlusHud", true,
-            "Yield Boscali's flight HUD (TAC BOARD, visor, arcs, brow, alerts, third-person cluster and external HUD) to UIPlus while UIPlus is installed.",
+            "Turn off Boscali's flight HUD (TAC BOARD, visor, arcs, brow, alerts, third-person cluster and external HUD) while UIPlus is installed, and let UIPlus draw it.",
             MfdStrings.Settings.UiplusHud,
-            "UIPlus draws the flight HUD; Boscali's TAC BOARD, visor, arcs, brow, alerts, third-person cluster and external HUD stand down.",
+            "UIPlus draws the flight HUD; Boscali's TAC BOARD, visor, arcs, brow, alerts, third-person cluster and external HUD turn off.",
             SettingsTab.Compat, UiPlus, requires: uiPlus, gate: uiPlusGate);
         UiPlusExtraOverlays = s.ClientToggle("UiPlusExtraOverlays", false,
-            "Also stand down Boscali's extra HUD-space overlays (chatter strip, wing panel/tint, ace hunt, contract, comms markers, LZ cue, drone feed, AR approach, visor overlay, terrain ghost) while UIPlus is installed.",
+            "Also turn off Boscali's extra HUD-space overlays (chatter strip, wing panel/tint, ace hunt, contract, comms markers, LZ cue, drone feed, AR approach, visor overlay, terrain ghost) while UIPlus is installed.",
             MfdStrings.Settings.ExtraOverlays,
             "Also hide Boscali's extra HUD overlays (chatter strip, wing panel, ace hunt, contracts, comms markers, LZ cue, drone feed, AR approach, visor glass, terrain ghost).",
             SettingsTab.Compat, UiPlus, requires: uiPlus, gate: uiPlusGate);

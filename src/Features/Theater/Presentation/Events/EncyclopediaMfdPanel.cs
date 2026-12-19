@@ -89,7 +89,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     {
         // Header-right FULL VIEW launcher into the wide 2-pane Encyclopedia window
         var fullAction = new FullViewHeaderPart(console.Root, OpenFullWindow);
-        AvTip.Set(fullAction.Button.Rect, "Open the full-screen 2-pane Field Encyclopedia with wide 3D turntable.");
+        AvTip.Set(fullAction.Button.Rect, "Open the full-screen Field Encyclopedia with a wide 3D turntable.");
         console.HeaderRight(fullAction, 124f);
 
         AvFlow p = console.Page(0);

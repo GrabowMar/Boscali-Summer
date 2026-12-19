@@ -67,9 +67,9 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, Motion, null, master);
 
         MachBuffetEnabled = s.ClientToggle("MachBuffetEnabled", true,
-            "Cockpit view: transonic Mach aerodynamic buffeting vibrations (Mach 0.86 - 1.12) and sound barrier crossing bump.",
+            "Cockpit view: transonic Mach aerodynamic buffeting vibrations (Mach 0.86 to 1.12) and sound barrier crossing bump.",
             MfdStrings.Settings.MachBuffet,
-            "Cockpit view: transonic Mach aerodynamic buffeting vibrations (Mach 0.86 - 1.12) and sound barrier crossing bump.",
+            "Cockpit view: transonic Mach aerodynamic buffeting vibrations (Mach 0.86 to 1.12) and sound barrier crossing bump.",
             SettingsTab.Visuals, Motion, null, master);
 
         PilotControlMotionEnabled = s.ClientToggle("PilotControlMotionEnabled", true,
@@ -101,21 +101,21 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         HelmetVisorEnabled = s.ClientToggle("HelmetVisorEnabled", true,
-            "Cockpit view: near-future helmet-mounted display - curved visor, electrochromic sun tint, scratches lit by the sun, breath fog when breathing hard and visor reflections.",
+            "Cockpit view: near-future helmet-mounted display with a curved visor, electrochromic sun tint, scratches lit by the sun, breath fog when breathing hard and visor reflections.",
             MfdStrings.Settings.HelmetVisor,
-            "Cockpit view: near-future helmet-mounted display - curved visor, electrochromic sun tint, breath fog, sun-lit scratches, visor and canopy reflections.",
+            "Cockpit view: near-future helmet-mounted display with a curved visor, electrochromic sun tint, breath fog, sun-lit scratches, visor and canopy reflections.",
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         ArTunnelEnabled = s.ClientToggle("ArTunnelEnabled", true,
-            "Cockpit view on final: the helmet draws green frames on the 3 degree glide path to the runway end ahead. Needs AirfieldLightsEnabled.",
+            "On final in the cockpit view, the helmet draws green frames on the 3 degree glide path to the runway end ahead. Needs AirfieldLightsEnabled.",
             MfdStrings.Settings.ArApproachTunnel,
             "On final, the helmet draws green frames on the 3 degree glide path down to the runway ahead. Uses the AIRFIELD LIGHTS runways.",
             SettingsTab.Visuals, Look, null, master, () => AirfieldLightsEnabled.Value ? null : "Turn on AIRFIELD LIGHTS first.");
 
         SurfaceImmersionEnabled = s.ClientToggle("SurfaceImmersionEnabled", true,
-            "Cockpit view: subtle damage darkening on verified opaque cockpit material slots. Weather owns glass rain and cold moisture.",
+            "Cockpit view: subtle damage darkening on verified opaque cockpit material slots. Weather handles glass rain and cold moisture.",
             MfdStrings.Settings.DamageSurfaces,
-            "Cockpit view: subtle damage darkening on supported opaque cockpit materials. Weather owns glass moisture.",
+            "Cockpit view: subtle damage darkening on supported opaque cockpit materials. Weather handles glass moisture.",
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         PilotBodyEnabled = s.ClientToggle("PilotBodyEnabled", true,
@@ -131,7 +131,7 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, Look, ClientPreset.Heavy, master);
 
         KneeboardCard = s.Entry("KneeboardCard", 0,
-            "Cockpit kneeboard card: 0 writes the mission card, 1 and up pick a picture card. Choose it in SQD > STUDIO.");
+            "Cockpit kneeboard card: 0 writes the mission card, 1 and up pick a picture card. Choose it in SQD, then STUDIO.");
 
         AirframeAudioEnabled = s.ClientToggle("AirframeAudioEnabled", true,
             "Cockpit view: procedural airframe creaks and structural groans under violent G onsets.",
@@ -152,7 +152,7 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, Sound, null, master);
 
         SoftTonesEnabled = s.ClientToggle("SoftTonesEnabled", true,
-            "Reworked cockpit cues: modern stall horn, a soft bell and tick for radar warnings, and rounder, quieter interface clicks and RPM/VRS warnings. Native and custom missile alarms are left untouched.",
+            "Reworked cockpit cues: modern stall horn, a soft bell and tick for radar warnings, and rounder, quieter interface clicks and RPM/VRS warnings. Native and custom missile alarms are unchanged.",
             MfdStrings.Settings.CockpitAlarms,
             "Modern stall horn; soft radar bell and tick; rounder clicks and RPM/VRS warnings. Missile alarms stay native or custom.",
             SettingsTab.Visuals, Sound, null, master);
@@ -160,7 +160,7 @@ internal sealed class ImmersionSettings
         SoftTones.Soft = SoftTonesEnabled;
 
         VoiceWarningsEnabled = s.ClientToggle("VoiceWarningsEnabled", true,
-            "Voice warnings for your own aircraft in every view: PULL UP (with a GPWS whoop) and TERRAIN near the ground, OVER G, BINGO FUEL.",
+            "Voice warnings for your own aircraft in every view: PULL UP with a GPWS whoop, TERRAIN near the ground, OVER G, BINGO FUEL.",
             MfdStrings.Settings.VoiceWarnings,
             "PULL UP with a GPWS whoop, TERRAIN, OVER G and BINGO FUEL for your own aircraft, in every view.",
             SettingsTab.Visuals, Sound, null, master);
@@ -184,7 +184,7 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         DustWakeEnabled = s.ClientToggle("DustWakeEnabled", true,
-            "Aircraft flying low over land kick up dust wakes, touchdown tire smoke and wet-runway spray (Weather's sea spray covers water).",
+            "Aircraft flying low over land kick up dust wakes, touchdown tire smoke and wet-runway spray. Weather's sea spray covers water.",
             MfdStrings.Settings.DustRunwayWake,
             "Low-flying dust wakes over land, touchdown tire smoke puffs and wet-runway rooster-tail spray.",
             SettingsTab.Visuals, World, ClientPreset.Light, master);

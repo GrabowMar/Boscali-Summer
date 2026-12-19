@@ -131,16 +131,16 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
             float reach = LandingZoneReach.Halo(agl);
             bool inside = LandingZoneReach.InWindow(dist, reach);
             Announce(ref haloIn, ref haloInsideAt, inside, inside
-                ? $"HALO ▸ LZ {Km(dist)} — DROP NOW"
-                : $"HALO ▸ LZ {Km(dist)} — OUT OF GLIDE (MAX {Km(reach)})");
+                ? $"HALO ▸ LZ {Km(dist)} · DROP NOW"
+                : $"HALO ▸ LZ {Km(dist)} · OUT OF GLIDE (MAX {Km(reach)})");
         }
         if (glider)
         {
             float reach = LandingZoneReach.Glider(agl);
             bool inside = LandingZoneReach.InWindow(dist, reach);
             Announce(ref gliderIn, ref gliderInsideAt, inside, inside
-                ? $"HAMILCAR ▸ LZ {Km(dist)} — RELEASE NOW"
-                : $"HAMILCAR ▸ LZ {Km(dist)} — OUT OF GLIDE (MAX {Km(reach)})");
+                ? $"HAMILCAR ▸ LZ {Km(dist)} · RELEASE NOW"
+                : $"HAMILCAR ▸ LZ {Km(dist)} · OUT OF GLIDE (MAX {Km(reach)})");
         }
     }
 

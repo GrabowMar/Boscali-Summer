@@ -26,11 +26,11 @@ internal static class ApogeeRules
     public static string Shortfall(float altitudeM, float mach, float climbDeg)
     {
         if (altitudeM < MinAltitude)
-            return "ALT " + (altitudeM / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " KM - NEED 8.5";
+            return "ALT " + (altitudeM / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " KM, NEED 8.5";
         if (mach < MinMach)
             return "M" + mach.ToString("0.00", CultureInfo.InvariantCulture) + " - NEED M1.0";
         if (climbDeg < MinClimbDeg || climbDeg > MaxClimbDeg)
-            return "CLIMB " + Mathf.RoundToInt(climbDeg) + " DEG - NEED 20-75";
+            return "CLIMB " + Mathf.RoundToInt(climbDeg) + " DEG, NEED 20-75";
         return null;
     }
 

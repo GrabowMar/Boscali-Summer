@@ -385,8 +385,8 @@ internal sealed partial class SqdMfdPanel
         SkillNodeState state = perk.Unlocked ? SkillNodeState.Held
             : armed ? SkillNodeState.Selected : perk.Affordable ? SkillNodeState.Open : SkillNodeState.Locked;
         AuthorizationDef definition = AuthorizationOf(perk);
-        string help = perk.Unlocked ? perk.Name + " — held. " + perk.Description
-            : perk.Affordable || armed ? perk.Name + " — " + perk.Description : perk.Name + " — " + BlockReason(perk);
+        string help = perk.Unlocked ? perk.Name + ". Held. " + perk.Description
+            : perk.Affordable || armed ? perk.Name + ". " + perk.Description : perk.Name + ". " + BlockReason(perk);
         row.Node.Paint(CellName(perk), state, help);
         row.Node.SetEffect(MfdStrings.Squadron.Grade(AvNum.Thousands(definition.Grade)) + " · " + definition.Tag);
     }

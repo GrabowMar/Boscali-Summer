@@ -83,6 +83,8 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     public void ReleaseFx()
     {
         ResetForScene();
+        contrails.ReleaseResources();
+        vapour.ReleaseResources();
         boom.Release();
         if (crack != null) { crack.Release(); crack = null; }
         active = false;
@@ -125,21 +127,23 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         float light = Mathf.Clamp(ambient, .14f, 1f);
         cachedLight = light;
 
-        float rainAhead = 0f, humidity = .4f;
+        float rainAhead = 0f, humidity = .4f, snowAhead = 0f;
         WeatherViewSample sky = default;
         bool haveSky = false;
         GlobalPosition at = eyeLocal.ToGlobalPosition();
         if (WeatherState.TrySample(at.x, at.z, out sky))
         {
             haveSky = true;
-            humidity = Mathf.Max(.2f, sky.Cover * .9f + sky.Rain01);
+            humidity = Mathf.Clamp01(sky.Cover * .9f + sky.Rain01);
         }
         if (WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather)
         {
             humidity = Mathf.Max(humidity, snap.Condensation01);
-            rainAhead = snap.Precipitation01;
+            snowAhead = Mathf.Clamp01(snap.Snow01);
+            rainAhead = snap.Precipitation01 * (1f - snowAhead);
         }
-        if (haveSky) rainAhead = Mathf.Max(rainAhead, sky.Rain01);
+        // sky.Rain01 is total precipitation, so mask it by the same snow fraction when the environment sample is valid.
+        if (haveSky) rainAhead = Mathf.Max(rainAhead, sky.Rain01 * (1f - snowAhead));
 
         float night = LightPoints.NightLevel();
         float imc = haveSky ? LightPoints.ImcGlow(sky.Cover, rainAhead) : 0f;
@@ -150,14 +154,14 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
 
         float dt = Mathf.Min(Time.deltaTime, .05f);
         bool worldFxOwned = !ForeignMods.WorldFxYielded;
-        contrails.Tick(eyeLocal, settings.ContrailsEnabled.Value && worldFxOwned, light);
+        contrails.Tick(eye, settings.ContrailsEnabled.Value && worldFxOwned, light, humidity, Time.time, level);
         dust.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, light, dt);
         runway.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, rainAhead, light, dt);
         bool airfieldOn = settings.AirfieldLightsEnabled.Value && !ForeignMods.AirfieldYielded;
         airfield.Tick(eyeGlobal, airfieldOn, fieldLight, Time.time);
         city.Tick(eyeGlobal, settings.CityLightsEnabled.Value, night);
 
-        vapour.Tick(eyeLocal, settings.VapourEnabled.Value, humidity, light);
+        vapour.Tick(eye, settings.VapourEnabled.Value, humidity, light, dt, Time.time, level);
         optics.Tick(eye, settings.SkyOpticsEnabled.Value, haveSky, sky, rainAhead, at.y, dt);
         boom.Tick(eyeLocal, settings.MissileBoomEnabled.Value && !ForeignMods.MissileBoomYielded, transform);
     }
@@ -166,6 +170,8 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     {
         state["fxCracks"] = crack != null ? crack.Played : 0;
         state["fxContrails"] = contrails.Emitters;
+        state["fxContrailNodes"] = contrails.Nodes;
+        state["fxContrailVertices"] = contrails.Vertices;
         state["fxDust"] = dust.Particles;
         state["fxRunwaySurface"] = runway.Particles;
         state["fxAirfields"] = airfield.Fields;
@@ -173,6 +179,7 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         state["fxVapour"] = vapour.Tracked;
         state["fxVapourCone"] = vapour.PeakCone;
         state["fxVapourTip"] = vapour.PeakTip;
+        state["fxVapourVertices"] = vapour.Vertices;
         state["fxOptics"] = optics.Showing;
         state["fxMissileBooms"] = boom.Played;
         state["fxNuclearCloudHoles"] = nuclearBlasts.ActiveCount;

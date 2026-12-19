@@ -448,9 +448,9 @@ internal sealed class RadioMfdPanel : MfdPage
                 new RadioStripItem(string.Empty, () => NudgeChannel(channel, VolumeStep), AvButtonStyle.Quiet, AvIcon.Plus, fixedWidth: 44f),
                 new RadioStripItem(string.Empty, null, AvButtonStyle.Toggle, AvIcon.Activity, fixedWidth: 36f)));
             AvTip.Set(row[0].Rect, "Mute or unmute this channel.");
-            AvTip.Set(row[1].Rect, "Lower this channel’s volume.");
-            AvTip.Set(row[2].Rect, "Raise this channel’s volume.");
-            AvTip.Set(row[3].Rect, "Lights up when this channel has recently aired.");
+            AvTip.Set(row[1].Rect, "Lower this channel's volume.");
+            AvTip.Set(row[2].Rect, "Raise this channel's volume.");
+            AvTip.Set(row[3].Rect, "Lit if this channel aired in the last 3 seconds.");
             row[3].Interactable = false;
         }
 

@@ -118,7 +118,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             case BuiltInStationRules.MarisId: return "State broadcast · music / ads / news";
             case BuiltInStationRules.BaseId: return "Mercenary group station · open to every faction";
             case BuiltInStationRules.BasegameId: return "Nuclear Option soundtrack · follows the fight";
-            case BuiltInStationRules.CustomId: return count == 0 ? "Music > Open folder > Add songs > Rescan"
+            case BuiltInStationRules.CustomId: return count == 0 ? "Add songs on the Music tab, then rescan"
                 : "Imported music · " + count + (count == 1 ? " track" : " tracks");
             default: return "Local music · " + count + (count == 1 ? " track" : " tracks");
         }
@@ -544,7 +544,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         nextDeckAdvanceAt = 0f;
         deckCrossfadeClipGen = -1;
         deckCrossfadeFailures = 0;
-        deckStatus = DeckFolderName(index) + " · " + DeckFolderTrackCount(index) + " track(s)";
+        deckStatus = DeckFolderName(index) + " · " + DeckFolderTrackCount(index) + (DeckFolderTrackCount(index) == 1 ? " track" : " tracks");
     }
 
     public void DeckPlay(int trackIndex)
@@ -553,7 +553,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         RadioTrack track = DeckTrackAt(DeckFolder, trackIndex);
         if (track == null)
         {
-            deckStatus = "No track on this folder";
+            deckStatus = "No tracks in this folder";
             return;
         }
         deckTrack = trackIndex;
@@ -643,7 +643,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             deckTrack = 0;
             status = localLibrary.TrackCount == 0
                 ? "Add MP3, OGG or WAV files on the Music tab"
-                : localLibrary.TrackCount + " local track(s) ready";
+                : localLibrary.TrackCount + (localLibrary.TrackCount == 1 ? " local track ready" : " local tracks ready");
             log?.LogInfo("Radio library: " + localLibrary.TrackCount +
                 " local track(s) across " + ChannelCount + " station(s).");
         }

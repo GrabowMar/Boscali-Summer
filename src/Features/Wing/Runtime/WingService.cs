@@ -182,7 +182,7 @@ internal sealed partial class WingService : IWingService
             gamePilot.currentState == null || a.persistentID.NotValid) return null;
         if (ProfileReader.IsVtol(a))
         {
-            WingToast.Show("VTOL aircraft cannot fly formation (the game gives them no AI to take over)");
+            WingToast.Show("VTOL aircraft cannot fly formation. The game gives them no AI to take over");
             return null;
         }
         if (NativeCombatState(gamePilot) == null) return null;

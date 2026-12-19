@@ -400,7 +400,7 @@ internal static class StanceWords
             {
                 case 1: sb.Append(", missiles only"); break;
                 case 2: sb.Append(", guns only"); break;
-                case 3: sb.Append(", air targets only (no bombs)"); break;
+                case 3: sb.Append(", air targets only, no bombs"); break;
             }
         switch (axes[Radar])
         {
@@ -575,18 +575,18 @@ internal static class WingSortieRules
     public const float CoverRadius = 15000f;
     public const float ReachShare = 0.9f;
 
-    public const string HostOnly = "Wing orders are host-only: ask the host to send theirs, or fly this sortie yourself.";
-    public const string NoTask = "No wing task fits this sortie: fly it yourself.";
-    public const string NotReady = "Wing Command is not ready: wait for the mission to start.";
-    public const string NotFlying = "You are not flying: the wing follows your aircraft.";
-    public const string NoWing = "No wing: recruit wingmen first (C-key, WING).";
-    public const string NoneFlying = "Your wingmen are on the ground or going home: take off or rejoin first.";
-    public const string NotAccepted = "Accept this sortie first: the wing counts only on a sortie you hold.";
-    public const string NoPosition = "This sortie has no marked position (contact lost): get eyes on it first.";
+    public const string HostOnly = "Wing orders are host-only. Ask the host to send theirs, or fly this sortie yourself.";
+    public const string NoTask = "No wing task fits this sortie. Fly it yourself.";
+    public const string NotReady = "Wing Command is not ready. Wait for the mission to start.";
+    public const string NotFlying = "You are not flying. The wing follows your aircraft.";
+    public const string NoWing = "No wing. Recruit wingmen first (C-key, WING).";
+    public const string NoneFlying = "Your wingmen are on the ground or going home. Take off or rejoin first.";
+    public const string NotAccepted = "Accept this sortie first. The wing counts only on a sortie you hold.";
+    public const string NoPosition = "This sortie has no marked position, contact lost. Get eyes on it first.";
     public const string TargetDown = "Its target is already down.";
-    public const string NotHostile = "Its target is not hostile any more: the card will end.";
-    public const string NoWeapon = "No wingman has a weapon that fits it from here: check the wing's stores and doctrine.";
-    public const string NotTracked = "NOT TRACKED YET - WING SCOUTING. SEND AGAIN WHEN IT SHOWS.";
+    public const string NotHostile = "Its target is not hostile any more. The card will end.";
+    public const string NoWeapon = "No wingman has a weapon that fits it from here. Check the wing's stores and doctrine.";
+    public const string NotTracked = "NOT TRACKED YET, WING SCOUTING. SEND AGAIN WHEN IT SHOWS.";
 
     private const float MaximumKm = 99999f;
 
@@ -605,7 +605,7 @@ internal static class WingSortieRules
         float.IsFinite(leashMetres) && leashMetres > 0f ? ReachShare * leashMetres : 0f;
 
     public static string TooFar(float distanceMetres, float reachMetres) =>
-        "Target is " + Km(distanceMetres) + " km away: the wing will not follow past " + Km(reachMetres) + " km. Close in first.";
+        "Target is " + Km(distanceMetres) + " km away. The wing will not follow past " + Km(reachMetres) + " km. Close in first.";
 
     private static string Km(float metres) =>
         !float.IsFinite(metres) || metres < 0f ? "-" :

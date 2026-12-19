@@ -311,7 +311,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         callThrottle.Prune(now);
         if (!callThrottle.Allow(PlayerIdentity.Of(player), now, CallIntervalSeconds))
         {
-            SendReply(sender, false, "OPS rate-limited — wait a moment");
+            SendReply(sender, false, "OPS rate-limited. Wait a moment");
             return;
         }
 
@@ -344,7 +344,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         ulong id = PlayerIdentity.Of(player);
         if (!callThrottle.Allow(id, now, CallIntervalSeconds))
         {
-            SendReply(sender, false, "OPS rate-limited — wait a moment");
+            SendReply(sender, false, "OPS rate-limited. Wait a moment");
             return;
         }
 

@@ -998,7 +998,7 @@ internal sealed class PlaneDossier
                 planeStores[i].Set(AvNum.Thousands(index + 1) + "  " + name, station == selected ? "SELECTED" : "", station.GetAmmoReadout(),
                     station == selected ? AvState.Info : AvState.Inert);
         }
-        planeStoresSection.SetCaption(count == 0 ? "NO STATIONS" : AvNum.Thousands(first + 1) + "–" + AvNum.Thousands(Mathf.Min(first + PlaneStoreRows, count)) + " OF " + AvNum.Thousands(count));
+        planeStoresSection.SetCaption(count == 0 ? "NO STATIONS" : AvNum.Thousands(first + 1) + "-" + AvNum.Thousands(Mathf.Min(first + PlaneStoreRows, count)) + " OF " + AvNum.Thousands(count));
         planeStorePager.SetShown(count > PlaneStoreRows);
         planePreviousStores.Interactable = planeStorePage > 0;
         planeNextStores.Interactable = first + PlaneStoreRows < count;

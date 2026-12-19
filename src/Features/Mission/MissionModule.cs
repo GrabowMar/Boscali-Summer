@@ -29,7 +29,7 @@ internal sealed class MissionModule : FeatureModule
         if (settings == null) return;
         // A switch: it decides at launch what is installed, so a host and a joiner that differ get the mismatch warning.
         spooktoberEnabledEntry ??= settings.Section("Spooktober").Switch("Enabled", true,
-            "Seasonal easter egg: a boss menu (MISC › SPOOKTOBER) with the kaiju, the fallen ace, Hell's Army and the Gigafly.");
+            "Seasonal easter egg. Adds a SPOOKTOBER boss menu to the MISC screen with the kaiju, the fallen ace, Hell's Army and the Gigafly.");
         // Host-owned: a joiner follows the host's value, so a pilot who turned it off still sees the host's kaiju.
         kaijuEnabledEntry ??= settings.Section("Kaiju").HostOnly("Enabled", true,
             "Let the host summon a mountain-sized kaiju that every aircraft has to fight.");
@@ -243,7 +243,7 @@ internal sealed class MissionModule : FeatureModule
         {
             Enabled = kaijuEnabledEntry,
             Toughness = kaijuSec.HostOnly("HardpointToughness", 2.5f,
-                "How much punishment each glowing weak spot takes, as a multiple of the small building its hitbox is cloned " +
+                "How much damage each glowing weak spot absorbs, as a multiple of the small building its hitbox is cloned " +
                 "from. At 2.5 a weak spot takes 2-3 AGM-1 hits and the heart, which takes three times this, about 8. Host only.",
                 new AcceptableValueRange<float>(0.5f, 20f)),
             // Host-owned: every client builds the weak-spot blisters and hitboxes at the host's size.

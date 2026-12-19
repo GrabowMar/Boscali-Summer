@@ -71,11 +71,11 @@ internal sealed class RadioSettings : IChatterSettings
             "or Full (also ground chatter and pilots talking in quiet flight).");
         VoicePacks = radio.Entry("VoicePacks", "",
             "Recorded voice packs, comma-separated folder names (docs/CHATTER_PACKS.md). A pack may be recorded for one persona or one " +
-            "character (its pack.txt says so); each speaker keeps one pack for the mission. Folders under " +
-            "config/BoscaliSummer/voicepacks, config/WingCommand/v1/voicepacks or plugins/WSOYappinator/audio (WSO Yappinator packs " +
-            "work as they are). A line with no clip is shown and not voiced.");
+            "character, as its pack.txt says. Each speaker keeps one pack for the mission. Folders under " +
+            "config/BoscaliSummer/voicepacks, config/WingCommand/v1/voicepacks or plugins/WSOYappinator/audio. WSO Yappinator packs " +
+            "work as they are. A line with no clip is shown and not voiced.");
         PackConditions = radio.Entry("PackConditions", "",
-            "Extra condition words that are always true for chatter pack lines, comma-separated (docs/CHATTER_PACKS.md): a pack " +
+            "Extra condition words that are always true for chatter pack lines, comma-separated (docs/CHATTER_PACKS.md). A pack " +
             "can keep lines behind a word of its own, such as profanity, and you switch them on here.");
         VoicePackVolume = radio.Entry("VoicePackVolume", 0.8f,
             "Voice pack volume.", new AcceptableValueRange<float>(0f, 1f));
@@ -116,7 +116,7 @@ internal sealed class RadioSettings : IChatterSettings
 
         TrafficDensity = chatter.Entry("TrafficDensity", ChatterDensity.Standard,
             "How much routine radio traffic airs. Minimal: no ambient chatter, long gaps between status calls. " +
-            "Standard: routine calls with breathing room. Full: everything, short gaps. Combat and emergency calls are not thinned. " +
+            "Standard: routine calls with medium gaps. Full: everything, short gaps. Combat and emergency calls are not thinned. " +
             "Set from the Radio panel's Military tab.");
 
         channelToggles = new[]

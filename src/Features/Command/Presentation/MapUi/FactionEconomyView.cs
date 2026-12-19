@@ -656,7 +656,7 @@ internal static class FactionEconomyUi
                 SetControlsShown(false);
                 statusNote.SetShown(true);
                 statusNote.Set(!ownFaction
-                    ? "Viewing opposition — treasury donations locked."
+                    ? "Viewing opposition. Treasury donations are locked."
                     : "Join this faction to donate personal allocation.", AvState.Inert);
                 return;
             }
@@ -683,7 +683,7 @@ internal static class FactionEconomyUi
 
             string tip25 = canDonate ? "Donate 25% of your personal allocation to the faction treasury."
                 : !hasFunds ? "You have no personal allocation to donate."
-                : cooling ? "One donation per minute — available again in " + cooldownSec.ToString(CultureInfo.InvariantCulture) + "s."
+                : cooling ? "One donation per minute. Available again in " + cooldownSec.ToString(CultureInfo.InvariantCulture) + "s."
                 : "Checking donation cooldown with host.";
             string tipAll = canDonate ? "Donate 100% of your personal allocation to the faction treasury." : tip25;
             AvTip.Set(donate25.Rect, tip25);

@@ -46,7 +46,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
     private readonly EventListRow[] indexRows = new EventListRow[PageSize];
     private AvControl prevBtn, nextBtn;
 
-    // Right pane — Unit recognition sheet
+    // Right pane: Unit recognition sheet
     private AvFlow unitPane;
     private RectTransform unitPaneRect;
     private UnitHeaderBanner unitBanner;
@@ -55,13 +55,13 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
     private RoleProfileStrip roleStrip;
     private AvNote unitDimsNote, unitNotesLabel, unitNotesBody;
 
-    // Right pane — Event dossier
+    // Right pane: Event dossier
     private AvFlow eventPane;
     private RectTransform eventPaneRect;
     private EventDispatchCard eventCard;
     private AvNote eventMetaNote;
 
-    // Right pane — World / Manual doc
+    // Right pane: World / Manual doc
     private AvFlow docPane;
     private RectTransform docPaneRect;
     private AvNote docCode, docTitle, docBody;

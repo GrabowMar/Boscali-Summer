@@ -948,7 +948,7 @@ internal sealed class LanceNet : MonoBehaviour, ISceneService
         Vector3 to = me.transform.position - pod.Gun.transform.position;
         if (to.sqrMagnitude > 3500f * 3500f || Vector3.Angle(pod.Gun.transform.forward, to) > 6f) return;
         nextCue = now + CueInterval;
-        LanceService.Notice(HudTone.Warning, "RAILGUN CHARGED - AIMED AT YOU");
+        LanceService.Notice(HudTone.Warning, "RAILGUN CHARGED. AIMED AT YOU");
     }
 }
 

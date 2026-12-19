@@ -38,7 +38,7 @@ internal sealed class CommsAuthority
         }
         if (!bucket.TryTake(sender.Id, now, Cost(intent.Op)))
         {
-            Refuse(sender, "SLOW DOWN — TOO MANY COMMS", output);
+            Refuse(sender, "SLOW DOWN. TOO MANY COMMS", output);
             return;
         }
 

@@ -38,7 +38,7 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     {
         refusal = null;
         if (this == null || !ReferenceEquals(Active, this) || !isActiveAndEnabled || !GameAccess.IsServer())
-            refusal = "HOST ONLY: ARES runs on the host.";
+            refusal = "ARES runs on the host only.";
         else if (!MissionProfile.AllowsModule("ares")) refusal = "ARES is switched off for this mission.";
         else if (NetworkSceneSingleton<Spawner>.i == null) refusal = "No mission is running.";
         return refusal == null;

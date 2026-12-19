@@ -97,7 +97,7 @@ internal sealed partial class CommsMfdPanel
                 CommsTool.Circle => "Right-drag from the center to the edge.",
                 CommsTool.Box => "Right-drag from corner to corner.",
                 CommsTool.Label => "Enter your label and right-click the map to place it.",
-                CommsTool.Eraser => "Right-click a mark to erase it. Only the host can erase other players’ marks.",
+                CommsTool.Eraser => "Right-click a mark to erase it. Only the host can erase other players' marks.",
                 CommsTool.Measure => "Right-drag to measure distance and bearing. Only you see this line.",
                 _ => null
             });

@@ -318,7 +318,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         ulong senderId = PlayerIdentity.Of(player);
         if (!orderThrottle.Allow(senderId, now, OrderIntervalSeconds))
         {
-            SendReply(sender, msg.RequestId, false, "Order rate-limited — wait a moment");
+            SendReply(sender, msg.RequestId, false, "Order rate-limited. Wait a moment");
             return;
         }
 

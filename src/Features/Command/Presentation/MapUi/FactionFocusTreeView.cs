@@ -318,7 +318,7 @@ internal static class FactionPoliticsUi
             for (int i = 0; i < ticks.Length; i++)
                 ticks[i] = AvLay.Solid(Rect, "Tick " + i, Color.clear);
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set("Focus tree offline: the theater war is not running.");
+            emptyNote.Set("Focus tree offline. The theater war is not running.");
             emptyNote.SetShown(false);
             Restyle();
         }
@@ -635,7 +635,7 @@ internal static class FactionPoliticsUi
                     return "In progress.";
                 case WarFocusStatus.MutuallyExcluded:
                     tone = AvState.Inert;
-                    return "Closed: " + Titles(nodes, in node, node.Tier, true, " and ") + " was chosen.";
+                    return "Closed. " + Titles(nodes, in node, node.Tier, true, " and ") + " was chosen.";
                 case WarFocusStatus.Locked:
                     tone = AvState.Inert;
                     return "Opens after " + Titles(nodes, in node, node.Tier - 1, false, " or ") + ".";

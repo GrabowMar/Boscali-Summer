@@ -13,7 +13,7 @@ using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// Tab 1 — PRODUCTION:
+// Tab 1, PRODUCTION:
 // Ported ResourceStripPart + CategoryAllocationPart + ProductionSummaryHeader from VanillaMfdRebuild.Production.cs,
 // plus Live Stockpile Ledger (stockpiled counts, active brigade deficits, cycle time) and
 // Brigade Deployment Card (9 brigade templates, spawn zone selector, target front selector, DEPLOY vs RUSH BUY).
@@ -138,7 +138,7 @@ internal sealed partial class StrMfdPanel
         {
             string hint = !enabled ? "Category production is disabled for this mission."
                 : prod.IntactFactories == 0 && prod.SyntheticCapacity < 0.05f ? "No active industrial capacity."
-                : !seated ? "AI General managing factories — take Commander Seat above to adjust points or deploy brigades."
+                : !seated ? "AI General manages factories. Take the Commander Seat above to adjust points or deploy brigades."
                 : shortage ? "Resource shortages are reducing industrial efficiency. Click a resource tile to see its plant."
                 : string.Empty;
             BindCausalOrFallback(prodNotice, hint, shortage ? AvState.Caution : seated ? AvState.Info : AvState.Inert);
@@ -177,8 +177,8 @@ internal sealed partial class StrMfdPanel
         prodTemplateDeck.Bind(templates, canSpawn, seated);
 
         string footer = !seated ? "Production read-only until Commander Seat is taken."
-            : shortage ? "Resource shortage slowing factory output."
-            : "Adjust factory allocations or deploy brigades from stockpile / funds.";
+            : shortage ? "Resource shortage slows factory output."
+            : "Adjust factory allocations or deploy brigades from stockpile or funds.";
         Console.Footer.Set(footer, shortage ? AvState.Caution : seated ? AvState.Ready : AvState.Inert);
     }
 
@@ -262,9 +262,9 @@ internal sealed partial class StrMfdPanel
 
     private string GetDeployTargetFrontLabel()
     {
-        if (deployTargetFrontId <= 0) return "Reserve (No Front)";
+        if (deployTargetFrontId <= 0) return "Reserve, no front";
         WarFrontView f = FindFront(deployTargetFrontId);
-        if (f.Id == 0) return "Reserve (No Front)";
+        if (f.Id == 0) return "Reserve, no front";
         WarSnapshotView snap = WarState.Snapshot;
         return StrGeneralSeatModel.FrontLabel(in snap, f);
     }
@@ -349,7 +349,7 @@ internal sealed partial class StrMfdPanel
             effState = eff >= 85f ? AvState.Ready : eff >= 55f ? AvState.Caution : AvState.Danger;
             AvText.Set(effBadge, Mathf.RoundToInt(eff).ToString(CultureInfo.InvariantCulture) + "% EFF");
             AvTip.Set(frame.rectTransform,
-                $"Unified Factory Pool\nIntact factories: {prod.IntactFactories}\nDamaged factories: {prod.DamagedFactories}\nSynthetic capacity: +{synthStr}\nEffective total: {totalStr}\nIndustrial efficiency: {eff:0}%");
+                $"Unified factory pool\nIntact factories: {prod.IntactFactories}\nDamaged factories: {prod.DamagedFactories}\nSynthetic capacity: +{synthStr}\nEffective total: {totalStr}\nIndustrial efficiency: {eff:0}%");
             Restyle();
         }
 
@@ -611,8 +611,8 @@ internal sealed partial class StrMfdPanel
 
             minus.Interactable = canDec;
             plus.Interactable = canInc;
-            AvTip.Set(minus.Rect, seated ? $"Decrease {titleStr} allocation." : "Take Commander Seat to adjust production.");
-            AvTip.Set(plus.Rect, seated ? $"Increase {titleStr} allocation." : "Take Commander Seat to adjust production.");
+            AvTip.Set(minus.Rect, seated ? $"Decrease {titleStr} allocation." : "Take the Commander Seat to adjust production.");
+            AvTip.Set(plus.Rect, seated ? $"Increase {titleStr} allocation." : "Take the Commander Seat to adjust production.");
 
             string breakdown = string.IsNullOrEmpty(line.UnitBreakdown) ? subStr : line.UnitBreakdown;
             AvTip.Set(frame.rectTransform,
@@ -915,13 +915,13 @@ internal sealed partial class StrMfdPanel
                 slot.RushBuyBtn.Interactable = canSpawn && item.EmergencyCost > 0f;
 
                 AvTip.Set(slot.DeployStockBtn.Rect, !seated
-                    ? "Commander seat required to deploy brigades."
+                    ? "Take the Commander Seat to deploy brigades."
                     : item.CanDeployFromStock
-                        ? "Deploy this brigade directly from reserve stockpile at the selected spawn zone."
-                        : "Insufficient vehicles in stockpile. Wait for factories or use RUSH BUY.");
+                        ? "Deploy this brigade from the reserve stockpile at the selected spawn zone."
+                        : "Not enough vehicles in stockpile. Wait for factories or use RUSH BUY.");
                 AvTip.Set(slot.RushBuyBtn.Rect, !seated
-                    ? "Commander seat required to rush-buy brigades."
-                    : $"Purchase missing chassis from War Pool / funds ({costStr}) and deploy immediately.");
+                    ? "Take the Commander Seat to rush-buy brigades."
+                    : $"Buy missing chassis from the War Pool or funds ({costStr}) and deploy immediately.");
 
                 PaintSlot(slot);
             }

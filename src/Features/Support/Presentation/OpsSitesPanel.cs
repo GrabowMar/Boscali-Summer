@@ -443,7 +443,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 else if (orbital && c.SpaceDenied)
                     deck.Bind(i, kind, title, "Shot down", MfdStrings.Operations.SpaceDenied, 0f, AvState.Danger, canFocus: false);
                 else if (c.NoFob)
-                    deck.Bind(i, kind, title, "Cheat", "Ready (NO-FOB)", 1f, AvState.Info, canFocus: false);
+                    deck.Bind(i, kind, title, "Cheat", "Ready · NO-FOB", 1f, AvState.Info, canFocus: false);
                 else if (orbital && hasOwnBase && ownBase.Doctrine.Space > 0)
                     deck.Bind(i, kind, title, "Standby", "Awaiting launch", 0f, AvState.Info, canFocus: false);
                 else
@@ -552,7 +552,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         }
         if (c.Side == 0) { Console.Footer.Set(MfdStrings.Operations.OpsStandbyNoActiveTheater, AvState.Inert); return; }
         if (tab == TabFob) { BindFobFooter(in c); return; }
-        if (c.NoFob) { Console.Footer.Set("NO-FOB CHEAT ACTIVE · Click AIM ON MAP on any mission, then right-click map", AvState.Caution); return; }
+        if (c.NoFob) { Console.Footer.Set("NO-FOB CHEAT ACTIVE · Click AIM ON MAP on a mission, then right-click the map", AvState.Caution); return; }
         if (!hasOwnBase) { Console.Footer.Set("Open the FOB tab and select PLACE FOB to unlock missions.", AvState.Info); return; }
         Console.Footer.Set("Click AIM ON MAP on a mission card, then right-click the map", AvState.Ready);
     }
@@ -650,7 +650,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         }
 
         OpsActionDef scaled = Authority.Apply(def);
-        string rangeInfo = c.NoFob ? "Global range (NO-FOB)" : Km(scaled.RangeM) + " max range";
+        string rangeInfo = c.NoFob ? "Global range · NO-FOB" : Km(scaled.RangeM) + " max range";
         return new Eval(Cta.Aim, AvState.Ready, "READY", rangeInfo + " · click AIM ON MAP", 1f);
     }
 
@@ -1268,9 +1268,9 @@ internal sealed partial class OpsSitesPanel : MfdPage
             if (c.Side == 0)
             {
                 SetBadge(0, "AUTH --", AvState.Inert, "Join a faction to view branch authorizations.");
-                SetBadge(1, "MAST --", AvState.Inert, "Mastery grades 4-6 upgrade cost, cooldown, range, duration, and FOB slots.");
-                SetBadge(2, "DEEP --", AvState.Inert, "Specialist (Deep): Level 3 branches cost -25% Pool.");
-                SetBadge(3, "WIDE --", AvState.Inert, "Combined Arms (Wide): 3 branches = -10% CD, 4 branches = -20% CD.");
+                SetBadge(1, "MAST --", AvState.Inert, "Grades 4-6 cut cost and cooldown and extend range, duration, and FOB slots.");
+                SetBadge(2, "DEEP --", AvState.Inert, "Upgrade any branch to L3 for -25% mission Pool cost.");
+                SetBadge(3, "WIDE --", AvState.Inert, "Build 3 branches for -10% mission cooldown, 4 for -20%.");
                 SetBadge(4, "DEF --", AvState.Inert, "FOB perimeter fortification and air-defense security tier.");
                 SetBadge(5, "LOG --", AvState.Inert, "Active FOB logistics and field detachments.");
                 SetBadge(6, "NO-FOB", AvState.Caution, "NO-FOB CHEAT ACTIVE.", visible: c.NoFob);
@@ -1285,7 +1285,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             string authVal = c.NoFob ? "BYPASS" : open ? "OPEN" : bypass ? "MAX" : $"S{a.Space} C{a.Cyber} O{a.Sof}";
             AvState authSt = c.NoFob ? AvState.Caution : open || (a.Space >= 3 && a.Cyber >= 3 && a.Sof >= 3) ? AvState.Ready : AvState.Info;
             string authTip = c.NoFob
-                ? "Cleared Tiers: BYPASSED by NO-FOB cheat (all Space, Cyber, SOF tiers unlocked)."
+                ? "Cleared Tiers: the NO-FOB cheat unlocks all Space, Cyber, and SOF tiers."
                 : $"Cleared Tiers: Space L{a.Space} · Cyber L{a.Cyber} · SOF L{a.Sof}\nFires is always cleared. Grades 1-3 unlock branch tiers.";
             SetBadge(0, authVal, authSt, authTip);
 
@@ -1295,7 +1295,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 + Math.Max(0, a.Sof - AuthorizationCatalog.ClearedGrades);
             string mVal = "M" + mCount.ToString(CultureInfo.InvariantCulture);
             string mTip = mCount > 0
-                ? $"Mastery ({a.Mastery}):\nSpace: cost {Pct(a.CostFactor(WarOpsFamily.Space))}, rng +{PctPos(a.RangeFactor(WarOpsFamily.Space))}\nCyber: cd {Pct(a.CooldownFactor(WarOpsFamily.Cyber))}, dur +{PctPos(a.DurationFactor(WarOpsFamily.Cyber))}\nSOF: cd {Pct(a.CooldownFactor(WarOpsFamily.Sof))}, +{a.ExtraSlots} FOB slots"
+                ? $"Mastery ({a.Mastery}):\nSpace: cost {Pct(a.CostFactor(WarOpsFamily.Space))}, range +{PctPos(a.RangeFactor(WarOpsFamily.Space))}\nCyber: cooldown {Pct(a.CooldownFactor(WarOpsFamily.Cyber))}, duration +{PctPos(a.DurationFactor(WarOpsFamily.Cyber))}\nSOF: cooldown {Pct(a.CooldownFactor(WarOpsFamily.Sof))}, +{a.ExtraSlots} FOB slots"
                 : "Mastery: 0 perks active.\nAuthorization grades 4-6 reduce cost/cooldown and extend range/duration/slots.";
             SetBadge(1, mVal, mCount > 0 ? AvState.Ready : AvState.Inert, mTip);
 
@@ -1315,14 +1315,14 @@ internal sealed partial class OpsSitesPanel : MfdPage
             SetBadge(2, deepCount > 0 ? "DEEP " + deepCount : "DEEP 0", deepCount > 0 ? AvState.Ready : AvState.Inert,
                 deepCount > 0
                     ? $"Deep Specialist (-25% Pool cost): {deepList}"
-                    : "Deep Specialist: Upgrade any branch to L3 for -25% mission Pool cost.");
+                    : "Upgrade any branch to L3 for -25% mission Pool cost.");
 
             // 3: Wide Combined Arms
             int branches = d.Branches;
             float cdPct = Mathf.RoundToInt((1f - OpsDoctrine.CooldownFactor(d)) * 100f);
             SetBadge(3, cdPct > 0 ? $"WIDE -{cdPct:0}%" : $"WIDE {branches}/4",
                 branches >= 3 ? AvState.Ready : branches > 0 ? AvState.Info : AvState.Inert,
-                $"Combined Arms ({branches}/4 branches standing): {(cdPct > 0 ? "-" + cdPct.ToString("0") + "% mission cooldown" : "Build 3 branches for -10% cooldown, 4 for -20% cooldown.")}");
+                $"{branches}/4 branches standing. {(cdPct > 0 ? "Mission cooldown -" + cdPct.ToString("0") + "%." : "Build 3 branches for -10% mission cooldown, 4 for -20%.")}");
 
             // 4: FOB Defense Posture (Fortification + Security + Garrison)
             bool hasDef = ownBase != null && (d.Fortify > 0 || d.Security > 0);
@@ -1337,7 +1337,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             string defTip = ownBase == null
                 ? "FOB Defense: No FOB deployed."
                 : $"FOB Defense: Fortification L{d.Fortify} · Security L{d.Security}\nLive perimeter defenders: {ownBase.DefendersAlive}/{ownBase.DefendersTotal}"
-                    + (defDamaged ? "\nSome defense positions destroyed — click REINFORCE on the FOB tab." : "");
+                    + (defDamaged ? "\nSome defense positions are destroyed. Click REINFORCE on the FOB tab." : "");
             SetBadge(4, defVal, defSt, defTip);
 
             // 5: Active Logistics / Trucks
@@ -1367,7 +1367,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
             // 6: NO-FOB Cheat Pill
             SetBadge(6, "NO-FOB", AvState.Caution,
-                "NO-FOB CHEAT ACTIVE: FOB existence, branch tier, range, and authorization gates bypassed.", visible: c.NoFob);
+                "NO-FOB CHEAT ACTIVE. Missions skip the FOB, branch tier, range, and authorization checks.", visible: c.NoFob);
 
             if (lastSlot.W > 0f) Place(lastSlot);
         }

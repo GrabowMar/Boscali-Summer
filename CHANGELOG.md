@@ -15,6 +15,9 @@
 
 ### Also new since 0.2.17.5
 
+- Contrails are rebuilt as one batched effect: wing-span-scaled spread, weather-scaled lifetime, wind drift, sunlit core and soft veil, and one draw call for every contrail in view.
+- Aircraft vapour is rebuilt as one batched condensation field: a humidity-driven transonic vapour cloud, wingtip vortex ropes and over-wing sheets that also work for AI, remote and pilot-less aircraft.
+- Weather separates snow from rain for rainbows and runway spray, wing vapour respects dry air, dust wakes skip disabled aircraft, and airfield lights no longer build hidden geometry in daylight.
 - Vanguard 2.0 equipment, including new electronic-warfare, drone, ordnance and utility systems, plus Fenrir and Hadrian updates.
 - New ground vehicles and a reworked **HUD**, **MFD** panels (lighter and more stable), **Mission Control**, politics and resource plants, and weather, sea and cloud polish.
 - The **Glaive-2D** swarm dispenser replaces the earlier Glaive models; aircraft and Vanguard meshes were optimized and the atlas maps reworked.

@@ -15,10 +15,10 @@ using BoscaliSummer.Features.Command.Presentation.Str;
 namespace BoscaliSummer.Features.Command.Presentation;
 
 // STR MFD (4-Tab HoI4 Theater Drawer):
-//   0: ARMY       — Theater strip, Frontlines + direct map tools + EXECUTE, persistent Brigades & Standing Missions
-//   1: PRODUCTION — Unified Factory Pool, Strategic Resources, 6-category allocator, Live Stockpile Ledger, Brigade Deployment
-//   2: COMMAND    — Theater Doctrine selector & Fixed Officer Chain of Command (HQ / Front / Factory / City / Map Pick)
-//   3: INTEL      — 100% pure read-only scrollable dashboard (Balance, Fronts/Trenches/Sieges, FOW Recon, Modifiers/Assets/Events)
+//   0: ARMY:        Theater strip, Frontlines + direct map tools + EXECUTE, persistent Brigades & Standing Missions
+//   1: PRODUCTION:  Unified Factory Pool, Strategic Resources, 6-category allocator, Live Stockpile Ledger, Brigade Deployment
+//   2: COMMAND:     Theater Doctrine selector & Fixed Officer Chain of Command (HQ / Front / Factory / City / Map Pick)
+//   3: INTEL:       100% pure read-only scrollable dashboard (Balance, Fronts/Trenches/Sieges, FOW Recon, Modifiers/Assets/Events)
 internal sealed partial class StrMfdPanel : MfdPage
 {
     private const int TabArmy = 0;
@@ -164,7 +164,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         console.SetEyebrow(MfdStrings.Theater.War);
         console.SetTabTip(TabArmy, "Manage frontlines, direct map drawing tools, execution plans, and standing brigade missions.");
         console.SetTabTip(TabProduction, "Allocate factory points, inspect strategic resources and stockpiles, and deploy brigades.");
-        console.SetTabTip(TabCommand, "Enact theater doctrine and assign faction generals to Theater HQ, fronts, factories, or cities.");
+        console.SetTabTip(TabCommand, "Enact theater doctrine and assign faction officers to Theater HQ, fronts, factories, or cities.");
         console.SetTabTip(TabIntel, "Read-only theater intelligence dashboard: force balance, trenches, urban sieges, and FOW recon.");
 
         seatButton = AvControl.Make(console.Root, new AvControl.Spec(MfdStrings.Theater.TakeSeat, OnSeatToggleClicked, AvButtonStyle.Quiet));
@@ -173,7 +173,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         foldButton = AvControl.Make(console.Root, new AvControl.Spec(string.Empty, OnFoldDrawerClicked, AvButtonStyle.Quiet, AvIcon.Minimize));
         foldButton.Bracket = 0f;
-        AvTip.Set(foldButton.Rect, "Fold STR drawer to view the full map — Commander Mode and map toolbar stay active.");
+        AvTip.Set(foldButton.Rect, "Fold the STR drawer to see the full map. Commander Mode and the map toolbar stay active.");
 
         seatBand = new StrSeatHeaderBand(console.Root, seatButton, foldButton);
         console.HeaderRight(seatBand, 244f);
@@ -400,7 +400,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         if (seat.SeatLocked && !seat.HasPlayerSeat)
         {
-            seatBand.Set("Seat Locked", AvState.Caution);
+            seatBand.Set("Seat locked", AvState.Caution);
             seatButton.Label = seat.CanAppointSeat ? MfdStrings.Theater.TakeSeat : "LOCKED";
             seatButton.Interactable = seat.CanAppointSeat && seat.LocalCanTake;
             seatButton.SetStyle(AvButtonStyle.Quiet);
@@ -415,7 +415,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         {
             seatButton.Label = MfdStrings.Theater.TakeSeat;
             seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert);
-            AvTip.Set(seatButton.Rect, "Take theater command. AI manages the war automatically when released.");
+            AvTip.Set(seatButton.Rect, "Take theater command. The AI General runs the war when the seat is released.");
             seatButton.SetStyle(AvButtonStyle.Primary);
             seatButton.Cue = AvUiCue.Engage;
             seatButton.Interactable = seat.LocalCanTake;
@@ -424,7 +424,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         {
             seatButton.Label = MfdStrings.Theater.Release;
             seatBand.Set(seat.SeatLocked ? "You cmd (Locked)" : "You command", AvState.Ready);
-            AvTip.Set(seatButton.Rect, "Release theater command back to AI staff.");
+            AvTip.Set(seatButton.Rect, "Release theater command to the AI General.");
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Cue = AvUiCue.Release;
             seatButton.Interactable = true;

@@ -60,7 +60,7 @@ internal sealed partial class OpsSitesPanel
                 hit.Hover = h => { hover = h; Restyle(); };
                 hit.Click = _ => onClick();
             }
-            AvTip.Set(Rect, "Live center-out radial FOB blueprint (click to center map on FOB).");
+            AvTip.Set(Rect, "Live radial FOB layout. Click to center the map on the FOB.");
             Restyle();
         }
 
@@ -403,10 +403,10 @@ internal sealed partial class OpsSitesPanel
                 AvButtonStyle rStyle = needReinforce && canReinforce ? AvButtonStyle.Primary : AvButtonStyle.Quiet;
                 btnChanged |= SetButton(reinforceBtn, rLabel, rStyle, canReinforce, AvIcon.Refresh);
                 AvTip.Set(reinforceBtn.Rect, breachCount > 0
-                    ? $"Seal {breachCount} perimeter wall breach(es), restore destroyed defenses, and repair surviving trucks ({Cost(reinforceCost)})."
+                    ? $"Seal {AvNum.CountLabel(breachCount, "perimeter wall breach", "perimeter wall breaches")}, restore destroyed defenses and repair surviving trucks ({Cost(reinforceCost)})."
                     : needReinforce
-                        ? $"Restore {b.DefendersTotal - b.DefendersAlive} destroyed perimeter defense(s) and field-repair surviving trucks ({Cost(reinforceCost)})."
-                        : $"Repair damaged FOB trucks & perimeter defenders to full strength ({Cost(reinforceCost)}).");
+                        ? $"Restore {AvNum.CountLabel(b.DefendersTotal - b.DefendersAlive, "destroyed perimeter defense", "destroyed perimeter defenses")} and repair surviving trucks ({Cost(reinforceCost)})."
+                        : $"Repair damaged FOB trucks and perimeter defenses to full strength ({Cost(reinforceCost)}).");
             }
 
             // 3 defense telemetry pills: Fortify (+ wall breach alert), Security, Live Garrison.
@@ -419,22 +419,22 @@ internal sealed partial class OpsSitesPanel
                 : AvState.Inert;
             SetStat(0, fortVal, fortSt,
                 breachCount > 0
-                    ? $"Fortification L{d.Fortify}: {breachCount} perimeter wall facet(s) breached by enemy fire! Press REINF to seal."
+                    ? $"Fortification L{d.Fortify}. Enemy fire breached {AvNum.CountLabel(breachCount, "perimeter wall facet", "perimeter wall facets")}. Press REINF to seal."
                     : d.Fortify switch
                     {
-                        0 => "Fortification L0: Unfortified camp. Build Perimeter Wire for walls, gates, and 2× MG nests.",
-                        1 => "Fortification L1 (Perimeter Wire): Wire/berms, 4 watchtowers, 2× live MG nests (15% blast mitigation).",
-                        2 => "Fortification L2 (HESCO Bastions): HESCO walls, pillboxes, 2× 23mm AAA + ATGM (35% blast mitigation).",
-                        _ => "Fortification L3 (Hardened Bastion): T-walls, heavy gates, 2× MANPADS + ATGM (55% blast mitigation + auto repair).",
+                        0 => "Fortification L0. Unfortified camp. Build Perimeter Wire for walls, gates and 2× MG nests.",
+                        1 => "Fortification L1 (Perimeter Wire). Wire/berms, 4 watchtowers, 2× live MG nests (15% blast mitigation).",
+                        2 => "Fortification L2 (HESCO Bastions). HESCO walls, pillboxes, 2× 23mm AAA + ATGM (35% blast mitigation).",
+                        _ => "Fortification L3 (Hardened Bastion). T-walls, heavy gates, 2× MANPADS + ATGM (55% blast mitigation, auto repair).",
                     });
             SetStat(1, "SEC L" + d.Security.ToString(CultureInfo.InvariantCulture),
                 d.Security >= 3 ? AvState.Ready : d.Security > 0 ? AvState.Info : AvState.Inert,
                 d.Security switch
                 {
-                    0 => "Security L0: No air defense. Build SHORAD Battery to deploy live AA units.",
-                    1 => "Security L1 (SHORAD Battery): Live SPAAG + AA truck picket guarding the compound.",
-                    2 => "Security L2 (SAM & Radar Net): Live mobile SAM launcher + early-warning radar.",
-                    _ => "Security L3 (C-RAM / IADS Shield): Live C-RAM point defense + SPAAG2 interceptor.",
+                    0 => "Security L0. No air defense. Build SHORAD Battery to deploy live AA units.",
+                    1 => "Security L1 (SHORAD Battery). Live SPAAG + AA truck picket around the compound.",
+                    2 => "Security L2 (SAM & Radar Net). Live mobile SAM launcher + early-warning radar.",
+                    _ => "Security L3 (C-RAM / IADS Shield). Live C-RAM point defense + SPAAG2 interceptor.",
                 });
             string garrVal = b.DefendersTotal > 0
                 ? b.DefendersAlive.ToString(CultureInfo.InvariantCulture) + "/" + b.DefendersTotal.ToString(CultureInfo.InvariantCulture) + " DEF"
@@ -445,8 +445,8 @@ internal sealed partial class OpsSitesPanel
                 : AvState.Ready;
             SetStat(2, garrVal, garrSt,
                 b.DefendersTotal == 0
-                    ? "Perimeter Garrison: 0 live emplacements/escorts deployed."
-                    : $"Perimeter Garrison: {b.DefendersAlive} of {b.DefendersTotal} live emplacements & security escorts operational.");
+                    ? "No live emplacements or escorts deployed."
+                    : $"{b.DefendersAlive} of {b.DefendersTotal} live perimeter emplacements and security escorts operational.");
 
             SetHeader(MfdStrings.Operations.Fob(MixedTitle(ZoneShort(b.ZoneId))),
                 panel.pick == Pick.Move ? MfdStrings.Operations.RightClickNewGroundForTheWholeBase : subText, value, st);
@@ -569,8 +569,8 @@ internal sealed partial class OpsSitesPanel
         }
     }
 
-    // Two-zone development board: Compound & Defense (Core, Fortify, Security — no branch slots) followed by
-    // OPS & Wing Branches (Space, Cyber, SOF, Fires, Skill — share branch slots). Only the detail row dispatches trucks.
+    // Two-zone development board: Compound & Defense (Core, Fortify, Security; no branch slots) followed by
+    // OPS & Wing Branches (Space, Cyber, SOF, Fires, Skill; share branch slots). Only the detail row dispatches trucks.
     private sealed class GrowthBoard : AvPart
     {
         private const float RowHeight = 28f, Gap = 3f, BandHeaderH = 18f, BandGap = 7f;
@@ -862,7 +862,7 @@ internal sealed partial class OpsSitesPanel
             }
             else if (outbound > 0)
             {
-                AvText.Set(summary, outbound + (outbound == 1 ? " detachment" : " detachments") + " deployed in field" + (lost > 0 ? " · " + lost + " lost" : ""));
+                AvText.Set(summary, outbound + (outbound == 1 ? " module" : " modules") + " out on a mission" + (lost > 0 ? " · " + lost + " lost" : ""));
                 nextState = AvState.Info;
             }
             else if (lost > 0)
@@ -1052,9 +1052,9 @@ internal sealed partial class OpsSitesPanel
             string slots = OpsDoctrine.Slots(d.Level, Authority) + " branch slots";
             return d.Module switch
             {
-                OpsModule.CommandPost => slots + " · central command hub & L1 defenses",
-                OpsModule.LogisticsHub => slots + " · opens L3 branches & L2 Fortify/Security",
-                _ => slots + " · HQ bunker, AA guard & opens L3 Fortify/Security",
+                OpsModule.CommandPost => slots + " · central command hub, L1 defenses",
+                OpsModule.LogisticsHub => slots + " · opens L3 branches, L2 Fortify/Security",
+                _ => slots + " · HQ bunker, AA guard, opens L3 Fortify/Security",
             };
         }
         if (d.IsDefense) return d.Role + " · no branch slot";

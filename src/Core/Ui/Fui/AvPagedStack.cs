@@ -63,7 +63,7 @@ public class AvPagedStack<T> : AvPart where T : AvPart
         if (changedPage)
         {
             rangeFirst = first; rangeCount = count;
-            AvBind.Text(range, count == 0 ? MfdStrings.Console.Value0Of0 : (first + 1) + "–" + Mathf.Min(count, first + rows.Length) + " OF " + count);
+            AvBind.Text(range, count == 0 ? MfdStrings.Console.Value0Of0 : (first + 1) + "-" + Mathf.Min(count, first + rows.Length) + " OF " + count);
         }
         prev.Interactable = Page > 0;
         next.Interactable = Page < Pages - 1;

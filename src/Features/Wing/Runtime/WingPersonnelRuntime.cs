@@ -342,7 +342,7 @@ internal static class WingPilotRoster
         else if (selectedPilot == pilot) AdvanceSelected(pilot);
         if (killed) losses[id] = pilot;
         Version++;
-        WingToast.Show(pilot.Callsign + " — " + message);
+        WingToast.Show(pilot.Callsign + " " + message);
     }
 
     public static void NoteKill(Aircraft aircraft, uint victimId, string victimType, bool award)
@@ -423,14 +423,14 @@ internal static class WingSavedPilots
             try
             {
                 File.Copy(FilePath, kept, overwrite: true);
-                Problem = Path.GetFileName(FilePath) + (partial ? " loaded with problems: the original is kept as " + Path.GetFileName(kept)
-                    : " could not be read: kept as " + Path.GetFileName(kept) + "; SAVE starts a new file");
+                Problem = Path.GetFileName(FilePath) + (partial ? " loaded with problems. The original is kept as " + Path.GetFileName(kept)
+                    : " could not be read. Kept as " + Path.GetFileName(kept) + ". SAVE starts a new file");
             }
             catch (Exception e)
             {
                 locked = true;
                 Problem = Path.GetFileName(FilePath) + (partial ? " loaded with problems and could not be kept aside" : " could not be read or kept aside")
-                    + ": saving is off until it is fixed";
+                    + ". Saving is off until it is fixed";
                 problems.Add(e.Message);
             }
             WingLog.Logger?.LogWarning("[Pilots] " + Problem);
@@ -696,7 +696,7 @@ internal static class WingSearchAndRescue
             pending.PendingAircraft = null;
             pending.Pilot.RecoveryStatus = PilotRecoveryStatus.Downed;
             WingPilotRoster.Touch();
-            WingToast.Show(pending.Pilot.Callsign + " ejected alive — SAR needed");
+            WingToast.Show(pending.Pilot.Callsign + " ejected alive. SAR needed");
             return;
         }
         WingPilot pilot = WingPilotRoster.Of(native.parentUnit);
@@ -722,12 +722,12 @@ internal static class WingSearchAndRescue
                 PendingUntil = Time.timeSinceLevelLoad + 30f,
             });
             pilot.RecoveryStatus = PilotRecoveryStatus.Missing;
-            WingToast.Show(pilot.Callsign + " — checking ejection, pilot unavailable");
+            WingToast.Show(pilot.Callsign + " unavailable. Checking ejection");
             return true;
         }
         if (survivor.Pilot != pilot || survivor.Native == null || survivor.Native.animationState == PilotDismounted.PilotState.dead) return false;
         pilot.RecoveryStatus = PilotRecoveryStatus.Downed;
-        WingToast.Show(pilot.Callsign + " ejected alive — SAR needed");
+        WingToast.Show(pilot.Callsign + " ejected alive. SAR needed");
         return true;
     }
 
@@ -754,7 +754,7 @@ internal static class WingSearchAndRescue
     {
         if (native == null || !native.IsServer || !native.pilotNumber.IsPrimary) return;
         if (native.animationState == PilotDismounted.PilotState.dead)
-            Settle(native.parentUnit, PilotRecoveryStatus.None, true, "KIA after ejection");
+            Settle(native.parentUnit, PilotRecoveryStatus.None, true, "was KIA after ejection");
         else if (native.unitState == Unit.UnitState.Returned)
         {
             bool escaped = survivors.TryGetValue(native.parentUnit, out Survivor survivor) && survivor.EscapeCompleting;
@@ -772,7 +772,7 @@ internal static class WingSearchAndRescue
         bool friendly = native.NetworkHQ != null && captor.NetworkHQ == native.NetworkHQ;
         if (friendly && survivors.TryGetValue(native.parentUnit, out Survivor survivor)) AwardRescueBounty(survivor);
         Settle(native.parentUnit, friendly ? PilotRecoveryStatus.None : PilotRecoveryStatus.Captured,
-            false, friendly ? "rescued — returned to pilot pool" : "captured — unavailable");
+            false, friendly ? "was rescued and returned to pilot pool" : "was captured and is unavailable");
     }
 
     public static void Tick()
@@ -790,12 +790,12 @@ internal static class WingSearchAndRescue
                 if (survivor.PendingAircraft != null)
                 {
                     Pilot seated = AircraftReadout.PrimaryPilot(survivor.PendingAircraft);
-                    if (seated != null && seated.dead) { Settle(id, PilotRecoveryStatus.None, true, "KIA before ejection"); continue; }
+                    if (seated != null && seated.dead) { Settle(id, PilotRecoveryStatus.None, true, "was KIA before ejection"); continue; }
                     if (Time.timeSinceLevelLoad < survivor.PendingUntil) continue;
                 }
                 if (Time.timeSinceLevelLoad >= survivor.LocalRecoveryAt)
                 {
-                    Settle(id, PilotRecoveryStatus.None, false, "local search complete — returned to pilot pool");
+                    Settle(id, PilotRecoveryStatus.None, false, "was returned to pilot pool after the local search");
                     continue;
                 }
                 if (!float.IsPositiveInfinity(survivor.PendingUntil))
@@ -803,7 +803,7 @@ internal static class WingSearchAndRescue
                     survivor.PendingAircraft = null;
                     survivor.PendingUntil = float.PositiveInfinity;
                     WingPilotRoster.SettleRescue(id, survivor.Pilot, PilotRecoveryStatus.Missing, false,
-                        "MIA — survivor signal lost; local SAR available");
+                        "is MIA. Survivor signal lost, local SAR available");
                 }
                 continue;
             }
@@ -816,7 +816,7 @@ internal static class WingSearchAndRescue
                 native.NetworkunitState = Unit.UnitState.Returned;
                 native.Networkdisabled = true;
                 UnityEngine.Object.Destroy(native.gameObject);
-                Settle(id, PilotRecoveryStatus.None, false, "local recovery complete — returned to pilot pool");
+                Settle(id, PilotRecoveryStatus.None, false, "was recovered locally and returned to pilot pool");
                 continue;
             }
             bool landed = native.animationState == PilotDismounted.PilotState.landing &&
@@ -833,7 +833,7 @@ internal static class WingSearchAndRescue
             native.NetworkunitState = Unit.UnitState.Returned;
             native.Networkdisabled = true;
             UnityEngine.Object.Destroy(native.gameObject);
-            Settle(id, PilotRecoveryStatus.None, false, "independent escape — returned to pilot pool");
+            Settle(id, PilotRecoveryStatus.None, false, "escaped independently and returned to pilot pool");
         }
     }
 

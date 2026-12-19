@@ -1216,7 +1216,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             frontHqUnitToFront.Remove(vid); frontHqUnits.Remove(hqFrontId);
             WarTheaterRules.FreezeFrontHq(model, hqFrontId, killerSide); SyncSideMoraleEffects();
-            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Warning, "Front HQ destroyed — plan frozen 120s!", null);
+            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Warning, "Front HQ destroyed. Plan frozen 120s!", null);
         }
         byte victimSide = victim.NetworkHQ != null ? sideMap.SideOf(victim.NetworkHQ) : (byte)0;
         if (victimSide != 0)
@@ -1245,7 +1245,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             zoneKillPenalties[z.Id] = (MathF.Min(0.45f, prevPen + delta), model.GameTime + 45f);
             model.UpdateZoneMetrics(z.Id, MathF.Max(0.05f, z.Strength - delta), z.Supply);
             if (float.IsFinite(vpos.x) && float.IsFinite(vpos.z)) model.EmitBattleFlare(vpos.x, vpos.z, z.Id, killerSide, 20f);
-            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Ready, $"{z.Name} weakened — Front advancing!", null);
+            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Ready, $"{z.Name} weakened. Front advancing!", null);
         }
         for (int i = 0; i < model.Contracts.Count; i++)
         {
@@ -1926,7 +1926,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private WarOrderResult TakeSeatLocal()
     {
         byte side = GetLocalSide();
-        if (side == 0) return new WarOrderResult(false, "Join a faction to claim command seat");
+        if (side == 0) return new WarOrderResult(false, "Join a faction to claim the command seat");
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.TakeSeat, Side = side }, "Command seat requested");
         (ulong id, string name) = LocalIdentity();
         WarOrderResult r = commands.TakeSeat(side, id, name, generalAi, isHost: true); FinishLocalAction(r); return r;
@@ -1936,7 +1936,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     {
         byte side = GetLocalSide();
         if (side == 0) return new WarOrderResult(false, "No faction selected");
-        if (!GameAccess.IsServer()) return new WarOrderResult(false, "Only host can lock or unlock command seat");
+        if (!GameAccess.IsServer()) return new WarOrderResult(false, "Only the host can lock or unlock the command seat");
         (ulong id, _) = LocalIdentity();
         WarOrderResult r = commands.SetSeatLocked(side, id, isHost: true, locked);
         FinishLocalAction(r);
@@ -1956,7 +1956,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     {
         byte side = GetLocalSide();
         if (side == 0) return new WarOrderResult(false, "No faction selected");
-        if (!GameAccess.IsServer()) return new WarOrderResult(false, "Only host can appoint command seat");
+        if (!GameAccess.IsServer()) return new WarOrderResult(false, "Only the host can appoint the command seat");
         WarOrderResult r = AppointSeatHost(side, targetPlayerId, true);
         FinishLocalAction(r); return r;
     }
@@ -1979,7 +1979,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 ZoneId = order.ZoneId, RegimentId = order.RegimentId, TargetFrontId = order.TargetFrontId,
                 Posture = (byte)order.Posture, Aggressiveness = (byte)order.Aggressiveness, IsAirAssault = order.IsAirAssault,
                 Directive = order.Directive,
-            }, "Order sent — awaiting command");
+            }, "Order sent. Awaiting command");
         }
         (ulong id, _) = LocalIdentity();
         WarOrderResult r = commands.ExecuteOrder(model, generalAi, id, GameManager.gameState == GameState.SinglePlayer, order);
@@ -2224,7 +2224,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             if (ZoneGarrisonManager.Instance != null &&
                 ZoneGarrisonManager.Instance.FortifyZone(zId, hq, 4, cityBonus))
             {
-                return new WarOrderResult(true, $"Fortifying {z.Name} garrison{(cityBonus > 1f ? " (City Cmd bonus)" : "")}");
+                return new WarOrderResult(true, $"Fortifying {z.Name} garrison{(cityBonus > 1f ? " (City Command bonus)" : "")}");
             }
 
             // Fallback domain defense boost if no urban shells exist in the zone.
@@ -2277,7 +2277,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             return new WarOrderResult(false, "Join the faction to select a focus");
         WarSeatView seat = GetSeatView(side);
         if (!seat.HasPlayerSeat || !seat.LocalCanTake)
-            return new WarOrderResult(false, "Take command seat first");
+            return new WarOrderResult(false, "Take the command seat first");
         if (!GameAccess.IsServer())
             return SendRemoteOrder(new WarOrderMessage
             {
@@ -2351,7 +2351,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     private WarOrderResult AppointSeatHost(byte side, ulong playerId, bool isHost)
     {
-        if (!isHost) return new WarOrderResult(false, "Only host can appoint command seat");
+        if (!isHost) return new WarOrderResult(false, "Only the host can appoint the command seat");
         if (playerId == 0UL) return commands.AppointSeat(side, 0UL, string.Empty, true, generalAi);
         Player player = FindFactionPlayer(side, playerId);
         if (player == null) return new WarOrderResult(false, "Select a connected player in your faction");

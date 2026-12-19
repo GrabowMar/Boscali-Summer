@@ -12,12 +12,12 @@ using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// Tab 3 — INTEL:
+// Tab 3, INTEL:
 // STRICTLY 100% PURE READ-ONLY SCROLLABLE DASHBOARD.
 // ZERO buttons, ZERO toggles, ZERO tab/side switchers, ZERO pagination, ZERO clickable focus rows.
 // 1. Theater Balance (Territory, Airbases/Cities, Brigades, Vehicles, Casualties, Morale, Supply)
 // 2. Frontline, Trench & Urban Siege Ledger
-// 3. Enemy Reconnaissance (Fog of War — ReadIntelFow) + Spotted Enemy Generals / Command Trucks
+// 3. Enemy Reconnaissance (Fog of War, ReadIntelFow) + Spotted Enemy Generals / Command Trucks
 // 4. Automated Naval/Air Posture (AssetsIntel) and World Events Feed. Every modifier lives in FAC -> Politics.
 internal sealed partial class StrMfdPanel
 {
@@ -668,7 +668,7 @@ internal sealed partial class StrMfdPanel
             }
 
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 22f };
-            emptyNote.Set("No active frontlines to report.");
+            emptyNote.Set("No active fronts.");
             Restyle();
         }
 
@@ -896,7 +896,7 @@ internal sealed partial class StrMfdPanel
             }
 
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 22f };
-            emptyNote.Set("No enemy sectors currently reconnoitered.");
+            emptyNote.Set("No enemy sectors reconnoitered.");
             Restyle();
         }
 
@@ -1021,7 +1021,7 @@ internal sealed partial class StrMfdPanel
             }
 
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 22f };
-            emptyNote.Set("No enemy commanders currently tracked");
+            emptyNote.Set("No enemy commanders tracked.");
             Restyle();
         }
 

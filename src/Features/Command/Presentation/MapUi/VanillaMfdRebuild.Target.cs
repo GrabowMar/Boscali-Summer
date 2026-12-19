@@ -1155,7 +1155,7 @@ internal static partial class VanillaMfdRebuild
                 reachButton.SingleLine();
                 reachButton.SetRadius(0f);
                 reachButton.SetGlyphSize(13.5f);
-                AvTip.Set(reachButton.Rect, "Limit list to targets within active weapon engagement envelope.");
+                AvTip.Set(reachButton.Rect, "Show only targets in the active weapon's engagement envelope.");
 
                 sep1 = AvLay.Solid(Rect, "Sep1", GlassKit.Hairline());
                 string[] labels = { MfdStrings.Targets.All, MfdStrings.Targets.Value10Km, MfdStrings.Targets.Value25Km, MfdStrings.Targets.Value50Km, MfdStrings.Targets.Value100Km };
@@ -1700,7 +1700,7 @@ internal static partial class VanillaMfdRebuild
                     slotKeys[s].Latched = !string.IsNullOrEmpty(qName) && qName == selectedName;
                     AvTip.Set(slotKeys[s].Rect, string.IsNullOrEmpty(qName)
                         ? "Bind selected preset to " + k
-                        : k + " -> " + qName + " (click to bind/unbind)");
+                        : k + ": " + qName + ". Click to bind or unbind.");
                 }
 
                 overwriteBtn.Interactable = interactable && canEditCustom;

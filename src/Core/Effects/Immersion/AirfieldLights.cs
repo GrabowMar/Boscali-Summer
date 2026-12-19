@@ -42,6 +42,7 @@ internal sealed class AirfieldLights
 
     private readonly List<Field> fields = new List<Field>();
     private float nextScan;
+    private bool wasLit;
 
     internal int Fields => fields.Count;
 
@@ -49,10 +50,12 @@ internal sealed class AirfieldLights
     {
         bool show = enabled && night > .01f && Datum.origin != null;
         if (!enabled || Datum.origin == null) { Reset(); return; }
+        if (show && !wasLit) nextScan = 0f;
+        wasLit = show;
         if (Time.unscaledTime >= nextScan)
         {
             nextScan = Time.unscaledTime + 2f;
-            Maintain(eye);
+            if (show) Maintain(eye);
         }
         for (int i = 0; i < fields.Count; i++)
         {
@@ -351,5 +354,6 @@ internal sealed class AirfieldLights
         foreach (Field f in fields) if (f.Root != null) Object.Destroy(f.Root);
         fields.Clear();
         nextScan = 0f;
+        wasLit = false;
     }
 }

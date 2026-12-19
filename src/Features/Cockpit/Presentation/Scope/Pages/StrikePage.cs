@@ -98,7 +98,7 @@ internal sealed partial class StrikePage : ScopePageBase
             if (StrikeMath.Close(t) && t.Eta <= 15f && !m.Close)
             {
                 m.Close = true;
-                env.Notice?.Invoke("ops", HudTone.Warning, "DANGER CLOSE - " + OpsScopeWords.Short(t.Kind) + " IMPACT T-" + (int)Math.Ceiling(t.Eta) + "S",
+                env.Notice?.Invoke("ops", HudTone.Warning, "DANGER CLOSE. " + OpsScopeWords.Short(t.Kind) + " IMPACT T-" + (int)Math.Ceiling(t.Eta) + "S",
                     ScopeStr.Distance("", t.RangeM, env.Units, 12).ToString());
             }
             if (StrikeMath.InFlight(t)) m.Flying = true;
@@ -112,9 +112,9 @@ internal sealed partial class StrikePage : ScopePageBase
         if (d.CyberLive)
         {
             if (primed && lastTrace < StrikeMath.TraceCaution && d.Trace >= StrikeMath.TraceCaution && d.Trace < StrikeMath.TraceWarning)
-                env.Notice?.Invoke("cyber", HudTone.Caution, "TRACE " + (int)d.Trace + "% - HOLD OR BURN AT 100", null);
+                env.Notice?.Invoke("cyber", HudTone.Caution, "TRACE " + (int)d.Trace + "%. HOLD OR BURN AT 100", null);
             if (primed && lastTrace < StrikeMath.TraceWarning && d.Trace >= StrikeMath.TraceWarning)
-                env.Notice?.Invoke("cyber", HudTone.Warning, "TRACE " + (int)d.Trace + "% - DROP OR BE TRACED", null);
+                env.Notice?.Invoke("cyber", HudTone.Warning, "TRACE " + (int)d.Trace + "%. DROP OR BE TRACED", null);
             if (primed && d.ChainHeld > lastHeld) heldAt = now;
             lastTrace = d.Trace;
             lastHeld = d.ChainHeld;

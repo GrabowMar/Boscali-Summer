@@ -62,27 +62,27 @@ internal static class WarFocusTree
 
     private static readonly WarFocusNodeDef[] BdfNodes =
     {
-        N(1, Industry, 0, 45, "Rearmament Act", "Coastal shipyards and municipal workshops turn defense contractor.", (Factory, .10f), (Synthetic, .5f)),
-        N(2, Industry, 1, 60, "Hydro-Refineries", "Tidal synthesis complexes rise across the inner bays.", (Synthetic, 1.5f), (Yield, .15f)),
+        N(1, Industry, 0, 45, "Rearmament Act", "Coastal shipyards and municipal workshops build for the military.", (Factory, .10f), (Synthetic, .5f)),
+        N(2, Industry, 1, 60, "Hydro-Refineries", "Tidal synthesis complexes open across the inner bays.", (Synthetic, 1.5f), (Yield, .15f)),
         N(3, Industry, 1, 60, "Strip-Mining", "Deep-seam dredgers strip the outer islands for raw ore.", (Yield, .35f), (OpsIncome, .12f)),
         N(4, Industry, 2, 55, "Liberty Bonds", "Maritime trade bonds keep airframe procurement funded.", (Income, .20f), (Morale, 5f)),
-        N(5, Industry, 3, 70, "Arsenal Automation", "Robotic gantries double throughput in the surviving plants.", (Factory, .18f), (Synthetic, 1f)),
-        N(6, Industry, 3, 60, "Civil Guard Draft", "The coastal reserve registries feed the front.", (Replacements, .30f), (Reserves, 2500f)),
+        N(5, Industry, 3, 70, "Arsenal Automation", "Robotic gantries raise throughput in the surviving plants.", (Factory, .18f), (Synthetic, 1f)),
+        N(6, Industry, 3, 60, "Civil Guard Draft", "Coastal reserve registries supply replacements to the front.", (Replacements, .30f), (Reserves, 2500f)),
         N(7, Industry, 4, 85, "Arsenal of Liberty", "Refineries, logistics and airframe plants answer to one defense authority.", (Factory, .25f), (Synthetic, 2f), (Yield, .15f)),
 
         N(8, Air, 0, 45, "Joint Air Wing", "Standard airbase turnarounds and forward rearming.", (LightAir, .12f), (HeavyAir, .12f), (Morale, 3f)),
         N(9, Air, 1, 60, "Interceptor Wing", "Light fighters and fast scrambles for contested skies.", (LightAir, .20f), (Readiness, .10f)),
         N(10, Air, 1, 60, "Heavy Strike", "Long-range strike, EW and rotary expeditionary wings.", (HeavyAir, .25f), (Attack, .12f)),
         N(11, Air, 2, 65, "Escort Drones", "Loyal-wingman drones fly patrol and interdiction sorties.", (LightAir, .15f), (Attack, .08f)),
-        N(12, Air, 2, 65, "Spectrum Dominance", "Jamming pods tie into the cyber and artillery targeting nets.", (OpsCost, -.15f), (Supply, .15f)),
+        N(12, Air, 2, 65, "Spectrum Dominance", "Jamming pods link to the cyber and artillery targeting nets.", (OpsCost, -.15f), (Supply, .15f)),
         N(13, Air, 3, 75, "Orbital Telemetry", "Airbases link into low-orbit radar and mover tracking.", (OpsIncome, .20f), (OpsCost, -.10f)),
         N(14, Air, 4, 75, "Wild Weasels", "SEAD flights open enemy SAM corridors ahead of offensives.", (Attack, .15f), (OpsPoints, 40f)),
-        N(15, Air, 5, 90, "Air Mastery", "Fighters, tiltwings and orbital assets fight as one.", (LightAir, .20f), (HeavyAir, .20f), (Attack, .15f), (Morale, 10f)),
+        N(15, Air, 5, 90, "Air Mastery", "Fighters, tiltwings and orbital assets coordinate air operations.", (LightAir, .20f), (HeavyAir, .20f), (Attack, .15f), (Morale, 10f)),
 
         N(16, Ground, 0, 45, "Logistics Corps", "Convoy escorts on the coast roads and forward ammunition dumps.", (Supply, .12f), (Replacements, .10f)),
         N(17, Ground, 1, 55, "Sapper Brigades", "Earthmovers and bunker kits for every frontline regiment.", (Entrench, .25f), (Defense, .10f)),
         N(18, Ground, 2, 65, "Mechanized Corps", "Fast tank and IFV spearheads exploit coastal breakthroughs.", (Armor, .20f), (Attack, .15f), (Readiness, .10f)),
-        N(19, Ground, 2, 65, "SAM Bastions", "Every port and ridge becomes a radar-guided bastion.", (Sam, .25f), (Defense, .25f), (Entrench, .30f)),
+        N(19, Ground, 2, 65, "SAM Bastions", "Ports and ridges are fortified with radar-guided SAM sites.", (Sam, .25f), (Defense, .25f), (Entrench, .30f)),
         N(20, Ground, 3, 70, "Linebreakers", "Assault staffs run several offensives at once.", (Armor, .15f), (Attack, .10f), (Offensives, 1f)),
         N(21, Ground, 3, 70, "Air-Defense Grid", "SPAAGs, medium SAMs and convoy radar pickets on one net.", (Sam, .20f), (Defense, .20f), (Supply, .15f)),
         N(22, Ground, 4, 90, "Combined Arms", "Air and ground battle management across every regiment.", (Attack, .15f), (Defense, .15f), (Readiness, .15f)),
@@ -93,10 +93,10 @@ internal static class WarFocusTree
         N(1, Industry, 0, 45, "Five-Year Plan", "Heavy combines run round-the-clock wartime quotas.", (Factory, .12f), (Synthetic, 1f)),
         N(2, Industry, 1, 60, "Heavy Foundries", "Steelworks and armored hull lines across the inland basins.", (Factory, .20f), (Armor, .15f)),
         N(3, Industry, 1, 60, "Basin Drilling", "Deep oilfields and rare-earth smelters under priority guard.", (Yield, .40f), (Synthetic, 1.5f)),
-        N(4, Industry, 2, 55, "War Requisition", "Regional surpluses flow straight into the war chest.", (Income, .25f)),
+        N(4, Industry, 2, 55, "War Requisition", "Regional surpluses go straight to the war budget.", (Income, .25f)),
         N(5, Industry, 3, 65, "Labor Brigades", "Drafted technical reserves sustain high-tempo attrition.", (Replacements, .35f), (Reserves, 3500f)),
-        N(6, Industry, 3, 70, "Coal-to-Fuel", "Synthetic fuel and alloy plants no blockade can starve.", (Synthetic, 2f), (Yield, .20f)),
-        N(7, Industry, 4, 85, "War Machine", "The Primeva heartland mobilizes into one war engine.", (Factory, .25f), (Synthetic, 2.5f), (Supply, .15f)),
+        N(6, Industry, 3, 70, "Coal-to-Fuel", "Synthetic fuel and alloy plants that run without imports.", (Synthetic, 2f), (Yield, .20f)),
+        N(7, Industry, 4, 85, "War Machine", "The Primeva heartland converts to war production.", (Factory, .25f), (Synthetic, 2.5f), (Supply, .15f)),
 
         N(8, Air, 0, 45, "Air Directorate", "Central squadron allocation and rugged forward strips.", (LightAir, .12f), (HeavyAir, .12f), (Morale, 3f)),
         N(9, Air, 1, 60, "Mass Interceptors", "High-volume Ifrit and Revoker assembly lines.", (LightAir, .22f), (Readiness, .10f)),
@@ -105,15 +105,15 @@ internal static class WarFocusTree
         N(12, Air, 2, 65, "Electronic Barrage", "Ground EW brigades jam ahead of every strike.", (OpsCost, -.15f), (Attack, .08f)),
         N(13, Air, 3, 75, "ASAT Shield", "Anti-satellite batteries and hardened strategic datalinks.", (OpsCost, -.15f), (OpsIncome, .20f)),
         N(14, Air, 4, 75, "Deep Strike", "Hit supply hubs and command posts behind the front.", (Attack, .15f), (OpsPoints, 50f)),
-        N(15, Air, 5, 90, "Storm-Front Skies", "Sortie volume and heavy strike swamp enemy airspace.", (LightAir, .20f), (HeavyAir, .20f), (Attack, .15f), (Morale, 10f)),
+        N(15, Air, 5, 90, "Storm-Front Skies", "Sortie volume and heavy strike overwhelm enemy airspace.", (LightAir, .20f), (HeavyAir, .20f), (Attack, .15f), (Morale, 10f)),
 
         N(16, Ground, 0, 45, "Rail & Convoy Net", "Hardened inland supply corridors and depot resupply.", (Supply, .18f), (Replacements, .10f)),
         N(17, Ground, 1, 55, "Massed Armor", "Tank and mechanized battalions merge into breakthrough corps.", (Armor, .15f), (Attack, .10f)),
         N(18, Ground, 2, 65, "Shock Army", "Multi-axis armored thrusts on every contested front.", (Attack, .22f), (Offensives, 1f)),
-        N(19, Ground, 2, 65, "Firestorm Wall", "Long-range SAMs and dug-in artillery anchor every sector.", (Sam, .25f), (Defense, .25f), (Entrench, .35f)),
-        N(20, Ground, 3, 70, "Tank Armies", "Tank and heavy IFV surges keep the offensive rolling.", (Armor, .20f), (Readiness, .15f)),
+        N(19, Ground, 2, 65, "Firestorm Wall", "Long-range SAMs and dug-in artillery defend every sector.", (Sam, .25f), (Defense, .25f), (Entrench, .35f)),
+        N(20, Ground, 3, 70, "Tank Armies", "Tank and heavy IFV surges sustain the offensive.", (Armor, .20f), (Readiness, .15f)),
         N(21, Ground, 3, 70, "SAM Umbrella", "Mass-built long-range radar SAMs and mobile flak screens.", (Sam, .25f), (Defense, .20f)),
-        N(22, Ground, 4, 90, "Continental March", "Armor, artillery and air defense advance as one.", (Attack, .15f), (Defense, .15f), (Replacements, .20f)),
+        N(22, Ground, 4, 90, "Continental March", "Armor, artillery and air defense advance together.", (Attack, .15f), (Defense, .15f), (Replacements, .20f)),
     };
 
     public static WarFocusNodeDef[] GetNodesForSide(byte side) =>
@@ -171,7 +171,7 @@ internal static class WarFocusTree
             case WarFocusStatus.Completed:
                 return new WarOrderResult(false, $"{node.Title} already completed");
             case WarFocusStatus.MutuallyExcluded:
-                return new WarOrderResult(false, $"{node.Title} is closed: its rival was chosen");
+                return new WarOrderResult(false, $"{node.Title} is closed. Its rival was chosen");
             case WarFocusStatus.Locked:
                 return new WarOrderResult(false, $"{node.Title} needs the focus above it first");
         }

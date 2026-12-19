@@ -918,11 +918,11 @@ internal sealed class WarGeneralAi
             bool stalled = match != null && (match.Phase == WarOffensivePhase.BuildUp || match.Phase == WarOffensivePhase.Attack) &&
                 WarSupplyLogic.GetOffensiveSupplyFactor(model, match, f) < WarSupplyLogic.StallSupplyThreshold;
             string nextSentence = WarTheaterRules.IsFrontPlanFrozen(model, f.Id)
-                ? $"{frontLabel} HQ destroyed — plan frozen ({FormatEta(MathF.Max(0f, f.FrozenUntilGameTime - model.GameTime))})"
+                ? $"{frontLabel} HQ destroyed. Plan frozen ({FormatEta(MathF.Max(0f, f.FrozenUntilGameTime - model.GameTime))})"
                 : !f.ExecutePlan
                 ? $"{frontLabel} · plan paused (standby)"
                 : match != null
-                ? stalled ? $"{frontLabel} stalled — low supply to {target}" : match.Phase switch
+                ? stalled ? $"{frontLabel} stalled, low supply to {target}" : match.Phase switch
                 {
                     WarOffensivePhase.BuildUp when match.BuildUpRemainingS <= 0f => $"{frontLabel} waiting for readiness or better odds at {target}",
                     WarOffensivePhase.BuildUp => $"{frontLabel} building up for {target} ({FormatEta(match.BuildUpRemainingS)})",
@@ -945,7 +945,7 @@ internal sealed class WarGeneralAi
         if (plan.Intent == WarIntent.Secure && model.TryGetZone(plan.ObjectiveId, out Zone zone))
         {
             if (WarOrders.BuildPathToZone(model, front.Side, front, zone.Id).Length == 0)
-                return $"{label} · route to {zone.Name} lost, choose another objective";
+                return $"{label} · route to {zone.Name} lost. Choose another objective";
             objective = $"secure {zone.Name}";
         }
         else if (plan.Intent == WarIntent.Auto) return $"{label} · delegated to staff";

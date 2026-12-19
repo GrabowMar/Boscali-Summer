@@ -88,13 +88,13 @@ internal static class TuningCatalog
     public static readonly TuningPart[] Parts =
     {
         new TuningPart("HPT", "HIGH-PRESSURE TURBINE", TuningSlot.Engine, 3,
-            "Single-crystal turbine blades raise core pressure ratio for +8% dry thrust at higher fuel burn.",
+            "Single-crystal turbine blades raise core pressure ratio for +8% dry thrust at +12% fuel burn.",
             new[] { TuningChannel.Thrust, TuningChannel.FuelBurn }, new[] { 1.08f, 1.12f }),
         new TuningPart("RHI", "REHEAT INJECTORS", TuningSlot.Engine, 2,
-            "High-flow spraybars boost afterburner thrust +15% with a modest fuel-flow penalty.",
+            "High-flow spraybars boost afterburner thrust +15% at +5% fuel burn.",
             new[] { TuningChannel.Reheat, TuningChannel.FuelBurn }, new[] { 1.15f, 1.05f }),
         new TuningPart("LFS", "LEAN FUEL SCHEDULE", TuningSlot.Engine, 1,
-            "FADEC cruise trim cuts fuel consumption 15% for longer endurance at a slight thrust drop.",
+            "FADEC cruise trim cuts fuel consumption 15% for longer endurance at -3% thrust.",
             new[] { TuningChannel.FuelBurn, TuningChannel.Thrust }, new[] { 0.85f, 0.97f }),
         new TuningPart("GLM", "RELAXED G-LIMITER", TuningSlot.FlightControl, 2,
             "Recalibrates FBW load-factor stops +15% for tighter high-speed turns; watch pilot G-LOC.",

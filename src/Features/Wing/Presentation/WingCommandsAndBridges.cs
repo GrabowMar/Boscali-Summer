@@ -192,11 +192,11 @@ internal static class WingCommands
     {
         if (!Ready(out WingService w) || w.Player == null) return;
         List<Unit> targets = SelectedEnemies(w.Player);
-        if (targets.Count == 0) { WingToast.Show("Buddy attack: select a target first"); return; }
+        if (targets.Count == 0) { WingToast.Show("Select a target for buddy attack"); return; }
         var pair = new List<uint>();
         foreach (WingMember m in w.Members)
             if (m.Sendable && w.PairOf(m) == 1 && m.Aircraft != null) pair.Add(m.Aircraft.persistentID.Id);
-        if (pair.Count == 0) { WingToast.Show("Buddy attack: no second element"); return; }
+        if (pair.Count == 0) { WingToast.Show("No second element for buddy attack"); return; }
         WingOrders.Run(new WingOrder { Kind = OrderKind.Attack, Units = Ids(targets), Scope = WingScope.OfMembers(pair.ToArray()) });
     }
 
@@ -224,7 +224,7 @@ internal static class WingCommands
     {
         if (!Ready(out WingService w) || w.Player == null) return;
         List<Unit> targets = SelectedEnemies(w.Player);
-        if (targets.Count == 0) { WingToast.Show("Splash: select a target first"); return; }
+        if (targets.Count == 0) { WingToast.Show("Select a target for Splash"); return; }
         WingOrders.Run(new WingOrder { Kind = OrderKind.Splash, Units = new[] { targets[0].persistentID.Id }, Scope = scope });
     }
 
@@ -486,7 +486,7 @@ internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, I
     public bool Recall(int sortieId, out string answer)
     {
         if (tally.Active && tally.SortieId == sortieId && tally.End(WingSortieState.Recalled))
-        { FormUp(); answer = "Wing recalled: forming up."; return true; }
+        { FormUp(); answer = "Wing recalled and forming up."; return true; }
         answer = "The wing is not on this sortie.";
         return false;
     }

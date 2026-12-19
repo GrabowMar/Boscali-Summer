@@ -236,7 +236,7 @@ internal static class MaldxHud
                 if (mine || me.persistentID.Id == e.Site) HudBus.Notice(Channel, HudTone.Info, "MISSILE DRAWN TO BAIT", e.Count + " DIVERTED");
                 break;
             case MaldxNet.Chaffed:
-                if (mine || me.persistentID.Id == e.Site) HudBus.Notice(Channel, HudTone.Info, "CHAFF — MISSILE BLINDED", e.Count + " BLINDED");
+                if (mine || me.persistentID.Id == e.Site) HudBus.Notice(Channel, HudTone.Info, "CHAFF BLINDED MISSILE", e.Count + " BLINDED");
                 break;
             case MaldxNet.Exposed:
                 if (!UnitRegistry.TryGetUnit(new PersistentID { Id = e.Site }, out Unit site) || site == null || site.disabled ||
@@ -311,7 +311,7 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
                 if (view.Jams < before.Jams) HudBus.Notice(Channel, HudTone.Caution, "REMORA ECM BURST", view.Jams + " LEFT ON THIS DRONE");
                 if (view.Fired != before.Fired) HudBus.Notice(Channel, HudTone.Info, big ? "MANTA AGM AWAY" : "ARCHER AWAY", left + " LEFT ON THIS DRONE");
                 if (view.Phase == RemoraPhase.Ram && before.Phase != RemoraPhase.Ram)
-                    HudBus.Notice(Channel, HudTone.Warning, big ? "MANTA GUIDED BOMB — INBOUND" : "REMORA RAMMING — INBOUND");
+                    HudBus.Notice(Channel, HudTone.Warning, big ? "MANTA GUIDED BOMB INBOUND" : "REMORA RAMMING INBOUND");
             }
             seen[view.Drone] = view;
         }

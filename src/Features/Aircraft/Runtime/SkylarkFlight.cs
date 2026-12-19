@@ -135,7 +135,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         if (mode == VectorMode.Drone && Mode != VectorMode.Drone && aircraft.speed > DroneConvertSpeed)
         {
             DroneArmed = true;
-            SkylarkControl.Say("DRONE ARMED: FAN BRAKE TO " + Mathf.RoundToInt(DroneConvertSpeed * 3.6f) + " KM/H");
+            SkylarkControl.Say("DRONE ARMED. FAN BRAKE TO " + Mathf.RoundToInt(DroneConvertSpeed * 3.6f) + " KM/H");
             return;
         }
         bool cancelled = DroneArmed && mode == Mode;
@@ -434,7 +434,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         if (!hinted)
         {
             hinted = true;
-            SkylarkControl.Say("VS-4 " + Names[(int)Mode] + ": HOLD FLIGHT ASSIST TO SWITCH DRONE/PLANE", 6f);
+            SkylarkControl.Say("VS-4 " + Names[(int)Mode] + ". HOLD FLIGHT ASSIST TO SWITCH DRONE/PLANE", 6f);
         }
         if (SkylarkWeapons.LoadoutName(aircraft) == SkylarkWeapons.SilentLoadout) SkylarkNet.Request(aircraft, SkylarkNet.DriveAction, (byte)DriveMode.Ev);
     }

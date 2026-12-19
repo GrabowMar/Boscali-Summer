@@ -600,8 +600,8 @@ internal sealed partial class HangarConsole
             briefStripe.color = skin.Rule;
             AvText.Set(briefTitle, "ENGINEERING BRIEF");
             AvText.Set(briefBadge, "");
-            AvText.Set(briefBody, allowed ? "Hover or select a tuning part to inspect its aerospace mechanism."
-                : "Tuning disabled by session host. Saved part selections are preserved.");
+            AvText.Set(briefBody, allowed ? "Hover or select a tuning part to see how it works."
+                : "The session host disabled tuning. Saved part selections are kept.");
             return;
         }
 
@@ -650,12 +650,12 @@ internal sealed partial class HangarConsole
         if (!allowed)
         {
             briefBody.color = skin.Muted;
-            AvText.Set(briefBody, "Tuning disabled by session host. Saved part selections are preserved.");
+            AvText.Set(briefBody, "The session host disabled tuning. Saved part selections are kept.");
         }
         else if (!inspectedApplies)
         {
             briefBody.color = skin.Muted;
-            AvText.Set(briefBody, inspected.Description + " (Not applicable to this airframe.)");
+            AvText.Set(briefBody, inspected.Description + " Not applicable to this airframe.");
         }
         else if (isAoa)
         {
@@ -663,8 +663,8 @@ internal sealed partial class HangarConsole
             string aoa0 = readout.Aoa0.ToString("F0", CultureInfo.InvariantCulture);
             string aoa1 = AoaLimiterDomain.CarefreeLimiterDeg(readout.Aoa0).ToString("F0", CultureInfo.InvariantCulture);
             string ovrd = AoaLimiterDomain.OverrideCeilingDeg.ToString("F0", CultureInfo.InvariantCulture);
-            AvText.Set(briefBody, "Carefree AoA " + aoa0 + "° -> " + aoa1 + "°; hold [" + paddleKey +
-                "] or C-menu for Paddle Override (post-stall to " + ovrd + "°).");
+            AvText.Set(briefBody, "Carefree AoA " + aoa0 + "° to " + aoa1 + "°; hold [" + paddleKey +
+                "] or C-menu for Paddle Override, post-stall to " + ovrd + "°.");
         }
         else
         {

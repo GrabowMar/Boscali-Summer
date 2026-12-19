@@ -13,7 +13,7 @@ using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// Tab 2 — COMMAND:
+// Tab 2, COMMAND:
 // Theater Doctrine selector (TotalWar / Fortress / ShadowWar, strictly seat-gated with clear bonus lines)
 // and Fixed Officer Chain of Command roster (NO recruitment / NO XP UI; live READY / ROAD TRANSIT / AIR TRANSIT / KIA
 // status badges and HQ / Front / Factory / City / Map-Pick attachment controls).
@@ -63,7 +63,7 @@ internal sealed partial class StrMfdPanel
         cmdDoctrineNote = df.Add(new AvNote(df.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         cmdDoctrineDeck = df.Add(new StrDoctrineDeck(df.Content, OnDoctrineClicked));
 
-        // 2. Fixed Officer Roster — Chain of Command Card.
+        // 2. Fixed Officer Roster, Chain of Command Card.
         cmdRosterCard = Live(TabCommand, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "CHAIN OF COMMAND", brackets: false)));
         AvFlow rf = cmdRosterCard.Flow;
         cmdRosterNote = rf.Add(new AvNote(rf.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
@@ -98,8 +98,8 @@ internal sealed partial class StrMfdPanel
             new AvControl.Spec("PICK ON MAP", OnArmSelectedGeneralMapTool, AvButtonStyle.Toggle, AvIcon.MapPin));
         cmdAttachActionBar.Controls[0].SingleLine();
         cmdAttachActionBar.Controls[1].SingleLine();
-        AvTip.Set(cmdAttachActionBar.Controls[0].Rect, "Dispatch this general to the selected post (command truck/helo will transit physically).");
-        AvTip.Set(cmdAttachActionBar.Controls[1].Rect, "Click a friendly Front, Factory, or City directly on the map to assign this general.");
+        AvTip.Set(cmdAttachActionBar.Controls[0].Rect, "Dispatch this officer to the selected post by command truck or helo.");
+        AvTip.Set(cmdAttachActionBar.Controls[1].Rect, "Click a friendly Front, Factory, or City on the map to assign this officer.");
     }
 
     private void ClearCommandParts()
@@ -126,8 +126,8 @@ internal sealed partial class StrMfdPanel
         WarDoctrine activeDoc = WarState.GetDoctrine(side);
         cmdDoctrineNote.Set(
             seated
-                ? (activeDoc == WarDoctrine.None ? "Select a theater doctrine to enact faction-wide bonuses." : "Active doctrine: " + StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(activeDoc)) + " — " + StrGeneralSeatModel.DoctrineEffect(activeDoc))
-                : "Take Commander Seat above to enact or switch theater doctrine.",
+                ? (activeDoc == WarDoctrine.None ? "Select a theater doctrine to enact faction-wide bonuses." : "Active doctrine: " + StrUiKit.MixedTitle(StrGeneralSeatModel.DoctrineLabel(activeDoc)) + " · " + StrGeneralSeatModel.DoctrineEffect(activeDoc))
+                : "Take the Commander Seat above to enact or switch theater doctrine.",
             seated ? AvState.Info : AvState.Inert);
         cmdDoctrineDeck.Bind(activeDoc, seated);
 
@@ -149,16 +149,16 @@ internal sealed partial class StrMfdPanel
         if (mapAssignArmed)
         {
             WarGeneralView pending = FindGeneral(pendingGenId);
-            string who = pending.Id != 0 ? pending.RankTitle + " " + pending.Name : "selected general";
-            cmdRosterNote.Set("MAP ASSIGN ARMED — Click a friendly Front, Factory, or City on the map for " + who + ". RMB / Esc cancels.", AvState.Caution);
+            string who = pending.Id != 0 ? pending.RankTitle + " " + pending.Name : "selected officer";
+            cmdRosterNote.Set("MAP ASSIGN ARMED. Click a friendly Front, Factory, or City on the map for " + who + ". Right-click or Esc cancels.", AvState.Caution);
         }
         else
         {
             string rosterFallback = scratch.Generals.Count == 0
                 ? "Officer roster unavailable."
                 : aliveCount.ToString(CultureInfo.InvariantCulture) + " active officers" +
-                  (kiaCount > 0 ? " · " + kiaCount.ToString(CultureInfo.InvariantCulture) + " KIA (permanent)" : string.Empty) +
-                  (seated ? " — assign to HQ, Front, Factory, or City." : " — read-only until Commander Seat is taken.");
+                  (kiaCount > 0 ? " · " + kiaCount.ToString(CultureInfo.InvariantCulture) + " KIA, permanent" : string.Empty) +
+                  (seated ? ". Assign to HQ, Front, Factory, or City." : ". Read-only until you take the Commander Seat.");
             BindCausalOrFallback(cmdRosterNote, rosterFallback, kiaCount > 0 ? AvState.Caution : seated ? AvState.Info : AvState.Inert);
         }
 
@@ -217,7 +217,7 @@ internal sealed partial class StrMfdPanel
         }
 
         string footer = mapAssignArmed
-            ? "Click a friendly Front, Factory, or City on the map to assign officer."
+            ? "Click a friendly Front, Factory, or City on the map to assign the officer."
             : !seated
                 ? "Doctrine and officer assignments require the Commander Seat."
                 : "Reassigned officers physically transit by command truck or helo and can be intercepted.";
@@ -502,7 +502,7 @@ internal sealed partial class StrMfdPanel
                 string bonus = StrGeneralSeatModel.DoctrineEffect(s.Doctrine);
                 AvTip.Set(s.ActionBtn.Rect, s.Active
                     ? label + " is active."
-                    : seated ? "Enact " + label + " — " + bonus
+                    : seated ? "Enact " + label + " · " + bonus
                     : "Commander seat required to enact " + label + ".");
                 PaintSlot(s);
             }
@@ -698,10 +698,10 @@ internal sealed partial class StrMfdPanel
                 o.SelectBtn.Interactable = !o.Kia;
                 o.SelectBtn.Latched = o.Selected && !o.Kia;
 
-                string disableReason = o.Kia ? "Officer killed in action — permanently lost." : "Commander seat required.";
-                AvTip.Set(o.HqBtn.Rect, canOrder ? "Attach this general to Theater HQ." : disableReason);
-                AvTip.Set(o.MapBtn.Rect, canOrder ? "Click a friendly Front, Factory, or City on the map to assign this general." : disableReason);
-                AvTip.Set(o.SelectBtn.Rect, !o.Kia ? "Select officer to assign via the post selector below." : disableReason);
+                string disableReason = o.Kia ? "Officer killed in action and permanently lost." : "Commander seat required.";
+                AvTip.Set(o.HqBtn.Rect, canOrder ? "Attach this officer to Theater HQ." : disableReason);
+                AvTip.Set(o.MapBtn.Rect, canOrder ? "Click a friendly Front, Factory, or City on the map to assign this officer." : disableReason);
+                AvTip.Set(o.SelectBtn.Rect, !o.Kia ? "Select this officer, then assign a post with the selector below." : disableReason);
 
                 PaintSlot(o);
             }

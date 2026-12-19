@@ -649,7 +649,7 @@ internal sealed class MfdRailKey
             _ => ""
         };
         string title = entry.HasName ? entry.Name : entry.Code;
-        AvTip.Set(Rect, tipDesc.Length > 0 ? title + " — " + tipDesc : title);
+        AvTip.Set(Rect, tipDesc.Length > 0 ? title + ": " + tipDesc : title);
         frame = AvFrame.Add(Rect, "Frame", default);
         AvLay.Fill(frame.rectTransform);
         frame.Radius = 3f;

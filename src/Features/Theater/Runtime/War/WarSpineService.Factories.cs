@@ -224,7 +224,7 @@ internal sealed partial class WarSpineService
             return new WarOrderResult(false, $"No compatible vehicles available for {defTemplate.Label}");
 
         if (totalMissing > 0 && !allowEmergencyBuy)
-            return new WarOrderResult(false, $"Insufficient stockpile ({totalMissing} vehicles short) — use Rush Buy or wait for production");
+            return new WarOrderResult(false, $"Insufficient stockpile ({totalMissing} vehicles short). Use Rush Buy or wait for production");
 
         if (totalMissing > 0 && hq.factionFunds < rushCostTotal)
             return new WarOrderResult(false, $"Need ${rushCostTotal:0.0}M funds for Rush Buy (have ${hq.factionFunds:0.0}M)");
@@ -669,7 +669,7 @@ internal sealed partial class WarSpineService
     }
 
     private WarOrderResult AdjustProductionHost(byte side, string productKey, int expectedCount, int delta) =>
-        new WarOrderResult(false, "Per-building production replaced by unified category allocation");
+        new WarOrderResult(false, "Category allocation replaces per-building production");
 
     private void TickFactories(float dt)
     {

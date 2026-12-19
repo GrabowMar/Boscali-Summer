@@ -65,17 +65,17 @@ internal sealed class SystemsPage : ScopePageBase
     {
         DamageState c = d.Damage;
         if ((c.Flags & DamageFlags.Fire) != 0 && (prev.Flags & DamageFlags.Fire) == 0)
-            env.Notice?.Invoke("fire", HudTone.Warning, "FIRE - " + SideWord(c.Fire) + " TANK", null);
+            env.Notice?.Invoke("fire", HudTone.Warning, SideWord(c.Fire) + " TANK FIRE", null);
         if (c.EnginesOut > prev.EnginesOut)
         {
             env.Notice?.Invoke("dmg", HudTone.Warning, "ENGINE FLAMEOUT", c.Engines > 1 ? (c.Engines - c.EnginesOut) + " OF " + c.Engines + " RUNNING" : null);
         }
         if ((c.Flags & DamageFlags.FuelLeak) != 0 && (prev.Flags & DamageFlags.FuelLeak) == 0)
-            env.Notice?.Invoke("dmg", HudTone.Caution, "FUEL LEAK - " + SideWord(c.Leak) + " TANK", null);
+            env.Notice?.Invoke("dmg", HudTone.Caution, SideWord(c.Leak) + " TANK FUEL LEAK", null);
         if (d.Fuel.Bingo && !prevBingo)
             env.Notice?.Invoke("fuel", HudTone.Caution, "BINGO", d.Fuel.Field != null ? "RTB " + d.Fuel.Field.Trim().ToUpperInvariant() : null);
         else if (d.Fuel.Joker && !prevJoker && !d.Fuel.Bingo)
-            env.Notice?.Invoke("fuel", HudTone.Caution, "JOKER - " + SystemsMath.Percent(d.Fuel.Level) + "%", null);
+            env.Notice?.Invoke("fuel", HudTone.Caution, "JOKER " + SystemsMath.Percent(d.Fuel.Level) + "%", null);
     }
 
     private static string SideWord(byte mask) => (mask & (byte)ZoneSide.Left) != 0 ? MfdStrings.Scope.Left : (mask & (byte)ZoneSide.Right) != 0 ? MfdStrings.Scope.Right : MfdStrings.Scope.Centre;

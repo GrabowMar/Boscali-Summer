@@ -25,8 +25,8 @@ internal static class ConfigMenu
     private static readonly string[][] Menu =
     {
         new[] { "0 General", "Mission", "AskAtStart", "Ask which systems run at mission start" },
-        new[] { "0 General", "Command", "Enabled", "Command map and MFD console (needs restart)" },
-        new[] { "0 General", "Meta", "ExpertSettings", "Show all advanced config & keys in F1 (needs restart)" },
+        new[] { "0 General", "Command", "Enabled", "Command map and MFD console, needs restart" },
+        new[] { "0 General", "Meta", "ExpertSettings", "Show all advanced config and keys in F1, needs restart" },
         new[] { "1 Essential Keys", "Keys", "MiscMenuKey", "Open standalone MISC window key" },
     };
 
@@ -43,7 +43,7 @@ internal static class ConfigMenu
         if (config == null) return;
         expertEnabled = config.Bind("Meta", "ExpertSettings", false,
             "List every setting in the F1 window's advanced view, not only the switches. " +
-            "The hidden values are tuning: change them only if you know what they feed. Applies at the next launch.").Value;
+            "The hidden values are for tuning. Change them only if you know what they affect. Applies at the next launch.").Value;
     }
 
     public static void Apply(ConfigFile config)
@@ -128,7 +128,7 @@ internal static class ConfigMenu
         bool keybind = entry.SettingType == typeof(KeyCode) || entry.SettingType == typeof(KeyboardShortcut);
         ConfigurationManagerAttributes hint;
         if (def.Section == "Command" && def.Key == "Enabled")
-            hint = new ConfigurationManagerAttributes { IsAdvanced = false, Category = "0 General", DispName = "Command map and MFD console (needs restart)", Order = Menu.Length - 1 };
+            hint = new ConfigurationManagerAttributes { IsAdvanced = false, Category = "0 General", DispName = "Command map and MFD console, needs restart", Order = Menu.Length - 1 };
         else if (!expertEnabled)
             hint = new ConfigurationManagerAttributes { IsAdvanced = true, Browsable = false };
         else if (keybind && def.Section != "Debug")

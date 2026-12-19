@@ -143,7 +143,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         bool bypass = progOn && progression != null && progression.BypassRequirements;
         string baseLine = console.CurrentPage == TabStudio ? StudioStatusLine()
             : !progOn ? (SquadActive && squad != null ? squad.Status : string.Empty)
-            : bypass ? "DEBUG BYPASS — EVERY GRADE OPEN" : progression != null ? progression.LastResult : string.Empty;
+            : bypass ? "DEBUG BYPASS · EVERY GRADE OPEN" : progression != null ? progression.LastResult : string.Empty;
         bool hunted = SquadActive && squad != null && squad.HuntActive;
         if (hunted && (!string.Equals(baseLine, huntBase, StringComparison.Ordinal) || huntLine == null))
         { huntBase = baseLine; huntLine = "ACE HUNT ACTIVE · " + (string.IsNullOrEmpty(baseLine) ? "an ace is after you." : baseLine); }

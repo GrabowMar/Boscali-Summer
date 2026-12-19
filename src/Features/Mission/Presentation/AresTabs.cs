@@ -283,7 +283,7 @@ internal sealed partial class AresTabs : IMiscTab
         for (int i = 0; i < pattern.Options.Length && i < PatternBrief.Length; i++)
             AvTip.Set(pattern.Options[i].Rect, PatternBrief[i]);
 
-        AvButtons strike = sf.Buttons(Button("Strike on Map", Pick("STRIKE", host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
+        AvButtons strike = sf.Buttons(Button("Strike on map", Pick("STRIKE", host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
         strike.MinHeight = 36f;
         PickButton(console, flow, page, strike.Controls[0], "STRIKE", AvButtonStyle.Primary);
 
@@ -303,8 +303,8 @@ internal sealed partial class AresTabs : IMiscTab
 
         flow.Section(AvIcon.Flame, "Map powers", MfdStrings.Extras.AtAClick);
         AvButtons ground = flow.Buttons(
-            Button("Ignite Forest Fire", Pick("FIRE", host.ArmFire), AvIcon.Flame),
-            Button("Level 200m Radius", Pick("LEVEL", host.ArmLevel), AvIcon.Building, AvButtonStyle.Danger));
+            Button("Ignite forest fire", Pick("FIRE", host.ArmFire), AvIcon.Flame),
+            Button("Level 200m radius", Pick("LEVEL", host.ArmLevel), AvIcon.Building, AvButtonStyle.Danger));
         ground.MinHeight = 36f;
         PickButton(console, flow, page, ground.Controls[0], "FIRE", AvButtonStyle.Default);
         PickButton(console, flow, page, ground.Controls[1], "LEVEL", AvButtonStyle.Danger);
@@ -316,7 +316,7 @@ internal sealed partial class AresTabs : IMiscTab
                 host.OpsAction = v;
                 if (host.Armed && host.PickLabel == "CAST") host.ArmCast();
             })));
-        AvButtons cast = flow.Buttons(Button("Cast OPS on Map", Pick("CAST", host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
+        AvButtons cast = flow.Buttons(Button("Cast OPS on map", Pick("CAST", host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
         cast.MinHeight = 36f;
         PickButton(console, flow, page, cast.Controls[0], "CAST", AvButtonStyle.Primary);
 
@@ -349,7 +349,7 @@ internal sealed partial class AresTabs : IMiscTab
 
     private void BuildCheats(int page, AvFlow flow, AvConsole console)
     {
-        flow.Section(AvIcon.Pilot, "Pilot & Aircraft", MfdStrings.Extras.YourAircraft);
+        flow.Section(AvIcon.Pilot, "Pilot & aircraft", MfdStrings.Extras.YourAircraft);
         AvCellGrid pilot = flow.Grid(2);
         Toggle(flow, pilot, page, MfdStrings.Extras.GodMode, "Repair & invulnerable", () => AresCheats.God, v => host.SetGodMode(v));
         Toggle(flow, pilot, page, MfdStrings.Extras.InfiniteFuel, "No fuel burn", () => AresCheats.Fuel, v => AresCheats.Fuel = v);
@@ -359,13 +359,13 @@ internal sealed partial class AresTabs : IMiscTab
         Toggle(flow, pilot, page, MfdStrings.Extras.OneHitKills, "50× damage", () => AresCheats.OneHit, v => AresCheats.OneHit = v);
         Toggle(flow, pilot, page, MfdStrings.Extras.BoostX2, "Double thrust", () => AresCheats.Boost, v => AresCheats.Boost = v);
 
-        flow.Section(AvIcon.World, "Theater & World", "world & command");
+        flow.Section(AvIcon.World, "Theater & world", "world & command");
         AvCellGrid world = flow.Grid(2);
         Toggle(flow, world, page, "OPS without FOB", "Bypass FOB gate for all OPS", () => AresCheats.OpsWithoutFob, v => host.SetOpsWithoutFob(v));
         ConfigToggle(flow, world, page, MfdStrings.Extras.BypassReqs, settings.Diagnostics.BypassRequirements,
             "Testing only. Waive authorization, tier and allocation requirements. The host controls this setting.");
         ConfigToggle(flow, world, page, MfdStrings.Extras.NoOpsCooldown, settings.Diagnostics.DisableOpsCooldowns,
-            "Remove the wait between Ops requests. The host controls this setting.");
+            "Remove the wait between OPS requests. The host controls this setting.");
         Toggle(flow, world, page, MfdStrings.Extras.RevealAll, "Share with your side", () => AresCheats.Reveal, v => AresCheats.Reveal = v);
         Toggle(flow, world, page, MfdStrings.Extras.LowGravity, "30% gravity on host", () => AresCheats.LowGravity, v => host.SetLowGravity(v));
         Toggle(flow, world, page, MfdStrings.Extras.TimeStop, "Freeze other units", () => AresCheats.TimeStop, v => host.SetTimeStop(v));
@@ -375,9 +375,9 @@ internal sealed partial class AresTabs : IMiscTab
 
         flow.Section(AvIcon.Star, "Utility actions", MfdStrings.Extras.TestingAids);
         AvButtonGrid quick = flow.Add(new AvButtonGrid(flow.Content, 2, 34f, AvGridTokens.Gap));
-        quick.Add(Button("Repair & Rearm", () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary));
-        quick.Add(Button("+1000 Credit", () => host.AddCredit(), AvIcon.Coins));
-        AvControl teleport = quick.Add(Button("Teleport on Map", Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight));
+        quick.Add(Button("Repair & rearm", () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary));
+        quick.Add(Button("+1000 credit", () => host.AddCredit(), AvIcon.Coins));
+        AvControl teleport = quick.Add(Button("Teleport on map", Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight));
         PickButton(console, flow, page, teleport, "TELEPORT ME", AvButtonStyle.Default);
         quick.Add(Button("Become Gigachad", () => host.PlayAsGigachad(), AvIcon.Plane));
 

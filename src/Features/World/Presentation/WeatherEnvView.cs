@@ -117,7 +117,7 @@ internal sealed class WeatherEnvView
 
         viewAirRow = Track(p.Add(new AvRow(p.Content)));
 
-        AvTip.Set(card.Rect, "Flight category reflects visibility and cloud ceiling. Active weather hazards appear here.");
+        AvTip.Set(card.Rect, "Flight category uses visibility and cloud ceiling. Active weather hazards appear here.");
         AvTip.Set(visTile.Rect, "Horizontal visibility in kilometers.");
         AvTip.Set(windTile.Rect, "Wind speed in knots and the direction it comes from.");
         AvTip.Set(rainTile.Rect, "Current precipitation intensity. The outlook shows the chance of precipitation later.");

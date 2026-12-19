@@ -93,9 +93,9 @@ internal sealed class CommandSettings
         StrOverlayFronts = s.Toggle("StrOverlayFronts", true,
             "STR layer on the expanded map: platform badges with lane bars and the proposal tags. The layer plate's FRONTS switch changes it in game.");
         StrOverlayOperation = s.Toggle("StrOverlayOperation", true,
-            "STR layer on the expanded map: the main effort's ring, axis and ground groups, and the reinforcement route once a wave desk reports a depot (none does in this build). The layer plate's OPERATION switch changes it in game.");
+            "STR layer on the expanded map: the main effort's ring, axis and ground groups, and the reinforcement route once a wave desk reports a depot. None does in this build. The layer plate's OPERATION switch changes it in game.");
         StrOverlaySorties = s.Toggle("StrOverlaySorties", true,
-            "STR layer on the expanded map: the sorties tied to the operation, and enemy command posts (this build ties no sortie and reports no post yet). The layer plate's SORTIES switch changes it in game.");
+            "STR layer on the expanded map: the sorties tied to the operation, and enemy command posts. This build ties no sortie and reports no post yet. The layer plate's SORTIES switch changes it in game.");
         ThreatHeat = s.Toggle("ThreatHeat", true,
             "On the MAP relief, the hovered unit's sensor (solid) and weapon (dashed) ranges drawn on the terrain in place of the stock flat circles. The MAP bezel's HOVER RANGES layer switches it in game.");
         MapRoads = s.Toggle("MapRoads", false,
@@ -141,17 +141,17 @@ internal sealed class CommandSettings
 
         MapSymbology = s.ClientToggle("MapSymbology", true,
             "Draw expanded-map contacts as frameless solid symbols, one silhouette per platform class, tinted by side. Off keeps the game's bare icons.",
-            MfdStrings.Settings.MapSymbols, "Contacts as solid symbols, one silhouette per platform class, tinted by side. OFF: the game's icons.",
+            MfdStrings.Settings.MapSymbols, "Contacts as solid symbols, one silhouette per platform class, tinted by side. OFF uses the game's icons.",
             SettingsTab.Map, "CONTACTS & MOUSE");
         // Keep the configuration key readable for existing profiles.
         MapMinis3D = s.Toggle("MapMinis3D", true, "Legacy relief miniature preference, retained for older profiles.");
         ExpandSelection = s.ClientToggle("ExpandSelection", true,
             "Hold the left mouse button still on the expanded map to grow a radius in metres. Release to add visible contacts. Drag or press Esc to cancel.",
-            MfdStrings.Settings.ExpandSelection, "Hold LMB still on the map to grow a circle. Release to add contacts. Drag or press Esc to cancel.",
+            MfdStrings.Settings.ExpandSelection, "Hold left click still on the map to grow a circle. Release to add contacts. Drag or press Esc to cancel.",
             SettingsTab.Map, "CONTACTS & MOUSE");
         MapCursor = s.ClientToggle("MapCursor", true,
             "A themed cursor in missions. On the expanded map it shows what the mouse would do: select or drop a contact, box add or drop, pan, turn, place an armed tool, or move the selection. Off keeps the system arrow.",
-            MfdStrings.Settings.TacticalCursor, "A themed cursor; on the map it shows what a click would do: select, drop, box, pan, turn, place or move. OFF: the system arrow.",
+            MfdStrings.Settings.TacticalCursor, "A themed cursor; on the map it shows what a click would do: select, drop, box, pan, turn, place or move. OFF uses the system arrow.",
             SettingsTab.Map, "CONTACTS & MOUSE");
         MapRightDragTurns = s.ClientToggle("MapRightDragTurns", true,
             "3D relief map: holding the right mouse button and dragging turns and tilts the view. A right click without movement opens the map menu either way.",
@@ -160,7 +160,7 @@ internal sealed class CommandSettings
             gate: () => MapRelief3D.Value && MapTerrainImage.Value ? null : "Turn on 3D RELIEF first.");
         MapDoubleClickZoom = s.ClientToggle("MapDoubleClickZoom", true,
             "3D relief map: a double click on the ground centres and zooms in there.",
-            MfdStrings.Settings.DoubleClickZoom, "A double click on empty ground centres and zooms in there (relief and flat map).",
+            MfdStrings.Settings.DoubleClickZoom, "On relief and flat map, a double click on empty ground centres and zooms in.",
             SettingsTab.Map, "CONTACTS & MOUSE");
         MapTurnSensitivity = s.ClientLevel("MapTurnSensitivity", 1f,
             "3D relief map: how fast a held-button drag turns and tilts the view.",
@@ -178,9 +178,9 @@ internal sealed class CommandSettings
         MapLeftDragBox = s.Toggle("MapLeftDragBox", false,
             "Expanded map: a plain left drag draws a selection box and Shift or Ctrl + drag pans. Off (default) is the other way round. The DRAG tool on the map corner switches it.");
         MapClickAdds = s.Toggle("MapClickAdds", true,
-            "Expanded map: a click on a contact adds it to the selection (or drops it if already in). Off makes a click replace the selection; Shift or Ctrl + click still adds. The CLICK tool on the map corner switches it.");
+            "Expanded map: a click on a contact adds it to the selection, or drops it if already in. Off makes a click replace the selection; Shift or Ctrl + click still adds. The CLICK tool on the map corner switches it.");
         MapBoxSide = s.Entry("MapBoxSide", Domain.MapBoxSide.All,
-            "Expanded map: which contacts a selection box picks up - All, Hostile or Friendly. The BOX tool on the map corner cycles it.");
+            "Expanded map: which contacts a selection box picks up: All, Hostile or Friendly. The BOX tool on the map corner cycles it.");
 
         QuickMapSize = s.ClientLevel("QuickMapSize", 0.70f,
             "Quick map size as a share of screen height while holding MapHoldKey.",
@@ -193,8 +193,8 @@ internal sealed class CommandSettings
             "Terrain and backdrop readability of the quick map while held.",
             SettingsTab.Map, "QUICK MAP", v => AvNum.Percent(v), ringGroup: "quick");
         QuickMapNorthUp = s.ClientToggle("QuickMapNorthUp", false,
-            "Start quick map North-Up instead of Heading-Up (can also toggle with N while held).",
-            MfdStrings.Settings.QuickMapNorthUp, "Start quick map North-Up instead of Heading-Up (can also toggle with N while held).",
+            "Start quick map North-Up instead of Heading-Up. N also toggles it while held.",
+            MfdStrings.Settings.QuickMapNorthUp, "Start quick map North-Up instead of Heading-Up. N also toggles it while held.",
             SettingsTab.Map, "QUICK MAP");
         QuickMapOverlays = s.ClientToggle("QuickMapOverlays", true,
             "Show airbases, front lines, camera view and navigation cues on the quick map.",
@@ -235,7 +235,7 @@ internal sealed class CommandSettings
             MfdStrings.Settings.TgtPreset3, "Applies TGT quick slot 3.", onPrompt: false);
         MapHoldKey = s.Key("MapHoldKey", KeyCode.V,
             "Hold while flying to enlarge a translucent tactical quick map over the cockpit (scroll or +/- to zoom, N to toggle North-Up). None disables the key.",
-            MfdStrings.Settings.MapHoldKey, "Hold to enlarge the tactical quick map in flight (scroll/+/- zoom, N north-up).", onPrompt: false);
+            MfdStrings.Settings.MapHoldKey, "Hold to enlarge the quick map in flight. Scroll or +/- zooms, N toggles North-Up.", onPrompt: false);
 
         TargetWeaponOnly = s.Toggle("TargetWeaponOnly", false,
             "Show only targets suitable for the selected weapon in the TGT acquisition browser.");

@@ -52,6 +52,25 @@ internal static class Sa74BlastShape
         }
     }
 
+    // Glasstone: optimal airburst height scales as 220 * W^(1/3) m (W in kt).
+    public static float OptimalBurstHeightM(float yieldKt)
+    {
+        float w = IsFinite(yieldKt) && yieldKt > 0f ? yieldKt : DefaultYieldKt;
+        return 220f * (float)System.Math.Cbrt(w);
+    }
+
+    public static float BurstHeightMeters(byte burstMode, float yieldKt)
+    {
+        if (burstMode > 2) return 0f;
+        if (burstMode == 2) return 0f;
+        float w = IsFinite(yieldKt) && yieldKt > 0f ? yieldKt : DefaultYieldKt;
+        float cubeScale = (float)System.Math.Cbrt(w);
+        return burstMode == 0 ? 220f * cubeScale : 60f * cubeScale;
+    }
+
+    // Calibrated to bombcalc / Ground Zero fireball radius (20 Mt ~3.5-3.7 km average).
+    public static float FireballRadiusM(float yieldKt) => 5400f * YieldScale(yieldKt);
+
     public static float YieldScale(float yieldKt)
     {
         float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKt;
@@ -135,12 +154,12 @@ internal static class Sa74BlastShape
         float wKt = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKt;
         float s = YieldScale(wKt);
         float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
-        float fireballMax = 4870f * s;
-        float crater = h > 1.8f * fireballMax ? 0f : 3200f * s * (1f - SmoothStep(0f, 1.8f * fireballMax, h) * 0.65f);
+        float fireballMax = FireballRadiusM(wKt);
+        float crater = Sa74Effects.CraterProfile(wKt, h).LipRadiusM;
         float severe = SolvePsiRadius(20f, wKt, h, s);
         float moderate = SolvePsiRadius(5f, wKt, h, s);
         float light = SolvePsiRadius(1f, wKt, h, s);
-        float thermal = 36000f * (float)System.Math.Pow(wKt / DefaultYieldKt, 0.41) * (h > 100f ? 1f : 0.78f);
+        float thermal = Sa74Effects.Thermal3rdDegreeRadiusM(wKt, h);
         float machTriple = h > 10f ? 0.68f * h : 0f;
         return new Sa74BlastZones(crater, severe, moderate, light, thermal, machTriple, fireballMax);
     }
@@ -314,8 +333,7 @@ internal static class Sa74Flash
         return (float)System.Math.Exp(-age / 0.14f) * (1f - SmoothStep(0.28f, 0.45f, age));
     }
 
-    // Staged aftermath: the firestorm dusk builds after the mushroom has formed, ash fall takes minutes to spread and
-    // winter sets in over many minutes, so the first two minutes stay clear blue sky around a white cloud.
+    // Staged aftermath: red firestorm dusk for minutes, ash fall from ~half a minute, winter full after fifteen minutes.
     public static float Firestorm(float age) => SmoothStep(35f, 240f, age) * (1f - SmoothStep(360f, 1080f, age));
     // Ash fall builds over minutes (it takes time for the debris curtain to spread), not within the first two minutes.
     public static float Fallout(float age) => SmoothStep(45f, 420f, age);
@@ -552,9 +570,9 @@ internal static class Sa74CloudKinematics
         float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
 
         // Fireball (Glasstone and Dolan 2.121-2.127): a shock-heated sphere to breakaway (2.7 km at 0.4 s for 74 Mt), then slow
-        // logarithmic growth to its maximum near ten thermal-pulse times (~87 s). The maximum is 13% under their fit, to
-        // match Tsar Bomba's ~4 km radius.
-        float fireballPeak = 4870f * s;
+        // logarithmic growth to its maximum near ten thermal-pulse times (~87 s). The maximum uses the calibrated
+        // bombcalc / Ground Zero fireball radius for consistency with the blast zones.
+        float fireballPeak = Sa74BlastShape.FireballRadiusM(w);
         float breakawayR = 30.5f * (float)System.Math.Pow(w, 0.4);
         float breakawayT = 0.015f * (float)System.Math.Pow(w / 20f, 0.4);
         float growT = 10f * Sa74Flash.ThermalPeakSeconds(w);
@@ -572,43 +590,48 @@ internal static class Sa74CloudKinematics
         float settledTop = 68000f * topScale + h * 0.12f;
         float capTop = h + (settledTop - h) * (1f - (float)System.Math.Exp(-age / riseTau));
         // The head is a tall, rolling bulb while it climbs (about half as thick as it is wide at 2 min) and flattens to a
-        // ~26 km pancake under the anvil by ~15 min, as Tsar's three tiers did.
-        float capHeight = s * (2400f + 9500f * SmoothStep(3f, 50f, age) + 9000f * SmoothStep(50f, 220f, age)
-                + 6500f * SmoothStep(150f, 520f, age) + 4500f * SmoothStep(400f, 900f, age))
-            * (1f - 0.10f * SmoothStep(500f, 1100f, age));
+        // wide pancake under the spreading anvil by ~15 min, as Tsar's three tiers and Ivy Mike's late anvil did. Late steps
+        // add less thickness than early ones: the cap spreads sideways instead of swelling into a round bulb.
+        float capHeight = s * (2400f + 9500f * SmoothStep(3f, 50f, age) + 7600f * SmoothStep(50f, 220f, age)
+                + 5800f * SmoothStep(150f, 520f, age) + 3200f * SmoothStep(400f, 900f, age))
+            * (1f - 0.14f * SmoothStep(300f, 900f, age));
         float capAltitude = System.Math.Max(h, capTop - capHeight * 0.5f);
 
-        // Head radius: ~8 km at 1 min, 13 at 2, 20 at 4, then the gravity-current spread to Tsar's ~95 km width by ~15 min.
+        // Head radius: ~8 km at 1 min, 13 at 2, 20 at 4, then the gravity-current spread to a wide ~130 km anvil by ~15 min.
+        // Post-50 s terms are stronger while late head thickness is slimmer, so megaton frames at 2-20 min read wide and flat.
         float capForm = SmoothStep(4f, 22f, age);
         float capRadius = fireballRadius * (0.75f + 0.50f * capForm)
-            + s * (8000f * SmoothStep(5f, 120f, age) + 6000f * SmoothStep(50f, 320f, age)
-                + 18000f * SmoothStep(160f, 760f, age) + 10000f * SmoothStep(420f, 1100f, age));
-        float anvilRadius = capRadius * 0.90f + s * (3000f * SmoothStep(20f, 200f, age) + 8000f * SmoothStep(150f, 900f, age));
+            + s * (8000f * SmoothStep(5f, 120f, age) + 7600f * SmoothStep(50f, 320f, age)
+                + 23500f * SmoothStep(160f, 760f, age) + 13200f * SmoothStep(420f, 1100f, age));
+        float anvilRadius = capRadius * 0.92f + s * (3800f * SmoothStep(20f, 200f, age) + 12500f * SmoothStep(150f, 900f, age));
 
-        float overshootProfile = SmoothStep(18f, 75f, age) * (1f - 0.22f * SmoothStep(240f, 700f, age));
-        float overshootHeight = 5100f * hScale * overshootProfile;
+        float overshootProfile = SmoothStep(18f, 75f, age) * (1f - 0.16f * SmoothStep(240f, 700f, age));
+        float overshootHeight = 5300f * hScale * overshootProfile;
         float overshootRadius = capRadius * 0.46f * SmoothStep(18f, 80f, age);
 
-        // A megaton-class stem is a fifth to a tenth of the cap width (Bravo's was ~7 km), thickening as the cloud swells around it.
-        float stemRadius = 1750f * s + 650f * s * SmoothStep(14f, 150f, age) + 2900f * s * SmoothStep(100f, 600f, age);
+        // Real megaton frames (Arkansas, Truckee, Romeo) read top-heavy with a thick flared column, not a thin wick: this
+        // raises the stem radius ~1.4x over the old calibration so the cap-to-stem ratio sits around 2.7-4x through the rise.
+        float stemRadius = s * (2450f + 900f * SmoothStep(14f, 150f, age) + 4000f * SmoothStep(100f, 600f, age));
         float connect = SmoothStep(4f, 18f * hScale, age);
         float lateLift = 0.28f * SmoothStep(120f * hScale, 360f * hScale, age);
         float stemBaseGap = h > 50f ? System.Math.Max(0f, h * System.Math.Max(1f - connect, lateLift)) : 0f;
 
         float shockGroundS = h > 10f ? Sa74BlastShape.ArrivalSeconds(h, w) : 0f;
         float pedAge = System.Math.Max(0f, age - shockGroundS);
-        float pedCap = h > 1.5f * fireballPeak ? 1400f : 3050f;
-        float pedestalHeight = pedCap * hScale * SmoothStep(0.8f, 18f, pedAge) * (1f - 0.15f * SmoothStep(200f, 600f, pedAge));
-        float pedestalRadius = (2500f * s + 6200f * s * SmoothStep(1.5f, 32f, pedAge))
-            * (h > 1.5f * fireballPeak ? 0.65f : 1f);
+        // Surface/low airbursts throw a broader ground-coupled dust pedestal (+20%); optimal airbursts stay cleaner.
+        bool highAirburst = h > 1.5f * fireballPeak;
+        float pedHeightBase = highAirburst ? 1400f : 3050f * 1.20f;
+        float pedRadiusScale = highAirburst ? 0.65f : 1.20f;
+        float pedestalHeight = pedHeightBase * hScale * SmoothStep(0.8f, 18f, pedAge) * (1f - 0.15f * SmoothStep(200f, 600f, pedAge));
+        float pedestalRadius = (2500f * s + 6200f * s * SmoothStep(1.5f, 32f, pedAge)) * pedRadiusScale;
 
         float rollTurns = 0.038f * age * (1f / (1f + age / 240f)) + 0.004f * age;
         float emberStrength = Clamp01((1f - SmoothStep(12f, 180f, age)) * 0.92f + 0.18f * Sa74Firestorm.EmberGlow(age));
 
         float frontR = Sa74BlastShape.FrontRadius(age, w, 120000f);
-        float wilsonFadeOut = 1f - SmoothStep(12f * s, 26f * s, age);
+        float wilsonFadeOut = 1f - SmoothStep(8f * s, 17f * s, age);
         float wilsonAlpha = SmoothStep(1.2f, 4.5f, age) * wilsonFadeOut * 0.85f;
-        float wilsonRadius = frontR * 0.86f;
+        float wilsonRadius = frontR * 0.72f;
 
         float machAlpha = 0f;
         float machHeight = 0f;
@@ -649,17 +672,12 @@ internal static class Sa74CraterMath
             return originalY;
 
         float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
-        float s = Sa74BlastShape.YieldScale(w);
-        float fireballMax = 4870f * s;
         float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
-        if (h > 1.8f * fireballMax) return originalY;
+        Sa74CraterProfile profile = Sa74Effects.CraterProfile(w, h);
+        if (profile.LipRadiusM <= 0f || profile.DepthM <= 0f) return originalY;
 
-        float contact = 1f - SmoothStep(0f, 1.8f * fireballMax, h);
-        contact *= contact;
-        if (contact <= 1e-4f) return originalY;
-
-        float depth = 105f * s;
-        float u = Clamp01(normDist / 0.78f);
+        float depth = profile.DepthM;
+        float u = Clamp01(normDist / 0.72f);
         float bowl = -depth * (1f - u * u);
         float rebound = depth * 0.16f * (float)System.Math.Exp(-(normDist / 0.11f) * (normDist / 0.11f));
         float terraceBand = SmoothStep(0.45f, 0.56f, normDist) * (1f - SmoothStep(0.72f, 0.84f, normDist));
@@ -674,9 +692,9 @@ internal static class Sa74CraterMath
             + 0.12f * (float)System.Math.Cos(7f * a + p2)
             + 0.07f * (float)System.Math.Sin(13f * a + p3);
         float rimArg = (normDist - 0.83f) / 0.085f;
-        float rim = 24f * s * rimNoise * (float)System.Math.Exp(-(rimArg * rimArg));
+        float rim = profile.RimHeightM * rimNoise * (float)System.Math.Exp(-(rimArg * rimArg));
 
-        float blend = (1f - SmoothStep(0.84f, 1f, normDist)) * contact;
+        float blend = 1f - SmoothStep(0.84f, 1f, normDist);
         float target = System.Math.Max(groundY + bowl + rebound + terrace + rim, System.Math.Min(originalY, seaY + 6f));
         return Lerp(originalY, target, blend);
     }

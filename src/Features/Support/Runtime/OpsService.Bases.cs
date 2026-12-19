@@ -201,7 +201,7 @@ internal sealed partial class OpsService
         if (!GameAccess.IsServer())
         {
             bool sent = net != null && net.SendBaseOrder(side, order, (byte)module, x, z);
-            if (sent) Notify(side, HudTone.Info, "Order sent: awaiting host");
+            if (sent) Notify(side, HudTone.Info, "Order sent, awaiting host");
             return sent;
         }
         string name = GameManager.GetLocalPlayer<Player>(out Player p) && p != null ? p.GetDisplayName(PlayerNameContext.ChatOrLeaderboard) : "HOST";
@@ -219,7 +219,7 @@ internal sealed partial class OpsService
         switch (order)
         {
             case OrderFound:
-                ok = b != null ? Fail("You already have a FOB: move it instead", out sentence)
+                ok = b != null ? Fail("You already have a FOB. Move it instead", out sentence)
                     : x == 0f && z == 0f ? Fail("Pick a site for the FOB on the map", out sentence)
                     : TryFoundBase(side, owner, ownerName, x, z, out sentence);
                 break;
@@ -261,7 +261,7 @@ internal sealed partial class OpsService
         int onSide = 0;
         for (int i = 0; i < serverBases.Count; i++) if (serverBases[i].Side == side) onSide++;
         if (onSide >= MaxBasesPerSide) return Fail("Every FOB slot on this side is taken", out sentence);
-        if (!ForestIndex.SharedCurrent && Time.timeSinceLevelLoad < 30f) return Fail("Surveying the ground: try again in a moment", out sentence);
+        if (!ForestIndex.SharedCurrent && Time.timeSinceLevelLoad < 30f) return Fail("Surveying the ground. Try again in a moment", out sentence);
         if (!WarState.TryGetPool(side, out WarPoolView pool) || pool.Balance < OpsDefinitions.EffectiveCost(OpsDoctrine.FoundCost, WarState.GetOpsCostFactor(side)))
             return Fail($"Need {(int)MathF.Ceiling(OpsDefinitions.EffectiveCost(OpsDoctrine.FoundCost, WarState.GetOpsCostFactor(side)))} Pool to found a FOB", out sentence);
 
@@ -270,7 +270,7 @@ internal sealed partial class OpsService
         // Ground with room to grow to a full base first; cramped ground only when none is near.
         if (!TrySiteBase(side, x, z, seed, null, OpsBaseLayout.FullBase, out float bx, out float bz, out float heading, out int zoneId) &&
             !TrySiteBase(side, x, z, seed, null, CommandPostOnly, out bx, out bz, out heading, out zoneId))
-            return Fail(x == 0f && z == 0f ? "No open ground for a FOB behind the front" : "No open ground for a FOB there: pick flat, open ground in your territory", out sentence);
+            return Fail(x == 0f && z == 0f ? "No open ground for a FOB behind the front" : "No open ground for a FOB there. Pick flat, open ground in your territory", out sentence);
 
         nextBaseId++;
         var b = new ServerBase
@@ -295,7 +295,7 @@ internal sealed partial class OpsService
         }
         float snapped = MathF.Sqrt((bx - x) * (bx - x) + (bz - z) * (bz - z));
         string shifted = (x != 0f || z != 0f) && snapped > 150f ? $", shifted {(int)snapped} m to open ground" : string.Empty;
-        sentence = $"FOB site marked near {ResolveZoneName(zoneId)}: building the command post ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s){shifted}";
+        sentence = $"FOB site marked near {ResolveZoneName(zoneId)}, building the command post ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s){shifted}";
         logger?.LogInfo($"[Support.Ops] Side-{side} FOB #{id} ({b.OwnerName}) at ({bx:0}, {bz:0}) facing {heading:0}");
         return true;
     }
@@ -323,7 +323,7 @@ internal sealed partial class OpsService
         {
             Plots(b, plotScratch);
             if (!OpsBaseLayout.TryPlan(new OpsTerrain(b.X, b.Z, b.Heading), plotScratch, module, b.Seed, out OpsPlot plot))
-                return Fail("No room left at the FOB: move it to open ground", out sentence);
+                return Fail("No room left at the FOB. Move it to open ground", out sentence);
             m = new BaseModule { Module = module, Plot = plot };
         }
         if (existing == null) b.Modules.Add(m);
@@ -349,7 +349,7 @@ internal sealed partial class OpsService
     {
         if (b.Moving) return Fail("The FOB is already moving", out sentence);
         for (int i = 0; i < b.Modules.Count; i++)
-            if (b.Modules[i].Sortie != null) return Fail("A mission is rolling: move after it", out sentence);
+            if (b.Modules[i].Sortie != null) return Fail("A mission is under way. Move after it", out sentence);
         float eff = OpsDefinitions.EffectiveCost(OpsDoctrine.RelocateCost, WarState.GetOpsCostFactor(b.Side));
         if (!WarState.TryGetPool(b.Side, out WarPoolView pool) || pool.Balance < eff)
             return Fail($"Need {(int)MathF.Ceiling(eff)} Pool to move the FOB", out sentence);
@@ -403,7 +403,7 @@ internal sealed partial class OpsService
         ref readonly OpsModuleDef def = ref OpsDoctrine.Def(module);
         BaseModule m = FindModule(b, module);
         if (m == null) return Fail(def.Name + " is not built", out sentence);
-        if (def.IsCore) return Fail("The core track stays: move the FOB instead", out sentence);
+        if (def.IsCore) return Fail("The core track stays. Move the FOB instead", out sentence);
         if (def.Level < OpsDoctrine.MaxLevel && FindModule(b, OpsDoctrine.BranchModule(def.Branch, def.Level + 1)) != null)
             return Fail($"Dismantle the {OpsDoctrine.Def(OpsDoctrine.BranchModule(def.Branch, def.Level + 1)).Name} first", out sentence);
         if (m.Sortie != null || m.State == ModuleOut) return Fail(def.Name + " is out on a mission", out sentence);
@@ -415,7 +415,7 @@ internal sealed partial class OpsService
             Route(m.Truck, LeaveRoute(b, m));
             leavingTrucks.Add(m.Truck);
         }
-        sentence = def.UsesBranchSlot ? def.Name + " packing up: its slot is free" : def.Name + " packing up";
+        sentence = def.UsesBranchSlot ? def.Name + " packing up, its slot is free" : def.Name + " packing up";
         return true;
     }
 
@@ -466,11 +466,11 @@ internal sealed partial class OpsService
         }
         SyncBaseDefenders(b);
         sentence = dead > 0 && breached > 0
-            ? $"FOB reinforced: {dead} defense position{(dead == 1 ? "" : "s")} & {breached} wall breach{(breached == 1 ? "" : "es")} restored"
+            ? $"FOB reinforced, {dead} defense position{(dead == 1 ? "" : "s")} and {breached} wall breach{(breached == 1 ? "" : "es")} restored"
             : dead > 0
-                ? $"FOB perimeter reinforced: {dead} defense position{(dead == 1 ? "" : "s")} restored"
+                ? $"FOB perimeter reinforced, {dead} defense position{(dead == 1 ? "" : "s")} restored"
                 : breached > 0
-                    ? $"FOB perimeter rebuilt: {breached} wall breach{(breached == 1 ? "" : "es")} sealed"
+                    ? $"FOB perimeter rebuilt, {breached} wall breach{(breached == 1 ? "" : "es")} sealed"
                     : "FOB garrison and trucks repaired to full strength";
         logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} reinforced ({dead} restored, {damaged} repaired, {breached} breaches sealed)");
         return true;
@@ -921,17 +921,17 @@ internal sealed partial class OpsService
         if (!anyStanding)
         {
             string zoneName = ResolveZoneName(b.ZoneId);
-            NotifyOwner(b, HudTone.Warning, $"FOB at {zoneName} neutralized — all modules destroyed!");
+            NotifyOwner(b, HudTone.Warning, $"FOB at {zoneName} neutralized, all modules destroyed");
             byte otherSide = b.Side == 1 ? (byte)2 : (byte)1;
-            Notify(otherSide, HudTone.Ready, $"Enemy FOB near {zoneName} neutralized!");
+            Notify(otherSide, HudTone.Ready, $"Enemy FOB near {zoneName} neutralized");
         }
         else if (m.Module == OpsModule.CommandPost && wasUp)
         {
-            NotifyOwner(b, HudTone.Warning, "COMMAND POST destroyed at the FOB — core command & defenses degraded!");
+            NotifyOwner(b, HudTone.Warning, "COMMAND POST destroyed at the FOB, core command and defenses degraded");
         }
         else
         {
-            NotifyOwner(b, HudTone.Warning, wasUp ? $"{name} destroyed at the FOB: rebuild it from OPS" : $"{name} truck lost on the road");
+            NotifyOwner(b, HudTone.Warning, wasUp ? $"{name} destroyed at the FOB. Rebuild it from OPS" : $"{name} truck lost on the road");
         }
         logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} lost its {name}");
     }
@@ -1010,7 +1010,7 @@ internal sealed partial class OpsService
                 if (breachedNow && now - b.LastRaidWarnAt >= 12f)
                 {
                     b.LastRaidWarnAt = now;
-                    NotifyOwner(b, HudTone.Warning, "Perimeter wall breached at the FOB — reinforce from OPS to seal!");
+                    NotifyOwner(b, HudTone.Warning, "Perimeter wall breached at the FOB. Reinforce from OPS to seal");
                 }
             }
 
@@ -1032,7 +1032,7 @@ internal sealed partial class OpsService
                 if (now - b.LastRaidWarnAt >= 12f)
                 {
                     b.LastRaidWarnAt = now;
-                    NotifyOwner(b, HudTone.Warning, $"FOB under enemy bombardment near {ResolveZoneName(b.ZoneId)}!");
+                    NotifyOwner(b, HudTone.Warning, $"FOB under enemy bombardment near {ResolveZoneName(b.ZoneId)}");
                 }
                 if (m.Truck.Unit.disabled)
                 {
@@ -1256,8 +1256,8 @@ internal sealed partial class OpsService
     {
         ServerBase b = ss.Base;
         BaseModule m = FindModule(b, AnchorOf(def.RequiredSite));
-        if (m == null || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) return new WarOpsResult(false, $"{def.Label} unavailable — truck lost");
-        if (m.State == ModuleEnRoute && !m.Truck.Parked && m.ReturnAt <= 0f) return new WarOpsResult(false, $"{def.Label} unavailable — truck still on the road");
+        if (m == null || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) return new WarOpsResult(false, $"{def.Label} unavailable. Truck lost");
+        if (m.State == ModuleEnRoute && !m.Truck.Parked && m.ReturnAt <= 0f) return new WarOpsResult(false, $"{def.Label} unavailable. Truck still on the road");
         bool homeward = m.State == ModuleEnRoute && m.ReturnAt > 0f;
 
         m.Sortie = new Sortie
@@ -1323,7 +1323,7 @@ internal sealed partial class OpsService
         {
             WarState.RemoveEffectsBySource(SourceIdFor(site));
             ok = false;
-            sentence = $"{s.Def.Label} scrubbed: not enough Pool";
+            sentence = $"{s.Def.Label} scrubbed, not enough Pool";
         }
         if (!ok)
         {
@@ -1454,7 +1454,7 @@ internal sealed partial class OpsService
             {
                 changed = true;
                 string label = OpsDefinitions.TryGetAction(pick.Value, out OpsActionDef ad) ? ad.Label : "OPS";
-                NotifyOwner(target, HudTone.Warning, $"Enemy counter-FOB strike ({label}) targeting your FOB!");
+                NotifyOwner(target, HudTone.Warning, $"Enemy counter-FOB strike on your FOB ({label})");
                 logger?.LogInfo($"[Support.Ops] AI Side-{aiSide} counter-FOB {pick.Value} -> Side-{target.Side} FOB #{target.Id} ({target.X:0}, {target.Z:0})");
             }
         }

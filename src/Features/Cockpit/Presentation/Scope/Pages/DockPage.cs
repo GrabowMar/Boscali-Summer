@@ -81,17 +81,17 @@ internal sealed class DockPage : ScopePageBase
     {
         if (d.Phase != lastPhase)
         {
-            if (d.Phase == DockPhase.Engage && lastPhase < DockPhase.Engage) env.Notice?.Invoke("skywell", HudTone.Info, d.ServiceZone ? "SERVICE ZONE - HOLD STEADY" : "ENGAGED - HOLD BRAKE", null);
+            if (d.Phase == DockPhase.Engage && lastPhase < DockPhase.Engage) env.Notice?.Invoke("skywell", HudTone.Info, d.ServiceZone ? "SERVICE ZONE. HOLD STEADY" : "ENGAGED. HOLD BRAKE", null);
             lastPhase = d.Phase;
         }
         bool fast = TooFast;
         if (fast && !lastFast)
-            env.Notice?.Invoke("skywell", HudTone.Caution, "CLOSURE " + (int)Math.Round(Closure(d.ClosureMps)) + " " + ClosureUnit().Trim() + " - AFT",
+            env.Notice?.Invoke("skywell", HudTone.Caution, "CLOSURE " + (int)Math.Round(Closure(d.ClosureMps)) + " " + ClosureUnit().Trim() + ", AFT",
                 "MAX " + (int)Math.Round(Closure(d.MaxClosingMps)));
         lastFast = fast;
         bool edge = d.Phase < DockPhase.Engage && (Edge || Bad);
         if (edge && !lastEdge)
-            env.Notice?.Invoke("skywell", HudTone.Caution, (d.ServiceZone ? "SERVICE ZONE - " : "NEAR FUNNEL EDGE - ") + (d.RelX < 0f ? "RIGHT " : "LEFT ") + Len(Math.Abs(d.RelX)) + LenUnit(), null);
+            env.Notice?.Invoke("skywell", HudTone.Caution, (d.ServiceZone ? "SERVICE ZONE, " : "NEAR FUNNEL EDGE, ") + (d.RelX < 0f ? "RIGHT " : "LEFT ") + Len(Math.Abs(d.RelX)) + LenUnit(), null);
         lastEdge = edge;
     }
 

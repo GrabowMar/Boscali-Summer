@@ -189,13 +189,13 @@ internal sealed class SkylarkDrive : MonoBehaviour
         if (dry != Dry)
         {
             Dry = dry;
-            if (dry && local && !dryTold) { dryTold = true; SkylarkControl.Say("FUEL OUT: BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%"); }
+            if (dry && local && !dryTold) { dryTold = true; SkylarkControl.Say("FUEL OUT. BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%"); }
         }
 
         if (damage != null && damage.EngineLost && !engineTold)
         {
             engineTold = true;
-            if (local) SkylarkControl.Say("ENGINE LOST: BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%");
+            if (local) SkylarkControl.Say("ENGINE LOST. BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%");
         }
         if (!local || Time.time < born + 3f) return;
         ThrustToWeight = SkylarkTemplate.MaxThrust /(aircraft.GetMass() * 9.81f);
@@ -213,7 +213,7 @@ internal sealed class SkylarkDrive : MonoBehaviour
         int level = Dry && Charge <= 0f ? 3 : Charge < .1f ? 2 : Charge < EnterCharge ? 1 : 0;
         if (level <= warned || !(Electric || Boost || Dry)) return;
         warned = level;
-        SkylarkControl.Say(level == 3 ? "BATTERY EMPTY: NO LIFT" : "BATTERY " + Mathf.RoundToInt(Charge * 100f) + "%", level == 1 ? 4f : 6f);
+        SkylarkControl.Say(level == 3 ? "BATTERY EMPTY. NO LIFT" : "BATTERY " + Mathf.RoundToInt(Charge * 100f) + "%", level == 1 ? 4f : 6f);
     }
 
     internal void SyncCharge(float charge) => Charge = Mathf.Clamp01(charge);
@@ -364,7 +364,7 @@ internal sealed class SkylarkMast : MonoBehaviour
         Deployed = deployed;
         Sign(deployed);
         if (GameManager.IsLocalAircraft(aircraft))
-            SkylarkControl.Say(deployed ? "C2 ONLINE: STRIKE REACH X1.5, CALLS CHEAPER" : tooFast ? "C2 MAST STOWED: TOO FAST" : "C2 OFFLINE");
+            SkylarkControl.Say(deployed ? "C2 ONLINE. STRIKE REACH X1.5, CALLS CHEAPER" : tooFast ? "C2 MAST STOWED. TOO FAST" : "C2 OFFLINE");
     }
 
     private void Sign(bool on)

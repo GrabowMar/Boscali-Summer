@@ -357,7 +357,7 @@ internal static class StrGeneralSeatModel
         if (r.EstimatedUnitsMax <= 0 && r.Confidence01 <= 0.01f) return "Unknown";
         if (r.EstimatedUnitsMin == r.EstimatedUnitsMax)
             return r.EstimatedUnitsMin.ToString(CultureInfo.InvariantCulture);
-        return "~" + r.EstimatedUnitsMin.ToString(CultureInfo.InvariantCulture) + "–" +
+        return "~" + r.EstimatedUnitsMin.ToString(CultureInfo.InvariantCulture) + "-" +
                r.EstimatedUnitsMax.ToString(CultureInfo.InvariantCulture);
     }
 
@@ -590,9 +590,9 @@ internal static class StrGeneralSeatModel
 
     public static string DoctrineEffect(WarDoctrine doc) => doc switch
     {
-        WarDoctrine.TotalWar => "2 offensives at once · high-tempo push",
+        WarDoctrine.TotalWar => "2 offensives at once",
         WarDoctrine.Fortress => "2x trench speed · +35% front defense",
-        WarDoctrine.ShadowWar => "-30% OPS pool cost · covert posture",
+        WarDoctrine.ShadowWar => "-30% OPS pool cost",
         _ => "No doctrine enacted",
     };
 

@@ -100,7 +100,7 @@ internal static partial class VanillaMfdRebuild
         protected override void BuildContent()
         {
             Console.SetTabTip(0, "Inspect GDP, treasury cashflow, industrial base, manpower and donations.");
-            Console.SetTabTip(1, "Morale, every modifier in force, the live theater event and the national focus tree.");
+            Console.SetTabTip(1, "Review morale, active modifiers, the live theater event and the national focus tree.");
             Console.SetTabTip(2, "Compare active units and losses by type.");
             factionSelector = new FactionSelectorPart(Console.Root, SelectFaction);
             Console.HeaderRight(factionSelector, 176f);

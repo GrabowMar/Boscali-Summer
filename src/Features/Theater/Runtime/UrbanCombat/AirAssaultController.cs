@@ -574,7 +574,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         int aboard = mountedTroops != null ? Mathf.Max(0, mountedTroops.ammo) : 0;
         if (aboard < needed)
         {
-            NotifyDropOutcome(aircraft, HudTone.Warning, "AIR ASSAULT UNAVAILABLE", "OUT OF INFANTRY — REARM AT AIRBASE");
+            NotifyDropOutcome(aircraft, HudTone.Warning, "AIR ASSAULT UNAVAILABLE", "OUT OF INFANTRY. REARM AT AIRBASE");
             Plugin.Logger.LogInfo($"[Air Assault] Cannot deploy: {aboard} infantry remaining aboard {name}! Rearm at an airbase.");
             return;
         }
@@ -699,7 +699,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (Application.isBatchMode || launcher == null) return;
         if (!GameManager.GetLocalAircraft(out Aircraft me) || me != launcher || me.Player == null) return;
         if (HudBus.Bound) HudBus.Notice("urban.airborne", tone, title, detail);
-        else if (SceneSingleton<AircraftActionsReport>.i != null) SceneSingleton<AircraftActionsReport>.i.ReportText(title + " — " + detail, 5f);
+        else if (SceneSingleton<AircraftActionsReport>.i != null) SceneSingleton<AircraftActionsReport>.i.ReportText(title + " · " + detail, 5f);
     }
 
     private void DeployFastRope(Aircraft aircraft, MountedTroops troops, WeaponStation station)
@@ -728,7 +728,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (mode == null)
         {
             NotifyDropOutcome(aircraft, HudTone.Caution, "OUT OF ROPE RANGE",
-                $"ALT {height:0}M — NEED {FastRopePlan.MinHeight:0}-{FastRopePlan.RappelMaxHeight:0}M");
+                $"ALT {height:0}M, NEED {FastRopePlan.MinHeight:0}-{FastRopePlan.RappelMaxHeight:0}M");
             Plugin.Logger.LogInfo($"[Air Assault] {height:0} m is out of rope range: fast-rope below {FastRopePlan.FastRopeMaxHeight:0} m, rappel below {FastRopePlan.RappelMaxHeight:0} m.");
             return;
         }

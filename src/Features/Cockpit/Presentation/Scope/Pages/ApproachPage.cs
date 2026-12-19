@@ -61,7 +61,7 @@ internal sealed class ApproachPage : ScopePageBase
             {
                 case ApproachStage.Glide: env.Notice?.Invoke("ils", HudTone.Info, d.Pad ? "PAD DESCENT" : "GLIDE", DistanceWord(d.DistanceM, env.Units) + (d.Pad ? " TO PAD" : " TO THRESHOLD")); break;
                 case ApproachStage.Flare: env.Notice?.Invoke("ils", HudTone.Info, d.Pad ? "TOUCHDOWN" : "FLARE", null); break;
-                case ApproachStage.Rollout: env.Notice?.Invoke("land", HudTone.Info, "TOUCHDOWN - ROLLOUT", d.Autoland ? "BRAKES AUTO" : null); break;
+                case ApproachStage.Rollout: env.Notice?.Invoke("land", HudTone.Info, "TOUCHDOWN. ROLLOUT", d.Autoland ? "BRAKES AUTO" : null); break;
             }
         }
         bool cSpd = CautionSpeed;

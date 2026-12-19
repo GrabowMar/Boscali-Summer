@@ -76,7 +76,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                 OpsService.ApplyDefaultZoneEffect(ctx);
                 // A jammer is a loud emitter: the enemy gets a fix on the truck.
                 OpsService.RevealToEnemies(ctx.OwnerHq, ctx.SiteUnit);
-                causalSentence = $"EW truck jamming {ctx.TargetName}: radar -45% for {(int)MathF.Round(ctx.Def.DurationS)}s, truck exposed";
+                causalSentence = $"EW truck jamming {ctx.TargetName}. Radar -45% for {(int)MathF.Round(ctx.Def.DurationS)}s, truck exposed";
                 return true;
 
             case WarOpsActionId.AdNetDown:
@@ -167,14 +167,14 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         if (IsUnitInActiveOp(activeBlackouts, localSide, p.x, p.z, gt) ||
             IsZoneEffectActiveForSide(OpsDefinitions.CommsBlackoutTag, localSide, p.x, p.z, gt))
         {
-            msg = "COMMS BLACKOUT — DATALINK SEVERED";
+            msg = "COMMS BLACKOUT. DATALINK SEVERED";
             tone = HudTone.Warning;
         }
         else if (IsUnitInActiveOp(activeAdNetDown, localSide, p.x, p.z, gt) ||
             IsZoneEffectActiveForSide(OpsDefinitions.JamRadarTag, localSide, p.x, p.z, gt) ||
             IsZoneEffectActiveForSide(OpsDefinitions.AdNetDownTag, localSide, p.x, p.z, gt))
         {
-            msg = "ECM JAMMING — RADAR DEGRADED";
+            msg = "ECM JAMMING. RADAR DEGRADED";
             tone = HudTone.Warning;
         }
 
