@@ -36,6 +36,7 @@ internal static class Program
         OceanFoamFieldTests.Run();
         ContrailTests.Run();
         VapourTests.Run();
+        SpeedbrakeTests.Run();
         return TestRunner.Summary();
     }
 }
