@@ -314,10 +314,12 @@ internal static class Sa74Flash
         return (float)System.Math.Exp(-age / 0.14f) * (1f - SmoothStep(0.28f, 0.45f, age));
     }
 
-    // Staged aftermath: red firestorm dusk for minutes, ash fall from ~half a minute, winter full after fifteen minutes.
-    public static float Firestorm(float age) => SmoothStep(4f, 30f, age) * (1f - SmoothStep(240f, 720f, age));
-    public static float Fallout(float age) => SmoothStep(25f, 150f, age);
-    public static float Winter(float age) => SmoothStep(45f, 900f, age);
+    // Staged aftermath: the firestorm dusk builds after the mushroom has formed, ash fall takes minutes to spread and
+    // winter sets in over many minutes, so the first two minutes stay clear blue sky around a white cloud.
+    public static float Firestorm(float age) => SmoothStep(35f, 240f, age) * (1f - SmoothStep(360f, 1080f, age));
+    // Ash fall builds over minutes (it takes time for the debris curtain to spread), not within the first two minutes.
+    public static float Fallout(float age) => SmoothStep(45f, 420f, age);
+    public static float Winter(float age) => SmoothStep(120f, 1200f, age);
     public static float Range(float distance)
     {
         float radius = System.Math.Max(0f, distance) / 32000f;

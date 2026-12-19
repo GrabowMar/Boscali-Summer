@@ -1005,8 +1005,8 @@ internal sealed class Sa74FalloutTerrain
         float scarRadius = isWater
             ? Mathf.Clamp(zones.FireballMax * 2.4f, 3000f, 14000f)
             : isAirburst
-                ? Mathf.Clamp(Mathf.Max(zones.FireballMax * 2.2f, zones.Thermal3rdDeg * 0.45f), 3200f, 16000f)
-                : Mathf.Clamp(Mathf.Max(zones.Crater * 3.0f, zones.Thermal3rdDeg * 0.42f), 2800f, 16000f);
+                ? Mathf.Clamp(Mathf.Max(zones.FireballMax * 2.6f, zones.Thermal3rdDeg * 0.62f), 3600f, 24000f)
+                : Mathf.Clamp(Mathf.Max(zones.Crater * 3.0f, zones.Thermal3rdDeg * 0.50f), 2800f, 20000f);
 
         int cols = ScarAngularSegs + 1;
         int rows = ScarRadialRings + 1;
@@ -1184,8 +1184,8 @@ internal sealed class Sa74FalloutTerrain
         float opacity = Scalar.SmoothStep(0.35f, 2.5f, age);
         if (entry.Water) opacity *= 1f - Scalar.SmoothStep(180f, 900f, age);
         float ember = entry.Water ? 0f : Sa74Firestorm.EmberGlow(age);
-        // Once the fade-in finishes only slow ripples and the ember pulse change.
-        entry.NextUpdate = Time.time + (age < 2.5f ? 0f : .05f);
+        // Once the fade-in finishes only slow ripples and the ember pulse change; late aftermath updates are throttled.
+        entry.NextUpdate = Time.time + (age < 2.5f ? 0f : age < 120f ? .05f : .25f);
         if (entry.Water && age >= 900f)
         {
             entry.Host.SetActive(false);
