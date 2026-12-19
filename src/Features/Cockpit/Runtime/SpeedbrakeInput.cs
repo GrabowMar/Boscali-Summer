@@ -9,6 +9,8 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 
 internal static class SpeedbrakeInput
 {
+    // shortcut: only local ControlInputs.throttle is overridden, so remote clients see stock airbrake/split visuals for the local aircraft; propagate the deployed state through session sync if remote visual parity becomes required.
+
     internal sealed class ThrottleOverrideState
     {
         public ControlInputs Inputs;
@@ -56,17 +58,27 @@ internal static class SpeedbrakeInput
 
     internal static bool Managed(Aircraft aircraft)
     {
-        bool feature = separateSpeedbrake != null && separateSpeedbrake.Value;
-        bool qol = qolEnabled != null && qolEnabled.Value;
+        if (separateSpeedbrake == null || !separateSpeedbrake.Value) return false;
+        if (qolEnabled == null || !qolEnabled.Value) return false;
+        if (!MissionProfile.AllowsModule("qol")) return false;
         bool local = aircraft != null && !aircraft.disabled &&
             aircraft.cockpit != null && !aircraft.cockpit.IsDetached() &&
             GameManager.IsLocalAircraft(aircraft);
-        return SpeedbrakeRules.Managed(feature, qol, MissionProfile.AllowsModule("qol"), local);
+        return SpeedbrakeRules.Managed(true, true, true, local);
     }
 
-    private static bool AutopilotRequests(Aircraft aircraft) =>
-        ModuleServices.TryGet(out PlayerAutopilot ap) && ap != null && ap.isActiveAndEnabled && ap.RequestsAirbrake(aircraft);
+    private static bool AutopilotRequests(Aircraft aircraft)
+    {
+        if (aircraft == null) return false;
+        if (ModuleServices.TryGet(out AutopilotLandController landing) && landing != null && landing.isActiveAndEnabled && landing.IsEngagedOn(aircraft))
+        {
+            ControlInputs inputs = aircraft.GetInputs();
+            return inputs != null && inputs.throttle == 0f;
+        }
+        return ModuleServices.TryGet(out PlayerAutopilot ap) && ap != null && ap.isActiveAndEnabled && ap.RequestsAirbrake(aircraft);
+    }
 
+    // Reverse-thrust airbrake deployment (Airbrake.deployWithReverseThrust) remains a stock independent path and is not reflected by ShouldDeploy or the approach indicator.
     internal static bool ShouldDeploy(Aircraft aircraft) =>
         Managed(aircraft) && !aircraft.IsLanded() && (AutopilotRequests(aircraft) || InputHeld());
 

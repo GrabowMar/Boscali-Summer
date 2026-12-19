@@ -58,12 +58,17 @@ internal static class SpeedbrakeTests
             TestRunner.AssertEqual(SpeedbrakeTrigger.Left, SpeedbrakeRules.TriggerOf("LT"), "LT");
             TestRunner.AssertEqual(SpeedbrakeTrigger.Left, SpeedbrakeRules.TriggerOf("L2"), "L2");
             TestRunner.AssertEqual(SpeedbrakeTrigger.Left, SpeedbrakeRules.TriggerOf("joystick_left_trigger_axis"), "embedded left_trigger");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Left, SpeedbrakeRules.TriggerOf("LeftTrigger"), "LeftTrigger");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Left, SpeedbrakeRules.TriggerOf("lefttrigger"), "lefttrigger");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Left, SpeedbrakeRules.TriggerOf("  LeftTrigger  "), "padded LeftTrigger");
 
             TestRunner.AssertEqual(SpeedbrakeTrigger.Right, SpeedbrakeRules.TriggerOf("Right Trigger"), "Right Trigger");
             TestRunner.AssertEqual(SpeedbrakeTrigger.Right, SpeedbrakeRules.TriggerOf("right_trigger"), "right_trigger");
             TestRunner.AssertEqual(SpeedbrakeTrigger.Right, SpeedbrakeRules.TriggerOf("rt"), "rt");
             TestRunner.AssertEqual(SpeedbrakeTrigger.Right, SpeedbrakeRules.TriggerOf("R2"), "R2");
             TestRunner.AssertEqual(SpeedbrakeTrigger.Right, SpeedbrakeRules.TriggerOf("Gamepad Right Trigger"), "embedded right trigger");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Right, SpeedbrakeRules.TriggerOf("RightTrigger"), "RightTrigger");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Right, SpeedbrakeRules.TriggerOf("RIGHTTRIGGER"), "RIGHTTRIGGER");
 
             TestRunner.AssertEqual(SpeedbrakeTrigger.None, SpeedbrakeRules.TriggerOf("Fire"), "unknown name");
             TestRunner.AssertEqual(SpeedbrakeTrigger.None, SpeedbrakeRules.TriggerOf(""), "empty name");

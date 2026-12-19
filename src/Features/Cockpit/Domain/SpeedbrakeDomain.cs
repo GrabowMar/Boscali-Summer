@@ -45,7 +45,8 @@ internal static class SpeedbrakeRules
         if (span.Equals("lt".AsSpan(), StringComparison.OrdinalIgnoreCase) ||
             span.Equals("l2".AsSpan(), StringComparison.OrdinalIgnoreCase) ||
             span.IndexOf("left trigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0 ||
-            span.IndexOf("left_trigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0)
+            span.IndexOf("left_trigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0 ||
+            span.IndexOf("lefttrigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0)
         {
             return SpeedbrakeTrigger.Left;
         }
@@ -53,7 +54,8 @@ internal static class SpeedbrakeRules
         if (span.Equals("rt".AsSpan(), StringComparison.OrdinalIgnoreCase) ||
             span.Equals("r2".AsSpan(), StringComparison.OrdinalIgnoreCase) ||
             span.IndexOf("right trigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0 ||
-            span.IndexOf("right_trigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0)
+            span.IndexOf("right_trigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0 ||
+            span.IndexOf("righttrigger".AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0)
         {
             return SpeedbrakeTrigger.Right;
         }
