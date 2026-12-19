@@ -76,6 +76,8 @@
     <Compile Include="$(RepoSrc)/Core/Math/CloudClearance.cs" Link="Core/Math/CloudClearance.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Buildings/BuildingDamagePolicies.cs" Link="Core/Effects/Buildings/BuildingDamagePolicies.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/MissileThreatRules.cs" Link="Core/Effects/Immersion/MissileThreatRules.cs" />
+    <Compile Include="$(RepoSrc)/Core/Effects/Immersion/ContrailMath.cs" Link="Core/Effects/Immersion/ContrailMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Effects/Immersion/VapourMath.cs" Link="Core/Effects/Immersion/VapourMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Chatter/ChatterTypes.cs" Link="Core/Ai/Chatter/ChatterTypes.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/FlightTypes.cs" Link="Core/Ai/Flight/Control/FlightTypes.cs" />
@@ -184,6 +186,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/TuningDomain.cs" Link="Features/Aircraft/Domain/TuningDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AoaLimiterDomain.cs" Link="Features/Aircraft/Domain/AoaLimiterDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74EffectsDomain.cs" Link="Features/Aircraft/Domain/Sa74EffectsDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Domain.cs" Link="Features/Aircraft/Domain/Kr37Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/StationFitDomain.cs" Link="Features/Aircraft/Domain/StationFitDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardWarheadFxPolicy.cs" Link="Features/Aircraft/Domain/VanguardWarheadFxPolicy.cs" />
@@ -200,6 +203,8 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherLattices.cs" Link="Features/World/Domain/WeatherLattices.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherTape.cs" Link="Features/World/Domain/WeatherTape.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherVisualMath.cs" Link="Features/World/Domain/WeatherVisualMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/OceanSeaLayer.cs" Link="Features/World/Domain/OceanSeaLayer.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/OceanFoamField.cs" Link="Features/World/Domain/OceanFoamField.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherAudioModel.cs" Link="Features/World/Domain/WeatherAudioModel.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Visuals/CloudNoise3D.cs" Link="Features/World/Visuals/CloudNoise3D.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapTerrainField.cs" Link="Features/World/Domain/MapTerrainField.cs" />

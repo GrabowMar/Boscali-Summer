@@ -9,7 +9,7 @@ using BoscaliSummer.Features.World.Runtime;
 namespace BoscaliSummer.Features.World.Visuals;
 
 [DefaultExecutionOrder(101)]
-internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffect
+internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffect, ISeaSurfaceSampler
 {
     internal static float ForcedWind = -1f;
     internal static float ReflectionGain = 1.12f, ScatterGain = 0.72f, GustContrast = 0.50f;
@@ -20,6 +20,8 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
 
     private const int Waves = SeaState.WaveCount, CalmSlots = 8, StormCoreSlots = 4;
     private const double Anchor = 2048.0, Tau = Math.PI * 2.0;
+    private const int FoamSize = 96, FoamSweepCells = 144;
+    private const float FoamCellMetres = 36f, FoamUpdateInterval = 1f / 15f;
 
     private static readonly Color CalmGrazing = new Color(0.007f, 0.072f, 0.155f, 1f), StormGrazing = new Color(0.026f, 0.062f, 0.078f, 1f);
     private static readonly Color CalmShadow = new Color(0.002f, 0.024f, 0.068f, 1f), StormShadow = new Color(0.012f, 0.028f, 0.038f, 1f);
@@ -38,6 +40,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         WeatherSpanId = Shader.PropertyToID("_OceanWeatherSpan"),
         CalmId = Shader.PropertyToID("_OceanCalm"), WashId = Shader.PropertyToID("_OceanWash"), WashDirId = Shader.PropertyToID("_OceanWashDir"),
         StormMetaId = Shader.PropertyToID("_OceanStormMeta"), StormDeepId = Shader.PropertyToID("_OceanStormDeep"), StormCoreId = Shader.PropertyToID("_OceanStormCore"),
+        FoamFieldId = Shader.PropertyToID("_OceanFoamField"), FoamFieldTexId = Shader.PropertyToID("_OceanFoamFieldTex"),
         SkyId = Shader.PropertyToID("_OceanSky");
 
     private static readonly int[] LayerIds =
@@ -58,17 +61,29 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
     private readonly SeaSpray spray = new SeaSpray();
 
     private Material water;
-    private Shader vanillaShader;
+    private Shader vanillaShader, attachedShader;
     private int vanillaQueue;
     private Transform underlay;
     private Vector3 underlayHome;
-    private bool attached, failed;
+    private bool attached, failed, loggedAttachFailure, sprayPrewarmed;
+    private float nextAttachRetry;
 
     private readonly float[] amplitude = new float[Waves], stormAmplitude = new float[Waves];
+    private readonly float[] targetBaseAmplitude = new float[Waves], targetStormAmplitude = new float[Waves];
+    private int cachedBaseWindQ = int.MinValue, cachedStormWindQ = int.MinValue;
+    private readonly float[] targetDirectionDeg = new float[Waves];
     private readonly float[] spread = new float[Waves];
     private readonly double[] phase = new double[Waves];
     private readonly Vector2[] direction = new Vector2[Waves];
     private readonly Vector4[] waves = new Vector4[Waves], wavePhase = new Vector4[Waves];
+    private readonly OceanSwellMemory baseSwell = new OceanSwellMemory(), stormSwell = new OceanSwellMemory();
+    private readonly OceanClock clock = new OceanClock();
+    private readonly OceanWaveField waveField = new OceanWaveField();
+    private readonly OceanFoamField foamField = new OceanFoamField(FoamSize, FoamCellMetres);
+    private Texture2D foamTexture;
+    private byte[] foamBytes;
+    private int foamCursor, foamUploadedVersion = -1;
+    private float foamTimer, sampleStormBlend, lastForcedWind = -1f;
     private readonly Vector4[] calm = new Vector4[CalmSlots], calmGlobal = new Vector4[CalmSlots];
     private readonly Ship[] calmShips = new Ship[CalmSlots];
     private readonly float[] calmDistance = new float[CalmSlots];
@@ -88,7 +103,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
     internal float WaveHeight { get; private set; }
     internal bool EnhancedInteractions { get; set; } = true;
     private bool Interactions => EnhancedInteractions && settings != null && settings.OceanInteractionsEnabled.Value &&
-        water != null && water.shader == SurfaceShaderBundle.Ocean;
+        attached && water != null && attachedShader != null && water.shader == attachedShader;
 
     public string EffectId => "ocean";
 
@@ -102,19 +117,61 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
     public void ResetForScene()
     {
         ReleaseFx();
+        failed = false;
+        nextAttachRetry = 0f;
+        loggedAttachFailure = false;
+        SurfaceShaderBundle.ResetFailed();
+        CanopyShaderBundle.ResetFailed();
         seaWind = ambientWind = stormPeakWind = -1f;
         maxStormCoreStrength = lastStormIntensity = 0f;
         lastWindVec = Vector2.zero;
         lastFlashA = lastFlashB = Vector4.zero;
         headed = anchored = false;
-        calmCount = stormCoreCount = 0;
+        calmCount = stormCoreCount = shipWakeCount = 0;
+        WaveHeight = 0f;
+        baseSwell.Reset();
+        stormSwell.Reset();
+        clock.Reset(0.0);
+        waveField.Clear();
+        foamField.Clear();
+        foamCursor = 0;
+        foamTimer = 0f;
+        foamUploadedVersion = -1;
+        sampleStormBlend = 0f;
+        lastForcedWind = -1f;
+        cachedBaseWindQ = cachedStormWindQ = int.MinValue;
         Array.Clear(calmShips, 0, calmShips.Length);
         Array.Clear(stormCoresGlobal, 0, stormCoresGlobal.Length);
         Array.Clear(stormCores, 0, stormCores.Length);
         nextShips = nextLight = 0f;
     }
 
-    private void OnDestroy() => ReleaseFx();
+    public float WaveHeightAt(Vector3 localPosition)
+    {
+        if (!attached) return 0f;
+        GlobalPosition at = localPosition.ToGlobalPosition();
+        float height = waveField.SampleHeight(at.x, at.z, sampleStormBlend);
+        if (Interactions)
+        {
+            for (int i = 0; i < calmCount; i++)
+            {
+                Vector4 c = calmGlobal[i];
+                if (c.w <= 0.5f) continue;
+                double dx = at.x - c.x, dz = at.z - c.y;
+                float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+                height *= Scalar.SmoothStep(c.z, c.w, distance);
+            }
+        }
+        return Scalar.IsFinite(height) ? height : 0f;
+    }
+
+    private void OnDestroy()
+    {
+        ReleaseFx();
+        if (foamTexture != null) Destroy(foamTexture);
+        foamTexture = null;
+        foamBytes = null;
+    }
 
     public void ReleaseFx()
     {
@@ -134,6 +191,8 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         state["sprayWashes"] = spray.WashCount;
         state["shipWakes"] = shipWakeCount;
         state["oceanStormCores"] = stormCoreCount;
+        state["oceanFoamVersion"] = foamUploadedVersion;
+        state["oceanFoamEnabled"] = EnhancedInteractions && foamTexture != null && foamUploadedVersion >= 0;
     }
 
     private void LateUpdate()
@@ -149,26 +208,44 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
             return;
         }
         float dt = Time.deltaTime;
-        renderTime = (renderTime + dt) % 1000f;
-        spray.Tick(camera, Datum.LocalSeaY, WaveHeight, lastStormIntensity, lastWindVec, lastFlashA, lastFlashB,
-            calmShips, calmCount, settings.SeaSprayEnabled.Value, dt);
-        if (!settings.OceanWavesEnabled.Value || !Attach(level))
+        if (!settings.OceanWavesEnabled.Value)
         {
+            spray.Tick(camera, Datum.LocalSeaY, WaveHeight, lastStormIntensity, lastWindVec, lastFlashA, lastFlashB,
+                calmShips, calmCount, settings.SeaSprayEnabled.Value, dt, this);
+            if (attached) Release();
+            failed = false;
+            nextAttachRetry = 0f;
+            loggedAttachFailure = false;
+            return;
+        }
+        if (!Attach(level))
+        {
+            spray.Tick(camera, Datum.LocalSeaY, 0f, 0f, lastWindVec, Vector4.zero, Vector4.zero,
+                calmShips, 0, settings.SeaSprayEnabled.Value, dt, this);
             Release();
             return;
         }
         Drive(level, camera, dt);
+        spray.Tick(camera, Datum.LocalSeaY, WaveHeight, lastStormIntensity, lastWindVec, lastFlashA, lastFlashB,
+            calmShips, calmCount, settings.SeaSprayEnabled.Value, dt, this);
     }
 
     private bool Attach(LevelInfo level)
     {
         if (attached) return water != null;
-        if (failed) return false;
+        if (failed && Time.unscaledTime < nextAttachRetry) return false;
         Shader shader = CanopyShaderBundle.GetOceanShader();
         if (shader == null)
         {
+            SurfaceShaderBundle.ResetFailed();
+            CanopyShaderBundle.ResetFailed();
             failed = true;
-            logger?.LogWarning("[Weather] Ocean shader unavailable; the game's own water stays.");
+            nextAttachRetry = Time.unscaledTime + 5f;
+            if (!loggedAttachFailure)
+            {
+                loggedAttachFailure = true;
+                logger?.LogWarning("[Weather] Ocean shader unavailable; the game's own water stays.");
+            }
             return false;
         }
         MeshRenderer renderer = level.ocean != null ? level.ocean.GetComponent<MeshRenderer>() : null;
@@ -186,6 +263,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
             else if (t.name == "waves_displacement") gust = t;
         }
         vanillaShader = water.shader;
+        attachedShader = shader;
         vanillaQueue = water.renderQueue;
         water.shader = shader;
         water.renderQueue = vanillaQueue;
@@ -193,16 +271,37 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         if (foam != null) water.SetTexture("_FoamTex", foam);
         if (streak != null) water.SetTexture("_StreakTex", streak);
         if (gust != null) water.SetTexture("_GustTex", gust);
+        if (foamTexture == null)
+        {
+            foamBytes = new byte[FoamSize * FoamSize];
+            foamTexture = new Texture2D(FoamSize, FoamSize, TextureFormat.R8, false, true)
+            {
+                name = "BoscaliOceanFoam",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+        }
+        water.SetTexture(FoamFieldTexId, foamTexture);
         underlay = level.ocean.transform.Find("oceanUnderlay");
         if (underlay != null) underlayHome = underlay.localPosition;
         attached = true;
+        failed = false;
+        loggedAttachFailure = false;
         nextLight = 0f;
+        if (!sprayPrewarmed)
+        {
+            SeaSpray.Prewarm();
+            sprayPrewarmed = true;
+        }
         logger?.LogInfo($"[Weather] Ocean attached (ripples {ripple != null}, foam {foam != null}, streaks {streak != null}, gusts {gust != null}).");
         return true;
     }
 
     private void Release()
     {
+        WaveHeight = 0f;
+        if (!attached) return;
         calmCount = 0;
         shipWakeCount = 0;
         stormCoreCount = 0;
@@ -214,7 +313,10 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         Array.Clear(calmShips, 0, calmShips.Length);
         Array.Clear(stormCoresGlobal, 0, stormCoresGlobal.Length);
         Array.Clear(stormCores, 0, stormCores.Length);
-        if (!attached) return;
+        foamField.Clear();
+        foamCursor = 0;
+        foamTimer = 0f;
+        foamUploadedVersion = -1;
         if (water != null && vanillaShader != null)
         {
             water.shader = vanillaShader;
@@ -223,8 +325,8 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         if (underlay != null) underlay.localPosition = underlayHome;
         attached = false;
         water = null;
+        attachedShader = null;
         underlay = null;
-        WaveHeight = 0f;
     }
 
     private void Drive(LevelInfo level, Camera camera, float dt)
@@ -242,24 +344,25 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
             : SeaState.SeaWindFromConditions(windSpeed, level.conditions);
         seaWind = ForcedWind >= 0f ? target : SeaState.Ease(seaWind, target, dt);
 
+        double sceneTime = Time.timeSinceLevelLoadAsDouble;
+        clock.Advance(sceneTime, 0.25f);
+        renderTime = (float)clock.Now;
+
         float windDeg = windSpeed > 0.3f ? Mathf.Atan2(wind.x, wind.z) * Mathf.Rad2Deg : baseDeg;
         if (!headed)
         {
             baseDeg = windDeg;
             swellDeg = windDeg + 32f;
-            for (int i = 0; i < Waves; i++)
-            {
-                spread[i] = SeaState.DirectionOffset(i);
-                phase[i] = WeatherMath.HashRange(0x5EA5u, i, 1, 0, 0f, (float)Tau);
-            }
+            for (int i = 0; i < Waves; i++) spread[i] = SeaState.DirectionOffset(i);
             headed = true;
         }
-        else baseDeg = Mathf.MoveTowardsAngle(baseDeg, windDeg, 0.2f * dt);
-        for (int i = 0; i < Waves; i++)
+        else
         {
-            float deg = (i < SeaState.SwellCount ? swellDeg : baseDeg) + spread[i];
-            direction[i] = new Vector2(Mathf.Sin(deg * Mathf.Deg2Rad), Mathf.Cos(deg * Mathf.Deg2Rad));
+            baseDeg = Mathf.MoveTowardsAngle(baseDeg, windDeg, 0.2f * dt);
+            swellDeg = Mathf.MoveTowardsAngle(swellDeg, windDeg + 32f, 0.05f * dt);
         }
+        for (int i = 0; i < Waves; i++)
+            targetDirectionDeg[i] = (i < SeaState.SwellCount ? swellDeg : baseDeg) + spread[i];
 
         MoveAnchor(eye);
 
@@ -289,39 +392,71 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         float stormSpectrumWind = spatialWeather ? Mathf.Max(stormPeakWind, seaWind) : seaWind;
         bool hasDualSpectrum = spatialWeather && stormSpectrumWind > baseSpectrumWind + 0.05f;
 
-        SeaState.Amplitudes(baseSpectrumWind, amplitude);
-        float baseHs = SeaState.SignificantHeight(amplitude);
-        float qBase = SeaState.NormalizedSteepness(baseSpectrumWind, amplitude);
-        float qStorm = qBase;
-        float stormHs = baseHs;
+        int baseWindQ = (int)Mathf.Round(baseSpectrumWind * 4f);
+        int stormWindQ = (int)Mathf.Round(stormSpectrumWind * 4f);
+        if (baseWindQ != cachedBaseWindQ)
+        {
+            OceanSpectrum.Fill(baseWindQ * 0.25f, targetBaseAmplitude);
+            cachedBaseWindQ = baseWindQ;
+        }
         if (hasDualSpectrum)
         {
-            SeaState.Amplitudes(stormSpectrumWind, stormAmplitude);
-            stormHs = SeaState.SignificantHeight(stormAmplitude);
-            qStorm = SeaState.NormalizedSteepness(stormSpectrumWind, stormAmplitude);
+            if (stormWindQ != cachedStormWindQ)
+            {
+                OceanSpectrum.Fill(stormWindQ * 0.25f, targetStormAmplitude);
+                cachedStormWindQ = stormWindQ;
+            }
         }
         else
         {
-            Array.Copy(amplitude, stormAmplitude, Waves);
+            Array.Copy(targetBaseAmplitude, targetStormAmplitude, Waves);
+            cachedStormWindQ = int.MinValue;
         }
+
+        bool forcedChanged = ForcedWind >= 0f && Mathf.Abs(ForcedWind - lastForcedWind) > 1e-4f;
+        if (forcedChanged)
+        {
+            baseSwell.Snap(targetBaseAmplitude, targetDirectionDeg, baseSpectrumWind);
+            stormSwell.Snap(targetStormAmplitude, targetDirectionDeg, stormSpectrumWind);
+            lastForcedWind = ForcedWind;
+        }
+        if (!baseSwell.Initialized) baseSwell.Snap(targetBaseAmplitude, targetDirectionDeg, baseSpectrumWind);
+        else baseSwell.Advance(targetBaseAmplitude, targetDirectionDeg, baseSpectrumWind, dt);
+        if (!stormSwell.Initialized) stormSwell.Snap(targetStormAmplitude, targetDirectionDeg, stormSpectrumWind);
+        else stormSwell.Advance(targetStormAmplitude, targetDirectionDeg, stormSpectrumWind, dt);
+        for (int i = 0; i < Waves; i++)
+        {
+            amplitude[i] = baseSwell.Amplitudes[i];
+            stormAmplitude[i] = stormSwell.Amplitudes[i];
+            float deg = baseSwell.DirectionsDeg[i] * Mathf.Deg2Rad;
+            direction[i] = new Vector2(Mathf.Sin(deg), Mathf.Cos(deg));
+        }
+
+        float baseHs = SeaState.SignificantHeight(amplitude);
+        float stormHs = SeaState.SignificantHeight(stormAmplitude);
+        float qBase = SeaState.NormalizedSteepness(baseSpectrumWind, amplitude);
+        float qStorm = SeaState.NormalizedSteepness(stormSpectrumWind, stormAmplitude);
         float camStormT = hasDualSpectrum
             ? Mathf.Clamp01((seaWind - baseSpectrumWind) / Mathf.Max(stormSpectrumWind - baseSpectrumWind, 0.05f))
             : 0f;
+        sampleStormBlend = camStormT;
         WaveHeight = Mathf.Lerp(baseHs, stormHs, camStormT);
 
         float crest = 0f;
-        for (int i = 0; i < Waves; i++)
-        {
-            double k = Tau / SeaState.Wavelength(i);
-            phase[i] = Math.IEEERemainder(phase[i] - Math.Sqrt(9.81 * k) * dt, Tau);
-            crest += Mathf.Lerp(amplitude[i], stormAmplitude[i], camStormT);
-        }
-
+        waveField.Clear();
+        waveField.SetActiveWaves(Waves);
+        waveField.SetAnchor(anchorX, anchorZ);
         for (int i = 0; i < Waves; i++)
         {
             double length = SeaState.Wavelength(i);
-            waves[i] = new Vector4(direction[i].x, direction[i].y, (float)(Tau / length), amplitude[i]);
+            double k = Tau / length;
+            double omega = Math.Sqrt(9.81 * k);
+            double anchorPhase = k * (direction[i].x * anchorX + direction[i].y * anchorZ);
+            phase[i] = Math.IEEERemainder(OceanSpectrum.InitialPhase(i) - omega * clock.Now + anchorPhase, Tau);
+            crest += Mathf.Lerp(amplitude[i], stormAmplitude[i], camStormT);
+            waves[i] = new Vector4(direction[i].x, direction[i].y, (float)k, amplitude[i]);
             wavePhase[i] = new Vector4((float)phase[i], qBase, (float)length, stormAmplitude[i]);
+            waveField.SetWave(i, direction[i].x, direction[i].y, k, length, phase[i], amplitude[i], stormAmplitude[i], qBase, qStorm);
         }
 
         for (int i = 0; i < StormCoreSlots; i++)
@@ -363,6 +498,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         shipWakeCount = 0;
         if (interactions) AddShipWakes(spray.WashCount);
 
+        UpdateFoam(dt);
         if (Time.unscaledTime >= nextLight) { nextLight = Time.unscaledTime + 0.5f; ReadLighting(level); }
         float cover = hasSky ? sky.Cover : Mathf.Clamp01(level.conditions);
         float rain = weatherManager != null ? weatherManager.LocalRainIntensity
@@ -383,14 +519,13 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         if (!anchored)
         {
             anchorX = ax; anchorZ = az; anchored = true;
+            foamField.BindAnchor(anchorX, anchorZ);
             Array.Clear(offsetU, 0, offsetU.Length);
             Array.Clear(offsetV, 0, offsetV.Length);
             return;
         }
         double dx = ax - anchorX, dz = az - anchorZ;
         if (dx == 0 && dz == 0) return;
-        for (int i = 0; i < Waves; i++)
-            phase[i] = Math.IEEERemainder(phase[i] + Tau / SeaState.Wavelength(i) * (direction[i].x * dx + direction[i].y * dz), Tau);
         Vector2 along = Along(StreakLayer);
         for (int t = 0; t < Tile.Length; t++)
         {
@@ -405,6 +540,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
             offsetV[t] -= Math.Floor(offsetV[t]);
         }
         anchorX = ax; anchorZ = az;
+        foamField.BindAnchor(anchorX, anchorZ);
     }
 
     private Vector2 Along(int layer)
@@ -424,6 +560,87 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
             offsetU[t] -= Math.Floor(offsetU[t]);
             offsetV[t] -= Math.Floor(offsetV[t]);
         }
+    }
+
+    private void UpdateFoam(float dt)
+    {
+        if (!EnhancedInteractions || foamTexture == null) return;
+        foamTimer += dt;
+        if (foamTimer < FoamUpdateInterval) return;
+        float step = Mathf.Min(foamTimer, 0.1f);
+        foamTimer = 0f;
+        Vector2 windDir = Along(0);
+        float driftSpeed = Mathf.Max(seaWind, 2f);
+        foamField.BindAnchor(anchorX, anchorZ);
+        foamField.Advance(step, windDir.x * driftSpeed, windDir.y * driftSpeed, OceanFoamMath.DecayForWind(seaWind));
+
+        int size = foamField.Size;
+        int cellCount = foamField.CellCount;
+        int sweep = Mathf.Min(FoamSweepCells, cellCount);
+        float chop = SeaState.Steepness(seaWind);
+        float revisit = step * ((float)cellCount / Mathf.Max(sweep, 1));
+        for (int n = 0; n < sweep; n++)
+        {
+            int index = foamCursor;
+            foamCursor++;
+            if (foamCursor >= cellCount) foamCursor = 0;
+            int x = index % size, z = index / size;
+            foamField.CellCenterWorld(x, z, out float wx, out float wz);
+            float cellBlend = Mathf.Max(sampleStormBlend, StormBlendAt(wx, wz));
+            waveField.SampleSurface(wx, wz, cellBlend, out _, out float sx, out float sz, out _, out _, out _);
+            float source = OceanFoamMath.BreakerThreshold(sx * sx + sz * sz, chop, seaWind);
+            if (source > 0.001f)
+                foamField.InjectCell(x, z, Mathf.Clamp01(source * revisit * 0.65f));
+        }
+
+        for (int i = 0; i < stormCoreCount; i++)
+        {
+            Vector4 c = stormCoresGlobal[i];
+            if (c.w <= 0.02f) continue;
+            float radius = Mathf.Clamp(c.z * 0.35f, 18f, 220f);
+            foamField.InjectAt(c.x, c.y, Mathf.Clamp01(0.22f * c.w), radius);
+        }
+        if (Interactions)
+        {
+            for (int i = 0; i < calmCount; i++)
+            {
+                Ship ship = calmShips[i];
+                if (ship == null || ship.rb == null || ship.disabled) continue;
+                Vector3 velocity = ship.rb.linearVelocity;
+                float speed = new Vector2(velocity.x, velocity.z).magnitude;
+                float intensity = SeaState.ShipWakeIntensity(speed);
+                if (intensity <= 0.02f) continue;
+                Vector4 c = calmGlobal[i];
+                foamField.InjectAt(c.x, c.y, Mathf.Clamp01(0.20f * intensity), Mathf.Max(c.z * 1.2f, 10f));
+            }
+        }
+
+        if (foamField.Version == foamUploadedVersion) return;
+        foamField.CopyTo(foamBytes);
+        foamTexture.LoadRawTextureData(foamBytes);
+        foamTexture.Apply(false, false);
+        foamUploadedVersion = foamField.Version;
+    }
+
+    private float StormBlendAt(float worldX, float worldZ)
+    {
+        float blend = 0f;
+        for (int i = 0; i < stormCoreCount; i++)
+        {
+            Vector4 c = stormCoresGlobal[i];
+            if (c.w <= 0.01f || c.z <= 100f) continue;
+            double dx = worldX - c.x, dz = worldZ - c.y;
+            float d2 = (float)(dx * dx + dz * dz);
+            float ring = c.z;
+            float core2 = 0.4225f * ring * ring;
+            float coreFoot = Mathf.Exp(-d2 / Mathf.Max(core2, 1f)) * c.w;
+            float ringWidth = Mathf.Max(0.28f * ring, 1f);
+            float dr = (Mathf.Sqrt(d2) - ring) / ringWidth;
+            float outflow = Mathf.Exp(-dr * dr) * c.w;
+            float local = Mathf.Max(coreFoot, outflow);
+            if (local > blend) blend = local;
+        }
+        return Mathf.Clamp01(blend);
     }
 
     private void FindShips(Camera camera)
@@ -544,6 +761,10 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
             hasDualSpectrum ? SeaState.Streaks(stormSpectrumWind) : 0f));
         water.SetColor(StormDeepId, StormDeep);
         water.SetVector(AnchorId, new Vector4((float)anchorX, (float)anchorZ, 0f, 0f));
+        float foamOn = EnhancedInteractions && foamTexture != null && foamUploadedVersion >= 0 ? 1f : 0f;
+        float foamInvSpan = 1f / (foamField.Size * foamField.CellMetres);
+        water.SetVector(FoamFieldId, new Vector4(
+            (float)((double)foamField.OriginX - anchorX), (float)((double)foamField.OriginZ - anchorZ), foamInvSpan, foamOn));
         float dispStart = Mathf.Lerp(DisplaceStart, 1350f, uploadStorm);
         float dispEnd = Mathf.Lerp(DisplaceEnd, 3400f, uploadStorm);
         water.SetVector(DispId, new Vector4(dispStart, dispEnd, renderTime, Interactions ? 1f : 0f));

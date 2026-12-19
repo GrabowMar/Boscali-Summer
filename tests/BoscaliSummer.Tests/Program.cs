@@ -32,6 +32,10 @@ internal static class Program
         VanguardOrdnanceTests.Run();
         DroneInventoryTests.Run();
         AudioSystemTests.Run();
+        OceanDomainTests.Run();
+        OceanFoamFieldTests.Run();
+        ContrailTests.Run();
+        VapourTests.Run();
         return TestRunner.Summary();
     }
 }

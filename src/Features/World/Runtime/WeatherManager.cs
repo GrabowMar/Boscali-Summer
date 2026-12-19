@@ -58,6 +58,9 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     // Native targets sample up to 14 km from the camera; on the live field that would evict its storm/cumulus neighbourhoods each second.
     private readonly WeatherField nativeField = new WeatherField();
     private const float NearSampleMetres = 5f;
+    private const int PrewarmOcean = 1;
+    private const int PrewarmTerrain = 2;
+    private const int PrewarmCanopy = 4;
     private WeatherKey fieldKey;
     private float nextFieldUpdate;
     private bool fieldReady;
@@ -92,6 +95,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private bool lightningSuspended;
     private readonly SkyPhenomena phenomena = new SkyPhenomena();
     private bool prewarmAttempted;
+    private int prewarmMask;
     private int canopyDrawnFrames;
     private readonly CanopyShaderDressing canopyShader = new CanopyShaderDressing();
     private readonly CanopySceneCopy canopyScene = new CanopySceneCopy();
@@ -248,6 +252,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         canopyScene.Dispose();
         canopyShaderLogged = false;
         canopyDrawnFrames = 0;
+        prewarmAttempted = false;
+        prewarmMask = 0;
         nextShelterCheck = 0f;
         rainExposure = 1f;
         heightAboveGround = 0f;
@@ -563,17 +569,37 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     private void TryPrewarmShaders()
     {
-        if (prewarmAttempted || Application.isBatchMode || settings == null || !IsEnabled)
+        if (Application.isBatchMode || settings == null || !IsEnabled)
             return;
+        int demand = (settings.OceanWavesEnabled.Value ? PrewarmOcean : 0) |
+            (settings.TerrainRainEnabled.Value ? PrewarmTerrain : 0) |
+            (settings.CanopyRainEnabled.Value && settings.CanopyShaderEnabled.Value ? PrewarmCanopy : 0);
+        if (demand == 0)
+        {
+            // Nothing requested yet; keep the latch clear so enabling ocean/terrain/canopy later can prewarm.
+            WeatherVolumeDressing.WarmNoise();
+            prewarmAttempted = false;
+            prewarmMask = 0;
+            return;
+        }
+        if (prewarmAttempted && demand == prewarmMask) return;
         WeatherVolumeDressing.WarmNoise();
-        if (!settings.OceanWavesEnabled.Value && !settings.TerrainRainEnabled.Value &&
-            !(settings.CanopyRainEnabled.Value && settings.CanopyShaderEnabled.Value))
-            return;
+        prewarmMask = demand;
         prewarmAttempted = true;
+        // A changed feature set may enable a shader whose earlier load failed; only failed caches are cleared.
+        CanopyShaderBundle.ResetFailed();
+        SurfaceShaderBundle.ResetFailed();
         try
         {
             long ms = CanopyShaderBundle.Prewarm();
-            logger?.LogInfo("[Weather] Shader prewarm: targeted blits took " + ms + " ms.");
+            if (ms < 0)
+            {
+                logger?.LogWarning("[Weather] Shader prewarm failed: no shader assets were warmed.");
+            }
+            else if (ms > 0)
+            {
+                logger?.LogInfo("[Weather] Shader prewarm: targeted blits took " + ms + " ms.");
+            }
         }
         catch (Exception e)
         {

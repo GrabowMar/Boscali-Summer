@@ -98,6 +98,7 @@ internal sealed class WorldModule : FeatureModule
 
         OceanDressing ocean = ctx.AddSceneService<OceanDressing>(20);
         ocean.Configure(weatherSettings, weather, ctx.Logger);
+        ctx.AddClientEffect(ocean);
         ctx.AddService(weather);
 
         ctx.AddNetMessage<WeatherSyncMessage>(WeatherNet.Write, WeatherNet.Read, onClient: weatherNet.ReceiveWeatherSync);

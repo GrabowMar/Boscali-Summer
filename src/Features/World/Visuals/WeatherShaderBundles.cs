@@ -47,6 +47,49 @@ internal static class CanopyShaderBundle
         return warmed > 0 ? watch.ElapsedMilliseconds : -1;
     }
 
+    // Drops a failed load so a later prewarm/get can retry; a working bundle or shader is left untouched.
+    internal static void ResetFailed()
+    {
+        if (HasLoadedAsset()) return;
+        if (!attempted && !prewarmed && bundle == null) return;
+        try
+        {
+            // AssetStore caches failed (null) bundles too: evict the failure entry so a retry can reload.
+            AssetStore.ReleaseBundle(ResourceName, true);
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("CanopyShaderBundle.ResetFailed", ex);
+        }
+        ClearLoadedAssets();
+        bundle = null;
+        attempted = false;
+        prewarmed = false;
+    }
+
+    // Any surviving asset means the bundle loaded something usable; never unload a working bundle.
+    private static bool HasLoadedAsset() =>
+        shader != null || terrainShader != null || terrainSnowShader != null ||
+        updateShader != null || flightCloudShader != null || flightCloudCompositeShader != null ||
+        cloudPhaseMask != null || sunShaftsShader != null || sunDiscShader != null ||
+        skyGlowShader != null || oceanShader != null;
+
+    // Clears stale or partially loaded references so a retry cannot return assets from a released bundle.
+    private static void ClearLoadedAssets()
+    {
+        shader = null;
+        terrainShader = null;
+        terrainSnowShader = null;
+        updateShader = null;
+        flightCloudShader = null;
+        flightCloudCompositeShader = null;
+        cloudPhaseMask = null;
+        sunShaftsShader = null;
+        sunDiscShader = null;
+        skyGlowShader = null;
+        oceanShader = null;
+    }
+
     private static bool WarmOne(Shader target)
     {
         if (target == null || !target.isSupported) return false;
@@ -126,15 +169,24 @@ internal static class CanopyShaderBundle
                     if (shaders[i] != null && shaders[i].name == "Boscali/Ocean" && shaders[i].isSupported) oceanShader = shaders[i];
                 }
             }
-            if (shader != null || terrainShader != null || updateShader != null || flightCloudShader != null)
-                return shader;
+            if (HasLoadedAsset()) return shader;
             AssetStore.ReleaseBundle(ResourceName, true);
+            ClearLoadedAssets();
             bundle = null;
         }
         catch (Exception e)
         {
             Debug.LogWarning("[BoscaliSummer] Canopy shader bundle load failed: " + e.Message);
-            shader = null;
+            ClearLoadedAssets();
+            try
+            {
+                AssetStore.ReleaseBundle(ResourceName, true);
+            }
+            catch (Exception releaseError)
+            {
+                ModLog.WarnOnce("CanopyShaderBundle.LoadFailed", releaseError);
+            }
+            bundle = null;
         }
 
         return shader;
@@ -149,6 +201,28 @@ internal static class SurfaceShaderBundle
 
     internal static Shader Ocean { get { Load(); return ocean; } }
 
+    // Drops a failed load so OceanDressing can retry after a scene reset; a working shader is left untouched.
+    internal static void ResetFailed()
+    {
+        if (ocean != null || !attempted) return;
+        ReleaseFailedBundle("SurfaceShaderBundle.ResetFailed");
+        ocean = null;
+        attempted = false;
+    }
+
+    private static void ReleaseFailedBundle(string key)
+    {
+        try
+        {
+            // AssetStore caches failed (null) bundles too: evict the failure entry so a retry can reload.
+            AssetStore.ReleaseBundle(Resource, true);
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce(key, ex);
+        }
+    }
+
     private static void Load()
     {
         if (attempted || Application.isBatchMode) return;
@@ -160,12 +234,13 @@ internal static class SurfaceShaderBundle
             foreach (Shader s in bundle.LoadAllAssets<Shader>())
                 if (s != null && s.isSupported && s.name == "Boscali/Ocean") ocean = s;
             if (ocean != null) return;
-            AssetStore.ReleaseBundle(Resource, true);
+            ocean = null;
+            ReleaseFailedBundle("SurfaceShaderBundle.Unload");
         }
         catch (Exception error)
         {
             ocean = null;
-            AssetStore.ReleaseBundle(Resource, true);
+            ReleaseFailedBundle("SurfaceShaderBundle.LoadFailed");
             Debug.LogWarning("[BoscaliSummer] Surface assets unavailable: " + error.Message);
         }
     }

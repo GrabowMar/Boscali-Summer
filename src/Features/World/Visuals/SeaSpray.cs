@@ -5,6 +5,13 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+internal interface ISeaSurfaceSampler
+{
+    // Height above mean sea level at a local world position, including the same calm-ring
+    // attenuation the ocean shader applies around ships. Returns 0 when unavailable.
+    float WaveHeightAt(Vector3 localPosition);
+}
+
 internal sealed class SeaSpray
 {
     private const int MaxParticles = 1400, MaxWash = 4, MaxWake = 700, MaxSpindrift = 240, MaxTrackedMissiles = 8, MaxBowSlots = 8;
@@ -29,7 +36,9 @@ internal sealed class SeaSpray
     private readonly float[] prevMissileCarry = new float[MaxTrackedMissiles];
     private readonly float[] prevMissileWakeRun = new float[MaxTrackedMissiles];
     private int trackedMissileCount;
-    private float nextMissileScan, spindriftCarry, bowClock;
+    private float nextMissileScan, spindriftCarry, bowClock, nextCarryPrune;
+    private readonly List<int> staleKeys = new List<int>();
+    private readonly HashSet<int> activeCarryIds = new HashSet<int>();
     private uint noise = 0x9E3779B9u;
 
     internal readonly Vector4[] Wash = new Vector4[MaxWash];
@@ -41,11 +50,11 @@ internal sealed class SeaSpray
     internal int SpindriftParticles => spindrift != null ? spindrift.particleCount : 0;
 
     internal void Tick(Camera camera, float seaY, float waveHeight, float stormIntensity, Vector2 windVelocity,
-        Vector4 flashA, Vector4 flashB, Ship[] ships, int shipCount, bool emit, float dt)
+        Vector4 flashA, Vector4 flashB, Ship[] ships, int shipCount, bool emit, float dt, ISeaSurfaceSampler surface)
     {
         WashCount = 0;
         Strongest = 0f;
-        bowClock = (bowClock + dt) % 1000f;
+        bowClock = (bowClock + dt) % 10000f;
         if (camera == null) return;
         Vector3 eye = camera.transform.position;
         Color foam = WakeTint(waveHeight);
@@ -69,16 +78,17 @@ internal sealed class SeaSpray
                 if (wash > 0.01f) AddWash(plane, at, flat, radius, height, speed, wash);
                 float spray = SeaState.SprayIntensity(height, speed, radius);
                 Strongest = Mathf.Max(Strongest, spray);
-                if (emit && spray > 0.01f) Emit(plane, at, flat, velocity, radius, seaY, spray, dt);
-                if (emit && wash > 0.05f && speed > 15f && foam.a > 0.02f) DropWake(plane, at, flat, radius, seaY, wash, speed, foam, dt);
+                if (emit && spray > 0.01f) Emit(plane, at, flat, velocity, radius, seaY, spray, dt, surface);
+                if (emit && wash > 0.05f && speed > 15f && foam.a > 0.02f) DropWake(plane, at, flat, radius, seaY, wash, speed, foam, dt, surface);
             }
         }
 
         if (emit)
         {
-            TickSpindrift(eye, seaY, waveHeight, stormIntensity, windVelocity, flashA, flashB, dt);
-            TickShipBowSpray(eye, seaY, waveHeight, stormIntensity, ships, shipCount, dt);
-            TickMissileSpray(eye, seaY, foam, dt);
+            TickSpindrift(eye, seaY, waveHeight, stormIntensity, windVelocity, flashA, flashB, dt, surface);
+            TickShipBowSpray(eye, seaY, waveHeight, stormIntensity, ships, shipCount, dt, surface);
+            TickMissileSpray(eye, seaY, foam, dt, surface);
+            PruneCarry(aircraft);
         }
         else if (spindriftRoot != null && spindriftRoot.activeSelf && spindrift != null && spindrift.particleCount == 0)
         {
@@ -88,6 +98,40 @@ internal sealed class SeaSpray
         if (!emit && root != null && root.activeSelf && system.particleCount == 0 &&
             (wake == null || wake.particleCount == 0) && (spindrift == null || spindrift.particleCount == 0))
             root.SetActive(false);
+    }
+
+    private static float SurfaceHeight(ISeaSurfaceSampler surface, float x, float z) =>
+        surface != null ? surface.WaveHeightAt(new Vector3(x, 0f, z)) : 0f;
+
+    private void PruneCarry(List<Aircraft> aircraft)
+    {
+        if (Time.unscaledTime < nextCarryPrune) return;
+        nextCarryPrune = Time.unscaledTime + 5f;
+        if (carry.Count == 0 && wakeRun.Count == 0) return;
+        if (aircraft == null || aircraft.Count == 0)
+        {
+            carry.Clear();
+            wakeRun.Clear();
+            activeCarryIds.Clear();
+            return;
+        }
+        activeCarryIds.Clear();
+        for (int i = 0; i < aircraft.Count; i++)
+        {
+            Aircraft plane = aircraft[i];
+            if (plane != null) activeCarryIds.Add(plane.GetInstanceID());
+        }
+        PruneOne(carry);
+        PruneOne(wakeRun);
+    }
+
+    private void PruneOne(Dictionary<int, float> table)
+    {
+        if (table.Count == 0) return;
+        staleKeys.Clear();
+        foreach (KeyValuePair<int, float> pair in table)
+            if (!activeCarryIds.Contains(pair.Key)) staleKeys.Add(pair.Key);
+        for (int i = 0; i < staleKeys.Count; i++) table.Remove(staleKeys[i]);
     }
 
     private void AddWash(Aircraft plane, Vector3 at, Vector2 flat, float radius, float height, float speed, float strength)
@@ -115,7 +159,8 @@ internal sealed class SeaSpray
         if (wake != null && !wake.isPlaying) wake.Play();
     }
 
-    private void Emit(Aircraft plane, Vector3 at, Vector2 flat, Vector3 velocity, float radius, float seaY, float spray, float dt)
+    private void Emit(Aircraft plane, Vector3 at, Vector2 flat, Vector3 velocity, float radius, float seaY, float spray, float dt,
+        ISeaSurfaceSampler surface)
     {
         if (!Ensure()) return;
         ActivateRoot();
@@ -130,7 +175,10 @@ internal sealed class SeaSpray
         for (int n = 0; n < count; n++)
         {
             float back = Next(0.05f, 0.3f);
-            Vector3 point = new Vector3(at.x - flat.x * back, seaY + 0.4f, at.z - flat.y * back) + Next(-0.75f, 0.75f) * radius * right;
+            float side = Next(-0.75f, 0.75f) * radius;
+            float px = at.x - flat.x * back + right.x * side;
+            float pz = at.z - flat.y * back + right.z * side;
+            Vector3 point = new Vector3(px, seaY + SurfaceHeight(surface, px, pz) + 0.4f, pz);
             Vector3 kick = (0.5f + spray) * Next(4f, 10f) * Vector3.up + new Vector3(velocity.x, 0f, velocity.z) * Next(0.04f, 0.14f)
                 + right * Next(-5f, 5f);
             system.Emit(new ParticleSystem.EmitParams
@@ -155,7 +203,8 @@ internal sealed class SeaSpray
         return c;
     }
 
-    private void DropWake(Aircraft plane, Vector3 at, Vector2 flat, float radius, float seaY, float strength, float speed, Color foam, float dt)
+    private void DropWake(Aircraft plane, Vector3 at, Vector2 flat, float radius, float seaY, float strength, float speed, Color foam, float dt,
+        ISeaSurfaceSampler surface)
     {
         if (!Ensure() || wake == null) return;
         ActivateRoot();
@@ -171,7 +220,10 @@ internal sealed class SeaSpray
         Transform datum = Datum.origin;
         for (int side = -1; side <= 1; side++)
         {
-            Vector3 point = new Vector3(at.x, seaY + 0.3f, at.z) + right * (side * radius * 0.35f + Next(-1f, 1f));
+            float offset = side * radius * 0.35f + Next(-1f, 1f);
+            float px = at.x + right.x * offset;
+            float pz = at.z + right.z * offset;
+            Vector3 point = new Vector3(px, seaY + SurfaceHeight(surface, px, pz) + 0.3f, pz);
             foam.a = strength * fade * (side == 0 ? 0.85f : 0.55f) * Next(0.7f, 1f);
             wake.Emit(new ParticleSystem.EmitParams
             {
@@ -187,7 +239,7 @@ internal sealed class SeaSpray
     }
 
     private void TickSpindrift(Vector3 eye, float seaY, float waveHeight, float stormIntensity, Vector2 windVelocity,
-        Vector4 flashA, Vector4 flashB, float dt)
+        Vector4 flashA, Vector4 flashB, float dt, ISeaSurfaceSampler surface)
     {
         float alt = eye.y - seaY;
         bool active = alt >= -0.5f && alt < SpindriftCeiling && stormIntensity > 0.20f;
@@ -229,7 +281,8 @@ internal sealed class SeaSpray
             float ang = Next(0f, Mathf.PI * 2f);
             float ox = Mathf.Cos(ang) * dist + windDir.x * 25f;
             float oz = Mathf.Sin(ang) * dist + windDir.y * 25f;
-            Vector3 point = new Vector3(eye.x + ox, seaY + Next(0.8f, 0.8f + crestSpan), eye.z + oz);
+            float px = eye.x + ox, pz = eye.z + oz;
+            Vector3 point = new Vector3(px, seaY + SurfaceHeight(surface, px, pz) + Next(0.8f, 0.8f + crestSpan), pz);
             Vector3 vel = new Vector3(
                 windDir.x * driftSpeed + right.x * Next(-2.5f, 2.5f),
                 Next(0.3f, 1.0f),
@@ -248,7 +301,8 @@ internal sealed class SeaSpray
         }
     }
 
-    private void TickShipBowSpray(Vector3 eye, float seaY, float waveHeight, float stormIntensity, Ship[] ships, int shipCount, float dt)
+    private void TickShipBowSpray(Vector3 eye, float seaY, float waveHeight, float stormIntensity, Ship[] ships, int shipCount, float dt,
+        ISeaSurfaceSampler surface)
     {
         if (ships == null || shipCount <= 0 || (waveHeight <= 1.4f && stormIntensity <= 0.2f)) return;
         int emittedShips = 0;
@@ -279,11 +333,13 @@ internal sealed class SeaSpray
             Vector2 fwd = flat / speed;
             Vector3 right = new Vector3(fwd.y, 0f, -fwd.x);
             float radius = Mathf.Max(ship.maxRadius, 6f);
-            Vector3 bowPos = new Vector3(pos.x + fwd.x * radius * 0.85f, seaY + 0.6f, pos.z + fwd.y * radius * 0.85f);
+            float bowX = pos.x + fwd.x * radius * 0.85f, bowZ = pos.z + fwd.y * radius * 0.85f;
             for (int n = 0; n < count; n++)
             {
                 float side = n % 2 == 0 ? 1f : -1f;
-                Vector3 p = bowPos + right * (side * Next(1.2f, radius * 0.16f));
+                float across = side * Next(1.2f, radius * 0.16f);
+                float px = bowX + right.x * across, pz = bowZ + right.z * across;
+                Vector3 p = new Vector3(px, seaY + SurfaceHeight(surface, px, pz) + 0.6f, pz);
                 Vector3 kick = Vector3.up * Next(3.5f, 8.5f) * (0.5f + 0.6f * bow)
                     + right * (side * Next(3.0f, 7.5f))
                     + new Vector3(fwd.x, 0f, fwd.y) * (speed * Next(0.25f, 0.55f));
@@ -301,7 +357,7 @@ internal sealed class SeaSpray
         }
     }
 
-    private void TickMissileSpray(Vector3 eye, float seaY, Color foam, float dt)
+    private void TickMissileSpray(Vector3 eye, float seaY, Color foam, float dt, ISeaSurfaceSampler surface)
     {
         if (Time.unscaledTime >= nextMissileScan)
         {
@@ -337,7 +393,10 @@ internal sealed class SeaSpray
             for (int n = 0; n < count; n++)
             {
                 float back = Next(0.02f, 0.12f);
-                Vector3 p = new Vector3(at.x - flat.x * back, seaY + 0.35f, at.z - flat.y * back) + right * Next(-1.8f, 1.8f);
+                float side = Next(-1.8f, 1.8f);
+                float px = at.x - flat.x * back + right.x * side;
+                float pz = at.z - flat.y * back + right.z * side;
+                Vector3 p = new Vector3(px, seaY + SurfaceHeight(surface, px, pz) + 0.35f, pz);
                 Vector3 kick = Vector3.up * Next(4.5f, 11f) * (0.5f + 0.6f * spray)
                     + right * Next(-4.5f, 4.5f)
                     + new Vector3(dir.x, 0f, dir.y) * (speed * Next(0.03f, 0.08f));
@@ -364,7 +423,7 @@ internal sealed class SeaSpray
                     wf.a *= spray * 0.7f;
                     wake.Emit(new ParticleSystem.EmitParams
                     {
-                        position = datum.InverseTransformPoint(new Vector3(at.x, seaY + 0.25f, at.z)),
+                        position = datum.InverseTransformPoint(new Vector3(at.x, seaY + SurfaceHeight(surface, at.x, at.z) + 0.25f, at.z)),
                         velocity = datum.InverseTransformDirection(right * Next(-1.5f, 1.5f)),
                         startSize = spacing * Next(0.9f, 1.4f),
                         startLifetime = Next(5f, 8f),
@@ -459,6 +518,8 @@ internal sealed class SeaSpray
     {
         if (system != null) return true;
         if (failed) return false;
+        if (root != null || spindriftRoot != null || material != null || texture != null || wakeMaterial != null || wakeTexture != null)
+            ReleaseObjects();
         material = GameSprayMaterial();
         if (material == null)
         {
@@ -590,25 +651,40 @@ internal sealed class SeaSpray
         wake.Play();
     }
 
-    private static Material cachedSpraySource;
+    private static System.WeakReference<Material> cachedSpraySource;
+
+    internal static void Prewarm() => WarmSource();
+
+    private static bool TryGetCachedSource(out Material source)
+    {
+        System.WeakReference<Material> cached = cachedSpraySource;
+        if (cached != null && cached.TryGetTarget(out source) && source != null) return true;
+        cachedSpraySource = null;
+        source = null;
+        return false;
+    }
+
+    private static void WarmSource()
+    {
+        if (TryGetCachedSource(out _)) return;
+        Material[] all = Resources.FindObjectsOfTypeAll<Material>();
+        if (all == null) return;
+        for (int i = 0; i < all.Length; i++)
+        {
+            Material candidate = all[i];
+            if (candidate != null && candidate.name == "WaterSpray")
+            {
+                cachedSpraySource = new System.WeakReference<Material>(candidate);
+                return;
+            }
+        }
+    }
 
     private static Material GameSprayMaterial()
     {
-        if (cachedSpraySource == null)
-        {
-            Material[] all = Resources.FindObjectsOfTypeAll<Material>();
-            for (int i = 0; i < all.Length; i++)
-            {
-                if (all[i] != null && all[i].name == "WaterSpray")
-                {
-                    cachedSpraySource = all[i];
-                    break;
-                }
-            }
-        }
-        return cachedSpraySource != null
-            ? new Material(cachedSpraySource) { name = "BoscaliSeaSpray", hideFlags = HideFlags.HideAndDontSave }
-            : null;
+        WarmSource();
+        if (!TryGetCachedSource(out Material source)) return null;
+        return new Material(source) { name = "BoscaliSeaSpray", hideFlags = HideFlags.HideAndDontSave };
     }
 
     private static Texture2D LaceTexture()
@@ -649,28 +725,39 @@ internal sealed class SeaSpray
         return t;
     }
 
-    internal void Reset()
+    private void ReleaseObjects()
     {
-        WashCount = 0;
-        Strongest = 0f;
-        trackedMissileCount = 0;
-        nextMissileScan = spindriftCarry = bowClock = 0f;
-        System.Array.Clear(trackedMissiles, 0, trackedMissiles.Length);
-        System.Array.Clear(trackedMissileIds, 0, trackedMissileIds.Length);
-        System.Array.Clear(trackedMissileCarry, 0, trackedMissileCarry.Length);
-        System.Array.Clear(trackedMissileWakeRun, 0, trackedMissileWakeRun.Length);
-        System.Array.Clear(trackedMissileDist2, 0, trackedMissileDist2.Length);
-        System.Array.Clear(bowIds, 0, bowIds.Length);
-        System.Array.Clear(bowCarry, 0, bowCarry.Length);
-        carry.Clear();
-        wakeRun.Clear();
         if (root != null) Object.Destroy(root);
+        else if (spindriftRoot != null) Object.Destroy(spindriftRoot);
         if (material != null) Object.Destroy(material);
         if (texture != null) Object.Destroy(texture);
         if (wakeMaterial != null) Object.Destroy(wakeMaterial);
         if (wakeTexture != null) Object.Destroy(wakeTexture);
         root = null; spindriftRoot = null; system = null; material = null; texture = null;
         wake = null; spindrift = null; wakeMaterial = null; wakeTexture = null;
+    }
+
+    internal void Reset()
+    {
+        WashCount = 0;
+        Strongest = 0f;
+        trackedMissileCount = 0;
+        nextMissileScan = spindriftCarry = bowClock = nextCarryPrune = 0f;
+        staleKeys.Clear();
+        activeCarryIds.Clear();
+        System.Array.Clear(trackedMissiles, 0, trackedMissiles.Length);
+        System.Array.Clear(trackedMissileIds, 0, trackedMissileIds.Length);
+        System.Array.Clear(trackedMissileCarry, 0, trackedMissileCarry.Length);
+        System.Array.Clear(trackedMissileWakeRun, 0, trackedMissileWakeRun.Length);
+        System.Array.Clear(trackedMissileDist2, 0, trackedMissileDist2.Length);
+        System.Array.Clear(prevMissileIds, 0, prevMissileIds.Length);
+        System.Array.Clear(prevMissileCarry, 0, prevMissileCarry.Length);
+        System.Array.Clear(prevMissileWakeRun, 0, prevMissileWakeRun.Length);
+        System.Array.Clear(bowIds, 0, bowIds.Length);
+        System.Array.Clear(bowCarry, 0, bowCarry.Length);
+        carry.Clear();
+        wakeRun.Clear();
+        ReleaseObjects();
         failed = false;
     }
 }
