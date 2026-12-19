@@ -127,7 +127,8 @@ internal sealed class CloudMaps
 internal sealed class CloudCache : IDisposable
 {
     private const int Volumes = 4, Across = 256;
-    private static readonly int[] Slices = { 96, 80, 64, 48 };
+    private static readonly int[] BaseSlices = { 96, 80, 64, 48 };
+    private readonly int[] slices = new int[Volumes];
     private static readonly int[] FlightShapeCap = { 6, 3, 2, 1 }, FlightLightCap = { 4, 2, 1, 1 };
     private static readonly int[] WeatherShapeCap = { 16, 14, 12, 10 }, WeatherLightCap = { 10, 8, 8, 6 };
     private static readonly int[] CutBurstShape = { 96, 80, 32, 24 }, CutBurstLight = { 48, 40, 24, 16 };
@@ -150,7 +151,13 @@ internal sealed class CloudCache : IDisposable
     private Vector3 centre, lastBakeCentre, lastSunDir = Vector3.up;
     private float lastTapeOffset, lastHeroSig, cacheSpan = CloudCacheAltitude.FullSpan;
     private int lastBlastRev = -1;
+    private Material passOwner;
+    private int shapePass = -1, lightPass = -1;
+    private float nextAllocateAttempt;
     private bool valid;
+
+    // Bytes held by the four RG16 shape and four RG16 light volumes; reported with the rest of the cloud renderer's targets.
+    internal long VramBytes { get; private set; }
 
     internal void Invalidate()
     {
@@ -170,8 +177,14 @@ internal sealed class CloudCache : IDisposable
     internal void Bake(Material march, Vector3 cameraGlobal, bool rebuild, Vector3 sunDirection,
         float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, bool fogActive)
     {
-        int shapePass = march.FindPass("CloudCacheShape"), lightPass = march.FindPass("CloudCacheLight");
-        if (shapePass < 0 || lightPass < 0 || !Ensure()) return;
+        if (!Ensure()) return;
+        if (!ReferenceEquals(march, passOwner))
+        {
+            passOwner = march;
+            shapePass = march != null ? march.FindPass("CloudCacheShape") : -1;
+            lightPass = march != null ? march.FindPass("CloudCacheLight") : -1;
+        }
+        if (shapePass < 0 || lightPass < 0) return;
         bool whole = rebuild || !valid || (cameraGlobal - centre).sqrMagnitude > 1200f * 1200f;
         float moved = valid ? (cameraGlobal - lastBakeCentre).magnitude : 0f;
         bool sunTurned = valid && Vector3.Dot(sunDirection, lastSunDir) < 0.99996f;
@@ -187,6 +200,20 @@ internal sealed class CloudCache : IDisposable
             cacheSpan = nextSpan;
             whole = true;
         }
+        // Nothing changed and no cascade owes work: skip shader global uploads and the command buffer pass.
+        if (!whole && !weatherChanged && !sunTurned && moved <= 0f && Mathf.Abs(nextSpan - cacheSpan) <= 1f)
+        {
+            bool idle = true;
+            for (int c = 0; c < Volumes; c++)
+            {
+                if (shapeOwed[c] != 0 || lightOwed[c] != 0 || cutPending[c] || weatherPending[c])
+                {
+                    idle = false;
+                    break;
+                }
+            }
+            if (idle) return;
+        }
         minY -= 300f;
         float maxY = rawMaxY + 300f;
 
@@ -197,7 +224,7 @@ internal sealed class CloudCache : IDisposable
             {
                 cutPending[c] = true;
                 weatherPending[c] = false;
-                shapeOwed[c] = Slices[c];
+                shapeOwed[c] = slices[c];
                 lightOwed[c] = light[c].volumeDepth;
                 shapeNext[c] = lightNext[c] = 0;
                 moveAccum[c] = 0f;
@@ -212,7 +239,7 @@ internal sealed class CloudCache : IDisposable
                 for (int c = 0; c < Volumes; c++)
                 {
                     weatherPending[c] = true;
-                    shapeOwed[c] = Slices[c];
+                    shapeOwed[c] = slices[c];
                     lightOwed[c] = light[c].volumeDepth;
                 }
             }
@@ -231,7 +258,7 @@ internal sealed class CloudCache : IDisposable
                     float texelStep = Spans[c] / Across * (c == 0 ? 1.25f : 0.65f);
                     if (moveAccum[c] >= texelStep)
                     {
-                        shapeOwed[c] = Slices[c];
+                        shapeOwed[c] = slices[c];
                         lightOwed[c] = light[c].volumeDepth;
                         moveAccum[c] = 0f;
                     }
@@ -259,9 +286,9 @@ internal sealed class CloudCache : IDisposable
             bool isCut = cutPending[c];
             if (shapeOwed[c] > 0)
             {
-                int bakesLeft = isCut ? CutBurstShape[c] : (weatherPending[c] ? WeatherShapeCap[c] : (c == 0 && moved > 4f ? 8 : FlightShapeCap[c]));
-                int clearsLeft = isCut ? Slices[c] : 32;
-                int depth = Slices[c];
+                int bakesLeft = isCut ? Math.Min(CutBurstShape[c], slices[c]) : (weatherPending[c] ? WeatherShapeCap[c] : (c == 0 && moved > 4f ? 8 : FlightShapeCap[c]));
+                int clearsLeft = isCut ? slices[c] : 32;
+                int depth = slices[c];
                 while (shapeOwed[c] > 0 && bakesLeft > 0)
                 {
                     int s = shapeNext[c];
@@ -291,7 +318,7 @@ internal sealed class CloudCache : IDisposable
             if (lightOwed[c] > 0 && (!isCut || shapeOwed[c] == 0))
             {
                 int depth = light[c].volumeDepth;
-                int bakesLeft = isCut ? CutBurstLight[c] : (weatherPending[c] ? WeatherLightCap[c] : (c == 0 && moved > 4f ? 5 : FlightLightCap[c]));
+                int bakesLeft = isCut ? Math.Min(CutBurstLight[c], depth) : (weatherPending[c] ? WeatherLightCap[c] : (c == 0 && moved > 4f ? 5 : FlightLightCap[c]));
                 int clearsLeft = isCut ? depth : 32;
                 while (lightOwed[c] > 0 && bakesLeft > 0)
                 {
@@ -346,20 +373,46 @@ internal sealed class CloudCache : IDisposable
 
     private bool Ensure()
     {
-        if (shape[0] != null && shape[0].IsCreated() && light[Volumes - 1].IsCreated()) return true;
-        Dispose();
+        if (shape[0] != null && shape[0].IsCreated() && light[Volumes - 1] != null && light[Volumes - 1].IsCreated()) return true;
+        if (Time.unscaledTime < nextAllocateAttempt) return false;
+        ReleaseVolumes();
         if (!SystemInfo.supports3DRenderTextures || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RG16)) return false;
-        cmd = new CommandBuffer { name = "Boscali Cloud Cache" };
-        for (int c = 0; c < Volumes; c++)
+        // Allocate full resolution first; if any 3D volume fails (VRAM pressure or a driver limit), retry at half then quarter
+        // slice depth so clouds keep rendering instead of silently losing the cache (and with it the march's density).
+        for (int level = 0; level < 3; level++)
         {
-            shape[c] = Volume(Across, Slices[c], "Boscali Cloud Shape " + c);
-            light[c] = Volume(Across / 2, Slices[c] / 2, "Boscali Cloud Light " + c);
-            shapeZeroed[c] = new bool[Slices[c]];
-            lightZeroed[c] = new bool[light[c].volumeDepth];
-            Shader.SetGlobalTexture(ShapeIds[c], shape[c]);
-            Shader.SetGlobalTexture(LightIds[c], light[c]);
+            if (level > 0) ReleaseVolumes();
+            cmd = new CommandBuffer { name = "Boscali Cloud Cache" };
+            bool ok = true;
+            long bytes = 0;
+            int[] depths = new int[Volumes];
+            for (int c = 0; c < Volumes; c++)
+            {
+                int d = Math.Max(8, BaseSlices[c] >> level);
+                depths[c] = d;
+                int ld = Math.Max(4, d >> 1);
+                shape[c] = Volume(Across, d, "Boscali Cloud Shape " + c);
+                light[c] = Volume(Across / 2, ld, "Boscali Cloud Light " + c);
+                if (shape[c] == null || light[c] == null) { ok = false; break; }
+                bytes += (long)Across * Across * d * 4 + (long)(Across / 2) * (Across / 2) * ld * 4;
+            }
+            if (!ok) continue;
+            for (int c = 0; c < Volumes; c++)
+            {
+                slices[c] = depths[c];
+                shapeZeroed[c] = new bool[depths[c]];
+                lightZeroed[c] = new bool[light[c].volumeDepth];
+                Shader.SetGlobalTexture(ShapeIds[c], shape[c]);
+                Shader.SetGlobalTexture(LightIds[c], light[c]);
+            }
+            VramBytes = bytes;
+            nextAllocateAttempt = 0f;
+            return true;
         }
-        return true;
+        ReleaseVolumes();
+        // Every level failed (VRAM/driver pressure): wait before trying 12 more 3D allocations rather than hitching every frame.
+        nextAllocateAttempt = Time.unscaledTime + 2f;
+        return false;
     }
 
     private static RenderTexture Volume(int across, int slices, string name)
@@ -370,8 +423,28 @@ internal sealed class CloudCache : IDisposable
             wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Repeat, wrapModeW = TextureWrapMode.Clamp,
             hideFlags = HideFlags.DontSave,
         };
-        texture.Create();
-        return texture;
+        if (texture.Create() && texture.IsCreated()) return texture;
+        texture.Release();
+        UnityEngine.Object.Destroy(texture);
+        return null;
+    }
+
+    private void ReleaseVolumes()
+    {
+        for (int c = 0; c < Volumes; c++)
+        {
+            Free(ref shape[c]); Free(ref light[c]);
+            shapeZeroed[c] = null;
+            lightZeroed[c] = null;
+            shapeNext[c] = lightNext[c] = shapeOwed[c] = lightOwed[c] = 0;
+            moveAccum[c] = 0f;
+            cutPending[c] = false;
+            weatherPending[c] = false;
+            slices[c] = 0;
+        }
+        if (cmd != null) { cmd.Release(); cmd = null; }
+        VramBytes = 0;
+        valid = false;
     }
 
     public void Dispose()
@@ -385,8 +458,13 @@ internal sealed class CloudCache : IDisposable
             weatherPending[c] = false;
             shapeZeroed[c] = null;
             lightZeroed[c] = null;
+            slices[c] = 0;
         }
         if (cmd != null) { cmd.Release(); cmd = null; }
+        VramBytes = 0;
+        nextAllocateAttempt = 0f;
+        passOwner = null;
+        shapePass = lightPass = -1;
         lastBlastRev = -1;
         lastTapeOffset = lastHeroSig = 0f;
         cacheSpan = CloudCacheAltitude.FullSpan;

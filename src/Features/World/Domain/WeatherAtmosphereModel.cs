@@ -311,7 +311,7 @@ internal static class CloudShape
     }
 
     public static float Mass(float mask, float profile) =>
-        Scalar.Clamp01((mask - (1f - profile) * 0.8f) * 2.6f) * WeatherMath.Smoothstep(0f, 0.18f, profile);
+        Scalar.Clamp01((mask - (1f - profile) * 0.8f) * 2.8f) * WeatherMath.Smoothstep(0f, 0.18f, profile);
 
     public static float Footprint(float h, float anvil) => 1f + anvil * WeatherMath.Smoothstep(0.58f, 0.86f, Scalar.Clamp01(h)) * 1.7f;
 

@@ -26,6 +26,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     {
         state["fx.clouds.active"] = Active;
         state["fx.clouds.targetBytes"] = TargetBytes;
+        state["fx.clouds.cacheBytes"] = cache.VramBytes;
         state["fx.clouds.width"] = TargetWidth;
         state["fx.clouds.height"] = TargetHeight;
         state["fx.clouds.halfResolution"] = HalfResolution;
@@ -78,6 +79,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static byte[] sharedDetailNoise;
     private static byte[] sharedSteerField;
     private static int generatingNoise;
+    private static int warmNoiseRetryAt;
     private static Mesh cube;
 
     private readonly ManualLogSource logger;
@@ -154,27 +156,73 @@ internal sealed class WeatherVolumeDressing : IClientEffect
 
     internal static void WarmNoise()
     {
-        if (Volatile.Read(ref sharedNoise) != null ||
-            Interlocked.CompareExchange(ref generatingNoise, 1, 0) != 0) return;
-        ThreadPool.QueueUserWorkItem(_ =>
+        if (Volatile.Read(ref sharedNoise) != null) return;
+        if (unchecked(Environment.TickCount - Volatile.Read(ref warmNoiseRetryAt)) < 0) return;
+        if (Interlocked.CompareExchange(ref generatingNoise, 1, 0) != 0) return;
+
+        var results = new byte[3][];
+        int remaining = 3;
+        int failed = 0;
+
+        void Complete(int index, byte[] result)
         {
-            byte[] data, detailData, steerData;
+            Volatile.Write(ref results[index], result);
+            if (Interlocked.Decrement(ref remaining) != 0) return;
+            bool anyFailed = Volatile.Read(ref failed) != 0;
+            if (anyFailed)
+            {
+                // Leave the shared buffers null so Prepare keeps trying; a transient thread-pool/generator failure must not
+                // permanently turn off volumetric clouds for the session. Retry after a short backoff.
+                Volatile.Write(ref sharedDetailNoise, null);
+                Volatile.Write(ref sharedSteerField, null);
+                Volatile.Write(ref sharedNoise, null);
+                Volatile.Write(ref warmNoiseRetryAt, unchecked(Environment.TickCount + 3000));
+            }
+            else
+            {
+                Volatile.Write(ref sharedDetailNoise, results[0]);
+                Volatile.Write(ref sharedSteerField, results[1]);
+                Volatile.Write(ref sharedNoise, results[2]);
+                Volatile.Write(ref warmNoiseRetryAt, 0);
+            }
+            Interlocked.Exchange(ref generatingNoise, 0);
+        }
+
+        void Queue(int index, Func<byte[]> generate)
+        {
             try
             {
-                detailData = CloudNoise3D.GenerateDetail(NoiseSize, 131);
-                steerData = AtmosphericSteeringField.Generate(SteerSize, 211);
-                data = CloudNoise3D.Generate(NoiseSize, 47);
+                bool queued = ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    byte[] result;
+                    try
+                    {
+                        result = generate();
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.Exchange(ref failed, 1);
+                        ModLog.WarnOnce("WeatherVolumeDressing.WarmNoise", ex);
+                        result = Array.Empty<byte>();
+                    }
+                    Complete(index, result);
+                });
+                if (queued) return;
+                Interlocked.Exchange(ref failed, 1);
+                ModLog.WarnOnce("WeatherVolumeDressing.WarmNoise", new InvalidOperationException("Thread pool rejected cloud noise generation."));
             }
             catch (Exception ex)
             {
+                Interlocked.Exchange(ref failed, 1);
                 ModLog.WarnOnce("WeatherVolumeDressing.WarmNoise", ex);
-                data = Array.Empty<byte>(); detailData = Array.Empty<byte>(); steerData = Array.Empty<byte>();
             }
-            Volatile.Write(ref sharedDetailNoise, detailData);
-            Volatile.Write(ref sharedSteerField, steerData);
-            Volatile.Write(ref sharedNoise, data);
-            Interlocked.Exchange(ref generatingNoise, 0);
-        });
+            // A rejected queue never calls the callback, so count this slot as complete or preparation would wait forever.
+            Complete(index, Array.Empty<byte>());
+        }
+
+        Queue(0, () => CloudNoise3D.GenerateDetail(NoiseSize, 131));
+        Queue(1, () => AtmosphericSteeringField.Generate(SteerSize, 211));
+        Queue(2, () => CloudNoise3D.Generate(NoiseSize, 47));
     }
 
     internal void Update(LevelInfo level, WeatherField field, Camera camera,
@@ -291,7 +339,11 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         // last baked from only moves on when a map was taken (moving it every frame made the rebuild impossible).
         bool mapTaken = mapUpdates != bakedMaps;
         bool newSky = mapTaken && !field.Key.SameTape(bakedKey);
-        if (mapTaken) { bakedMaps = mapUpdates; bakedKey = field.Key; }
+        if (mapTaken)
+        {
+            if (newSky) pass.InvalidateHistory();
+            bakedMaps = mapUpdates; bakedKey = field.Key;
+        }
         float heroSig = 0f;
         float[] hs = uniforms.HeroStrengths;
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
@@ -505,6 +557,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         uploadedNukeVersion = int.MinValue;
         Shader.SetGlobalFloat(NukePlumeCountId, 0f);
         if (renderer != null) renderer.enabled = false;
+        dynamicLights.Reset(material);
         pass.Suspend();
         probePass.Bind(null);
         cache.Invalidate();

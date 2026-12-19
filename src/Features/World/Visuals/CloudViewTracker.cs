@@ -13,7 +13,8 @@ internal sealed class CloudViewTracker
     private Rect rect;
     private bool has;
     private int generation = -1, frame = int.MinValue;
-    private float fov, orthographic;
+    private float fov, orthographic, nearPlane, farPlane, aspect, orthoSize;
+    private Vector4 offAxis;
     private Vector3 position;
     private Quaternion rotation = Quaternion.identity;
     private Matrix4x4 previousViewProjection = Matrix4x4.identity;
@@ -51,11 +52,16 @@ internal sealed class CloudViewTracker
         bool sameCamera = has && camera == view;
         bool sameTarget = has && target == view.targetTexture && rect == view.pixelRect &&
             Mathf.Abs(projection.m33 - orthographic) < 0.001f;
+        Vector4 offAxisNow = new Vector4(projection.m02, projection.m03, projection.m12, projection.m13);
+        bool sameProjection = has && Close(view.nearClipPlane, nearPlane) && Close(view.farClipPlane, farPlane) &&
+            Close(view.aspect, aspect) && Close(view.orthographicSize, orthoSize) &&
+            Close(offAxisNow.x, offAxis.x) && Close(offAxisNow.y, offAxis.y) &&
+            Close(offAxisNow.z, offAxis.z) && Close(offAxisNow.w, offAxis.w);
         delta = has ? renderedGlobal - position : Vector3.zero;
         viewProjection = has ? previousViewProjection : Matrix4x4.identity;
         var change = new CloudViewChange(temporal, has, sameCamera, sameTarget, generation == targetsGeneration,
             frameCount - frame, delta.magnitude, has ? Quaternion.Angle(turned, rotation) : 0f,
-            has ? Mathf.Abs(view.fieldOfView - fov) : 0f);
+            has ? Mathf.Abs(view.fieldOfView - fov) : 0f, !has || sameProjection);
         Reason = CloudHistoryGate.Evaluate(change);
 
         Matrix4x4 rotationOnly = viewMatrix;
@@ -65,6 +71,11 @@ internal sealed class CloudViewTracker
         rotation = turned;
         fov = view.fieldOfView;
         orthographic = projection.m33;
+        nearPlane = view.nearClipPlane;
+        farPlane = view.farClipPlane;
+        aspect = view.aspect;
+        orthoSize = view.orthographicSize;
+        offAxis = offAxisNow;
         camera = view;
         target = view.targetTexture;
         rect = view.pixelRect;
@@ -75,4 +86,8 @@ internal sealed class CloudViewTracker
         lastDelta = delta;
         return Reason;
     }
+
+    private static bool Close(float a, float b) =>
+        !float.IsNaN(a) && !float.IsNaN(b) && !float.IsInfinity(a) && !float.IsInfinity(b) &&
+        Mathf.Abs(a - b) <= 1e-4f * Mathf.Max(1f, Mathf.Max(Mathf.Abs(a), Mathf.Abs(b)));
 }

@@ -15,16 +15,19 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
     private static readonly int ForwardId = Shader.PropertyToID("_CloudCameraForward");
     private static readonly int StepsId = Shader.PropertyToID("_CloudSteps");
     private static readonly int FarStepsId = Shader.PropertyToID("_CloudFarSteps");
+    private const float ReflectionStepScale = 0.35f;
+    private const float LensStepScale = 0.5f;
 
     private Material source, probe;
     private readonly MaterialPropertyBlock probeBlock = new MaterialPropertyBlock();
     private int passIndex = -1, copiedFrame = -1;
+    private bool copiedReflection;
     private Camera drawing;
     private Matrix4x4 projection;
     private RenderTextureDescriptor face;
     private bool hooked;
 
-    private static bool Wanted(Camera camera) => !WeatherState.IsCameraExcluded(camera) &&
+    private static bool Wanted(Camera camera) => camera != null && !WeatherState.IsCameraExcluded(camera) &&
         (camera.cameraType == CameraType.Reflection || FeedCamera.IsLens(camera));
 
     internal CloudProbePass()
@@ -35,7 +38,24 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
 
     internal void Bind(Material march)
     {
+        bool changed = source != march;
         source = march;
+        if (march == null)
+        {
+            if (hooked)
+            {
+                RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+                hooked = false;
+            }
+            ReleaseProbe();
+            changed = true;
+        }
+        else if (probe != null && probe.shader != march.shader)
+        {
+            ReleaseProbe();
+            changed = true;
+        }
+        if (changed) copiedFrame = -1;
         if (!hooked && march != null)
         {
             RenderPipelineManager.beginCameraRendering += OnBeginCamera;
@@ -48,20 +68,31 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
         if (source == null || rendering == null || !Wanted(rendering)) return;
         if (probe == null || probe.shader != source.shader)
         {
-            if (probe != null) UnityEngine.Object.Destroy(probe);
+            ReleaseProbe();
             probe = new Material(source) { hideFlags = HideFlags.HideAndDontSave };
             passIndex = probe.FindPass("CloudProbe");
+            copiedFrame = -1;
         }
         if (passIndex < 0) return;
         ScriptableRenderer renderer = rendering.TryGetComponent(out UniversalAdditionalCameraData data) ? data.scriptableRenderer : UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.scriptableRenderer : null;
         renderer?.EnqueuePass(this);
     }
 
+    private void ReleaseProbe()
+    {
+        if (probe != null) UnityEngine.Object.Destroy(probe);
+        probe = null;
+        passIndex = -1;
+    }
+
     public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
     {
+        if (renderGraph == null || frameData == null) return;
         UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
-        if (source == null || probe == null || passIndex < 0 || !Wanted(cameraData.camera)) return;
-        drawing = cameraData.camera;
+        if (cameraData == null) return;
+        Camera camera = cameraData.camera;
+        if (source == null || probe == null || passIndex < 0 || camera == null || !Wanted(camera)) return;
+        drawing = camera;
         projection = cameraData.GetProjectionMatrix();
         face = cameraData.cameraTargetDescriptor;
         UnsafeFxPass.Record(renderGraph, frameData, "Boscali Cloud Probe", this);
@@ -69,12 +100,16 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
 
     void ICommandBufferPass.Draw(CommandBuffer cmd, RTHandle color, RTHandle depth)
     {
-        if (copiedFrame != Time.frameCount)
+        if (cmd == null || color == null || probe == null || source == null || passIndex < 0 || drawing == null || face.width <= 0 || face.height <= 0) return;
+        bool reflection = drawing.cameraType == CameraType.Reflection;
+        if (copiedFrame != Time.frameCount || copiedReflection != reflection)
         {
             copiedFrame = Time.frameCount;
+            copiedReflection = reflection;
             probe.CopyPropertiesFromMaterial(source);
-            probe.SetFloat(StepsId, source.GetFloat(StepsId) * 0.5f);
-            probe.SetFloat(FarStepsId, source.GetFloat(FarStepsId) * 0.5f);
+            float factor = reflection ? ReflectionStepScale : LensStepScale;
+            probe.SetFloat(StepsId, ScaledProbeSteps(source.GetFloat(StepsId), factor));
+            probe.SetFloat(FarStepsId, ScaledProbeSteps(source.GetFloat(FarStepsId), factor));
         }
         Matrix4x4 inverseView = drawing.worldToCameraMatrix.inverse;
         probeBlock.SetVector(SizeId, new Vector4(face.width, face.height, 1f / face.width, 1f / face.height));
@@ -85,14 +120,23 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
         cmd.DrawProcedural(Matrix4x4.identity, probe, passIndex, MeshTopology.Triangles, 3, 1, probeBlock);
     }
 
+    private static float ScaledProbeSteps(float steps, float factor)
+    {
+        if (float.IsNaN(steps) || float.IsInfinity(steps)) return 1f;
+        float scaled = steps * factor;
+        if (float.IsNaN(scaled) || float.IsInfinity(scaled)) return 1f;
+        return Mathf.Max(1f, scaled);
+    }
+
     public void Dispose()
     {
         if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
         hooked = false;
         source = null;
-        if (probe != null) UnityEngine.Object.Destroy(probe);
-        probe = null;
-        passIndex = -1;
+        ReleaseProbe();
+        drawing = null;
+        copiedFrame = -1;
+        copiedReflection = false;
     }
 }
 

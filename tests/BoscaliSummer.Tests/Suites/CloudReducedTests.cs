@@ -8,8 +8,8 @@ namespace BoscaliSummer.Tests.Suites;
 internal static class CloudReducedTests
 {
     private static CloudViewChange Steady(bool enabled = true, bool has = true, bool camera = true, bool target = true,
-        bool size = true, int gap = 1, float travel = 3f, float turn = 1f, float fov = 0f) =>
-        new CloudViewChange(enabled, has, camera, target, size, gap, travel, turn, fov);
+        bool size = true, int gap = 1, float travel = 3f, float turn = 1f, float fov = 0f, bool projection = true) =>
+        new CloudViewChange(enabled, has, camera, target, size, gap, travel, turn, fov, projection);
 
     public static void Run()
     {
@@ -86,6 +86,7 @@ internal static class CloudReducedTests
             TestRunner.AssertEqual(CloudHistoryReason.CameraChanged, CloudHistoryGate.Evaluate(Steady(camera: false)), "other camera");
             TestRunner.AssertEqual(CloudHistoryReason.TargetChanged, CloudHistoryGate.Evaluate(Steady(target: false)), "other target or viewport");
             TestRunner.AssertEqual(CloudHistoryReason.SizeChanged, CloudHistoryGate.Evaluate(Steady(size: false)), "targets rebuilt");
+            TestRunner.AssertEqual(CloudHistoryReason.ProjectionChanged, CloudHistoryGate.Evaluate(Steady(projection: false)), "clip planes, aspect or off-axis projection changed");
             TestRunner.AssertEqual(CloudHistoryReason.FrameGap, CloudHistoryGate.Evaluate(Steady(gap: CloudHistoryGate.MaxFrameGap + 1)), "frames skipped");
             TestRunner.AssertEqual(CloudHistoryReason.FrameGap, CloudHistoryGate.Evaluate(Steady(gap: 0)), "no frame between");
             TestRunner.AssertEqual(CloudHistoryReason.FrameGap, CloudHistoryGate.Evaluate(Steady(gap: -4)), "time went backwards");
@@ -107,6 +108,7 @@ internal static class CloudReducedTests
             TestRunner.AssertEqual(CloudHistoryReason.Disabled, CloudHistoryGate.Evaluate(Steady(enabled: false, has: false, travel: 1e9f)), "disabled wins");
             TestRunner.AssertEqual(CloudHistoryReason.NoPrevious, CloudHistoryGate.Evaluate(Steady(has: false, camera: false)), "no previous before camera");
             TestRunner.AssertEqual(CloudHistoryReason.CameraChanged, CloudHistoryGate.Evaluate(Steady(camera: false, size: false, gap: 99)), "camera before the rest");
+            TestRunner.AssertEqual(CloudHistoryReason.ProjectionChanged, CloudHistoryGate.Evaluate(Steady(projection: false, gap: 9, travel: 1e9f)), "projection before gap and travel");
             TestRunner.AssertEqual(CloudHistoryReason.FrameGap, CloudHistoryGate.Evaluate(Steady(gap: 9, travel: 1e9f)), "gap before travel");
         });
 
@@ -204,6 +206,55 @@ internal static class CloudReducedTests
             TestRunner.AssertNear(6030f, CloudCacheAltitude.ResolveSpan(10030f, 3000f, wholeRebuild: true), 1e-3f, "shrinks cleanly on whole rebuild");
             TestRunner.AssertNear(10030f, CloudCacheAltitude.ResolveSpan(6030f, 5900f, wholeRebuild: false), 1e-3f, "expands immediately before clipping");
             TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, 12000f, wholeRebuild: false), 1e-3f, "expands to storm ceiling");
+            TestRunner.AssertNear(6030f, CloudCacheAltitude.ResolveSpan(float.NaN, 2500f, wholeRebuild: false), 1e-3f, "NaN current span resolves from the ceiling bucket");
+            TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, float.PositiveInfinity, wholeRebuild: false), 1e-3f, "infinite top expands to the full ceiling");
+        });
+
+        TestRunner.Run("CloudShadowCadence debounces blast cookies only inside the light-space footprint", () =>
+        {
+            // Cookie centred at (1000, -2000), half span 48 km, sun overhead (right = +X, up = +Z). A sphere within the
+            // square + radius in world XZ touches; far outside it does not.
+            bool Hit(float x, float z, float r) =>
+                CloudShadowCadence.TouchesCookie(x, 2000f, z, r, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f);
+            TestRunner.Assert(Hit(0f, 0f, 300f), "centre sphere touches");
+            TestRunner.Assert(Hit(49000f, 0f, 300f), "sphere just past the edge overlaps by its radius");
+            TestRunner.Assert(Hit(1000f, 46000f, 300f), "sphere on the other in-plane axis touches");
+            TestRunner.Assert(Hit(0f, 0f, 300f) && CloudShadowCadence.TouchesCookie(0f, 200000f, 0f, 300f, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "sphere along the light column still projects into the cookie");
+            TestRunner.Assert(!Hit(60000f, 0f, 300f), "far sphere outside the cookie does not touch");
+            TestRunner.Assert(!Hit(0f, 60000f, 300f), "far sphere on the other axis does not touch");
+            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, 1000.0, -2000.0, -1f, 1f, 0f, 0f, 0f, 0f, 1f), "negative half span never touches");
+            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(float.NaN, 0f, 0f, 300f, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "NaN sphere x is rejected");
+            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, float.PositiveInfinity, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "infinite radius is rejected");
+            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, double.NaN, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "NaN cookie centre is rejected");
+            TestRunner.Assert(CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, 1000.0, -2000.0, 48000f, 0f, 0f, 0f, 0f, 0f, 1f), "degenerate light basis falls back to touching");
+            // Rotated cookie basis: right is diagonal on the ground, so an axis-aligned square test would wrongly reject a
+            // sphere at dx = 50 km, dz = 0 (outside the axis-aligned half-span of 48 km but only 35.4 km along the cookie axis).
+            float inv = 0.70710678f;
+            TestRunner.Assert(CloudShadowCadence.TouchesCookie(1000f + 50000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
+                inv, 0f, inv, 0f, 1f, 0f), "rotated cookie axis accepts a sphere outside the axis-aligned square");
+            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(1000f + 36770f, 0f, -2000f + 36770f, 300f, 1000.0, -2000.0, 48000f,
+                inv, 0f, inv, 0f, 1f, 0f), "rotated cookie axis rejects past its rotated half-span");
+            // Scaled light basis widens the cookie half-extent accordingly.
+            TestRunner.Assert(CloudShadowCadence.TouchesCookie(1000f + 90000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
+                2f, 0f, 0f, 0f, 1f, 0f), "scaled basis doubles the reach");
+            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(1000f + 100000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
+                2f, 0f, 0f, 0f, 1f, 0f), "scaled basis still rejects far outside");
+            var live = new[]
+            {
+                new BoscaliSummer.Core.Math.CloudClearanceSphere(1000f, 2000f, -2000f, 500f, 1f, 100f),
+            };
+            var far = new[]
+            {
+                new BoscaliSummer.Core.Math.CloudClearanceSphere(200000f, 2000f, 0f, 500f, 1f, 100f),
+            };
+            var inert = new[]
+            {
+                new BoscaliSummer.Core.Math.CloudClearanceSphere(1000f, 2000f, -2000f, 0f, 1f, 100f),
+            };
+            TestRunner.Assert(CloudShadowCadence.AnyTouchesCookie(live, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "live blast in footprint triggers");
+            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(far, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "distant blast does not trigger");
+            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(inert, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "zero-radius blast does not trigger");
+            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(null, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "null sphere list does not trigger");
         });
 
         TestRunner.Run("CloudCacheAltitude adaptive ceilings give finer low/mid slices and exact sqrt inverse", () =>

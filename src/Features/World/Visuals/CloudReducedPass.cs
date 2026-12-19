@@ -36,7 +36,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
     private int failures, startsWithoutDrawing, historyFrames, historyFrame = -1;
     private float failedUntil;
     private RenderTextureDescriptor screenTarget;
-    private Matrix4x4 projectionNow;
+    private Matrix4x4 projectionNow, projectionStableNow;
 
     internal CloudReducedPass()
     {
@@ -85,6 +85,15 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
             RenderPipelineManager.beginCameraRendering += OnBeginCamera;
             hooked = true;
         }
+    }
+
+    // The weather regime changed (a new sky or tape arrived): the cached history shows the old clouds, so start the blend
+    // over from the next marched frame while keeping the targets allocated.
+    internal void InvalidateHistory()
+    {
+        tracker.Reset();
+        historyFrames = 0;
+        historyFrame = -1;
     }
 
     // The clouds cannot be drawn for now (no camera, no weather field, maps still building): stop drawing, keep the targets.
@@ -146,6 +155,10 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
         if (WeatherState.IsCameraExcluded(camera)) return;
         screenTarget = cameraData.cameraTargetDescriptor;
         projectionNow = cameraData.GetProjectionMatrix();
+        // The rendered projection carries URP's temporal jitter; the history gate and reprojection must use the camera's
+        // unjittered projection so a jittered TAA frame does not reset cloud history every frame.
+        Camera viewCamera = cameraData.camera;
+        projectionStableNow = viewCamera != null ? viewCamera.projectionMatrix : cameraData.GetProjectionMatrix();
         UnsafeFxPass.Record(renderGraph, frameData, "Boscali Clouds", this);
     }
 
@@ -172,7 +185,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
         cmd.DisableScissorRect();
         Matrix4x4 view = camera.worldToCameraMatrix, projection = projectionNow;
         Vector3 global = applyView != null ? applyView(camera, view, projection, cmd) : Vector3.zero;
-        CloudHistoryReason reason = tracker.Step(camera, global, view, projection, targets.Generation, temporal,
+        CloudHistoryReason reason = tracker.Step(camera, global, view, projectionStableNow, targets.Generation, temporal,
             Time.frameCount, out Matrix4x4 previousViewProjection, out Vector3 delta);
         if (historyFrame != Time.frameCount)
         {

@@ -324,11 +324,11 @@ internal readonly struct CloudBodies
         float ax = x - s.X, az = z - s.Z;
         float along = ax * dirX + az * dirZ - s.Extent * 0.35f;
         float across = -ax * dirZ + az * dirX;
-        float e = (float)Math.Sqrt(along * along * 0.3025f + across * across) / s.Extent;
-        float anvilTop = s.Top + 150f - 1200f * e * e;
-        float anvilBase = anvilTop - Scalar.Lerp(6000f, 500f, WeatherMath.Smoothstep(0.05f, 0.75f, e)) - 150f;
+        float e = (float)Math.Sqrt(along * along * 0.25f + across * across) / s.Extent;
+        float anvilTop = s.Top + 150f - 950f * e * e;
+        float anvilBase = anvilTop - Scalar.Lerp(1850f, 450f, WeatherMath.Smoothstep(0.05f, 0.75f, e)) - 120f;
         float anvil = (1f - WeatherMath.Smoothstep(0.4f, 0.78f, e)) *
-            WeatherMath.Envelope(y, anvilBase - 50f, anvilBase + 260f, anvilTop - 350f, anvilTop + 120f) * 0.34f;
+            WeatherMath.Envelope(y, anvilBase - 50f, anvilBase + 260f, anvilTop - 350f, anvilTop + 120f) * 0.38f;
         height = anvil > tower ? CloudShape.LightingHeight(y, anvilBase, anvilTop)
             : CloudShape.LightingHeight(y, 1100f, s.Top * 1.08f);
         return Math.Max(tower, anvil) * s.Strength;

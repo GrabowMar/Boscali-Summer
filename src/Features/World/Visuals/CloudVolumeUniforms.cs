@@ -10,7 +10,7 @@ internal sealed class TapeTexture
     public const int Rows = 11;
 
     private Texture2D texture;
-    private Color[] pixels;
+    private float[] raw;
     private BakedTape source;
     private int builtRevision = -1;
 
@@ -27,7 +27,7 @@ internal sealed class TapeTexture
             if (texture != null) Object.Destroy(texture);
             texture = new Texture2D(n, Rows, TextureFormat.RGBAFloat, false, true)
             { name = "Boscali Weather Tape", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            pixels = new Color[n * Rows];
+            raw = new float[n * Rows * 4];
         }
         float[] data = tape.Data;
         int stride = SkyColumns.Count;
@@ -36,19 +36,9 @@ internal sealed class TapeTexture
             {
                 int row = SkyColumns.GpuRow[c];
                 if (row < 0) continue;
-                float v = data[x * stride + c];
-                int index = row * n + x;
-                Color p = pixels[index];
-                switch (SkyColumns.GpuChannel[c])
-                {
-                    case 0: p.r = v; break;
-                    case 1: p.g = v; break;
-                    case 2: p.b = v; break;
-                    default: p.a = v; break;
-                }
-                pixels[index] = p;
+                raw[((row * n + x) * 4) + SkyColumns.GpuChannel[c]] = data[x * stride + c];
             }
-        texture.SetPixels(pixels);
+        texture.SetPixelData(raw, 0);
         texture.Apply(false, false);
         source = tape;
         builtRevision = tape.Revision;
@@ -59,7 +49,7 @@ internal sealed class TapeTexture
     {
         if (texture != null) Object.Destroy(texture);
         texture = null;
-        pixels = null;
+        raw = null;
         source = null;
         builtRevision = -1;
     }
