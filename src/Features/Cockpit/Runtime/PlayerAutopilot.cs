@@ -94,6 +94,9 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
         return bound == own && NavActive && Nav.TryCurrent(out point);
     }
 
+    internal bool RequestsAirbrake(Aircraft aircraft) =>
+        aircraft != null && bound == aircraft && Session.Engaged && throttleActive && lastApplied.Airbrake;
+
     public string Status
     {
         get
@@ -178,6 +181,7 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
     {
         Session.Off();
         throttleActive = false;
+        lastApplied = default;
         Toast("Autopilot off");
     }
 
@@ -268,6 +272,7 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
         faulted = true;
         Session.Off();
         throttleActive = false;
+        lastApplied = default;
         log?.LogError("[Autopilot] disabled for this mission after an error: " + e);
         Toast("Autopilot failed and is off; see the log");
     }
@@ -319,6 +324,7 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
         bound = null;
         haveState = false;
         throttleActive = false;
+        lastApplied = default;
         faulted = false;
     }
 

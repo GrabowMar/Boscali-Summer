@@ -64,8 +64,11 @@ internal static class SpeedbrakeInput
         return SpeedbrakeRules.Managed(feature, qol, MissionProfile.AllowsModule("qol"), local);
     }
 
+    private static bool AutopilotRequests(Aircraft aircraft) =>
+        ModuleServices.TryGet(out PlayerAutopilot ap) && ap != null && ap.isActiveAndEnabled && ap.RequestsAirbrake(aircraft);
+
     internal static bool ShouldDeploy(Aircraft aircraft) =>
-        Managed(aircraft) && !aircraft.IsLanded() && InputHeld();
+        Managed(aircraft) && !aircraft.IsLanded() && (AutopilotRequests(aircraft) || InputHeld());
 
     internal static bool TryManagedDeployed(Aircraft aircraft, out bool deployed)
     {

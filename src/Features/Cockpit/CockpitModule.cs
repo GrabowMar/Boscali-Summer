@@ -52,6 +52,8 @@ internal sealed class CockpitModule : FeatureModule
         typeof(UnitAudioSpawnCullPatch),
         typeof(UnitAudioInitWakePatch),
         typeof(GunAimAssistPatch),
+        typeof(SpeedbrakeAirbrakePatch),
+        typeof(SpeedbrakeSurfacePatch),
         typeof(AirbaseOverlayHidePatch),
     };
 
