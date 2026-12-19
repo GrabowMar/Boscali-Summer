@@ -440,6 +440,9 @@ internal sealed class QoLSettings
     public ConfigEntry<KeyCode> MarkCameraKey { get; }
     public ConfigEntry<bool> GunAimAssist { get; }
     public ConfigEntry<bool> AllowGunAimAssist { get; }
+    public ConfigEntry<bool> SeparateSpeedbrake { get; }
+    public ConfigEntry<KeyCode> SpeedbrakeKey { get; }
+    public ConfigEntry<string> SpeedbrakeHotas { get; }
 
     public QoLSettings(ModuleContext ctx)
     {
@@ -463,5 +466,22 @@ internal sealed class QoLSettings
             MfdStrings.Settings.GunAimAssist,
             "Let pilots turn on the gun aim assist (THIS PILOT › HUD). When off, nobody in the session gets it.",
             tableSection: "COMBAT");
+        SeparateSpeedbrake = qol.ClientToggle("SeparateSpeedbrake", false,
+            "Client-local quality-of-life speedbrake. When on, hold the speedbrake key, the F1 HOTAS button or both controller triggers " +
+            "to deploy your own aircraft's speedbrake regardless of throttle position, and it no longer opens with the stock throttle-linked airbrake. " +
+            "When off, the stock airbrake behavior is unchanged.",
+            MfdStrings.Settings.SeparateSpeedbrake,
+            "Holds your aircraft's speedbrake open with a key, HOTAS button or both controller triggers, separate from throttle position. " +
+            "Off keeps the stock airbrake.",
+            SettingsTab.Hud, "FLIGHT AIDS");
+        SpeedbrakeKey = qol.Key("SpeedbrakeKey", KeyCode.None,
+            "Keyboard key that holds the separate speedbrake open (default None; use the F1 HOTAS button or both controller triggers instead).",
+            MfdStrings.Settings.SpeedbrakeKey,
+            "Holds the separate speedbrake open while held. Rebindable in F1 (QoL > SpeedbrakeKey).");
+        SpeedbrakeHotas = ctx.Registry.File.Bind("QoL", "SpeedbrakeHotas", "", new ConfigDescription(
+            "F1-only HOTAS button that holds the separate speedbrake open while held, as device:button (for example Joystick:3, or any:3). " +
+            "Leave empty for none. Holding both controller triggers on one stick also holds it.",
+            null,
+            new ConfigurationManagerAttributes { Category = "QoL", DispName = "Speedbrake HOTAS button", Order = 26 }));
     }
 }

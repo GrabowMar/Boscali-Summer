@@ -1580,6 +1580,7 @@ internal static class MfdStrings
         public const string ScorePerPick = "SCORE PER PICK";
         public const string SeaSpray = "SEA SPRAY";
         public const string SectorRefresh = "SECTOR REFRESH";
+        public const string SeparateSpeedbrake = "SEPARATE SPEEDBRAKE";
         public const string Server = "SERVER";
         public const string ShadowCap = "SHADOW CAP";
         public const string ShakeStrength = "SHAKE STRENGTH";
@@ -1591,6 +1592,7 @@ internal static class MfdStrings
         public const string SkipIdleSearch = "SKIP IDLE SEARCH";
         public const string SkyOptics = "SKY OPTICS";
         public const string SleepFarUnits = "SLEEP FAR UNITS";
+        public const string SpeedbrakeKey = "SPEEDBRAKE KEY";
         public const string StoresAndPower = "Stores and power";
         public const string StormiestSky = "STORMIEST SKY";
         public const string StrikeSuppression = "STRIKE SUPPRESSION";

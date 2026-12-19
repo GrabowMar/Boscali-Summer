@@ -156,6 +156,8 @@ internal sealed class CockpitModule : FeatureModule
         ArMarkpointTracker markpoint = ctx.AddSceneService<ArMarkpointTracker>(54);
         markpoint.Configure(settings);
 
+        SpeedbrakeInput.Configure(settings);
+
         GunAimAssistPatch.Setting = settings.GunAimAssist;
         GunAimAssistPatch.QolEnabled = settings.Enabled;
         GunAimAssistPatch.Allowed = settings.AllowGunAimAssist;
@@ -163,6 +165,7 @@ internal sealed class CockpitModule : FeatureModule
         ctx.OnTeardown(() =>
         {
             CockpitState.Markpoint.Unbind();
+            SpeedbrakeInput.Reset();
             GunAimAssistPatch.Setting = null;
             GunAimAssistPatch.QolEnabled = null;
             GunAimAssistPatch.Allowed = null;
