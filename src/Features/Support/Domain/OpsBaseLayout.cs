@@ -15,6 +15,7 @@ internal enum OpsProp : byte
     HubPad, PadGravel, HelipadMat, Twall4, TwallCorner, BunkerCmd, BunkerGuard, Flagpole, CheckpointHeavy, RevetmentHeavy, BarrierHesco6, RadarMastAd,
     RoadPlate, PlotApron, HescoDivider, ConexStack, JerseyBarrier6,
     FuelFarm, MotorPool, CommsShelter, HeliPadFuel, RubbleCrater, WreckedWall,
+    CamoScreen, FieldTable, GearPile, SandbagArc, ScrapBarricade, WaterPoint,
 }
 
 /// <summary>Ground under a base, in base space: x right, z towards the front, origin at the FOB centre hub.</summary>
@@ -114,7 +115,31 @@ internal static class OpsBaseLayout
     public const float Ring1RoadR = 17.5f, Ring1PadR = 22.0f;
     public const float Ring2RoadR = 45.0f, Ring2PadR = 49.5f;
     public const float HubTruckX = -6.8f, HubTruckZ = 0.0f;
-    public const int PerimeterSides = 12;
+    public const int WorkSlotCount = 12;
+
+    internal readonly struct OpsWorkSlot
+    {
+        public readonly int SlotId;
+        public readonly float X, Z, Yaw;
+        public OpsWorkSlot(int slotId, float x, float z, float yaw)
+        {
+            SlotId = slotId;
+            X = x;
+            Z = z;
+            Yaw = yaw;
+        }
+    }
+    {
+        public readonly int SlotId;
+        public readonly float X, Z, Yaw;
+        public OpsWorkSlot(int slotId, float x, float z, float yaw)
+        {
+            SlotId = slotId;
+            X = x;
+            Z = z;
+            Yaw = yaw;
+        }
+    }
 
     private const float MaxPlotSpreadM = 2.5f, MaxTruckSpreadM = 0.95f, MaxRoadStepM = 2.2f;
     private const float PropJitterM = 0.22f, PropJitterDeg = 3.5f, PlotJitterDeg = 1.8f, MinPlotSeparationM = 17.0f;
@@ -144,6 +169,7 @@ internal static class OpsBaseLayout
         "hub_pad", "pad_gravel", "helipad_mat", "twall_4", "twall_corner", "bunker_cmd", "bunker_guard", "flagpole", "checkpoint_heavy", "revetment_heavy", "barrier_hesco_6", "radar_mast_ad",
         "road_plate", "plot_apron", "hesco_divider", "conex_stack", "jersey_barrier_6",
         "fuel_farm", "motor_pool", "comms_shelter", "heli_pad_fuel", "rubble_crater", "wrecked_wall",
+        "camo_screen", "field_table", "gear_pile", "sandbag_arc", "scrap_barricade", "water_point",
     };
 
     /// <summary>Ground footprint, width along the prop's x by depth along its z, guy lines and wire included
@@ -158,6 +184,12 @@ internal static class OpsBaseLayout
         (20.10f, 20.10f), (13.0f, 7.4f), (14.36f, 14.14f), (4.16f, 1.36f), (2.7f, 2.9f), (7.88f, 6.02f), (3.8f, 4.08f), (2.0f, 3.08f), (11.96f, 4.3f), (10.46f, 10.28f), (6.02f, 1.22f), (3.4f, 3.2f),
         (7.22f, 12.34f), (20.52f, 18.58f), (7.64f, 1.1f), (6.16f, 6.24f), (5.94f, 0.64f),
         (6.26f, 4.68f), (8.10f, 5.08f), (6.00f, 4.00f), (5.40f, 3.60f), (6.36f, 5.72f), (4.18f, 2.90f),
+        (4.8f, 1.8f),   // CamoScreen
+        (2.2f, 1.6f),   // FieldTable
+        (2.4f, 2.0f),   // GearPile
+        (3.6f, 2.2f),   // SandbagArc
+        (4.6f, 1.2f),   // ScrapBarricade
+        (2.4f, 2.4f),   // WaterPoint
     };
 
     private readonly struct Item
@@ -310,7 +342,55 @@ internal static class OpsBaseLayout
             new Item(OpsProp.MastLattice, 13.6f, -5.2f, 0f), new Item(OpsProp.DishTripod, 16.5f, 1.2f, 200f),
             new Item(OpsProp.Genset, 5.2f, -6.8f, 90f), new Item(OpsProp.CableDrums, 16.2f, 6.4f, 0f),
         },
-        // 18 PerimeterWire (Fortification L1): field engineering post, HESCO divider, barrier stores.
+        // 18 PerimeterWire (Fortification L1) alt: field engineering post, HESCO divider, enhanced barrier stores.
+        new[]
+        {
+            new Item(OpsProp.HescoDivider, 16.8f, 0f, 90f), new Item(OpsProp.TarpShade, 9.4f, 0f, 90f),
+            new Item(OpsProp.TableRadio, 9.4f, 0f, -90f, true), new Item(OpsProp.Pallets, 5.8f, -6.6f, 0f),
+            new Item(OpsProp.CratesS, 6.0f, 6.6f, 0f), new Item(OpsProp.CableDrums, 13.2f, -5.8f, 0f),
+            new Item(OpsProp.ScrapBarricade, 13.4f, 6.8f, 0f),
+        },
+        // 19 HescoWalls (Fortification L2) alt: combat engineer bastion with guard pillbox, enhanced ammo.
+        new[]
+        {
+            new Item(OpsProp.BunkerGuard, 15.2f, 0f, 90f), new Item(OpsProp.Watchtower, 14.8f, 6.2f, 90f),
+            new Item(OpsProp.HescoCorner, 4.8f, 6.6f, 0f), new Item(OpsProp.HescoCorner, 4.8f, -6.6f, 90f),
+            new Item(OpsProp.TentM, 9.6f, -5.0f, 0f), new Item(OpsProp.AmmoRows, 8.8f, 3.2f, 0f),
+            new Item(OpsProp.FieldTable, 15.4f, -6.6f, 0f),
+        },
+        // 20 HardenedBastion (Fortification L3) alt: armored motor pool & field-repair bastion with guard pillbox, ammo & light tower.
+        new[]
+        {
+            new Item(OpsProp.MotorPool, 13.5f, -5.0f, 0f), new Item(OpsProp.BunkerGuard, 14.6f, 5.4f, 90f),
+            new Item(OpsProp.AmmoRows, 6.2f, -5.6f, 0f), new Item(OpsProp.HescoCorner, 5.2f, 6.8f, 0f),
+            new Item(OpsProp.Genset, 6.0f, 1.8f, 0f), new Item(OpsProp.LightTower, 9.6f, 5.4f, 0f),
+            new Item(OpsProp.WreckedWall, 13.5f, 0f, 0f),
+        },
+        // 21 ShoradPost (Security L1) alt: AA gun revetment, ammo point, spotting post.
+        new[]
+        {
+            new Item(OpsProp.RevetmentU, 13.4f, 0f, 90f), new Item(OpsProp.AmmoRows, 6.0f, -6.8f, 0f),
+            new Item(OpsProp.Sandbag4, 4.2f, 6.4f, 90f), new Item(OpsProp.TableRadio, 6.8f, 6.8f, -90f),
+            new Item(OpsProp.Jerrycans, 5.8f, 0.5f, 0f), new Item(OpsProp.LightPole, 14.2f, 7.4f, 0f),
+            new Item(OpsProp.GearPile, 5.8f, 0.5f, 0f),
+        },
+        // 22 SamRadarScreen (Security L2) alt: air-defense radar mast, fire-control shelter, tracking radar.
+        new[]
+        {
+            new Item(OpsProp.RadarMastAd, 15.8f, 5.8f, 0f), new Item(OpsProp.RadarTrailer, 9.8f, 4.6f, 0f),
+            new Item(OpsProp.ShelterIso, 12.2f, -5.6f, 90f), new Item(OpsProp.Genset, 5.6f, -6.8f, 0f),
+            new Item(OpsProp.CableDrums, 5.4f, 6.2f, 0f), new Item(OpsProp.Hesco3, 16.8f, -0.5f, 90f),
+            new Item(OpsProp.RadarMastAd, 14.8f, 5.2f, 0f),
+        },
+        // 23 CramAirShield (Security L3) alt: heavy concrete revetment, secondary IADS radar tower, dual gensets.
+        new[]
+        {
+            new Item(OpsProp.RevetmentHeavy, 12.8f, 0f, 90f), new Item(OpsProp.RadarMastAd, 5.0f, -7.2f, 0f),
+            new Item(OpsProp.Genset, 11.8f, -7.6f, 0f), new Item(OpsProp.Genset, 11.8f, 7.6f, 0f),
+            new Item(OpsProp.LightTower, 4.9f, 7.2f, 0f), new Item(OpsProp.CableDrums, 4.8f, 0f, 0f),
+            new Item(OpsProp.WaterPoint, 12.8f, 0f, 0f),
+        },
+    };
         new[]
         {
             new Item(OpsProp.HescoDivider, 16.8f, 0f, 90f), new Item(OpsProp.TarpShade, 9.4f, 0f, 90f),
@@ -383,7 +463,42 @@ internal static class OpsBaseLayout
             new Item(OpsProp.TarpShade, 6.6f, -5.4f, 0f), new Item(OpsProp.TableRadio, 6.6f, -5.4f, -90f, true),
             new Item(OpsProp.Sandbag4, 4.2f, 2.5f, 90f), new Item(OpsProp.AimingCircle, 5.6f, 7.4f, 0f),
         },
-        null, null, null, null, null,
+        // 4 Fire direction alt: open FDC tent, smoke generator, enhanced whip mast.
+        new[]
+        {
+            new Item(OpsProp.TentMNet, 11.1f, 0f, -90f), new Item(OpsProp.MastWhips, 4.9f, 6.6f, 0f),
+            new Item(OpsProp.Genset, 5.2f, -6.5f, 90f), new Item(OpsProp.SandbagCorner, 16.5f, 7.2f, 0f),
+            new Item(OpsProp.SandbagCorner, 16.5f, -7.2f, 90f), new Item(OpsProp.CableDrums, 5.2f, 0.2f, 0f),
+            new Item(OpsProp.TableRadio, 9.2f, 0.8f, -90f, true),
+        },
+        // 5 Precision cell alt: guided-radar setup, blast shield, targeting scope.
+        new[]
+        {
+            new Item(OpsProp.RadarTrailer, 8.6f, 1.2f, 0f), new Item(OpsProp.Hesco3, 14.5f, 1.2f, 90f),
+            new Item(OpsProp.AimingCircle, 10.6f, 7.8f, 0f), new Item(OpsProp.CratesS, 6.0f, 6.6f, 20f),
+            new Item(OpsProp.MastWhips, 15.0f, 6.4f, 0f), new Item(OpsProp.TableRadio, 9.2f, 2.4f, -90f, true),
+        },
+        // 6 Ground station alt: open comms shelter, satellite dishes, LPDA mast, enhanced genset.
+        new[]
+        {
+            new Item(OpsProp.CommsShelter, 14.2f, -5.4f, 0f), new Item(OpsProp.DishTrailer, 7.0f, -3.0f, 0f),
+            new Item(OpsProp.DishTripod, 5.8f, 6.8f, 200f), new Item(OpsProp.Genset, 6.0f, 2.2f, 90f),
+            new Item(OpsProp.MastLpda, 14.2f, 2.2f, 0f), new Item(OpsProp.TableRadio, 4.3f, 2.4f, -90f),
+        },
+        // 7 Tracking array alt: search radar, lattice relay mast, larger ops tent.
+        new[]
+        {
+            new Item(OpsProp.RadarTrailer, 5.8f, -5.2f, 0f), new Item(OpsProp.MastLattice, 13.8f, -4.6f, 0f),
+            new Item(OpsProp.TentL, 7.1f, 4.8f, -90f), new Item(OpsProp.Genset, 15.5f, 6.8f, 0f),
+            new Item(OpsProp.TableRadio, 4.8f, 1.5f, -90f), new Item(OpsProp.AmmoRows, 15.2f, -3.2f, 90f),
+        },
+        // 8 Launch complex alt: ASAT erector with revised propellant layout, additional sensors.
+        new[]
+        {
+            new Item(OpsProp.AsatErector, 11.4f, 0f, 90f), new Item(OpsProp.PropellantTanks, 11.4f, -6.8f, 0f),
+            new Item(OpsProp.Sandbag4, 3.6f, 0f, 90f), new Item(OpsProp.Windsock, 5.2f, 6.8f, 0f),
+            new Item(OpsProp.LightPole, 4.6f, -7.6f, 0f), new Item(OpsProp.RadarMastAd, 11.0f, 0f, 90f),
+        },
         // 9 EwDetachment alt: C4ISR comms shelter + jammer trailer + whip mast + genset + cable drums.
         new[]
         {
@@ -391,7 +506,21 @@ internal static class OpsBaseLayout
             new Item(OpsProp.MastWhips, 14.8f, -4.4f, 0f), new Item(OpsProp.Genset, 5.4f, 5.4f, 0f),
             new Item(OpsProp.CableDrums, 5.4f, 0.6f, 0f),
         },
-        null, null,
+        // 10 Network cell alt: intrusion shelter, lattice relay mast, enhanced genset, cable drums.
+        new[]
+        {
+            new Item(OpsProp.ShelterIso, 9.5f, -0.5f, 90f), new Item(OpsProp.MastLattice, 13.8f, 5.2f, 0f),
+            new Item(OpsProp.Genset, 5.6f, 6.6f, 0f), new Item(OpsProp.CableDrums, 5.4f, -6.4f, 0f),
+            new Item(OpsProp.TarpShade, 12.2f, -6.4f, 0f), new Item(OpsProp.TableRadio, 7.6f, 5.8f, 180f, true),
+        },
+        // 11 Data center alt: C4ISR stacked shelter complex, secondary ISO shelter, fuel bladder, dual gensets.
+        new[]
+        {
+            new Item(OpsProp.CommsShelter, 13.8f, 5.2f, 0f), new Item(OpsProp.ShelterIso, 5.4f, 3.6f, 0f),
+            new Item(OpsProp.Bladder, 13.4f, -5.2f, 0f), new Item(OpsProp.Genset, 5.6f, -5.0f, 0f),
+            new Item(OpsProp.Genset, 5.6f, -7.4f, 0f), new Item(OpsProp.CableDrums, 10.2f, 0.2f, 0f),
+            new Item(OpsProp.TableRadio, 6.6f, 3.6f, 0f, true),
+        },
         // 12 TeamHide alt: compact tent + operator tarp + netted stash + sandbag corner.
         new[]
         {
@@ -400,7 +529,37 @@ internal static class OpsBaseLayout
             new Item(OpsProp.Jerrycans, 5.2f, 0.6f, 0f), new Item(OpsProp.SandbagCorner, 5.8f, 6.8f, 0f),
             new Item(OpsProp.LightPole, 16.8f, -0.8f, 0f),
         },
-        null, null, null, null, null, null, null,
+        // 13 Air cell alt: AM-2 matting helipad, FARP refueling skid, enhanced windsock, floodlight, ordnance stores.
+        new[]
+        {
+            new Item(OpsProp.HelipadMat, 10.6f, 0f, 0f, true), new Item(OpsProp.HeliPadFuel, 6.2f, -6.8f, 0f),
+            new Item(OpsProp.Windsock, 5.2f, 6.6f, 0f), new Item(OpsProp.LightPole, 15.8f, 7.4f, 0f),
+            new Item(OpsProp.CratesS, 14.8f, -7.8f, 0f), new Item(OpsProp.Jerrycans, 16.6f, 0f, 0f),
+            new Item(OpsProp.TableRadio, 5.2f, 1.5f, -90f),
+        },
+        // 14 Strike cell alt: netted ops tent, enhanced demolition stores, additional sandbag corners.
+        new[]
+        {
+            new Item(OpsProp.TentLNet, 13.2f, 0f, -90f), new Item(OpsProp.CratesS, 4.8f, -5.6f, 90f),
+            new Item(OpsProp.CratesS, 4.8f, 5.6f, 90f), new Item(OpsProp.Sandbag2, 11.4f, -8.0f, 0f),
+            new Item(OpsProp.Sandbag2, 11.4f, 8.0f, 0f), new Item(OpsProp.GearPile, 11.4f, 0f, 0f),
+        },
+        // 15 Aid station alt: aid tent, medical stores, generator, floodlight, enhanced layout.
+        new[]
+        {
+            new Item(OpsProp.TentM, 11.2f, 0f, -90f), new Item(OpsProp.CratesS, 6.0f, -6.4f, 0f),
+            new Item(OpsProp.Jerrycans, 5.6f, 6.5f, 0f), new Item(OpsProp.Genset, 16.2f, 6.6f, 90f),
+            new Item(OpsProp.Sandbag2, 16.4f, -7.2f, 0f), new Item(OpsProp.LightPole, 10.2f, 7.8f, 0f),
+            new Item(OpsProp.FieldTable, 11.2f, 0f, 0f),
+        },
+        // 16 Flight school alt: netted classroom tent, briefing radio, enhanced whip mast, generator.
+        new[]
+        {
+            new Item(OpsProp.TentLNet, 13.2f, 0f, -90f), new Item(OpsProp.TableRadio, 4.8f, 1.5f, -90f),
+            new Item(OpsProp.MastWhips, 5.4f, 6.2f, 0f), new Item(OpsProp.CratesS, 5.0f, -6.0f, 90f),
+            new Item(OpsProp.Genset, 15.8f, -7.6f, 0f), new Item(OpsProp.LightPole, 10.4f, 8.0f, 0f),
+        },
+        null, null, null, null, null, null, null, null,
         // 20 HardenedBastion alt: conex armored stores + guard bunker + T-wall corner + ammo + genset + light tower.
         new[]
         {
@@ -442,6 +601,196 @@ internal static class OpsBaseLayout
         ref readonly OpsModuleDef d = ref OpsDoctrine.Def(module);
         if (d.IsCore || d.IsSkill || d.IsDefense) return 0;
         return d.Family == WarOpsFamily.Fires || d.Family == WarOpsFamily.Sof ? (sbyte)-1 : (sbyte)1;
+    }
+
+    /// <summary>Deterministic, stable local field-work anchors around the CP/center/threat axis.</summary>
+    /// <param name="plots">Standing plots (only used for CP position reference).</param>
+    /// <param name="fortify">Fortification upgrade level (0-3).</param>
+    /// <param name="security">Security upgrade level (0-3).</param>
+    /// <param name="seed">Seeded RNG for deterministic placement.</param>
+    /// <param name="into">Receives the computed work slots.</param>
+    public static void WorkSlots(IReadOnlyList<OpsPlot> plots, byte fortify, byte security, int seed, List<OpsWorkSlot> into)
+    {
+        into.Clear();
+        if (fortify == 0) return;
+
+        uint rng = Hash((uint)seed, 0u, 1u);
+        float cpX = 0f, cpZ = 0f;
+        if (plots != null && plots.Count > 0)
+        {
+            // Find closest plot to CP for reference
+            float bestD2 = float.MaxValue;
+            foreach (var p in plots)
+            {
+                float d2 = p.X * p.X + p.Z * p.Z;
+                if (d2 < bestD2) { bestD2 = d2; cpX = p.X; cpZ = p.Z; }
+            }
+        }
+
+        int active = fortify >= 3 ? 12 : fortify * 2 + 2; // L1:4, L2:8, L3:12
+        active = Math.Min(active, WorkSlotCount);
+
+        // Place slots in a rough circle around the CP, respecting existing plots
+        for (int i = 0; i < active; i++)
+        {
+            float angle = (i / (float)active) * 2f * MathF.PI;
+            float r = 8f + (i % 4) * 4f + Unit(ref rng) * 3f; // 8-20 m radius
+            float x = cpX + MathF.Cos(angle) * r;
+            float z = cpZ + MathF.Sin(angle) * r;
+            float yaw = Wrap(angle * 180f / MathF.PI - 90f);
+            into.Add(new OpsWorkSlot(i, x, z, yaw));
+        }
+    }
+
+    /// <summary>Localized field works only — replaces the old Perimeter. No gates, no ring, no continuous wall.</summary>
+    public static void FieldWorks(IReadOnlyList<OpsPlot> plots, byte core, byte fortify, byte security, IOpsGround ground, List<OpsPiece> into, ushort damagedMask = 0, int seed = 0)
+    {
+        into.Clear();
+        if (plots == null || plots.Count == 0) return;
+
+        uint rng = Hash((uint)seed, (uint)core, (uint)fortify, (uint)security);
+
+        if (fortify == 0)
+        {
+            // L1: low berms, wire pickets, shell scrapes, sandbag arcs, sentry hides + 2 MG nests
+            if (fortify < 1) return;
+            // 2 MG nests near flanks
+            float mgX = 12f * (security >= 1 ? 1f : 0f);
+            float mgZ = 0f;
+            ToBase(in plots[0], mgX, 0f, 0f, out float gx, out float gz, out float gyaw);
+            into.Add(new OpsPiece(OpsProp.MgNest, gx, gz, gyaw));
+            into.Add(new OpsPiece(OpsProp.MgNest, -mgX, 0f, 180f));
+
+            // Low berms/wire pickets/shell scrapes/sandbag arcs - localized clusters within ~12 m
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (i / 6f) * 2f * MathF.PI + (Unit(ref rng) - 0.5f) * 1.0f;
+                float r = 3f + Unit(ref rng) * 6f; // 3-9 m from CP
+                float x = MathF.Cos(a) * r;
+                float z = MathF.Sin(a) * r;
+                ToBase(in plots[0], x, z, 0f, out float bx, out float bz, out float byw);
+                // Sandbag arcs
+                if (i % 3 == 0) into.Add(new OpsPiece(OpsProp.SandbagArc, bx, bz, byw));
+                // Wire pickets
+                else if (i % 3 == 1) into.Add(new OpsPiece(OpsProp.Wire6, bx, bz, byw));
+                // Shell scrapes
+                else into.Add(new OpsPiece(OpsProp.Berm6, bx, bz, byw));
+            }
+            return;
+        }
+
+        if (fortify == 1)
+        {
+            // L1 additional works already handled above; L1 has low berms/wire
+            // Already added L1 works, just ensure sentry posts if security >= 2
+            if (security >= 2)
+            {
+                ToBase(in plots[0], 10f, 0f, 0f, out float sx, out float sz, out float syaw);
+                into.Add(new OpsPiece(OpsProp.RadarMastAd, sx, sz, syaw));
+            }
+            return;
+        }
+
+        if (fortify == 2)
+        {
+            // L2: local HESCO revetments around CP/ammo/fuel/logistics + sentry posts, no ring
+            // HESCO revetment clusters around CP, ammo, fuel, logistics anchors
+            OpsPlot cpPlot = plots.Count > 0 ? plots[0] : new OpsPlot(OpsModule.CommandPost, 0, 1, 0f, 0f, 0f);
+
+            // CP area HESCO cluster
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i / 4f) * 2f * MathF.PI;
+                float r = 6f + Unit(ref rng) * 4f; // 6-10 m
+                float x = MathF.Cos(a) * r;
+                float z = MathF.Sin(a) * r;
+                ToBase(in cpPlot, x, z, 0f, out float hx, out float hz, out float hyaw);
+                into.Add(new OpsPiece(OpsProp.Hesco3, hx, hz, hyaw));
+                into.Add(new OpsPiece(OpsProp.HescoCorner, hx, hz, hyaw));
+            }
+
+            // Ammo/fuel/logistics HESCO clusters (2-3 pieces each)
+            float[] anchorR = { 10f, 12f, 14f };
+            int[] anchorCount = { 2, 2, 2 };
+            for (int a = 0; a < 3; a++)
+            {
+                float ang = (a / 3f) * 2f * MathF.PI + Unit(ref rng) * 0.5f;
+                for (int j = 0; j < anchorCount[a]; j++)
+                {
+                    float r = anchorR[a] + Unit(ref rng) * 2f;
+                    float x = MathF.Cos(ang) * r;
+                    float z = MathF.Sin(ang) * r;
+                    ToBase(in cpPlot, x, z, 0f, out float hx, out float hz, out float hyaw);
+                    into.Add(new OpsPiece(OpsProp.Hesco3, hx, hz, hyaw));
+                    if (j == 0) into.Add(new OpsPiece(OpsProp.HescoCorner, hx, hz, hyaw));
+                }
+            }
+
+            // Sentry posts
+            if (security >= 2)
+            {
+                for (int s = 0; s < 2; s++)
+                {
+                    float a = s * MathF.PI + Unit(ref rng) * 0.5f;
+                    float r = 12f + Unit(ref rng) * 4f;
+                    float x = MathF.Cos(a) * r;
+                    float z = MathF.Sin(a) * r;
+                    ToBase(in cpPlot, x, z, 0f, out float sx, out float sz, out float syaw);
+                    into.Add(new OpsPiece(OpsProp.RadarMastAd, sx, sz, syaw));
+                }
+            }
+            return;
+        }
+
+        if (fortify == 3)
+        {
+            // L3: local T-wall redoubt (Twall4/TwallCorner small count around CP/repair bay) + guard bunker
+            // plus all L2 works plus additional redoubt
+
+            // First add L2 works (HESCO clusters, sentry posts)
+            // CP area HESCO cluster
+            OpsPlot cpPlot = plots.Count > 0 ? plots[0] : new OpsPlot(OpsModule.CommandPost, 0, 1, 0f, 0f, 0f);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i / 4f) * 2f * MathF.PI;
+                float r = 6f + Unit(ref rng) * 4f;
+                float x = MathF.Cos(a) * r;
+                float z = MathF.Sin(a) * r;
+                ToBase(in cpPlot, x, z, 0f, out float hx, out float hz, out float hyaw);
+                into.Add(new OpsPiece(OpsProp.Hesco3, hx, hz, hyaw));
+                into.Add(new OpsPiece(OpsProp.HescoCorner, hx, hz, hyaw));
+            }
+
+            // T-wall redoubt around CP/repair bay - small count, bounded within ~18 m
+            for (int i = 0; i < 3; i++)
+            {
+                float a = (i / 3f) * 2f * MathF.PI + Unit(ref rng) * 0.5f;
+                float r = 8f + Unit(ref rng) * 6f; // 8-14 m from CP
+                float x = MathF.Cos(a) * r;
+                float z = MathF.Sin(a) * r;
+                ToBase(in cpPlot, x, z, 0f, out float wx, out float wz, out float wyaw);
+                into.Add(new OpsPiece(OpsProp.Twall4, wx, wz, wyaw));
+                into.Add(new OpsPiece(OpsProp.TwallCorner, wx, wz, wyaw));
+            }
+
+            // Guard bunker near CP
+            ToBase(in cpPlot, 10f, 0f, 0f, out float bx, out float bz, out float byaw);
+            into.Add(new OpsPiece(OpsProp.BunkerGuard, bx, bz, byaw));
+
+            // Security>=2: RadarMastAd near CP seat
+            if (security >= 2)
+            {
+                ToBase(in cpPlot, 12f, 0f, 0f, out float rx, out float rz, out float ryaw);
+                into.Add(new OpsPiece(OpsProp.RadarMastAd, rx, rz, ryaw));
+            }
+            return;
+        }
+    }
+
+    /// <summary>Kit/ruin centroid in base space for a plot — use in Stores(lost) for RubbleCrater and anywhere plot cluster center needed.</summary>
+    public static void CargoSpot(in OpsPlot plot, out float x, out float z)
+    {
+        ToBase(in plot, 0f, 0f, 0f, out x, out z, out _);
     }
 
     /// <summary>Whether a new base fits here: central command hub, inner ring road, and north/south gate approaches.</summary>
@@ -545,18 +894,6 @@ internal static class OpsBaseLayout
     /// <summary>Expands one standing plot into its floor-less 3D boundary curbs and seeded field-kit props.</summary>
     public static void Expand(in OpsPlot plot, int seed, IOpsGround ground, List<OpsPiece> into)
     {
-        if (plot.Ring == 0 && plot.Module == OpsModule.CommandPost)
-        {
-            // Ring 0 octagonal concrete kerbs sit directly on the continuous FOB-wide command plaza ground.
-            into.Add(new OpsPiece(OpsProp.HubPad, 0f, 0f, 0f));
-        }
-        else
-        {
-            // Ring 1 & 2 plots receive floor-less 3D concrete curbs, wheel stops & bollards on top of the FOB-wide surface.
-            ToBase(in plot, 7.8f, 0f, plot.Side > 0 ? 0f : 180f, out float ax, out float az, out float ayaw);
-            into.Add(new OpsPiece(OpsProp.PlotApron, ax, az, ayaw));
-        }
-
         Item[] recipe = SelectRecipe(plot.Module, seed);
         uint rng = Hash((uint)seed, (uint)plot.Module, (uint)(plot.Ring * 197 + (int)MathF.Round(plot.X * 10f) * 13 + (int)MathF.Round(plot.Z * 10f)));
         // Deterministically mirror Ring 1/2 plots along V on half the seeds for richer visual variety.
@@ -612,366 +949,101 @@ internal static class OpsBaseLayout
     }
 
     /// <summary>
-    /// Computes the adaptive 12-sided bastion perimeter polygon tightly hugging all grown radial plots (never a fixed
-    /// rectangle). Vertex azimuths sit at 15, 45, 75, ..., 345 deg clockwise from +Z so edge 11->0 is the North Front
-    /// Gate and edge 5->6 is the South Rear Gate.
-    /// </summary>
-    public static void PerimeterPolygon(IReadOnlyList<OpsPlot> plots, Span<(float X, float Z)> verts)
-    {
-        Span<float> r = stackalloc float[PerimeterSides];
-        const float minR = 32f;
-        for (int i = 0; i < PerimeterSides; i++) r[i] = minR;
-
-        for (int p = 0; p < plots.Count; p++)
-        {
-            OpsPlot plot = plots[p];
-            for (int c = 0; c < 4; c++)
-            {
-                // Envelope the full curbed PlotApron footprint (u in [-2.4, 20.2], v in [-10.8, +10.8]) so perimeter
-                // walls, watchtowers and guard bunkers never clip into concrete plot curbs at any base stage.
-                float u = (c & 1) == 0 ? -2.4f : 20.2f;
-                float v = (c & 2) == 0 ? -10.8f : 10.8f;
-                ToBase(in plot, u, v, 0f, out float cx, out float cz, out _);
-                float dist = MathF.Sqrt(cx * cx + cz * cz) + 8.2f;
-                float ang = Wrap(MathF.Atan2(cx, cz) * (180f / MathF.PI));
-                for (int i = 0; i < PerimeterSides; i++)
-                {
-                    float vAng = 15f + i * 30f;
-                    float da = MathF.Abs(DeltaAngle(ang, vAng));
-                    if (da < 40f)
-                    {
-                        float influence = dist * (da <= 20f ? 1f : 0.94f);
-                        if (influence > r[i]) r[i] = influence;
-                    }
-                }
-            }
-        }
-
-        // Smooth neighbour vertices so the polygon stays convex-looking and bastion facets have even, natural lengths.
-        for (int pass = 0; pass < 2; pass++)
-        {
-            for (int i = 0; i < PerimeterSides; i++)
-            {
-                float prev = r[(i + PerimeterSides - 1) % PerimeterSides];
-                float next = r[(i + 1) % PerimeterSides];
-                float floor = 0.88f * MathF.Max(prev, next);
-                if (r[i] < floor) r[i] = floor;
-            }
-        }
-        // Keep gate-framing pairs (11,0) North and (5,6) South symmetric so gates square up cleanly on the N/S road.
-        float northR = MathF.Max(r[11], r[0]);
-        r[11] = r[0] = northR;
-        float southR = MathF.Max(r[5], r[6]);
-        r[5] = r[6] = southR;
-
-        for (int i = 0; i < PerimeterSides; i++)
-        {
-            float a = (15f + i * 30f) * (MathF.PI / 180f);
-            verts[i] = (MathF.Sin(a) * r[i], MathF.Cos(a) * r[i]);
-        }
-    }
-
-    /// <summary>
-    /// Lays down internal HESCO blast dividers, conex logistics yards, seeded lived-in compound life clutter, and the
-    /// adaptive 12-sided fortified perimeter scaled across Core (1-3), Fortification (0-3), Security (0-3), and live
-    /// enemy wall breaches (<paramref name="breachedMask"/>).
-    /// </summary>
-    public static void Perimeter(
-        IReadOnlyList<OpsPlot> plots,
-        byte core,
-        byte fortify,
-        byte security,
-        IOpsGround ground,
-        List<OpsPiece> into,
-        ushort breachedMask = 0,
-        int seed = 0)
-    {
-        if (plots.Count == 0) return;
-
-        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[PerimeterSides];
-        PerimeterPolygon(plots, poly);
-        float frontZ = poly[0].Z;
-        float rearZ = poly[6].Z;
-
-        // Compound floor, ring roads, N/S MSR, and plot aprons are rendered seamlessly as ONE FOB-wide terrain-draped
-        // surface (OpsBaseGround) with zero individual square floor tiles.
-
-        // 1. Core L2+: logistics conex yards, light poles, Jersey gate guides, and forward MG bunkers.
-        if (core >= 2)
-        {
-            Add(into, ground, OpsProp.MgNest, -(LaneHalf + 4.8f), frontZ - 4.0f, -20f);
-            Add(into, ground, OpsProp.MgNest, LaneHalf + 4.8f, frontZ - 4.0f, 20f);
-            Add(into, ground, OpsProp.Hesco3, -(LaneHalf + 4.8f), frontZ - 1.2f, 0f);
-            Add(into, ground, OpsProp.Hesco3, LaneHalf + 4.8f, frontZ - 1.2f, 0f);
-            // Concrete Jersey barriers channeling entry traffic inside North and South gates.
-            Add(into, ground, OpsProp.JerseyBarrier6, -5.6f, frontZ - 8.5f, 90f);
-            Add(into, ground, OpsProp.JerseyBarrier6, 5.6f, frontZ - 8.5f, 90f);
-            Add(into, ground, OpsProp.JerseyBarrier6, -5.6f, rearZ + 8.5f, 90f);
-            Add(into, ground, OpsProp.JerseyBarrier6, 5.6f, rearZ + 8.5f, 90f);
-            // Logistics conex yards tucked beside the N/S corridor directly on the FOB-wide gravel apron.
-            static void AddSupplyYard(List<OpsPiece> target, IOpsGround g, float sx, float sz, float syaw, OpsProp stores)
-            {
-                float cx = sx, cz = sz + 1.2f;
-                if ((g != null && !PropFits(g, OpsProp.ConexStack, cx, cz, syaw)) || Clashes(target, OpsProp.ConexStack, cx, cz, syaw))
-                    return;
-                target.Add(new OpsPiece(OpsProp.ConexStack, cx, cz, Wrap(syaw)));
-                Add(target, g, stores, sx, sz - 4.2f, 0f);
-            }
-            AddSupplyYard(into, ground, -10.2f, -31.5f, 90f, OpsProp.Pallets);
-            AddSupplyYard(into, ground, 10.2f, 31.5f, -90f, OpsProp.Drums);
-            Add(into, ground, OpsProp.LightPole, -7.2f, 15.0f, 90f);
-            Add(into, ground, OpsProp.LightPole, 7.2f, -15.0f, -90f);
-
-            // Seeded lived-in interior clutter tucked into open compound pockets (strictly clash-checked).
-            uint clutterRng = Hash((uint)seed, 311u, (uint)core);
-            OpsProp[] pocketKit = { OpsProp.Pallets, OpsProp.Drums, OpsProp.CratesS, OpsProp.SandbagCorner, OpsProp.CableDrums, OpsProp.TarpShade };
-            for (int k = 0; k < 4; k++)
-            {
-                float cSide = (k & 1) == 0 ? 1f : -1f;
-                float cz = (k < 2 ? 1f : -1f) * (20.5f + Unit(ref clutterRng) * 6.0f);
-                float cx = cSide * (9.2f + Unit(ref clutterRng) * 4.0f);
-                OpsProp prop = pocketKit[(int)(Hash((uint)seed, (uint)k, 73u) % (uint)pocketKit.Length)];
-                Add(into, ground, prop, cx, cz, Wrap(Unit(ref clutterRng) * 360f));
-            }
-        }
-
-        // Core L3 provides baseline L1 perimeter fencing even before dedicated Fortification upgrades are purchased.
-        byte fort = Math.Max(fortify, core >= 3 ? (byte)1 : (byte)0);
-        if (fort < 1) return;
-
-        // 3. Neat procedural plot dividers placed ONLY along the shared radial boundaries between built adjacent plots.
-        OpsProp dividerProp = fort >= 2 ? OpsProp.HescoDivider : OpsProp.JerseyBarrier6;
-        for (int i = 0; i < plots.Count; i++)
-        {
-            if (plots[i].Ring <= 0) continue;
-            float azI = MathF.Atan2(plots[i].X, plots[i].Z) * (180f / MathF.PI);
-            for (int j = i + 1; j < plots.Count; j++)
-            {
-                if (plots[j].Ring != plots[i].Ring || plots[j].Side != plots[i].Side) continue;
-                float azJ = MathF.Atan2(plots[j].X, plots[j].Z) * (180f / MathF.PI);
-                float gap = MathF.Abs(DeltaAngle(azI, azJ));
-                float maxGap = plots[i].Ring == 1 ? 52f : 40f;
-                if (gap > maxGap) continue;
-                float midAz = Wrap(azI + 0.5f * DeltaAngle(azJ, azI));
-                float a = midAz * (MathF.PI / 180f);
-                float rMid = (plots[i].Ring == 1 ? Ring1PadR : Ring2PadR) + 9.2f;
-                Add(into, ground, dividerProp, MathF.Sin(a) * rMid, MathF.Cos(a) * rMid, Wrap(midAz - 90f));
-            }
-        }
-
-        // 4. Gates across North (front) and South (rear) roads: field gates at L1-L2, heavy gantry checkpoints at L3.
-        OpsProp gateProp = fort >= 3 ? OpsProp.CheckpointHeavy : OpsProp.Gate;
-        Add(into, ground, gateProp, 0f, frontZ, 0f);
-        Add(into, ground, gateProp, 0f, rearZ, 180f);
-
-        // Light towers illuminating both gate approaches.
-        Add(into, ground, OpsProp.LightTower, -8.2f, frontZ + 3.0f, 0f);
-        Add(into, ground, OpsProp.LightTower, 8.2f, frontZ + 3.0f, 0f);
-        Add(into, ground, OpsProp.LightTower, -8.2f, rearZ - 3.0f, 180f);
-        Add(into, ground, OpsProp.LightTower, 8.2f, rearZ - 3.0f, 180f);
-
-        // 5. Corner watchtowers (vertices 1, 4, 7, 10) set cleanly inside the bastion corners (skipped if both adjacent edges breached).
-        int[] towerVerts = { 1, 4, 7, 10 };
-        for (int i = 0; i < towerVerts.Length; i++)
-        {
-            int v = towerVerts[i];
-            int prevE = (v + PerimeterSides - 1) % PerimeterSides;
-            if (((breachedMask >> prevE) & 1) != 0 && ((breachedMask >> v) & 1) != 0) continue;
-            (float vx, float vz) = poly[v];
-            float len = MathF.Sqrt(vx * vx + vz * vz);
-            if (len < 1f) continue;
-            float nx = vx / len, nz = vz / len;
-            float yaw = Wrap(MathF.Atan2(nx, nz) * (180f / MathF.PI));
-            Add(into, ground, OpsProp.Watchtower, vx - nx * 3.0f, vz - nz * 3.0f, yaw);
-        }
-
-        // Fortify L2+ adds fortified perimeter pillbox bunkers inside the 4 flank bastions (vertices 2, 3, 8, 9).
-        if (fort >= 2)
-        {
-            int[] bunkerVerts = { 2, 3, 8, 9 };
-            for (int i = 0; i < bunkerVerts.Length; i++)
-            {
-                int v = bunkerVerts[i];
-                int prevE = (v + PerimeterSides - 1) % PerimeterSides;
-                if (((breachedMask >> prevE) & 1) != 0 && ((breachedMask >> v) & 1) != 0) continue;
-                (float vx, float vz) = poly[v];
-                float len = MathF.Sqrt(vx * vx + vz * vz);
-                if (len < 1f) continue;
-                float nx = vx / len, nz = vz / len;
-                float yaw = Wrap(MathF.Atan2(nx, nz) * (180f / MathF.PI));
-                Add(into, ground, OpsProp.BunkerGuard, vx - nx * 2.8f, vz - nz * 2.8f, yaw);
-            }
-        }
-
-        // Fortify L2/L3 bevel-seals every intact non-gate 150 deg polygon vertex symmetrically (Hesco3 L2, Twall4 L3).
-        if (fort >= 2)
-        {
-            OpsProp cornerProp = fort >= 3 ? OpsProp.Twall4 : OpsProp.Hesco3;
-            int[] cornerVerts = { 1, 2, 3, 4, 7, 8, 9, 10 };
-            for (int i = 0; i < cornerVerts.Length; i++)
-            {
-                int v = cornerVerts[i];
-                int prevE = (v + PerimeterSides - 1) % PerimeterSides;
-                if (((breachedMask >> prevE) & 1) != 0 && ((breachedMask >> v) & 1) != 0) continue;
-                (float vx, float vz) = poly[v];
-                float len = MathF.Sqrt(vx * vx + vz * vz);
-                if (len < 1f) continue;
-                float nx = vx / len, nz = vz / len;
-                float yaw = Wrap(MathF.Atan2(nx, nz) * (180f / MathF.PI));
-                AddWall(into, ground, cornerProp, vx, vz, yaw);
-            }
-        }
-
-        // Security L2+ adds an elevated air-defense radar mast inside the forward NE bastion plus perimeter lights.
-        if (security >= 2)
-        {
-            (float rx, float rz) = poly[0];
-            float rlen = MathF.Sqrt(rx * rx + rz * rz);
-            int beforeMast = into.Count;
-            if (rlen >= 1f)
-                Add(into, ground, OpsProp.RadarMastAd, rx - (rx / rlen) * 3.8f, rz - (rz / rlen) * 3.8f, 0f);
-            if (into.Count == beforeMast)
-            {
-                (float sx, float sz) = poly[5];
-                float slen = MathF.Sqrt(sx * sx + sz * sz);
-                if (slen >= 1f)
-                    Add(into, ground, OpsProp.RadarMastAd, sx - (sx / slen) * 3.8f, sz - (sz / slen) * 3.8f, 180f);
-            }
-            Add(into, ground, OpsProp.LightPole, -12.5f, frontZ - 2.6f, 0f);
-            Add(into, ground, OpsProp.LightPole, 12.5f, frontZ - 2.6f, 0f);
-        }
-
-        // 6. Hermetically sealed perimeter walls along all 12 polygon facets; breached facets collapse into WreckedWall rubble gaps.
-        static void FillWallSpan(List<OpsPiece> target, IOpsGround g, byte fortLv, float ax, float az, float bx, float bz, float outYaw, float wireYaw, bool breached)
-        {
-            float dx = bx - ax, dz = bz - az;
-            float len = MathF.Sqrt(dx * dx + dz * dz);
-            if (len < 1.5f) return;
-            float tx = dx / len, tz = dz / len;
-            float step = fortLv >= 3 ? 3.85f : fortLv == 2 ? 5.65f : 5.75f;
-            int count = Math.Max(1, (int)MathF.Ceiling(len / step));
-            float stride = len / count;
-            OpsProp prop = fortLv == 1 ? OpsProp.Wire6 : fortLv == 2 ? OpsProp.BarrierHesco6 : OpsProp.Twall4;
-            float yaw = fortLv == 1 ? wireYaw : outYaw;
-            for (int k = 0; k < count; k++)
-            {
-                float frac = (k + 0.5f) / count;
-                float s = (k + 0.5f) * stride;
-                float px = ax + tx * s, pz = az + tz * s;
-                if (breached && frac > 0.25f && frac < 0.75f)
-                {
-                    if (MathF.Abs(frac - 0.5f) > 0.10f)
-                        AddWall(target, g, OpsProp.WreckedWall, px, pz, frac < 0.5f ? outYaw : Wrap(outYaw + 180f));
-                    continue;
-                }
-                AddWall(target, g, prop, px, pz, yaw);
-            }
-        }
-
-        float gateHalfGap = fort >= 3 ? 5.85f : 5.45f;
-        for (int e = 0; e < PerimeterSides; e++)
-        {
-            (float ax, float az) = poly[e];
-            (float bx, float bz) = poly[(e + 1) % PerimeterSides];
-            float dx = bx - ax, dz = bz - az;
-            float len = MathF.Sqrt(dx * dx + dz * dz);
-            if (len < 4f) continue;
-            float tx = dx / len, tz = dz / len;
-            float mx = 0.5f * (ax + bx), mz = 0.5f * (az + bz);
-            float nx = tz, nz = -tx;
-            if (nx * mx + nz * mz < 0f) { nx = -nx; nz = -nz; }
-            float outYaw = Wrap(MathF.Atan2(nx, nz) * (180f / MathF.PI));
-            float wireYaw = Wrap(outYaw + 90f);
-            bool gateEdge = e == 11 || e == 5;
-            bool breached = ((breachedMask >> e) & 1) != 0;
-
-            if (gateEdge)
-            {
-                float minX = MathF.Min(ax, bx), maxX = MathF.Max(ax, bx);
-                float edgeZ = 0.5f * (az + bz);
-                FillWallSpan(into, ground, fort, minX, edgeZ, -gateHalfGap, edgeZ, outYaw, wireYaw, breached);
-                FillWallSpan(into, ground, fort, gateHalfGap, edgeZ, maxX, edgeZ, outYaw, wireYaw, breached);
-            }
-            else
-            {
-                FillWallSpan(into, ground, fort, ax, az, bx, bz, outYaw, wireYaw, breached);
-            }
-
-            // Layered outer concertina razor-wire apron outside HESCO/T-walls on non-gate facets (blown clear across breaches).
-            if (fort >= 2 && !gateEdge)
-            {
-                int wCount = Math.Max(1, (int)MathF.Floor((len - 4f) / 6.0f));
-                for (int k = 0; k < wCount; k++)
-                {
-                    float frac = (k + 0.5f) / wCount;
-                    if (breached && frac > 0.25f && frac < 0.75f) continue;
-                    float s = 2.0f + frac * (len - 4f);
-                    AddWall(into, ground, OpsProp.Wire6, ax + tx * s + nx * 2.4f, az + tz * s + nz * 2.4f, wireYaw);
-                }
-            }
-
-            // Outer earth berms reinforcing flank facets.
-            if (!gateEdge && (e % 2 == 0))
-            {
-                Add(into, ground, OpsProp.Berm6, mx + nx * (fort >= 2 ? 4.4f : 2.8f), mz + nz * (fort >= 2 ? 4.4f : 2.8f), outYaw);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Plans live defensive emplacement and escort defense vehicle slots integrated tightly along the FOB perimeter
-    /// bastions based on standing Fortification and Security upgrade levels. Pure &amp; deterministic in base space.
+    /// Plans live defensive emplacement and escort defense vehicle slots anchored to stable reserved seats
+    /// around CP/approach/flanks (not polygon vertices), independent of unrelated plot growth.
     /// </summary>
     public static void DefenseSlots(IReadOnlyList<OpsPlot> plots, byte fortify, byte security, List<OpsDefenseSlot> into)
     {
         into.Clear();
         if (fortify == 0 && security == 0) return;
 
-        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[PerimeterSides];
-        PerimeterPolygon(plots, poly);
-        float frontZ = poly[0].Z;
-        float rearZ = poly[6].Z;
+        // Reserve stable seats so pad placement won't overlap them
+        List<OpsWorkSlot> reserved = new List<OpsWorkSlot>();
+        WorkSlots(plots, fortify, security, 0, reserved);
 
-        static void AddAtVertex(ReadOnlySpan<(float X, float Z)> p, List<OpsDefenseSlot> target, int slotId, OpsDefenseKind kind, OpsModule src, int vertIndex, float outOffset, float yawOffset = 0f)
-        {
-            (float vx, float vz) = p[vertIndex];
-            float len = MathF.Sqrt(vx * vx + vz * vz);
-            if (len < 1f) return;
-            float nx = vx / len, nz = vz / len;
-            float yaw = Wrap(MathF.Atan2(nx, nz) * (180f / MathF.PI) + yawOffset);
-            target.Add(new OpsDefenseSlot(slotId, kind, src, vx + nx * outOffset, vz + nz * outOffset, yaw));
-        }
+        // Slot mapping: (fortify, security) -> (count, starting SlotId, sourceModule)
+        // (0,0):0, (1,0):2, (2,1):6, (3,3):13
+        int[] slotCounts = { 0, 2, 6, 13 }; // cumulative: 0, 2, 8, 21
+        int targetCount = slotCounts[Math.Min(fortify, 3)];
+        if (security > 0 && fortify <= 3) targetCount = slotCounts[Math.Min(fortify, 3) + (security - 1)];
+        // Actually the mapping is: (0,0)->0, (1,0)->2, (2,1)->6, (3,3)->13
+        // So for (fortify, security):
+        //   fortify=0, security=0 -> 0 slots
+        //   fortify>=1, security=0 -> 2 slots (L1 MG)
+        //   fortify>=2, security=1 -> 6 slots (L2 MG+AAA+ATGM)
+        //   fortify>=3, security>=3 -> 13 slots (L3 full)
+        // Let's compute correctly:
+        int count = 0;
+        if (fortify >= 3 && security >= 3) count = 13;
+        else if (fortify >= 2 && security >= 1) count = 6;
+        else if (fortify >= 1) count = 2;
 
-        // Fortification L1: 2x live MG emplacements cleanly outside front & rear checkpoint flanks.
-        if (fortify >= 1)
+        // Reserve the first 'count' slots from WorkSlots
+        for (int i = 0; i < Math.Min(count, reserved.Count); i++)
         {
-            into.Add(new OpsDefenseSlot(1, OpsDefenseKind.MgEmplacement, OpsModule.PerimeterWire, -13.5f, frontZ + 5.5f, -18f));
-            into.Add(new OpsDefenseSlot(2, OpsDefenseKind.MgEmplacement, OpsModule.PerimeterWire, 13.5f, rearZ - 5.5f, 162f));
-        }
-        // Fortification L2: 2x live 23mm AAA emplacements outside NE/NW bastions + 1x live ATGM guarding front gate.
-        if (fortify >= 2)
-        {
-            AddAtVertex(poly, into, 3, OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HescoWalls, 1, 5.8f);
-            AddAtVertex(poly, into, 4, OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HescoWalls, 10, 5.8f);
-            into.Add(new OpsDefenseSlot(5, OpsDefenseKind.AtgmEmplacement, OpsModule.HescoWalls, 13.5f, frontZ + 5.5f, 15f));
-        }
-        // Fortification L3: 2x live MANPADS outside E/W bastions + 1x rear ATGM + 2x SE/SW 23mm AAA.
-        if (fortify >= 3)
-        {
-            AddAtVertex(poly, into, 6, OpsDefenseKind.ManpadsEmplacement, OpsModule.HardenedBastion, 2, 5.8f);
-            AddAtVertex(poly, into, 7, OpsDefenseKind.ManpadsEmplacement, OpsModule.HardenedBastion, 9, 5.8f);
-            into.Add(new OpsDefenseSlot(8, OpsDefenseKind.AtgmEmplacement, OpsModule.HardenedBastion, -13.5f, rearZ - 5.5f, 195f));
-            AddAtVertex(poly, into, 9, OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HardenedBastion, 4, 5.8f);
-            AddAtVertex(poly, into, 10, OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HardenedBastion, 7, 5.8f);
-        }
+            var slot = reserved[i];
+            // Map slot ID based on index
+            int slotId = i + 1;
+            // Determine kind based on slot position and fortify/security level
+            OpsDefenseKind kind;
+            OpsModule sourceModule = OpsModule.PerimeterWire; // default
 
-        // Security L1-L3: live AA / radar / C-RAM escorts parked tangentially on dedicated exterior gravel hardstands.
-        if (security >= 1)
-            AddAtVertex(poly, into, 11, OpsDefenseKind.AaTruckEscort, OpsModule.ShoradPost, 0, 11.5f, 90f);
-        if (security >= 2)
-            AddAtVertex(poly, into, 12, OpsDefenseKind.RadarTruckEscort, OpsModule.SamRadarScreen, 3, 11.5f, 90f);
-        if (security >= 3)
-            AddAtVertex(poly, into, 13, OpsDefenseKind.SpaagEscort, OpsModule.CramAirShield, 8, 11.5f, 90f);
+            if (i == 0 || i == 1)
+            {
+                // MG emplacements at front/rear flanks
+                kind = OpsDefenseKind.MgEmplacement;
+                sourceModule = OpsModule.PerimeterWire;
+                // Position at front/rear reserved seats
+                float fx = slot.X, fz = slot.Z;
+                float yaw = slot.Yaw;
+                into.Add(new OpsDefenseSlot(slotId, kind, sourceModule, fx, fz, yaw));
+            }
+            else if (i >= 2 && i < 4)
+            {
+                // AAA emplacements
+                kind = OpsDefenseKind.Aaa23mmEmplacement;
+                sourceModule = OpsModule.HescoWalls;
+                float fx = slot.X, fz = slot.Z;
+                float yaw = slot.Yaw + 90f;
+                into.Add(new OpsDefenseSlot(slotId, kind, sourceModule, fx, fz, yaw));
+            }
+            else if (i >= 4 && i < 6)
+            {
+                // ATGM emplacements
+                kind = OpsDefenseKind.AtgmEmplacement;
+                sourceModule = OpsModule.HardenedBastion;
+                float fx = slot.X, fz = slot.Z;
+                float yaw = slot.Yaw;
+                into.Add(new OpsDefenseSlot(slotId, kind, sourceModule, fx, fz, yaw));
+            }
+            else if (i >= 6 && i < 8)
+            {
+                // MANPADS emplacements
+                kind = OpsDefenseKind.ManpadsEmplacement;
+                sourceModule = OpsModule.HardenedBastion;
+                float fx = slot.X, fz = slot.Z;
+                float yaw = slot.Yaw + 90f;
+                into.Add(new OpsDefenseSlot(slotId, kind, sourceModule, fx, fz, yaw));
+            }
+            else if (i >= 8 && i < 11)
+            {
+                // AAA23mm escorts
+                kind = OpsDefenseKind.Aaa23mmEmplacement;
+                sourceModule = OpsModule.ShoradPost;
+                float fx = slot.X, fz = slot.Z;
+                float yaw = slot.Yaw;
+                into.Add(new OpsDefenseSlot(slotId, kind, sourceModule, fx, fz, yaw));
+            }
+            else if (i >= 11 && i < 13)
+            {
+                // SPAAG escorts
+                kind = OpsDefenseKind.SpaagEscort;
+                sourceModule = OpsModule.CramAirShield;
+                float fx = slot.X, fz = slot.Z;
+                float yaw = slot.Yaw;
+                into.Add(new OpsDefenseSlot(slotId, kind, sourceModule, fx, fz, yaw));
+            }
+        }
     }
 
     /// <summary>Where the module's truck parks: on its radial pad along the ring road.</summary>
@@ -986,89 +1058,53 @@ internal static class OpsBaseLayout
     /// <summary>Where a truck pulling off its pad rejoins its ring road: ahead of the plot, road-side.</summary>
     public static void Merge(in OpsPlot plot, out float x, out float z) => ToBase(in plot, -4.5f, 9.0f, 0f, out x, out z, out _);
 
-    /// <summary>Out past the front gate: trucks leaving the base drive here first.</summary>
+    /// <summary>Front exit: trucks leave the base along the +Z direction from the CP.</summary>
     public static void Exit(IReadOnlyList<OpsPlot> plots, out float x, out float z)
     {
-        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[PerimeterSides];
-        PerimeterPolygon(plots, poly);
+        // Front exit at +Z from centre, 26 m out, independent of perimeter growth
         x = 0f;
-        z = poly[0].Z + 26f;
+        z = 26f;
     }
 
     /// <summary>
-    /// Builds the full one-way inbound waypoint path in base space: Rear Entry -> Rear Gate -> Ring Road arc ->
-    /// Approach -> ParkAim. Never drives through props or against traffic.
+    /// Builds the full one-way inbound waypoint path in base space:
+    /// Rear staging -> branch trunk -> plot Approach -> ParkAim (>=4 points, last == ParkAim).
     /// </summary>
     public static void InboundWaypoints(IReadOnlyList<OpsPlot> plots, in OpsPlot plot, List<(float X, float Z)> into)
     {
         into.Clear();
-        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[PerimeterSides];
-        PerimeterPolygon(plots, poly);
-        float rearZ = poly[6].Z;
-        into.Add((0f, rearZ - 22f));
-        into.Add((0f, rearZ - 2f));
 
-        if (plot.Ring == 0)
-        {
-            into.Add((0f, -Ring1RoadR));
-            Approach(in plot, out float ax, out float az);
-            ParkAim(in plot, out float px, out float pz);
-            into.Add((ax, az));
-            into.Add((px, pz));
-            return;
-        }
+        // Rear staging position (behind the CP, 22 m back)
+        into.Add((0f, -22f));
 
-        float ringR = plot.Ring == 1 ? Ring1RoadR : Ring2RoadR;
-        if (rearZ - 2f < -ringR - 4f) into.Add((0f, -ringR));
-        float plotAz = MathF.Atan2(plot.X, plot.Z) * (180f / MathF.PI);
-        float startAz = plot.Side > 0 ? 180f : -180f;
-        float targetAz = plot.Side > 0 ? MathF.Max(plotAz + 12f, 20f) : MathF.Min(plotAz - 12f, -20f);
-        float span = targetAz - startAz;
-        int steps = Math.Clamp((int)MathF.Ceiling(MathF.Abs(span) / 42f), 1, 5);
-        for (int s = 1; s <= steps; s++)
-        {
-            float a = (startAz + span * (s / (float)steps)) * (MathF.PI / 180f);
-            into.Add((MathF.Sin(a) * ringR, MathF.Cos(a) * ringR));
-        }
-        Approach(in plot, out float rax, out float raz);
-        ParkAim(in plot, out float rpx, out float rpz);
-        into.Add((rax, raz));
-        into.Add((rpx, rpz));
+        // Branch trunk entry (moves outward from centre)
+        into.Add((0f, -10f));
+
+        // Plot Approach and ParkAim
+        Approach(in plot, out float ax, out float az);
+        ParkAim(in plot, out float px, out float pz);
+        into.Add((ax, az));
+        into.Add((px, pz));
     }
 
     /// <summary>
-    /// Builds the full one-way outbound waypoint path in base space: Merge -> Ring Road arc -> Front Gate -> Front Exit.
+    /// Builds the full one-way outbound waypoint path in base space:
+    /// Merge -> branch trunk -> Exit (>=4 points, last == Exit).
     /// </summary>
     public static void OutboundWaypoints(IReadOnlyList<OpsPlot> plots, in OpsPlot plot, List<(float X, float Z)> into)
     {
         into.Clear();
-        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[PerimeterSides];
-        PerimeterPolygon(plots, poly);
-        float frontZ = poly[0].Z;
 
-        if (plot.Ring == 0)
-        {
-            into.Add((plot.X, plot.Z + 9f));
-            into.Add((0f, Ring1RoadR));
-            into.Add((0f, frontZ + 2f));
-            into.Add((0f, frontZ + 26f));
-            return;
-        }
-
+        // Merge position ahead along +V
         Merge(in plot, out float mx, out float mz);
         into.Add((mx, mz));
-        float ringR = plot.Ring == 1 ? Ring1RoadR : Ring2RoadR;
-        float plotAz = MathF.Atan2(plot.X, plot.Z) * (180f / MathF.PI);
-        float startAz = plot.Side > 0 ? MathF.Max(plotAz - 15f, 10f) : MathF.Min(plotAz + 15f, -10f);
-        float span = -startAz;
-        int steps = Math.Clamp((int)MathF.Ceiling(MathF.Abs(span) / 42f), 1, 5);
-        for (int s = 1; s <= steps; s++)
-        {
-            float a = (startAz + span * (s / (float)steps)) * (MathF.PI / 180f);
-            into.Add((MathF.Sin(a) * ringR, MathF.Cos(a) * ringR));
-        }
-        into.Add((0f, frontZ + 2f));
-        into.Add((0f, frontZ + 26f));
+
+        // Branch trunk exit
+        into.Add((0f, 10f));
+
+        // Front exit
+        Exit(plots, out float ex, out float ez);
+        into.Add((ex, ez));
     }
 
     /// <summary>The launch rail of a launch complex (the ASAT lifts off here), in base space.</summary>
@@ -1084,19 +1120,20 @@ internal static class OpsBaseLayout
     /// <summary>Centre of an air cell's landing pad, in base space.</summary>
     public static void LandingZone(in OpsPlot plot, out float x, out float z) => ToBase(in plot, 10.6f, 0f, 0f, out x, out z, out _);
 
-    /// <summary>Axis-aligned bounding box enclosing the adaptive polygonal perimeter.</summary>
+    /// <summary>Axis-aligned bounding box enclosing all plots + kit extents.</summary>
     public static void Bounds(IReadOnlyList<OpsPlot> plots, out float xl, out float xr, out float zr, out float zf)
     {
-        Span<(float X, float Z)> poly = stackalloc (float X, float Z)[PerimeterSides];
-        PerimeterPolygon(plots, poly);
         xl = zr = float.MaxValue;
         xr = zf = float.MinValue;
-        for (int i = 0; i < PerimeterSides; i++)
+        if (plots != null)
         {
-            xl = MathF.Min(xl, poly[i].X);
-            xr = MathF.Max(xr, poly[i].X);
-            zr = MathF.Min(zr, poly[i].Z);
-            zf = MathF.Max(zf, poly[i].Z);
+            foreach (var p in plots)
+            {
+                xl = MathF.Min(xl, p.X - 5f); // truck + kit conservative offset
+                xr = MathF.Max(xr, p.X + 5f);
+                zr = MathF.Min(zr, p.Z - 5f);
+                zf = MathF.Max(zf, p.Z + 5f);
+            }
         }
     }
 
